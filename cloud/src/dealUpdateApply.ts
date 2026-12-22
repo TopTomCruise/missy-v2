@@ -2,10 +2,16 @@
  * 更新狀況建議套用的狀態機（票 #223）：所有逐項判斷都在這支純函式，
  * Durable Object 只負責把資料庫映射進來、把回傳的變更寫回去；`cloud/oracle/` 直接跑同一份。
  */
+import { sameBrandDisplayName } from "./brands";
 import { parseDueText } from "./draftProtocol";
 import { DEAL_UPDATE_TIMEZONE, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 
-export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "pending_already_answered" | "letter_unavailable";
+export type DealUpdateApplySkipReason =
+  | "target_changed"
+  | "target_not_in_deal"
+  | "pending_already_answered"
+  | "letter_unavailable"
+  | "brand_name_taken";
 
 /** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
 export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
@@ -52,6 +58,12 @@ export interface ApplyLetterSnapshot {
   readonly subject: string;
   readonly body: string;
   readonly ownership: readonly ApplyLetterOwnershipSnapshot[];
+}
+
+export interface ApplyBrandSnapshot {
+  readonly brandId: string;
+  readonly displayName: string;
+  readonly revision: number;
 }
 
 export interface ApplyItemOutcome {
@@ -122,6 +134,13 @@ export type ApplyChange =
       readonly reason: string;
       readonly quote: string;
       readonly revisedAt: string;
+    }
+  | {
+      readonly kind: "rename_brand";
+      readonly brandId: string;
+      readonly displayName: string;
+      readonly quote: string;
+      readonly renamedAt: string;
     };
 
 export type DealUpdateApplyDecision =
@@ -145,6 +164,7 @@ export interface DecideDealUpdateApplyInput {
   readonly todos: readonly ApplyTodoSnapshot[];
   readonly pendings: readonly ApplyPendingSnapshot[];
   readonly letters?: readonly ApplyLetterSnapshot[];
+  readonly brands?: readonly ApplyBrandSnapshot[];
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
   readonly timezone?: string;
@@ -178,6 +198,8 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
   for (const pending of input.pendings) pendings.set(pending.pendingId, pending);
   const letters = new Map<string, ApplyLetterSnapshot>();
   for (const letter of input.letters ?? []) letters.set(letter.letterId, letter);
+  const brands = new Map<string, ApplyBrandSnapshot>();
+  for (const brand of input.brands ?? []) brands.set(brand.brandId, brand);
   const results: ApplyItemOutcome[] = [];
   const changes: ApplyChange[] = [];
 
@@ -324,6 +346,35 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
         });
         break;
       }
+      case "rename_brand": {
+        const target = brands.get(item.brandId);
+        if (target === undefined || item.brandId !== input.brandId) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        if (
+          [...brands.values()].some(
+            (brand) => brand.brandId !== target.brandId && sameBrandDisplayName(brand.displayName, item.newName),
+          )
+        ) {
+          results.push(skipped(index, "brand_name_taken"));
+          break;
+        }
+        brands.set(target.brandId, { ...target, displayName: item.newName, revision: target.revision + 1 });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "rename_brand",
+          brandId: target.brandId,
+          displayName: item.newName,
+          quote: item.quote,
+          renamedAt: nowIso,
+        });
+        break;
+      }
       case "update_todo": {
         const target = todos.get(item.todoId);
         if (target === undefined || target.dealId !== input.dealId) {
@@ -383,7 +434,8 @@ function isSkipReason(value: unknown): value is DealUpdateApplySkipReason | null
     value === "target_changed" ||
     value === "target_not_in_deal" ||
     value === "pending_already_answered" ||
-    value === "letter_unavailable"
+    value === "letter_unavailable" ||
+    value === "brand_name_taken"
   );
 }
 

@@ -1422,6 +1422,9 @@ class Vault(
             // 別台先回答了也只照雲端結果同步，不重複套用。
             for (itemResult in result.itemsList) {
                 val item = if (itemResult.hasItem()) itemResult.item else continue
+                if (itemResult.applied && item.hasRenameBrand()) {
+                    applyBrandRenameInTransaction(item.renameBrand.brandId, item.renameBrand.newName)
+                }
                 if (!item.hasAnswerPending()) continue
                 val alreadyAnswered = itemResult.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED
                 if (!itemResult.applied && !alreadyAnswered) continue
@@ -1454,6 +1457,49 @@ class Vault(
             }
         }
         notifyTodosChanged()
+    }
+
+    /** 品牌改名成功（人手動改名後或更新狀況建議套用）：同一品牌在案子、快照、草稿與目錄快取一起換新名字。 */
+    fun applyBrandRenameLocally(brandId: String, newName: String) {
+        q.transaction { applyBrandRenameInTransaction(brandId, newName) }
+        notifyTodosChanged()
+    }
+
+    private fun applyBrandRenameInTransaction(brandId: String, newName: String) {
+        if (brandId.isBlank() || newName.isBlank()) return
+        val cached = q.selectBrandCache(brandId).executeAsOneOrNull()
+        val oldBrand = cached?.let { row ->
+            runCatching { Brand.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
+        }
+        val nextBrand = (oldBrand ?: Brand.newBuilder().setBrandId(brandId).build())
+            .toBuilder()
+            .setDisplayName(newName)
+            .setRevision((oldBrand?.revision ?: 0L) + 1)
+            .setUpdatedAt(timestampFromEpochMillis(clock.nowMs()))
+            .build()
+        upsertBrandCache(nextBrand)
+        for (deal in allDeals()) {
+            if (deal.brandId != brandId) continue
+            val row = dealRow(deal.dealId)
+            saveDeal(
+                deal.toBuilder().setBrandDisplayName(newName).build(),
+                pending = row?.pending == 1L,
+                sortOrder = row?.sort_order,
+            )
+        }
+        for (snapshot in allDealSnapshots()) {
+            if (snapshot.deal.brandId != brandId) continue
+            saveDealSnapshot(snapshot.toBuilder().setDeal(snapshot.deal.toBuilder().setBrandDisplayName(newName).build()).build())
+        }
+        for (row in allDrafts()) {
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+            if (draft.brandId != brandId) continue
+            q.updateDraftRevision(
+                revision = row.revision,
+                payload_json = ProtoJson.write(draft.toBuilder().setBrandDisplayName(newName).build()),
+                draft_id = row.draft_id,
+            )
+        }
     }
 
     /** 案子快照裡的那一件待辦：本機沒有那一場草稿時，待辦動作仍沿用同一個引擎讀它。 */

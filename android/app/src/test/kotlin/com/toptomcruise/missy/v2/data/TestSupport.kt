@@ -44,6 +44,7 @@ import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
@@ -906,6 +907,7 @@ class FakeCloudApi : CloudApi {
     val updateApplyCalls = mutableListOf<UpdateApplyCall>()
     private val updateSuggestionByMutation = mutableMapOf<String, String>()
     private val updateLetterBaselines = mutableMapOf<String, Map<String, com.toptomcruise.missy.v2.Letter>>()
+    private val updateBrandBaselines = mutableMapOf<String, Map<String, Brand>>()
     private val updateApplyReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
     private val updateAppliedBySuggestion = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
     var updateNowMs: () -> Long = { 1_767_000_000_000L }
@@ -956,6 +958,12 @@ class FakeCloudApi : CloudApi {
     fun answerPendingOnServer(dealId: String, pendingId: String, answer: String) {
         val state = updateDeals[dealId] ?: return
         answerPendingInState(state, dealId, pendingId, answer, updateNowMs())
+    }
+
+    /** 模擬 Tom 在別台裝置手動改名：雲端品牌名稱與版本先推進。 */
+    fun renameBrandOnServer(brandId: String, displayName: String) {
+        val current = brands[brandId] ?: return
+        brands[brandId] = current.toBuilder().setDisplayName(displayName).setRevision(current.revision + 1).build()
     }
 
     /** 回 null 表示這次真的回答成功；否則回這項不套用的原因（跟雲端狀態機一致）。 */
@@ -1027,6 +1035,7 @@ class FakeCloudApi : CloudApi {
         val now = updateNowMs()
         val suggestionId = "sugg_${++updateSuggestionCounter}"
         updateLetterBaselines[suggestionId] = state.letters.associate { it.letterId to it.toBuilder().build() }
+        updateBrandBaselines[suggestionId] = brands[state.brandId]?.let { mapOf(it.brandId to it.toBuilder().build()) }.orEmpty()
         val suggestion = DealUpdateSuggestion.newBuilder()
             .setWorkspaceId(state.workspaceId)
             .setSuggestionId(suggestionId)
@@ -1254,6 +1263,30 @@ class FakeCloudApi : CloudApi {
                             .setApplied(skip == null)
                             .apply { if (skip != null) setReason(skip) }
                             .build()
+                    }
+                    item.hasRenameBrand() -> {
+                        val rename = item.renameBrand
+                        val current = brands[rename.brandId]
+                        val baseline = updateBrandBaselines[suggestionId]?.get(rename.brandId)
+                        when {
+                            current == null || rename.brandId != state.brandId -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                            baseline == null || current.revision != baseline.revision || current.displayName != baseline.displayName -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            brands.values.any { it.brandId != rename.brandId && BrandNameRules.sameName(it.displayName, rename.newName) } -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN).build()
+                            else -> {
+                                brands[rename.brandId] = current.toBuilder()
+                                    .setDisplayName(rename.newName)
+                                    .setRevision(current.revision + 1)
+                                    .setUpdatedAt(timestampFromEpochMillis(now))
+                                    .build()
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
                     }
                     item.hasReviseLetter() -> {
                         val revise = item.reviseLetter

@@ -15,6 +15,7 @@ import {
   DealUpdateApplySkipReason,
   DealUpdateCloseTodoSchema,
   DealUpdateItemSchema,
+  DealUpdateRenameBrandSchema,
   DealUpdateReplaceFactSchema,
   DealUpdateReviseLetterSchema,
   DealUpdateStatus,
@@ -130,6 +131,7 @@ import {
 import {
   decideDealUpdateApply,
   parseStoredApplyOutcomes,
+  type ApplyBrandSnapshot,
   type ApplyFactSnapshot,
   type ApplyItemOutcome,
   type ApplyLetterSnapshot,
@@ -1228,6 +1230,14 @@ export class WorkspaceDO extends DurableObject<Env> {
             revision: Number(entry.revision),
           })),
       }));
+      const brands: ApplyBrandSnapshot[] = this.sql()
+        .exec("SELECT brand_id, display_name, revision FROM brand ORDER BY rowid")
+        .toArray()
+        .map((brandRow) => ({
+          brandId: text(brandRow, "brand_id"),
+          displayName: text(brandRow, "display_name"),
+          revision: num(brandRow, "revision"),
+        }));
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1239,6 +1249,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         todos,
         pendings,
         letters,
+        brands,
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1361,6 +1372,13 @@ export class WorkspaceDO extends DurableObject<Env> {
               this.saveLetter(this.applyLetterFieldChanges(current, edits));
               break;
             }
+            case "rename_brand": {
+              // 跟人手動改名（renameBrand）共用同一支寫入；名字與版本在同一個交易更新。
+              const current = this.loadBrand(BrandId.trust(change.brandId));
+              if (current === null) throw new Error("改名時品牌已不存在");
+              this.applyBrandRename(current, change.displayName, change.renamedAt);
+              break;
+            }
             default: {
               const _exhaustive: never = change;
               throw new Error(`未知的套用變更：${String(_exhaustive)}`);
@@ -1456,7 +1474,9 @@ export class WorkspaceDO extends DurableObject<Env> {
             ? DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL
             : outcome.reason === "pending_already_answered"
               ? DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED
-              : DealUpdateApplySkipReason.LETTER_UNAVAILABLE;
+              : outcome.reason === "brand_name_taken"
+                ? DealUpdateApplySkipReason.BRAND_NAME_TAKEN
+                : DealUpdateApplySkipReason.LETTER_UNAVAILABLE;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
       item: this.dealUpdateItemMessage(item),
@@ -1485,6 +1505,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private loadDealUpdateContext(deal: DealRow, nowMs: number): DealUpdateDealContext {
+    const brand = this.loadBrand(deal.brandId);
     const factRows = this.sql()
       .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
       .toArray();
@@ -1510,6 +1531,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
+      ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
       facts: factRows.map((row) => ({
@@ -1653,6 +1675,17 @@ export class WorkspaceDO extends DurableObject<Env> {
               reason: item.reason,
               subject: item.subject ?? "",
               body: item.body ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "rename_brand":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "renameBrand",
+            value: create(DealUpdateRenameBrandSchema, {
+              brandId: item.brandId,
+              newName: item.newName,
               quote: item.quote,
             }),
           },
@@ -2742,21 +2775,27 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (mutation.baseRevision !== BigInt(brand.revision)) {
         return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.staleReceipt(mutation, "display_name", brand.revision), brand));
       }
-      const updated: BrandRow = {
-        ...brand,
-        displayName,
-        revision: brand.revision + 1,
-        updatedAt: new Date().toISOString(),
-      };
-      this.sql().exec(
-        "UPDATE brand SET display_name = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
-        updated.displayName,
-        updated.revision,
-        updated.updatedAt,
-        brandId,
-      );
+      const updated = this.applyBrandRename(brand, displayName, new Date().toISOString());
       return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
+  }
+
+  /** 品牌改名唯一寫入路徑：人手動改名與更新狀況建議套用共用，只換名稱與版本、listed 標成清單可見。 */
+  private applyBrandRename(brand: BrandRow, displayName: string, updatedAt: string): BrandRow {
+    const updated: BrandRow = {
+      ...brand,
+      displayName,
+      revision: brand.revision + 1,
+      updatedAt,
+    };
+    this.sql().exec(
+      "UPDATE brand SET display_name = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
+      updated.displayName,
+      updated.revision,
+      updated.updatedAt,
+      brand.brandId,
+    );
+    return updated;
   }
 
   /**

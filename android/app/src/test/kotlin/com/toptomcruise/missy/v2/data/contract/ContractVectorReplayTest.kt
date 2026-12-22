@@ -488,7 +488,7 @@ class ContractVectorReplayTest {
     fun `deal-update-suggestion：add_todo、update_todo（改內容與期限）與 answer_pending 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(7, suggestion.itemsCount)
+        assertEquals(8, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
@@ -515,6 +515,12 @@ class ContractVectorReplayTest {
         assertEquals("林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。", revise.body)
         assertEquals("林經理說本季先暫緩", revise.quote)
         assertEquals(7, DealUpdateItem.ItemCase.REVISE_LETTER.number)
+        assertEquals(DealUpdateItem.ItemCase.RENAME_BRAND, suggestion.getItems(7).itemCase)
+        val rename = suggestion.getItems(7).renameBrand
+        assertEquals("brand_qinghe", rename.brandId)
+        assertEquals("晴禾生活選品", rename.newName)
+        assertEquals("品牌正式改為晴禾生活選品", rename.quote)
+        assertEquals(8, DealUpdateItem.ItemCase.RENAME_BRAND.number)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
@@ -533,9 +539,14 @@ class ContractVectorReplayTest {
         val reviseJson = suggestionJson.getJSONArray("items").getJSONObject(6).getJSONObject("reviseLetter")
         assertEquals("letter_qinghe_1_email", reviseJson.getString("letterId"))
         assertEquals("本季先暫緩，先改信稿說明", reviseJson.getString("reason"))
+        val renameJson = suggestionJson.getJSONArray("items").getJSONObject(7).getJSONObject("renameBrand")
+        assertEquals(setOf("brandId", "newName", "quote"), renameJson.keys().asSequence().toSet())
+        assertEquals("brand_qinghe", renameJson.getString("brandId"))
+        assertEquals("晴禾生活選品", renameJson.getString("newName"))
+        assertEquals("品牌正式改為晴禾生活選品", renameJson.getString("quote"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(7, applied.itemsCount)
+        assertEquals(8, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
         assertEquals(DealUpdateItem.ItemCase.UPDATE_TODO, applied.getItems(4).item.itemCase)
@@ -544,6 +555,9 @@ class ContractVectorReplayTest {
         assertEquals(true, applied.getItems(5).applied)
         assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, applied.getItems(6).item.itemCase)
         assertEquals(true, applied.getItems(6).applied)
+        assertEquals(DealUpdateItem.ItemCase.RENAME_BRAND, applied.getItems(7).item.itemCase)
+        assertEquals(true, applied.getItems(7).applied)
+        assertEquals("晴禾生活選品", applied.getItems(7).item.renameBrand.newName)
         val revised = applied.lettersList.single { it.letterId == "letter_qinghe_1_email" }
         assertEquals("門市導入先暫緩，待確認後重啟", revised.subject)
         assertEquals(3L, revised.revision)
@@ -559,6 +573,7 @@ class ContractVectorReplayTest {
         assertFalse(answeredFact.hasSource())
         assertEquals(3, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED_VALUE)
         assertEquals(4, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE)
+        assertEquals(5, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN_VALUE)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)

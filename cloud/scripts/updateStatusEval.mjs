@@ -197,8 +197,9 @@ export function createOpenKodoDealUpdateClient(protocol, options) {
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
-  const target = actual.factId ?? actual.todoId ?? actual.pendingId ?? actual.letterId;
+  const target = actual.factId ?? actual.todoId ?? actual.pendingId ?? actual.letterId ?? actual.brandId;
   if (expected.targetId !== undefined && expected.targetId !== target) return false;
+  if (expected.newName !== undefined && asText(actual.newName) !== expected.newName) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => asText(actual.text).includes(word))) return false;
   if (expected.answerIncludes !== undefined && !expected.answerIncludes.some((word) => asText(actual.answer).includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => asText(actual.quote).includes(word))) return false;
@@ -233,10 +234,12 @@ export function describeDealUpdateItem(entry) {
           ? asText(item.pendingId)
           : kind === "revise_letter"
             ? asText(item.letterId)
-            : "";
+            : kind === "rename_brand"
+              ? asText(item.brandId)
+              : "";
   const textValue = asText(item.text);
   const text =
-    kind === "close_todo" || kind === "revise_letter"
+    kind === "close_todo" || kind === "revise_letter" || kind === "rename_brand"
       ? ""
       : kind === "answer_pending"
         ? ` answer「${asText(item.answer)}」`
@@ -250,7 +253,9 @@ export function describeDealUpdateItem(entry) {
   const revise =
     kind === "revise_letter"
       ? ` reason「${asText(item.reason)}」${asText(item.subject).length > 0 ? ` subject「${asText(item.subject)}」` : ""}${asText(item.body).length > 0 ? ` body「${asText(item.body)}」` : ""}`
-      : "";
+      : kind === "rename_brand"
+        ? ` newName「${asText(item.newName)}」`
+        : "";
   return `${kind}${target ? `:${target}` : ""}${text}${due}${revise} quote「${asText(item.quote)}」`;
 }
 

@@ -51,6 +51,14 @@ public enum DealUpdateApplySkipReason
    * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4;</code>
    */
   DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE(4),
+  /**
+   * <pre>
+   * 新名稱跟另一個既有品牌同名
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN = 5;</code>
+   */
+  DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -99,6 +107,14 @@ public enum DealUpdateApplySkipReason
    * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4;</code>
    */
   public static final int DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE = 4;
+  /**
+   * <pre>
+   * 新名稱跟另一個既有品牌同名
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN = 5;</code>
+   */
+  public static final int DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN_VALUE = 5;
 
 
   public final int getNumber() {
@@ -130,6 +146,7 @@ public enum DealUpdateApplySkipReason
       case 2: return DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL;
       case 3: return DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED;
       case 4: return DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE;
+      case 5: return DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN;
       default: return null;
     }
   }

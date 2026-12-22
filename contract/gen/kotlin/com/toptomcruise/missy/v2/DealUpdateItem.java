@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是七種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -60,6 +60,7 @@ private static final long serialVersionUID = 0L;
     UPDATE_TODO(5),
     ANSWER_PENDING(6),
     REVISE_LETTER(7),
+    RENAME_BRAND(8),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -84,6 +85,7 @@ private static final long serialVersionUID = 0L;
         case 5: return UPDATE_TODO;
         case 6: return ANSWER_PENDING;
         case 7: return REVISE_LETTER;
+        case 8: return RENAME_BRAND;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -316,6 +318,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
   }
 
+  public static final int RENAME_BRAND_FIELD_NUMBER = 8;
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return Whether the renameBrand field is set.
+   */
+  @java.lang.Override
+  public boolean hasRenameBrand() {
+    return itemCase_ == 8;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return The renameBrand.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateRenameBrand getRenameBrand() {
+    if (itemCase_ == 8) {
+       return (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder getRenameBrandOrBuilder() {
+    if (itemCase_ == 8) {
+       return (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -350,6 +383,9 @@ private static final long serialVersionUID = 0L;
     }
     if (itemCase_ == 7) {
       output.writeMessage(7, (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_);
+    }
+    if (itemCase_ == 8) {
+      output.writeMessage(8, (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -387,6 +423,10 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 7) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_);
+    }
+    if (itemCase_ == 8) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(8, (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -433,6 +473,10 @@ private static final long serialVersionUID = 0L;
         if (!getReviseLetter()
             .equals(other.getReviseLetter())) return false;
         break;
+      case 8:
+        if (!getRenameBrand()
+            .equals(other.getRenameBrand())) return false;
+        break;
       case 0:
       default:
     }
@@ -475,6 +519,10 @@ private static final long serialVersionUID = 0L;
       case 7:
         hash = (37 * hash) + REVISE_LETTER_FIELD_NUMBER;
         hash = (53 * hash) + getReviseLetter().hashCode();
+        break;
+      case 8:
+        hash = (37 * hash) + RENAME_BRAND_FIELD_NUMBER;
+        hash = (53 * hash) + getRenameBrand().hashCode();
         break;
       case 0:
       default:
@@ -578,7 +626,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是七種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -634,6 +682,9 @@ private static final long serialVersionUID = 0L;
       }
       if (reviseLetterBuilder_ != null) {
         reviseLetterBuilder_.clear();
+      }
+      if (renameBrandBuilder_ != null) {
+        renameBrandBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -704,6 +755,10 @@ private static final long serialVersionUID = 0L;
           reviseLetterBuilder_ != null) {
         result.item_ = reviseLetterBuilder_.build();
       }
+      if (itemCase_ == 8 &&
+          renameBrandBuilder_ != null) {
+        result.item_ = renameBrandBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -745,6 +800,10 @@ private static final long serialVersionUID = 0L;
         }
         case REVISE_LETTER: {
           mergeReviseLetter(other.getReviseLetter());
+          break;
+        }
+        case RENAME_BRAND: {
+          mergeRenameBrand(other.getRenameBrand());
           break;
         }
         case ITEM_NOT_SET: {
@@ -826,6 +885,13 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 7;
               break;
             } // case 58
+            case 66: {
+              input.readMessage(
+                  internalGetRenameBrandFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 8;
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1850,6 +1916,148 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 7;
       onChanged();
       return reviseLetterBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateRenameBrand, com.toptomcruise.missy.v2.DealUpdateRenameBrand.Builder, com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder> renameBrandBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     * @return Whether the renameBrand field is set.
+     */
+    @java.lang.Override
+    public boolean hasRenameBrand() {
+      return itemCase_ == 8;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     * @return The renameBrand.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateRenameBrand getRenameBrand() {
+      if (renameBrandBuilder_ == null) {
+        if (itemCase_ == 8) {
+          return (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+      } else {
+        if (itemCase_ == 8) {
+          return renameBrandBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    public Builder setRenameBrand(com.toptomcruise.missy.v2.DealUpdateRenameBrand value) {
+      if (renameBrandBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        renameBrandBuilder_.setMessage(value);
+      }
+      itemCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    public Builder setRenameBrand(
+        com.toptomcruise.missy.v2.DealUpdateRenameBrand.Builder builderForValue) {
+      if (renameBrandBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        renameBrandBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    public Builder mergeRenameBrand(com.toptomcruise.missy.v2.DealUpdateRenameBrand value) {
+      if (renameBrandBuilder_ == null) {
+        if (itemCase_ == 8 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateRenameBrand.newBuilder((com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 8) {
+          renameBrandBuilder_.mergeFrom(value);
+        } else {
+          renameBrandBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    public Builder clearRenameBrand() {
+      if (renameBrandBuilder_ == null) {
+        if (itemCase_ == 8) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 8) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        renameBrandBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateRenameBrand.Builder getRenameBrandBuilder() {
+      return internalGetRenameBrandFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder getRenameBrandOrBuilder() {
+      if ((itemCase_ == 8) && (renameBrandBuilder_ != null)) {
+        return renameBrandBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 8) {
+          return (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateRenameBrand, com.toptomcruise.missy.v2.DealUpdateRenameBrand.Builder, com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder> 
+        internalGetRenameBrandFieldBuilder() {
+      if (renameBrandBuilder_ == null) {
+        if (!(itemCase_ == 8)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
+        }
+        renameBrandBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateRenameBrand, com.toptomcruise.missy.v2.DealUpdateRenameBrand.Builder, com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 8;
+      onChanged();
+      return renameBrandBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

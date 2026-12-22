@@ -39,7 +39,7 @@ public interface DealUpdateApplyItemResultOrBuilder extends
 
   /**
    * <pre>
-   * 只有 applied=false 時有值，且只會是上面四種原因之一。
+   * 只有 applied=false 時有值，且只會是上面五種原因之一。
    * </pre>
    *
    * <code>.missy.v2.DealUpdateApplySkipReason reason = 4 [json_name = "reason"];</code>
@@ -48,7 +48,7 @@ public interface DealUpdateApplyItemResultOrBuilder extends
   int getReasonValue();
   /**
    * <pre>
-   * 只有 applied=false 時有值，且只會是上面四種原因之一。
+   * 只有 applied=false 時有值，且只會是上面五種原因之一。
    * </pre>
    *
    * <code>.missy.v2.DealUpdateApplySkipReason reason = 4 [json_name = "reason"];</code>

@@ -717,6 +717,7 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       "updateTodo",
       "answerPending",
       "reviseLetter",
+      "renameBrand",
     ]);
     const addTodo = suggestionVector.items[3]?.item.value;
     if (addTodo === undefined || !("text" in addTodo) || !("dueDate" in addTodo)) throw new Error("向量缺少 addTodo");
@@ -918,7 +919,7 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       DealUpdateApplyResultSchema,
       data["applyResult"] as never,
     );
-    expect(applyResultVector.items).toHaveLength(7);
+    expect(applyResultVector.items).toHaveLength(8);
     expect(applyResultVector.items[5]?.item?.item.case).toBe("answerPending");
     expect(applyResultVector.items[5]?.applied).toBe(true);
     const vectorFact = applyResultVector.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
@@ -1115,4 +1116,47 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     expect(legacyParsed.item.case).toBeUndefined();
   });
 
+  it("deal-update-suggestion：rename_brand 向量在雲端重放，套用走手動改名路徑且舊版忽略未知 oneof", async () => {
+    const data = vector("deal-update-suggestion.json");
+    const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
+    const rename = suggestionVector.items[7]?.item.value;
+    if (rename === undefined || !("brandId" in rename) || !("newName" in rename) || !("quote" in rename)) throw new Error("向量缺少 renameBrand");
+    const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as { items: Record<string, Record<string, unknown>>[] };
+    const renameJson = suggestionJson.items[7]?.["renameBrand"] as Record<string, unknown>;
+    expect(renameJson).toEqual({ brandId: "brand_qinghe", newName: "晴禾生活選品", quote: "品牌正式改為晴禾生活選品" });
+    const applyResultVector = fromJson(DealUpdateApplyResultSchema, data["applyResult"] as never);
+    expect(applyResultVector.items).toHaveLength(8);
+    expect(applyResultVector.items[7]?.item?.item.case).toBe("renameBrand");
+    expect(applyResultVector.items[7]?.applied).toBe(true);
+
+    const workspace = uniqueWorkspace("ws_vector_rename_brand");
+    const token = await tokenFor(workspace);
+    const request = data["request"] as { text: string; clientMutationId: string };
+    const deal = await createDeal(makeApp(), token, workspace, "cm_vector_rename_deal", "五店擴點");
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: { dealUpdate: () => ({ items: [{ kind: "rename_brand", brandId: BRAND_QINGHE, newName: renameJson["newName"], quote: renameJson["quote"] }] }) },
+      }),
+    });
+    const created = await call<{ suggestionId: string; status: string; items?: Record<string, unknown>[] }>(
+      app, "POST", `/v1/deals/${deal.dealId}/update-suggestions`, { token, json: { text: request.text, clientMutationId: "cm_vector_rename_update_1" } },
+    );
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([{ renameBrand: renameJson }]);
+    const applyRequest = data["applyRequest"] as { mutation: Record<string, unknown> };
+    const applied = await call<{ receipt: { status: string }; items: { item?: Record<string, unknown>; applied?: boolean }[] }>(
+      app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`,
+      { token, json: { mutation: { ...applyRequest.mutation, workspace_id: workspace, entity_id: created.body.suggestionId } } },
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.item).toEqual({ renameBrand: renameJson });
+    const brands = await call<BrandListJson>(app, "GET", "/v1/brands", { token });
+    expect(brands.body.brands.find((brand) => brand.brandId === BRAND_QINGHE)?.displayName).toBe("晴禾生活選品");
+    expect((await call<DealSnapshotJson>(app, "GET", `/v1/deals/${deal.dealId}`, { token })).body.deal.brandDisplayName).toBe("晴禾生活選品");
+    const legacyParsed = fromJson(DealUpdateItemSchema, { futureUnknownRenameBrand: { brandId: "brand_x", newName: "新名字", quote: "q" } }, { ignoreUnknownFields: true });
+    expect(legacyParsed.item.case).toBeUndefined();
+  });
 });

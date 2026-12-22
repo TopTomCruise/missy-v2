@@ -203,10 +203,13 @@
     },
     {
       "action": "brand.rename",
-      "ai": "human-only",
-      "reason": "品牌改名目前沒有 AI 入口，只有使用者能改。",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 rename_brand 建議只在訊息明確顯示品牌正式名稱、改名或錯字時提出（暱稱與簡稱不建議）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用，走與 POST /v1/brands/:brandId/renames 相同的手動改名路徑；新名稱跟另一個既有品牌同名或業務已改過時不套用。",
       "sources": [
-        "cloud:POST /v1/brands/:brandId/renames"
+        "android:T1Actions.completeStatusUpdate",
+        "cloud:POST /v1/brands/:brandId/renames",
+        "cloud:POST /v1/deals/:dealId/update-suggestions",
+        "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"
       ]
     },
     {
@@ -429,7 +432,7 @@
     {
       "action": "dealUpdate.apply",
       "ai": "supported",
-      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo、update_todo、answer_pending、revise_letter 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
+      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo、update_todo、answer_pending、revise_letter、rename_brand 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
       "sources": [
         "android:T1Actions.completeStatusUpdate",
         "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"

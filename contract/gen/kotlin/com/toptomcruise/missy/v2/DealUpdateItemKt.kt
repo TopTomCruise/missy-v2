@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是七種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -199,6 +199,30 @@ public object DealUpdateItemKt {
     public fun hasReviseLetter(): kotlin.Boolean {
       return _builder.hasReviseLetter()
     }
+
+    /**
+     * `.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];`
+     */
+    public var renameBrand: com.toptomcruise.missy.v2.DealUpdateRenameBrand
+      @kotlin.jvm.JvmName("getRenameBrand")
+        get() = _builder.renameBrand
+      @kotlin.jvm.JvmName("setRenameBrand")
+        set(value) {
+        _builder.renameBrand = value
+      }
+    /**
+     * `.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];`
+     */
+    public fun clearRenameBrand() {
+      _builder.clearRenameBrand()
+    }
+    /**
+     * `.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];`
+     * @return Whether the renameBrand field is set.
+     */
+    public fun hasRenameBrand(): kotlin.Boolean {
+      return _builder.hasRenameBrand()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -232,4 +256,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.answerPendingOrNull
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.reviseLetterOrNull: com.toptomcruise.missy.v2.DealUpdateReviseLetter?
   get() = if (hasReviseLetter()) getReviseLetter() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.renameBrandOrNull: com.toptomcruise.missy.v2.DealUpdateRenameBrand?
+  get() = if (hasRenameBrand()) getRenameBrand() else null
 

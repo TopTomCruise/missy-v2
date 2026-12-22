@@ -39,6 +39,8 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
@@ -1731,7 +1733,90 @@ class DealUpdateJourneyTest {
         assertEquals(1, api.updateApplyCalls.size)
     }
 
+    // ---------------------------------------------------------------- 品牌改名（票 #303）
+    @Test
+    fun 品牌改名建議顯示舊名箭頭新名與原句_未按完成前不改_四秒內復原不送出() {
+        seedDeal(); api.seedBrand(brandId, "晴禾選品"); vault.upsertBrandCache(api.brands.getValue(brandId))
+        assertTrue(repository.createContact(ContactDraft(name = "林經理", brandIds = listOf(brandId), phone = "0912000111")) is ContactWriteResult.Saved)
+        val newName = "晴禾生活選品"; val quote = "客戶說品牌正式名稱是晴禾生活選品"
+        api.updateModel = { _, _ -> listOf(brandRenameItem(newName, quote)) }
+        showDealPage()
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾選品" && presenter.ui.value.brandPage?.contacts?.firstOrNull()?.brandNames == listOf("晴禾選品") }
+        openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        assertTag("status-rename-brand:0"); waitText("品牌改名"); waitText("晴禾選品 → $newName"); waitText(quote)
+        assertEquals("晴禾選品", vault.deal(dealId)?.brandDisplayName); assertEquals("晴禾選品", vault.draft(draftId)?.brandDisplayName); assertTrue(api.updateApplyCalls.isEmpty())
+        clickTag("status-pager-complete"); waitText("已更新案情"); compose.onNode(textMatcher("復原") and hasClickAction()).performClick(); compose.waitForIdle(); waitTag("status-pager"); waitText("已復原"); clickTag("status-pager-close"); waitGoneTag("status-pager")
+        clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty()); assertEquals("晴禾選品", vault.deal(dealId)?.brandDisplayName); assertEquals("晴禾選品", vault.draft(draftId)?.brandDisplayName)
+        assertEquals("晴禾選品", vault.brandCache().first { it.brandId == brandId }.displayName); assertEquals("晴禾選品", api.brands.getValue(brandId).displayName); waitTag("deal-update-card:sugg_1")
+    }
+    @Test
+    fun 按完成四秒後套用品牌改名_同品牌案子聯絡人與目錄一起更新_回應遺失重試同編號只套用一次_日誌不記名稱原句() {
+        seedDeal(); api.seedBrand(brandId, "晴禾選品"); vault.upsertBrandCache(api.brands.getValue(brandId))
+        assertTrue(repository.createContact(ContactDraft(name = "林經理", brandIds = listOf(brandId), phone = "0912000111")) is ContactWriteResult.Saved)
+        val newName = "Z9Q_SECRET_BRAND_NEW_8f2a"; val quote = "Z9Q_SECRET_BRAND_QUOTE_5a4f"
+        api.updateModel = { _, _ -> listOf(brandRenameItem(newName, quote), addFactItem("品牌已更新", quote)) }
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        assertTag("status-rename-brand:0"); assertTag("status-suggest-fact:0"); clickTag("status-pager-complete"); waitText("已更新案情")
+        assertEquals("四秒窗內本機還沒改", "晴禾選品", vault.deal(dealId)?.brandDisplayName); assertTrue("四秒窗內不送套用", api.updateApplyCalls.isEmpty())
+        clock.now += 4_000; ShadowLog.clear(); api.dropNextUpdateApplyResponse = true; runBlocking { repository.flushStatusUpdateApplies() }; compose.waitForIdle(); waitTag("status-apply-retry:sugg_1")
+        assertEquals("回應遺失時本機還沒改", "晴禾選品", vault.deal(dealId)?.brandDisplayName); assertEquals("回應遺失時案情還沒加", 3, vault.dealSnapshot(dealId)?.factsCount)
+        val firstId = api.updateApplyCalls.first().clientMutationId
+        compose.onNodeWithTag("status-apply-retry:sugg_1").performScrollTo().performClick(); compose.waitForIdle()
+        awaitPresenter {
+            val snapshot = vault.dealSnapshot(dealId)
+            vault.deal(dealId)?.brandDisplayName == newName && snapshot?.deal?.brandDisplayName == newName && snapshot.factsCount == 4 &&
+                vault.draft(draftId)?.brandDisplayName == newName && vault.brandCache().firstOrNull { it.brandId == brandId }?.displayName == newName &&
+                presenter.ui.value.brandPage?.brandDisplayName == newName && presenter.ui.value.brandPage?.contacts?.firstOrNull()?.brandNames == listOf(newName)
+        }
+        compose.waitForIdle(); waitText(newName)
+        assertEquals("只套用一次、重試用同一個編號", listOf(firstId, firstId), api.updateApplyCalls.map { it.clientMutationId })
+        assertEquals(2L, api.brands.getValue(brandId).revision); assertEquals(newName, api.brands.getValue(brandId).displayName); assertEquals("只多一筆事實", 4, vault.dealSnapshot(dealId)?.factsCount)
+        val logs = ShadowLog.getLogs().map { log -> log.tag + " " + log.msg.orEmpty() + " " + log.throwable?.toString().orEmpty() }
+        assertTrue("日誌不可有品牌名稱：$logs", logs.none { it.contains(newName) }); assertTrue("日誌不可有原句：$logs", logs.none { it.contains(quote) })
+        assertTrue("本機設定不存品牌名稱與原句", vault.settings().values.none { it.contains(newName) || it.contains(quote) })
+    }
+    @Test
+    fun 品牌改名與另一個既有品牌同名_這項不套用收據說已經有同名的品牌_其他項目照套() {
+        seedDeal(); api.seedBrand(brandId, "晴禾選品"); api.seedBrand("brand_other", "晴禾生活選品"); vault.upsertBrandCache(api.brands.getValue(brandId))
+        val quote = "品牌改名為晴禾生活選品"; api.updateModel = { _, _ -> listOf(brandRenameItem("晴禾生活選品", quote), addFactItem("品牌改名了", quote)) }
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        clickTag("status-pager-complete"); waitText("已更新案情"); clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 1 && vault.dealSnapshot(dealId)?.factsCount == 4 }; compose.waitForIdle()
+        waitText("沒套用：晴禾選品"); waitText("已經有同名的品牌"); waitText("品牌改名了")
+        assertEquals("晴禾選品", vault.deal(dealId)?.brandDisplayName); assertEquals("晴禾選品", vault.draft(draftId)?.brandDisplayName)
+        assertEquals("晴禾選品", api.brands.getValue(brandId).displayName); assertEquals(1L, api.brands.getValue(brandId).revision)
+    }
+    @Test
+    fun 建議產生後Tom自己改過品牌名稱_以Tom為準不套用收據說明_其他項目照套() {
+        seedDeal(); api.seedBrand(brandId, "晴禾選品"); vault.upsertBrandCache(api.brands.getValue(brandId))
+        val quote = "品牌改名為晴禾生活選品"; api.updateModel = { _, _ -> listOf(brandRenameItem("晴禾生活選品", quote), addFactItem("品牌改名了", quote)) }
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1")
+        val tomName = "Tom 自己改的品牌名稱"; api.renameBrandOnServer(brandId, tomName); vault.applyBrandRenameLocally(brandId, tomName)
+        clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next"); clickTag("status-pager-complete"); waitText("已更新案情")
+        clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 1 && vault.dealSnapshot(dealId)?.factsCount == 4 }; compose.waitForIdle()
+        waitText("沒套用：$tomName"); waitText("你已經改過，以你的版本為準，這次沒有套用"); waitText("品牌改名了")
+        assertEquals("以 Tom 的版本為準", tomName, vault.deal(dealId)?.brandDisplayName); assertEquals(tomName, vault.draft(draftId)?.brandDisplayName)
+        assertEquals(tomName, api.brands.getValue(brandId).displayName); assertEquals(2L, api.brands.getValue(brandId).revision)
+    }
+
     // ---------------------------------------------------------------- 工具
+
+    private fun brandRenameItem(newName: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
+        renameBrand = com.toptomcruise.missy.v2.dealUpdateRenameBrand {
+            brandId = this@DealUpdateJourneyTest.brandId
+            this.newName = newName
+            this.quote = quote
+        }
+    }
+
+    private fun addFactItem(text: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
+        addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+            this.text = text
+            this.quote = quote
+        }
+    }
 
     private fun newDeals(targetVault: Vault, targetApi: FakeCloudApi) = DealCoordinator(
         vault = targetVault,

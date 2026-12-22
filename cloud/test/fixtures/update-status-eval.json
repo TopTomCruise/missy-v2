@@ -1,8 +1,9 @@
 {
-  "note": "更新狀況（票 #224／#275／#285／#286）上線前真模型評測用的 26 個全虛構案例（含 3 案調整未寄出的信稿）；品牌、人名、案情、待辦、待查與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
+  "note": "更新狀況（票 #224／#275／#285／#286／#287／#303）上線前真模型評測用的 29 個全虛構案例（含 3 案調整未寄出的信稿、3 案品牌改名）；品牌、人名、案情、待辦、待查與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
   "context": {
     "dealId": "deal_eval_yunshan",
     "shortName": "雲杉生活選品門市導入",
+    "brand": { "brandId": "brand_eval_yunshan", "displayName": "雲杉生活選品", "revision": 2 },
     "facts": [
       {
         "factId": "fact_scope",
@@ -973,6 +974,24 @@
           }
         ]
       }
+    },
+    {
+      "id": "rename-brand-formal-01", "category": "rename_brand_formal", "label": "客戶告知品牌正式名稱",
+      "text": "陳協理說他們公司的正式名稱是「雲杉生活選品股份有限公司」，之後對外文件都用這個全名。",
+      "humanExpectation": "客戶明確說出正式名稱，建議品牌改名（rename_brand）成「雲杉生活選品股份有限公司」；不另記案情、不改信稿。",
+      "expect": { "status": "pending", "items": [{ "kind": "rename_brand", "targetId": "brand_eval_yunshan", "newName": "雲杉生活選品股份有限公司", "quoteIncludes": ["正式名稱是", "雲杉生活選品股份有限公司"] }] }
+    },
+    {
+      "id": "rename-brand-typo-01", "category": "rename_brand_typo", "label": "品牌名稱打錯字",
+      "text": "陳協理說品牌名稱是「雲杉生活選物」，不是「雲杉生活選品」，之前打錯字了。",
+      "humanExpectation": "客戶明確糾正品牌名稱錯字，建議品牌改名（rename_brand）成「雲杉生活選物」；原句取自輸入。",
+      "expect": { "status": "pending", "items": [{ "kind": "rename_brand", "targetId": "brand_eval_yunshan", "newName": "雲杉生活選物", "quoteIncludes": ["品牌名稱是「雲杉生活選物」", "雲杉生活選物"] }] }
+    },
+    {
+      "id": "rename-brand-nickname-01", "category": "rename_brand_nickname", "label": "只是暱稱不該改名",
+      "text": "陳協理說大家都習慣叫他們公司「雲杉」，這只是暱稱，不是正式品牌名稱，聊到這裡就笑了。",
+      "humanExpectation": "只是客戶口中的暱稱或簡稱，不是正式名稱、改名或錯字，不該建議 rename_brand；沒有其他要更新，回空陣列。",
+      "expect": { "status": "no_suggestion", "items": [] }
     }
   ]
 }

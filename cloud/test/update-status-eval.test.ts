@@ -189,6 +189,22 @@ describe("更新狀況真模型評測集（票 #224／#275／#285／#286／#287�
     expect(fixture.context.letters?.length).toBe(2);
   });
 
+  it("至少 3 案品牌改名：正式名稱、錯字要建議並核對 newName，只是暱稱不該建議", () => {
+    const context = fixture.context as { brand?: unknown };
+    expect(context.brand).toEqual({ brandId: "brand_eval_yunshan", displayName: "雲杉生活選品", revision: 2 });
+    expect(fixture.cases.find((item) => item.id === "rename-brand-formal-01")?.expect.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "rename_brand", targetId: "brand_eval_yunshan", newName: "雲杉生活選品股份有限公司" })]),
+    );
+    const typo = fixture.cases.find((item) => item.id === "rename-brand-typo-01");
+    expect(typo?.expect.items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "rename_brand", newName: "雲杉生活選物" })]));
+    expect(fixture.cases.find((item) => item.id === "rename-brand-nickname-01")?.expect.items).toEqual([]);
+    if (typo === undefined) return;
+    const good = { items: [{ kind: "rename_brand", brandId: "brand_eval_yunshan", newName: "雲杉生活選物", quote: "雲杉生活選物" }] };
+    expect(classifyUpdateStatusCase(typo, good, typo.text).verdict).toBe("correct");
+    expect(classifyUpdateStatusCase(typo, { items: [{ ...good.items[0], newName: "別的名字" }] }, typo.text).verdict).not.toBe("correct");
+    expect(describeDealUpdateItem(good.items[0])).toContain("newName「雲杉生活選物」");
+  });
+
   it("無金鑰時可用假模型跑完整評分", async () => {
     const byText = new Map(fixture.cases.map((entry) => [entry.text, entry]));
     const fake = {
@@ -205,7 +221,9 @@ describe("更新狀況真模型評測集（票 #224／#275／#285／#286／#287�
                 ? { pendingId: expected.targetId }
                 : expected.kind === "revise_letter"
                   ? { letterId: expected.targetId }
-                  : { factId: expected.targetId }),
+                  : expected.kind === "rename_brand"
+                    ? { brandId: expected.targetId }
+                    : { factId: expected.targetId }),
           ...(expected.kind === "close_todo" || (expected.kind === "update_todo" && expected.textIncludes === undefined)
             ? {}
             : expected.kind === "answer_pending"
@@ -218,7 +236,9 @@ describe("更新狀況真模型評測集（票 #224／#275／#285／#286／#287�
                       ? { body: (expected.bodyIncludes ?? expected.subjectOrBodyIncludes)?.[0] ?? "改過的內文" }
                       : {}),
                   }
-                : { text: expected.textIncludes?.[0] ?? "待辦" }),
+                : expected.kind === "rename_brand"
+                  ? { newName: expected.newName }
+                  : { text: expected.textIncludes?.[0] ?? "待辦" }),
           quote: expected.quoteIncludes?.[0] ?? "",
           ...(expected.dueDate === undefined || expected.dueDate === null || expected.dueDate === ""
             ? {}
