@@ -77,7 +77,7 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 
-/** 個案頁與品牌頁共用的聯絡人區塊；品牌頁不傳 onAdd（入口只有案子頁）。 */
+/** 個案頁與品牌頁共用的聯絡人區塊；兩頁都有新增入口（票 #341）。 */
 @Composable
 fun ContactsSection(
     contacts: List<ContactCardView>,

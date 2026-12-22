@@ -360,6 +360,25 @@ class DealAssignmentRound2Test {
     }
 
     @Test
+    fun 改選到還沒有會議的品牌時_草稿馬上顯示選的那一家而不是原本猜的() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        vault.replaceBrandCache(
+            listOf(com.toptomcruise.missy.v2.Brand.newBuilder().setBrandId("brand_new").setDisplayName("新光茶飲").build()),
+        )
+        show()
+        openDraft("draft_a")
+        clickTag("deal-change")
+        waitForTag("brand-pick-brand:brand_new")
+        compose.onNodeWithTag("brand-pick-brand:brand_new").performScrollTo().performClick()
+        waitForTag("deal-unassigned")
+
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("卡上要寫剛選的品牌，實際：$card", card.contains("新光茶飲"))
+        assertTrue("不能還寫原本猜的品牌，實際：$card", !card.contains("晴禾選品"))
+    }
+
+    @Test
     fun 品牌還沒認出來時_照舊說第一次看到() {
         seedTwoDeals()
         seedDraft(
