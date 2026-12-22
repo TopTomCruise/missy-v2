@@ -82,6 +82,8 @@ import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 fun ContactsSection(
     contacts: List<ContactCardView>,
     onOpen: (String) -> Unit,
+    onRetryDelete: (String) -> Unit,
+    onDismissDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
     onAdd: (() -> Unit)? = null,
 ) {
@@ -145,7 +147,7 @@ fun ContactsSection(
                                 .background(MissyColors.borderSubtle),
                         )
                     }
-                    ContactCardRow(contact, onOpen)
+                    ContactCardRow(contact, onOpen, onRetryDelete, onDismissDelete)
                 }
             }
         }
@@ -154,7 +156,12 @@ fun ContactsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ContactCardRow(contact: ContactCardView, onOpen: (String) -> Unit) {
+private fun ContactCardRow(
+    contact: ContactCardView,
+    onOpen: (String) -> Unit,
+    onRetryDelete: (String) -> Unit,
+    onDismissDelete: (String) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -204,6 +211,13 @@ private fun ContactCardRow(contact: ContactCardView, onOpen: (String) -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        if (contact.deleteFailed) {
+            Meta("刪除沒有送出，聯絡人還在", color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-delete-failed:${contact.id}"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                SmallPillButton("重試刪除", onClick = { onRetryDelete(contact.id) }, modifier = Modifier.testTag("contact-delete-retry:${contact.id}"))
+                SmallPillButton("不刪了", onClick = { onDismissDelete(contact.id) }, modifier = Modifier.testTag("contact-delete-dismiss:${contact.id}"))
             }
         }
     }
@@ -293,11 +307,23 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                             ) {
                                 T1Text("!", MissyType.label, MissyColors.highlighterText)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T1Text("沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
+                                    T1Text(ed.failedTitle ?: "沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
                                     if (!ed.saveError.isNullOrBlank()) {
                                         T1Text(ed.saveError, MissyType.body, MissyColors.highlighterText, modifier = Modifier.testTag("contact-save-error"))
                                     }
                                 }
+                            }
+                        }
+                        if (ed.goneElsewhere) {
+                            ContactWarning("contact-gone") {
+                                T1Text("這筆聯絡人已在其他裝置刪除", MissyType.titleRow, MissyColors.highlighterText)
+                                T1Text("剛打的內容沒有存。", MissyType.body, MissyColors.highlighterText)
+                            }
+                        }
+                        ed.cloudNotice?.let { cloud ->
+                            ContactWarning("contact-cloud-notice") {
+                                T1Text("這筆聯絡人已在其他裝置更新，請確認後再存", MissyType.titleRow, MissyColors.highlighterText)
+                                ContactCloudContent(cloud)
                             }
                         }
                         ed.existing?.let { existing ->
@@ -423,7 +449,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                             SecondaryPillButton(
                                 "刪除聯絡人",
                                 onClick = actions::deleteContact,
-                                enabled = !ed.saving,
+                                enabled = !ed.saving && !ed.goneElsewhere,
                                 fill = true,
                                 modifier = Modifier.testTag("contact-delete"),
                             )
@@ -447,7 +473,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                         PrimaryPillButton(
                             if (ed.saving) "儲存中…" else "儲存",
                             onClick = actions::saveContact,
-                            enabled = !ed.saving && ed.problems.isEmpty() && ed.existing == null,
+                            enabled = !ed.saving && !ed.goneElsewhere && ed.problems.isEmpty() && ed.existing == null,
                             fill = true,
                             modifier = Modifier.weight(1f).testTag("contact-save"),
                         )
@@ -725,4 +751,42 @@ private fun DetailRow(label: String, value: String) {
         Meta(label, modifier = Modifier.width(88.dp))
         Body(value, Modifier.weight(1f))
     }
+}
+
+/** 表單上需要使用者看一眼才能決定的提醒（黃底、黃框，跟儲存失敗同一套）。 */
+/** 票 #292：雲端現在的內容（白底小卡），放在黃色提醒框裡。 */
+@Composable
+private fun ContactCloudContent(cloud: ContactCloudNoticeView) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.raised).padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        T1Text("雲端現在的內容", MissyType.label, MissyColors.textSecondary)
+        T1Text(cloud.name.ifBlank { "未命名" }, MissyType.titleRow)
+        if (cloud.title.isNotBlank()) Meta(cloud.title)
+        if (cloud.email.isNotBlank()) Meta(cloud.email)
+        if (cloud.brandNames.isNotEmpty()) Meta(cloud.brandNames.joinToString("、"))
+    }
+}
+
+/** 信稿補 Email 與通話補姓名撞到別的手機修改時用；衝突那句話已在輸入框下方。 */
+@Composable
+internal fun ContactCloudBox(tag: String, cloud: ContactCloudNoticeView) {
+    ContactWarning(tag) { ContactCloudContent(cloud) }
+}
+
+@Composable
+private fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(MissyRadii.compactMin)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MissyColors.highlighterTint)
+            .border(1.dp, MissyColors.highlighterText.copy(alpha = 0.6f), shape)
+            .padding(MissySpacing.x12)
+            .testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        content = content,
+    )
 }

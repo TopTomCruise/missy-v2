@@ -1147,6 +1147,20 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(outcome.resultJson), outcome.created ? 201 : 200);
   });
 
+  /** 修改聯絡人（票 #292）：版本衝突、已刪除、Email 重複都回 200＋CONFLICT 回執。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/edits", name: "contact_edit" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).updateContact(workspace(c), c.req.param("contactId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 軟刪除聯絡人（票 #292）：帶 MutationRef 本文，所以用 POST。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/delete", name: "contact_delete" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).deleteContact(workspace(c), c.req.param("contactId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
   // ---------------------------------------------------------------- 品牌
 
   registerRoute(app, { method: "GET", path: "/v1/brands", name: "brand_list" }, async (c) => {

@@ -360,6 +360,8 @@ data class BrandPageUi(
     val brandId: String,
     val brandDisplayName: String = "",
     val deals: List<DealSummaryUi>,
+    /** 更新狀況建議與套用狀態的版號：只變那些狀態時，投影內容不變也要讓案子頁重畫（票 #297）。 */
+    val statusUpdateRevision: Long = 0,
 )
 
 data class CallBrandUi(val brandId: String, val displayName: String)

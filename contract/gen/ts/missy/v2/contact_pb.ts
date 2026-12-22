@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/contact.proto.
  */
 export const file_missy_v2_contact: GenFile = /*@__PURE__*/
-  fileDesc("ChZtaXNzeS92Mi9jb250YWN0LnByb3RvEghtaXNzeS52MiK7AgoHQ29udGFjdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEgoKY29udGFjdF9pZBgCIAEoCRIRCglicmFuZF9pZHMYAyADKAkSDAoEbmFtZRgEIAEoCRINCgVlbWFpbBgFIAEoCRIQCghyZXZpc2lvbhgGIAEoAxIlCgVzdGF0ZRgHIAEoDjIWLm1pc3N5LnYyLkNvbnRhY3RTdGF0ZRIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV0aXRsZRgLIAEoCSJICgtDb250YWN0TGlzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSIwoIY29udGFjdHMYAiADKAsyES5taXNzeS52Mi5Db250YWN0IncKDUNyZWF0ZUNvbnRhY3QSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIRCglicmFuZF9pZHMYAiADKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRINCgV0aXRsZRgFIAEoCSKMAQoVQ29udGFjdE11dGF0aW9uUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0EiIKB2NvbnRhY3QYAiABKAsyES5taXNzeS52Mi5Db250YWN0EisKEGV4aXN0aW5nX2NvbnRhY3QYAyABKAsyES5taXNzeS52Mi5Db250YWN0KmIKDENvbnRhY3RTdGF0ZRIdChlDT05UQUNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ09OVEFDVF9TVEFURV9BQ1RJVkUQARIZChVDT05UQUNUX1NUQVRFX0RFTEVURUQQAkJwCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgxDb250YWN0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
+  fileDesc("ChZtaXNzeS92Mi9jb250YWN0LnByb3RvEghtaXNzeS52MiK7AgoHQ29udGFjdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEgoKY29udGFjdF9pZBgCIAEoCRIRCglicmFuZF9pZHMYAyADKAkSDAoEbmFtZRgEIAEoCRINCgVlbWFpbBgFIAEoCRIQCghyZXZpc2lvbhgGIAEoAxIlCgVzdGF0ZRgHIAEoDjIWLm1pc3N5LnYyLkNvbnRhY3RTdGF0ZRIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV0aXRsZRgLIAEoCSJICgtDb250YWN0TGlzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSIwoIY29udGFjdHMYAiADKAsyES5taXNzeS52Mi5Db250YWN0IncKDUNyZWF0ZUNvbnRhY3QSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIRCglicmFuZF9pZHMYAiADKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRINCgV0aXRsZRgFIAEoCSJ3Cg1VcGRhdGVDb250YWN0EicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEQoJYnJhbmRfaWRzGAIgAygJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSDQoFdGl0bGUYBSABKAkiOAoNRGVsZXRlQ29udGFjdBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmIowBChVDb250YWN0TXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSIgoHY29udGFjdBgCIAEoCzIRLm1pc3N5LnYyLkNvbnRhY3QSKwoQZXhpc3RpbmdfY29udGFjdBgDIAEoCzIRLm1pc3N5LnYyLkNvbnRhY3QqYgoMQ29udGFjdFN0YXRlEh0KGUNPTlRBQ1RfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRDT05UQUNUX1NUQVRFX0FDVElWRRABEhkKFUNPTlRBQ1RfU1RBVEVfREVMRVRFRBACQnAKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCDENvbnRhY3RQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.Contact
@@ -165,6 +165,66 @@ export const CreateContactSchema: GenMessage<CreateContact> = /*@__PURE__*/
   messageDesc(file_missy_v2_contact, 2);
 
 /**
+ * 修改聯絡人（票 #292，全量送出四個雲端欄位）。
+ * mutation.entity_id = contact_id；base_revision 是手機開始編輯時看到的版本，須等於雲端目前版本。
+ *
+ * @generated from message missy.v2.UpdateContact
+ */
+export type UpdateContact = Message<"missy.v2.UpdateContact"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: repeated string brand_ids = 2;
+   */
+  brandIds: string[];
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string email = 4;
+   */
+  email: string;
+
+  /**
+   * @generated from field: string title = 5;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message missy.v2.UpdateContact.
+ * Use `create(UpdateContactSchema)` to create a new message.
+ */
+export const UpdateContactSchema: GenMessage<UpdateContact> = /*@__PURE__*/
+  messageDesc(file_missy_v2_contact, 3);
+
+/**
+ * 刪除聯絡人（軟刪除並釋放 Email 唯一鍵）。
+ * mutation.entity_id = contact_id；base_revision 須等於雲端目前版本（已刪除則冪等回 APPLIED）。
+ *
+ * @generated from message missy.v2.DeleteContact
+ */
+export type DeleteContact = Message<"missy.v2.DeleteContact"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+};
+
+/**
+ * Describes the message missy.v2.DeleteContact.
+ * Use `create(DeleteContactSchema)` to create a new message.
+ */
+export const DeleteContactSchema: GenMessage<DeleteContact> = /*@__PURE__*/
+  messageDesc(file_missy_v2_contact, 4);
+
+/**
  * 寫入回執：
  * - APPLIED：contact 為寫入後的最新狀態。
  * - CONFLICT（版本過舊／已刪除）：contact 為雲端目標聯絡人的最新狀態（含 DELETED），conflicts[0].field = "revision" 或 "state"。
@@ -194,7 +254,7 @@ export type ContactMutationResult = Message<"missy.v2.ContactMutationResult"> & 
  * Use `create(ContactMutationResultSchema)` to create a new message.
  */
 export const ContactMutationResultSchema: GenMessage<ContactMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_contact, 3);
+  messageDesc(file_missy_v2_contact, 5);
 
 /**
  * 聯絡人上雲只存品牌、稱呼、Email 與職稱；電話、LINE 名稱、公司、統編與名片原圖

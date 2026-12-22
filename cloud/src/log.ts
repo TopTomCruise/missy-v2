@@ -36,6 +36,8 @@ export type RouteName =
   | "brand_create"
   | "contact_list"
   | "contact_create"
+  | "contact_edit"
+  | "contact_delete"
   | "brand_rename"
   | "draft_brand_assign"
   | "letter_edit"

@@ -67,6 +67,48 @@ export function decideContactCreate(input: {
   return { kind: "duplicate_email", existing: input.activeEmailOwner };
 }
 
+export interface ContactVersion extends ContactIdentity {
+  readonly state: ContactState;
+}
+export type ContactUpdateDecision =
+  | { readonly kind: "update"; readonly revision: number }
+  | { readonly kind: "stale"; readonly field: "state" | "revision" }
+  | { readonly kind: "duplicate_email"; readonly existing: ContactIdentity };
+
+/**
+ * 修改（票 #292）：刪掉的永遠不復活；看的版本要等於雲端目前版本（不蓋掉別台手機）；
+ * 最後才看 Email 是否被另一位活躍聯絡人用著。
+ */
+export function decideContactUpdate(input: {
+  readonly current: ContactVersion;
+  readonly baseRevision: bigint;
+  readonly normalized: ContactWriteInput;
+  readonly activeEmailOwner: ContactIdentity | null;
+}): ContactUpdateDecision {
+  if (input.current.state === CONTACT_STATE_DELETED) return { kind: "stale", field: "state" };
+  if (input.baseRevision !== BigInt(input.current.revision)) return { kind: "stale", field: "revision" };
+  const owner = input.activeEmailOwner;
+  if (input.normalized.email.length > 0 && owner !== null && owner.contactId !== input.current.contactId) {
+    return { kind: "duplicate_email", existing: owner };
+  }
+  return { kind: "update", revision: input.current.revision + 1 };
+}
+
+export type ContactDeleteDecision =
+  | { readonly kind: "delete"; readonly revision: number }
+  | { readonly kind: "already_deleted" }
+  | { readonly kind: "stale" };
+
+/** 刪除：已刪除視為目標已成立（冪等）；版本過舊不刪，讓使用者看過雲端內容再決定。 */
+export function decideContactDelete(input: {
+  readonly current: ContactVersion;
+  readonly baseRevision: bigint;
+}): ContactDeleteDecision {
+  if (input.current.state === CONTACT_STATE_DELETED) return { kind: "already_deleted" };
+  if (input.baseRevision !== BigInt(input.current.revision)) return { kind: "stale" };
+  return { kind: "delete", revision: input.current.revision + 1 };
+}
+
 /** 資料庫的 state 欄位與契約列舉數字一致（V17 使用）。 */
 export const CONTACT_STATE_ACTIVE: ContactState = 1;
 export const CONTACT_STATE_DELETED: ContactState = 2;

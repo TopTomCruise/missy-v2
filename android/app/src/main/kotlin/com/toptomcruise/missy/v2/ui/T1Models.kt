@@ -196,9 +196,16 @@ enum class T1StateId(val group: String, val label: String) {
     K25("K", "聯絡人・沒有相機權限"),
     K26("K", "聯絡人・沒認出欄位"),
     K27("K", "聯絡人・離開核對確認"),
+    K28("K", "聯絡人・其他裝置改過"),
+    K29("K", "聯絡人・其他裝置已刪除"),
+    K30("K", "品牌頁・刪除沒有送出"),
+    K31("K", "聯絡人・沒網路不能刪除"),
+    K32("K", "信稿・存回時其他裝置改過"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
+    CALL_C7("通話", "通話草稿・補姓名沒有網路"),
+    CALL_C7X("通話", "通話草稿・補姓名時其他裝置改過"),
     CALL_C9("通話", "LINE 通話・未存名稱先選品牌"),
     CALL_C10("通話", "LINE 通話・記住這個 LINE 名稱？"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
@@ -564,6 +571,22 @@ data class ContactCardView(
     val lineName: String = "",
     val taxId: String = "",
     val brandIds: List<String> = emptyList(),
+    /** 票 #292：刪除沒有送到雲端，卡片留著讓使用者重試或放棄。 */
+    val deleteFailed: Boolean = false,
+)
+
+/** 票 #292：別的手機先改過時，雲端現在的內容。 */
+data class ContactCloudNoticeView(val name: String, val title: String, val email: String, val brandNames: List<String>)
+
+/** 票 #292：通話「補姓名」要等雲端回覆；沒存好時面板與輸入都留著。 */
+data class CallNameSaveView(
+    val draftId: String,
+    val name: String,
+    val saving: Boolean = false,
+    val error: String? = null,
+    val done: Boolean = false,
+    /** 別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 )
 
 data class KnownBrandView(val id: String, val name: String)
@@ -621,6 +644,11 @@ data class ContactEditorView(
     val scan: CardScanView? = null,
     /** 新增時固定的 client_mutation_id：重試沿用同一個，雲端才不會建第二筆。 */
     val cloudMutationId: String = "",
+    /** 票 #292：打開表單時看到的雲端版本；修改與刪除用它當 base。 */
+    val cloudBase: com.toptomcruise.missy.v2.data.contact.ContactCloudBase? = null,
+    val cloudNotice: ContactCloudNoticeView? = null,
+    val goneElsewhere: Boolean = false,
+    val failedTitle: String? = null,
 ) {
     val isAdd: Boolean get() = contactId == null
 }
@@ -635,6 +663,10 @@ data class MailRecipientRowView(
     val emailError: String? = null,
     val updateFailed: String? = null,
     val pendingContactName: String? = null,
+    /** 票 #292：聯絡人 Email 正在等雲端回覆。 */
+    val saving: Boolean = false,
+    /** 票 #292：別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 ) {
     val noEmail: Boolean get() = email.isBlank()
     val label: String get() = when {
@@ -1336,6 +1368,10 @@ interface T1Actions {
     fun saveContact() = Unit
     fun deleteContact() = Unit
     fun showExistingContact() = Unit
+    /** 票 #292：刪除沒送出去的那張卡：重試同一筆，或放棄（聯絡人留著）。 */
+    fun retryContactDelete(contactId: String) = Unit
+    fun dismissContactDelete(contactId: String) = Unit
+    fun dismissCallNameSave() = Unit
     fun dismissExistingContact() = Unit
     fun openContactCardScan() = Unit
     fun dismissContactCardScanSource() = Unit
@@ -1386,6 +1422,7 @@ data class T1Ui(
     val contactEditor: ContactEditorView? = null,
     /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */
     val mailContacts: MailContactsView? = null,
+    val callNameSave: CallNameSaveView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,
