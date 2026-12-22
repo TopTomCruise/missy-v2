@@ -608,7 +608,9 @@ class T1Presenter(
         val pagerState = statusPager?.takeIf { it.dealId == currentDealId && _ui.value.screen == T1Screen.Deal }
         val pagerView = pagerState?.let { state -> statusPagerView(state, dealView, brandView?.brandDisplayName.orEmpty()) }
         if (pagerState != null && pagerView == null) statusPager = null
-        val skippedViews = currentDealId?.let { id -> dealUpdateSkippedViews(id, dealView) }.orEmpty()
+        // 跟案情同一份投影；另外讀記憶體會配上還沒重畫的舊案情（票 #328）。
+        val skipped = brandPage?.deals?.firstOrNull { it.dealId == currentDealId }?.updateSkipped.orEmpty()
+        val skippedViews = dealUpdateSkippedViews(skipped, dealView)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
             home = homeView.copy(
@@ -2351,8 +2353,11 @@ class T1Presenter(
         }
     }
 
-    private fun dealUpdateSkippedViews(dealId: String, deal: DealSummaryView?): List<DealUpdateSkippedView> =
-        repository?.statusUpdateSkipped(dealId).orEmpty().map { item ->
+    private fun dealUpdateSkippedViews(
+        skipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem>,
+        deal: DealSummaryView?,
+    ): List<DealUpdateSkippedView> =
+        skipped.map { item ->
             val text = when (item.kind) {
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REPLACE_FACT ->
                     deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"

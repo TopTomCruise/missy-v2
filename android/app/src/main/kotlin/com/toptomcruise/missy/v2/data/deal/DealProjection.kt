@@ -4,8 +4,10 @@ import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandFactSource
 import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.BrandFactState
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.confirmedAtOrNull
@@ -419,7 +421,8 @@ object DealProjection {
                     }
                     DealUpdateOverlayKind.ANSWER_PENDING -> {
                         val id = "pending_answer_${item.suggestionId}_${item.index}"
-                        if (id !in facts) {
+                        // 手機已經知道這題不是待查了（Tom 自己答過、或雲端回來了）：雲端不會套用，不畫回答（票 #328）。
+                        if (id !in facts && !pendingClosed(vault, snapshot, item.targetId)) {
                             val added = BrandFact.newBuilder()
                                 .setWorkspaceId(snapshot?.workspaceId.orEmpty())
                                 .setBrandId(brandId)
@@ -462,7 +465,14 @@ object DealProjection {
             shortName = shortName.ifBlank { snapshot?.deal?.shortName.orEmpty() },
             facts = facts.values.toList(),
             todos = todos.values.toList(),
+            updateSkipped = overlay?.skipped.orEmpty(),
         )
+    }
+
+    private fun pendingClosed(vault: Vault, snapshot: DealSnapshot?, pendingId: String): Boolean {
+        if (snapshot?.factsList?.any { it.pendingId == pendingId && it.text.isNotBlank() } == true) return true
+        val status = vault.pendingCard(pendingId)?.question?.status ?: return false
+        return status != PendingStatus.PENDING_STATUS_OPEN
     }
 
     private fun supplementSource(quote: String, timeMs: Long): BrandFactSource =

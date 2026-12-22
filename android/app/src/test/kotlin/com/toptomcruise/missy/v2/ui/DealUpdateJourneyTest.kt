@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterParagraph
 import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
@@ -1921,6 +1922,103 @@ class DealUpdateJourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 沒套用不蓋回答章（票 #328）
+
+    @Test
+    fun 套用結果回來時案子頁還沒重畫完_沒套用提示不可和回答章一起出現() {
+        openAnswerSuggestion()
+        clickTag("status-pager-complete")
+        waitTag(answerCardTag)
+        clock.now += 4_000
+        api.answerPendingOnServer(dealId, pendingId, "Tom 已經回答了")
+        // 固定時序：背景重畫案子頁停在半路，畫面手上還是套用前那一份。
+        val release = java.util.concurrent.CountDownLatch(1)
+        network.holdBackground = release
+        try {
+            runBlocking { repository.flushStatusUpdateApplies() }
+            presenter.closeStatusPager() // 任何一個點按都會重畫
+            compose.waitForIdle()
+            assertFalse("「這次沒套用」和回答章不可同時在畫面上", composeHasText(alreadyAnswered) && existsTag(answerCardTag))
+        } finally {
+            network.holdBackground = null
+            release.countDown()
+        }
+        waitText(alreadyAnswered)
+        waitGoneTag(answerCardTag)
+    }
+
+    @Test
+    fun Tom在這支手機答過那題後才按完成_不蓋回答章() {
+        openAnswerSuggestion()
+        assertNotNull(
+            repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Tom 已經回答了"),
+        )
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineDecisions() }
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, vault.pendingCard(pendingId)?.status)
+        // 真雲端是同一筆待查；假雲端的案子狀態另外記，要一起答掉。
+        api.answerPendingOnServer(dealId, pendingId, "Tom 已經回答了")
+        completeWithoutAnswerStamp()
+    }
+
+    @Test
+    fun 手機已從雲端拿到Tom的回答後按完成_不蓋回答章() {
+        openAnswerSuggestion()
+        api.answerPendingOnServer(dealId, pendingId, "Tom 已經回答了")
+        // 背景補拉拿到的案子快照：多了 Tom 回答那一筆（待查本身這台還沒更新）。
+        val answered = BrandFact.newBuilder()
+            .setWorkspaceId(workspace)
+            .setBrandId(brandId)
+            .setDealId(dealId)
+            .setBrandFactId("bfact_a_budget_owner")
+            .setPendingId(pendingId)
+            .setText("Tom 已經回答了")
+            .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+            .setRevision(1)
+            .build()
+        vault.saveDealSnapshot(vault.dealSnapshot(dealId)!!.toBuilder().addFacts(answered).build())
+        completeWithoutAnswerStamp()
+    }
+
+    private val answerCardTag = "fact-card:pending_answer_sugg_1_0"
+    private val alreadyAnswered = "這個待查已經回答過了"
+
+    /** 送出一份含「回答待查＋新案情」的建議，停在逐項看。 */
+    private fun openAnswerSuggestion() {
+        seedDeal()
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        answer = "預算由陳協理簽核"
+                        quote = "預算由陳協理簽核"
+                    }
+                },
+                addFactItem("本季先暫緩", "本季先暫緩"),
+            )
+        }
+        showDealPage()
+        openCompose()
+        type("陳協理說預算由他簽核，本季先暫緩")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+    }
+
+    /** 按完成：其他項目照常先顯示，回答章從頭到尾不出現，送出後看得到沒套用。 */
+    private fun completeWithoutAnswerStamp() {
+        clickTag("status-pager-complete")
+        waitTag("fact-card:pending_update_sugg_1_1")
+        assertFalse("已經知道答過了，4 秒窗內也不蓋回答章", existsTag(answerCardTag))
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        waitText(alreadyAnswered)
+        assertFalse("沒套用不蓋回答章", existsTag(answerCardTag))
+    }
+
     // ---------------------------------------------------------------- 工具
 
     private fun brandRenameItem(newName: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
@@ -2238,7 +2336,12 @@ class DealUpdateJourneyTest {
         override val online: Flow<Boolean> = state
         /** 只觸發一次：讓測試在投影讀到一半時插進別的事。 */
         @Volatile var onNextAsk: (() -> Unit)? = null
+        /** 有值時背景投影停在這裡，主執行緒照常跑：固定「結果回來、畫面還沒重畫」的時序。 */
+        @Volatile var holdBackground: java.util.concurrent.CountDownLatch? = null
         override fun isOnlineNow(): Boolean {
+            if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                holdBackground?.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            }
             onNextAsk?.let { hook -> onNextAsk = null; hook() }
             return state.value
         }
