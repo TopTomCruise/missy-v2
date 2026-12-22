@@ -1,14 +1,18 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DealUpdateStatus
 import com.toptomcruise.missy.v2.DealUpdateSuggestionList
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
+import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.OnlineActionEngine
@@ -16,6 +20,9 @@ import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.OnlinePendingAnswer
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.dealUpdateSuggestion
+import com.toptomcruise.missy.v2.pendingQuestion
+import com.toptomcruise.missy.v2.summary
+import com.toptomcruise.missy.v2.ui.dealLabelDraft
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,6 +30,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
+import kotlin.concurrent.thread
 
 /** 票 #322：引擎鎖與資料庫的順序。檢查本身（[guardingLockOrder]）與每一個進鎖的入口。 */
 class LockOrderGuardTest {
@@ -157,9 +165,18 @@ class LockOrderGuardTest {
             },
         )
 
+        assertNoViolations(entries, cloud)
+    }
+
+    private fun assertNoViolations(
+        entries: Map<String, World.() -> Unit>,
+        cloud: CloudApi,
+        seed: World.() -> Unit = {},
+    ) {
         val violations = entries.mapNotNull { (name, call) ->
             val world = World(cloud)
             runCatching {
+                world.seed()
                 world.call()
                 // 違規被入口裡面的 runCatching 吞掉的話，這一次存取會紅。
                 world.vault.setting("lock-order-probe")
@@ -168,4 +185,102 @@ class LockOrderGuardTest {
 
         assertEquals("", violations.joinToString("\n"))
     }
+
+    /** `crossLock` 在歸案裡是「交易 → 引擎鎖 → crossLock」，所以拿著它也不能在交易外讀資料庫。 */
+    @Test
+    fun `跨品牌選案和開新品牌拿著 crossLock 時，不在交易外讀資料庫`() {
+        // 草稿沒帶工作區、品牌名沒快取：兩個入口都要回頭讀資料庫。
+        val draft = dealLabelDraft(
+            draftId = "draft_a",
+            dealId = "",
+            dealShortName = "",
+            status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED,
+            brandId = "brand_a",
+            brandDisplayName = "山嵐",
+        ).toBuilder().setWorkspaceId("").build()
+        val entries: Map<String, World.() -> Unit> = mapOf(
+            "startNewBrand" to {
+                assertTrue("要真的走到鎖裡", deals.startNewBrand("draft_a", "新品牌") is NewBrandStart.Started)
+            },
+            "startCrossBrand" to {
+                assertNotNull("要真的走到鎖裡", deals.startCrossBrand("draft_a", "brand_b", ""))
+            },
+        )
+
+        assertNoViolations(entries, FakeCloudApi()) { vault.saveDraft(draft) }
+    }
+
+    /**
+     * 判斷（這一題還開著嗎）和登記（記成在路上）要是拆成兩段，中間一定會放開一次資料庫。
+     * 所以按下回答的路上每放開一次就試一次：第 1、2、3… 次放開時讓背景補拉帶著「已回答」進來，
+     * 直到沒有下一次。收下了，這一題就得還開著；補拉搶先套用了，就不能收。時序是指定的，不靠碰運氣。
+     */
+    @Test
+    fun `回答待查的判斷和登記之間，背景補拉插不進來`() {
+        var turn = 1
+        do {
+            val releases = answerWithRefreshAtRelease(turn)
+            turn++
+        } while (turn <= releases)
+    }
+
+    /** 按下回答，第 [turn] 次放開資料庫時讓背景補拉跑完。回傳按下回答這一路總共放開幾次。 */
+    private fun answerWithRefreshAtRelease(turn: Int): Int {
+        val open = questionDraft(PendingStatus.PENDING_STATUS_OPEN, revision = 2, conclusion = "原本的結論")
+        val cloud = object : CloudApi by FakeCloudApi() {
+            override suspend fun getDraft(draftId: String): Draft =
+                questionDraft(PendingStatus.PENDING_STATUS_ANSWERED, revision = 3, conclusion = "雲端的新結論")
+        }
+        var onRelease: () -> Unit = {}
+        val vault = Vault(testDatabase { onRelease() }, clock, { ZoneId.of("Asia/Taipei") })
+        val editor = DraftEditor(vault, cloud, clock, schedule = {})
+        vault.saveDraft(open)
+        val pressing = Thread.currentThread()
+        var releases = 0
+        var background: Thread? = null
+        onRelease = {
+            if (Thread.currentThread() === pressing && ++releases == turn) {
+                background = thread { runBlocking { editor.refresh("draft_a") } }.also { it.join(10_000) }
+            }
+        }
+
+        val accepted = editor.startOnlinePendingAnswer(
+            "pending_a",
+            PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
+            onlineNow = true,
+        )
+        onRelease = {}
+
+        val refresh = requireNotNull(background) { "按下回答的路上沒有放開過資料庫" }
+        refresh.join(10_000)
+        assertEquals("補拉要真的套用過", "雲端的新結論", vault.draft("draft_a")?.summary?.conclusion)
+        if (accepted != null) {
+            assertEquals(
+                "第 $turn 次放開資料庫時補拉插了進來，卻還是收下回答",
+                PendingStatus.PENDING_STATUS_OPEN,
+                vault.pendingCard("pending_a")?.status,
+            )
+        }
+        return releases
+    }
+
+    private fun questionDraft(status: PendingStatus, revision: Long, conclusion: String): Draft =
+        dealLabelDraft(
+            draftId = "draft_a",
+            dealId = "",
+            dealShortName = "",
+            status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED,
+        ).toBuilder()
+            .setSummary(summary { this.conclusion = conclusion })
+            .addPending(
+                pendingQuestion {
+                    workspaceId = "ws_test"
+                    pendingId = "pending_a"
+                    draftId = "draft_a"
+                    reason = "原話沒有提到是誰核准"
+                    this.status = status
+                    this.revision = revision
+                },
+            )
+            .build()
 }

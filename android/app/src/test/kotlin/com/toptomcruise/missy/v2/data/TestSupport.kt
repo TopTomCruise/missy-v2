@@ -106,10 +106,11 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
 private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, app.cash.sqldelight.db.SqlDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())
 
-fun testDatabase(): MissyDatabase {
+/** [onRelease]：某條執行緒剛把資料庫連線還回去（一筆交易做完，或交易外的一次讀寫做完）。 */
+fun testDatabase(onRelease: () -> Unit = {}): MissyDatabase {
     // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；明確載入一次。
     Class.forName("org.sqlite.JDBC")
-    val driver = PhoneLikeDriver()
+    val driver = PhoneLikeDriver(onRelease)
     MissyDatabase.Schema.create(driver).value
     return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
 }
@@ -124,6 +125,7 @@ private const val LOCK_WAIT_SECONDS = 30L
  * 沒有 looper 的純 JVM 測試，改在建庫執行緒下一次借連線時丟。
  */
 private class PhoneLikeDriver(
+    private val onRelease: () -> Unit,
     private val memory: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
 ) : JdbcDriver() {
     private val creator = Thread.currentThread()
@@ -146,7 +148,10 @@ private class PhoneLikeDriver(
         return memory.getConnection()
     }
 
-    override fun closeConnection(connection: Connection) = lock.unlock()
+    override fun closeConnection(connection: Connection) {
+        lock.unlock()
+        if (!lock.isHeldByCurrentThread) onRelease()
+    }
 
     override fun Connection.beginTransaction() = reporting { send("BEGIN TRANSACTION") }
 
