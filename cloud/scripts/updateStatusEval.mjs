@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 更新狀況（票 #224）上線前真模型評測：直接以 OpenAI 相容格式呼叫 OpenKodo
+ * 更新狀況（票 #224／#275／#285）上線前真模型評測：直接以 OpenAI 相容格式呼叫 OpenKodo
  * （https://api.openkodo.ai/v1，模型 deepseek-v4.1-flash-1214；Tom 2026-12-21 決定，
  * 票 #271 把正式雲端 client 改過去）。不經過 staging 網址。
  *
@@ -197,8 +197,10 @@ export function createOpenKodoDealUpdateClient(protocol, options) {
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
-  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId ?? actual.letterId)) return false;
+  const target = actual.factId ?? actual.todoId ?? actual.pendingId ?? actual.letterId;
+  if (expected.targetId !== undefined && expected.targetId !== target) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => asText(actual.text).includes(word))) return false;
+  if (expected.answerIncludes !== undefined && !expected.answerIncludes.some((word) => asText(actual.answer).includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => asText(actual.quote).includes(word))) return false;
   if (expected.subjectIncludes !== undefined && !expected.subjectIncludes.some((word) => asText(actual.subject).includes(word))) return false;
   if (expected.bodyIncludes !== undefined && !expected.bodyIncludes.some((word) => asText(actual.body).includes(word))) return false;
@@ -225,13 +227,26 @@ export function describeDealUpdateItem(entry) {
   const target =
     kind === "replace_fact"
       ? asText(item.factId)
-      : kind === "close_todo"
+      : kind === "close_todo" || kind === "update_todo"
         ? asText(item.todoId)
-        : kind === "revise_letter"
-          ? asText(item.letterId)
-          : "";
-  const text = kind === "close_todo" ? "" : ` text「${asText(item.text)}」`;
-  const due = kind === "add_todo" && asText(item.dueDate).trim().length > 0 ? ` dueDate「${asText(item.dueDate)}」` : "";
+        : kind === "answer_pending"
+          ? asText(item.pendingId)
+          : kind === "revise_letter"
+            ? asText(item.letterId)
+            : "";
+  const textValue = asText(item.text);
+  const text =
+    kind === "close_todo" || kind === "revise_letter"
+      ? ""
+      : kind === "answer_pending"
+        ? ` answer「${asText(item.answer)}」`
+        : kind === "update_todo" && textValue.trim().length === 0
+          ? ""
+          : ` text「${textValue}」`;
+  const due =
+    (kind === "add_todo" || kind === "update_todo") && asText(item.dueDate).trim().length > 0
+      ? ` dueDate「${asText(item.dueDate)}」`
+      : "";
   const revise =
     kind === "revise_letter"
       ? ` reason「${asText(item.reason)}」${asText(item.subject).length > 0 ? ` subject「${asText(item.subject)}」` : ""}${asText(item.body).length > 0 ? ` body「${asText(item.body)}」` : ""}`
@@ -509,7 +524,7 @@ export function formatUpdateStatusEvalMarkdown(run, meta) {
           .map(([reason, count]) => `${reason} ${count}`)
           .join("、")}）`;
   const lines = [
-    "# 更新狀況（票 #224）真模型評測報告",
+    "# 更新狀況（票 #224／#275／#285）真模型評測報告",
     "",
     `- 執行時間：${meta.runAtIso}`,
     `- 模型：\`${meta.model}\`（OpenKodo，OpenAI 相容 \`${meta.endpoint}\`；system prompt／user message／解析沿用票 #222 \`cloud/src/dealUpdateProtocol.ts\`）`,

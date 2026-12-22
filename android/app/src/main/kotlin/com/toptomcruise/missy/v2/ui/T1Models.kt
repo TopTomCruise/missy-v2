@@ -423,7 +423,7 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, REVISE_LETTER }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER }
 
 data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
@@ -435,6 +435,10 @@ data class DealUpdateItemView(
     /** 建議取代的舊內容；沒有就 null。 */
     val targetText: String? = null,
     val dueLabel: String? = null,
+    /** 回答待查要顯示的待查問題文字；其他種類沒有。 */
+    val pendingQuestion: String? = null,
+    val newText: String? = null,
+    val previousDueLabel: String? = null,
     val reason: String? = null,
     val changes: List<DealUpdateFieldChangeView> = emptyList(),
 )
@@ -465,6 +469,8 @@ data class StatusUpdatePagerView(
     val quotes: List<String>,
     val suggestedFacts: List<DealUpdateItemView>,
     val addedTodos: List<DealUpdateItemView> = emptyList(),
+    val answeredPendings: List<DealUpdateItemView> = emptyList(),
+    val updatedTodos: List<DealUpdateItemView> = emptyList(),
     val revisedLetters: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
@@ -1076,6 +1082,20 @@ data class UndoView(val clientMutationId: String, val message: String, val reaso
 
 data class NoticeView(val message: String, val undo: UndoView? = null, val reasons: List<String> = emptyList())
 
+/** 刪卡原因膠囊的唯一文案與契約對照；不新增原因種類。 */
+private val TODO_REMOVAL_REASON_LABELS_BY_REASON: Map<SuppressionReason, String> = linkedMapOf(
+    SuppressionReason.SUPPRESSION_REASON_ALREADY_HANDLED to "已私下處理",
+    SuppressionReason.SUPPRESSION_REASON_TOO_EARLY to "時機太早",
+    SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND to "以後別推這類",
+)
+
+val TODO_REMOVAL_REASON_LABELS: List<String> = TODO_REMOVAL_REASON_LABELS_BY_REASON.values.toList()
+
+fun removalReasonLabel(reason: SuppressionReason): String = TODO_REMOVAL_REASON_LABELS_BY_REASON[reason].orEmpty()
+
+fun suppressionReasonOfLabel(label: String): SuppressionReason? =
+    TODO_REMOVAL_REASON_LABELS_BY_REASON.entries.firstOrNull { it.value == label }?.key
+
 /** 首頁「稍後」與逐項處理 ⋯「稍後」共用同一句快訊文案。 */
 internal fun draftSnoozedMessage(wakeLabel: String): String =
     "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
@@ -1160,6 +1180,8 @@ interface T1Actions {
         replyText: String = "",
         removalReason: SuppressionReason? = null,
     ): String? = null
+    /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上；不是那筆或已送出回 false。 */
+    fun recordTodoRemovalReason(clientMutationId: String, reason: SuppressionReason): Boolean = false
     fun editLetter(
         letterId: String,
         field: LetterField,

@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 沒套用的兩種原因；其餘失敗整份拒絕、什麼都不改。
+ * 沒套用的原因；其餘失敗整份拒絕、什麼都不改。
  * </pre>
  *
  * Protobuf enum {@code missy.v2.DealUpdateApplySkipReason}
@@ -37,12 +37,20 @@ public enum DealUpdateApplySkipReason
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL(2),
   /**
    * <pre>
+   * 待查已被回答（手工或另一份建議）
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3;</code>
+   */
+  DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED(3),
+  /**
+   * <pre>
    * 信稿已寄出或已刪除，不能再改
    * </pre>
    *
-   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 3;</code>
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4;</code>
    */
-  DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE(3),
+  DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE(4),
   UNRECOGNIZED(-1),
   ;
 
@@ -77,12 +85,20 @@ public enum DealUpdateApplySkipReason
   public static final int DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL_VALUE = 2;
   /**
    * <pre>
+   * 待查已被回答（手工或另一份建議）
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3;</code>
+   */
+  public static final int DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED_VALUE = 3;
+  /**
+   * <pre>
    * 信稿已寄出或已刪除，不能再改
    * </pre>
    *
-   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 3;</code>
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4;</code>
    */
-  public static final int DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE = 3;
+  public static final int DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE = 4;
 
 
   public final int getNumber() {
@@ -112,7 +128,8 @@ public enum DealUpdateApplySkipReason
       case 0: return DEAL_UPDATE_APPLY_SKIP_REASON_UNSPECIFIED;
       case 1: return DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED;
       case 2: return DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL;
-      case 3: return DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE;
+      case 3: return DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED;
+      case 4: return DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE;
       default: return null;
     }
   }

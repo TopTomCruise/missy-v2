@@ -56,7 +56,15 @@ fun T1App(
                                     notice.undo?.let { presenter.undo(it.clientMutationId) }
                                 },
                                 reasons = notice.reasons,
-                                onReason = { presenter.notice("已記下原因：$it") },
+                                onReason = { reason ->
+                                    val mapped = suppressionReasonOfLabel(reason)
+                                    val undo = notice.undo
+                                    if (undo == null || mapped == null ||
+                                        !presenter.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                                    ) {
+                                        presenter.notice("已記下原因：$reason")
+                                    }
+                                },
                             )
                         }
                     }

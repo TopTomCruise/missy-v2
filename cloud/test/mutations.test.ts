@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
@@ -773,6 +773,77 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
     });
     expect(seen[1]?.timezone).toBe("Asia/Taipei");
     expect(Math.abs(seen[1]!.repliedAt.getTime() - Date.now())).toBeLessThan(60_000);
+  });
+});
+
+describe("刪卡原因（票 #280）", () => {
+  async function todoRow(workspace: string, todoId: string) {
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    return runInDurableObject(stub, (_instance, state) => {
+      const row = state.storage.sql
+        .exec("SELECT state, removal_reason, removed_at, revision FROM todo WHERE todo_id = ?", todoId)
+        .one() as { state: number; removal_reason: number | null; removed_at: string | null; revision: number };
+      const suppressed = state.storage.sql
+        .exec("SELECT COUNT(*) AS count FROM suppression WHERE question_key = ?", `projection:todo:${todoId}`)
+        .one() as { count: number };
+      return { ...row, suppressed: suppressed.count };
+    });
+  }
+
+  it("帶原因的 REMOVE 一起存進 todo；同一筆重送只生效一次，日誌不記待辦內容", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    const body = {
+      mutation: mutation(todo.todoId, workspace, "cm_todo_reason_once", todo.revision),
+      kind: "TODO_ACTION_KIND_REMOVE",
+      removal_reason: "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND",
+    };
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const first = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+      const replay = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+      expect(first.status).toBe(200);
+      expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      expect(first.body.revision).toBe("2");
+      expect(replay.body).toEqual(first.body);
+      const row = await todoRow(workspace, todo.todoId);
+      expect(row).toMatchObject({ state: 5, removal_reason: 3, revision: 2, suppressed: 1 });
+      expect(typeof row.removed_at).toBe("string");
+      expect(logs.length).toBeGreaterThan(0);
+      expect(logs.some((line) => line.includes("todo_action"))).toBe(true);
+      expect(logs.join("\n")).not.toContain(todo.text);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("舊版手機送 REMOVE 不帶原因：照常移除，removal_reason 留空", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING_NEXT);
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    const removed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_todo_old_apk_remove", todo.revision),
+        kind: "TODO_ACTION_KIND_REMOVE",
+      },
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const row = await todoRow(workspace, todo.todoId);
+    expect(row).toMatchObject({ state: 5, removal_reason: null, revision: 2, suppressed: 1 });
   });
 });
 

@@ -5,7 +5,7 @@
 import { parseDueText } from "./draftProtocol";
 import { DEAL_UPDATE_TIMEZONE, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 
-export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "letter_unavailable";
+export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "pending_already_answered" | "letter_unavailable";
 
 /** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
 export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
@@ -32,6 +32,12 @@ export interface ApplyTodoSnapshot {
   readonly revision: number;
   /** DONE 或 DISMISSED：已結束的待辦不再被建議改寫。 */
   readonly finished: boolean;
+}
+
+export interface ApplyPendingSnapshot {
+  readonly pendingId: string;
+  /** open 以外都代表這題已經有答案或已被處理，舊建議不可再回答一次。 */
+  readonly status: "open" | "answered" | "not_discussed" | "never_ask_again";
 }
 
 export interface ApplyLetterOwnershipSnapshot {
@@ -91,6 +97,23 @@ export type ApplyChange =
       readonly occurredAt: string;
     }
   | {
+      readonly kind: "answer_pending";
+      readonly pendingId: string;
+      readonly answer: string;
+      readonly quote: string;
+      readonly occurredAt: string;
+    }
+  | {
+      readonly kind: "update_todo";
+      readonly index: number;
+      readonly todoId: string;
+      readonly text: string | null;
+      readonly dueDate: string | null;
+      readonly dueAt: string | null;
+      readonly revision: number;
+      readonly occurredAt: string;
+    }
+  | {
       readonly kind: "revise_letter";
       readonly letterId: string;
       readonly dealId: string;
@@ -120,6 +143,7 @@ export interface DecideDealUpdateApplyInput {
   readonly items: readonly DealUpdatePlanItem[];
   readonly facts: readonly ApplyFactSnapshot[];
   readonly todos: readonly ApplyTodoSnapshot[];
+  readonly pendings: readonly ApplyPendingSnapshot[];
   readonly letters?: readonly ApplyLetterSnapshot[];
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
@@ -150,6 +174,8 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
   for (const fact of input.facts) facts.set(fact.factId, fact);
   const todos = new Map<string, ApplyTodoSnapshot>();
   for (const todo of input.todos) todos.set(todo.todoId, todo);
+  const pendings = new Map<string, ApplyPendingSnapshot>();
+  for (const pending of input.pendings) pendings.set(pending.pendingId, pending);
   const letters = new Map<string, ApplyLetterSnapshot>();
   for (const letter of input.letters ?? []) letters.set(letter.letterId, letter);
   const results: ApplyItemOutcome[] = [];
@@ -218,6 +244,27 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
         });
         break;
       }
+      case "answer_pending": {
+        const target = pendings.get(item.pendingId);
+        if (target === undefined) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.status !== "open") {
+          results.push(skipped(index, "pending_already_answered"));
+          break;
+        }
+        pendings.set(target.pendingId, { ...target, status: "answered" });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "answer_pending",
+          pendingId: target.pendingId,
+          answer: item.answer,
+          quote: item.quote,
+          occurredAt: nowIso,
+        });
+        break;
+      }
       case "add_todo": {
         results.push({ index, applied: true, reason: null, previousFact: null });
         const due = item.dueDate === undefined ? null : parseDueText(item.dueDate, input.timezone ?? DEAL_UPDATE_TIMEZONE);
@@ -240,8 +287,10 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           break;
         }
         if (
-          (item.subject !== undefined && target.ownership.some((entry) => entry.field === "subject" && entry.revision > item.baseRevision)) ||
-          (item.body !== undefined && target.ownership.some((entry) => entry.field === "body" && entry.revision > item.baseRevision))
+          (item.subject !== undefined &&
+            target.ownership.some((entry) => entry.field === "subject" && entry.revision > item.baseRevision)) ||
+          (item.body !== undefined &&
+            target.ownership.some((entry) => entry.field === "body" && entry.revision > item.baseRevision))
         ) {
           results.push(skipped(index, "target_changed"));
           break;
@@ -275,6 +324,45 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
         });
         break;
       }
+      case "update_todo": {
+        const target = todos.get(item.todoId);
+        if (target === undefined || target.dealId !== input.dealId) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.finished || target.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        let dueDate: string | null = null;
+        let dueAt: string | null = null;
+        if (item.dueDate !== undefined) {
+          const due = parseDueText(item.dueDate, input.timezone ?? DEAL_UPDATE_TIMEZONE);
+          if (due === null) {
+            results.push(skipped(index, "target_changed"));
+            break;
+          }
+          dueDate = due.dueDate ?? null;
+          dueAt = due.dueAt ?? null;
+        }
+        if (item.text === undefined && dueDate === null && dueAt === null) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        todos.set(target.todoId, { ...target, revision: target.revision + 1 });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "update_todo",
+          index,
+          todoId: target.todoId,
+          text: item.text ?? null,
+          dueDate,
+          dueAt,
+          revision: target.revision + 1,
+          occurredAt: nowIso,
+        });
+        break;
+      }
       default: {
         const _exhaustive: never = item;
         throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
@@ -294,6 +382,7 @@ function isSkipReason(value: unknown): value is DealUpdateApplySkipReason | null
     value === null ||
     value === "target_changed" ||
     value === "target_not_in_deal" ||
+    value === "pending_already_answered" ||
     value === "letter_unavailable"
   );
 }

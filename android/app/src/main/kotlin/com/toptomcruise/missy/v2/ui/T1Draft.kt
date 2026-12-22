@@ -250,7 +250,7 @@ class DraftSession(private val ui: T1Ui) {
             T1StateId.D6 -> NoticeView(
                 "已移除這張待辦卡",
                 UndoView("demo-remove", "已移除這張待辦卡"),
-                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                reasons = TODO_REMOVAL_REASON_LABELS,
             )
             T1StateId.D11A -> NoticeView(
                 "已改 3 處「九一APP」→「91APP」",
@@ -450,9 +450,16 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     },
                     reasons = notice.reasons,
                     onReason = { reason ->
+                        val mapped = suppressionReasonOfLabel(reason)
+                        val undo = notice.undo
+                        if (undo != null && mapped != null) {
+                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                        }
                         session.undoReasons = session.undoReasons + reason
-                        session.notice = session.notice?.copy(reasons = emptyList())
-                        actions.notice("已記下原因：$reason")
+                        session.notice = session.notice?.copy(
+                            message = "已記下原因：$reason",
+                            reasons = emptyList(),
+                        )
                     },
                 )
             }
@@ -1349,7 +1356,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                             session.notice = NoticeView(
                                 "已移除這張待辦卡",
                                 UndoView(id, "已移除這張待辦卡"),
-                                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                                reasons = TODO_REMOVAL_REASON_LABELS,
                             )
                         }
                     }
@@ -1596,8 +1603,15 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                     },
                     reasons = notice.reasons,
                     onReason = { reason ->
-                        session.notice = session.notice?.copy(reasons = emptyList())
-                        actions.notice("已記下原因：$reason")
+                        val mapped = suppressionReasonOfLabel(reason)
+                        val undo = notice.undo
+                        if (undo != null && mapped != null) {
+                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                        }
+                        session.notice = session.notice?.copy(
+                            message = "已記下原因：$reason",
+                            reasons = emptyList(),
+                        )
                     },
                 )
             }

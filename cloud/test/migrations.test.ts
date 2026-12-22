@@ -117,7 +117,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -849,5 +849,45 @@ describe("更新狀況套用欄位升級（v12 → v13）", () => {
       expiredApplyResult: { apply_result_json: null },
     });
     expect(result.columns).toEqual([{ name: "close_source_json" }]);
+  });
+});
+
+/**
+ * 刪除原因時間是 v15 新增（票 #280）：只補 todo.removed_at，
+ * 既有的待辦、原因與回執一列都不動；中斷後重跑遷移也只會收斂。
+ */
+describe("刪除原因時間升級（v14 → v15）", () => {
+  it("只補 todo.removed_at，舊待辦與既有原因原封不動，中斷重跑不變", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV14 = migrate(sql, 14);
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+         VALUES ('todo_v14', 'draft_v14', '舊待辦', 2, NULL, '2026-12-14', 1, 5, NULL, 1, '[]', NULL, 3, 4, '', 'deal_qinghe')`,
+      );
+      const atLatest = migrate(sql);
+      const first = sql
+        .exec("SELECT state, removal_reason, removed_at, revision FROM todo WHERE todo_id = 'todo_v14'")
+        .one() as Record<string, unknown>;
+      // 模擬中斷重跑：欄位與版本都已存在，再跑一次不會改掉舊資料。
+      sql.exec("DELETE FROM schema_migration WHERE version = 15");
+      const rerun = migrate(sql);
+      const again = sql
+        .exec("SELECT state, removal_reason, removed_at, revision FROM todo WHERE todo_id = 'todo_v14'")
+        .one() as Record<string, unknown>;
+      return { atV14, atLatest, rerun, first, again };
+    });
+
+    expect(result.atV14).toBe(14);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.first).toEqual({ state: 5, removal_reason: 3, removed_at: null, revision: 4 });
+    expect(result.again).toEqual(result.first);
   });
 });

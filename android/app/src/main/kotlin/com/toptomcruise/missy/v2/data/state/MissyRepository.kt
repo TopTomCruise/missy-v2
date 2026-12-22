@@ -603,6 +603,10 @@ class MissyRepository(
     /** 更新狀況調整信稿時，畫面用本地信稿顯示原本的主旨／內文（票 #287）。 */
     fun letterForDealUpdate(letterId: String): com.toptomcruise.missy.v2.Letter? = vault.letter(letterId)
 
+    /** 待查的問題文字（更新狀況建議回答待查顯示用）；不在本機就回 null。 */
+    fun pendingQuestion(pendingId: String): String? =
+        vault.pendingCard(pendingId)?.question?.reason?.takeIf { it.isNotBlank() }
+
     suspend fun flushStatusUpdateApplies(): Long? = deals?.flushOnlineStatusApplies()?.earliestDueInMs
 
     // ---------------------------------------------------------------- 案情事實（票 #58）
@@ -1311,6 +1315,12 @@ class MissyRepository(
 
     /** 這一筆連網動作還在（等復原、送出中或等重試）。 */
     fun hasOnlineTodoAction(clientMutationId: String): Boolean = editor.onlineTodoActionById(clientMutationId) != null
+
+    /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上，跟著它一起送。 */
+    fun setTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean = editor.setOnlineTodoRemovalReason(clientMutationId, reason)
 
     /**
      * 這一筆現在按「再送一次」會不會收下（票 #109 退修第 1 輪第 6 項）。

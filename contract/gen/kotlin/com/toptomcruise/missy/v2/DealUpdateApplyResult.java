@@ -7,7 +7,8 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+ * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+ * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateApplyResult}
@@ -205,10 +206,6 @@ private static final long serialVersionUID = 0L;
   @SuppressWarnings("serial")
   private java.util.List<com.toptomcruise.missy.v2.Letter> letters_;
   /**
-   * <pre>
-   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-   * </pre>
-   *
    * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
    */
   @java.lang.Override
@@ -216,10 +213,6 @@ private static final long serialVersionUID = 0L;
     return letters_;
   }
   /**
-   * <pre>
-   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-   * </pre>
-   *
    * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
    */
   @java.lang.Override
@@ -228,10 +221,6 @@ private static final long serialVersionUID = 0L;
     return letters_;
   }
   /**
-   * <pre>
-   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-   * </pre>
-   *
    * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
    */
   @java.lang.Override
@@ -239,10 +228,6 @@ private static final long serialVersionUID = 0L;
     return letters_.size();
   }
   /**
-   * <pre>
-   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-   * </pre>
-   *
    * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
    */
   @java.lang.Override
@@ -250,10 +235,6 @@ private static final long serialVersionUID = 0L;
     return letters_.get(index);
   }
   /**
-   * <pre>
-   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-   * </pre>
-   *
    * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
    */
   @java.lang.Override
@@ -478,7 +459,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+   * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+   * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateApplyResult}
@@ -1715,10 +1697,6 @@ private static final long serialVersionUID = 0L;
         com.toptomcruise.missy.v2.Letter, com.toptomcruise.missy.v2.Letter.Builder, com.toptomcruise.missy.v2.LetterOrBuilder> lettersBuilder_;
 
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public java.util.List<com.toptomcruise.missy.v2.Letter> getLettersList() {
@@ -1729,10 +1707,6 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public int getLettersCount() {
@@ -1743,10 +1717,6 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public com.toptomcruise.missy.v2.Letter getLetters(int index) {
@@ -1757,10 +1727,6 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder setLetters(
@@ -1778,10 +1744,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder setLetters(
@@ -1796,10 +1758,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder addLetters(com.toptomcruise.missy.v2.Letter value) {
@@ -1816,10 +1774,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder addLetters(
@@ -1837,10 +1791,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder addLetters(
@@ -1855,10 +1805,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder addLetters(
@@ -1873,10 +1819,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder addAllLetters(
@@ -1892,10 +1834,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder clearLetters() {
@@ -1909,10 +1847,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public Builder removeLetters(int index) {
@@ -1926,10 +1860,6 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public com.toptomcruise.missy.v2.Letter.Builder getLettersBuilder(
@@ -1937,10 +1867,6 @@ private static final long serialVersionUID = 0L;
       return internalGetLettersFieldBuilder().getBuilder(index);
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
@@ -1951,10 +1877,6 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public java.util.List<? extends com.toptomcruise.missy.v2.LetterOrBuilder> 
@@ -1966,10 +1888,6 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public com.toptomcruise.missy.v2.Letter.Builder addLettersBuilder() {
@@ -1977,10 +1895,6 @@ private static final long serialVersionUID = 0L;
           com.toptomcruise.missy.v2.Letter.getDefaultInstance());
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public com.toptomcruise.missy.v2.Letter.Builder addLettersBuilder(
@@ -1989,10 +1903,6 @@ private static final long serialVersionUID = 0L;
           index, com.toptomcruise.missy.v2.Letter.getDefaultInstance());
     }
     /**
-     * <pre>
-     * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
-     * </pre>
-     *
      * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
      */
     public java.util.List<com.toptomcruise.missy.v2.Letter.Builder> 

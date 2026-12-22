@@ -442,6 +442,25 @@ class DraftEditor(
         )
     }
 
+    /**
+     * 4 秒復原窗內點原因：附在同一筆還沒送出的刪除上，跟著它一起送；不是那筆刪除或已經開始送就回 false。
+     * 不另外送一筆，也不寫入任何本機佇列。
+     */
+    fun setOnlineTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean {
+        if (reason == com.toptomcruise.missy.v2.SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED) return false
+        return online.locked {
+            val current = online.byId(clientMutationId) ?: return@locked false
+            if (current.kind != TodoActionKind.TODO_ACTION_KIND_REMOVE || current.phase != OnlineActionPhase.WAITING_UNDO) {
+                return@locked false
+            }
+            online.put(current.copy(removalReason = reason))
+            true
+        }
+    }
+
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
     fun undoOnlineTodoAction(clientMutationId: String): Boolean {
         val undone = online.undo(clientMutationId) ?: return false

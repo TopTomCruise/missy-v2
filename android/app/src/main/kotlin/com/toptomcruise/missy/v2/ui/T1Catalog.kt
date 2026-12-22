@@ -103,7 +103,14 @@ fun T1CatalogScreen(
                                     actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
                                     onAction = { notice.undo?.let { actions.undo(it.clientMutationId) } },
                                     reasons = notice.reasons,
-                                    onReason = { actions.notice("已記下原因：$it") },
+                                    onReason = { reason ->
+                                        val mapped = suppressionReasonOfLabel(reason)
+                                        val undo = notice.undo
+                                        if (undo != null && mapped != null) {
+                                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                                        }
+                                        actions.notice("已記下原因：$reason")
+                                    },
                                 )
                             }
                         }
@@ -251,6 +258,16 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 quotes = listOf(CATALOG_UPDATE_NOTE),
                 suggestedFacts = listOf(
                     DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "暫緩", CATALOG_UPDATE_NOTE),
+                ),
+                updatedTodos = listOf(
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.UPDATE_TODO,
+                        "週五寄五店導入時程給林經理",
+                        CATALOG_UPDATE_NOTE,
+                        dueLabel = "12月25日（五）",
+                        newText = "下週一寄五店導入時程給林經理",
+                        previousDueLabel = "12月18日（五）",
+                    ),
                 ),
                 revisedLetters = listOf(
                     DealUpdateItemView(
