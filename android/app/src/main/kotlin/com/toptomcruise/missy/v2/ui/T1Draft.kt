@@ -189,7 +189,7 @@ class DraftSession(
     var bodyDraft by mutableStateOf<String?>(null)
     var subjectDraft by mutableStateOf(ui.draft?.letters?.firstOrNull()?.subject.orEmpty())
     var toDraft by mutableStateOf(
-        ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.to?.joinToString(", ") { recipientLabel(it) }.orEmpty(),
+        ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let(::recipientsText).orEmpty(),
     )
     /** 這一版建議已經攤開給人看過：之後開編輯也不收回去。 */
     var revealedSuggestionId by mutableStateOf<String?>(null)
@@ -297,8 +297,9 @@ class DraftSession(
     var meetingStarted by mutableStateOf(false)
 
     fun commitBody(actions: T1Actions, letter: LetterView?) {
-        if (edit == LetterFieldUi.Body && bodyDraft != null && letter != null) {
-            actions.editLetter(letter.id, LetterField.LETTER_FIELD_BODY, bodyDraft.orEmpty())
+        val typed = bodyDraft
+        if (edit == LetterFieldUi.Body && typed != null && letter != null) {
+            actions.editLetterIfChanged(letter, LetterField.LETTER_FIELD_BODY, typed)
         }
         edit = null
         bodyDraft = null
@@ -502,7 +503,7 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
             } else if (label != null) {
                 T1Text(label.title, MissyType.titleEntity)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    CallDirectionChip(label.directionLabel)
+                    label.directionLabel?.let { CallDirectionChip(it) }
                     Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
                 }
             } else {
@@ -1639,7 +1640,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                             verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                         ) {
                             T1Text(label.title, MissyType.titleEntity)
-                            CallDirectionChip(label.directionLabel)
+                            label.directionLabel?.let { CallDirectionChip(it) }
                         }
                     }
                 }

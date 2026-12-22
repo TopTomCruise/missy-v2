@@ -233,7 +233,7 @@ class Vault(
         session: SessionRow,
         segments: List<SegmentRow>,
         receipt: Handoff_receipt,
-        /** 只有電話來電／去電才有本機通話標籤；與場次、收據同一個交易寫入。 */
+        /** 電話來電／去電，或公司電話與 Meet 帶了名稱時才有本機通話標籤；與場次、收據同一個交易寫入。 */
         callLabel: Call_label? = null,
         /** 票 #233：已存聯絡人的號碼在這一次交易就記成聯絡人，不另開判斷。 */
         judgement: CallJudgementRow? = null,

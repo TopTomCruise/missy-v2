@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -25,11 +26,15 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterAttachment
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionDecision
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
@@ -302,7 +307,241 @@ class LetterRewriteUiTest {
         await { vault.letter(letterId)!!.paragraphsList.map { it.text } == listOf("第 1 版改寫") }
     }
 
+    // ---------------------------------------------------------------- 票 #347
+
+    @Test
+    fun 點開內文沒改字就切分頁_不送出版號不動_採用照樣能按() {
+        rewritten()
+        openBody()
+        showSummaryTab()
+        flushAll()
+        assertNothingSent()
+        leaveAndReturn()
+        await { shows("第 1 版改寫") }
+        compose.onAllNodesWithTag(accept(1))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 主旨沒改字按完成_不送出版號不動_採用照樣能按() {
+        rewritten()
+        tap(open("SUBJECT"))
+        tap(done("SUBJECT"))
+        flushAll()
+        assertNothingSent()
+        compose.onAllNodesWithTag(accept(1))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 收件人沒改字按完成_不送出版號不動_只有名字的收件人不會被改寫() {
+        rewritten(recipients = listOf(person("王小明", "ming@example.com"), person("陳店長", "")))
+        openRecipients()
+        tap(done("TO"))
+        flushAll()
+        assertNothingSent()
+        assertEquals("陳店長", vault.letter(letterId)!!.getTo(1).name)
+        assertEquals("", vault.letter(letterId)!!.getTo(1).email)
+        compose.onAllNodesWithTag(accept(1))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 打了字又改回原樣_不送出也不留本機稿() {
+        rewritten()
+        openBody()
+        val original = typed()
+        bodyInput().performTextReplacement("暫時打的字")
+        bodyInput().performTextReplacement(original)
+        showSummaryTab()
+        flushAll()
+        assertNothingSent()
+        assertEquals(null, repository.letterDraftText(letterId, LetterField.LETTER_FIELD_BODY))
+    }
+
+    @Test
+    fun 開著內文沒打字時信稿被更新_離開不把舊字送回去() {
+        rewritten()
+        openBody()
+        val remote = api.draft!!
+        val letter = remote.getLetters(0).toBuilder()
+            .setParagraphs(1, letterParagraph { text = "別處改的內文" })
+            .setRevision(2)
+        api.draft = remote.toBuilder().setRevision(2).setLetters(0, letter).build()
+        vault.saveDraft(api.draft!!)
+        await { presenter.ui.value.draft!!.letters.single().paragraphs[1].text == "別處改的內文" }
+        showSummaryTab()
+        flushAll()
+        assertTrue("不送出：${api.sentMutations.map { it.route }}", api.sentMutations.isEmpty())
+        assertEquals("別處改的內文", vault.letter(letterId)!!.getParagraphs(1).text)
+    }
+
+    @Test
+    fun 內文改過字_採用換成重新改寫() {
+        rewritten()
+        openBody()
+        bodyInput().performTextReplacement("自己改過的內文")
+        showSummaryTab()
+        flushAll()
+        leaveAndReturn()
+        assertOnlyRewriteAgain(1)
+    }
+
+    @Test
+    fun 主旨改過_採用換成重新改寫_按了用同一種改法改現在的內容() {
+        rewritten(FORMAL)
+        tap(open("SUBJECT"))
+        bodyInput().performTextReplacement("新的主旨")
+        tap(done("SUBJECT"))
+        flushAll()
+        await { vault.letter(letterId)!!.subject == "新的主旨" }
+        assertOnlyRewriteAgain(1)
+        tap(again(1))
+        await { shows("第 2 版改寫") }
+        assertEquals(listOf("more_formal", "more_formal"), cloud.asks)
+        compose.onAllNodesWithTag(accept(2))[0].assertIsEnabled()
+        assertTrue("舊版退場", !shows("第 1 版改寫"))
+        compose.onAllNodesWithTag(again(2)).assertCountEquals(0)
+    }
+
+    @Test
+    fun 收件人改過_採用換成重新改寫() {
+        rewritten(recipients = listOf(person("王小明", "ming@example.com")))
+        openRecipients()
+        bodyInput().performTextReplacement("other@example.com")
+        tap(done("TO"))
+        flushAll()
+        await { vault.letter(letterId)!!.getTo(0).email == "other@example.com" }
+        assertOnlyRewriteAgain(1)
+    }
+
+    @Test
+    fun 附件改過_採用換成重新改寫() {
+        rewritten(attachments = listOf("att_quote"))
+        tap("letter-action:ATTACHMENT_REMOVE:$letterId:att_quote")
+        flushAll()
+        await { vault.letter(letterId)!!.revision > 1 }
+        assertOnlyRewriteAgain(1)
+    }
+
+    @Test
+    fun 改主旨後四秒內就按採用_主旨留著內文不被蓋_能重新改寫到採用() {
+        rewritten()
+        tap(open("SUBJECT"))
+        bodyInput().performTextReplacement("新的主旨")
+        tap(done("SUBJECT"))
+        clock.now += 1_000
+        tap(accept(1))
+        clock.now += UndoWindow.WINDOW_MS - 1_000
+        runBlocking { repository.flushOnlineActions() }
+        clock.now += 1_000
+        runBlocking { repository.flushOnlineActions() }
+        compose.waitForIdle()
+        await { vault.letter(letterId)!!.subject == "新的主旨" }
+        assertEquals("原本的內文", vault.letter(letterId)!!.getParagraphs(1).text)
+        await { compose.onAllNodesWithTag(again(1)).fetchSemanticsNodes().isNotEmpty() }
+        tap(again(1))
+        await { shows("第 2 版改寫") }
+        compose.onAllNodesWithTag(accept(2))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 重新改寫中不能按_沒改成功能再按() {
+        rewritten()
+        tap(open("SUBJECT"))
+        bodyInput().performTextReplacement("新的主旨")
+        tap(done("SUBJECT"))
+        flushAll()
+        assertOnlyRewriteAgain(1)
+        cloud.gate = CompletableDeferred()
+        cloud.failure = ApiException.network(java.io.IOException("offline"))
+        tap(again(1))
+        await { cloud.asks.size == 2 }
+        compose.onAllNodesWithTag(again(1))[0].assertIsNotEnabled()
+        cloud.gate?.complete(Unit)
+        await { shows("改寫沒有成功") }
+        compose.onAllNodesWithTag(again(1))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 別處改過手機還沒拉到_改寫後補拉一次_新建議可以採用() {
+        seed()
+        openMail()
+        val remote = api.draft!!
+        api.draft = remote.toBuilder()
+            .setRevision(2)
+            .setLetters(0, remote.getLetters(0).toBuilder().setSubject("別處改的主旨").setRevision(2))
+            .build()
+        tap(SHORT)
+        await { shows("第 1 版改寫") }
+        await { vault.letter(letterId)!!.subject == "別處改的主旨" }
+        await { compose.onAllNodesWithTag(accept(1)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag(accept(1))[0].assertIsEnabled()
+    }
+
+    @Test
+    fun 採用沒送成又改一次_只顯示最新的建議() {
+        rewritten()
+        tap(accept(1))
+        api.nextSendFailure = ApiException.network(java.io.IOException("offline"))
+        flushAll()
+        await { shows("第 1 版改寫") }
+        tap(FORMAL)
+        await { cloud.asks.size == 2 && !shows("正在照") }
+        await { shows("第 2 版改寫") }
+        assertTrue("舊的不顯示", !shows("第 1 版改寫"))
+    }
+
     // ---------------------------------------------------------------- 操作
+
+    private fun rewritten(
+        button: String = SHORT,
+        recipients: List<Recipient> = emptyList(),
+        attachments: List<String> = emptyList(),
+    ) {
+        seed(recipients = recipients, attachments = attachments)
+        openMail()
+        tap(button)
+        await { shows("第 1 版改寫") }
+    }
+
+    private fun flushAll() {
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushOnlineActions() }
+        compose.waitForIdle()
+    }
+
+    private fun assertNothingSent() {
+        assertTrue("不送出：${api.sentMutations.map { it.route }}", api.sentMutations.isEmpty())
+        assertEquals(1L, vault.letter(letterId)!!.revision)
+    }
+
+    private fun assertOnlyRewriteAgain(n: Int) {
+        await { compose.onAllNodesWithTag(again(n)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag(accept(n)).assertCountEquals(0)
+        compose.onAllNodesWithTag(again(n))[0].assertIsEnabled()
+        compose.onAllNodesWithTag(keep(n))[0].assertIsEnabled()
+    }
+
+    private fun showSummaryTab() {
+        compose.onAllNodes(hasText("摘要") and hasClickAction())[0].performClick()
+        compose.waitForIdle()
+    }
+
+    /** 有聯絡人清單時從「加收件人 → 直接輸入」進編輯框，沒有就直接點收件人欄。 */
+    private fun openRecipients() {
+        val add = "letter-add-recipient:$letterId"
+        if (compose.onAllNodesWithTag(add).fetchSemanticsNodes().isNotEmpty()) {
+            tap(add)
+            compose.onAllNodes(hasText("直接輸入") and hasClickAction())[0].performClick()
+            compose.waitForIdle()
+        } else {
+            tap(open("TO"))
+        }
+    }
+
+    private fun typed(): String =
+        bodyInput().fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)!!.text
+
+    private fun person(name: String, email: String): Recipient =
+        Recipient.newBuilder().setName(name).setEmail(email).build()
 
     private fun tap(tag: String) {
         compose.waitUntilAtLeastOneExists(hasTestTag(tag), 10_000)
@@ -359,7 +598,11 @@ class LetterRewriteUiTest {
 
     // ---------------------------------------------------------------- 測試資料
 
-    private fun seed(paragraphs: List<String> = listOf("您好：", "原本的內文")) {
+    private fun seed(
+        paragraphs: List<String> = listOf("您好：", "原本的內文"),
+        recipients: List<Recipient> = emptyList(),
+        attachments: List<String> = emptyList(),
+    ) {
         val now = clock.nowMs()
         vault.saveSession(
             Recording_session(
@@ -386,6 +629,13 @@ class LetterRewriteUiTest {
             .setSubject("原本的主旨")
             .setRevision(1)
             .addAllParagraphs(paragraphs.map { value -> letterParagraph { text = value } })
+            .addAllTo(recipients)
+            .addAllAttachments(
+                attachments.map { id ->
+                    LetterAttachment.newBuilder().setAttachmentId(id).setFileName("$id.pdf")
+                        .setState(AttachmentState.ATTACHMENT_STATE_PRESENT).build()
+                },
+            )
             .build()
         val draft = Draft.newBuilder()
             .setWorkspaceId(workspace)
@@ -440,8 +690,13 @@ class LetterRewriteUiTest {
 
         /** 照雲端 `applySuggestionToLetter`：採用時把建議寫進那封信，補拉才拿得到同一份內容。 */
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
-            val receipt = base.sendMutation(mutation)
-            val suggestion = made.singleOrNull { it.suggestionId == mutation.entityId } ?: return receipt
+            val suggestion = made.singleOrNull { it.suggestionId == mutation.entityId }
+                ?: return base.sendMutation(mutation)
+            // 照雲端 `decideSuggestion`：採用時版號對不上就回衝突。
+            val current = base.draft!!.lettersList.single { it.letterId == suggestion.letterId }.revision
+            base.conflictEveryThing = current != suggestion.baseRevision
+            val receipt = base.sendMutation(mutation).also { base.conflictEveryThing = false }
+            if (receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED) return receipt
             val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
             if (decision.kind != SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) return receipt
             val draft = base.draft!!
@@ -523,5 +778,8 @@ class LetterRewriteUiTest {
 
         fun accept(n: Int) = "suggestion-action:ACCEPT:sugg_$n"
         fun keep(n: Int) = "suggestion-action:KEEP_ORIGINAL:sugg_$n"
+        fun again(n: Int) = "suggestion-action:REWRITE_AGAIN:sugg_$n"
+        fun open(field: String) = "letter-open:$field:letter_rewrite_ui"
+        fun done(field: String) = "letter-action:$field:letter_rewrite_ui"
     }
 }

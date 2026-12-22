@@ -4,6 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Looper
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +78,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,7 +110,7 @@ import java.time.ZoneId
 @OptIn(ExperimentalTestApi::class)
 class ContactUiJourneyTest {
     @get:Rule
-    val compose = createAndroidComposeRule<T1TestHostActivity>()
+    val compose = createAndroidComposeRule<T1TestHostActivity>(StandardTestDispatcher())
 
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val taipei = ZoneId.of("Asia/Taipei")
@@ -125,6 +129,7 @@ class ContactUiJourneyTest {
     private lateinit var presenter: T1Presenter
     private val shownPresenter = mutableStateOf<T1Presenter?>(null)
     private var generation by mutableIntStateOf(0)
+    private val effectProbe = mutableStateOf<((Thread) -> Unit)?>(null)
 
     private val workspace = "ws_test"
     private val brandId = "brand_qinghe"
@@ -146,6 +151,12 @@ class ContactUiJourneyTest {
                 key(generation) {
                     shownPresenter.value?.let { T1App(it) }
                 }
+                effectProbe.value?.let { report ->
+                    LaunchedEffect(report) {
+                        withContext(Dispatchers.IO) { Thread.sleep(50) }
+                        report(Thread.currentThread())
+                    }
+                }
             }
         }
         compose.waitForIdle()
@@ -158,6 +169,20 @@ class ContactUiJourneyTest {
         cleanup.clear()
         RecordingRuntime.reset()
         RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 測試環境（票 #349）
+
+    /**
+     * 正式 App 的畫面效果跑在主執行緒，等完背景工作一定回主執行緒。
+     * 測試預設的排程器不會：名片預覽解完圖就停在背景執行緒寫畫面狀態，和主執行緒撞在一起偶爾紅。
+     */
+    @Test
+    fun 畫面效果等完背景工作要回到主執行緒() {
+        val resumedOn = java.util.concurrent.atomic.AtomicReference<Thread>()
+        compose.runOnUiThread { effectProbe.value = { resumedOn.set(it) } }
+        awaitPresenter { resumedOn.get() != null }
+        assertEquals(Looper.getMainLooper().thread, resumedOn.get())
     }
 
     // ---------------------------------------------------------------- 0. 沒有品牌（票 #264）
@@ -243,7 +268,7 @@ class ContactUiJourneyTest {
         awaitText("陳怡君")
         awaitTag("contact-card:${chen.id}")
         awaitText("0922-***-222")
-        assertTrue("品牌頁沒有新增聯絡人入口", compose.onAllNodesWithTag("contact-add").fetchSemanticsNodes().isEmpty())
+        awaitTag("contact-add")
         assertFalse("品牌頁不能露出電話全碼", textExists("0922-111-222"))
 
         openDeal()
@@ -519,6 +544,28 @@ class ContactUiJourneyTest {
     }
 
     // ---------------------------------------------------------------- 4. 刪除 4 秒復原
+
+    @Test
+    fun 品牌底下沒有案子時_品牌頁照樣能加聯絡人_刪掉最後一位也還在() {
+        vault.replaceBrandCache(
+            listOf(com.toptomcruise.missy.v2.Brand.newBuilder().setBrandId("brand_new").setDisplayName("新光茶飲").build()),
+        )
+        val only = saved(vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf("brand_new"), phone = "0912-345-678")))
+
+        presenter.openBrand("brand_new")
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == "brand_new" }
+        assertTrue("這個品牌沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
+        awaitTag("contact-add")
+
+        clickTag("contact-card:${only.id}")
+        awaitText("編輯聯絡人")
+        clickTag("contact-delete")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        awaitPresenter { presenter.ui.value.brandPage?.contacts?.isEmpty() == true }
+
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+    }
 
     @Test
     fun 刪除後可復原回到原本一位_內容與品牌一樣() {

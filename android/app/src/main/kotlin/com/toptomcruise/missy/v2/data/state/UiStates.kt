@@ -108,8 +108,11 @@ data class InterruptedUi(
     val interruptedAtMs: Long,
 )
 
-/** 本機通話標籤投影（票 #182）：只有原手機、本帳號的 Vault 有；沒有就是 null，整段省略。 */
-data class CallLabelUi(val direction: com.toptomcruise.missy.v2.data.domain.CallDirection, val displayName: String?)
+/**
+ * 本機通話標籤投影（票 #182）：只有原手機、本帳號的 Vault 有；沒有就是 null，整段省略。
+ * [direction] 為 null 是公司電話與 Meet：沒有來電去電之分。
+ */
+data class CallLabelUi(val direction: com.toptomcruise.missy.v2.data.domain.CallDirection?, val displayName: String?)
 
 data class ProcessingUi(
     val recordingId: String,
@@ -432,6 +435,8 @@ data class DraftUi(
     val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */
     val localSession: Boolean = true,
+    /** 這一場開始收音的時間；沒有本機場次就沒有。重開 App 後草稿標題下的日期靠它。 */
+    val startedAtMs: Long? = null,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
     /** 票 #339：這通的對象已存成聯絡人（一律照常整理，也不能加入略過）。 */

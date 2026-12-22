@@ -70,11 +70,13 @@ import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
 import com.toptomcruise.missy.v2.data.domain.CallDirection
+import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.MeetingLabels
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
+import com.toptomcruise.missy.v2.data.draft.latestSuggestions
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
 import com.toptomcruise.missy.v2.data.handoff.Handoff
@@ -1237,8 +1239,9 @@ class MissyRepository(
         verifiedCallerName: String?,
         verifiedPhoneNumber: String? = null,
         verifiedLineName: String? = null,
+        appCallerName: String? = null,
     ): CallHandoffResult {
-        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber, verifiedLineName)
+        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber, verifiedLineName, appCallerName)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
@@ -1605,12 +1608,23 @@ class MissyRepository(
 
     fun clearLetterDraftText(letterId: String, field: LetterField) = editor.clearLetterDraftText(letterId, field)
 
+    fun discardLetterDraftText(letterId: String, field: LetterField) = editor.discardUnchangedLetterDraft(letterId, field)
+
     /** 路上的改寫請求。 */
     val rewrites get() = editor.rewrites
 
     /** 「請 Missy 改」：雲端回建議後存在本機，畫面照存下的建議顯示。 */
-    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? =
-        editor.rewrite(letterId, field, paragraphIndex, ask)
+    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? {
+        val suggestion = editor.rewrite(letterId, field, paragraphIndex, ask) ?: return null
+        // 雲端改的是比手機新的那一版（別處改過、還沒拉到）：補拉一次，不然怎麼重新改寫都對不上。
+        if ((vault.letter(letterId)?.revision ?: 0) < suggestion.baseRevision) {
+            vault.letterDraftId(letterId)?.let { draftId ->
+                editor.markRefreshNeeded(draftId)
+                runCatching { editor.refreshPendingDrafts() }
+            }
+        }
+        return suggestion
+    }
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
@@ -2307,7 +2321,8 @@ class MissyRepository(
     /** 本機通話標籤只從這個帳號的 Vault 讀；沒有資料或看不懂的方向都當作沒有，不猜。 */
     private fun callLabelOf(recordingId: String): CallLabelUi? {
         val row = runCatching { vault.callLabel(recordingId) }.getOrNull() ?: return null
-        val direction = CallDirection.entries.firstOrNull { it.name == row.direction } ?: return null
+        val direction = CallDirection.entries.firstOrNull { it.name == row.direction }
+        if (direction == null && row.direction != CallLabels.NO_DIRECTION) return null
         return CallLabelUi(direction, row.counterpart_name)
     }
 
@@ -2350,7 +2365,7 @@ class MissyRepository(
         val pendingCards = vault.pendingCards(draftId).map(editor::displayPending)
         val pending = pendingCards.map { it.question }
         val letters = vault.letters(draftId).map(editor::displayLetter)
-        val suggestions = vault.suggestions(draftId).map(editor::displaySuggestion)
+        val suggestions = vault.latestSuggestions(draftId).map(editor::displaySuggestion)
         val mutations = vault.legacyWrites()
         val queued = mutations.map { vault.syncEntityId(it) }.toSet()
         fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.legacyWritesForSyncEntity(entityId))
@@ -2369,6 +2384,7 @@ class MissyRepository(
         val todoSyncs = todos.associate { it.todoId to todoSync(it.todoId) }
         // 連網送出的信稿動作只在記憶體：畫面顯示使用者的那一欄，被拒先回到雲端內容。
         val shownLetters = letters.map(editor::displayLetter)
+        val session = vault.session(draft.recordingId)
         return DraftUi(
             draft = draft,
             read = row.read_at != null || draft.hasReadAt(),
@@ -2415,7 +2431,8 @@ class MissyRepository(
             callLabel = callLabelOf(draft.recordingId),
             meetingTitle = meetingTitleOf(draft.recordingId),
             // 換手機判斷只看事實：草稿已同步到本機，但本機 Vault 沒有這一場的 recording_session。
-            localSession = vault.session(draft.recordingId) != null,
+            localSession = session != null,
+            startedAtMs = session?.started_at,
             personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
             callDraft = isCallDraft(draft.recordingId),
             savedContactCall = isCallDraft(draft.recordingId) &&

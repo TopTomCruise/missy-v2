@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.handoff
 
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.OCCURRED
@@ -31,6 +32,10 @@ class VerifiedCallerNameTest {
         const val BASE_ID = "h-1820123456789abcdef0123456789ab"
         const val VERIFIED_PAYLOAD =
             """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-1820123456789abcdef0123456789ab","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"verifiedCallerName":"林小雨","audioSides":"BOTH","complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":42000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-1820123456789abcdef0123456789ab/1.wav"}]}"""
+
+        /** missy-app#172 說明附的實際送出內容（公司電話）。 */
+        const val HELPER_172_PAYLOAD =
+            """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-0123456789abcdef0123456789abcdef","sourceKind":"CLOUD_PBX","occurredAt":"2025-12-17T19:33:20Z","durationMs":30000,"direction":"UNKNOWN","phoneNumber":null,"callerName":null,"appCallerName":"王小明","audioSides":null,"complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":30000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-0123456789abcdef0123456789abcdef/1.wav"}]}"""
 
         /** 同一筆在撤權後補送：沒有 verifiedCallerName。 */
         const val REVOKED_PAYLOAD =
@@ -420,5 +425,88 @@ class VerifiedCallerNameTest {
     private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
         assertTrue(result is CallHandoffResult.Stored, "預期收下：$result")
         return result as CallHandoffResult.Stored
+    }
+
+    // 票 #351：公司電話（M+、易喂）與 Google Meet 的 appCallerName。
+
+    private fun appPayload(id: String, source: String, field: String?): String =
+        REVOKED_PAYLOAD
+            .replace(BASE_ID, id)
+            .replace("\"PHONE_INCOMING\"", "\"$source\"")
+            .replace("\"audioSides\"", (if (field == null) "" else "\"appCallerName\":$field,") + "\"audioSides\"")
+
+    private fun acceptApp(payload: String): CallHandoffResult.Stored {
+        val (handoff, name) = receive(payload)
+        return stored(
+            store().accept(handoff, open(), verifiedCallerName = name, appCallerName = VerifiedCallerName.readAppName(payload, handoff)),
+        )
+    }
+
+    @Test
+    fun `公司電話與 Meet 的 appCallerName 存成對方名稱，不當聯絡人或以後都略過的依據`() {
+        // 同名的聯絡人已經存在，也不能因為名稱相同就認成是他。
+        vault.createContact(ContactDraft(name = "王經理", brandIds = listOf("brand_a"), lineName = "王經理"))
+        listOf("CLOUD_PBX", "GOOGLE_MEET").forEachIndexed { index, source ->
+            val stored = acceptApp(appPayload("h-351app${index}0000000000000000000000", source, "\"王經理\""))
+
+            val label = vault.callLabel(stored.recordingId)
+            assertEquals("王經理", label?.counterpart_name, source)
+            assertEquals("", label?.direction, "$source 沒有來電去電之分")
+            val identity = vault.callIdentityFromLocalRows(stored.recordingId)
+            assertFalse(identity.canBeRule, "$source 的名稱沒核實，不能當略過依據")
+            assertFalse(vault.isSavedContact(identity), source)
+            assertNull(vault.localCallMatch(stored.recordingId), "$source 不配聯絡人")
+            val files = File(filesDir, "recordings/$WORKSPACE/${stored.recordingId}").listFiles().orEmpty()
+            assertTrue(files.none { it.name.contains("王經理") })
+        }
+    }
+
+    @Test
+    fun `appCallerName 沒帶、空白、型別不對、過長都當沒有名稱，通話照收`() {
+        val variants = listOf(
+            null, "null", "123", "true", "{\"name\":\"王經理\"}", "[\"王經理\"]", "\"\"", "\"   \"",
+            "\"" + "王".repeat(65) + "\"",
+        )
+        variants.forEachIndexed { index, field ->
+            val stored = acceptApp(appPayload("h-351bad${index}0000000000000000000000", "CLOUD_PBX", field))
+
+            assertNull(vault.callLabel(stored.recordingId), "$field 不得寫進名稱")
+            assertTrue(vault.session(stored.recordingId) != null, "$field 通話照收")
+        }
+        val longest = acceptApp(appPayload("h-351max000000000000000000000001", "GOOGLE_MEET", "\"" + "王".repeat(64) + "\""))
+        assertEquals("王".repeat(64), vault.callLabel(longest.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `其他來源帶了 appCallerName 一律忽略`() {
+        listOf("PHONE_INCOMING", "PHONE_OUTGOING", "LINE_CALL").forEachIndexed { index, source ->
+            val payload = appPayload("h-351other${index}00000000000000000000", source, "\"王經理\"")
+            val (handoff, _) = receive(payload)
+            assertNull(VerifiedCallerName.readAppName(payload, handoff), source)
+
+            val stored = stored(store().accept(handoff, open(), verifiedCallerName = null, appCallerName = "王經理"))
+
+            assertNull(vault.callLabel(stored.recordingId)?.counterpart_name, source)
+            assertNull(vault.callIdentityFromLocalRows(stored.recordingId).name, source)
+        }
+    }
+
+    @Test
+    fun `appCallerName 同一通重送不更新、不覆蓋已收下的名稱`() {
+        val id = "h-351resend0000000000000000000001"
+        val first = acceptApp(appPayload(id, "CLOUD_PBX", "\"王經理\""))
+        assertTrue(acceptApp(appPayload(id, "CLOUD_PBX", "\"陳小姐\"")).duplicate)
+        assertTrue(acceptApp(appPayload(id, "CLOUD_PBX", null)).duplicate)
+        assertEquals("王經理", vault.callLabel(first.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `小 app 實際送出的公司電話內容收得下，對方名稱是王小明`() {
+        val stored = acceptApp(HELPER_172_PAYLOAD)
+        val label = vault.callLabel(stored.recordingId)
+        assertEquals("王小明", label?.counterpart_name)
+        assertEquals("和王小明的通話", CallLabels.title(label?.counterpart_name))
+        assertNull(vault.localCallMatch(stored.recordingId))
+        assertFalse(vault.callIdentityFromLocalRows(stored.recordingId).canBeRule)
     }
 }

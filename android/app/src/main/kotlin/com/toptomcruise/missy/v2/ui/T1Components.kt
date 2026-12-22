@@ -444,7 +444,7 @@ fun CallIdentityLine(label: CallLabelView, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
-        CallDirectionChip(label.directionLabel)
+        label.directionLabel?.let { CallDirectionChip(it) }
         T1Text(label.title, MissyType.titleRow, modifier = Modifier.weight(1f))
     }
 }
