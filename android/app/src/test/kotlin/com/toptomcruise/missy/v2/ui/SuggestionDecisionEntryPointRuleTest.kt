@@ -26,8 +26,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
  * 票 #109：建議決定的兩個畫面入口（保留原文／採用這段）只看資料層給的
  * [SuggestionDecisionAvailability]；畫面自己不另外算一套。
  *
- * 正式路徑的「有新建議」橫幅還沒接起來（`DraftSession.newSuggestion` 只在示意稿開），
- * 所以這裡用示意稿渲染同一份畫面程式，逐格換掉 `DraftUi.suggestionActions`：
+ * 這裡用示意稿渲染同一份畫面程式（正在改稿＋有建議，要點提示條才攤開），
+ * 逐格換掉 `DraftUi.suggestionActions`：
  *
  *   按鈕可按 ⇔ availability.allows(kind)
  *

@@ -722,6 +722,8 @@ data class DraftView(
     val todos: List<TodoView>,
     val letters: List<LetterView>,
     val suggestions: List<SuggestionView>,
+    /** 路上的改寫請求：letterId → 按了哪一顆。 */
+    val rewriting: Map<String, String> = emptyMap(),
     val transcript: TranscriptView?,
     val read: Boolean,
     /** pendingId → 資料層給的可確認陳述；查不到就代表這題沒有「確認無誤」。 */

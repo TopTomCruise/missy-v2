@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.LetterBody
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -137,12 +139,13 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             retryTag = "letter-sync-retry:${email.id}",
             discardTag = "letter-sync-discard:${email.id}",
         )
-        if (session.newSuggestion) {
+        // 有沒有新建議只看存下的待決建議。正在改字時才到的，只出提示條、點了才攤開。
+        val suggestion = draft.suggestions.firstOrNull { it.letterId == email.id }
+        val suggestionWaits = suggestion != null && session.edit != null && session.revealedSuggestionId != suggestion.id
+        if (suggestion != null && suggestionWaits) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 SecondaryPillButton("有新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}點此查看", onClick = {
-                    session.newSuggestion = false
-                    session.suggestion = draft.suggestions.firstOrNull()
-                    if (session.suggestion == null) actions.notice("目前沒有可查看的新建議")
+                    session.revealedSuggestionId = suggestion.id
                 })
             }
         }
@@ -257,30 +260,34 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 }
             }
         }
-        session.suggestion?.let { suggestion ->
-            val availability = ui.draft?.suggestionActions?.get(suggestion.id) ?: SuggestionDecisionAvailability.None
+        if (suggestion != null && !suggestionWaits) {
+            SideEffect { session.revealedSuggestionId = suggestion.id }
             SuggestionDiff(
                 suggestion = suggestion,
-                availability = availability,
+                availability = ui.draft?.suggestionActions?.get(suggestion.id) ?: SuggestionDecisionAvailability.None,
                 onKeep = {
-                    actions.decideSuggestion(suggestion.id, false)
-                    session.suggestion = null
-                    session.notice = NoticeView("保留你的原文")
+                    actions.decideSuggestion(suggestion.id, false)?.let {
+                        session.notice = NoticeView("保留你的原文", UndoView(it, "保留你的原文"))
+                    }
                 },
                 onAccept = {
-                    val id = actions.decideSuggestion(suggestion.id, true)
-                    session.suggestion = null
-                    session.notice = NoticeView(
-                        "已採用這段改寫",
-                        id?.let { UndoView(it, "已採用這段改寫") },
-                    )
+                    actions.decideSuggestion(suggestion.id, true)?.let {
+                        session.notice = NoticeView("已採用這段改寫", UndoView(it, "已採用這段改寫"))
+                        // 開著內文但沒改字：收起來，不讓按「完成」把舊內文蓋回去。改過字的留著給人決定。
+                        if (session.edit == LetterFieldUi.Body && session.bodyDraft.let { text -> text == null || text == letterBody(email) }) {
+                            session.edit = null
+                            session.bodyDraft = null
+                        }
+                    }
                 },
             )
         }
-        if (session.rewriting != null) {
+        val rewriting = draft.rewriting[email.id]
+        if (rewriting != null) {
+            val label = RewriteChoice.entries.firstOrNull { it.key == rewriting }?.label ?: rewriting
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 Box(Modifier.size(8.dp).background(MissyColors.missy, RoundedCornerShape(percent = 50)))
-                Meta("Missy 正在照「${session.rewriting}」改寫", color = MissyColors.textPrimary)
+                Meta("Missy 正在照「$label」改寫", color = MissyColors.textPrimary)
             }
         }
         if (session.edit != null) {
@@ -310,12 +317,12 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             }
         }
         RevisionBox(
-            rewriting = session.rewriting,
+            busy = rewriting != null,
             tagPrefix = "letter-rewrite:${email.id}",
-            onRewrite = { ask ->
-                if (session.rewriting != null) return@RevisionBox
-                session.rewriting = ask
-                actions.rewrite(email.id, LetterField.LETTER_FIELD_BODY, 1, ask)
+            onRewrite = { choice ->
+                // 改第 2 段；只有一段的信改整封（雲端的第 0 段）。
+                val paragraph = if (email.paragraphs.size > 1) 1 else 0
+                actions.rewrite(email.id, LetterField.LETTER_FIELD_BODY, paragraph, choice.key)
             },
         )
         Row(
@@ -527,7 +534,7 @@ private fun MailModeControl(mode: MailMode, onChange: (MailMode) -> Unit) {
 }
 
 @Composable
-private fun RevisionBox(rewriting: String?, tagPrefix: String, onRewrite: (String) -> Unit) {
+private fun RevisionBox(busy: Boolean, tagPrefix: String, onRewrite: (RewriteChoice) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -539,15 +546,15 @@ private fun RevisionBox(rewriting: String?, tagPrefix: String, onRewrite: (Strin
         T1Text("請 Missy 改", MissyType.micro)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             SmallPillButton(
-                "短一點",
-                onClick = { onRewrite("短一點") },
-                enabled = rewriting == null,
+                RewriteChoice.SHORTER.label,
+                onClick = { onRewrite(RewriteChoice.SHORTER) },
+                enabled = !busy,
                 modifier = Modifier.testTag("$tagPrefix:short"),
             )
             SmallPillButton(
-                "語氣正式一點",
-                onClick = { onRewrite("語氣正式一點") },
-                enabled = rewriting == null,
+                RewriteChoice.MORE_FORMAL.label,
+                onClick = { onRewrite(RewriteChoice.MORE_FORMAL) },
+                enabled = !busy,
                 modifier = Modifier.testTag("$tagPrefix:formal"),
             )
         }
