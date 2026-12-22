@@ -46,7 +46,8 @@ class DueReminderOraclePropertyTest {
     private val utc = ZoneId.of("UTC")
     private val base = ZonedDateTime.of(2026, 12, 14, 7, 29, 0, 0, taipei).toInstant().toEpochMilli()
 
-    @Property(tries = 100)
+    /** 固定種子跑 20 輪（每輪 100 串），CI 每次跑同一批；紅的訊息帶步驟，種子就在這裡。 */
+    @Property(tries = 2000, seed = "327")
     fun `隨機序列與參考模型一致`(
         @ForAll @Size(min = 0, max = 60) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
@@ -101,9 +102,8 @@ class DueReminderOraclePropertyTest {
                     runs++
                 }
             }
-            val reAdded = op == 0
-            vault.todo(TODO_A)?.let { reference.write(beforeA, it, clock.now, zone, reAdded) }
-            vault.todo(TODO_B)?.let { reference.write(beforeB, it, clock.now, zone, reAdded) }
+            vault.todo(TODO_A)?.let { reference.write(beforeA, it, clock.now, zone) }
+            vault.todo(TODO_B)?.let { reference.write(beforeB, it, clock.now, zone) }
             if (op in 0..5) mutationOps++
             executed++
             assertNoDuplicateDeliveries(notifier)
@@ -119,6 +119,12 @@ class DueReminderOraclePropertyTest {
             "期限提醒序列 steps=$executed mutationOps=$mutationOps coordinatorRuns=$runs " +
                 "delivered=${notifier.deliveries.size} keys=${notifier.deliveries.toSet().size}",
         )
+    }
+
+    /** 票 #327：稍後過了 07:30 才重新加入；卡片到送出成功那一步才變回已加入，那天不補響。 */
+    @Test
+    fun `稍後到期後重新加入_送出成功才算回到已加入_不補響`() {
+        `隨機序列與參考模型一致`(listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 6, 0, 0, 0, 0, 10, 8))
     }
 
     @Property(tries = 30)
@@ -504,15 +510,16 @@ class DueReminderOraclePropertyTest {
             for (todo in vault.allTodos()) write(null, todo, nowMs, zone)
         }
 
-        fun write(previous: TodoCard?, current: TodoCard, nowMs: Long, zone: ZoneId, reAdded: Boolean = false) {
+        fun write(previous: TodoCard?, current: TodoCard, nowMs: Long, zone: ZoneId) {
             val id = current.todoId
             val date = dueDateOf(current, zone)?.toString()
             val oldDate = previous?.let { dueDateOf(it, zone)?.toString() }
             if (oldDate != null && oldDate != date && (id to oldDate) !in delivered) eligible.remove(id to oldDate)
-            if (reAdded && previous?.state == TodoState.TODO_STATE_SNOOZED &&
+            if (previous?.state == TodoState.TODO_STATE_SNOOZED && oldDate == date &&
                 current.state == TodoState.TODO_STATE_ADDED && date != null && nowMs >= at(date, zone)
             ) {
-                // 稍後到期後才重新加入（ADD）：稍後期間已過的 07:30 不補響；4 秒內復原不是 reAdded，會保留。
+                // 稍後到期後才重新加入（#29）：稍後期間已過的 07:30 不補響。連網送出（#112）後，
+                // 卡片在送出成功或補拉那一步才變回已加入，看的是卡片的變化，不是哪一步按的。
                 if ((id to date) !in delivered) eligible.remove(id to date)
             }
             if (current.state == TodoState.TODO_STATE_SUGGESTED) {
