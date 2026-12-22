@@ -22,8 +22,9 @@ const CONTEXT: DealUpdateDealContext = {
     { factId: "bfact_2", text: "預算由總部核准", state: "confirmed", revision: 1 },
   ],
   todos: [
-    { todoId: "todo_1", text: "約下週三對齊匯入欄位", state: "ADDED", revision: 2 },
+    { todoId: "todo_1", text: "約下週三對齊匯入欄位", state: "ADDED", revision: 2, dueDate: "2026-12-25" },
     { todoId: "todo_2", text: "整理欄位對照表", state: "SUGGESTED", revision: 1 },
+    { todoId: "todo_time", text: "整理直播名單", state: "ADDED", revision: 3, dueAt: "2026-12-30T01:30:00.000Z" },
     { todoId: "todo_done", text: "已完成的待辦", state: "DONE", revision: 4 },
     { todoId: "todo_dismissed", text: "已移除的待辦", state: "DISMISSED", revision: 5 },
   ],
@@ -263,6 +264,134 @@ describe("更新狀況 model protocol", () => {
     expect(user).toContain("- 2027-01-04（星期一）");
   });
 
+  it("改既有待辦：接受 update_todo 改內容、改期限或兩者；沒改或跟原本一樣丟掉，目標不屬於這一案或已完成只丟那一項", () => {
+    const input =
+      "寄型錄改到下週五；改約下週四；整理成完整對照表並 12 月 31 日前給；一樣 12 月 25 日；內容不用改；改成週五談；改到 12 月 28 日；同一天的正式時間不用改；改到隔天九點半；整理全部欄位，一月初再說；整理到 12 月 30 日；一月初再談；改別案的待辦；已完成的也改；模型自己改；一月初";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "update_todo", todoId: "todo_1", text: "", dueDate: "2026/12/30", quote: "寄型錄改到下週五" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週四對齊匯入欄位", dueDate: "", quote: "改約下週四" },
+          {
+            kind: "update_todo",
+            todoId: "todo_2",
+            text: "整理完整欄位對照表",
+            dueDate: "2026-12-31",
+            quote: "整理成完整對照表並 12 月 31 日前給",
+          },
+          { kind: "update_todo", todoId: "todo_1", text: "", dueDate: "2026-12-25", quote: "一樣 12 月 25 日" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週三對齊匯入欄位", dueDate: "", quote: "內容不用改" },
+          { kind: "update_todo", todoId: "todo_1", text: "約週五對齊匯入欄位", dueDate: "2026-12-25", quote: "改成週五談" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週三對齊匯入欄位", dueDate: "2026-12-28", quote: "改到 12 月 28 日" },
+          { kind: "update_todo", todoId: "todo_time", text: "", dueDate: "2026-12-30 09:30", quote: "同一天的正式時間不用改" },
+          { kind: "update_todo", todoId: "todo_time", text: "", dueDate: "2026-12-31 09:30", quote: "改到隔天九點半" },
+          { kind: "update_todo", todoId: "todo_2", text: "整理全部欄位", dueDate: "一月初", quote: "整理全部欄位，一月初再說" },
+          { kind: "update_todo", todoId: "todo_2", text: "長".repeat(130), dueDate: "2026-12-30", quote: "整理到 12 月 30 日" },
+          { kind: "update_todo", todoId: "todo_2", text: "", dueDate: "一月初", quote: "一月初再談" },
+          { kind: "update_todo", todoId: "todo_other", text: "改別案", dueDate: "", quote: "改別案的待辦" },
+          { kind: "update_todo", todoId: "todo_done", text: "改完成", dueDate: "", quote: "已完成的也改" },
+          { kind: "update_todo", todoId: "todo_2", text: "打八折", dueDate: "", quote: "客戶說要打八折" },
+          { kind: "update_todo", todoId: "todo_2", text: "模型自己改", dueDate: "", quote: "模型自己改", state: "confirmed" },
+          { kind: "update_todo", text: "沒有目標", dueDate: "2026-12-30", quote: "一月初" },
+          { kind: "add_fact", text: "一月初", quote: "一月初" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        dueDate: "2026-12-30",
+        quote: "寄型錄改到下週五",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        text: "約下週四對齊匯入欄位",
+        quote: "改約下週四",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: "整理完整欄位對照表",
+        dueDate: "2026-12-31",
+        quote: "整理成完整對照表並 12 月 31 日前給",
+        baseRevision: 1,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        text: "約週五對齊匯入欄位",
+        quote: "改成週五談",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        dueDate: "2026-12-28",
+        quote: "改到 12 月 28 日",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_time",
+        dueDate: "2026-12-31T09:30",
+        quote: "改到隔天九點半",
+        baseRevision: 3,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: "整理全部欄位",
+        quote: "整理全部欄位，一月初再說",
+        baseRevision: 1,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: `${"長".repeat(120)}…`,
+        dueDate: "2026-12-30",
+        quote: "整理到 12 月 30 日",
+        baseRevision: 1,
+      },
+      { kind: "add_fact", text: "一月初", quote: "一月初" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining([
+        "unchanged",
+        "invalid_due",
+        "unknown_target",
+        "target_finished",
+        "quote_not_in_input",
+        "human_state_not_allowed",
+        "missing_target",
+      ]),
+    );
+    expect(result.dropped.filter((item) => item.kind === "item" && item.reason === "unchanged")).toHaveLength(3);
+    expect(result.dropped.filter((item) => item.kind === "due" && item.reason === "invalid_due")).toHaveLength(2);
+  });
+
+  it("prompt 加入 update_todo 改內容／改期限說明與例子、帶上待辦目前內容與期限，並說明整件取代用 close_todo＋add_todo", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("update_todo");
+    expect(prompt).toContain("改到下週五");
+    expect(prompt).toContain("寄樣品改成寄型錄給倉管主管");
+    expect(prompt).toContain("整件事被取代");
+    expect(prompt).toContain("不要用 update_todo 把整件事換掉");
+    expect(prompt).toContain("text 與 dueDate 至少一個跟原本不同");
+    expect(prompt).toContain("這一案目前的事實");
+    const user = buildDealUpdateUserMessage(CONTEXT, "寄型錄改到下週五");
+    expect(user).toContain("todo_1｜ADDED｜v2｜期限 2026-12-25｜約下週三對齊匯入欄位");
+    expect(user).toContain("todo_2｜SUGGESTED｜v1｜期限 無期限｜整理欄位對照表");
+    expect(user).toContain("todo_time｜ADDED｜v3｜期限 2026-12-30 09:30｜整理直播名單");
+
+  });
+
   it("模型明確回空陣列或全部被丟掉：回沒有建議，不當成格式壞掉重試", () => {
     expect(materializeDealUpdatePlanWithDiagnostics({ items: [] }, "隨便聊聊", CONTEXT).plan).toEqual({ items: [] });
     expect(
@@ -323,6 +452,7 @@ describe("更新狀況不再建議已結束的待辦", () => {
         items: [
           { kind: "close_todo", todoId: "todo_done", quote: "本季先暫緩" },
           { kind: "close_todo", todoId: "todo_dismissed", quote: "本季先暫緩" },
+          { kind: "update_todo", todoId: "todo_dismissed", dueDate: "2026-12-30", quote: "本季先暫緩" },
           { kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" },
         ],
       },
@@ -330,7 +460,7 @@ describe("更新狀況不再建議已結束的待辦", () => {
       CONTEXT,
     );
     expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" }]);
-    expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(2);
+    expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(3);
   });
 });
 

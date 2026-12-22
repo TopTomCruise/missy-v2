@@ -481,6 +481,7 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
                 BrandMonogram(pager.brandMonogram, 28)
                 T1Text(listOf(pager.brandName, pager.shortName).filter { it.isNotBlank() }.joinToString("・"), MissyType.label, MissyColors.textPrimary)
             }
+            pager.updatedTodos.forEachIndexed { index, item -> SuggestedUpdateTodoCard(item, pager.timeLabel, index) }
             pager.suggestedFacts.forEachIndexed { index, item -> SuggestedFactCard(item, pager.timeLabel, index) }
             pager.addedTodos.forEachIndexed { index, item -> SuggestedAddTodoCard(item, pager.timeLabel, index) }
             pager.answeredPendings.forEachIndexed { index, item -> SuggestedAnswerPendingCard(item, pager.timeLabel, index) }
@@ -515,6 +516,33 @@ private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index
         if (item.kind == DealUpdateItemKindUi.REPLACE_FACT && !item.targetText.isNullOrBlank()) {
             Meta("原本：${item.targetText}")
         }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedUpdateTodoCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    val hasText = item.newText != null
+    val hasDue = item.dueLabel != null
+    val chip = when {
+        hasText && hasDue -> "改內容與期限"
+        hasText -> "改內容"
+        else -> "改期限"
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-update-todo:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip(chip, MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        item.newText?.let { newText -> T1Text("內容：${item.title} → $newText", MissyType.body) }
+        item.dueLabel?.let { newDue -> Meta("期限：${item.previousDueLabel ?: "期限待確認"} → $newDue") }
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

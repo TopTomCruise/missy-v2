@@ -71,8 +71,23 @@ public interface DealUpdateItemOrBuilder extends
   com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder();
 
   /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return Whether the updateTodo field is set.
+   */
+  boolean hasUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return The updateTodo.
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodo getUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder getUpdateTodoOrBuilder();
+
+  /**
    * <pre>
-   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
    * </pre>
    *
    * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
@@ -81,7 +96,7 @@ public interface DealUpdateItemOrBuilder extends
   boolean hasAnswerPending();
   /**
    * <pre>
-   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
    * </pre>
    *
    * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
@@ -90,7 +105,7 @@ public interface DealUpdateItemOrBuilder extends
   com.toptomcruise.missy.v2.DealUpdateAnswerPending getAnswerPending();
   /**
    * <pre>
-   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
    * </pre>
    *
    * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>

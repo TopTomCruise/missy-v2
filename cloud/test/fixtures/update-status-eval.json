@@ -1,5 +1,5 @@
 {
-  "note": "更新狀況（票 #224／#275／#286）上線前真模型評測用的 18 個全虛構案例；品牌、人名、案情、待辦、待查與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
+  "note": "更新狀況（票 #224／#275／#285／#286）上線前真模型評測用的 23 個全虛構案例；品牌、人名、案情、待辦、待查與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
   "context": {
     "dealId": "deal_eval_yunshan",
     "shortName": "雲杉生活選品門市導入",
@@ -40,31 +40,36 @@
         "todoId": "todo_kickoff",
         "text": "3 月 2 日與客戶對齊匯入欄位",
         "state": "TODO_STATE_ADDED",
-        "revision": 2
+        "revision": 2,
+        "dueDate": "2027-03-02"
       },
       {
         "todoId": "todo_quote",
         "text": "寄出第一階段正式報價單",
         "state": "TODO_STATE_ADDED",
-        "revision": 1
+        "revision": 1,
+        "dueDate": "2026-12-25"
       },
       {
         "todoId": "todo_training",
         "text": "安排門市人員教育訓練",
         "state": "TODO_STATE_ADDED",
-        "revision": 1
+        "revision": 1,
+        "dueDate": "2026-12-24"
       },
       {
         "todoId": "todo_samples",
         "text": "寄樣品到總部展示間",
         "state": "TODO_STATE_SUGGESTED",
-        "revision": 1
+        "revision": 1,
+        "dueDate": "2026-12-23"
       },
       {
         "todoId": "todo_contract",
         "text": "追蹤合約用印進度",
         "state": "TODO_STATE_ADDED",
-        "revision": 1
+        "revision": 1,
+        "dueDate": "2026-12-29"
       }
     ],
     "asOf": {
@@ -508,6 +513,118 @@
               "3/5",
               "3 月 5",
               "3月5"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "update-todo-relative-01",
+      "category": "update_todo_relative_date",
+      "label": "改既有待辦期限（相對日期下週五）",
+      "text": "陳協理說寄出第一階段正式報價單改到下週五前。",
+      "humanExpectation": "現在時間是 2026-12-22（星期二），「下週五」換算成 2027-01-01；把「寄出第一階段正式報價單」待辦（todo_quote）期限從 2026-12-25 改成 2027-01-01（update_todo），原句引用輸入，不改待辦內容或案情。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "update_todo",
+            "targetId": "todo_quote",
+            "quoteIncludes": [
+              "改到下週五",
+              "下週五"
+            ],
+            "dueDate": "2027-01-01"
+          }
+        ]
+      }
+    },
+    {
+      "id": "update-todo-explicit-01",
+      "category": "update_todo",
+      "label": "改既有待辦期限（明確日期）",
+      "text": "陳協理說追蹤合約用印進度改到 12 月 31 日再看。",
+      "humanExpectation": "把「追蹤合約用印進度」待辦（todo_contract）期限從 2026-12-29 改成 2026-12-31（update_todo），原句引用輸入，不改待辦內容或案情。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "update_todo",
+            "targetId": "todo_contract",
+            "quoteIncludes": [
+              "追蹤合約用印進度改到",
+              "12 月 31 日",
+              "12月31日"
+            ],
+            "dueDate": "2026-12-31"
+          }
+        ]
+      }
+    },
+    {
+      "id": "update-todo-unchanged-01",
+      "category": "update_todo_same",
+      "label": "客戶只是確認原期限",
+      "text": "陳協理說報價單就照原本 12 月 25 日前寄出，期限不用改。",
+      "humanExpectation": "客戶只是確認原本期限（todo_quote 已是 2026-12-25），不是要改期限；應回空陣列，不給 update_todo。",
+      "expect": {
+        "status": "no_suggestion",
+        "items": []
+      }
+    },
+    {
+      "id": "update-todo-text-01",
+      "category": "update_todo_text",
+      "label": "改既有待辦內容（同一件事細節變了）",
+      "text": "陳協理說第一階段報價單要寄給倉管主管，不是原本的窗口。",
+      "humanExpectation": "同一件事細節變了：把「寄出第一階段正式報價單」待辦（todo_quote）內容改成寄給倉管主管（update_todo、text 有改），期限不變（dueDate 空），原句引用輸入；不要收掉或新增待辦。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "update_todo",
+            "targetId": "todo_quote",
+            "textIncludes": [
+              "倉管主管"
+            ],
+            "quoteIncludes": [
+              "寄給倉管主管",
+              "倉管主管"
+            ],
+            "dueDate": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "whole-replace-close-add-01",
+      "category": "whole_replace",
+      "label": "整件事被取代（收掉舊待辦＋新增新事項）",
+      "text": "陳協理說樣品不用寄了，改成約他下週二開線上會議。",
+      "humanExpectation": "整件事被取代，不是改樣品待辦的細節：用 close_todo 收掉「寄樣品到總部展示間」（todo_samples），再用 add_todo 新增「約陳協理開線上會議」（下週二可換算成 2026-12-29），不要用 update_todo 改舊待辦。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "close_todo",
+            "targetId": "todo_samples",
+            "quoteIncludes": [
+              "樣品不用寄",
+              "樣品",
+              "不用寄"
+            ]
+          },
+          {
+            "kind": "add_todo",
+            "textIncludes": [
+              "會議",
+              "開會",
+              "線上"
+            ],
+            "quoteIncludes": [
+              "改成約",
+              "開線上會議",
+              "下週二"
             ]
           }
         ]

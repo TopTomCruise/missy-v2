@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 更新狀況（票 #224）上線前真模型評測：直接以 OpenAI 相容格式呼叫 OpenKodo
+ * 更新狀況（票 #224／#275／#285）上線前真模型評測：直接以 OpenAI 相容格式呼叫 OpenKodo
  * （https://api.openkodo.ai/v1，模型 deepseek-v4.1-flash-1214；Tom 2026-12-21 決定，
  * 票 #271 把正式雲端 client 改過去）。不經過 staging 網址。
  *
@@ -220,18 +220,24 @@ export function describeDealUpdateItem(entry) {
   const target =
     kind === "replace_fact"
       ? asText(item.factId)
-      : kind === "close_todo"
+      : kind === "close_todo" || kind === "update_todo"
         ? asText(item.todoId)
         : kind === "answer_pending"
           ? asText(item.pendingId)
           : "";
+  const textValue = asText(item.text);
   const text =
     kind === "close_todo"
       ? ""
       : kind === "answer_pending"
         ? ` answer「${asText(item.answer)}」`
-        : ` text「${asText(item.text)}」`;
-  const due = kind === "add_todo" && asText(item.dueDate).trim().length > 0 ? ` dueDate「${asText(item.dueDate)}」` : "";
+        : kind === "update_todo" && textValue.trim().length === 0
+          ? ""
+          : ` text「${textValue}」`;
+  const due =
+    (kind === "add_todo" || kind === "update_todo") && asText(item.dueDate).trim().length > 0
+      ? ` dueDate「${asText(item.dueDate)}」`
+      : "";
   return `${kind}${target ? `:${target}` : ""}${text}${due} quote「${asText(item.quote)}」`;
 }
 
@@ -505,7 +511,7 @@ export function formatUpdateStatusEvalMarkdown(run, meta) {
           .map(([reason, count]) => `${reason} ${count}`)
           .join("、")}）`;
   const lines = [
-    "# 更新狀況（票 #224）真模型評測報告",
+    "# 更新狀況（票 #224／#275／#285）真模型評測報告",
     "",
     `- 執行時間：${meta.runAtIso}`,
     `- 模型：\`${meta.model}\`（OpenKodo，OpenAI 相容 \`${meta.endpoint}\`；system prompt／user message／解析沿用票 #222 \`cloud/src/dealUpdateProtocol.ts\`）`,
