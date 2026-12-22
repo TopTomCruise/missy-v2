@@ -242,6 +242,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.stageContactNewBrand",
             "android:T1Actions.requestContactEditorBack",
             "android:T1Actions.dismissContactLeave",
+            "android:T1Actions.dismissCallNameSave",
             "android:T1Actions.discardContactLeave",
             "android:T1Actions.showExistingContact",
             "android:T1Actions.dismissExistingContact",

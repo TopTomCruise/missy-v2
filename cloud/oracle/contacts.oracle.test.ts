@@ -2,7 +2,14 @@ import fc from "fast-check";
 
 import { differs, oracleProperty, pass, type Observation } from "@tanstack/oracles";
 
-import { decideContactCreate, normalizeContactInput, type ContactIdentity, type ContactWriteInput } from "../src/contacts";
+import {
+  decideContactCreate,
+  decideContactDelete,
+  decideContactUpdate,
+  normalizeContactInput,
+  type ContactIdentity,
+  type ContactWriteInput,
+} from "../src/contacts";
 
 /**
  * `cloud/src/contacts.ts` 的獨立參考模型：欄位白名單、正規化與活躍 Email 唯一。
@@ -152,5 +159,86 @@ oracleProperty<CreateDecisionPlan, CreateDecisionExpectation>({
       differs("ownerPreserved", DECISION_STATEMENT, observed(trace, "ownerPreserved"), true, "衝突回報的既有聯絡人身分被改寫") ??
       pass
     );
+  },
+});
+
+/**
+ * 版本衝突與冪等（票 #292）：兩支手機拿各自看過的版本，對同一位聯絡人亂序修改、刪除、重送。
+ * 參考模型只記「版本、是否刪除、最後寫入者」，不引用實作的任何常數。
+ */
+type ContactCommand =
+  | { readonly op: "edit"; readonly name: string; readonly seen: number; readonly emailTaken: boolean }
+  | { readonly op: "delete"; readonly seen: number }
+  | { readonly op: "resend" };
+
+interface ContactWorld {
+  readonly revision: number;
+  readonly deleted: boolean;
+  readonly name: string;
+}
+
+const commandArb: fc.Arbitrary<ContactCommand> = fc.oneof(
+  { weight: 4, arbitrary: fc.record({ op: fc.constant("edit" as const), name: fc.constantFrom("甲", "乙", "丙"), seen: fc.integer({ min: 1, max: 5 }), emailTaken: fc.boolean() }) },
+  { weight: 2, arbitrary: fc.record({ op: fc.constant("delete" as const), seen: fc.integer({ min: 1, max: 5 }) }) },
+  { weight: 2, arbitrary: fc.record({ op: fc.constant("resend" as const) }) },
+);
+
+function referenceWorld(commands: readonly ContactCommand[]): ContactWorld[] {
+  let world: ContactWorld = { revision: 1, deleted: false, name: "原名" };
+  let last: ContactCommand | null = null;
+  return commands.map((command) => {
+    // 重送＝同一個指令、同一個看過的版本再來一次（回應遺失、回執遺失時的最壞情況）。
+    const effective = command.op === "resend" ? last : command;
+    if (effective !== null && effective.op !== "resend") {
+      last = effective;
+      const fresh = !world.deleted && effective.seen === world.revision;
+      if (fresh && effective.op === "delete") world = { ...world, deleted: true, revision: world.revision + 1 };
+      if (fresh && effective.op === "edit" && !effective.emailTaken) {
+        world = { ...world, name: effective.name, revision: world.revision + 1 };
+      }
+    }
+    return world;
+  });
+}
+
+const LOCK_STATEMENT =
+  "For every 修改／刪除／重送序列：只有看過版本等於目前版本的指令會讓版本加一；同一指令重送不會生效第二次；刪除之後任何修改都不讓它復活；Email 被別人用著的修改整筆不套用。";
+const LOCK_AUTHORITY = "票 #292 與 #284 設計第 3 節：樂觀 revision 鎖、軟刪除不復活、重送只生效一次。";
+const LOCK_LIMITS = "只驗決策函式串起來的狀態；同一 client_mutation_id 原樣重放回執與交易原子性由 contact.test.ts 驗。";
+
+oracleProperty<readonly ContactCommand[], ContactWorld[]>({
+  id: "contacts.version-lock-and-tombstone",
+  law: { statement: LOCK_STATEMENT, authority: LOCK_AUTHORITY, limits: LOCK_LIMITS },
+  histories: { arbitrary: fc.array(commandArb, { minLength: 1, maxLength: 12 }), runs: 200, fixedSeeds: [1, 7] },
+  model(plan) {
+    return referenceWorld(plan);
+  },
+  driver(plan, observe) {
+    const contactId = "contact_self";
+    let world: ContactWorld = { revision: 1, deleted: false, name: "原名" };
+    let last: ContactCommand | null = null;
+    const worlds = plan.map((command) => {
+      const effective = command.op === "resend" ? last : command;
+      if (effective === null || effective.op === "resend") return world;
+      last = effective;
+      const current = { contactId, revision: world.revision, state: world.deleted ? (2 as const) : (1 as const) };
+      if (effective.op === "delete") {
+        const decision = decideContactDelete({ current, baseRevision: BigInt(effective.seen) });
+        if (decision.kind === "delete") world = { ...world, deleted: true, revision: decision.revision };
+        return world;
+      }
+      const decision = decideContactUpdate({
+        current,
+        baseRevision: BigInt(effective.seen),
+        normalized: { brandIds: ["brand_a"], name: effective.name, email: "x@example.com", title: "" },
+        activeEmailOwner: effective.emailTaken ? { contactId: "contact_other", revision: 9 } : { contactId, revision: world.revision },
+      });
+      if (decision.kind === "update") world = { ...world, name: effective.name, revision: decision.revision };
+      return world;
+    });
+    observe("worlds", worlds);
+  },
+  check(_plan, trace, expected) {
+    return differs("worlds", LOCK_STATEMENT, observed(trace, "worlds"), expected, "版本鎖或軟刪除與參考模型不一致") ?? pass;
   },
 });

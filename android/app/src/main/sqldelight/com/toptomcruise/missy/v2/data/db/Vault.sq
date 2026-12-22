@@ -642,6 +642,9 @@ UPDATE contact SET name = ?, phone = ?, company_phone = ?, phone_extension = ?, 
 updateContactCloud:
 UPDATE contact SET name = ?, email = ?, title = ?, cloud_revision = ?, cloud_sync_problem = ? WHERE contact_id = ?;
 
+attachContactCloudId:
+UPDATE contact SET cloud_contact_id = ?, cloud_revision = ?, cloud_sync_problem = NULL WHERE contact_id = ?;
+
 selectContactByCloudId:
 SELECT * FROM contact WHERE cloud_contact_id = ?;
 
