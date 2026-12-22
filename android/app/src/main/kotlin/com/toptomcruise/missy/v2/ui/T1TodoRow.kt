@@ -264,6 +264,8 @@ internal class TodoTextEditorState(
         private set
     var value by mutableStateOf("")
         private set
+    private var submittedText: String? = null
+    private var submittedBase: Long? = null
 
     val trimmed: String get() = value.trim()
     val tooLong: Boolean
@@ -290,12 +292,36 @@ internal class TodoTextEditorState(
         val next = trimmed
         if (next.isNotEmpty() && next != originalText) {
             if (!canSend || tooLong) return false
-            if (actions.editTodoText(todoId, next, baseRevision) == null) return false
+            if (actions.editTodoText(todoId, next, baseRevision) == null) {
+                // 已經跟現在確認的內容相同（例如自己的第一筆剛送達）：收起編輯，不能停在原地。
+                if (next == currentText()) {
+                    actions.setTodoDraft(todoId, null)
+                    active = false
+                    return true
+                }
+                return false
+            }
+            submittedText = next
+            submittedBase = baseRevision
         } else {
             actions.setTodoDraft(todoId, null)
         }
         active = false
         return true
+    }
+
+    /** 自己送出的那一筆成功（畫面文字與版號正好前進到送出的字、底版 +1）時，把開著的編輯框原文與版號一起換新。 */
+    fun onLatest(text: String, revision: Long) {
+        val sent = submittedText ?: return
+        val base = submittedBase ?: return
+        if (text != sent || revision != base + 1) return
+        submittedText = null
+        submittedBase = null
+        if (active && baseRevision == base) {
+            originalText = text
+            baseRevision = revision
+            actions.setTodoDraft(todoId, TodoEditDraft(value, baseRevision, originalText))
+        }
     }
 }
 
@@ -308,9 +334,11 @@ internal fun rememberTodoTextEditor(
 ): TodoTextEditorState {
     val latestText by rememberUpdatedState(text)
     val latestRevision by rememberUpdatedState(revision)
-    return remember(todoId) {
+    val state = remember(todoId) {
         TodoTextEditorState(todoId, actions, { latestText }, { latestRevision })
     }
+    LaunchedEffect(text, revision) { state.onLatest(text, revision) }
+    return state
 }
 
 /**

@@ -1147,6 +1147,66 @@ class DealTodoJourneyTest {
         assertEquals("模型剛改過的內容", vault.todo("todo_a")?.text)
     }
 
+    // ---------------- 審查 #306 第二輪：剛改完馬上再點開同一件
+
+    private fun sendFirstEdit() {
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "第一次改好的內容" }
+        awaitPresenter {
+            presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }?.actions?.editText == true
+        }
+        compose.waitForIdle()
+    }
+
+    /** 改一次、按完成，馬上再點開同一件；第一筆隨後送達（版號 1→2）。 */
+    private fun editThenReopenRightAway(typeAgain: String? = null) {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement("第一次改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("第一次改好的內容")
+        compose.waitForIdle()
+        val openable = compose.onAllNodes(hasTestTag("todo-open:todo_a") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        // 復原窗內若不給點開也可以：等第一筆送達再打開。
+        if (!openable) sendFirstEdit()
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        typeAgain?.let { compose.onNode(hasSetTextAction()).performTextReplacement(it) }
+        compose.waitForIdle()
+        if (openable) sendFirstEdit()
+    }
+
+    @Test
+    fun 案子頁剛改完馬上再點開沒再改_按完成要能收起編輯_REOPEN_UNCHANGED() {
+        editThenReopenRightAway()
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+
+        assertTrue(
+            "完成鈕亮著，按了卻沒反應、編輯框關不掉",
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty(),
+        )
+        assertEquals("沒再改就只有第一筆", 1, api.sentMutations.size)
+    }
+
+    @Test
+    fun 案子頁剛改完馬上再點開又改_第二次不可被當成別處改過_REOPEN_TYPED() {
+        editThenReopenRightAway(typeAgain = "第二次改好的內容")
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        // 第 2 版就是自己剛送的那一筆；還拿第 1 版送，雲端會回版本衝突，畫面會說「這裡在別處改過」。
+        assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun showDealPage() {

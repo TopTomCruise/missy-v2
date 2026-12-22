@@ -690,7 +690,26 @@ class DraftEditor(
                 )
             }
         }
+        advanceTodoDraftAfterOwnSuccess(action, base, receipt.revision)
         return sent
+    }
+
+    /**
+     * 自己的待辦動作成功（回執剛好是底版 +1）時，若本機還有以同一個版號為底的文字草稿，
+     * 把草稿的底版（與改內容的原文）一起前進：剛改完馬上再改不會把自己造成的換版當成別處衝突。
+     * 只有回執是 base + 1 才換，別台造成的換版不會被放過。
+     */
+    private fun advanceTodoDraftAfterOwnSuccess(action: OnlineTodoAction, base: Long, receiptRevision: Long) {
+        if (receiptRevision != base + 1) return
+        val todoId = action.todoId
+        val draftText = vault.setting(todoDraftKey(todoId)) ?: return
+        if (vault.setting(todoDraftBaseKey(todoId))?.toLongOrNull() != base) return
+        vault.setSetting(todoDraftBaseKey(todoId), receiptRevision.toString())
+        if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+            vault.setSetting(todoDraftOriginalKey(todoId), action.text)
+        } else if (vault.setting(todoDraftOriginalKey(todoId)) == null) {
+            vault.setSetting(todoDraftOriginalKey(todoId), draftText)
+        }
     }
 
     /** 只把「這一個動作造成的狀態」套上去；卡片其他欄位照已確認內容（或剛補拉到的雲端內容）。 */
