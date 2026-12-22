@@ -401,6 +401,8 @@ data class DraftUi(
     val todos: List<TodoCard>,
     val letters: List<Letter>,
     val suggestions: List<Suggestion>,
+    /** 路上的改寫請求：letterId → 按了哪一顆。 */
+    val rewriting: Map<String, String> = emptyMap(),
     val humanFields: Map<String, Set<String>>,
     val pendingEntities: Set<String>,
     /**

@@ -528,6 +528,7 @@ class MissyRepository(
         callMatchRevision,
         clockTick,
         online,
+        editor.rewrites.inFlight,
         label = "draft",
         entityId = draftId,
     ) { snapshotDraft(draftId) }.onStart {
@@ -1528,10 +1529,10 @@ class MissyRepository(
 
     fun clearLetterDraftText(letterId: String, field: LetterField) = editor.clearLetterDraftText(letterId, field)
 
-    /**
-     * 升級前留在佇列的信稿舊列才走這條（票 #110 之後畫面不再呼叫）：
-     * 新動作一律走 [letterActionOnline]，不進離線佇列。
-     */
+    /** 路上的改寫請求。 */
+    val rewrites get() = editor.rewrites
+
+    /** 「請 Missy 改」：雲端回建議後存在本機，畫面照存下的建議顯示。 */
     suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? =
         editor.rewrite(letterId, field, paragraphIndex, ask)
 
@@ -2283,6 +2284,7 @@ class MissyRepository(
             todos = todos,
             letters = shownLetters,
             suggestions = suggestions,
+            rewriting = editor.rewrites.inFlight.value,
             humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
             pendingEntities = queued,
             confirmableStatements = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft),
