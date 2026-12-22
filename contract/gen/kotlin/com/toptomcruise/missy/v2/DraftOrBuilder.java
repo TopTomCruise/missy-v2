@@ -464,4 +464,48 @@ public interface DraftOrBuilder extends
    */
   com.google.protobuf.ByteString
       getSuggestedBrandNameBytes();
+
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion> 
+      getTerminologySuggestionsList();
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  com.toptomcruise.missy.v2.TerminologySuggestion getTerminologySuggestions(int index);
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  int getTerminologySuggestionsCount();
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder> 
+      getTerminologySuggestionsOrBuilderList();
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder getTerminologySuggestionsOrBuilder(
+      int index);
 }

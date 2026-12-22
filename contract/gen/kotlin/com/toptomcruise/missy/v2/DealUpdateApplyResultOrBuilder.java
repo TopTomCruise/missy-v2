@@ -96,4 +96,28 @@ public interface DealUpdateApplyResultOrBuilder extends
    */
   com.toptomcruise.missy.v2.TodoCardOrBuilder getTodosOrBuilder(
       int index);
+
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.Letter> 
+      getLettersList();
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  com.toptomcruise.missy.v2.Letter getLetters(int index);
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  int getLettersCount();
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.LetterOrBuilder> 
+      getLettersOrBuilderList();
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
+      int index);
 }

@@ -1562,6 +1562,8 @@ class Vault(
                     )
                 }
             }
+            // 更新狀況調整信稿（票 #287）：雲端套用後的完整信稿寫回同一張本地信稿表。
+            for (letter in result.lettersList) saveLetter(letter)
             // 回答待查（票 #286）沿用 PendingAnswer TEXT 的狀態：已確認事實＋待查標已回答；
             // 別台先回答了也只照雲端結果同步，不重複套用。
             for (itemResult in result.itemsList) {

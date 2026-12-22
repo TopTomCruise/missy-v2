@@ -1,0 +1,10 @@
+{
+  "note": "票 #304 真模型評測（全虛構）：品牌名被聽錯，應建議記住。",
+  "started_at": "2026-12-22T02:00:00.000Z", "timezone": "Asia/Taipei",
+  "brands": [{"brand_id": "brand_qinghe", "display_name": "晴禾選品"}], "remembered_terms": [],
+  "transcript": [
+    {"speaker_label": "客戶", "start_ms": 0, "end_ms": 8000, "text": "我們是青禾選品，這次想先看會員系統怎麼導。"},
+    {"speaker_label": "業務", "start_ms": 8000, "end_ms": 16000, "text": "了解，青禾選品目前有幾間門市？"},
+    {"speaker_label": "客戶", "start_ms": 16000, "end_ms": 24000, "text": "目前十二間，希望三月週年慶前上線。"}
+  ]
+}

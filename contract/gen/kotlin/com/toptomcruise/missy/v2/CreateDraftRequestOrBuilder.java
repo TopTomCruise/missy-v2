@@ -153,4 +153,49 @@ public interface CreateDraftRequestOrBuilder extends
    * @return The source.
    */
   com.toptomcruise.missy.v2.DraftSource getSource();
+
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @return A list containing the rememberedTerms.
+   */
+  java.util.List<java.lang.String>
+      getRememberedTermsList();
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @return The count of rememberedTerms.
+   */
+  int getRememberedTermsCount();
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @param index The index of the element to return.
+   * @return The rememberedTerms at the given index.
+   */
+  java.lang.String getRememberedTerms(int index);
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the rememberedTerms at the given index.
+   */
+  com.google.protobuf.ByteString
+      getRememberedTermsBytes(int index);
 }

@@ -133,10 +133,11 @@
     },
     {
       "action": "terminology.remember",
-      "ai": "human-only",
-      "reason": "記住的詞只存在手機詞彙表，由使用者新增。",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM（cloud/src/draftProtocol.ts）在會後草稿建議逐字稿明顯聽錯的專有名詞（terminology_suggestions，最多 3 個）；手機草稿頁按「記住」才走 T1Actions.rememberTerm 寫入手機詞表，不按不改。",
       "sources": [
-        "android:T1Actions.rememberTerm"
+        "android:T1Actions.rememberTerm",
+        "cloud:POST /v1/recordings/:recordingId/draft"
       ]
     },
     {
@@ -368,12 +369,13 @@
     },
     {
       "action": "dealUpdate.reviseLetter",
-      "ai": "planned",
-      "reason": "更新狀況尚不能建議調整未寄出的信稿；#287 會加 revise_letter。",
-      "ticket": "#287",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 revise_letter 建議可調整未寄出的信稿（只放有改的主旨或內文，沿用信稿欄位合併與所有權）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用改草稿，不寄信。",
       "sources": [
+        "android:T1Actions.completeStatusUpdate",
         "android:T1Actions.editLetter",
-        "cloud:POST /v1/letters/:letterId/edits"
+        "cloud:POST /v1/deals/:dealId/update-suggestions",
+        "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"
       ]
     },
     {
@@ -427,7 +429,7 @@
     {
       "action": "dealUpdate.apply",
       "ai": "supported",
-      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo、update_todo 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
+      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo、update_todo、answer_pending、revise_letter 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
       "sources": [
         "android:T1Actions.completeStatusUpdate",
         "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"

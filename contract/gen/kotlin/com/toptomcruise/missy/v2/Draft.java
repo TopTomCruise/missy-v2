@@ -48,6 +48,7 @@ private static final long serialVersionUID = 0L;
     brandAssignmentStatus_ = 0;
     brandAssignmentSource_ = 0;
     suggestedBrandName_ = "";
+    terminologySuggestions_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -948,6 +949,67 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int TERMINOLOGY_SUGGESTIONS_FIELD_NUMBER = 26;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion> terminologySuggestions_;
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion> getTerminologySuggestionsList() {
+    return terminologySuggestions_;
+  }
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder> 
+      getTerminologySuggestionsOrBuilderList() {
+    return terminologySuggestions_;
+  }
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  @java.lang.Override
+  public int getTerminologySuggestionsCount() {
+    return terminologySuggestions_.size();
+  }
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TerminologySuggestion getTerminologySuggestions(int index) {
+    return terminologySuggestions_.get(index);
+  }
+  /**
+   * <pre>
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder getTerminologySuggestionsOrBuilder(
+      int index) {
+    return terminologySuggestions_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1036,6 +1098,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedBrandName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 25, suggestedBrandName_);
+    }
+    for (int i = 0; i < terminologySuggestions_.size(); i++) {
+      output.writeMessage(26, terminologySuggestions_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -1137,6 +1202,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedBrandName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(25, suggestedBrandName_);
     }
+    for (int i = 0; i < terminologySuggestions_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(26, terminologySuggestions_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1209,6 +1278,8 @@ private static final long serialVersionUID = 0L;
     if (brandAssignmentSource_ != other.brandAssignmentSource_) return false;
     if (!getSuggestedBrandName()
         .equals(other.getSuggestedBrandName())) return false;
+    if (!getTerminologySuggestionsList()
+        .equals(other.getTerminologySuggestionsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1291,6 +1362,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + brandAssignmentSource_;
     hash = (37 * hash) + SUGGESTED_BRAND_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getSuggestedBrandName().hashCode();
+    if (getTerminologySuggestionsCount() > 0) {
+      hash = (37 * hash) + TERMINOLOGY_SUGGESTIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getTerminologySuggestionsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1431,6 +1506,7 @@ private static final long serialVersionUID = 0L;
         internalGetTranscriptFieldBuilder();
         internalGetItemsFieldBuilder();
         internalGetBrandFactsFieldBuilder();
+        internalGetTerminologySuggestionsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1514,6 +1590,13 @@ private static final long serialVersionUID = 0L;
       brandAssignmentStatus_ = 0;
       brandAssignmentSource_ = 0;
       suggestedBrandName_ = "";
+      if (terminologySuggestionsBuilder_ == null) {
+        terminologySuggestions_ = java.util.Collections.emptyList();
+      } else {
+        terminologySuggestions_ = null;
+        terminologySuggestionsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x02000000);
       return this;
     }
 
@@ -1600,6 +1683,15 @@ private static final long serialVersionUID = 0L;
         result.brandFacts_ = brandFacts_;
       } else {
         result.brandFacts_ = brandFactsBuilder_.build();
+      }
+      if (terminologySuggestionsBuilder_ == null) {
+        if (((bitField0_ & 0x02000000) != 0)) {
+          terminologySuggestions_ = java.util.Collections.unmodifiableList(terminologySuggestions_);
+          bitField0_ = (bitField0_ & ~0x02000000);
+        }
+        result.terminologySuggestions_ = terminologySuggestions_;
+      } else {
+        result.terminologySuggestions_ = terminologySuggestionsBuilder_.build();
       }
     }
 
@@ -1921,6 +2013,32 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x01000000;
         onChanged();
       }
+      if (terminologySuggestionsBuilder_ == null) {
+        if (!other.terminologySuggestions_.isEmpty()) {
+          if (terminologySuggestions_.isEmpty()) {
+            terminologySuggestions_ = other.terminologySuggestions_;
+            bitField0_ = (bitField0_ & ~0x02000000);
+          } else {
+            ensureTerminologySuggestionsIsMutable();
+            terminologySuggestions_.addAll(other.terminologySuggestions_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.terminologySuggestions_.isEmpty()) {
+          if (terminologySuggestionsBuilder_.isEmpty()) {
+            terminologySuggestionsBuilder_.dispose();
+            terminologySuggestionsBuilder_ = null;
+            terminologySuggestions_ = other.terminologySuggestions_;
+            bitField0_ = (bitField0_ & ~0x02000000);
+            terminologySuggestionsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetTerminologySuggestionsFieldBuilder() : null;
+          } else {
+            terminologySuggestionsBuilder_.addAllMessages(other.terminologySuggestions_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2128,6 +2246,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x01000000;
               break;
             } // case 202
+            case 210: {
+              com.toptomcruise.missy.v2.TerminologySuggestion m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.TerminologySuggestion.parser(),
+                      extensionRegistry);
+              if (terminologySuggestionsBuilder_ == null) {
+                ensureTerminologySuggestionsIsMutable();
+                terminologySuggestions_.add(m);
+              } else {
+                terminologySuggestionsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 210
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -5235,6 +5366,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x01000000;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion> terminologySuggestions_ =
+      java.util.Collections.emptyList();
+    private void ensureTerminologySuggestionsIsMutable() {
+      if (!((bitField0_ & 0x02000000) != 0)) {
+        terminologySuggestions_ = new java.util.ArrayList<com.toptomcruise.missy.v2.TerminologySuggestion>(terminologySuggestions_);
+        bitField0_ |= 0x02000000;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.TerminologySuggestion, com.toptomcruise.missy.v2.TerminologySuggestion.Builder, com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder> terminologySuggestionsBuilder_;
+
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion> getTerminologySuggestionsList() {
+      if (terminologySuggestionsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(terminologySuggestions_);
+      } else {
+        return terminologySuggestionsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public int getTerminologySuggestionsCount() {
+      if (terminologySuggestionsBuilder_ == null) {
+        return terminologySuggestions_.size();
+      } else {
+        return terminologySuggestionsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public com.toptomcruise.missy.v2.TerminologySuggestion getTerminologySuggestions(int index) {
+      if (terminologySuggestionsBuilder_ == null) {
+        return terminologySuggestions_.get(index);
+      } else {
+        return terminologySuggestionsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder setTerminologySuggestions(
+        int index, com.toptomcruise.missy.v2.TerminologySuggestion value) {
+      if (terminologySuggestionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.set(index, value);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder setTerminologySuggestions(
+        int index, com.toptomcruise.missy.v2.TerminologySuggestion.Builder builderForValue) {
+      if (terminologySuggestionsBuilder_ == null) {
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder addTerminologySuggestions(com.toptomcruise.missy.v2.TerminologySuggestion value) {
+      if (terminologySuggestionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.add(value);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder addTerminologySuggestions(
+        int index, com.toptomcruise.missy.v2.TerminologySuggestion value) {
+      if (terminologySuggestionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.add(index, value);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder addTerminologySuggestions(
+        com.toptomcruise.missy.v2.TerminologySuggestion.Builder builderForValue) {
+      if (terminologySuggestionsBuilder_ == null) {
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.add(builderForValue.build());
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder addTerminologySuggestions(
+        int index, com.toptomcruise.missy.v2.TerminologySuggestion.Builder builderForValue) {
+      if (terminologySuggestionsBuilder_ == null) {
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder addAllTerminologySuggestions(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.TerminologySuggestion> values) {
+      if (terminologySuggestionsBuilder_ == null) {
+        ensureTerminologySuggestionsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, terminologySuggestions_);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder clearTerminologySuggestions() {
+      if (terminologySuggestionsBuilder_ == null) {
+        terminologySuggestions_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x02000000);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public Builder removeTerminologySuggestions(int index) {
+      if (terminologySuggestionsBuilder_ == null) {
+        ensureTerminologySuggestionsIsMutable();
+        terminologySuggestions_.remove(index);
+        onChanged();
+      } else {
+        terminologySuggestionsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public com.toptomcruise.missy.v2.TerminologySuggestion.Builder getTerminologySuggestionsBuilder(
+        int index) {
+      return internalGetTerminologySuggestionsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder getTerminologySuggestionsOrBuilder(
+        int index) {
+      if (terminologySuggestionsBuilder_ == null) {
+        return terminologySuggestions_.get(index);  } else {
+        return terminologySuggestionsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder> 
+         getTerminologySuggestionsOrBuilderList() {
+      if (terminologySuggestionsBuilder_ != null) {
+        return terminologySuggestionsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(terminologySuggestions_);
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public com.toptomcruise.missy.v2.TerminologySuggestion.Builder addTerminologySuggestionsBuilder() {
+      return internalGetTerminologySuggestionsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.TerminologySuggestion.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public com.toptomcruise.missy.v2.TerminologySuggestion.Builder addTerminologySuggestionsBuilder(
+        int index) {
+      return internalGetTerminologySuggestionsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.TerminologySuggestion.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.TerminologySuggestion.Builder> 
+         getTerminologySuggestionsBuilderList() {
+      return internalGetTerminologySuggestionsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.TerminologySuggestion, com.toptomcruise.missy.v2.TerminologySuggestion.Builder, com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder> 
+        internalGetTerminologySuggestionsFieldBuilder() {
+      if (terminologySuggestionsBuilder_ == null) {
+        terminologySuggestionsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.TerminologySuggestion, com.toptomcruise.missy.v2.TerminologySuggestion.Builder, com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder>(
+                terminologySuggestions_,
+                ((bitField0_ & 0x02000000) != 0),
+                getParentForChildren(),
+                isClean());
+        terminologySuggestions_ = null;
+      }
+      return terminologySuggestionsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

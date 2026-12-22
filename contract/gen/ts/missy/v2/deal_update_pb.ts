@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Letter } from "./letter_pb.js";
+import { file_missy_v2_letter } from "./letter_pb.js";
 import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { BrandFact, BrandFactSourceKind } from "./pending_pb.js";
@@ -18,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal_update.proto.
  */
 export const file_missy_v2_deal_update: GenFile = /*@__PURE__*/
-  fileDesc("ChptaXNzeS92Mi9kZWFsX3VwZGF0ZS5wcm90bxIIbWlzc3kudjIiMAoRRGVhbFVwZGF0ZUFkZEZhY3QSDAoEdGV4dBgBIAEoCRINCgVxdW90ZRgCIAEoCSJcChVEZWFsVXBkYXRlUmVwbGFjZUZhY3QSDwoHZmFjdF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg0KBXF1b3RlGAMgASgJEhUKDWJhc2VfcmV2aXNpb24YBCABKAMiTAoTRGVhbFVwZGF0ZUNsb3NlVG9kbxIPCgd0b2RvX2lkGAEgASgJEg0KBXF1b3RlGAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAMiQgoRRGVhbFVwZGF0ZUFkZFRvZG8SDAoEdGV4dBgBIAEoCRIQCghkdWVfZGF0ZRgCIAEoCRINCgVxdW90ZRgDIAEoCSJWChREZWFsVXBkYXRlVXBkYXRlVG9kbxIPCgd0b2RvX2lkGAEgASgJEgwKBHRleHQYAiABKAkSEAoIZHVlX2RhdGUYAyABKAkSDQoFcXVvdGUYBCABKAkiTAoXRGVhbFVwZGF0ZUFuc3dlclBlbmRpbmcSEgoKcGVuZGluZ19pZBgBIAEoCRIOCgZhbnN3ZXIYAiABKAkSDQoFcXVvdGUYAyABKAki3AIKDkRlYWxVcGRhdGVJdGVtEi8KCGFkZF9mYWN0GAEgASgLMhsubWlzc3kudjIuRGVhbFVwZGF0ZUFkZEZhY3RIABI3CgxyZXBsYWNlX2ZhY3QYAiABKAsyHy5taXNzeS52Mi5EZWFsVXBkYXRlUmVwbGFjZUZhY3RIABIzCgpjbG9zZV90b2RvGAMgASgLMh0ubWlzc3kudjIuRGVhbFVwZGF0ZUNsb3NlVG9kb0gAEi8KCGFkZF90b2RvGAQgASgLMhsubWlzc3kudjIuRGVhbFVwZGF0ZUFkZFRvZG9IABI1Cgt1cGRhdGVfdG9kbxgFIAEoCzIeLm1pc3N5LnYyLkRlYWxVcGRhdGVVcGRhdGVUb2RvSAASOwoOYW5zd2VyX3BlbmRpbmcYBiABKAsyIS5taXNzeS52Mi5EZWFsVXBkYXRlQW5zd2VyUGVuZGluZ0gAQgYKBGl0ZW0iuAIKFERlYWxVcGRhdGVTdWdnZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1zdWdnZXN0aW9uX2lkGAIgASgJEg8KB2RlYWxfaWQYAyABKAkSKgoGc3RhdHVzGAQgASgOMhoubWlzc3kudjIuRGVhbFVwZGF0ZVN0YXR1cxItCgZzb3VyY2UYBSABKA4yHS5taXNzeS52Mi5CcmFuZEZhY3RTb3VyY2VLaW5kEicKBWl0ZW1zGAYgAygLMhgubWlzc3kudjIuRGVhbFVwZGF0ZUl0ZW0SLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQwoXQ3JlYXRlRGVhbFVwZGF0ZVJlcXVlc3QSDAoEdGV4dBgBIAEoCRIaChJjbGllbnRfbXV0YXRpb25faWQYAiABKAkidgoYRGVhbFVwZGF0ZVN1Z2dlc3Rpb25MaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEjMKC3N1Z2dlc3Rpb25zGAMgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24iQQoWQXBwbHlEZWFsVXBkYXRlUmVxdWVzdBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmIsQBChlEZWFsVXBkYXRlQXBwbHlJdGVtUmVzdWx0Eg0KBWluZGV4GAEgASgNEiYKBGl0ZW0YAiABKAsyGC5taXNzeS52Mi5EZWFsVXBkYXRlSXRlbRIPCgdhcHBsaWVkGAMgASgIEjMKBnJlYXNvbhgEIAEoDjIjLm1pc3N5LnYyLkRlYWxVcGRhdGVBcHBseVNraXBSZWFzb24SKgoNcHJldmlvdXNfZmFjdBgFIAEoCzITLm1pc3N5LnYyLkJyYW5kRmFjdCK2AQoVRGVhbFVwZGF0ZUFwcGx5UmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0EjIKBWl0ZW1zGAIgAygLMiMubWlzc3kudjIuRGVhbFVwZGF0ZUFwcGx5SXRlbVJlc3VsdBIiCgVmYWN0cxgDIAMoCzITLm1pc3N5LnYyLkJyYW5kRmFjdBIhCgV0b2RvcxgEIAMoCzISLm1pc3N5LnYyLlRvZG9DYXJkKt4BChBEZWFsVXBkYXRlU3RhdHVzEiIKHkRFQUxfVVBEQVRFX1NUQVRVU19VTlNQRUNJRklFRBAAEh4KGkRFQUxfVVBEQVRFX1NUQVRVU19QRU5ESU5HEAESJAogREVBTF9VUERBVEVfU1RBVFVTX05PX1NVR0dFU1RJT04QAhIeChpERUFMX1VQREFURV9TVEFUVVNfQVBQTElFRBADEiAKHERFQUxfVVBEQVRFX1NUQVRVU19ESVNNSVNTRUQQBBIeChpERUFMX1VQREFURV9TVEFUVVNfRVhQSVJFRBAFKu4BChlEZWFsVXBkYXRlQXBwbHlTa2lwUmVhc29uEi0KKURFQUxfVVBEQVRFX0FQUExZX1NLSVBfUkVBU09OX1VOU1BFQ0lGSUVEEAASMAosREVBTF9VUERBVEVfQVBQTFlfU0tJUF9SRUFTT05fVEFSR0VUX0NIQU5HRUQQARI0CjBERUFMX1VQREFURV9BUFBMWV9TS0lQX1JFQVNPTl9UQVJHRVRfTk9UX0lOX0RFQUwQAhI6CjZERUFMX1VQREFURV9BUFBMWV9TS0lQX1JFQVNPTl9QRU5ESU5HX0FMUkVBRFlfQU5TV0VSRUQQA0JzCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQg9EZWFsVXBkYXRlUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
+  fileDesc("ChptaXNzeS92Mi9kZWFsX3VwZGF0ZS5wcm90bxIIbWlzc3kudjIiMAoRRGVhbFVwZGF0ZUFkZEZhY3QSDAoEdGV4dBgBIAEoCRINCgVxdW90ZRgCIAEoCSJcChVEZWFsVXBkYXRlUmVwbGFjZUZhY3QSDwoHZmFjdF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg0KBXF1b3RlGAMgASgJEhUKDWJhc2VfcmV2aXNpb24YBCABKAMiTAoTRGVhbFVwZGF0ZUNsb3NlVG9kbxIPCgd0b2RvX2lkGAEgASgJEg0KBXF1b3RlGAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAMiQgoRRGVhbFVwZGF0ZUFkZFRvZG8SDAoEdGV4dBgBIAEoCRIQCghkdWVfZGF0ZRgCIAEoCRINCgVxdW90ZRgDIAEoCSJWChREZWFsVXBkYXRlVXBkYXRlVG9kbxIPCgd0b2RvX2lkGAEgASgJEgwKBHRleHQYAiABKAkSEAoIZHVlX2RhdGUYAyABKAkSDQoFcXVvdGUYBCABKAkiTAoXRGVhbFVwZGF0ZUFuc3dlclBlbmRpbmcSEgoKcGVuZGluZ19pZBgBIAEoCRIOCgZhbnN3ZXIYAiABKAkSDQoFcXVvdGUYAyABKAkiaQoWRGVhbFVwZGF0ZVJldmlzZUxldHRlchIRCglsZXR0ZXJfaWQYASABKAkSDgoGcmVhc29uGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRINCgVxdW90ZRgFIAEoCSKXAwoORGVhbFVwZGF0ZUl0ZW0SLwoIYWRkX2ZhY3QYASABKAsyGy5taXNzeS52Mi5EZWFsVXBkYXRlQWRkRmFjdEgAEjcKDHJlcGxhY2VfZmFjdBgCIAEoCzIfLm1pc3N5LnYyLkRlYWxVcGRhdGVSZXBsYWNlRmFjdEgAEjMKCmNsb3NlX3RvZG8YAyABKAsyHS5taXNzeS52Mi5EZWFsVXBkYXRlQ2xvc2VUb2RvSAASLwoIYWRkX3RvZG8YBCABKAsyGy5taXNzeS52Mi5EZWFsVXBkYXRlQWRkVG9kb0gAEjUKC3VwZGF0ZV90b2RvGAUgASgLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVVwZGF0ZVRvZG9IABI7Cg5hbnN3ZXJfcGVuZGluZxgGIAEoCzIhLm1pc3N5LnYyLkRlYWxVcGRhdGVBbnN3ZXJQZW5kaW5nSAASOQoNcmV2aXNlX2xldHRlchgHIAEoCzIgLm1pc3N5LnYyLkRlYWxVcGRhdGVSZXZpc2VMZXR0ZXJIAEIGCgRpdGVtIrgCChREZWFsVXBkYXRlU3VnZ2VzdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFQoNc3VnZ2VzdGlvbl9pZBgCIAEoCRIPCgdkZWFsX2lkGAMgASgJEioKBnN0YXR1cxgEIAEoDjIaLm1pc3N5LnYyLkRlYWxVcGRhdGVTdGF0dXMSLQoGc291cmNlGAUgASgOMh0ubWlzc3kudjIuQnJhbmRGYWN0U291cmNlS2luZBInCgVpdGVtcxgGIAMoCzIYLm1pc3N5LnYyLkRlYWxVcGRhdGVJdGVtEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkMKF0NyZWF0ZURlYWxVcGRhdGVSZXF1ZXN0EgwKBHRleHQYASABKAkSGgoSY2xpZW50X211dGF0aW9uX2lkGAIgASgJInYKGERlYWxVcGRhdGVTdWdnZXN0aW9uTGlzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIzCgtzdWdnZXN0aW9ucxgDIAMoCzIeLm1pc3N5LnYyLkRlYWxVcGRhdGVTdWdnZXN0aW9uIkEKFkFwcGx5RGVhbFVwZGF0ZVJlcXVlc3QSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiLEAQoZRGVhbFVwZGF0ZUFwcGx5SXRlbVJlc3VsdBINCgVpbmRleBgBIAEoDRImCgRpdGVtGAIgASgLMhgubWlzc3kudjIuRGVhbFVwZGF0ZUl0ZW0SDwoHYXBwbGllZBgDIAEoCBIzCgZyZWFzb24YBCABKA4yIy5taXNzeS52Mi5EZWFsVXBkYXRlQXBwbHlTa2lwUmVhc29uEioKDXByZXZpb3VzX2ZhY3QYBSABKAsyEy5taXNzeS52Mi5CcmFuZEZhY3Qi2QEKFURlYWxVcGRhdGVBcHBseVJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIyCgVpdGVtcxgCIAMoCzIjLm1pc3N5LnYyLkRlYWxVcGRhdGVBcHBseUl0ZW1SZXN1bHQSIgoFZmFjdHMYAyADKAsyEy5taXNzeS52Mi5CcmFuZEZhY3QSIQoFdG9kb3MYBCADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAUgAygLMhAubWlzc3kudjIuTGV0dGVyKt4BChBEZWFsVXBkYXRlU3RhdHVzEiIKHkRFQUxfVVBEQVRFX1NUQVRVU19VTlNQRUNJRklFRBAAEh4KGkRFQUxfVVBEQVRFX1NUQVRVU19QRU5ESU5HEAESJAogREVBTF9VUERBVEVfU1RBVFVTX05PX1NVR0dFU1RJT04QAhIeChpERUFMX1VQREFURV9TVEFUVVNfQVBQTElFRBADEiAKHERFQUxfVVBEQVRFX1NUQVRVU19ESVNNSVNTRUQQBBIeChpERUFMX1VQREFURV9TVEFUVVNfRVhQSVJFRBAFKqQCChlEZWFsVXBkYXRlQXBwbHlTa2lwUmVhc29uEi0KKURFQUxfVVBEQVRFX0FQUExZX1NLSVBfUkVBU09OX1VOU1BFQ0lGSUVEEAASMAosREVBTF9VUERBVEVfQVBQTFlfU0tJUF9SRUFTT05fVEFSR0VUX0NIQU5HRUQQARI0CjBERUFMX1VQREFURV9BUFBMWV9TS0lQX1JFQVNPTl9UQVJHRVRfTk9UX0lOX0RFQUwQAhI6CjZERUFMX1VQREFURV9BUFBMWV9TS0lQX1JFQVNPTl9QRU5ESU5HX0FMUkVBRFlfQU5TV0VSRUQQAxI0CjBERUFMX1VQREFURV9BUFBMWV9TS0lQX1JFQVNPTl9MRVRURVJfVU5BVkFJTEFCTEUQBEJzCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQg9EZWFsVXBkYXRlUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_letter, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
 
 /**
  * 新增一條案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
@@ -215,7 +217,53 @@ export const DealUpdateAnswerPendingSchema: GenMessage<DealUpdateAnswerPending> 
   messageDesc(file_missy_v2_deal_update, 5);
 
 /**
- * 每一項只會是六種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 調整未寄出的信稿（票 #287）。letter_id 必須是這一案、還沒寄出的信稿；
+ * reason 是一句話說明為什麼要改（最多 30 字）；只放真的有改的欄位（主旨或內文，沿用信稿定義），
+ * 改完跟原本一樣就不要提這一項；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+ * 不會寄信，也不新建或刪掉信稿；套用時走信稿既有的欄位合併路徑。
+ *
+ * @generated from message missy.v2.DealUpdateReviseLetter
+ */
+export type DealUpdateReviseLetter = Message<"missy.v2.DealUpdateReviseLetter"> & {
+  /**
+   * @generated from field: string letter_id = 1;
+   */
+  letterId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * 有改才填；空白表示主旨不變
+   *
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
+
+  /**
+   * 有改才填；完整內文，段落之間空一行；空白表示內文不變
+   *
+   * @generated from field: string body = 4;
+   */
+  body: string;
+
+  /**
+   * @generated from field: string quote = 5;
+   */
+  quote: string;
+};
+
+/**
+ * Describes the message missy.v2.DealUpdateReviseLetter.
+ * Use `create(DealUpdateReviseLetterSchema)` to create a new message.
+ */
+export const DealUpdateReviseLetterSchema: GenMessage<DealUpdateReviseLetter> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal_update, 6);
+
+/**
+ * 每一項只會是七種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  *
  * @generated from message missy.v2.DealUpdateItem
  */
@@ -255,12 +303,16 @@ export type DealUpdateItem = Message<"missy.v2.DealUpdateItem"> & {
     case: "updateTodo";
   } | {
     /**
-     * 編號 7 保留給票 #287（調整未寄出的信稿）。
-     *
      * @generated from field: missy.v2.DealUpdateAnswerPending answer_pending = 6;
      */
     value: DealUpdateAnswerPending;
     case: "answerPending";
+  } | {
+    /**
+     * @generated from field: missy.v2.DealUpdateReviseLetter revise_letter = 7;
+     */
+    value: DealUpdateReviseLetter;
+    case: "reviseLetter";
   } | { case: undefined; value?: undefined };
 };
 
@@ -269,7 +321,7 @@ export type DealUpdateItem = Message<"missy.v2.DealUpdateItem"> & {
  * Use `create(DealUpdateItemSchema)` to create a new message.
  */
 export const DealUpdateItemSchema: GenMessage<DealUpdateItem> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 6);
+  messageDesc(file_missy_v2_deal_update, 7);
 
 /**
  * @generated from message missy.v2.DealUpdateSuggestion
@@ -327,7 +379,7 @@ export type DealUpdateSuggestion = Message<"missy.v2.DealUpdateSuggestion"> & {
  * Use `create(DealUpdateSuggestionSchema)` to create a new message.
  */
 export const DealUpdateSuggestionSchema: GenMessage<DealUpdateSuggestion> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 7);
+  messageDesc(file_missy_v2_deal_update, 8);
 
 /**
  * POST /v1/deals/{deal_id}/update-suggestions
@@ -357,7 +409,7 @@ export type CreateDealUpdateRequest = Message<"missy.v2.CreateDealUpdateRequest"
  * Use `create(CreateDealUpdateRequestSchema)` to create a new message.
  */
 export const CreateDealUpdateRequestSchema: GenMessage<CreateDealUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 8);
+  messageDesc(file_missy_v2_deal_update, 9);
 
 /**
  * GET /v1/deals/{deal_id}/update-suggestions：重開 App 拿回未處理（PENDING）的建議。
@@ -386,7 +438,7 @@ export type DealUpdateSuggestionList = Message<"missy.v2.DealUpdateSuggestionLis
  * Use `create(DealUpdateSuggestionListSchema)` to create a new message.
  */
 export const DealUpdateSuggestionListSchema: GenMessage<DealUpdateSuggestionList> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 9);
+  messageDesc(file_missy_v2_deal_update, 10);
 
 /**
  * POST /v1/deals/{deal_id}/update-suggestions/{suggestion_id}/apply
@@ -407,7 +459,7 @@ export type ApplyDealUpdateRequest = Message<"missy.v2.ApplyDealUpdateRequest"> 
  * Use `create(ApplyDealUpdateRequestSchema)` to create a new message.
  */
 export const ApplyDealUpdateRequestSchema: GenMessage<ApplyDealUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 10);
+  messageDesc(file_missy_v2_deal_update, 11);
 
 /**
  * 逐項結果，順序與 suggestion.items 相同，index 從 0 起算。
@@ -431,7 +483,7 @@ export type DealUpdateApplyItemResult = Message<"missy.v2.DealUpdateApplyItemRes
   applied: boolean;
 
   /**
-   * 只有 applied=false 時有值，且只會是上面三種原因之一。
+   * 只有 applied=false 時有值，且只會是上面四種原因之一。
    *
    * @generated from field: missy.v2.DealUpdateApplySkipReason reason = 4;
    */
@@ -450,10 +502,11 @@ export type DealUpdateApplyItemResult = Message<"missy.v2.DealUpdateApplyItemRes
  * Use `create(DealUpdateApplyItemResultSchema)` to create a new message.
  */
 export const DealUpdateApplyItemResultSchema: GenMessage<DealUpdateApplyItemResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 11);
+  messageDesc(file_missy_v2_deal_update, 12);
 
 /**
- * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+ * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+ * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
  *
  * @generated from message missy.v2.DealUpdateApplyResult
  */
@@ -477,6 +530,11 @@ export type DealUpdateApplyResult = Message<"missy.v2.DealUpdateApplyResult"> & 
    * @generated from field: repeated missy.v2.TodoCard todos = 4;
    */
   todos: TodoCard[];
+
+  /**
+   * @generated from field: repeated missy.v2.Letter letters = 5;
+   */
+  letters: Letter[];
 };
 
 /**
@@ -484,11 +542,11 @@ export type DealUpdateApplyResult = Message<"missy.v2.DealUpdateApplyResult"> & 
  * Use `create(DealUpdateApplyResultSchema)` to create a new message.
  */
 export const DealUpdateApplyResultSchema: GenMessage<DealUpdateApplyResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_update, 12);
+  messageDesc(file_missy_v2_deal_update, 13);
 
 /**
- * 更新狀況（票 #222／#223／#275／#285／#286）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
- * 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查」，
+ * 更新狀況（票 #222／#223／#275／#285／#286／#287）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+ * 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿」，
  * 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
  * 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
  * 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -572,6 +630,13 @@ export enum DealUpdateApplySkipReason {
    * @generated from enum value: DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3;
    */
   PENDING_ALREADY_ANSWERED = 3,
+
+  /**
+   * 信稿已寄出或已刪除，不能再改
+   *
+   * @generated from enum value: DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4;
+   */
+  LETTER_UNAVAILABLE = 4,
 }
 
 /**

@@ -72,6 +72,6 @@ export function decideContactCreate(input: {
   return { kind: "duplicate_email", existing: input.activeEmailOwner };
 }
 
-/** 資料庫的 state 欄位與契約列舉數字一致（V15 使用）。 */
+/** 資料庫的 state 欄位與契約列舉數字一致（V17 使用）。 */
 export const CONTACT_STATE_ACTIVE: ContactState = 1;
 export const CONTACT_STATE_DELETED: ContactState = 2;

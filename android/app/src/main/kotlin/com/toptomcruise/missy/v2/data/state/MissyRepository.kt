@@ -615,6 +615,9 @@ class MissyRepository(
     fun statusUpdateSkipped(dealId: String): List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> =
         deals?.statusUpdateSkipped(dealId).orEmpty()
 
+    /** 更新狀況調整信稿時，畫面用本地信稿顯示原本的主旨／內文（票 #287）。 */
+    fun letterForDealUpdate(letterId: String): com.toptomcruise.missy.v2.Letter? = vault.letter(letterId)
+
     /** 待查的問題文字（更新狀況建議回答待查顯示用）；不在本機就回 null。 */
     fun pendingQuestion(pendingId: String): String? =
         vault.pendingCard(pendingId)?.question?.reason?.takeIf { it.isNotBlank() }

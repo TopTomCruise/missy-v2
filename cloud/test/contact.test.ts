@@ -141,7 +141,7 @@ describe("聯絡人上雲：建立與查詢（票 #291）", () => {
     const listed = await list(app, token);
     expect(listed).toEqual([contact]);
 
-    // 遷移 V15 的實際欄位白名單：DO SQLite 沒有電話、LINE、公司、統編欄位。
+    // 遷移 V17 的實際欄位白名單：DO SQLite 沒有電話、LINE、公司、統編欄位。
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
     const schema = await runInDurableObject(stub, (_instance, state) => {
       const columns = (state.storage.sql

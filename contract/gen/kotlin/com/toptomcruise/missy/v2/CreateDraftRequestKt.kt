@@ -328,7 +328,112 @@ public object CreateDraftRequestKt {
     public fun clearSource() {
       _builder.clearSource()
     }
-  }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class RememberedTermsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @return A list containing the rememberedTerms.
+     */
+    public val rememberedTerms: com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+      get() = com.google.protobuf.kotlin.DslList(
+        _builder.rememberedTermsList
+      )
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @param value The rememberedTerms to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addRememberedTerms")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.add(value: kotlin.String) {
+      _builder.addRememberedTerms(value)
+    }
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @param value The rememberedTerms to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignRememberedTerms")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.plusAssign(value: kotlin.String) {
+      add(value)
+    }
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @param values The rememberedTerms to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllRememberedTerms")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.addAll(values: kotlin.collections.Iterable<kotlin.String>) {
+      _builder.addAllRememberedTerms(values)
+    }
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @param values The rememberedTerms to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllRememberedTerms")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.String>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     * @param index The index to set the value at.
+     * @param value The rememberedTerms to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setRememberedTerms")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.set(index: kotlin.Int, value: kotlin.String) {
+      _builder.setRememberedTerms(index, value)
+    }/**
+     * ```
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * ```
+     *
+     * `repeated string remembered_terms = 9 [json_name = "rememberedTerms"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setRememberedTerms")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.clear() {
+      _builder.clearRememberedTerms()
+    }}
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.CreateDraftRequest.copy(block: `com.toptomcruise.missy.v2`.CreateDraftRequestKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.CreateDraftRequest =

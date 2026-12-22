@@ -103,6 +103,10 @@ class DealUpdateScreenshotTest {
                     compose.onNodeWithTag("todo-receipt:todo_wudian_2").performScrollTo()
                     compose.waitForIdle()
                 }
+                if (shot.id == T1StateId.S8) {
+                    compose.onNodeWithTag("status-revise-letter:0").performScrollTo()
+                    compose.waitForIdle()
+                }
                 capture(out, "${shot.name}-${(fontScale * 100).toInt()}")
             }
         }

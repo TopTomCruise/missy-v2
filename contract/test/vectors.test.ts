@@ -168,6 +168,45 @@ test("草稿來源是新增的可選欄位：舊手機不帶，其餘欄位逐�
   assert.equal(seen.size, Object.keys(DraftSource).length / 2, "每一種來源都要有一條");
 });
 
+test("會後草稿的已記住詞與詞彙建議：新增可選欄位，舊請求與舊回應形狀不變", () => {
+  const vector = read("terminology-suggestions.json");
+  const request = fromJson(CreateDraftRequestSchema, vector.request);
+  const expectRequest = vector.expect_request as Record<string, unknown>;
+  assert.equal(request.rememberedTerms.length, expectRequest["remembered_terms_count"]);
+  assert.equal(request.rememberedTerms[0], expectRequest["first_remembered_term"]);
+  const requestJson = toJson(CreateDraftRequestSchema, request) as Record<string, unknown>;
+  assert.deepEqual(requestJson["rememberedTerms"], ["晴禾選品", "果嶺會員卡"]);
+  const legacyRequest = fromJson(CreateDraftRequestSchema, vector.legacy_request);
+  assert.equal(legacyRequest.rememberedTerms.length, 0);
+  const legacyRequestJson = toJson(CreateDraftRequestSchema, legacyRequest) as Record<string, unknown>;
+  assert.equal("rememberedTerms" in legacyRequestJson, expectRequest["legacy_json_has_remembered_terms"]);
+  const roundTrip = fromJson(CreateDraftRequestSchema, requestJson as JsonValue);
+  assert.ok(equals(CreateDraftRequestSchema, request, roundTrip));
+
+  const response = fromJson(DraftSchema, vector.response);
+  const expectResponse = vector.expect_response as Record<string, unknown>;
+  assert.equal(response.terminologySuggestions.length, expectResponse["suggestion_count"]);
+  assert.equal(response.terminologySuggestions[0]?.term, expectResponse["first_term"]);
+  assert.equal(response.terminologySuggestions[0]?.heardAs, expectResponse["first_heard_as"]);
+  assert.equal(response.terminologySuggestions[0]?.line, expectResponse["first_line"]);
+  const responseJson = toJson(DraftSchema, response) as JsonValue;
+  const responseRoundTrip = fromJson(DraftSchema, responseJson);
+  assert.ok(equals(DraftSchema, response, responseRoundTrip));
+
+  // 舊版草稿 JSON（沒有新欄位）照樣讀得進來，序列化時也不會多出新欄位。
+  const legacyResponse = fromJson(DraftSchema, vector.legacy_response);
+  assert.equal(legacyResponse.terminologySuggestions.length, 0);
+  const legacyResponseJson = toJson(DraftSchema, legacyResponse) as Record<string, unknown>;
+  assert.equal(
+    "terminologySuggestions" in legacyResponseJson,
+    expectResponse["legacy_json_has_terminology_suggestions"],
+  );
+  // 新回應只多 terminologySuggestions，其他欄位與舊回應完全相同。
+  const withoutSuggestions = { ...(responseJson as Record<string, unknown>) };
+  delete withoutSuggestions["terminologySuggestions"];
+  assert.deepEqual(withoutSuggestions, legacyResponseJson);
+});
+
 test("同一個 client_mutation_id 重放得到同一張回執", () => {
   const vector = read("mutation-replay.json");
   const edit = fromJson(LetterEditSchema, vector.letter_edit);
@@ -753,7 +792,7 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
 
-test("更新狀況：契約固定輸入上限、業務補充來源、六種建議（含新增待辦、改既有待辦與回答待查）與未處理狀態", () => {
+test("更新狀況：契約固定輸入上限、業務補充來源、七種建議（含新增待辦、改既有待辦、回答待查與調整未寄出的信稿）與未處理狀態", () => {
   const vector = read("deal-update-suggestion.json");
   const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
   assert.deepEqual(endpoints["create"], {
@@ -799,10 +838,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、六種建�
   const suggestion = fromJson(DealUpdateSuggestionSchema, vector.suggestion as JsonValue);
   assert.equal(suggestion.status, DealUpdateStatus.PENDING);
   assert.equal(suggestion.source, BrandFactSourceKind.BUSINESS_SUPPLEMENT);
-  assert.equal(suggestion.items.length, 6);
+  assert.equal(suggestion.items.length, 7);
   assert.deepEqual(
     suggestion.items.map((item) => item.item.case),
-    ["addFact", "replaceFact", "closeTodo", "addTodo", "updateTodo", "answerPending"],
+    ["addFact", "replaceFact", "closeTodo", "addTodo", "updateTodo", "answerPending", "reviseLetter"],
   );
   const asJson = toJson(DealUpdateSuggestionSchema, suggestion) as Record<string, unknown>;
   const items = asJson["items"] as Record<string, Record<string, unknown>>[];
@@ -837,6 +876,13 @@ test("更新狀況：契約固定輸入上限、業務補充來源、六種建�
     pendingId: "pending_qinghe_budget_owner",
     answer: "預算上限 48 萬元，由總部陳協理核准",
     quote: "預算上限 48 萬元，由陳協理核准",
+  });
+  assert.deepEqual(items[6]?.["reviseLetter"], {
+    letterId: "letter_qinghe_1_email",
+    reason: "本季先暫緩，先改信稿說明",
+    subject: "門市導入先暫緩，待確認後重啟",
+    body: "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+    quote: "林經理說本季先暫緩",
   });
   // 回答待查欄位照票 #286：pending_id、answer、quote。
   const answerPending = fromJson(DealUpdateAnswerPendingSchema, {
@@ -882,14 +928,16 @@ test("更新狀況：契約固定輸入上限、業務補充來源、六種建�
   assert.equal(DealUpdateApplySkipReason.TARGET_CHANGED, 1);
   assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
   assert.equal(DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED, 3);
+  assert.equal(DealUpdateApplySkipReason.LETTER_UNAVAILABLE, 4);
 
   const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
   assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
-  assert.equal(applyResult.items.length, 6);
-  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true, true]);
+  assert.equal(applyResult.items.length, 7);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true, true, true]);
   assert.equal(applyResult.items[3]?.item?.item.case, "addTodo");
   assert.equal(applyResult.items[4]?.item?.item.case, "updateTodo");
   assert.equal(applyResult.items[5]?.item?.item.case, "answerPending");
+  assert.equal(applyResult.items[6]?.item?.item.case, "reviseLetter");
   const answeredPendingFact = applyResult.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
   assert.equal(answeredPendingFact?.text, "預算上限 48 萬元，由總部陳協理核准");
   assert.equal(answeredPendingFact?.state, BrandFactState.CONFIRMED);
@@ -918,6 +966,18 @@ test("更新狀況：契約固定輸入上限、業務補充來源、六種建�
   assert.equal(updatedTodo?.due?.dueDate, "2026-12-28");
   assert.equal(updatedTodo?.due?.source, TodoDueSource.AGENT_FROM_USER_REPLY);
   assert.equal(updatedTodo?.revision, 2n);
+  const revisedLetter = applyResult.letters.find((letter) => letter.letterId === "letter_qinghe_1_email");
+  assert.equal(revisedLetter?.subject, "門市導入先暫緩，待確認後重啟");
+  assert.equal(revisedLetter?.revision, 3n);
+  assert.equal(revisedLetter?.paragraphs.map((paragraph) => paragraph.text).join("\n\n"), "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。");
+  assert.deepEqual(
+    revisedLetter?.ownership.map((entry) => [entry.field, entry.owner, entry.revision]),
+    [
+      [LetterField.SUBJECT, FieldOwner.HUMAN, 3n],
+      [LetterField.BODY, FieldOwner.HUMAN, 3n],
+    ],
+  );
+  assert.equal((vector.expect as Record<string, unknown>)["revise_letter_edits_draft_only"], true);
   // Additive-only：新增 add_todo 不改變既有 oneof 的欄位編號；舊版解析 ignoreUnknownFields 仍讀得到其他欄位。
   const oneof = DealUpdateItemSchema.oneofs.find((entry) => entry.localName === "item");
   const oneofNames = oneof?.fields.map((field) => [field.localName, field.number]);
@@ -928,6 +988,7 @@ test("更新狀況：契約固定輸入上限、業務補充來源、六種建�
     ["addTodo", 4],
     ["updateTodo", 5],
     ["answerPending", 6],
+    ["reviseLetter", 7],
   ]);
   assert.equal((vector.expect as Record<string, unknown>)["answer_pending_same_as_pending_answer"], true);
   const legacyItem = fromJson(DealUpdateItemSchema, { futureUnknownKind: { text: "x" } }, { ignoreUnknownFields: true });

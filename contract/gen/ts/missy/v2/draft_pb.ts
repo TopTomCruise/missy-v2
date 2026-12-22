@@ -26,7 +26,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft.proto.
  */
 export const file_missy_v2_draft: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAkiqQcKBURyYWZ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghkcmFmdF9pZBgCIAEoCRIUCgxyZWNvcmRpbmdfaWQYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSIwoFc3RhdGUYBSABKA4yFC5taXNzeS52Mi5EcmFmdFN0YXRlEisKB3JlYWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiIKB3N1bW1hcnkYByABKAsyES5taXNzeS52Mi5TdW1tYXJ5EioKB3BlbmRpbmcYCCADKAsyGS5taXNzeS52Mi5QZW5kaW5nUXVlc3Rpb24SIQoFdG9kb3MYCSADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAogAygLMhAubWlzc3kudjIuTGV0dGVyEiwKCWZyYW1ld29yaxgLIAEoCzIZLm1pc3N5LnYyLk1lZGRpY0ZyYW1ld29yaxIpCghldmlkZW5jZRgMIAMoCzIXLm1pc3N5LnYyLkZhY2V0RXZpZGVuY2USLAoKdHJhbnNjcmlwdBgNIAEoCzIYLm1pc3N5LnYyLlRyYW5zY3JpcHRNZXRhEiIKBWl0ZW1zGA4gAygLMhMubWlzc3kudjIuRHJhZnRJdGVtEigKC2JyYW5kX2ZhY3RzGA8gAygLMhMubWlzc3kudjIuQnJhbmRGYWN0Eg8KB2RlYWxfaWQYECABKAkSOgoRYXNzaWdubWVudF9zdGF0dXMYESABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTdGF0dXMSOgoRYXNzaWdubWVudF9zb3VyY2UYEiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTb3VyY2USIQoZc3VnZ2VzdGVkX2RlYWxfc2hvcnRfbmFtZRgTIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYFCABKAkSEAoIYnJhbmRfaWQYFSABKAkSGgoSYnJhbmRfZGlzcGxheV9uYW1lGBYgASgJEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc3RhdHVzGBcgASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U3RhdHVzEkAKF2JyYW5kX2Fzc2lnbm1lbnRfc291cmNlGBggASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50U291cmNlEhwKFHN1Z2dlc3RlZF9icmFuZF9uYW1lGBkgASgJKlkKCkRyYWZ0U3RhdGUSGwoXRFJBRlRfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFEUkFGVF9TVEFURV9SRUFEWRABEhcKE0RSQUZUX1NUQVRFX0hBTkRMRUQQAiqDAQoNRHJhZnRJdGVtS2luZBIfChtEUkFGVF9JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIbChdEUkFGVF9JVEVNX0tJTkRfUEVORElORxABEhgKFERSQUZUX0lURU1fS0lORF9UT0RPEAISGgoWRFJBRlRfSVRFTV9LSU5EX0xFVFRFUhADQm4KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCkRyYWZ0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_deal, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript]);
+  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAkiRQoVVGVybWlub2xvZ3lTdWdnZXN0aW9uEgwKBHRlcm0YASABKAkSEAoIaGVhcmRfYXMYAiABKAkSDAoEbGluZRgDIAEoBSLrBwoFRHJhZnQSFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGRyYWZ0X2lkGAIgASgJEhQKDHJlY29yZGluZ19pZBgDIAEoCRIQCghyZXZpc2lvbhgEIAEoAxIjCgVzdGF0ZRgFIAEoDjIULm1pc3N5LnYyLkRyYWZ0U3RhdGUSKwoHcmVhZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIgoHc3VtbWFyeRgHIAEoCzIRLm1pc3N5LnYyLlN1bW1hcnkSKgoHcGVuZGluZxgIIAMoCzIZLm1pc3N5LnYyLlBlbmRpbmdRdWVzdGlvbhIhCgV0b2RvcxgJIAMoCzISLm1pc3N5LnYyLlRvZG9DYXJkEiEKB2xldHRlcnMYCiADKAsyEC5taXNzeS52Mi5MZXR0ZXISLAoJZnJhbWV3b3JrGAsgASgLMhkubWlzc3kudjIuTWVkZGljRnJhbWV3b3JrEikKCGV2aWRlbmNlGAwgAygLMhcubWlzc3kudjIuRmFjZXRFdmlkZW5jZRIsCgp0cmFuc2NyaXB0GA0gASgLMhgubWlzc3kudjIuVHJhbnNjcmlwdE1ldGESIgoFaXRlbXMYDiADKAsyEy5taXNzeS52Mi5EcmFmdEl0ZW0SKAoLYnJhbmRfZmFjdHMYDyADKAsyEy5taXNzeS52Mi5CcmFuZEZhY3QSDwoHZGVhbF9pZBgQIAEoCRI6ChFhc3NpZ25tZW50X3N0YXR1cxgRIAEoDjIfLm1pc3N5LnYyLkRyYWZ0QXNzaWdubWVudFN0YXR1cxI6ChFhc3NpZ25tZW50X3NvdXJjZRgSIAEoDjIfLm1pc3N5LnYyLkRyYWZ0QXNzaWdubWVudFNvdXJjZRIhChlzdWdnZXN0ZWRfZGVhbF9zaG9ydF9uYW1lGBMgASgJEhcKD2RlYWxfc2hvcnRfbmFtZRgUIAEoCRIQCghicmFuZF9pZBgVIAEoCRIaChJicmFuZF9kaXNwbGF5X25hbWUYFiABKAkSQAoXYnJhbmRfYXNzaWdubWVudF9zdGF0dXMYFyABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTdGF0dXMSQAoXYnJhbmRfYXNzaWdubWVudF9zb3VyY2UYGCABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTb3VyY2USHAoUc3VnZ2VzdGVkX2JyYW5kX25hbWUYGSABKAkSQAoXdGVybWlub2xvZ3lfc3VnZ2VzdGlvbnMYGiADKAsyHy5taXNzeS52Mi5UZXJtaW5vbG9neVN1Z2dlc3Rpb24qWQoKRHJhZnRTdGF0ZRIbChdEUkFGVF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEURSQUZUX1NUQVRFX1JFQURZEAESFwoTRFJBRlRfU1RBVEVfSEFORExFRBACKoMBCg1EcmFmdEl0ZW1LaW5kEh8KG0RSQUZUX0lURU1fS0lORF9VTlNQRUNJRklFRBAAEhsKF0RSQUZUX0lURU1fS0lORF9QRU5ESU5HEAESGAoURFJBRlRfSVRFTV9LSU5EX1RPRE8QAhIaChZEUkFGVF9JVEVNX0tJTkRfTEVUVEVSEANCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKRHJhZnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_deal, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript]);
 
 /**
  * 首頁合併卡只讀 items 與 read_at，不必載入整份草稿；
@@ -52,6 +52,42 @@ export type DraftItem = Message<"missy.v2.DraftItem"> & {
  */
 export const DraftItemSchema: GenMessage<DraftItem> = /*@__PURE__*/
   messageDesc(file_missy_v2_draft, 0);
+
+/**
+ * 模型建議「記住這個詞」：逐字稿把專有名詞聽錯時，讓使用者按記住才加進手機詞表。
+ * 雲端只在草稿裡保存這個建議，不存手機詞表；不按就不動，也不改逐字稿。
+ *
+ * @generated from message missy.v2.TerminologySuggestion
+ */
+export type TerminologySuggestion = Message<"missy.v2.TerminologySuggestion"> & {
+  /**
+   * 正確寫法（例：晴禾選品）
+   *
+   * @generated from field: string term = 1;
+   */
+  term: string;
+
+  /**
+   * 逐字稿裡聽到／聽錯的寫法（例：青禾選品）
+   *
+   * @generated from field: string heard_as = 2;
+   */
+  heardAs: string;
+
+  /**
+   * 逐字稿行號（1 起算）
+   *
+   * @generated from field: int32 line = 3;
+   */
+  line: number;
+};
+
+/**
+ * Describes the message missy.v2.TerminologySuggestion.
+ * Use `create(TerminologySuggestionSchema)` to create a new message.
+ */
+export const TerminologySuggestionSchema: GenMessage<TerminologySuggestion> = /*@__PURE__*/
+  messageDesc(file_missy_v2_draft, 1);
 
 /**
  * @generated from message missy.v2.Draft
@@ -198,6 +234,13 @@ export type Draft = Message<"missy.v2.Draft"> & {
    * @generated from field: string suggested_brand_name = 25;
    */
   suggestedBrandName: string;
+
+  /**
+   * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+   *
+   * @generated from field: repeated missy.v2.TerminologySuggestion terminology_suggestions = 26;
+   */
+  terminologySuggestions: TerminologySuggestion[];
 };
 
 /**
@@ -205,7 +248,7 @@ export type Draft = Message<"missy.v2.Draft"> & {
  * Use `create(DraftSchema)` to create a new message.
  */
 export const DraftSchema: GenMessage<Draft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_draft, 1);
+  messageDesc(file_missy_v2_draft, 2);
 
 /**
  * @generated from enum missy.v2.DraftState

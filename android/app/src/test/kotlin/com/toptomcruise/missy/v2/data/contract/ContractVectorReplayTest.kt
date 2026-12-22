@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.Summary
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
@@ -487,7 +488,7 @@ class ContractVectorReplayTest {
     fun `deal-update-suggestion：add_todo、update_todo（改內容與期限）與 answer_pending 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(6, suggestion.itemsCount)
+        assertEquals(7, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
@@ -506,6 +507,14 @@ class ContractVectorReplayTest {
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPending.answer)
         assertEquals("預算上限 48 萬元，由陳協理核准", answerPending.quote)
         assertEquals(6, DealUpdateItem.ItemCase.ANSWER_PENDING.number)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, suggestion.getItems(6).itemCase)
+        val revise = suggestion.getItems(6).reviseLetter
+        assertEquals("letter_qinghe_1_email", revise.letterId)
+        assertEquals("本季先暫緩，先改信稿說明", revise.reason)
+        assertEquals("門市導入先暫緩，待確認後重啟", revise.subject)
+        assertEquals("林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。", revise.body)
+        assertEquals("林經理說本季先暫緩", revise.quote)
+        assertEquals(7, DealUpdateItem.ItemCase.REVISE_LETTER.number)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
@@ -521,21 +530,35 @@ class ContractVectorReplayTest {
         assertEquals("pending_qinghe_budget_owner", answerPendingJson.getString("pendingId"))
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPendingJson.getString("answer"))
         assertEquals("預算上限 48 萬元，由陳協理核准", answerPendingJson.getString("quote"))
+        val reviseJson = suggestionJson.getJSONArray("items").getJSONObject(6).getJSONObject("reviseLetter")
+        assertEquals("letter_qinghe_1_email", reviseJson.getString("letterId"))
+        assertEquals("本季先暫緩，先改信稿說明", reviseJson.getString("reason"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(6, applied.itemsCount)
+        assertEquals(7, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
         assertEquals(DealUpdateItem.ItemCase.UPDATE_TODO, applied.getItems(4).item.itemCase)
         assertEquals(true, applied.getItems(4).applied)
         assertEquals(DealUpdateItem.ItemCase.ANSWER_PENDING, applied.getItems(5).item.itemCase)
         assertEquals(true, applied.getItems(5).applied)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, applied.getItems(6).item.itemCase)
+        assertEquals(true, applied.getItems(6).applied)
+        val revised = applied.lettersList.single { it.letterId == "letter_qinghe_1_email" }
+        assertEquals("門市導入先暫緩，待確認後重啟", revised.subject)
+        assertEquals(3L, revised.revision)
+        assertEquals(
+            "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+            revised.paragraphsList.joinToString("\n\n") { it.text },
+        )
+        assertEquals(2, revised.ownershipList.size)
         val answeredFact = applied.factsList.first { it.pendingId == "pending_qinghe_budget_owner" }
         assertEquals("bfact_qinghe_budget_owner", answeredFact.brandFactId)
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answeredFact.text)
         assertEquals(BrandFactState.BRAND_FACT_STATE_CONFIRMED, answeredFact.state)
         assertFalse(answeredFact.hasSource())
         assertEquals(3, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED_VALUE)
+        assertEquals(4, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)
@@ -564,6 +587,48 @@ class ContractVectorReplayTest {
         )
         assertEquals(DealUpdateItem.ItemCase.CLOSE_TODO, oldClose.itemCase)
         assertEquals("todo_followup", oldClose.closeTodo.todoId)
+    }
+
+    /**
+     * 票 #304：會後草稿的已記住詞與詞彙建議跨端重放。
+     * 舊手機 707feea 用同一個 ProtoJson（JsonFormat ignoringUnknownFields）：不認得 terminologySuggestions 時忽略、不閃退。
+     */
+    @Test
+    fun `terminology-suggestions：已記住的詞隨請求帶上，建議跨端一致，舊版忽略新欄位不閃退`() {
+        val vector = vector("terminology-suggestions.json")
+        val expectRequest = vector.getJSONObject("expect_request")
+        val request = parseOf<CreateDraftRequest>(vector.getJSONObject("request"))
+        assertEquals(expectRequest.getInt("remembered_terms_count"), request.rememberedTermsCount)
+        assertEquals("晴禾選品", request.getRememberedTerms(0))
+        assertEquals("果嶺會員卡", request.getRememberedTerms(1))
+        val termsJson = JSONObject(ProtoJson.write(request)).getJSONArray("rememberedTerms")
+        assertEquals(listOf("晴禾選品", "果嶺會員卡"), (0 until termsJson.length()).map { termsJson.getString(it) })
+        val legacyRequest = parseOf<CreateDraftRequest>(vector.getJSONObject("legacy_request"))
+        assertEquals(0, legacyRequest.rememberedTermsCount)
+        assertEquals(
+            expectRequest.getBoolean("legacy_json_has_remembered_terms"),
+            JSONObject(ProtoJson.write(legacyRequest)).has("rememberedTerms"),
+        )
+
+        val expectResponse = vector.getJSONObject("expect_response")
+        val response = parseOf<Draft>(vector.getJSONObject("response"))
+        assertEquals(expectResponse.getInt("suggestion_count"), response.terminologySuggestionsCount)
+        val suggestion = response.getTerminologySuggestions(0)
+        assertEquals(expectResponse.getString("first_term"), suggestion.term)
+        assertEquals(expectResponse.getString("first_heard_as"), suggestion.heardAs)
+        assertEquals(expectResponse.getInt("first_line"), suggestion.line)
+        val written = JSONObject(ProtoJson.write(response)).getJSONArray("terminologySuggestions").getJSONObject(0)
+        assertEquals("晴禾選品", written.getString("term"))
+        assertEquals("青禾選品", written.getString("heardAs"))
+        assertEquals(1, written.getInt("line"))
+        val legacyResponse = parseOf<Draft>(vector.getJSONObject("legacy_response"))
+        assertEquals(0, legacyResponse.terminologySuggestionsCount)
+        assertEquals(
+            expectResponse.getBoolean("legacy_json_has_terminology_suggestions"),
+            JSONObject(ProtoJson.write(legacyResponse)).has("terminologySuggestions"),
+        )
+        // 舊版 707feea 的 Draft 沒有這個欄位，走同一個 ProtoJson（ignoringUnknownFields）只忽略、不閃退。
+        assertEquals("舊版照常讀到", parseOf<Summary>(vector.getJSONObject("legacy_unknown_field")).conclusion)
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

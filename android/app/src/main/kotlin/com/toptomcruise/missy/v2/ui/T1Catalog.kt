@@ -269,6 +269,26 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                         previousDueLabel = "12月18日（五）",
                     ),
                 ),
+                revisedLetters = listOf(
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.REVISE_LETTER,
+                        "Email 信稿：今日門市導入訪談重點與下週三對齊",
+                        CATALOG_UPDATE_NOTE,
+                        reason = "上線延期到 4\u00A0月\u00A06\u00A0日",
+                        changes = listOf(
+                            DealUpdateFieldChangeView(
+                                "主旨",
+                                "今日門市導入訪談重點與下週三對齊",
+                                "門市導入改為 4\u00A0月\u00A06\u00A0日上線",
+                            ),
+                            DealUpdateFieldChangeView(
+                                "內文",
+                                "林經理您好：今天聊到門市 POS 導入與欄位對照。",
+                                "林經理您好：上線改到 4\u00A0月\u00A06\u00A0日，下週三照常對欄位。",
+                            ),
+                        ),
+                    ),
+                ),
                 todos = todos,
                 closeTodoIds = setOf("todo_wudian_2"),
             )

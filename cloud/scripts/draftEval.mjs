@@ -8,6 +8,7 @@
  *
  * 用法：
  *   OPENKODO_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
+ * meeting.json 可帶 remembered_terms（已記住的詞，只帶詞本身）讓模型不要重複建議。
  *
  * 金鑰只從環境變數讀，不寫入任何輸出。worker 不應執行這支腳本，也不應讀取金鑰。
  */
@@ -74,6 +75,18 @@ function readTranscript(document) {
     timezone,
     ...readBrands(root),
     ...readDeals(root),
+    ...readRememberedTerms(root),
+  };
+}
+
+function readRememberedTerms(root) {
+  const raw = root["remembered_terms"] ?? root["rememberedTerms"];
+  if (raw === undefined) return { rememberedTerms: [] };
+  if (!Array.isArray(raw) || raw.some((term) => typeof term !== "string")) {
+    throw new Error("remembered_terms 必須是字串陣列");
+  }
+  return {
+    rememberedTerms: raw.map((term) => term.trim()).filter((term) => term.length > 0).slice(0, 200),
   };
 }
 
@@ -254,12 +267,12 @@ async function main() {
 
   const document = JSON.parse(await readFile(file, "utf8"));
   const meetingInput = readTranscript(document);
-  const { lines, startedAt, timezone } = meetingInput;
+  const { lines, startedAt, timezone, rememberedTerms } = meetingInput;
   const brands = meetingInput.brands ?? [];
   const deals = (meetingInput.deals ?? []).map((deal) => ({ ...deal, facts: dropFacts ? [] : deal.facts }));
   const factCount = deals.reduce((sum, deal) => sum + deal.facts.length, 0);
   const meeting = { startedAt, timezone };
-  const user = buildDraftUserMessage(lines, meeting, deals, brands, source);
+  const user = buildDraftUserMessage(lines, meeting, deals, brands, source, rememberedTerms);
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -278,7 +291,7 @@ async function main() {
         deal_count: deals.length,
         deal_fact_count: factCount,
         prompt_chars: user.length,
-        reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source),
+        reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms),
       })}\n`,
     );
     process.exitCode = 1;
@@ -292,7 +305,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const result = materializeDraftPlanWithDiagnostics(parsed, lines, timezone);
+  const result = materializeDraftPlanWithDiagnostics(parsed, lines, timezone, rememberedTerms);
   if (result.plan === null) {
     process.stdout.write(
       `${JSON.stringify({
@@ -315,13 +328,14 @@ async function main() {
     deal_count: deals.length,
     deal_fact_count: factCount,
     prompt_chars: user.length,
-    reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source),
+    reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms),
     counts: {
       points: plan.summary.points.length,
       todos: plan.todos.length,
       letters: plan.letters.length,
       pending: plan.pending.length,
       evidence: plan.evidence.length,
+      terminology_suggestions: plan.terminologySuggestions.length,
     },
     dropped: result.dropped,
     ...(show ? { plan } : {}),
