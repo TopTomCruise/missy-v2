@@ -35,6 +35,15 @@ class TodoSnoozeTest {
     }
 
     @Test
+    fun `已加入的稍後中先不列，到期回來仍是已加入`() {
+        val all = listOf(todo("added", TodoState.TODO_STATE_ADDED, now + 60_000))
+
+        assertEquals(emptyList<String>(), TodoSnooze.visible(all, now).map { it.todoId })
+        assertEquals(0, TodoSnooze.openCount(all, now))
+        assertEquals(TodoState.TODO_STATE_ADDED, TodoSnooze.visible(all, now + 60_000).single().state)
+    }
+
+    @Test
     fun `沒有喚回時間的稍後要回到待辦，不能永久消失`() {
         // 舊版雲端改期曾把 SNOOZED 的喚回時間清掉；這種卡不能永遠隱形。
         val broken = todo("broken", TodoState.TODO_STATE_SNOOZED, null)

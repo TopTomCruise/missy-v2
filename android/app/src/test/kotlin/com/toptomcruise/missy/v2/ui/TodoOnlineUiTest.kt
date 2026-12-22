@@ -254,6 +254,27 @@ class TodoOnlineUiTest {
         compose.onNodeWithTag("online-retry:$id").assertIsEnabled()
     }
 
+    /** 票 #329：已加入的稍後後 07:30 照樣提醒，從通知打開的單件頁要能把它完成。 */
+    @Test
+    fun 剛按稍後收成稍後卡_之後再打開仍是能完成的待辦() {
+        seed()
+        showDue()
+        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-card-snoozed"), 5_000)
+
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("due-card-snoozed").assertIsDisplayed()
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
+
+        // 點提醒通知走的就是這個入口。
+        compose.runOnUiThread { presenter.openTodoById(todoId) }
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-card-open"), 5_000)
+        compose.awaitEnabled("todo-action:COMPLETE:due")
+        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+    }
+
     // ---------------------------------------------------------------- 測試資料
 
     /** 換一個雲端（例如把送出卡住）時，編輯器、資料入口與 presenter 都要跟著重建。 */

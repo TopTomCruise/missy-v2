@@ -28,6 +28,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.PreparedDraft
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -326,15 +327,7 @@ class DraftEditor(
         if (shown.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
             return source.toBuilder().setText(shown.text).build()
         }
-        val target = shown.targetState ?: return source
-        return source.toBuilder().apply {
-            state = target
-            if (target == TodoState.TODO_STATE_SNOOZED && shown.snoozeUntilMs != null) {
-                snoozedUntil = timestampFromEpochMillis(shown.snoozeUntilMs)
-            } else {
-                clearSnoozedUntil()
-            }
-        }.build()
+        return applyTodoTarget(source, shown)
     }
 
     /**
@@ -448,8 +441,7 @@ class DraftEditor(
         if (existing != null && !replacedReply) return null
         val draftId = vault.todoDraftId(todoId) ?: todo.draftId.takeIf { it.isNotBlank() } ?: return null
         // 稍後到點就跟草稿頁、案子頁的清單同一套規則回到可處理（TodoSnooze.visible 會當成還沒決定）。
-        val wokeFromSnooze = todo.state == TodoState.TODO_STATE_SNOOZED &&
-            !stillAt(todo, TodoState.TODO_STATE_SNOOZED, nowMs)
+        val wokeFromSnooze = todo.state == TodoState.TODO_STATE_SNOOZED && !TodoSnooze.isSnoozing(todo, nowMs)
         val open = todo.state == TodoState.TODO_STATE_ADDED ||
             todo.state == TodoState.TODO_STATE_SUGGESTED ||
             wokeFromSnooze
@@ -742,14 +734,11 @@ class DraftEditor(
             return source.toBuilder().setText(action.text).build()
         }
         val target = action.targetState ?: return source
-        return source.toBuilder().apply {
-            state = target
-            if (target == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
-                snoozedUntil = timestampFromEpochMillis(action.snoozeUntilMs)
-            } else {
-                clearSnoozedUntil()
-            }
-        }.build()
+        // 稍後的目標是「稍後中」，不一定換狀態：已加入的維持已加入。
+        if (target == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
+            return TodoSnooze.snoozed(source, timestampFromEpochMillis(action.snoozeUntilMs))
+        }
+        return source.toBuilder().setState(target).clearSnoozedUntil().build()
     }
 
     private fun forgetOnline(action: OnlineTodoAction) {
@@ -840,8 +829,7 @@ class DraftEditor(
 
     /** 卡片已經在這個狀態（完成、移除、稍後還沒到點）就不再送第二次。 */
     private fun stillAt(todo: TodoCard, target: TodoState, nowMs: Long): Boolean = when (target) {
-        TodoState.TODO_STATE_SNOOZED ->
-            todo.state == TodoState.TODO_STATE_SNOOZED && todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() > nowMs
+        TodoState.TODO_STATE_SNOOZED -> TodoSnooze.isSnoozing(todo, nowMs)
         else -> todo.state == target
     }
 
@@ -2472,10 +2460,7 @@ class DraftEditor(
                 .setState(TodoState.TODO_STATE_ADDED)
                 .clearSnoozedUntil()
                 .build()
-            TodoActionKind.TODO_ACTION_KIND_SNOOZE -> source.toBuilder()
-                .setState(TodoState.TODO_STATE_SNOOZED)
-                .setSnoozedUntil(body.snoozeUntil)
-                .build()
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE -> TodoSnooze.snoozed(source, body.snoozeUntil)
             TodoActionKind.TODO_ACTION_KIND_REMOVE -> source.toBuilder()
                 .setState(TodoState.TODO_STATE_DISMISSED)
                 .build()
