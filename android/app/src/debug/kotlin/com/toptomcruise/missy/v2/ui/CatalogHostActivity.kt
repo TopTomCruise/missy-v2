@@ -103,6 +103,13 @@ private class CatalogDriver(
         return "demo-$todoId"
     }
 
+    override fun editTodoText(todoId: String, text: String, baseRevision: Long): String? {
+        val ui = read()
+        val draft = ui.draft ?: return null
+        write(ui.copy(draft = draft.copy(todos = draft.todos.map { if (it.id == todoId) it.copy(text = text) else it })))
+        return "demo-$todoId"
+    }
+
     private fun pagerCount(ui: T1Ui): Int {
         val draft = ui.draft ?: return 0
         val pending = draft.pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }

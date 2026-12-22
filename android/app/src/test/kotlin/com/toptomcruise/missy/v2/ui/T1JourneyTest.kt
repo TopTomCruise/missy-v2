@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -81,6 +82,7 @@ import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.TODO_NUDGE_SETTING_PREFIX
+import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -92,6 +94,7 @@ import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.segmentUploadResponse
+import com.toptomcruise.missy.v2.terminologySuggestion
 import com.toptomcruise.missy.v2.transcriptSegment
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +108,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -154,6 +158,210 @@ class T1JourneyTest {
         RecorderState.capturing = false
         journey.close()
     }
+
+    @Test
+    fun draftRequestCarriesNewest200RememberedTerms() {
+        journey.seedReadyDraft(saveDraft = false)
+        for (index in 0 until 205) {
+            journey.clock.now += 1
+            journey.vault.rememberTerm("聽錯$index", "詞$index")
+        }
+        val outcome = runBlocking { journey.coordinator.process(journey.draft.recordingId) }
+        assertTrue("process outcome=$outcome", outcome is ProcessOutcome.Ready)
+        val call = journey.api.draftCalls.single()
+        assertEquals(200, call.rememberedTerms.size)
+        assertEquals("詞204", call.rememberedTerms.first())
+        assertEquals("詞5", call.rememberedTerms.last())
+    }
+
+    @Test
+    fun draftTerminologySuggestionRemembersOnlyOnTapWithUndoAndLeavesTranscriptUntouched() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        val linesBefore = journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text }
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        waitForText("聽成 青禾選品 → 記成 晴禾選品")
+        assertTrue("不按就不動：詞表還是空的", journey.vault.rememberedTerms().isEmpty())
+
+        // 不按就不動，下次開草稿頁仍在。
+        rebuildTo(DraftTab.Summary)
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
+        val term = journey.vault.rememberedTerms().single()
+        assertEquals("青禾選品", term.original)
+        assertEquals("晴禾選品", term.replacement)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("不改這份逐字稿", linesBefore, journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text })
+
+        // 4 秒內可以復原：詞表沒有這個詞，卡片回來。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().isEmpty() }
+        waitForText("記住這個詞？")
+        assertEquals(linesBefore, journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text })
+    }
+
+    @Test
+    fun draftTerminologySuggestionRememberedTwiceKeepsOneVocabularyRow() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
+
+        // 同一個詞再按一次或重送，走同一條人手動新增詞的路徑，詞表仍然只有一筆。
+        assertNotNull(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
+        assertEquals(1, journey.vault.rememberedTerms().size)
+        assertEquals("青禾選品", journey.vault.rememberedTerms().single().original)
+    }
+
+    @Test
+    fun draftTerminologySuggestionHiddenWhenAlreadyRememberedOrAbsent() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "晴禾選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+        assertEquals(0, compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().size)
+
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        val noSuggestion = journey.draft.toBuilder().clearTerminologySuggestions().build()
+        journey.saveDraft(noSuggestion)
+        presenterState.value.openDraftById(noSuggestion.draftId, DraftTab.Summary)
+        waitForText("客戶痛點明確")
+        assertEquals(0, compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().size)
+    }
+
+    /** 會後草稿的詞彙建議卡：412dp、100% 與 130% 截圖（只放 build/）。 */
+    @Test
+    fun captureDraftTerminologySuggestionAt100And130() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        val waiter = journey.newPresenter()
+        presenterState = mutableStateOf(waiter)
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme { key(presenterGeneration.intValue) { T1App(presenterState.value) } }
+            }
+        }
+        waiter.openDraftById(journey.draft.draftId, DraftTab.Summary)
+        waitForText("記住這個詞？")
+        val out = File("build/reports/terminology-304").apply { mkdirs() }
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "draft-terminology-suggestion-${(fontScale * 100).toInt()}")
+        }
+        listOf("100", "130").forEach { size ->
+            assertTrue("draft-terminology-suggestion-$size.png 沒有產生", File(out, "draft-terminology-suggestion-$size.png").isFile)
+        }
+        println("Terminology screenshots: ${out.absolutePath}")
+    }
+
+    /** 票 #307 第 1 點：先從處理頁看逐字稿，再開同一場草稿，逐字稿還在；按記住後卡片收起。 */
+    @Test
+    fun draftOpenedAfterTranscriptPageKeepsTranscriptAndCollapsesRememberedSuggestion() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        presenterState.value.openTranscript(journey.draft.recordingId)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.transcript != null }
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.waitUntil(5_000) { presenterState.value.ui.value.draft?.transcript != null }
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** 票 #307 第 1 點：同一條路打開草稿，早就記住的詞不再問。 */
+    @Test
+    fun draftOpenedAfterTranscriptPageDoesNotAskRememberedWordAgain() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "晴禾選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        presenterState.value.openTranscript(journey.draft.recordingId)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.transcript != null }
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** 票 #307 第 2 點：草稿卡「記住」後復原，同一個聽錯字的舊寫法要回來。 */
+    @Test
+    fun draftTerminologyRememberUndoRestoresOlderMappingOfSameHeardWord() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "青和選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().singleOrNull()?.replacement == "晴禾選品" }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("青和選品", journey.vault.rememberedTerms().singleOrNull()?.replacement)
+    }
+
+    /** 票 #307 第 2 點：逐字稿頁改詞並記住後復原，走同一條路。 */
+    @Test
+    fun transcriptCorrectionUndoRestoresOlderMappingOfSameHeardWord() {
+        journey.seedReadyDraft()
+        val heard = journey.lines().first().text.take(2)
+        journey.vault.rememberTerm(heard, "舊寫法")
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        waitForText("修正用詞")
+        compose.onNode(hasText("修正用詞") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(heard)
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("新寫法")
+        compose.onNode(hasText("記住這個詞") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("套用修正") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().singleOrNull()?.replacement == "新寫法" }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("舊寫法", journey.vault.rememberedTerms().singleOrNull()?.replacement)
+    }
+
+    /** 票 #307 第 2 點：詞表裡把一筆的聽錯字改成另一筆的，復原後兩筆都回原樣。 */
+    @Test
+    fun vocabEditUndoRestoresTheMappingItOverwrote() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("甲聽錯", "甲寫法")
+        journey.clock.now += 1_000
+        journey.vault.rememberTerm("乙聽錯", "乙寫法")
+        fun terms() = journey.vault.rememberedTerms().associate { it.original to it.replacement }
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        waitForText("修正用詞")
+        compose.onNode(hasText("Missy 記住的詞 2") and hasClickAction()).performScrollTo().performClick()
+        waitForText("乙寫法")
+        // 最近記住的排最前面：第一顆「修改」是乙。
+        compose.onAllNodes(hasText("修改") and hasClickAction())[0].performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("乙聽錯")).performScrollTo().performTextReplacement("甲聽錯")
+        compose.onNode(hasText("儲存") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntil(5_000) { terms() == mapOf("甲聽錯" to "乙寫法") }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(mapOf("甲聽錯" to "甲寫法", "乙聽錯" to "乙寫法"), terms())
+    }
+
+    private fun Draft.withTerminologySuggestion(
+        term: String = "晴禾選品",
+        heardAs: String = "青禾選品",
+        line: Int = 1,
+    ): Draft = toBuilder().addTerminologySuggestions(
+        terminologySuggestion { this.term = term; this.heardAs = heardAs; this.line = line },
+    ).build()
 
     @Test
     fun recordingToHomeShowsReadyDraftAndOpensIt() {
@@ -1035,6 +1243,20 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("逐字稿還在轉")).assertCountEquals(0)
     }
 
+    /** 票 #323：轉完字、草稿還沒好時還不知道哪些是客戶原話，只留「看逐字稿」入口。 */
+    @Test
+    fun draftingProcessingPageClaimsNoCustomerQuotesAndStillOpensTheTranscript() {
+        journey.seedReadyDraft(saveDraft = false)
+        journey.vault.putProcessing(journey.draft.recordingId, ProcessingCoordinator.PHASE_DRAFTING, "")
+        showJourney()
+        presenterState.value.openProcessing(journey.draft.recordingId)
+        waitForPresenter { !it.transcript?.lines.isNullOrEmpty() && it.processing != null }
+
+        compose.onAllNodes(hasText("客戶原話")).assertCountEquals(0)
+        compose.onNode(hasText("看逐字稿") and hasClickAction()).performScrollTo().performClick()
+        waitForText(journey.lines().first().text)
+    }
+
     @Test
     fun offlineWhileWaitingSaysSoAndUpdatesWhenNetworkReturns() {
         val recordingId = journey.seedWaitingRecording()
@@ -1659,7 +1881,7 @@ class T1JourneyTest {
         waitForText("今天到期")
         waitForText("原話")
 
-        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
         compose.waitUntilAtLeastOneExists(hasText(first.sourceRef.excerpt), 5_000)
         compose.onNode(hasText(T1Format.timecode(first.sourceRef.startMs)) and hasClickAction()).performClick()
         waitForText("播放")
@@ -1841,6 +2063,8 @@ class T1JourneyTest {
         waitForText("已完成")
         waitForText("這件不會再提醒。")
         waitForText(todo.text)
+        assertEquals(0, compose.onAllNodes(hasTestTag("todo-open:${todo.todoId}")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -1886,8 +2110,11 @@ class T1JourneyTest {
         waitForDueScreen()
         waitForText("原話")
 
-        compose.onNode(hasTestTag("todo-open:${todo.todoId}")).assertHasNoClickAction()
+        // 沒有原話時不畫箭頭、不長空白面板；標題仍可點開編輯。
+        compose.onAllNodes(hasTestTag("todo-quote-toggle:${todo.todoId}")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-quote")).assertCountEquals(0)
+        compose.onNodeWithTag("todo-open:${todo.todoId}").performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
     }
 
     @Test
@@ -2419,6 +2646,164 @@ class T1JourneyTest {
     }
 
     @Test
+    fun choosingReasonAfterRemovingSendsItWithTheDelete() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        // 點原因後還在 4 秒復原窗內，復原入口要留著。
+        waitForText("復原")
+        assertTrue(journey.sentTodoActions().isEmpty())
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, sent.removalReason)
+        assertEquals(1, journey.sentTodoActions().count { it.mutation.entityId == todo.todoId })
+    }
+
+    @Test
+    fun removingWithoutChoosingReasonSendsNoReason() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single()
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED, sent.removalReason)
+        assertEquals(1, journey.sentTodoActions().size)
+    }
+
+    @Test
+    fun choosingReasonFromDraftCardSendsItWithTheDelete() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:${first.todoId}:card").performScrollTo().performClick()
+        waitForText("已移除這張待辦卡")
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        waitForText("復原")
+        assertTrue(journey.sentTodoActions().isEmpty())
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == first.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, sent.removalReason)
+    }
+
+    @Test
+    fun choosingReasonThenUndoingWithinFourSecondsSendsNothing() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val originalState = first.state
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:${first.todoId}:card").performScrollTo().performClick()
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        assertTrue("原因還在等跟刪除一起送", journey.repository.hasPendingOnlineTodo(first.todoId))
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(first.text)
+        waitForNoNode(hasText("已移除這張待辦卡"))
+        assertFalse("復原後刪除與原因都撤掉", journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertEquals(originalState, journey.vault.todo(first.todoId)?.state)
+        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().isEmpty())
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        assertTrue("撤掉之後也不會補送", journey.sentTodoActions().isEmpty())
+    }
+
+    @Test
+    fun offlineFailureAfterChoosingReasonRetriesSameDeleteWithReason() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        journey.api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val failedAttempt = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, failedAttempt.removalReason)
+        waitForText(todo.text)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
+        assertTrue("斷網不寫離線佇列", journey.vault.legacyWrites().isEmpty())
+
+        journey.network.setOnline(true)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.onNode(hasContentDescription("重試")).performClick()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().count {
+                it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE &&
+                    it.mutation.clientMutationId == failedAttempt.mutation.clientMutationId
+            } == 2
+        }
+        val retried = journey.sentTodoActions().last { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(failedAttempt.mutation.clientMutationId, retried.mutation.clientMutationId)
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, retried.removalReason)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_DISMISSED }
+    }
+
+    @Test
     fun whileSnoozeOrRemoveWaitsOtherActionsAndSwipesAreHidden() {
         val seeded = journey.seedDueTodos()
         val todo = seeded.todosList[0]
@@ -2732,10 +3117,10 @@ class T1JourneyTest {
             capture(out, "01-due-card-${(fontScale * 100).toInt()}")
         }
 
-        // 展開原話
+        // 展開原話（點標題旁的下箭頭）
         scale.floatValue = 1f
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale
@@ -3150,6 +3535,99 @@ class T1JourneyTest {
         error("畫面狀態沒有跟上：${presenterState.value.ui.value.home}")
     }
 
+    // 票 #320：看過甲場逐字稿再開乙場，每一步都只看得到乙場。
+    @Test
+    fun otherRecordingProcessingPageNeverShowsThePreviousTranscript() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording("乙場專屬：先做三個月試行")
+        showJourney()
+        openFirstTranscript()
+
+        presenterState.value.openProcessing(other)
+        // 換場當下舊逐字稿就退場，不等新的讀回來。
+        assertTrue(presenterState.value.ui.value.transcript?.recordingId != journey.draft.recordingId)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+
+        // 甲場草稿在背景換版，也不可以把乙場處理頁換回甲場。
+        journey.vault.saveDraft(
+            journey.draft.toBuilder()
+                .setSummary(journey.draft.summary.toBuilder().setConclusion("甲場背景更新"))
+                .build(),
+        )
+        repeat(20) {
+            compose.waitForIdle()
+            Thread.sleep(10)
+        }
+        assertOnlyOtherRecording(other)
+    }
+
+    @Test
+    fun otherRecordingWithoutTranscriptShowsProcessingNotThePreviousTranscript() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording(null)
+        showJourney()
+        openFirstTranscript()
+
+        presenterState.value.openProcessing(other)
+        waitForText("正在轉逐字稿")
+        assertNoFirstRecording()
+        compose.onAllNodes(hasText("已轉好的逐字稿")).assertCountEquals(0)
+
+        presenterState.value.openTranscript(other)
+        waitForText("逐字稿還在轉")
+        assertNoFirstRecording()
+    }
+
+    @Test
+    fun otherRecordingTranscriptAndDraftShowOnlyItsOwnLines() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording("乙場專屬：先做三個月試行")
+        showJourney()
+        openFirstTranscript()
+
+        presenterState.value.openProcessing(other)
+        waitForText("乙場專屬")
+        presenterState.value.openTranscript(other)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+
+        // 乙場草稿做好了：看過甲場再開乙場草稿。
+        journey.vault.saveDraft(
+            journey.draft.toBuilder()
+                .setDraftId("draft_other")
+                .setRecordingId(other)
+                .clearLetters()
+                .clearPending()
+                .clearTodos()
+                .clearItems()
+                .setSummary(journey.draft.summary.toBuilder().setConclusion("乙場的結論"))
+                .build(),
+        )
+        openFirstTranscript()
+        presenterState.value.openDraftById("draft_other", DraftTab.Transcript)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+    }
+
+    private fun openFirstTranscript() {
+        presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Transcript)
+        waitForText("甲場專屬")
+        presenterState.value.backHome()
+    }
+
+    private fun assertNoFirstRecording() {
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("甲場專屬")).assertCountEquals(0)
+        assertTrue(presenterState.value.ui.value.transcript?.recordingId != journey.draft.recordingId)
+    }
+
+    private fun assertOnlyOtherRecording(other: String) {
+        assertNoFirstRecording()
+        waitForText("乙場專屬")
+        assertEquals(other, presenterState.value.ui.value.transcript?.recordingId)
+    }
+
     private fun waitForText(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
     }
@@ -3305,7 +3783,7 @@ class T1JourneyTest {
             assertEquals("READY", vault.processing(draft.recordingId)?.phase)
         }
 
-        fun seedReadyDraft(withTranscript: Boolean = true) {
+        fun seedReadyDraft(withTranscript: Boolean = true, saveDraft: Boolean = true) {
             seedRecording()
             vault.updateSegment(
                 recordingId = draft.recordingId,
@@ -3343,11 +3821,12 @@ class T1JourneyTest {
                     completedAt = clock.nowMs(),
                 )
             }
-            vault.saveDraft(draft)
-            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
             api.draft = draft
             // 之後補傳的段也要有逐字稿回應（真的雲端會回）。
             api.uploadResponse = uploadResponse(draft)
+            if (!saveDraft) return
+            vault.saveDraft(draft)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
         }
 
         /** 1 封 email（可關）、1 則 LINE、2 張待辦、3 題待查：首頁、逐項處理與收據共用件數。 */
@@ -3511,6 +3990,39 @@ class T1JourneyTest {
                 ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT,
             )
             return draft.recordingId
+        }
+
+        /** 票 #320：乙場錄音（轉寫中）；甲場另加一句只有它有的話，用來抓串場。 */
+        fun seedOtherRecording(lineText: String?): String {
+            val other = "rec_other"
+            val first = draft.recordingId
+            vault.appendTranscriptLine(
+                recordingId = first,
+                ordinal = vault.transcriptLines(first).size,
+                segmentIndex = 0,
+                speakerLabel = "講者 1",
+                startMs = 90_000,
+                endMs = 91_000,
+                text = "甲場專屬：這句話只屬於第一場",
+            )
+            vault.saveSession(requireNotNull(vault.session(first)).copy(recording_id = other))
+            val done = vault.segments(first).first().copy(recording_id = other)
+            vault.saveSegment(done)
+            // 還有一段沒轉完：處理頁才會列出已轉好的原話。
+            vault.saveSegment(done.copy(idx = 1, state = ProcessingCoordinator.PHASE_LOCAL, transcribed_at = null))
+            if (lineText != null) {
+                vault.appendTranscriptLine(
+                    recordingId = other,
+                    ordinal = 0,
+                    segmentIndex = 0,
+                    speakerLabel = "講者 1",
+                    startMs = 1_000,
+                    endMs = 2_000,
+                    text = lineText,
+                )
+            }
+            vault.putProcessing(other, ProcessingCoordinator.PHASE_UPLOADING, "")
+            return other
         }
 
         fun seedWaitingRecording(): String {

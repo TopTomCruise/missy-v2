@@ -7,7 +7,8 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+ * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+ * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateApplyResult}
@@ -35,6 +36,7 @@ private static final long serialVersionUID = 0L;
     items_ = java.util.Collections.emptyList();
     facts_ = java.util.Collections.emptyList();
     todos_ = java.util.Collections.emptyList();
+    letters_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -200,6 +202,47 @@ private static final long serialVersionUID = 0L;
     return todos_.get(index);
   }
 
+  public static final int LETTERS_FIELD_NUMBER = 5;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.Letter> letters_;
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.Letter> getLettersList() {
+    return letters_;
+  }
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.LetterOrBuilder> 
+      getLettersOrBuilderList() {
+    return letters_;
+  }
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  @java.lang.Override
+  public int getLettersCount() {
+    return letters_.size();
+  }
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.Letter getLetters(int index) {
+    return letters_.get(index);
+  }
+  /**
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
+      int index) {
+    return letters_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -226,6 +269,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < todos_.size(); i++) {
       output.writeMessage(4, todos_.get(i));
     }
+    for (int i = 0; i < letters_.size(); i++) {
+      output.writeMessage(5, letters_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -250,6 +296,10 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < todos_.size(); i++) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, todos_.get(i));
+    }
+    for (int i = 0; i < letters_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, letters_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -277,6 +327,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getFactsList())) return false;
     if (!getTodosList()
         .equals(other.getTodosList())) return false;
+    if (!getLettersList()
+        .equals(other.getLettersList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -303,6 +355,10 @@ private static final long serialVersionUID = 0L;
     if (getTodosCount() > 0) {
       hash = (37 * hash) + TODOS_FIELD_NUMBER;
       hash = (53 * hash) + getTodosList().hashCode();
+    }
+    if (getLettersCount() > 0) {
+      hash = (37 * hash) + LETTERS_FIELD_NUMBER;
+      hash = (53 * hash) + getLettersList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -403,7 +459,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+   * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+   * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateApplyResult}
@@ -442,6 +499,7 @@ private static final long serialVersionUID = 0L;
         internalGetItemsFieldBuilder();
         internalGetFactsFieldBuilder();
         internalGetTodosFieldBuilder();
+        internalGetLettersFieldBuilder();
       }
     }
     @java.lang.Override
@@ -474,6 +532,13 @@ private static final long serialVersionUID = 0L;
         todosBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000008);
+      if (lettersBuilder_ == null) {
+        letters_ = java.util.Collections.emptyList();
+      } else {
+        letters_ = null;
+        lettersBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000010);
       return this;
     }
 
@@ -533,6 +598,15 @@ private static final long serialVersionUID = 0L;
         result.todos_ = todos_;
       } else {
         result.todos_ = todosBuilder_.build();
+      }
+      if (lettersBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0)) {
+          letters_ = java.util.Collections.unmodifiableList(letters_);
+          bitField0_ = (bitField0_ & ~0x00000010);
+        }
+        result.letters_ = letters_;
+      } else {
+        result.letters_ = lettersBuilder_.build();
       }
     }
 
@@ -641,6 +715,32 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (lettersBuilder_ == null) {
+        if (!other.letters_.isEmpty()) {
+          if (letters_.isEmpty()) {
+            letters_ = other.letters_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+          } else {
+            ensureLettersIsMutable();
+            letters_.addAll(other.letters_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.letters_.isEmpty()) {
+          if (lettersBuilder_.isEmpty()) {
+            lettersBuilder_.dispose();
+            lettersBuilder_ = null;
+            letters_ = other.letters_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+            lettersBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetLettersFieldBuilder() : null;
+          } else {
+            lettersBuilder_.addAllMessages(other.letters_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -713,6 +813,19 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 34
+            case 42: {
+              com.toptomcruise.missy.v2.Letter m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.Letter.parser(),
+                      extensionRegistry);
+              if (lettersBuilder_ == null) {
+                ensureLettersIsMutable();
+                letters_.add(m);
+              } else {
+                lettersBuilder_.addMessage(m);
+              }
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1569,6 +1682,246 @@ private static final long serialVersionUID = 0L;
         todos_ = null;
       }
       return todosBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.Letter> letters_ =
+      java.util.Collections.emptyList();
+    private void ensureLettersIsMutable() {
+      if (!((bitField0_ & 0x00000010) != 0)) {
+        letters_ = new java.util.ArrayList<com.toptomcruise.missy.v2.Letter>(letters_);
+        bitField0_ |= 0x00000010;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.Letter, com.toptomcruise.missy.v2.Letter.Builder, com.toptomcruise.missy.v2.LetterOrBuilder> lettersBuilder_;
+
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.Letter> getLettersList() {
+      if (lettersBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(letters_);
+      } else {
+        return lettersBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public int getLettersCount() {
+      if (lettersBuilder_ == null) {
+        return letters_.size();
+      } else {
+        return lettersBuilder_.getCount();
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public com.toptomcruise.missy.v2.Letter getLetters(int index) {
+      if (lettersBuilder_ == null) {
+        return letters_.get(index);
+      } else {
+        return lettersBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder setLetters(
+        int index, com.toptomcruise.missy.v2.Letter value) {
+      if (lettersBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureLettersIsMutable();
+        letters_.set(index, value);
+        onChanged();
+      } else {
+        lettersBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder setLetters(
+        int index, com.toptomcruise.missy.v2.Letter.Builder builderForValue) {
+      if (lettersBuilder_ == null) {
+        ensureLettersIsMutable();
+        letters_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        lettersBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder addLetters(com.toptomcruise.missy.v2.Letter value) {
+      if (lettersBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureLettersIsMutable();
+        letters_.add(value);
+        onChanged();
+      } else {
+        lettersBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder addLetters(
+        int index, com.toptomcruise.missy.v2.Letter value) {
+      if (lettersBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureLettersIsMutable();
+        letters_.add(index, value);
+        onChanged();
+      } else {
+        lettersBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder addLetters(
+        com.toptomcruise.missy.v2.Letter.Builder builderForValue) {
+      if (lettersBuilder_ == null) {
+        ensureLettersIsMutable();
+        letters_.add(builderForValue.build());
+        onChanged();
+      } else {
+        lettersBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder addLetters(
+        int index, com.toptomcruise.missy.v2.Letter.Builder builderForValue) {
+      if (lettersBuilder_ == null) {
+        ensureLettersIsMutable();
+        letters_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        lettersBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder addAllLetters(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.Letter> values) {
+      if (lettersBuilder_ == null) {
+        ensureLettersIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, letters_);
+        onChanged();
+      } else {
+        lettersBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder clearLetters() {
+      if (lettersBuilder_ == null) {
+        letters_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000010);
+        onChanged();
+      } else {
+        lettersBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public Builder removeLetters(int index) {
+      if (lettersBuilder_ == null) {
+        ensureLettersIsMutable();
+        letters_.remove(index);
+        onChanged();
+      } else {
+        lettersBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public com.toptomcruise.missy.v2.Letter.Builder getLettersBuilder(
+        int index) {
+      return internalGetLettersFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
+        int index) {
+      if (lettersBuilder_ == null) {
+        return letters_.get(index);  } else {
+        return lettersBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.LetterOrBuilder> 
+         getLettersOrBuilderList() {
+      if (lettersBuilder_ != null) {
+        return lettersBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(letters_);
+      }
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public com.toptomcruise.missy.v2.Letter.Builder addLettersBuilder() {
+      return internalGetLettersFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.Letter.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public com.toptomcruise.missy.v2.Letter.Builder addLettersBuilder(
+        int index) {
+      return internalGetLettersFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.Letter.getDefaultInstance());
+    }
+    /**
+     * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.Letter.Builder> 
+         getLettersBuilderList() {
+      return internalGetLettersFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.Letter, com.toptomcruise.missy.v2.Letter.Builder, com.toptomcruise.missy.v2.LetterOrBuilder> 
+        internalGetLettersFieldBuilder() {
+      if (lettersBuilder_ == null) {
+        lettersBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.Letter, com.toptomcruise.missy.v2.Letter.Builder, com.toptomcruise.missy.v2.LetterOrBuilder>(
+                letters_,
+                ((bitField0_ & 0x00000010) != 0),
+                getParentForChildren(),
+                isClean());
+        letters_ = null;
+      }
+      return lettersBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateApplyResult)

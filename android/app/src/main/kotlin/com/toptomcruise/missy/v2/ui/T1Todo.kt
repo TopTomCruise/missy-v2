@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
@@ -52,6 +55,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -128,6 +132,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                         TodoSwipeRow(
                             todoId = todo.id,
                             text = todo.text,
+                            revision = todo.revision,
                             dueLabel = todo.dueLabel,
                             state = todo.state,
                             availability = todo.actions,
@@ -206,7 +211,8 @@ private fun TodoCard(
     // 票 #87：三個狀態動作連網送出；送出中或被拒時整張卡先鎖住，只留重試圖示。
     val online = ui.sync.online
     val onlineBusy = sync.onlineAction
-    val locked = stopped || onlineBusy
+    val textBusy = sync.textEdit && sync.state != MutationSyncStateUi.SYNCED
+    val locked = stopped || onlineBusy || textBusy
     // 三個狀態動作亮不亮只問資料層那一個答案；不在這裡另外拼 online／queuedBusy。
     val canSnooze = todo.actions.snooze
     val canRemove = todo.actions.remove
@@ -224,6 +230,12 @@ private fun TodoCard(
         animationSpec = if (reduced) snap() else androidx.compose.animation.core.tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
         label = "todoQuoteChevron",
     )
+    val textEdit = rememberTodoTextEditor(todo.id, todo.text, todo.revision, actions)
+    val canOpenEdit = todo.state != TodoState.TODO_STATE_DONE &&
+        todo.state != TodoState.TODO_STATE_DISMISSED &&
+        !stopped &&
+        !textBusy
+    val canSwipe = !locked && !textEdit.active
     val keptReply = sync.replyText ?: session.replyDraft[todo.id]
     LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
         if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
@@ -263,23 +275,24 @@ private fun TodoCard(
         session.notice = NoticeView(
             "已移除這張待辦卡",
             UndoView(id, "已移除這張待辦卡"),
-            reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+            reasons = TODO_REMOVAL_REASON_LABELS,
         )
     }
     SwipeCard(
-        rightLabel = if (locked) null else "加入待辦",
-        leftLabel = if (canSnooze) "稍後" else null,
-        onRight = if (locked) null else ::add,
-        onLeft = if (canSnooze) ::snooze else null,
+        rightLabel = if (canSwipe) "加入待辦" else null,
+        leftLabel = if (canSwipe && canSnooze) "稍後" else null,
+        onRight = if (canSwipe) ::add else null,
+        onLeft = if (canSwipe && canSnooze) ::snooze else null,
         // 票 #108：加入也是連網送出。沒網路時手勢拉不動、鬆手回彈、右上角閃一下離線圖示。
-        rightBlocked = !locked && !todo.actions.add,
+        rightBlocked = canSwipe && !todo.actions.add,
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
-        leftBlocked = !online,
+        leftBlocked = canSwipe && !online,
         // 手勢與 TalkBack 自訂動作是同一個入口：同一個標記列舉，按得到就要跟資料層同一個答案。
         tag = "todo-action-swipe:${todo.id}",
         onGestureBlocked = { offlineFlash = true },
         corner = MissyRadii.row,
         initialHalf = initialHalf,
+        swipeEnabled = canSwipe,
         nudgeKey = nudgeKey,
         nudgeSeen = { nudgeKey != null && actions.todoNudgeSeen(nudgeKey) },
         onNudgePlayed = { if (nudgeKey != null) actions.markTodoNudgeSeen(nudgeKey) },
@@ -295,33 +308,60 @@ private fun TodoCard(
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clickable(role = Role.Button) {
-                                session.todoExpanded = if (todo.id in session.todoExpanded) {
-                                    session.todoExpanded - todo.id
-                                } else {
-                                    session.todoExpanded + todo.id
-                                }
+                    if (textEdit.active) {
+                        TodoTextEditor(
+                            todoId = todo.id,
+                            value = textEdit.value,
+                            onValueChange = textEdit::onValueChange,
+                            onDone = { textEdit.commit(todo.actions.editText) },
+                            doneEnabled = textEdit.doneEnabled(todo.actions.editText),
+                            tooLong = textEdit.tooLong,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = MissySizes.minTouch)
+                                    .then(
+                                        if (canOpenEdit) {
+                                            Modifier.clickable(role = Role.Button, onClick = textEdit::start)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("todo-open:${todo.id}"),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                RowText(todo.text)
                             }
-                            .testTag("todo-open:${todo.id}")
-                            .padding(top = MissySpacing.x8),
-                    ) {
-                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                            RowText(todo.text, Modifier.weight(1f))
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MissyColors.iconMuted,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(20.dp)
-                                    .graphicsLayer { rotationZ = quoteChevron },
-                            )
+                            Box(
+                                Modifier
+                                    .size(MissySizes.minTouch)
+                                    .testTag("todo-quote-toggle:${todo.id}")
+                                    .semantics { contentDescription = if (quoteOpen) "收合原話" else "展開原話" }
+                                    .clickable(role = Role.Button) {
+                                        session.todoExpanded = if (todo.id in session.todoExpanded) {
+                                            session.todoExpanded - todo.id
+                                        } else {
+                                            session.todoExpanded + todo.id
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MissyColors.iconMuted,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { rotationZ = quoteChevron },
+                                )
+                            }
                         }
                     }
-                    if (!locked) {
+                    if (!locked && !textEdit.active) {
                         T1MoreIcon(onClick = {
                             session.moreKind = "todo"
                             session.moreId = todo.id
@@ -370,7 +410,7 @@ private fun TodoCard(
                         }
                     }
                 }
-                if (!locked) {
+                if (!locked && !textEdit.active) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
@@ -488,6 +528,7 @@ internal fun stoppedTodoActivity(state: TodoState, sync: MutationSyncView): Stri
     if (sync.state != MutationSyncStateUi.REJECTED) return null
     return when {
         sync.replyText != null -> "你回了這件待辦的期限，還沒送出。"
+        sync.textEdit -> "你改了這件待辦的內容，還沒送出。"
         state == TodoState.TODO_STATE_ADDED -> "你加入了這件待辦，還沒送出。"
         state == TodoState.TODO_STATE_SNOOZED -> "你把這件待辦改成稍後，還沒送出。"
         state == TodoState.TODO_STATE_DISMISSED -> "你移除了這件待辦，還沒送出。"

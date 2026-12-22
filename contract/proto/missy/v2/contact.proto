@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+
+// 聯絡人上雲只存品牌、稱呼、Email 與職稱；電話、LINE 名稱、公司、統編與名片原圖
+// 永遠只留手機，這裡刻意沒有那些欄位（contract/test/contact-privacy.test.ts 守著）。
+enum ContactState {
+  CONTACT_STATE_UNSPECIFIED = 0;
+  CONTACT_STATE_ACTIVE = 1;
+  CONTACT_STATE_DELETED = 2; // 軟刪除 tombstone，防止他機晚到的舊修改把聯絡人救活
+}
+
+message Contact {
+  string workspace_id = 1;
+  string contact_id = 2; // 伺服器發：contact_<hex>（cloud/src/ids.ts）
+  repeated string brand_ids = 3; // 排序去重；只存 brand_id，品牌改名不影響
+  string name = 4; // 稱呼／姓名（去頭尾空白，上限 80 字，禁控制字元）
+  string email = 5; // 完整信箱（小寫正規化）；可空字串，非空時同帳號活躍聯絡人唯一
+  int64 revision = 6; // 新增 = 1；每次修改／刪除 +1
+  ContactState state = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  google.protobuf.Timestamp deleted_at = 10; // 僅 DELETED 時有值
+  string title = 11; // 職稱（去頭尾空白，可空字串，上限 40 字，禁控制字元）
+}
+
+// 這個帳號所有活躍（ACTIVE）聯絡人（建立順序）；不含 tombstone。
+message ContactList {
+  string workspace_id = 1;
+  repeated Contact contacts = 2;
+}
+
+// 建立聯絡人（含首次上雲補傳）。
+// mutation.entity_id 填 workspace_id、base_revision 固定 0；同 client_mutation_id 重送回同一筆 Contact。
+// 驗證：brand_ids 1–50 個且皆屬本帳號既有品牌；name 與 email 不可同時為空。
+message CreateContact {
+  MutationRef mutation = 1;
+  repeated string brand_ids = 2;
+  string name = 3;
+  string email = 4;
+  string title = 5; // 職稱（去頭尾空白，可空字串，上限 40 字，禁控制字元）
+}
+
+// 修改聯絡人（票 #292，全量送出四個雲端欄位）。
+// mutation.entity_id = contact_id；base_revision 是手機開始編輯時看到的版本，須等於雲端目前版本。
+message UpdateContact {
+  MutationRef mutation = 1;
+  repeated string brand_ids = 2;
+  string name = 3;
+  string email = 4;
+  string title = 5;
+}
+
+// 刪除聯絡人（軟刪除並釋放 Email 唯一鍵）。
+// mutation.entity_id = contact_id；base_revision 須等於雲端目前版本（已刪除則冪等回 APPLIED）。
+message DeleteContact {
+  MutationRef mutation = 1;
+}
+
+// 寫入回執：
+// - APPLIED：contact 為寫入後的最新狀態。
+// - CONFLICT（版本過舊／已刪除）：contact 為雲端目標聯絡人的最新狀態（含 DELETED），conflicts[0].field = "revision" 或 "state"。
+// - CONFLICT（Email 與另一位活躍聯絡人重複）：existing_contact 為既有那一位，conflicts[0].field = "email"（contact 為目標目前狀態，新增時留空）。
+message ContactMutationResult {
+  Receipt receipt = 1;
+  Contact contact = 2;
+  Contact existing_contact = 3;
+}

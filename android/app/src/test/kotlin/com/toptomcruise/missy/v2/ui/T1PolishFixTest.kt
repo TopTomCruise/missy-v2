@@ -204,10 +204,10 @@ class T1PolishFixTest {
     }
 
     @Test
-    fun draftTodoTimecodeSitsInsideTheQuoteBoxAfterExpanding() {
+    fun draftTodoArrowExpandsQuoteWithTimecodeInside() {
         compose.setContent { MissyTheme { DraftScreen(catalogUi(T1StateId.D5), NoActions) } }
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-open:t1").performScrollTo().performClick()
+        compose.onNodeWithTag("todo-quote-toggle:t1").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("todo-quote").assertExists()
         val quote = bounds("todo-quote")

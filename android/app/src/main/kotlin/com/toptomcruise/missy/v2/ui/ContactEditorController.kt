@@ -8,6 +8,12 @@ import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
+import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
+import com.toptomcruise.missy.v2.data.contact.ContactDeletes
+import com.toptomcruise.missy.v2.data.contact.ContactEditResult
+import com.toptomcruise.missy.v2.data.contact.ContactSyncCoordinator
+import com.toptomcruise.missy.v2.data.contact.cloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.contact.maskPhone
@@ -36,7 +42,10 @@ import org.json.JSONObject
 
 private sealed interface ContactSaveOutcome {
     data class BrandFailed(val message: String) : ContactSaveOutcome
+    data class Failed(val message: String) : ContactSaveOutcome
     data class Store(val result: ContactWriteResult) : ContactSaveOutcome
+    data class Stale(val cloud: Contact) : ContactSaveOutcome
+    data object Gone : ContactSaveOutcome
 }
 
 /** 票 #230：聯絡人表單的狀態與規則（由 T1Presenter 接線）。 */
@@ -89,7 +98,10 @@ internal class ContactEditorController(
     fun cardsForBrand(brandId: String, brandDisplayName: String): List<ContactCardView> {
         val current = store() ?: return emptyList()
         val brands = knownBrandViews(brandId, brandDisplayName)
-        return current.contactsForBrand(brandId).map { toContactCard(it, brands) }
+        val deletes = repository()?.contactCloud?.deletes
+        return current.contactsForBrand(brandId)
+            .filterNot { deletes?.hides(it.id) == true }
+            .map { toContactCard(it, brands).copy(deleteFailed = deletes?.failed(it.id) == true) }
     }
 
     /** 所有會換掉底頁的入口共用這一個閘門：沒變更直接關表單換頁；有變更先問，放棄才執行。 */
@@ -111,6 +123,15 @@ internal class ContactEditorController(
     }
 
     fun undoDelete(clientMutationId: String): Boolean {
+        if (clientMutationId.startsWith(ContactDeletes.MUTATION_PREFIX)) {
+            if (repository()?.contactCloud?.deletes?.undo(clientMutationId) == true) {
+                clearUndoNotice(clientMutationId)
+                rebuild()
+            } else {
+                notify("沒有復原：已經超過 4${NO_BREAK_SPACE}秒")
+            }
+            return true
+        }
         if (!clientMutationId.startsWith("contact-delete:")) return false
         val deleted = undo.remove(clientMutationId)
         val result = deleted?.let { runCatching { store()?.restoreContact(it) }.getOrNull() }
@@ -155,6 +176,8 @@ internal class ContactEditorController(
                     if (pendingName.isNotBlank() && requestId.isNotBlank()) add(PendingNewBrandView(pendingName, requestId))
                 }
             }
+            val restoredMutationId = o.optString("cloudMutationId").takeIf { it.isNotBlank() }
+                ?: if (contactId == null) newContactMutationId() else ""
             val restored = base.copy(
                 name = o.optString("name"),
                 phone = o.optString("phone"),
@@ -168,6 +191,8 @@ internal class ContactEditorController(
                 moreExpanded = o.optBoolean("moreExpanded", false),
                 selectedBrandIds = restoredBrands,
                 pendingNewBrands = restoredPending,
+                cloudMutationId = restoredMutationId,
+                cloudBase = o.optJSONObject("cloudBase")?.let(::cloudBaseFromJson) ?: base.cloudBase,
             )
             if (sameForm(restored, base)) {
                 repo.clearContactEditorDraft()
@@ -189,7 +214,7 @@ internal class ContactEditorController(
     fun openAdd(brandId: String) {
         val name = brandNameOf(brandId)
         val brands = knownBrandViews(brandId, name)
-        val blank = blankEditor(brandId, name, brands)
+        val blank = blankEditor(brandId, name, brands).copy(cloudMutationId = newContactMutationId())
         openEditor(blank, blank, currentScreen(), brandId.ifBlank { currentBrandId() }, currentOpenedDealId())
     }
 
@@ -205,7 +230,7 @@ internal class ContactEditorController(
 
     fun changeField(field: ContactField, value: String) {
         updateEditor {
-            val cleared = if (it.failed) it.copy(failed = false) else it
+            val cleared = if (it.failed) it.copy(failed = false, failedTitle = null) else it
             when (field) {
                 ContactField.NAME -> cleared.copy(name = value)
                 ContactField.PHONE -> cleared.copy(phone = value)
@@ -559,7 +584,9 @@ internal class ContactEditorController(
         val isAdd = ed.contactId == null
         val pendingBrands = ed.pendingNewBrands
         val baseSelectedIds = ed.selectedBrandIds
-        state = ed.copy(saving = true, failed = false, saveError = null, leaveConfirm = false)
+        val mutationId = ed.cloudMutationId.ifBlank { if (isAdd) newContactMutationId() else "" }
+        state = ed.copy(saving = true, failed = false, saveError = null, leaveConfirm = false, cloudMutationId = mutationId)
+        persistContactEditor()
         rebuild()
         launchBound {
             val outcome = runCatching {
@@ -590,8 +617,22 @@ internal class ContactEditorController(
                         taxId = ed.taxId.ifBlank { null },
                         origin = ed.origin,
                     )
-                    val result = if (isAdd) currentStore.createContact(draft) else currentStore.updateContact(ed.contactId!!, draft)
-                    ContactSaveOutcome.Store(result)
+                    val result = if (isAdd) {
+                        when (val outcome = repo.createContactOnline(draft, mutationId) { candidate -> currentStore.saveCloudCreatedContact(candidate) }) {
+                            is ContactCreateOutcome.Saved -> ContactSaveOutcome.Store(ContactWriteResult.Saved(outcome.contact))
+                            is ContactCreateOutcome.Existing -> ContactSaveOutcome.Store(ContactWriteResult.Existing(outcome.contact))
+                            is ContactCreateOutcome.Failed -> ContactSaveOutcome.Failed(outcome.message)
+                            ContactCreateOutcome.Abandoned -> ContactSaveOutcome.Failed("")
+                        }
+                    } else {
+                        when (val edit = repo.contactCloud.edits.save(ed.contactId!!, ed.cloudBase, draft, currentStore::updateContact)) {
+                            is ContactEditResult.Written -> ContactSaveOutcome.Store(edit.result)
+                            is ContactEditResult.Stale -> ContactSaveOutcome.Stale(edit.cloud)
+                            ContactEditResult.Gone -> ContactSaveOutcome.Gone
+                            is ContactEditResult.Failed -> ContactSaveOutcome.Failed(edit.message)
+                        }
+                    }
+                    result
                 }
             }
             if (!isBoundTo(repo) || session != token) return@launchBound
@@ -604,8 +645,21 @@ internal class ContactEditorController(
                             persistContactEditor()
                             rebuild()
                         }
+                        is ContactSaveOutcome.Failed -> {
+                            state = current.copy(saving = false, failed = true, saveError = value.message.ifBlank { null })
+                            persistContactEditor()
+                            rebuild()
+                        }
+                        is ContactSaveOutcome.Stale -> showCloudVersion(current, value.cloud)
+                        ContactSaveOutcome.Gone -> {
+                            state = current.copy(saving = false, goneElsewhere = true, cloudNotice = null)
+                            repo.clearContactEditorDraft()
+                            rebuild()
+                        }
                         is ContactSaveOutcome.Store -> when (val r = value.result) {
                             is ContactWriteResult.Saved -> {
+                                // 改得成代表使用者已經不打算刪它了：沒送出去的刪除一併收掉。
+                                repo.contactCloud.deletes.dismiss(r.contact.id)
                                 closeContactEditor()
                                 notify(if (isAdd) "已新增聯絡人 ${r.contact.name}" else "已更新聯絡人 ${r.contact.name}")
                             }
@@ -621,9 +675,18 @@ internal class ContactEditorController(
                                     } == true -> "手機"
                                     else -> "Email"
                                 }
-                                state = refreshEditor(
-                                    current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
+                                val provided = toContactCard(r.contact, current.knownBrands)
+                                // 雲端已把這個衝突回執綁在舊 mutation id：換新 id，改欄位後才送得出新內容。
+                                val rotated = if (isAdd) newContactMutationId() else current.cloudMutationId
+                                val refreshed = refreshEditor(
+                                    current.copy(
+                                        saving = false,
+                                        existing = provided,
+                                        existingReason = reason,
+                                        cloudMutationId = rotated,
+                                    ),
                                 )
+                                state = if (refreshed.existing == null) refreshed.copy(existing = provided, existingReason = reason) else refreshed
                                 persistContactEditor()
                                 rebuild()
                             }
@@ -655,6 +718,10 @@ internal class ContactEditorController(
         val contactId = ed.contactId ?: return
         val currentStore = store() ?: return
         val deleting = runCatching { currentStore.contact(contactId) }.getOrNull() ?: return
+        if (deleting.cloudContactId != null) {
+            deleteUploaded(ed, deleting)
+            return
+        }
         val deleted = runCatching { currentStore.deleteContact(contactId) }.getOrDefault(false)
         if (!deleted) {
             state = ed.copy(failed = true)
@@ -671,6 +738,40 @@ internal class ContactEditorController(
         }
         closeContactEditor()
         notifyUndo("已刪除聯絡人 ${deleting.name}", undoId)
+    }
+
+    /** 已上雲的聯絡人（票 #292）：連網才刪，4 秒內可以復原，雲端收下才移除手機那一列。 */
+    private fun deleteUploaded(ed: ContactEditorView, deleting: Contact) {
+        val repo = repository() ?: return
+        val undoId = repo.contactCloud.deletes.start(deleting, ed.cloudBase?.revision ?: deleting.cloudRevision)
+        if (undoId == null) {
+            state = ed.copy(failed = true, failedTitle = "沒有刪除", saveError = ContactSyncCoordinator.NO_NETWORK)
+            rebuild()
+            return
+        }
+        closeContactEditor()
+        notifyUndo("已刪除聯絡人 ${deleting.name}", undoId)
+    }
+
+    /** 別的手機先改過：沒動過的欄位換成雲端現在的，打過的字與手機上的電話保留，讓使用者看完再決定。 */
+    private fun showCloudVersion(current: ContactEditorView, cloud: Contact) {
+        val seen = current.cloudBase
+        val brands = current.knownBrands
+        fun merge(typed: String, before: String?, now: String) = if (before != null && typed.trim() == before.trim()) now else typed
+        original = editorFromContact(cloud, current.contextBrandId, current.contextBrandName, brands)
+        state = refreshEditor(
+            current.copy(
+                saving = false,
+                name = merge(current.name, seen?.name, cloud.name),
+                email = merge(current.email, seen?.email, cloud.email.orEmpty()),
+                title = merge(current.title, seen?.title, cloud.title.orEmpty()),
+                selectedBrandIds = if (seen != null && current.selectedBrandIds.toSet() == seen.brandIds.toSet()) cloud.brandIds else current.selectedBrandIds,
+                cloudBase = cloud.cloudBase(),
+                cloudNotice = cloud.toCloudNotice(brands),
+            ),
+        )
+        persistContactEditor()
+        rebuild()
     }
 
     private fun closeContactEditor() {
@@ -734,6 +835,7 @@ internal class ContactEditorController(
             origin = contact.origin,
             selectedBrandIds = contact.brandIds,
             knownBrands = brands,
+            cloudBase = contact.cloudBase(),
         )
 
     private fun blankEditor(brandId: String, brandName: String, brands: List<KnownBrandView>) =
@@ -756,8 +858,9 @@ internal class ContactEditorController(
         val wanted = ContactMatcher.identityKeys(ed.phone, ed.email)
         if (wanted.isEmpty()) return null
         val currentStore = store() ?: return null
+        val deletes = repository()?.contactCloud?.deletes
         val match = currentStore.allContacts().firstOrNull { existing ->
-            existing.id != ed.contactId && wanted.any { it in ContactMatcher.identityKeys(existing.phone, existing.email) }
+            existing.id != ed.contactId && deletes?.hides(existing.id) != true && wanted.any { it in ContactMatcher.identityKeys(existing.phone, existing.email) }
         } ?: return null
         val phoneMatch = ContactMatcher.normalizePhone(ed.phone)?.let { p ->
             ContactMatcher.normalizePhone(match.phone) == p
@@ -807,6 +910,9 @@ internal class ContactEditorController(
         rebuild()
     }
 
+    private fun newContactMutationId(): String =
+        "cm_contact_" + java.util.UUID.randomUUID().toString().replace("-", "")
+
     private fun persistContactEditor() {
         val ed = state ?: return
         // 票 #192：名片候選只在記憶體，未按儲存前不寫進任何本機草稿。
@@ -832,12 +938,40 @@ internal class ContactEditorController(
             .put("phoneExtension", ed.phoneExtension)
             .put("taxId", ed.taxId)
             .put("moreExpanded", ed.moreExpanded)
+            .put("cloudMutationId", ed.cloudMutationId)
             .put("brands", JSONArray(ed.selectedBrandIds))
         val pendingArray = JSONArray()
         ed.pendingNewBrands.forEach { pending ->
             pendingArray.put(JSONObject().put("name", pending.name).put("requestId", pending.requestId))
         }
         json.put("newBrands", pendingArray)
+        ed.cloudBase?.let { json.put("cloudBase", cloudBaseToJson(it)) }
         repo.setContactEditorDraftJson(json.toString())
     }
+
+    private fun cloudBaseToJson(base: ContactCloudBase): JSONObject = JSONObject()
+        .put("revision", base.revision)
+        .put("name", base.name)
+        .put("email", base.email)
+        .put("title", base.title)
+        .put("brands", JSONArray(base.brandIds))
+
+    private fun cloudBaseFromJson(o: JSONObject): ContactCloudBase {
+        val brands = o.optJSONArray("brands")
+        return ContactCloudBase(
+            revision = o.optLong("revision"),
+            name = o.optString("name"),
+            email = o.optString("email"),
+            title = o.optString("title"),
+            brandIds = if (brands == null) emptyList() else (0 until brands.length()).map(brands::getString),
+        )
+    }
 }
+
+/** 票 #292：衝突時給使用者看的雲端內容；表單、信稿補 Email、通話補姓名共用。 */
+internal fun Contact.toCloudNotice(brands: List<KnownBrandView>) = ContactCloudNoticeView(
+    name = name,
+    title = title.orEmpty(),
+    email = email.orEmpty(),
+    brandNames = brandIds.mapNotNull { id -> brands.firstOrNull { it.id == id }?.name },
+)

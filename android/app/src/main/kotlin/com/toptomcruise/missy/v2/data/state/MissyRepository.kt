@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.armed.ArmedPermissions
 import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
 import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
 import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
 import com.toptomcruise.missy.v2.data.calendar.CalendarSnapshot
@@ -46,6 +47,9 @@ import com.toptomcruise.missy.v2.data.contact.CallMatchRules
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactCloud
+import com.toptomcruise.missy.v2.data.contact.ContactEditResult
+import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.brand.BrandCatalog
@@ -222,9 +226,25 @@ class MissyRepository(
     private val storageAvailableBytes: () -> Long = {
         runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(0)
     },
+    /** 背景 Pull 額外要讓開的已上雲聯絡人（測試用）；等復原／送出中的刪除由 [ContactCloud] 自己讓開。 */
+    private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     private val brandCatalog = BrandCatalog(vault, cloudApi)
+    /** 票 #291／#292 聯絡人上雲：Pull、新增、修改、刪除。 */
+    val contactCloud = ContactCloud(
+        vault = vault,
+        api = cloudApi,
+        workspaceId = workspaceId,
+        clock = clock,
+        scope = scope,
+        isOnline = { connectivity.isOnlineNow() },
+        stillOwnsAccount = { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId },
+        heldByRefresh = contactHeldByRefresh,
+    )
+
+    /** 聯絡人清單被 Pull 更新過就通知畫面重畫；換帳號跟著 Repository 消失。 */
+    val contactsRevision: StateFlow<Long> = contactCloud.sync.revision
 
     /** 品牌目錄快取換過（登入補拉或建立新品牌）就通知畫面重畫；換帳號跟著 Repository 消失。 */
     val brandCatalogRevision: StateFlow<Long> = brandCatalog.revision
@@ -349,7 +369,7 @@ class MissyRepository(
     private val assignmentRevision = deals?.assignmentRevision ?: MutableStateFlow(0L)
     /** 票 #232：本機通話配對、記住狀態變了要讓草稿畫面重畫。 */
     private val callMatchRevision = MutableStateFlow(0L)
-    private fun bumpCallMatch() { callMatchRevision.value = callMatchRevision.value + 1 }
+    private fun bumpCallMatch() { callMatchRevision.bumpRevision() }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
@@ -378,7 +398,7 @@ class MissyRepository(
             try {
                 delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
                 vault.forceExpirePrivateDeletion(token)
-                homeRevision.value += 1
+                homeRevision.bumpRevision()
             } finally {
                 synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
             }
@@ -387,14 +407,14 @@ class MissyRepository(
             privateUndoJobs[token]?.cancel()
             privateUndoJobs[token] = job
         }
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         return token
     }
 
     fun restorePrivateCall(token: String): Boolean {
         synchronized(privateUndoLock) { privateUndoJobs.remove(token) }?.cancel()
         val restored = vault.restorePrivateDeletion(token, clock.nowMs())
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         return restored
     }
 
@@ -535,23 +555,30 @@ class MissyRepository(
         label = "brand",
         entityId = brandId,
     ) {
-        DealProjection.brandPage(
-            vault,
-            brandId,
-            clock.nowMs(),
-            zone(),
-            displayFact = { fact -> deals?.displayFact(fact) ?: fact },
-            factActions = { factId ->
-                deals?.factAvailability(factId, connectivity.isOnlineNow(), clock.nowMs())
-                    ?: FactActionAvailability.None
-            },
-            factSync = ::factSync,
-            // 案子頁待辦跟首頁、草稿頁同一份資料與同一套連網動作：4 秒窗與送出中都看編輯器那一份。
-            displayTodo = editor::displayTodo,
-            todoActions = ::todoActions,
-            todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
-            updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
-        )
+        var page: BrandPageUi
+        var rev: Long
+        do {
+            rev = updateRevision.value
+            page = DealProjection.brandPage(
+                vault,
+                brandId,
+                clock.nowMs(),
+                zone(),
+                displayFact = { fact -> deals?.displayFact(fact) ?: fact },
+                factActions = { factId ->
+                    deals?.factAvailability(factId, connectivity.isOnlineNow(), clock.nowMs())
+                        ?: FactActionAvailability.None
+                },
+                factSync = ::factSync,
+                // 案子頁待辦跟首頁、草稿頁同一份資料與同一套連網動作：4 秒窗與送出中都看編輯器那一份。
+                displayTodo = editor::displayTodo,
+                todoActions = ::todoActions,
+                todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
+                updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
+                statusUpdateRevision = rev,
+            )
+        } while (updateRevision.value != rev)
+        page
     }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
@@ -599,6 +626,13 @@ class MissyRepository(
 
     fun statusUpdateSkipped(dealId: String): List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> =
         deals?.statusUpdateSkipped(dealId).orEmpty()
+
+    /** 更新狀況調整信稿時，畫面用本地信稿顯示原本的主旨／內文（票 #287）。 */
+    fun letterForDealUpdate(letterId: String): com.toptomcruise.missy.v2.Letter? = vault.letter(letterId)
+
+    /** 待查的問題文字（更新狀況建議回答待查顯示用）；不在本機就回 null。 */
+    fun pendingQuestion(pendingId: String): String? =
+        vault.pendingCard(pendingId)?.question?.reason?.takeIf { it.isNotBlank() }
 
     suspend fun flushStatusUpdateApplies(): Long? = deals?.flushOnlineStatusApplies()?.earliestDueInMs
 
@@ -791,7 +825,10 @@ class MissyRepository(
      */
     suspend fun retryCrossBrandNow(clientMutationId: String): CrossBrandRetry {
         val result = deals?.retryCrossBrand(clientMutationId) ?: CrossBrandRetry.GONE
-        if (result != CrossBrandRetry.STILL_FAILED) reconcileAllCallMatches()
+        if (result != CrossBrandRetry.STILL_FAILED) {
+            runCatching { editor.refreshPendingDrafts() }
+            reconcileAllCallMatches()
+        }
         return result
     }
 
@@ -820,6 +857,7 @@ class MissyRepository(
      */
     suspend fun flushCrossBrandAssignments(): Long? {
         val result = deals?.flushCrossBrandAssignments()
+        runCatching { editor.refreshPendingDrafts() }
         reconcileAllCallMatches()
         return result
     }
@@ -927,17 +965,17 @@ class MissyRepository(
         return contact
     }
 
-    /** 補姓名只更新已記住建立的那一位，其他欄位、品牌與來源保留。 */
-    fun saveCallContactName(draftId: String, rawName: String): Boolean {
-        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) } ?: return false
-        val contact = match.rememberedContactId?.let(vault::contact) ?: return false
+    /** 補姓名只更新已記住建立的那一位，其他欄位、品牌與來源保留；有了姓名就照聯絡人上雲的規則走。 */
+    suspend fun saveCallContactName(draftId: String, rawName: String): ContactEditResult {
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
+        val contact = match?.rememberedContactId?.let(vault::contact)
         val name = rawName.trim()
-        if (name.isEmpty()) return false
+        if (contact == null || name.isEmpty()) return ContactEditResult.Failed("")
         val updated = ContactDraft(name, contact.brandIds, contact.phone, contact.companyPhone, contact.phoneExtension,
             contact.lineName, contact.email, contact.company, contact.title, contact.taxId, contact.origin)
-        if (vault.updateContact(contact.id, updated) !is ContactWriteResult.Saved) return false
-        bumpCallMatch()
-        return true
+        val result = contactCloud.edits.save(contact.id, null, updated, vault::updateContact)
+        if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) bumpCallMatch()
+        return result
     }
 
     /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
@@ -1289,6 +1327,8 @@ class MissyRepository(
         snoozeUntilMs: Long? = null,
         replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
+        text: String = "",
+        baseRevision: Long? = null,
     ): String? = editor.startOnlineTodoAction(
         todoId = todoId,
         kind = kind,
@@ -1297,7 +1337,22 @@ class MissyRepository(
         removalReason = removalReason,
         onlineNow = connectivity.isOnlineNow(),
         stopped = todoStopped(todoId),
+        text = text,
+        baseRevision = baseRevision,
     )
+
+    /** 待辦改到一半的字、原文與打開時版號：斷網或 App 被殺，重開後還在。 */
+    fun todoDraftText(todoId: String): String? = editor.todoDraftText(todoId)
+
+    fun todoDraftBaseRevision(todoId: String): Long? = editor.todoDraftBaseRevision(todoId)
+
+    fun todoDraftOriginalText(todoId: String): String? = editor.todoDraftOriginalText(todoId)
+
+    fun setTodoDraftText(todoId: String, text: String, baseRevision: Long, originalText: String) =
+        editor.setTodoDraftText(todoId, text, baseRevision, originalText)
+
+    fun rebaseTodoEdit(todoId: String, baseRevision: Long, originalText: String): Pair<Long, String> =
+        editor.rebaseTodoEdit(todoId, baseRevision, originalText)
 
     /** 版本衝突停住的卡要先處理那一筆；其他被拒（例如看不懂期限）不擋新的動作。 */
     private fun todoStopped(todoId: String): Boolean =
@@ -1308,6 +1363,12 @@ class MissyRepository(
 
     /** 這一筆連網動作還在（等復原、送出中或等重試）。 */
     fun hasOnlineTodoAction(clientMutationId: String): Boolean = editor.onlineTodoActionById(clientMutationId) != null
+
+    /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上，跟著它一起送。 */
+    fun setTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean = editor.setOnlineTodoRemovalReason(clientMutationId, reason)
 
     /**
      * 這一筆現在按「再送一次」會不會收下（票 #109 退修第 1 輪第 6 項）。
@@ -1569,9 +1630,12 @@ class MissyRepository(
         val online = editor.discardOnlineTodoAction(clientMutationId)
         if (online != null) {
             if (online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replies.update { it - online.todoId }
-            // 卡片剛才套著那一筆的目標狀態（加入）：丟掉它就要把雲端內容再拉回來一次。
+            // 卡片剛才套著那一筆的目標狀態（加入），或改內容可能是回應遺失才被拒：丟掉它就要把雲端內容再拉回來一次。
             // 快照帶來的別場待辦本機沒有那份草稿：只要丟掉記憶體那一筆，畫面就回到快照原狀。
-            if (online.targetState != null && vault.draftRow(online.draftId) != null) {
+            if ((online.targetState != null ||
+                    online.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) &&
+                vault.draftRow(online.draftId) != null
+            ) {
                 editor.markRefreshNeeded(online.draftId)
                 pullIfMarked(online.draftId)
             }
@@ -1746,15 +1810,24 @@ class MissyRepository(
     fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) =
         vault.renameSpeaker(recordingId, speakerLabel, displayName)
 
-    /** 記住的詞上限沿用 v0：1,000 個，滿了就先不記住、只改這次。 */
-    fun rememberTerm(original: String, replacement: String): Boolean {
-        if (original.isBlank() || replacement.isBlank()) return false
-        if (vault.rememberedTerms().size >= MAX_TERMS) return false
-        vault.rememberTerm(original, replacement)
-        return true
+    /**
+     * 記住的詞上限沿用 v0：1,000 個，滿了就先不記住、只改這次（回 null）。
+     * 回傳的動作把這個聽錯字還原成按下前的寫法，原本沒有就刪掉。
+     */
+    fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        if (original.isBlank() || replacement.isBlank()) return null
+        val key = original.trim()
+        val terms = vault.rememberedTerms()
+        if (terms.size >= MAX_TERMS) return null
+        val before = terms.firstOrNull { it.original == key }?.replacement
+        vault.rememberTerm(key, replacement)
+        return { if (before == null) vault.forgetTerm(key) else vault.rememberTerm(key, before) }
     }
 
     fun forgetTerm(original: String) = vault.forgetTerm(original)
+
+    fun rememberedWords(): Flow<Set<String>> =
+        vault.termsFlow().map { rows -> rows.mapTo(HashSet()) { it.replacement.trim() } }
 
     // ---------------------------------------------------------------- 來源面板（E1～E4）
 
@@ -1927,9 +2000,10 @@ class MissyRepository(
         return vault.allTodos()
             .mapNotNull { todo ->
                 if (todo.draftId !in draftIds) return@mapNotNull null
-                // 4 秒復原窗與送出中算使用者的動作；謹慎一點：假設卡片已經收起。
+                // 4 秒復原窗與送出中算使用者的動作；狀態動作（完成／稍後／移除／加入）先當卡片已收起，
+                // 只改文字沒有換狀態，列要照常留著並顯示新文字。
                 val shown = editor.displayTodo(todo)
-                if (shown !== todo && editor.onlineTodoAction(todo.todoId)?.phase != OnlineTodoPhase.FAILED) {
+                if (shown.state != todo.state && editor.onlineTodoAction(todo.todoId)?.phase != OnlineTodoPhase.FAILED) {
                     return@mapNotNull null
                 }
                 val rows = byEntity[todo.todoId].orEmpty()
@@ -2043,13 +2117,13 @@ class MissyRepository(
         val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
         vault.setSetting(HomeDraftRules.snoozeKey(draftId), wakeAt.toString())
         scheduleSnoozeWake(draftId, wakeAt)
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
     }
 
     fun restoreDraft(draftId: String) {
         vault.clearSetting(HomeDraftRules.snoozeKey(draftId))
         snoozeJobs.remove(draftId)?.cancel()
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
     }
 
     /** 待辦卡首次輕推：存在既有的 local_setting（不新增資料表、不進同步）。 */
@@ -2060,7 +2134,7 @@ class MissyRepository(
     }
 
     fun refreshHome() {
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         clockTick.value = clock.nowMs()
     }
 
@@ -2091,7 +2165,7 @@ class MissyRepository(
             val key = HomeDraftRules.snoozeKey(draftId)
             if (vault.setting(key)?.toLongOrNull() == wakeAtMs) {
                 vault.clearSetting(key)
-                homeRevision.value += 1
+                homeRevision.bumpRevision()
             }
             snoozeJobs.remove(draftId)
         }
@@ -2279,15 +2353,18 @@ class MissyRepository(
         val online = editor.onlineTodoAction(todoId)
         if (online != null) {
             val reply = online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+            val updateText = online.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT
             val text = online.replyText.takeIf { reply && it.isNotBlank() }
             when (online.phase) {
-                // 回覆按下就進等待（期限還沒換）；狀態動作畫面已經是目標狀態，不必再寫一次。
+                // 回覆按下就進等待（期限還沒換）；改內容按下立刻換新字，復原由快訊提供。
                 OnlineTodoPhase.WAITING_UNDO -> return when {
                     // 回覆：期限還沒換，卡上說正在送出。
                     reply -> MutationSyncUi(MutationSyncState.WAITING, replyText = text, onlineAction = false)
                     // 加入：卡片已經是「已加入」，跟舊佇列版一樣在卡上說正在送出。
                     online.kind == TodoActionKind.TODO_ACTION_KIND_ADD ->
                         MutationSyncUi(MutationSyncState.WAITING, onlineAction = false)
+                    // 改內容：卡片已是新字、4 秒內可復原，不先寫送出中。
+                    updateText -> MutationSyncUi.Synced
                     // 完成、稍後、移除：畫面已經是目標狀態，不必再寫一次。
                     else -> MutationSyncUi.Synced
                 }
@@ -2296,12 +2373,15 @@ class MissyRepository(
                     MutationSyncState.WAITING,
                     replyText = text,
                     onlineAction = false,
+                    textEdit = updateText,
                 )
                 OnlineTodoPhase.SENDING -> return MutationSyncUi(
                     MutationSyncState.WAITING,
                     replyText = text,
                     // 完成、稍後、移除在卡上只留一行「送出中」；加入與回覆照原本的說明。
-                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD,
+                    // 改內容走信稿欄位的黃底說明區，送出中／被拒都給「再送一次／放棄修改」。
+                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD && !updateText,
+                    textEdit = updateText,
                 )
                 OnlineTodoPhase.FAILED -> return MutationSyncUi(
                     state = MutationSyncState.REJECTED,
@@ -2309,7 +2389,8 @@ class MissyRepository(
                     rejection = online.rejection,
                     replyText = text,
                     // 加入被拒要說清楚會用你的內容、放棄就換成最新的，不能只給一顆重試圖示。
-                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD,
+                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD && !updateText,
+                    textEdit = updateText,
                 )
             }
         }
@@ -2432,6 +2513,8 @@ class MissyRepository(
 
     override fun createContact(draft: ContactDraft): ContactWriteResult = vault.createContact(draft)
 
+    override fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult = vault.saveCloudCreatedContact(draft)
+
     override fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult = vault.updateContact(contactId, draft)
 
     override fun deleteContact(contactId: String): Boolean = vault.deleteContact(contactId)
@@ -2445,6 +2528,25 @@ class MissyRepository(
      */
     fun knownBrands(): List<KnownBrand> =
         vault.selectableBrandNames().map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
+
+    // ---------------------------------------------------------------- 票 #291 聯絡人上雲：Pull 與新增連網優先
+
+    /** 登入／開 App 時：先補品牌目錄，再拉雲端聯絡人清單合併到手機（離線失敗本機不動）。 */
+    suspend fun syncContacts(): Boolean {
+        if (!connectivity.isOnlineNow()) return false
+        refreshBrandCatalog()
+        return contactCloud.sync.pullContacts()
+    }
+
+    /** 4 秒復原窗已過的聯絡人刪除現在送出。 */
+    suspend fun flushContactDeletes() = contactCloud.deletes.flush()
+
+    /** 新增可上雲聯絡人：雲端 APPLIED 才呼叫 localCreate 寫本機；失敗不寫本機也不進佇列。 */
+    suspend fun createContactOnline(
+        draft: ContactDraft,
+        clientMutationId: String,
+        localCreate: (ContactDraft) -> ContactWriteResult,
+    ): ContactCreateOutcome = contactCloud.sync.createContact(draft, clientMutationId, localCreate)
 
     // ---------------------------------------------------------------- 票 #246 品牌目錄（GET/POST /v1/brands）
 

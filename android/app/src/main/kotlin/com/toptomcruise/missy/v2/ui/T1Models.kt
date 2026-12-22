@@ -196,9 +196,16 @@ enum class T1StateId(val group: String, val label: String) {
     K25("K", "聯絡人・沒有相機權限"),
     K26("K", "聯絡人・沒認出欄位"),
     K27("K", "聯絡人・離開核對確認"),
+    K28("K", "聯絡人・其他裝置改過"),
+    K29("K", "聯絡人・其他裝置已刪除"),
+    K30("K", "品牌頁・刪除沒有送出"),
+    K31("K", "聯絡人・沒網路不能刪除"),
+    K32("K", "信稿・存回時其他裝置改過"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
+    CALL_C7("通話", "通話草稿・補姓名沒有網路"),
+    CALL_C7X("通話", "通話草稿・補姓名時其他裝置改過"),
     CALL_C9("通話", "LINE 通話・未存名稱先選品牌"),
     CALL_C10("通話", "LINE 通話・記住這個 LINE 名稱？"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
@@ -375,6 +382,8 @@ data class DealTodoView(
     val closedByUpdate: Boolean = false,
     /** 這一次套用第一次出現：先蓋 800ms 「已收掉」章再收成收據。 */
     val justClosedByUpdate: Boolean = false,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
@@ -423,7 +432,9 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
+
+data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
 /** 一項建議：原句一律顯示文字，不當連結或指令。 */
 data class DealUpdateItemView(
@@ -433,6 +444,12 @@ data class DealUpdateItemView(
     /** 建議取代的舊內容；沒有就 null。 */
     val targetText: String? = null,
     val dueLabel: String? = null,
+    /** 回答待查要顯示的待查問題文字；其他種類沒有。 */
+    val pendingQuestion: String? = null,
+    val newText: String? = null,
+    val previousDueLabel: String? = null,
+    val reason: String? = null,
+    val changes: List<DealUpdateFieldChangeView> = emptyList(),
 )
 
 /** 案子頁上的 pending 建議卡（S23）：點逐項處理開限時動態逐項看。 */
@@ -461,6 +478,10 @@ data class StatusUpdatePagerView(
     val quotes: List<String>,
     val suggestedFacts: List<DealUpdateItemView>,
     val addedTodos: List<DealUpdateItemView> = emptyList(),
+    val answeredPendings: List<DealUpdateItemView> = emptyList(),
+    val updatedTodos: List<DealUpdateItemView> = emptyList(),
+    val revisedLetters: List<DealUpdateItemView> = emptyList(),
+    val renamedBrands: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )
@@ -550,6 +571,22 @@ data class ContactCardView(
     val lineName: String = "",
     val taxId: String = "",
     val brandIds: List<String> = emptyList(),
+    /** 票 #292：刪除沒有送到雲端，卡片留著讓使用者重試或放棄。 */
+    val deleteFailed: Boolean = false,
+)
+
+/** 票 #292：別的手機先改過時，雲端現在的內容。 */
+data class ContactCloudNoticeView(val name: String, val title: String, val email: String, val brandNames: List<String>)
+
+/** 票 #292：通話「補姓名」要等雲端回覆；沒存好時面板與輸入都留著。 */
+data class CallNameSaveView(
+    val draftId: String,
+    val name: String,
+    val saving: Boolean = false,
+    val error: String? = null,
+    val done: Boolean = false,
+    /** 別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 )
 
 data class KnownBrandView(val id: String, val name: String)
@@ -605,6 +642,13 @@ data class ContactEditorView(
     val dirty: Boolean = false,
     val leaveConfirm: Boolean = false,
     val scan: CardScanView? = null,
+    /** 新增時固定的 client_mutation_id：重試沿用同一個，雲端才不會建第二筆。 */
+    val cloudMutationId: String = "",
+    /** 票 #292：打開表單時看到的雲端版本；修改與刪除用它當 base。 */
+    val cloudBase: com.toptomcruise.missy.v2.data.contact.ContactCloudBase? = null,
+    val cloudNotice: ContactCloudNoticeView? = null,
+    val goneElsewhere: Boolean = false,
+    val failedTitle: String? = null,
 ) {
     val isAdd: Boolean get() = contactId == null
 }
@@ -619,6 +663,10 @@ data class MailRecipientRowView(
     val emailError: String? = null,
     val updateFailed: String? = null,
     val pendingContactName: String? = null,
+    /** 票 #292：聯絡人 Email 正在等雲端回覆。 */
+    val saving: Boolean = false,
+    /** 票 #292：別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 ) {
     val noEmail: Boolean get() = email.isBlank()
     val label: String get() = when {
@@ -692,6 +740,14 @@ data class DraftView(
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
     val callMatch: CallMatchView? = null,
+    /** 模型建議的「記住的詞」；已在詞表的已濾掉，空的就不顯示卡片。 */
+    val terminologySuggestions: List<TerminologySuggestionView> = emptyList(),
+)
+
+data class TerminologySuggestionView(
+    val term: String,
+    val heardAs: String,
+    val line: Int,
 )
 
 data class CallBrandOptionView(val id: String, val name: String)
@@ -755,6 +811,8 @@ data class MutationSyncView(
     val retryEnabled: Boolean = true,
     /** 整批附件還沒送成的檔名：被拒那一塊要點名，不能只說「沒有送出」。 */
     val pendingAttachmentNames: List<String> = emptyList(),
+    /** 這筆是被拒／送出中的待辦改內容：走信稿欄位那種黃底說明與重試／放棄。 */
+    val textEdit: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -795,6 +853,8 @@ data class DueView(
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
     val othersCount: Int,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 完成／稍後／移除可不可以做：跟草稿卡共用同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
@@ -869,6 +929,8 @@ data class TodoView(
     val acceptsInput: Boolean,
     val quickReplies: List<String>,
     val sourceRef: LocalSourceRef? = null,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 完成／稍後／移除可不可以做：跟資料層、滑動與更多選單共用同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
@@ -1071,12 +1133,29 @@ data class UndoView(val clientMutationId: String, val message: String, val reaso
 
 data class NoticeView(val message: String, val undo: UndoView? = null, val reasons: List<String> = emptyList())
 
+/** 刪卡原因膠囊的唯一文案與契約對照；不新增原因種類。 */
+private val TODO_REMOVAL_REASON_LABELS_BY_REASON: Map<SuppressionReason, String> = linkedMapOf(
+    SuppressionReason.SUPPRESSION_REASON_ALREADY_HANDLED to "已私下處理",
+    SuppressionReason.SUPPRESSION_REASON_TOO_EARLY to "時機太早",
+    SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND to "以後別推這類",
+)
+
+val TODO_REMOVAL_REASON_LABELS: List<String> = TODO_REMOVAL_REASON_LABELS_BY_REASON.values.toList()
+
+fun removalReasonLabel(reason: SuppressionReason): String = TODO_REMOVAL_REASON_LABELS_BY_REASON[reason].orEmpty()
+
+fun suppressionReasonOfLabel(label: String): SuppressionReason? =
+    TODO_REMOVAL_REASON_LABELS_BY_REASON.entries.firstOrNull { it.value == label }?.key
+
 /** 首頁「稍後」與逐項處理 ⋯「稍後」共用同一句快訊文案。 */
 internal fun draftSnoozedMessage(wakeLabel: String): String =
     "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
 
 /** 首次輕推全 App 只播一次：所有卡片共用同一個本機設定 key（不再綁草稿或待辦 id）。 */
 internal const val TODO_NUDGE_KEY = "first"
+
+/** 待辦文字編輯的本機稿：一起記打開編輯時看到的原文與版號，送出才不會拿沒看過的新版號蓋掉雲端。 */
+data class TodoEditDraft(val text: String, val baseRevision: Long, val originalText: String)
 
 /** All calls the screens make; the real app routes them to MissyRepository. */
 interface T1Actions {
@@ -1155,6 +1234,15 @@ interface T1Actions {
         replyText: String = "",
         removalReason: SuppressionReason? = null,
     ): String? = null
+    /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上；不是那筆或已送出回 false。 */
+    fun recordTodoRemovalReason(clientMutationId: String, reason: SuppressionReason): Boolean = false
+    /** 改待辦文字內容：按完成才送 UPDATE_TEXT；空字串或沒變由資料層擋掉。baseRevision 是打開編輯時看到的版號。 */
+    fun editTodoText(todoId: String, text: String, baseRevision: Long = 0L): String? = null
+    /** 待辦改到一半的字留在本機（斷網、App 被殺都還在）；畫面打開編輯時先問這一份。 */
+    fun todoDraft(todoId: String): TodoEditDraft? = null
+    fun setTodoDraft(todoId: String, draft: TodoEditDraft?) = Unit
+    /** 編輯中的那一份：自己的動作讓版號前進後，底版與原文跟著走。 */
+    fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft = editing
     fun editLetter(
         letterId: String,
         field: LetterField,
@@ -1172,7 +1260,8 @@ interface T1Actions {
     fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit
     fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) = Unit
-    fun rememberTerm(original: String, replacement: String): Boolean = true
+    /** 回傳「還原成按下前」的動作（原本的寫法回來，原本沒有就刪掉）；沒記住回 null。 */
+    fun rememberTerm(original: String, replacement: String): (() -> Unit)? = { forgetTerm(original) }
     fun forgetTerm(original: String) = Unit
     fun source(ref: SourceTargetView): SourceView? = null
     fun undo(clientMutationId: String) = Unit
@@ -1279,6 +1368,10 @@ interface T1Actions {
     fun saveContact() = Unit
     fun deleteContact() = Unit
     fun showExistingContact() = Unit
+    /** 票 #292：刪除沒送出去的那張卡：重試同一筆，或放棄（聯絡人留著）。 */
+    fun retryContactDelete(contactId: String) = Unit
+    fun dismissContactDelete(contactId: String) = Unit
+    fun dismissCallNameSave() = Unit
     fun dismissExistingContact() = Unit
     fun openContactCardScan() = Unit
     fun dismissContactCardScanSource() = Unit
@@ -1329,6 +1422,7 @@ data class T1Ui(
     val contactEditor: ContactEditorView? = null,
     /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */
     val mailContacts: MailContactsView? = null,
+    val callNameSave: CallNameSaveView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,

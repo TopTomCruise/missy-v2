@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.guardingLockOrder
 import com.toptomcruise.missy.v2.data.registerTestDriver
 import com.toptomcruise.missy.v2.data.rememberTestDatabase
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
@@ -142,7 +143,7 @@ class DueNotificationBehaviorTest {
             method.invoke(raw, *(args ?: emptyArray()))
         } as app.cash.sqldelight.db.SqlDriver
 
-        val database = MissyDatabase(proxy)
+        val database = MissyDatabase(proxy.guardingLockOrder())
         // 舊列測試要直接寫資料庫：把這一條 Proxy 連線登記給測試輔助（main 沒有這種入口）。
         database.registerTestDriver(proxy)
         vault = Vault(database, clock, { taipei }).also { it.rememberTestDatabase(database) }

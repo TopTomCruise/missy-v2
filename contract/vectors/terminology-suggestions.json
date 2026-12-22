@@ -1,0 +1,20 @@
+{
+  "name": "draft-terminology-suggestions",
+  "note": "會後草稿請求新增可選的 remembered_terms：手機目前已記住的詞（只帶詞本身，最近記住的先，最多 200 個）；雲端只在這次請求給模型參考與過濾，不存詞表。回覆新增 repeated TerminologySuggestion terminology_suggestions（term、heard_as、line）：只建議逐字稿明顯聽錯的專有名詞，最多 3 個。兩個都是新增的可選欄位；舊手機 707feea 不帶 remembered_terms、收到 terminology_suggestions 時由 JsonFormat ignoringUnknownFields 忽略，不閃退；沒有建議時不輸出這個欄位。",
+  "request": {
+    "brand_id": "", "transcript": [{ "speaker_label": "林經理", "start_ms": "0", "end_ms": "12000", "text": "我們是青禾選品，會員卡叫果林會員卡。" }],
+    "started_at": "2026-12-11T06:00:00Z", "timezone": "Asia/Taipei", "duration_ms": "12000", "segment_count": 1, "missing_ranges": [], "remembered_terms": ["晴禾選品", "果嶺會員卡"]
+  },
+  "legacy_request": {
+    "brand_id": "", "transcript": [{ "speaker_label": "林經理", "start_ms": "0", "end_ms": "12000", "text": "我們是青禾選品，會員卡叫果林會員卡。" }],
+    "started_at": "2026-12-11T06:00:00Z", "timezone": "Asia/Taipei", "duration_ms": "12000", "segment_count": 1, "missing_ranges": []
+  },
+  "expect_request": { "remembered_terms_count": 2, "first_remembered_term": "晴禾選品", "max_remembered_terms": 200, "legacy_json_has_remembered_terms": false },
+  "response": {
+    "workspaceId": "ws_qinghe", "draftId": "draft_qinghe_20261211", "recordingId": "rec_qinghe_20261211", "revision": "1", "state": "DRAFT_STATE_READY",
+    "terminologySuggestions": [{ "term": "晴禾選品", "heard_as": "青禾選品", "line": 1 }]
+  },
+  "legacy_response": { "workspaceId": "ws_qinghe", "draftId": "draft_qinghe_20261211", "recordingId": "rec_qinghe_20261211", "revision": "1", "state": "DRAFT_STATE_READY" },
+  "legacy_unknown_field": { "conclusion": "舊版照常讀到", "terminologySuggestions": [{ "term": "晴禾選品", "heardAs": "青禾選品", "line": 1 }] },
+  "expect_response": { "suggestion_count": 1, "first_term": "晴禾選品", "first_heard_as": "青禾選品", "first_line": 1, "legacy_json_has_terminology_suggestions": false }
+}

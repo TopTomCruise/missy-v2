@@ -16,6 +16,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.recipient
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
@@ -236,7 +241,71 @@ class CrossBrandDealUiTest {
         assertTrue("要走未歸案那一張卡（不是已歸到）", row("deal-unassigned"))
     }
 
+    // ---------------------------------------------------------------- 票 #314：收件人跟著雲端
+
+    @Test
+    fun 改選品牌後_畫面收件人跟著雲端更新() {
+        launch(listOf(mailToShanwu))
+        api.refitLetter = ::clearedByCloud
+        awaitCondition { mailTo() == listOf("林玉芬" to "yufen@shanwu.example") }
+
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        awaitCondition { presenter.ui.value.draft?.deal?.brandId == "brand_qinghe" }
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        settle()
+
+        awaitCondition { mailTo() == listOf("林玉芬" to "") }
+    }
+
+    @Test
+    fun 別台先改了品牌_衝突後畫面收件人跟著雲端() {
+        launch(listOf(mailToShanwu))
+        awaitCondition { mailTo() == listOf("林玉芬" to "yufen@shanwu.example") }
+        // 另一台已經把品牌改掉，雲端的信稿也跟著改了；這一台還不知道。
+        val server = api.serverDrafts.getValue("draft_s3")
+        api.serverDrafts["draft_s3"] = server.toBuilder()
+            .setBrandId("brand_qinghe")
+            .setBrandDisplayName("晴禾選品")
+            .setRevision(server.revision + 1)
+            .clearLetters()
+            .addLetters(clearedByCloud(mailToShanwu))
+            .build()
+
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        awaitCondition { presenter.ui.value.draft?.deal?.brandId == "brand_qinghe" }
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        settle()
+
+        awaitCondition { mailTo() == listOf("林玉芬" to "") }
+    }
+
     // ---------------------------------------------------------------- 底座
+
+    private val mailToShanwu = letter {
+        workspaceId = "ws_test"
+        letterId = "letter_s3"
+        draftId = "draft_s3"
+        channel = LetterChannel.LETTER_CHANNEL_EMAIL
+        subject = "下週三對欄位"
+        revision = 1
+        to.add(recipient { name = "林玉芬"; email = "yufen@shanwu.example" })
+        paragraphs.add(letterParagraph { text = "下週三再對一次欄位。" })
+    }
+
+    private fun clearedByCloud(letter: Letter): Letter = letter.toBuilder()
+        .clearTo()
+        .addTo(recipient { name = "林玉芬" })
+        .setRevision(letter.revision + 1)
+        .build()
+
+    private fun mailTo(): List<Pair<String, String>>? =
+        presenter.ui.value.draft?.letters?.firstOrNull()?.to?.map { it.name to it.email }
 
     private lateinit var vault: Vault
     private lateinit var api: DealFakeCloud
@@ -247,7 +316,7 @@ class CrossBrandDealUiTest {
     private lateinit var presenter: T1Presenter
     private var dir: File? = null
 
-    private fun launch() {
+    private fun launch(letters: List<Letter> = emptyList()) {
         vault = Vault(testDatabase(), clock, { taipei })
         api = DealFakeCloud()
         notices = MutableSharedFlow(extraBufferCapacity = 8)
@@ -310,7 +379,7 @@ class CrossBrandDealUiTest {
             suggestedShortName = "品牌合作",
             brandId = "brand_shanwu",
             brandDisplayName = "山霧設計",
-        )
+        ).toBuilder().addAllLetters(letters).build()
         vault.saveDraft(unassigned)
         api.seedDraft(unassigned)
 

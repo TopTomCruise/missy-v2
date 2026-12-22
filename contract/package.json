@@ -9,7 +9,7 @@
     "generate": "buf generate",
     "generate:kotlin": "buf generate --template buf.gen.kotlin.yaml",
     "pretest": "tsc -p tsconfig.json",
-    "test": "node --test .test-dist/test/vectors.test.js .test-dist/test/http.test.js"
+    "test": "node --test .test-dist/test/vectors.test.js .test-dist/test/http.test.js .test-dist/test/contact-privacy.test.js"
   },
   "devDependencies": {
     "@bufbuild/buf": "1.76.0",

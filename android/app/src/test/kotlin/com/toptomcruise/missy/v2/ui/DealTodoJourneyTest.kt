@@ -11,12 +11,14 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -748,6 +750,508 @@ class DealTodoJourneyTest {
         assertTrue("不可留下別場草稿的補拉記號", vault.pendingRefreshDraftIds().none { it == foreignDraftId })
     }
 
+    @Test
+    fun 案子頁點待辦文字直接改_按完成送出UPDATE_TEXT() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("整理 POS 欄位對照表與門市清單")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+
+        // 跟信稿欄位一樣：按下立刻顯示新文字，4 秒復原窗內還沒送出。
+        waitText("整理 POS 欄位對照表與門市清單")
+        assertTrue("4 秒內不送雲端", api.sentMutations.isEmpty())
+        assertEquals("本機卡片還沒寫", "整理 POS 欄位對照表", vault.todo("todo_a")?.text)
+
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "整理 POS 欄位對照表與門市清單" }
+        assertEquals(1, api.sentMutations.size)
+        val sent = api.sentMutations.single()
+        assertEquals("todo_a", sent.entityId)
+        assertEquals(MutationRoute.TODO_ACTION, sent.route)
+        val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { ProtoJson.parseInto(sent.bodyJson, it) }
+            .build()
+        assertEquals(TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, action.kind)
+        assertEquals("整理 POS 欄位對照表與門市清單", action.text)
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
+    }
+
+    @Test
+    fun 案子頁改待辦清空按完成不送並回到原本_EMPTY_REVERT() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("   ")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty()
+        }
+        waitText("整理 POS 欄位對照表")
+        assertTrue("清空不送", api.sentMutations.isEmpty())
+        assertNull("不建立連網動作", editor.onlineTodoAction("todo_a"))
+    }
+
+    @Test
+    fun 案子頁改待辦內容沒變按完成不送並收起編輯_UNCHANGED_NOSEND() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty()
+        }
+        waitText("整理 POS 欄位對照表")
+        assertTrue("沒改不送", api.sentMutations.isEmpty())
+        assertNull("不建立連網動作", editor.onlineTodoAction("todo_a"))
+    }
+
+    @Test
+    fun 案子頁待辦編輯中左右滑不觸發完成或稍後_SWIPE_LOCKED() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
+        compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+
+        waitTag("todo-row:todo_a")
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        assertFalse("不跳已完成", composeHasText("已完成"))
+        assertFalse("不跳已移到稍後", composeHasText("已移到稍後"))
+        assertTrue("不送任何動作", api.sentMutations.isEmpty())
+    }
+
+    @Test
+    fun 案子頁斷網時改完完成變灰文字留著連回網才送出_OFFLINE() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("離線打的新內容")
+        compose.waitForIdle()
+        compose.awaitDisabled("todo-edit-done:todo_a")
+        assertTrue("離線不送", api.sentMutations.isEmpty())
+        val editable = compose.onNode(hasSetTextAction())
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals("打的字還在", "離線打的新內容", editable)
+
+        // 離開再回來：本機稿還在，重開編輯看得到剛才打的字。
+        presenter.backHome()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealId)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Deal }
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        val reopened = compose.onNode(hasSetTextAction())
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals("重開編輯打的字還在", "離線打的新內容", reopened)
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitUntil(5_000) { editor.onlineTodoAction("todo_a") != null }
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "離線打的新內容" }
+        assertEquals(1, api.sentMutations.size)
+        val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { ProtoJson.parseInto(api.sentMutations.single().bodyJson, it) }
+            .build()
+        assertEquals(TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, action.kind)
+        assertEquals("離線打的新內容", action.text)
+    }
+
+    @Test
+    fun 案子頁改內容送出失敗文字保留可重試同一個id只生效一次_FAIL_RETRY() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("失敗也要留住的新內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("失敗也要留住的新內容")
+        clock.now += 4_000
+        api.loseNextSendResponse = true
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        awaitPresenter {
+            presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }?.sync?.state ==
+                MutationSyncStateUi.REJECTED
+        }
+        compose.waitForIdle()
+        waitText("沒有送出")
+        waitText("你改了這件待辦的內容，還沒送出。")
+        waitText("整理 POS 欄位對照表")
+        val failedId = requireNotNull(api.sentMutations.firstOrNull()?.clientMutationId)
+
+        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performClick()
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "失敗也要留住的新內容" }
+        waitText("失敗也要留住的新內容")
+        assertEquals("同一個 id 重送", listOf(failedId, failedId), api.sentMutations.map { it.clientMutationId })
+        assertEquals("雲端只生效一次", listOf(failedId), api.appliedIds)
+    }
+
+    @Test
+    fun 案子頁改內容版本衝突先顯示雲端最新不默默蓋掉再送一次用自己的內容_CONFLICT() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+
+        // 模型的 update_todo 剛在別處改了同一件，雲端版號前進到 2。
+        val cloudDraft = requireNotNull(api.draft)
+        val modelText = "模型剛改過的內容"
+        api.draft = cloudDraft.toBuilder()
+            .setRevision(2)
+            .setTodos(
+                0,
+                cloudDraft.todosList.single().toBuilder().setText(modelText).setRevision(2).build(),
+            )
+            .build()
+        api.revision = 2
+        api.conflictEveryThing = true
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("我手動改的新內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("我手動改的新內容")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        awaitPresenter {
+            val todo = presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }
+            todo?.text == modelText && todo.sync?.state == MutationSyncStateUi.REJECTED &&
+                todo.sync?.rejection == MutationRejectionUi.VERSION_CONFLICT
+        }
+        compose.waitForIdle()
+        waitText(modelText)
+        waitText("沒有送出")
+        waitText("這裡在別處改過。再送一次會用你的內容，放棄就換成最新的。")
+
+        api.conflictEveryThing = false
+        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performClick()
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "我手動改的新內容" }
+        waitText("我手動改的新內容")
+        assertEquals(2, api.sentMutations.size)
+        val actions = api.sentMutations.map { mutation ->
+            com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+                .build()
+        }
+        assertTrue(
+            "兩次送的都是 UPDATE_TEXT 且內容是使用者打的字",
+            actions.all { it.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT && it.text == "我手動改的新內容" },
+        )
+        assertTrue(
+            "衝突重試換新 id",
+            api.sentMutations[0].clientMutationId != api.sentMutations[1].clientMutationId,
+        )
+        assertEquals("重試用補拉後的雲端版號", 2L, api.sentMutations[1].baseRevision)
+        assertEquals(listOf(api.sentMutations[1].clientMutationId), api.appliedIds)
+    }
+
+    @Test
+    fun 草稿頁待辦點箭頭展開原話點文字改成編輯_DRAFT_CARD() {
+        seedDeal(
+            todos = listOf(
+                todo("todo_a", "整理 POS 欄位對照表", "2026-12-14", state = TodoState.TODO_STATE_SUGGESTED, quote = "週一我請資訊部整理欄位範例。"),
+            ),
+        )
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        compose.waitForIdle()
+        presenter.openDraftById(draftId, DraftTab.Todo)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft && presenter.ui.value.draft?.draftId == draftId }
+        waitTag("todo-open:todo_a")
+
+        // 點箭頭才展開原話，不會開輸入框。
+        compose.onNodeWithTag("todo-quote-toggle:todo_a").performClick()
+        waitTag("todo-quote")
+        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+        val arrow = compose.onNodeWithTag("todo-quote-toggle:todo_a").getUnclippedBoundsInRoot()
+        assertTrue("箭頭可點範圍至少 48dp", arrow.right - arrow.left >= 48.dp && arrow.bottom - arrow.top >= 48.dp)
+
+        // 點文字開 T1Input，按完成送 UPDATE_TEXT。
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("草稿頁改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("草稿頁改好的內容")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "草稿頁改好的內容" }
+        val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { ProtoJson.parseInto(api.sentMutations.single().bodyJson, it) }
+            .build()
+        assertEquals(TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, action.kind)
+        assertEquals("草稿頁改好的內容", action.text)
+    }
+
+    // ---------------- 審查 #306：編輯中雲端換版／被拒後的出路
+
+    /** 模型的 update_todo 改好這一件（版號 1→2），手機收到結果：跟更新狀況套用走同一個寫入函式。 */
+    private fun modelUpdatesTodo(newText: String) {
+        val cloudDraft = requireNotNull(api.draft)
+        val updated = cloudDraft.todosList.single().toBuilder().setText(newText).setRevision(2).build()
+        api.draft = cloudDraft.toBuilder().setRevision(2).setTodos(0, updated).build()
+        api.revision = 2
+        vault.applyDealUpdateResult(
+            dealId,
+            com.toptomcruise.missy.v2.DealUpdateApplyResult.newBuilder().addTodos(updated).build(),
+        )
+        awaitPresenter {
+            presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }?.text == newText
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 案子頁打開編輯沒改字時模型更新進來_按完成不可把舊字送回去_STALE_UNCHANGED() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+
+        modelUpdatesTodo("模型剛改過的內容")
+        // 使用者一個字都沒改，只是按完成收起編輯。
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals("沒改就不送，舊字不可蓋掉模型剛改的內容", emptyList<String>(), api.sentMutations.map { it.bodyJson })
+        assertEquals("模型剛改過的內容", vault.todo("todo_a")?.text)
+        waitText("模型剛改過的內容")
+    }
+
+    @Test
+    fun 案子頁打字途中模型更新進來_按完成不可拿沒看過的新版號直接蓋掉_STALE_TYPED() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement("我手動改的新內容")
+
+        modelUpdatesTodo("模型剛改過的內容")
+        assertFalse("前提：畫面還沒讓使用者看到模型的新內容", composeHasText("模型剛改過的內容"))
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        // 使用者打開編輯時看到的是第 1 版：要嘛先停下來給他看，要嘛用第 1 版送出讓雲端回衝突；
+        // 不可以自己換成他沒看過的第 2 版，那樣雲端會直接收下、模型的內容無聲消失。
+        assertTrue(
+            "送出的 base 是使用者沒看過的版本：${api.sentMutations.map { it.baseRevision }}",
+            api.sentMutations.all { it.baseRevision == 1L },
+        )
+    }
+
+    @Test
+    fun 案子頁內容超過上限被雲端拒絕_打的字還能打開來改短_TOO_LONG() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        val typed = "整理五店欄位對照表並補上門市清單".repeat(9)
+        assertTrue(typed.length > 121)
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement(typed)
+        compose.waitForIdle()
+        // 雲端規則（cloud/src/workspace-do.ts applyTodoTextUpdate）：超過就回 400 bad_request。
+        api.todoReject = com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "待辦內容需 1–120 字")
+        val doneEnabled = compose.onNodeWithTag("todo-edit-done:todo_a").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.Disabled) == null
+        if (doneEnabled) {
+            compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+            compose.waitForIdle()
+            clock.now += 4_000
+            runBlocking { repository.flushOnlineTodoActions() }
+            awaitPresenter {
+                presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }?.sync?.state ==
+                    MutationSyncStateUi.REJECTED
+            }
+            compose.waitForIdle()
+        }
+        // 不管是事先擋下還是被拒後重開：使用者一定要能回到輸入框，看到自己打的字，把它改短。
+        if (compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()) {
+            assertTrue(
+                "畫面叫使用者「換個寫法再送一次」，待辦文字卻點不開",
+                compose.onAllNodes(hasTestTag("todo-open:todo_a") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(),
+            )
+            compose.onNodeWithTag("todo-open:todo_a").performClick()
+            compose.waitForIdle()
+        }
+        val editable = compose.onNode(hasSetTextAction())
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals("打的字還在", typed, editable)
+    }
+
+    @Test
+    fun 草稿頁打開編輯沒改字時模型更新進來_按完成不可把舊字送回去_STALE_DRAFT() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14", state = TodoState.TODO_STATE_SUGGESTED)))
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        compose.waitForIdle()
+        presenter.openDraftById(draftId, DraftTab.Todo)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft && presenter.ui.value.draft?.draftId == draftId }
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+
+        val cloudDraft = requireNotNull(api.draft)
+        api.draft = cloudDraft.toBuilder().setRevision(2)
+            .setTodos(0, cloudDraft.todosList.single().toBuilder().setText("模型剛改過的內容").setRevision(2).build()).build()
+        api.revision = 2
+        runBlocking { repository.refreshDraft(draftId) }
+        awaitPresenter { presenter.ui.value.draft?.todos?.singleOrNull()?.text == "模型剛改過的內容" }
+        compose.waitForIdle()
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals("沒改就不送", emptyList<String>(), api.sentMutations.map { it.bodyJson })
+        assertEquals("模型剛改過的內容", vault.todo("todo_a")?.text)
+    }
+
+    // ---------------- 審查 #306 第二輪：剛改完馬上再點開同一件
+
+    private fun sendFirstEdit() {
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "第一次改好的內容" }
+        awaitPresenter {
+            presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_a" }?.actions?.editText == true
+        }
+        compose.waitForIdle()
+    }
+
+    /** 改一次、按完成，馬上再點開同一件；第一筆隨後送達（版號 1→2）。 */
+    private fun editThenReopenRightAway(typeAgain: String? = null) {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement("第一次改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("第一次改好的內容")
+        compose.waitForIdle()
+        val openable = compose.onAllNodes(hasTestTag("todo-open:todo_a") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        // 復原窗內若不給點開也可以：等第一筆送達再打開。
+        if (!openable) sendFirstEdit()
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        typeAgain?.let { compose.onNode(hasSetTextAction()).performTextReplacement(it) }
+        compose.waitForIdle()
+        if (openable) sendFirstEdit()
+    }
+
+    @Test
+    fun 案子頁剛改完馬上再點開沒再改_按完成要能收起編輯_REOPEN_UNCHANGED() {
+        editThenReopenRightAway()
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+
+        assertTrue(
+            "完成鈕亮著，按了卻沒反應、編輯框關不掉",
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty(),
+        )
+        assertEquals("沒再改就只有第一筆", 1, api.sentMutations.size)
+    }
+
+    @Test
+    fun 案子頁剛改完馬上再點開又改_第二次不可被當成別處改過_REOPEN_TYPED() {
+        editThenReopenRightAway(typeAgain = "第二次改好的內容")
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        // 第 2 版就是自己剛送的那一筆；還拿第 1 版送，雲端會回版本衝突，畫面會說「這裡在別處改過」。
+        assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
+    }
+
+    // ---------------- 票 #307 第 4 點：4 秒內換頁再回來改同一件
+
+    private fun leaveAndReopenThenEditAgain(typeBeforeFirstSend: Boolean) {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement("第一次改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("第一次改好的內容")
+
+        presenter.backHome()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        waitGoneTag("todo-open:todo_a")
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealId)
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+
+        if (typeBeforeFirstSend) compose.onNode(hasSetTextAction()).performTextReplacement("第二次改好的內容")
+        compose.waitForIdle()
+        sendFirstEdit()
+        if (!typeBeforeFirstSend) compose.onNode(hasSetTextAction()).performTextReplacement("第二次改好的內容")
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun 案子頁改完換頁再回來先打字_第一筆送達後按完成不可被當成別處改過_LEAVE_TYPE() {
+        leaveAndReopenThenEditAgain(typeBeforeFirstSend = true)
+    }
+
+    @Test
+    fun 案子頁改完換頁再回來等第一筆送達才打字_按完成不可被當成別處改過_LEAVE_WAIT() {
+        leaveAndReopenThenEditAgain(typeBeforeFirstSend = false)
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun showDealPage() {
@@ -848,6 +1352,7 @@ class DealTodoJourneyTest {
         draftId: String = this.draftId,
         state: TodoState = TodoState.TODO_STATE_ADDED,
         snoozedUntilMs: Long? = null,
+        quote: String = "",
     ): TodoCard = todoCard {
         workspaceId = this@DealTodoJourneyTest.workspace
         this.todoId = todoId
@@ -859,6 +1364,16 @@ class DealTodoJourneyTest {
             this.state = TodoDueState.TODO_DUE_STATE_FIXED
             source = TodoDueSource.TODO_DUE_SOURCE_AGENT
             this.dueDate = dueDate
+        }
+        if (quote.isNotBlank()) {
+            sourceRef = com.toptomcruise.missy.v2.LocalSourceRef.newBuilder()
+                .setDeviceId("dev_test")
+                .setRecordingId("rec_$draftId")
+                .setStartMs(60_000)
+                .setEndMs(66_000)
+                .setLocalDigest("digest")
+                .setExcerpt(quote)
+                .build()
         }
         if (snoozedUntilMs != null) snoozedUntil = timestampFromEpochMillis(snoozedUntilMs)
     }

@@ -866,6 +866,8 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                     ContactsSection(
                         contacts = page.contacts,
                         onOpen = actions::openEditContact,
+                        onRetryDelete = actions::retryContactDelete,
+                        onDismissDelete = actions::dismissContactDelete,
                         modifier = Modifier.padding(top = MissySpacing.x8),
                     )
                     if (page.deals.isEmpty()) {
@@ -1118,6 +1120,8 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     ContactsSection(
                         contacts = page.contacts,
                         onOpen = actions::openEditContact,
+                        onRetryDelete = actions::retryContactDelete,
+                        onDismissDelete = actions::dismissContactDelete,
                         onAdd = { actions.openAddContact(page.brandId) },
                         modifier = Modifier.padding(top = MissySpacing.x16),
                     )
@@ -1137,6 +1141,7 @@ private fun DealTodoRow(
     TodoSwipeRow(
         todoId = todo.todoId,
         text = todo.text,
+        revision = todo.revision,
         dueLabel = todo.dueLabel,
         state = TodoState.TODO_STATE_ADDED,
         availability = todo.actions,

@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.PreparedDraft
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -65,6 +66,7 @@ data class TodoActionAvailability(
     val remove: Boolean = false,
     val add: Boolean = false,
     val reply: Boolean = false,
+    val editText: Boolean = false,
 ) {
     fun allows(kind: TodoActionKind): Boolean = when (kind) {
         TodoActionKind.TODO_ACTION_KIND_COMPLETE -> complete
@@ -72,6 +74,7 @@ data class TodoActionAvailability(
         TodoActionKind.TODO_ACTION_KIND_REMOVE -> remove
         TodoActionKind.TODO_ACTION_KIND_ADD -> add
         TodoActionKind.TODO_ACTION_KIND_REPLY -> reply
+        TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT -> editText
         else -> false
     }
 
@@ -98,6 +101,10 @@ data class OnlineTodoAction(
     val replyText: String = "",
     /** 按下送出那一刻：雲端用它算「這週五前」這種相對期限（只有 REPLY 有）。 */
     val repliedAtMs: Long = 0,
+    /** 新的待辦內容；只有 UPDATE_TEXT 有。 */
+    val text: String = "",
+    /** UPDATE_TEXT 送出時要用的基底版號：打開編輯時看到的版本，不是送出那一刻的最新版。 */
+    val baseRevision: Long? = null,
     override val phase: OnlineActionPhase,
     override val notBefore: Long,
     override val rejection: MutationRejection? = null,
@@ -292,7 +299,7 @@ class DraftEditor(
     val onlineRevision: StateFlow<Long> = _onlineRevision.asStateFlow()
 
     private fun bumpOnline() {
-        _onlineRevision.value = _onlineRevision.value + 1
+        _onlineRevision.bumpRevision()
     }
 
     fun onlineTodoAction(todoId: String): OnlineTodoAction? = online.current(todoId)
@@ -316,6 +323,9 @@ class DraftEditor(
             action.rejection == MutationRejection.VERSION_CONFLICT
         // 其他被拒絕（斷線、看不懂）跟狀態動作一樣回到原狀態，由卡上的重試處理。
         val shown = if (stoppedAdd) action else pendingForDisplay(action) ?: return source
+        if (shown.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+            return source.toBuilder().setText(shown.text).build()
+        }
         val target = shown.targetState ?: return source
         return source.toBuilder().apply {
             state = target
@@ -337,9 +347,8 @@ class DraftEditor(
         stopped: Boolean = false,
     ): TodoActionAvailability {
         val now = clock.nowMs()
-        return online.locked {
-            onlineTodoPlan(todoId, onlineNow, stopped, now)?.availability ?: TodoActionAvailability.None
-        }
+        // 只拿來顯示：不外包引擎鎖，拿著它讀資料庫會跟背景補拉互等（票 #322）。
+        return onlineTodoPlan(todoId, onlineNow, stopped, now)?.availability ?: TodoActionAvailability.None
     }
 
     /**
@@ -354,43 +363,60 @@ class DraftEditor(
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
         onlineNow: Boolean,
         stopped: Boolean = false,
+        text: String = "",
+        baseRevision: Long? = null,
     ): String? {
         val target = targetStateOf(kind)
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
+        val nextText = if (kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) text.trim() else ""
         val now = clock.nowMs()
-        val action = online.locked {
-            val plan = onlineTodoPlan(todoId, onlineNow, stopped, now)
-            if (plan == null || !plan.availability.allows(kind)) {
-                null
-            } else {
-                val started = OnlineTodoAction(
-                    clientMutationId = ids.nextClientMutationId(),
-                    todoId = todoId,
-                    draftId = plan.draftId,
-                    kind = kind,
-                    targetState = target,
-                    snoozeUntilMs = snoozeUntilMs,
-                    removalReason = removalReason,
-                    replyText = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replyText else "",
-                    repliedAtMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) now else 0,
-                    phase = OnlineTodoPhase.WAITING_UNDO,
-                    notBefore = now + UndoWindow.WINDOW_MS,
-                )
-                // 被拒的回覆擋不住其他動作（PR #93 的同一條規則）；但它是被「蓋住」不是被丟掉：
-                // 4 秒內按復原只退回這一步，那一筆原文與拒絕要還回來（票 #108 退修第 3 條）。
-                val previous = online.start(started)
-                if (previous != null && kind != TodoActionKind.TODO_ACTION_KIND_REPLY &&
-                    previous.phase == OnlineTodoPhase.FAILED &&
-                    previous.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+        val action = vault.transactionResult {
+            online.locked {
+                val plan = onlineTodoPlan(todoId, onlineNow, stopped, now)
+                val current = todoForAction(todoId)
+                if (plan == null || !plan.availability.allows(kind)) {
+                    null
+                } else if (kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT &&
+                    (nextText.isEmpty() || current?.text == nextText)
                 ) {
-                    suspendedReplies[started.clientMutationId] = previous
+                    null
+                } else {
+                    val started = OnlineTodoAction(
+                        clientMutationId = ids.nextClientMutationId(),
+                        todoId = todoId,
+                        draftId = plan.draftId,
+                        kind = kind,
+                        targetState = target,
+                        snoozeUntilMs = snoozeUntilMs,
+                        removalReason = removalReason,
+                        replyText = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replyText else "",
+                        repliedAtMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) now else 0,
+                        text = nextText,
+                        baseRevision = if (kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+                            baseRevision?.takeIf { it > 0 } ?: current?.revision
+                        } else {
+                            null
+                        },
+                        phase = OnlineTodoPhase.WAITING_UNDO,
+                        notBefore = now + UndoWindow.WINDOW_MS,
+                    )
+                    // 被拒的回覆擋不住其他動作（PR #93 的同一條規則）；但它是被「蓋住」不是被丟掉：
+                    // 4 秒內按復原只退回這一步，那一筆原文與拒絕要還回來（票 #108 退修第 3 條）。
+                    val previous = online.start(started)
+                    if (previous != null && kind != TodoActionKind.TODO_ACTION_KIND_REPLY &&
+                        previous.phase == OnlineTodoPhase.FAILED &&
+                        previous.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+                    ) {
+                        suspendedReplies[started.clientMutationId] = previous
+                    }
+                    started
                 }
-                started
             }
         } ?: return null
         // 回覆的回執用 client_mutation_id 對回這一筆：升級前舊列留下的紀錄要換成新的，
         // 不然雲端收下新的那一句也對不到，畫面收完就沒有結果。
         if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) onReplyQueued(todoId, action.clientMutationId, replyText)
+        claimTodoDraft(action)
         return action.clientMutationId
     }
 
@@ -438,8 +464,28 @@ class DraftEditor(
                 add = todo.state == TodoState.TODO_STATE_SUGGESTED || wokeFromSnooze,
                 // 回覆只在還開著的卡（完成／移除／稍後的卡沒有改期限可回）。
                 reply = open,
+                editText = open,
             ),
         )
+    }
+
+    /**
+     * 4 秒復原窗內點原因：附在同一筆還沒送出的刪除上，跟著它一起送；不是那筆刪除或已經開始送就回 false。
+     * 不另外送一筆，也不寫入任何本機佇列。
+     */
+    fun setOnlineTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean {
+        if (reason == com.toptomcruise.missy.v2.SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED) return false
+        return online.locked {
+            val current = online.byId(clientMutationId) ?: return@locked false
+            if (current.kind != TodoActionKind.TODO_ACTION_KIND_REMOVE || current.phase != OnlineActionPhase.WAITING_UNDO) {
+                return@locked false
+            }
+            online.put(current.copy(removalReason = reason))
+            true
+        }
     }
 
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
@@ -447,6 +493,7 @@ class DraftEditor(
         val undone = online.undo(clientMutationId) ?: return false
         // 這一步蓋住的被拒回覆跟著還回去；只在真的收掉這一個動作時做。
         suspendedReplies.remove(clientMutationId)?.let(online::put)
+        releaseTodoDraftClaim(undone)
         return true
     }
 
@@ -458,12 +505,14 @@ class DraftEditor(
      * 雲端可能已經套用了，換 id 會生效兩次）。
      */
     suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean {
+        val before = online.byId(clientMutationId)
         val retried = try {
             retryOnlineTodoActionOnce(clientMutationId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             online.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
             throw cancelled
         }
+        if (retried && before != null) clearTodoDraftFor(before)
         online.byId(clientMutationId)?.let { action ->
             if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh &&
                 vault.draftRow(action.draftId) != null
@@ -480,10 +529,13 @@ class DraftEditor(
         // 快照帶來的別場待辦本機沒有那份草稿：不標補拉也不去抓別場草稿。
         markRefreshNeeded = { draftId -> if (vault.draftRow(draftId) != null) markRefreshNeeded(draftId) },
         refreshIfMarkedAndIdle = { draftId -> if (vault.draftRow(draftId) != null) refreshIfMarkedAndIdle(draftId) },
-        // 回覆的 4xx／版本衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，
+        // 回覆與改內容的 4xx／版本衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，
         // 所以換一個新的 id、用補拉後的新 base 再送同一句（斷線／5xx 仍用同一個 id，
         // 雲端可能已經套用了，換 id 會生效兩次）。
-        mustRestart = { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY && it.mustRestartOnRetry() },
+        mustRestart = {
+            (it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY ||
+                it.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) && it.mustRestartOnRetry()
+        },
         resendSameId = { action ->
             val current = todoForAction(action.todoId)
             if (current == null) {
@@ -493,7 +545,7 @@ class DraftEditor(
                 sendOnline(action, current)
             }
         },
-        restart = ::restartOnlineReply,
+        restart = ::restartOnlineRejectedTodo,
         // 開始送了：被它蓋住的被拒回覆到此為止（復原已經來不及）。
         onSending = { suspendedReplies.remove(it.clientMutationId) },
     )
@@ -527,6 +579,7 @@ class DraftEditor(
                         OnlineSendOutcome.APPLIED -> {
                             applied += action
                             if (localDraft) refreshDraftIds += action.draftId
+                            clearTodoDraftFor(action)
                             forgetOnline(action)
                         }
                         // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
@@ -569,8 +622,14 @@ class DraftEditor(
     /** 送出一次；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendOnline(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendResult {
         val isReply = action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+        // 改內容用打開編輯時看到的版號：送出前雲端／模型換了版，會照實回衝突讓使用者決定。
+        val base = if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+            action.baseRevision ?: confirmed.revision
+        } else {
+            confirmed.revision
+        }
         val body = Mutations.todoAction(
-            Mutations.ref(confirmed.workspaceId, action.clientMutationId, action.todoId, confirmed.revision),
+            Mutations.ref(confirmed.workspaceId, action.clientMutationId, action.todoId, base),
             action.kind,
             action.snoozeUntilMs,
             action.replyText,
@@ -578,17 +637,20 @@ class DraftEditor(
             // 相對期限以按下的那一刻與裝置時區算：重試同一筆不能因為晚一天送而變成另一個日期。
             repliedAtEpochMs = if (isReply) action.repliedAtMs else null,
             timezone = if (isReply) timezone() else "",
+            text = action.text,
         )
         val outbound = PendingMutation(
             clientMutationId = action.clientMutationId,
             entityId = action.todoId,
             route = MutationRoute.TODO_ACTION,
             bodyJson = ProtoJson.write(body),
-            baseRevision = confirmed.revision,
+            baseRevision = base,
         )
         // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
         val sent = sendOnlineAction(action, online) { api.sendMutation(outbound) }
         val receipt = sent.receipt ?: return sent
+        // 改期限的回覆也算自己的動作：收到回執就記下，不管後面的補拉成不成功。
+        advanceTodoDraftAfterOwnSuccess(action, base, receipt.revision)
         // 雲端回的新版就是這一個動作造成的：內容與版號一起前進，提醒重算在同一筆寫入後發生。
         // 補拉若先拿到更新的版本（別台也改了），就不拿舊版回寫。
         if (isReply) {
@@ -635,8 +697,50 @@ class DraftEditor(
         return sent
     }
 
+    /** 自己的待辦動作造成的換版（一定是 +1）：(待辦, 底版) → 改內容時送出的新原文。 */
+    private val ownTodoAdvances = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, OwnAdvance>()
+
+    private class OwnAdvance(val text: String?)
+
+    /**
+     * 編輯中的底版與原文只沿著自己造成的換版往前走；別台或模型的換版沒有紀錄，
+     * 照樣停在舊版，送出時讓雲端回衝突。
+     */
+    fun rebaseTodoEdit(todoId: String, baseRevision: Long, originalText: String): Pair<Long, String> {
+        var revision = baseRevision
+        var original = originalText
+        while (true) {
+            val step = ownTodoAdvances[todoId to revision] ?: return revision to original
+            revision += 1
+            original = step.text ?: original
+        }
+    }
+
+    /**
+     * 自己的待辦動作成功（回執剛好是底版 +1）時記下這一步；本機還有以同一個版號為底的文字草稿就
+     * 把草稿的底版（與改內容的原文）一起前進：剛改完馬上再改不會把自己造成的換版當成別處衝突。
+     * 只有回執是 base + 1 才換，別台造成的換版不會被放過。
+     */
+    private fun advanceTodoDraftAfterOwnSuccess(action: OnlineTodoAction, base: Long, receiptRevision: Long) {
+        if (receiptRevision != base + 1) return
+        val todoId = action.todoId
+        ownTodoAdvances[todoId to base] =
+            OwnAdvance(action.text.takeIf { action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT })
+        val draftText = vault.setting(todoDraftKey(todoId)) ?: return
+        if (vault.setting(todoDraftBaseKey(todoId))?.toLongOrNull() != base) return
+        vault.setSetting(todoDraftBaseKey(todoId), receiptRevision.toString())
+        if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+            vault.setSetting(todoDraftOriginalKey(todoId), action.text)
+        } else if (vault.setting(todoDraftOriginalKey(todoId)) == null) {
+            vault.setSetting(todoDraftOriginalKey(todoId), draftText)
+        }
+    }
+
     /** 只把「這一個動作造成的狀態」套上去；卡片其他欄位照已確認內容（或剛補拉到的雲端內容）。 */
     private fun applyTodoTarget(source: TodoCard, action: OnlineTodoAction): TodoCard {
+        if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) {
+            return source.toBuilder().setText(action.text).build()
+        }
         val target = action.targetState ?: return source
         return source.toBuilder().apply {
             state = target
@@ -661,6 +765,7 @@ class DraftEditor(
     fun discardOnlineTodoAction(clientMutationId: String): OnlineTodoAction? {
         val gone = online.discard(clientMutationId) ?: return null
         suspendedReplies.remove(clientMutationId)
+        clearTodoDraftFor(gone)
         return gone
     }
 
@@ -669,10 +774,10 @@ class DraftEditor(
         rejection != null && rejection != MutationRejection.OTHER
 
     /**
-     * 回覆被拒後重送：先補拉（衝突時 base 不會拿舊版硬送），再換一個新的 client_mutation_id
+     * 回覆／改內容被拒後重送：先補拉（衝突時 base 不會拿舊版硬送），再換一個新的 client_mutation_id
      * 用同一句、同一個按下時間立刻送出（跟舊佇列版 retryWithBase 一樣，重試不另等 4 秒）。
      */
-    private suspend fun restartOnlineReply(action: OnlineTodoAction): Boolean {
+    private suspend fun restartOnlineRejectedTodo(action: OnlineTodoAction): Boolean {
         val localDraft = vault.draftRow(action.draftId) != null
         if (action.needsRefresh && localDraft) {
             val pulled = try {
@@ -687,6 +792,7 @@ class DraftEditor(
             if (!pulled) return false
         }
         val current = todoForAction(action.todoId) ?: run { forgetOnline(action); return false }
+        val isReply = action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
         val restarted = online.locked {
             if (online.current(action.todoId)?.clientMutationId != action.clientMutationId) {
                 null
@@ -698,17 +804,22 @@ class DraftEditor(
                 targetState = null,
                 snoozeUntilMs = null,
                 removalReason = null,
-                replyText = action.replyText,
-                repliedAtMs = action.repliedAtMs,
+                replyText = if (isReply) action.replyText else "",
+                repliedAtMs = if (isReply) action.repliedAtMs else 0,
+                text = if (action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) action.text else "",
+                // 衝突後使用者已看過補拉的最新內容，按再送一次才用當下確認版號；還原成 null 讓 sendOnline 取 current.revision。
+                baseRevision = null,
                 phase = OnlineTodoPhase.SENDING,
                 notBefore = 0,
             ).also { online.put(it) }
         } ?: return false
         // 換了新 id，回執也要改成對這一筆，否則雲端收下後畫面找不到結果。
-        onReplyQueued(restarted.todoId, restarted.clientMutationId, restarted.replyText)
+        if (isReply) onReplyQueued(restarted.todoId, restarted.clientMutationId, restarted.replyText)
+        transferTodoDraftClaim(action, restarted)
         if (localDraft) markRefreshNeeded(action.draftId)
         return when (sendOnline(restarted, current).outcome) {
             OnlineSendOutcome.APPLIED -> {
+                clearTodoDraftFor(restarted)
                 forgetOnline(restarted)
                 if (localDraft) refreshIfMarkedAndIdle(action.draftId)
                 true
@@ -810,9 +921,7 @@ class DraftEditor(
      */
     fun pendingAnswerAvailability(pendingId: String, onlineNow: Boolean): PendingAnswerAvailability {
         val now = clock.nowMs()
-        return onlinePendingAnswers.locked {
-            pendingAnswerPlan(pendingId, onlineNow, now)?.availability ?: PendingAnswerAvailability.None
-        }
+        return pendingAnswerPlan(pendingId, onlineNow, now)?.availability ?: PendingAnswerAvailability.None
     }
 
     /**
@@ -827,33 +936,35 @@ class DraftEditor(
         onlineNow: Boolean,
     ): String? {
         val now = clock.nowMs()
-        val action = onlinePendingAnswers.locked {
-            val plan = pendingAnswerPlan(pendingId, onlineNow, now) ?: return@locked null
-            val (fact, answer) = when (kind) {
-                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> {
-                    val statement = plan.statement ?: return@locked null
-                    statement to ""
+        val action = vault.transactionResult {
+            onlinePendingAnswers.locked {
+                val plan = pendingAnswerPlan(pendingId, onlineNow, now) ?: return@locked null
+                val (fact, answer) = when (kind) {
+                    PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> {
+                        val statement = plan.statement ?: return@locked null
+                        statement to ""
+                    }
+                    PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> {
+                        val typed = text.trim().takeIf { it.isNotEmpty() } ?: return@locked null
+                        typed to typed
+                    }
+                    PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
+                    PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN,
+                    -> "" to ""
+                    else -> return@locked null
                 }
-                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> {
-                    val typed = text.trim().takeIf { it.isNotEmpty() } ?: return@locked null
-                    typed to typed
-                }
-                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
-                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN,
-                -> "" to ""
-                else -> return@locked null
+                if (!plan.availability.allows(kind, fact)) return@locked null
+                OnlinePendingAnswer(
+                    clientMutationId = ids.nextClientMutationId(),
+                    pendingId = pendingId,
+                    draftId = plan.draftId,
+                    kind = kind,
+                    text = fact,
+                    answer = answer,
+                    phase = OnlineActionPhase.WAITING_UNDO,
+                    notBefore = now + UndoWindow.WINDOW_MS,
+                ).also { onlinePendingAnswers.start(it) }
             }
-            if (!plan.availability.allows(kind, fact)) return@locked null
-            OnlinePendingAnswer(
-                clientMutationId = ids.nextClientMutationId(),
-                pendingId = pendingId,
-                draftId = plan.draftId,
-                kind = kind,
-                text = fact,
-                answer = answer,
-                phase = OnlineActionPhase.WAITING_UNDO,
-                notBefore = now + UndoWindow.WINDOW_MS,
-            ).also { onlinePendingAnswers.start(it) }
         } ?: return null
         return action.clientMutationId
     }
@@ -868,19 +979,18 @@ class DraftEditor(
     fun onlineLetterActionsInFlight(draftId: String): List<OnlineLetterAction> = onlineLetters.inFlight(draftId)
 
     /** 這封信現在能不能改：畫面與 start 共用這一份。 */
-    fun letterActionAvailability(letterId: String, onlineNow: Boolean): LetterActionAvailability =
-        onlineLetters.locked {
-            val pending = onlineLetters.current(letterId)
-            if (onlineNow &&
-                pending != null &&
-                pending.kind == LetterActionKind.ATTACHMENT_ADD &&
-                pending.phase == OnlineActionPhase.WAITING_UNDO
-            ) {
-                // 還在等復原的整批附件：同一次選的後幾個檔案可以再併進來，其他欄位仍先讓它完成。
-                return@locked LetterActionAvailability(canAddAttachments = true)
-            }
-            onlineLetterPlan(letterId, onlineNow)?.availability ?: LetterActionAvailability.None
+    fun letterActionAvailability(letterId: String, onlineNow: Boolean): LetterActionAvailability {
+        val pending = onlineLetters.current(letterId)
+        if (onlineNow &&
+            pending != null &&
+            pending.kind == LetterActionKind.ATTACHMENT_ADD &&
+            pending.phase == OnlineActionPhase.WAITING_UNDO
+        ) {
+            // 還在等復原的整批附件：同一次選的後幾個檔案可以再併進來，其他欄位仍先讓它完成。
+            return LetterActionAvailability(canAddAttachments = true)
         }
+        return onlineLetterPlan(letterId, onlineNow)?.availability ?: LetterActionAvailability.None
+    }
 
     /**
      * 按下改一欄、加附件或移除附件。收不收完全由 [letterActionAvailability] 決定，
@@ -898,58 +1008,60 @@ class DraftEditor(
         onlineNow: Boolean,
     ): String? {
         val now = clock.nowMs()
-        val action = onlineLetters.locked {
-            // 同一次選了多個附件：第一筆還在等復原（還沒真的送出去）就併進同一筆，整批一起送。
-            // 離線時畫面判斷是「不能新增」，這裡也要回 null，不能讓回呼把檔案塞進去。
-            if (kind == LetterActionKind.ATTACHMENT_ADD && onlineNow) {
-                val pending = onlineLetters.current(letterId)
-                if (pending != null &&
-                    pending.kind == LetterActionKind.ATTACHMENT_ADD &&
-                    pending.phase == OnlineActionPhase.WAITING_UNDO
-                ) {
-                    val added = LetterAttachment.newBuilder()
-                        .setAttachmentId(attachmentId)
-                        .setFileName(fileName)
-                        .setSizeBytes(sizeBytes)
-                        .build()
-                    if (pending.addedAttachments.any { it.attachmentId == attachmentId }) return@locked pending
-                    return@locked pending.copy(addedAttachments = pending.addedAttachments + added).also {
-                        onlineLetters.put(it)
-                    }
-                }
-            }
-            val plan = onlineLetterPlan(letterId, onlineNow) ?: return@locked null
-            if (!plan.availability.allows(kind, attachmentId)) return@locked null
-            if (kind.isAttachment && attachmentId.isBlank()) return@locked null
-            OnlineLetterAction(
-                clientMutationId = ids.nextClientMutationId(),
-                letterId = letterId,
-                draftId = plan.draftId,
-                kind = kind,
-                text = if (kind.isAttachment) "" else text,
-                recipients = if (kind == LetterActionKind.TO || kind == LetterActionKind.CC || kind == LetterActionKind.BCC) {
-                    recipients
-                } else {
-                    emptyList()
-                },
-                paragraphIndex = if (kind == LetterActionKind.BODY) paragraphIndex else 0,
-                attachmentId = attachmentId,
-                fileName = if (kind == LetterActionKind.ATTACHMENT_ADD) fileName else "",
-                sizeBytes = if (kind == LetterActionKind.ATTACHMENT_ADD) sizeBytes else 0,
-                addedAttachments = if (kind == LetterActionKind.ATTACHMENT_ADD) {
-                    listOf(
-                        LetterAttachment.newBuilder()
+        val action = vault.transactionResult {
+            onlineLetters.locked {
+                // 同一次選了多個附件：第一筆還在等復原（還沒真的送出去）就併進同一筆，整批一起送。
+                // 離線時畫面判斷是「不能新增」，這裡也要回 null，不能讓回呼把檔案塞進去。
+                if (kind == LetterActionKind.ATTACHMENT_ADD && onlineNow) {
+                    val pending = onlineLetters.current(letterId)
+                    if (pending != null &&
+                        pending.kind == LetterActionKind.ATTACHMENT_ADD &&
+                        pending.phase == OnlineActionPhase.WAITING_UNDO
+                    ) {
+                        val added = LetterAttachment.newBuilder()
                             .setAttachmentId(attachmentId)
                             .setFileName(fileName)
                             .setSizeBytes(sizeBytes)
-                            .build(),
-                    )
-                } else {
-                    emptyList()
-                },
-                phase = OnlineActionPhase.WAITING_UNDO,
-                notBefore = now + UndoWindow.WINDOW_MS,
-            ).also { onlineLetters.start(it) }
+                            .build()
+                        if (pending.addedAttachments.any { it.attachmentId == attachmentId }) return@locked pending
+                        return@locked pending.copy(addedAttachments = pending.addedAttachments + added).also {
+                            onlineLetters.put(it)
+                        }
+                    }
+                }
+                val plan = onlineLetterPlan(letterId, onlineNow) ?: return@locked null
+                if (!plan.availability.allows(kind, attachmentId)) return@locked null
+                if (kind.isAttachment && attachmentId.isBlank()) return@locked null
+                OnlineLetterAction(
+                    clientMutationId = ids.nextClientMutationId(),
+                    letterId = letterId,
+                    draftId = plan.draftId,
+                    kind = kind,
+                    text = if (kind.isAttachment) "" else text,
+                    recipients = if (kind == LetterActionKind.TO || kind == LetterActionKind.CC || kind == LetterActionKind.BCC) {
+                        recipients
+                    } else {
+                        emptyList()
+                    },
+                    paragraphIndex = if (kind == LetterActionKind.BODY) paragraphIndex else 0,
+                    attachmentId = attachmentId,
+                    fileName = if (kind == LetterActionKind.ATTACHMENT_ADD) fileName else "",
+                    sizeBytes = if (kind == LetterActionKind.ATTACHMENT_ADD) sizeBytes else 0,
+                    addedAttachments = if (kind == LetterActionKind.ATTACHMENT_ADD) {
+                        listOf(
+                            LetterAttachment.newBuilder()
+                                .setAttachmentId(attachmentId)
+                                .setFileName(fileName)
+                                .setSizeBytes(sizeBytes)
+                                .build(),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                    phase = OnlineActionPhase.WAITING_UNDO,
+                    notBefore = now + UndoWindow.WINDOW_MS,
+                ).also { onlineLetters.start(it) }
+            }
         } ?: return null
         claimLetterDraft(action)
         return action.clientMutationId
@@ -1131,9 +1243,7 @@ class DraftEditor(
      */
     fun suggestionDecisionAvailability(suggestionId: String, onlineNow: Boolean): SuggestionDecisionAvailability {
         val now = clock.nowMs()
-        return onlineSuggestionDecisions.locked {
-            suggestionDecisionPlan(suggestionId, onlineNow, now)?.availability ?: SuggestionDecisionAvailability.None
-        }
+        return suggestionDecisionPlan(suggestionId, onlineNow, now)?.availability ?: SuggestionDecisionAvailability.None
     }
 
     /** 送出一個建議決定。收不收完全由 [suggestionDecisionAvailability] 決定。 */
@@ -1143,18 +1253,20 @@ class DraftEditor(
         onlineNow: Boolean,
     ): String? {
         val now = clock.nowMs()
-        val action = onlineSuggestionDecisions.locked {
-            val plan = suggestionDecisionPlan(suggestionId, onlineNow, now) ?: return@locked null
-            if (!plan.availability.allows(kind)) return@locked null
-            OnlineSuggestionDecision(
-                clientMutationId = ids.nextClientMutationId(),
-                suggestionId = suggestionId,
-                letterId = plan.letterId,
-                draftId = plan.draftId,
-                kind = kind,
-                phase = OnlineActionPhase.WAITING_UNDO,
-                notBefore = now + UndoWindow.WINDOW_MS,
-            ).also { onlineSuggestionDecisions.start(it) }
+        val action = vault.transactionResult {
+            onlineSuggestionDecisions.locked {
+                val plan = suggestionDecisionPlan(suggestionId, onlineNow, now) ?: return@locked null
+                if (!plan.availability.allows(kind)) return@locked null
+                OnlineSuggestionDecision(
+                    clientMutationId = ids.nextClientMutationId(),
+                    suggestionId = suggestionId,
+                    letterId = plan.letterId,
+                    draftId = plan.draftId,
+                    kind = kind,
+                    phase = OnlineActionPhase.WAITING_UNDO,
+                    notBefore = now + UndoWindow.WINDOW_MS,
+                ).also { onlineSuggestionDecisions.start(it) }
+            }
         } ?: return null
         return action.clientMutationId
     }
@@ -1702,6 +1814,64 @@ class DraftEditor(
 
     private fun letterDraftOwnerKey(letterId: String, field: LetterField) = "letter_draft_owner:$letterId:${field.name}"
 
+    /** 待辦改到一半的字留本機：斷網或 App 被殺，重開後打的字、原文與打開時版號都還在（票 #295）。 */
+    fun todoDraftText(todoId: String): String? = vault.setting(todoDraftKey(todoId))
+
+    fun todoDraftBaseRevision(todoId: String): Long? = vault.setting(todoDraftBaseKey(todoId))?.toLongOrNull()
+
+    fun todoDraftOriginalText(todoId: String): String? = vault.setting(todoDraftOriginalKey(todoId))
+
+    fun setTodoDraftText(todoId: String, text: String, baseRevision: Long, originalText: String) {
+        if (text.isEmpty()) {
+            clearTodoDraftText(todoId)
+            return
+        }
+        vault.setSetting(todoDraftKey(todoId), text)
+        vault.setSetting(todoDraftBaseKey(todoId), baseRevision.toString())
+        vault.setSetting(todoDraftOriginalKey(todoId), originalText)
+        // 新打的字不屬於任何已經在路上的那一筆：那一筆成功或放棄時都不能把它清掉。
+        vault.clearSetting(todoDraftOwnerKey(todoId))
+    }
+
+    fun clearTodoDraftText(todoId: String) {
+        vault.clearSetting(todoDraftKey(todoId))
+        vault.clearSetting(todoDraftBaseKey(todoId))
+        vault.clearSetting(todoDraftOriginalKey(todoId))
+        vault.clearSetting(todoDraftOwnerKey(todoId))
+    }
+
+    private fun claimTodoDraft(action: OnlineTodoAction) {
+        if (action.kind != TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) return
+        if (vault.setting(todoDraftKey(action.todoId)) == null) return
+        vault.setSetting(todoDraftOwnerKey(action.todoId), action.clientMutationId)
+    }
+
+    private fun clearTodoDraftFor(action: OnlineTodoAction) {
+        if (action.kind != TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) return
+        if (vault.setting(todoDraftOwnerKey(action.todoId)) != action.clientMutationId) return
+        clearTodoDraftText(action.todoId)
+    }
+
+    private fun releaseTodoDraftClaim(action: OnlineTodoAction) {
+        if (action.kind != TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) return
+        if (vault.setting(todoDraftOwnerKey(action.todoId)) != action.clientMutationId) return
+        vault.clearSetting(todoDraftOwnerKey(action.todoId))
+    }
+
+    private fun transferTodoDraftClaim(from: OnlineTodoAction, to: OnlineTodoAction) {
+        if (to.kind != TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT) return
+        if (vault.setting(todoDraftOwnerKey(to.todoId)) != from.clientMutationId) return
+        vault.setSetting(todoDraftOwnerKey(to.todoId), to.clientMutationId)
+    }
+
+    private fun todoDraftKey(todoId: String) = "todo_draft:$todoId"
+
+    private fun todoDraftBaseKey(todoId: String) = "todo_draft_base:$todoId"
+
+    private fun todoDraftOriginalKey(todoId: String) = "todo_draft_original:$todoId"
+
+    private fun todoDraftOwnerKey(todoId: String) = "todo_draft_owner:$todoId"
+
     // ---------------------------------------------------------------- 建議
 
     /**
@@ -2031,7 +2201,7 @@ class DraftEditor(
         draftIdOf(mutation)?.let { markRefreshNeeded(it) }
     }
 
-    private fun refreshKey(draftId: String) = "draft_needs_refresh:$draftId"
+    private fun refreshKey(draftId: String) = draftRefreshKey(draftId)
 
     private fun replyKindOf(route: MutationRoute, bodyJson: String): TodoActionKind? = if (route != MutationRoute.TODO_ACTION) null else runCatching {
         TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind
@@ -2605,3 +2775,6 @@ class DraftEditor(
         else -> "subject"
     }
 }
+
+/** 這份草稿要向雲端重抓的記號；別的元件改了品牌，也在自己的交易裡留同一個記號。 */
+internal fun draftRefreshKey(draftId: String) = "draft_needs_refresh:$draftId"

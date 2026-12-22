@@ -60,7 +60,7 @@ internal fun dealUpdateRequestId(
     return "cm_su_$hex"
 }
 
-enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO }
+enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
 
 /** 尚未送出成功、先照使用者動作顯示的建議項目（送出前不改本機資料）。 */
 data class DealUpdateOverlayItem(
@@ -201,6 +201,16 @@ internal class DealUpdates(
                         action.suggestionId, index, DealUpdateOverlayKind.ADD_TODO, "",
                         item.addTodo.text, item.addTodo.quote, 0, timeMs, item.addTodo.dueDate,
                     )
+                    item.hasAnswerPending() -> pending += DealUpdateOverlayItem(
+                        action.suggestionId, index, DealUpdateOverlayKind.ANSWER_PENDING, item.answerPending.pendingId,
+                        item.answerPending.answer, item.answerPending.quote, 0, timeMs,
+                    )
+                    item.hasUpdateTodo() -> pending += DealUpdateOverlayItem(
+                        action.suggestionId, index, DealUpdateOverlayKind.UPDATE_TODO, item.updateTodo.todoId,
+                        item.updateTodo.text, item.updateTodo.quote, 0, timeMs, item.updateTodo.dueDate,
+                    )
+                    item.hasReviseLetter() -> Unit
+                    item.hasRenameBrand() -> Unit
                 }
             }
         }
@@ -212,10 +222,12 @@ internal class DealUpdates(
         val found = synchronized(lock) {
             suggestionsByDeal.entries.firstOrNull { (_, list) -> list.any { it.suggestionId == suggestionId } }
         } ?: return null
+        // 先讀資料庫再進引擎鎖（票 #322）；這個值只拿來填欄位，不影響收不收。
+        val cachedWorkspaceId = vault.deal(found.key)?.workspaceId.orEmpty()
         val action = applyActions.locked {
             if (applyActions.current(suggestionId) != null) return@locked null
             val suggestion = found.value.first { it.suggestionId == suggestionId }
-            val workspaceId = suggestion.workspaceId.ifBlank { vault.deal(found.key)?.workspaceId.orEmpty() }
+            val workspaceId = suggestion.workspaceId.ifBlank { cachedWorkspaceId }
             val started = StatusApplyAction(
                 clientMutationId = ids.nextClientMutationId(),
                 suggestionId = suggestionId,
@@ -368,6 +380,26 @@ internal class DealUpdates(
                         kind = DealUpdateOverlayKind.ADD_TODO
                         targetId = ""
                         quote = item.addTodo.quote
+                    }
+                    item.hasAnswerPending() -> {
+                        kind = DealUpdateOverlayKind.ANSWER_PENDING
+                        targetId = item.answerPending.pendingId
+                        quote = item.answerPending.quote
+                    }
+                    item.hasUpdateTodo() -> {
+                        kind = DealUpdateOverlayKind.UPDATE_TODO
+                        targetId = item.updateTodo.todoId
+                        quote = item.updateTodo.quote
+                    }
+                    item.hasReviseLetter() -> {
+                        kind = DealUpdateOverlayKind.REVISE_LETTER
+                        targetId = item.reviseLetter.letterId
+                        quote = item.reviseLetter.quote
+                    }
+                    item.hasRenameBrand() -> {
+                        kind = DealUpdateOverlayKind.RENAME_BRAND
+                        targetId = item.renameBrand.brandId
+                        quote = item.renameBrand.quote
                     }
                     else -> {
                         kind = DealUpdateOverlayKind.ADD_FACT

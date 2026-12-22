@@ -180,6 +180,8 @@ data class MutationSyncUi(
      * 畫面要點名哪些檔案沒送成，不是只說一句「沒有送出」。
      */
     val pendingAttachmentNames: List<String> = emptyList(),
+    /** 這筆是被拒／送出中的待辦改內容：走信稿欄位那種黃底說明與重試／放棄。 */
+    val textEdit: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -358,6 +360,8 @@ data class BrandPageUi(
     val brandId: String,
     val brandDisplayName: String = "",
     val deals: List<DealSummaryUi>,
+    /** 更新狀況建議與套用狀態的版號：只變那些狀態時，投影內容不變也要讓案子頁重畫（票 #297）。 */
+    val statusUpdateRevision: Long = 0,
 )
 
 data class CallBrandUi(val brandId: String, val displayName: String)

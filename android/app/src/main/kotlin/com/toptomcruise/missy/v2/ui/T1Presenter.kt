@@ -18,7 +18,11 @@ import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactEditResult
+import com.toptomcruise.missy.v2.data.contact.cloudBase
+import com.toptomcruise.missy.v2.data.contact.savesThroughCloud
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactRules
@@ -36,6 +40,7 @@ import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
+import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
@@ -92,9 +97,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -161,7 +169,18 @@ class T1Presenter(
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
     private var due: DueUi? = null
-    private var transcript: TranscriptUi? = null
+    private var loadedTranscript: TranscriptUi? = null
+
+    /** 換頁不清快取（同一場不會重新發送），只認畫面上這一場。 */
+    private val transcript: TranscriptUi?
+        get() = loadedTranscript?.takeIf { it.recordingId == shownRecording(_ui.value.screen, processingId.value, recordingId.value) }
+
+    /** 畫面上是哪一場：處理頁認它打開的那一場，其他頁認草稿或逐字稿頁的那一場。 */
+    private fun shownRecording(screen: T1Screen, processing: String?, opened: String?): String? =
+        if (screen == T1Screen.Processing) processing else opened
+
+    /** 詞表裡已記住的正確寫法；直接訂閱詞表，不靠逐字稿載到沒。 */
+    private var rememberedWords: Set<String> = emptySet()
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
     private var authState: AuthState = auth.state.value
@@ -214,7 +233,12 @@ class T1Presenter(
         val contactId: String? = null,
         val contactName: String? = null,
         val savedEmail: String? = null,
+        /** 票 #292：挑這位聯絡人時看到的雲端版本。 */
+        val contactBase: ContactCloudBase? = null,
+        /** 票 #292：存回撞到別的手機的修改，那一列顯示雲端現在的內容。 */
+        val cloudNotice: ContactCloudNoticeView? = null,
     )
+    private var mailContactSaving = false
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -335,7 +359,8 @@ class T1Presenter(
         dueDoneRevision = null
         dueEditDerived = false
         processing = null
-        transcript = null
+        loadedTranscript = null
+        rememberedWords = emptySet()
         recording = null
         brandPage = null
         brandId.value = null
@@ -417,9 +442,7 @@ class T1Presenter(
                 }
                 is RecordingNavigationEvent.ProcessEnded -> {
                     contactEditor.runAfterGuard {
-                        processingId.value = event.recordingId
-                        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
-                        rebuild()
+                        showProcessing(event.recordingId)
                     }
                 }
                 null -> Unit
@@ -481,11 +504,17 @@ class T1Presenter(
                 processing = it
                 rebuild()
             }.launchIn(jobs)
-        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
+        combine(_ui.map { it.screen }, processingId, recordingId, ::shownRecording)
+            .distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
             .onEach {
-                transcript = it
+                loadedTranscript = it
                 rebuild()
             }.launchIn(jobs)
+        source.rememberedWords().onEach {
+            rememberedWords = it
+            rebuild()
+        }.launchIn(jobs)
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
         }.launchIn(jobs)
@@ -497,6 +526,8 @@ class T1Presenter(
             }
             rebuild()
         }.launchIn(jobs)
+        source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
+        source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -518,7 +549,7 @@ class T1Presenter(
         }.launchIn(jobs)
         contactEditor.restoreDraft(source)
         refreshGmailInBackground(source)
-        refreshBrandsInBackground(source)
+        refreshContactsInBackground(source)
         if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
 
@@ -528,6 +559,11 @@ class T1Presenter(
 
     private fun refreshBrandsInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.refreshBrandCatalog() } }
+    }
+
+    /** 登入／開 App：先補品牌目錄再拉聯絡人清單合併（背景執行，不擋畫面）。 */
+    private fun refreshContactsInBackground(source: MissyRepository) {
+        boundScope.launch(Dispatchers.IO) { runCatching { source.syncContacts() } }
     }
 
     /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
@@ -954,8 +990,7 @@ class T1Presenter(
         startingRecording = false
         recordingNavigation.onUserStop(id)
         repository?.stopRecording()
-        _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
-        if (id != null) processingId.value = id
+        showProcessing(id)
     }
 
     override fun extendRecording() {
@@ -971,8 +1006,7 @@ class T1Presenter(
     override fun finishInterrupted(recordingId: String) {
         startingRecording = false
         repository?.finishInterrupted(recordingId)
-        processingId.value = recordingId
-        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+        showProcessing(recordingId)
     }
 
     override fun retrySegment(recordingId: String, index: Int) {
@@ -997,9 +1031,15 @@ class T1Presenter(
     override fun openProcessing(recordingId: String) {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            processingId.value = recordingId
-            _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+            showProcessing(recordingId)
         }
+    }
+
+    /** 進處理頁只走這裡；換場當下就重算，上一場的逐字稿不留到下一個畫格。 */
+    private fun showProcessing(recordingId: String?) {
+        if (recordingId != null) processingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+        rebuild()
     }
 
     // ------------------------------------------------------------ 設定與登出所有裝置
@@ -1528,10 +1568,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
@@ -1574,10 +1611,7 @@ class T1Presenter(
                 return@launch
             }
             due = target
-            if (draft?.draft?.draftId != target.draftId) {
-                draft = null
-                transcript = null
-            }
+            if (draft?.draft?.draftId != target.draftId) draft = null
             draftId.value = target.draftId
             dueTodoId.value = todoId
             _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
@@ -1591,7 +1625,6 @@ class T1Presenter(
             clearMailTransient()
             draftId.value = null
             draft = null
-            transcript = null
             this.recordingId.value = recordingId
             _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
             rebuild()
@@ -1631,10 +1664,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
@@ -1653,8 +1683,9 @@ class T1Presenter(
         }
         if (draft?.draft?.draftId == draftId || _ui.value.screen == T1Screen.Pager || _ui.value.screen == T1Screen.Draft) {
             draft = null
-            transcript = null
             this.draftId.value = null
+            // 私人通話的逐字稿不留在畫面狀態：換掉訂閱的鍵。
+            recordingId.value = null
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
         rebuild()
@@ -1837,7 +1868,50 @@ class T1Presenter(
     override fun declineRememberCall(draftId: String) { if (repository?.declineRememberCall(draftId) == true) notice("沒有記住") }
 
     override fun saveCallContactName(draftId: String, name: String) {
-        if (repository?.saveCallContactName(draftId, name) == true) notice("已補上姓名") else notice("姓名沒有存好，再試一次")
+        val data = repository ?: return
+        if (_ui.value.callNameSave?.saving == true) return
+        val shown = _ui.value.callNameSave?.takeIf { it.draftId == draftId }?.cloudNotice
+        _ui.value = _ui.value.copy(callNameSave = CallNameSaveView(draftId, name, saving = true, cloudNotice = shown))
+        boundScope.launch {
+            val result = runCatching { data.saveCallContactName(draftId, name) }.getOrNull()
+            if (repository !== data) return@launch
+            val pending = _ui.value.callNameSave?.takeIf { it.draftId == draftId }
+            if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) {
+                // 面板看到 done 才收；使用者已經按取消就只跳提示。
+                _ui.value = _ui.value.copy(callNameSave = pending?.copy(saving = false, done = true))
+                notice("已補上姓名")
+                return@launch
+            }
+            val message = contactEditFailure(result, "姓名沒有存好，再試一次")
+            val cloudNotice = (result as? ContactEditResult.Stale)?.let { cloudNoticeFor(data, it) } ?: pending?.cloudNotice
+            if (pending == null) notice(message) else {
+                _ui.value = _ui.value.copy(callNameSave = pending.copy(saving = false, error = message, cloudNotice = cloudNotice))
+            }
+        }
+    }
+
+    override fun dismissCallNameSave() {
+        _ui.value = _ui.value.copy(callNameSave = null)
+    }
+
+    private fun cloudNoticeFor(data: MissyRepository, stale: ContactEditResult.Stale) =
+        stale.cloud.toCloudNotice(data.knownBrands().map { KnownBrandView(it.id, it.name) })
+
+    private fun contactEditFailure(result: ContactEditResult?, fallback: String): String = when (result) {
+        is ContactEditResult.Failed -> result.message.ifBlank { fallback }
+        is ContactEditResult.Stale -> "這筆聯絡人已在其他裝置更新，請確認後再存"
+        ContactEditResult.Gone -> "這筆聯絡人已在其他裝置刪除"
+        is ContactEditResult.Written -> if (result.result is ContactWriteResult.Existing) "這個電話或 Email 已經是另一位聯絡人" else fallback
+        null -> fallback
+    }
+
+    override fun retryContactDelete(contactId: String) {
+        val data = repository ?: return
+        boundScope.launch { data.contactCloud.deletes.retry(contactId) }
+    }
+
+    override fun dismissContactDelete(contactId: String) {
+        repository?.contactCloud?.deletes?.dismiss(contactId)
     }
 
     override fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
@@ -2173,6 +2247,62 @@ class T1Presenter(
                 item.addTodo.quote,
                 dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
             )
+            item.hasAnswerPending() -> DealUpdateItemView(
+                DealUpdateItemKindUi.ANSWER_PENDING,
+                item.answerPending.answer,
+                item.answerPending.quote,
+                pendingQuestion = repository?.pendingQuestion(item.answerPending.pendingId),
+            )
+            item.hasUpdateTodo() -> {
+                val todo = deal?.todos?.firstOrNull { it.todoId == item.updateTodo.todoId }
+                val nextText = item.updateTodo.text.takeIf { it.isNotBlank() }
+                val nextDue = item.updateTodo.dueDate.takeIf { it.isNotBlank() }
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.UPDATE_TODO,
+                    todo?.text ?: "這件待辦已經不在了",
+                    item.updateTodo.quote,
+                    dueLabel = nextDue?.let(::dueLabelOf),
+                    newText = nextText,
+                    previousDueLabel = todo?.dueLabel ?: "期限待確認",
+                )
+            }
+            item.hasReviseLetter() -> {
+                val revise = item.reviseLetter
+                val letter = repository?.letterForDealUpdate(revise.letterId)
+                val label = letter?.let(::statusLetterLabel) ?: "一封信稿"
+                val changes = buildList {
+                    if (revise.subject.isNotBlank()) {
+                        add(
+                            DealUpdateFieldChangeView(
+                                label = "主旨",
+                                before = letter?.subject?.takeIf { it.isNotBlank() } ?: "（沒有主旨）",
+                                after = revise.subject,
+                            ),
+                        )
+                    }
+                    if (revise.body.isNotBlank()) {
+                        val before = letter?.let { LetterBody.text(it.paragraphsList.map { paragraph -> paragraph.text }) }
+                            ?.takeIf { it.isNotBlank() } ?: "（沒有內文）"
+                        add(DealUpdateFieldChangeView(label = "內文", before = before, after = revise.body))
+                    }
+                }
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.REVISE_LETTER,
+                    label,
+                    revise.quote,
+                    reason = revise.reason,
+                    changes = changes,
+                )
+            }
+            item.hasRenameBrand() -> {
+                val rename = item.renameBrand
+                val oldName = repository?.knownBrands()?.firstOrNull { it.id == rename.brandId }?.name ?: "目前名稱讀不到"
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.RENAME_BRAND,
+                    "$oldName → ${rename.newName}",
+                    rename.quote,
+                )
+            }
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2200,7 +2330,13 @@ class T1Presenter(
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
                 ?.title?.ifBlank { null }
-                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO }?.title?.ifBlank { null }
+                ?: items.firstOrNull {
+                    it.kind == DealUpdateItemKindUi.ADD_TODO ||
+                        it.kind == DealUpdateItemKindUi.ANSWER_PENDING ||
+                        it.kind == DealUpdateItemKindUi.UPDATE_TODO ||
+                        it.kind == DealUpdateItemKindUi.REVISE_LETTER ||
+                        it.kind == DealUpdateItemKindUi.RENAME_BRAND
+                }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
             DealUpdateCardView(
@@ -2220,19 +2356,55 @@ class T1Presenter(
             val text = when (item.kind) {
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REPLACE_FACT ->
                     deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO ->
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO,
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO ->
                     deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.ANSWER_PENDING ->
+                    repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ->
+                    repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ->
+                    repository?.knownBrands()?.firstOrNull { it.id == item.targetId }?.name ?: "品牌名稱"
                 else -> item.quote.ifBlank { "一項新案情" }
             }
-            val reason = when (item.reason) {
-                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
-                    "已經在別處改過，這次沒有套用"
-                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
+            val targetPresent =
+                item.targetId.isNotEmpty() && deal?.todos?.any { it.todoId == item.targetId } == true
+            val reason = when {
+                item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
+                    "這件待辦已經不在了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
+                    if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ||
+                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND
+                    ) {
+                        "你已經改過，以你的版本為準，這次沒有套用"
+                    } else {
+                        "已經在別處改過，這次沒有套用"
+                    }
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
                     "已經不在這個案子，這次沒有套用"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
+                    "這個待查已經回答過了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->
+                    "這封信已經不能改了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN ->
+                    "已經有同名的品牌"
                 else -> "這次沒有套用"
             }
             DealUpdateSkippedView(text, reason)
         }
+
+    private fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
+        val channel = when (letter.channel) {
+            LetterChannel.LETTER_CHANNEL_EMAIL -> "Email 信稿"
+            LetterChannel.LETTER_CHANNEL_LINE -> "LINE 信稿"
+            else -> "信稿"
+        }
+        return if (letter.channel == LetterChannel.LETTER_CHANNEL_EMAIL && letter.subject.isNotBlank()) {
+            "$channel：${letter.subject}"
+        } else {
+            channel
+        }
+    }
 
     private fun statusPagerView(state: StatusPagerState, deal: DealSummaryView?, brandName: String): StatusUpdatePagerView? {
         val current = deal ?: return null
@@ -2253,6 +2425,10 @@ class T1Presenter(
             quotes = quotes,
             suggestedFacts = items.filter { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT },
             addedTodos = items.filter { it.kind == DealUpdateItemKindUi.ADD_TODO },
+            answeredPendings = items.filter { it.kind == DealUpdateItemKindUi.ANSWER_PENDING },
+            updatedTodos = items.filter { it.kind == DealUpdateItemKindUi.UPDATE_TODO },
+            revisedLetters = items.filter { it.kind == DealUpdateItemKindUi.REVISE_LETTER },
+            renamedBrands = items.filter { it.kind == DealUpdateItemKindUi.RENAME_BRAND },
             todos = current.todos,
             closeTodoIds = closeIds,
         )
@@ -2637,7 +2813,7 @@ class T1Presenter(
                         id,
                     )
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
-                    noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
+                    noticeWithUndo("已移除這張待辦卡", id, reasons = TODO_REMOVAL_REASON_LABELS)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> noticeWithUndo("已加入待辦", id)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
                     val title = due?.takeIf { it.todoId == todoId }?.text
@@ -2650,6 +2826,61 @@ class T1Presenter(
             }
         }
         return id
+    }
+
+    override fun recordTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean {
+        val data = repository ?: return false
+        if (!data.setTodoRemovalReason(clientMutationId, reason)) return false
+        val notice = _ui.value.notice
+        if (notice?.undo?.clientMutationId == clientMutationId) {
+            val label = removalReasonLabel(reason)
+            if (label.isNotEmpty()) {
+                _ui.value = _ui.value.copy(
+                    notice = notice.copy(message = "已記下原因：$label", reasons = emptyList()),
+                )
+            }
+        }
+        return true
+    }
+
+    override fun editTodoText(todoId: String, text: String, baseRevision: Long): String? {
+        val data = repository ?: return null
+        val id = data.todoActionOnline(
+            todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT,
+            text = text,
+            baseRevision = baseRevision,
+        )
+        if (id != null) noticeWithUndo("已改好這件待辦", id)
+        return id
+    }
+
+    override fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft {
+        val data = repository ?: return editing
+        val (revision, original) = data.rebaseTodoEdit(todoId, editing.baseRevision, editing.originalText)
+        return editing.copy(baseRevision = revision, originalText = original)
+    }
+
+    override fun todoDraft(todoId: String): TodoEditDraft? {
+        val data = repository ?: return null
+        val text = data.todoDraftText(todoId) ?: return null
+        return TodoEditDraft(
+            text = text,
+            baseRevision = data.todoDraftBaseRevision(todoId) ?: 0L,
+            originalText = data.todoDraftOriginalText(todoId) ?: text,
+        )
+    }
+
+    override fun setTodoDraft(todoId: String, draft: TodoEditDraft?) {
+        val data = repository ?: return
+        if (draft == null) {
+            data.setTodoDraftText(todoId, "", 0L, "")
+        } else {
+            data.setTodoDraftText(todoId, draft.text, draft.baseRevision, draft.originalText)
+        }
     }
 
     /**
@@ -2749,10 +2980,10 @@ class T1Presenter(
         repository?.renameSpeaker(recordingId, speakerLabel, displayName)
     }
 
-    override fun rememberTerm(original: String, replacement: String): Boolean {
-        val ok = repository?.rememberTerm(original, replacement) == true
-        if (!ok) notice("記住的詞已滿，這次只改字")
-        return ok
+    override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        val undo = repository?.rememberTerm(original, replacement)
+        if (undo == null) notice("記住的詞已滿，這次只改字")
+        return undo
     }
 
     override fun forgetTerm(original: String) {
@@ -3027,6 +3258,7 @@ class T1Presenter(
             repository?.knownBrands()?.firstOrNull { it.id == brandId }?.name.orEmpty()
         }
         val raw = runCatching { store.contactsForBrand(brandId) }.getOrDefault(emptyList())
+            .filterNot { repository?.contactCloud?.deletes?.hides(it.id) == true }
         val pending = mailPendingEmail?.takeIf { it.draftId == draftView.draftId && it.letterId == letter.id }
         val pendingContact = pending?.contactId?.let { id -> raw.firstOrNull { it.id == id } }
         val errorText = pending?.text?.takeIf { it.isNotBlank() && !ContactRules.emailValid(it.trim()) }?.let { "Email 格式不對" }
@@ -3043,6 +3275,8 @@ class T1Presenter(
                         emailDraft = if (editing) pending?.text.orEmpty() else "",
                         emailError = if (editing) errorText else null,
                         updateFailed = if (editing && mailFailedLetterId == letter.id) mailFailedMessage else null,
+                        saving = editing && mailContactSaving,
+                        cloudNotice = if (editing) pending?.cloudNotice else null,
                         pendingContactName = selectedName,
                     ),
                 )
@@ -3059,6 +3293,8 @@ class T1Presenter(
                         emailDraft = pending.text,
                         emailError = errorText,
                         updateFailed = if (mailFailedLetterId == letter.id) mailFailedMessage else null,
+                        saving = mailContactSaving,
+                        cloudNotice = pending.cloudNotice,
                         pendingContactName = name.takeIf { it.isNotBlank() },
                     ),
                 )
@@ -3192,6 +3428,7 @@ class T1Presenter(
                     baseRecipients = previousPending?.takeIf { it.rowIndex == pickerRow }?.baseRecipients ?: existing,
                     contactId = contact.id,
                     contactName = contact.name,
+                    contactBase = contact.cloudBase(),
                 )
                 rebuild()
                 return
@@ -3227,6 +3464,7 @@ class T1Presenter(
                 baseRecipients = existing,
                 contactId = contact.id,
                 contactName = contact.name,
+                contactBase = contact.cloudBase(),
             )
             rebuild()
             return
@@ -3296,6 +3534,10 @@ class T1Presenter(
                     taxId = contact.taxId,
                     origin = contact.origin,
                 )
+                if (contact.savesThroughCloud()) {
+                    storeContactEmailOnline(repo, pending.copy(text = email), draft, store::updateContact)
+                    return
+                }
                 val update = runCatching { store.updateContact(contactId, draft) }.getOrNull()
                 if (update !is ContactWriteResult.Saved) {
                     mailFailedLetterId = letterId
@@ -3362,6 +3604,50 @@ class T1Presenter(
         mailFailedMessage = null
         noticeWithUndo("已更新收件人", id)
         rebuild()
+    }
+
+    /** 票 #292：會上雲的聯絡人等雲端回成功才寫手機，再接著走原本的信稿更新。 */
+    private fun storeContactEmailOnline(
+        data: MissyRepository,
+        sending: PendingRowEmail,
+        draft: ContactDraft,
+        localWrite: (String, ContactDraft) -> ContactWriteResult,
+    ) {
+        val contactId = sending.contactId ?: return
+        if (mailContactSaving) return
+        mailContactSaving = true
+        mailFailedLetterId = null
+        mailFailedMessage = null
+        rebuild()
+        boundScope.launch {
+            val result = try {
+                runCatching { data.contactCloud.edits.save(contactId, sending.contactBase, draft, localWrite) }.getOrNull()
+            } finally {
+                // 換帳號收掉 scope 也要放開，下一次綁定才按得下去。
+                mailContactSaving = false
+            }
+            if (repository !== data) return@launch
+            // 等雲端時使用者可能已經換人或改了字：那就只留聯絡人的結果，不替他改信稿。
+            val pending = mailPendingEmail?.takeIf {
+                it.draftId == sending.draftId && it.letterId == sending.letterId && it.contactId == contactId && it.text.trim() == sending.text
+            }
+            if (pending == null) {
+                rebuild()
+                return@launch
+            }
+            val saved = (result as? ContactEditResult.Written)?.result as? ContactWriteResult.Saved
+            if (saved != null) {
+                mailPendingEmail = pending.copy(savedEmail = saved.contact.email.orEmpty(), contactName = saved.contact.name)
+                storeBackContactEmail(sending.letterId)
+            } else {
+                if (result is ContactEditResult.Stale) {
+                    mailPendingEmail = pending.copy(contactBase = result.cloud.cloudBase(), cloudNotice = cloudNoticeFor(data, result))
+                }
+                mailFailedLetterId = sending.letterId
+                mailFailedMessage = contactEditFailure(result, "沒有存好聯絡人")
+                rebuild()
+            }
+        }
     }
 
     // ------------------------------------------------------------ 映射
@@ -3593,6 +3879,12 @@ class T1Presenter(
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
         // 與首頁收據共用同一個判定，且吃本機 read_at（不只看雲端 payload）。
         val handled = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.handled(ui.read, openPending, openTodos)
+        val terminologySuggestions = d.terminologySuggestionsList.mapNotNull { suggestion ->
+            val term = suggestion.term.trim()
+            val heardAs = suggestion.heardAs.trim()
+            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in rememberedWords) null
+            else TerminologySuggestionView(term, heardAs, suggestion.line)
+        }
         return DraftView(
             draftId = d.draftId,
             recordingId = d.recordingId,
@@ -3653,6 +3945,7 @@ class T1Presenter(
             personalCall = ui.personalCall,
             callDraft = ui.callDraft,
             callMatch = ui.callMatch?.let(::toCallMatch),
+            terminologySuggestions = terminologySuggestions,
         )
     }
 
@@ -3711,6 +4004,7 @@ class T1Presenter(
                     done = todo.done,
                     closedByUpdate = todo.closeSource != null,
                     justClosedByUpdate = todo.justClosedByUpdate,
+                    revision = todo.revision,
                     actions = todo.actions,
                     sync = todo.sync?.let(::toSync),
                 )
@@ -3824,7 +4118,12 @@ class T1Presenter(
         val retryEnabled = ui.clientMutationId?.let(::canRetryRejected) ?: false
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
-            MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText, onlineAction = ui.onlineAction)
+            MutationSyncState.WAITING -> MutationSyncView(
+                MutationSyncStateUi.WAITING,
+                replyText = ui.replyText,
+                onlineAction = ui.onlineAction,
+                textEdit = ui.textEdit,
+            )
             MutationSyncState.REJECTED -> MutationSyncView(
                 state = MutationSyncStateUi.REJECTED,
                 clientMutationId = ui.clientMutationId,
@@ -3834,6 +4133,7 @@ class T1Presenter(
                 onlineAction = ui.onlineAction,
                 retryEnabled = retryEnabled,
                 pendingAttachmentNames = ui.pendingAttachmentNames,
+                textEdit = ui.textEdit,
             )
         }
     }
@@ -3910,6 +4210,7 @@ class T1Presenter(
             acceptsInput = todo.acceptsInput,
             quickReplies = todo.quickRepliesList,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
+            revision = todo.revision,
             actions = actions,
         )
     }
@@ -3960,6 +4261,7 @@ class T1Presenter(
             sync = toSync(ui.sync),
             nextTodoId = ui.othersDueToday.firstOrNull(),
             othersCount = ui.othersDueToday.size,
+            revision = ui.revision,
             actions = ui.actions,
         )
     }

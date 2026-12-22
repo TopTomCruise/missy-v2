@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
+import { createOpenkodoLlmClient } from "../src/providers/openkodo";
+import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest } from "../src/providers/llm";
+import { fakeUpstream, type FakeReply } from "./fake-upstream";
 import {
   BRAND_QINGHE,
   call,
@@ -18,6 +21,21 @@ import {
   uploadSegments,
   type DraftJson,
 } from "./support";
+
+function llmEndpoint(): ZdrEndpoint {
+  const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
+  if (spec === undefined) throw new Error("ZDR 白名單缺少 LLM endpoint");
+  return ZdrEndpoint.approve(spec);
+}
+
+function sseReply(content: string): FakeReply {
+  return {
+    sse: [
+      `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+      "data: [DONE]\n\n",
+    ],
+  };
+}
 
 const RECORDING = "rec_qinghe_20261211";
 const NEEDLE = "機密原話-不可落地-9f2c";
@@ -498,6 +516,95 @@ describe("會後草稿", () => {
 
     const ok = await createDraft(app, token, RECORDING);
     expect(ok.draftId).toBe("draft_qinghe_20261211");
+  });
+
+  it("已記住的詞交給模型、建議過濾後隨草稿保存；詞表不存進 DO 也不進日誌", async () => {
+    const workspace = uniqueWorkspace();
+    const known = "已記住秘密牌-8f3a";
+    const upstream = fakeUpstream(() =>
+      sseReply(
+        JSON.stringify({
+          conclusion: "青禾選品要換會員卡",
+          points: [{ text: "青禾選品要換會員卡", lines: [1] }],
+          pending: [],
+          todos: [],
+          letters: [],
+          meddic: [],
+          terminologySuggestions: [
+            { term: known, heardAs: "聽錯牌", line: 1 },
+            { term: "   ", heardAs: "空詞", line: 1 },
+            { term: "同字", heardAs: "同字", line: 1 },
+            { term: "錯行", heardAs: "錯行聽", line: 99 },
+            { term: "晴禾選品", heardAs: "青禾選品", line: 1 },
+            { term: "果嶺會員卡", heardAs: "果林會員卡", line: 2 },
+            { term: "第三個", heardAs: "第三聽錯", line: 1 },
+            { term: "第四個", heardAs: "第四聽錯", line: 2 },
+          ],
+        }),
+      ),
+    );
+    const app = makeApp({
+      providers: {
+        ...createFakeProviders(),
+        llm: createOpenkodoLlmClient(llmEndpoint(), {
+          apiKey: "test-key-do-not-log-not-a-real-key",
+          fetch: upstream.fetch,
+          retryDelayMs: 1,
+        }),
+      },
+    });
+    const token = await tokenFor(workspace);
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    let created;
+    try {
+      created = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+        token,
+        json: draftRequestJson("ignored", BRAND_QINGHE, {
+          durationMs: 60_000,
+          segmentCount: 2,
+          rememberedTerms: [known],
+          transcript: [
+            { speakerLabel: "林經理", startMs: 0, endMs: 12_000, text: "我們是青禾選品。" },
+            { speakerLabel: "業務", startMs: 12_000, endMs: 24_000, text: "會員卡叫果林會員卡。" },
+          ],
+        }),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(created.status).toBe(201);
+    expect(created.body.terminologySuggestions).toEqual([
+      { term: "晴禾選品", heardAs: "青禾選品", line: 1 },
+      { term: "果嶺會員卡", heardAs: "果林會員卡", line: 2 },
+      { term: "第三個", heardAs: "第三聽錯", line: 1 },
+    ]);
+
+    const body = JSON.parse(upstream.requests[0]?.body ?? "{}") as {
+      messages?: { role: string; content: string }[];
+    };
+    const user = body.messages?.find((message) => message.role === "user")?.content ?? "";
+    expect(user).toContain("已記住的詞");
+    expect(user).toContain(`- ${known}`);
+    expect(user).not.toContain("聽錯牌");
+
+    const fetched = await call<DraftJson>(app, "GET", `/v1/drafts/${created.body.draftId}`, { token });
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.terminologySuggestions).toEqual(created.body.terminologySuggestions);
+    const replay = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson("不同", BRAND_QINGHE, { durationMs: 60_000, segmentCount: 1, rememberedTerms: [known] }),
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body.terminologySuggestions).toEqual(created.body.terminologySuggestions);
+
+    // 詞表只是這次請求的輸入：不進 DO、不進回應、不進日誌。
+    expect(JSON.stringify(created.body)).not.toContain(known);
+    expect(JSON.stringify(fetched.body)).not.toContain(known);
+    expect(await storageContains(workspace, known)).toBe(false);
+    expect(logs.join("\n")).not.toContain(known);
   });
 
   it("token 沒有裝置 id 就拒絕建立草稿（才知道 LocalSourceRef 指回哪支手機）", async () => {

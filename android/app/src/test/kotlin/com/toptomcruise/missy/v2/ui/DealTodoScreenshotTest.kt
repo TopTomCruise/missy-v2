@@ -10,7 +10,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
@@ -55,6 +60,18 @@ class DealTodoScreenshotTest {
                 compose.waitForIdle()
                 capture(out, "${id.name}-${(fontScale * 100).toInt()}")
             }
+        }
+        // 票 #295：待辦列編輯狀態（100% 與 130%）。
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
+            current.value = T1StateId.S27
+            generation.intValue++
+            compose.waitForIdle()
+            compose.onNodeWithTag("todo-open:todo_wudian_1").performClick()
+            compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_wudian_1"), 5_000)
+            compose.onNode(hasSetTextAction()).performTextReplacement("整理 POS 欄位對照表寄給林經理，補上門市清單")
+            compose.waitForIdle()
+            capture(out, "S27E-${(fontScale * 100).toInt()}")
         }
         println("Deal todo screenshots: ${out.absolutePath}")
     }

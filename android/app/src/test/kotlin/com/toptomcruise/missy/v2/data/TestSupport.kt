@@ -7,6 +7,12 @@ import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandList
+import com.toptomcruise.missy.v2.ContactList
+import com.toptomcruise.missy.v2.ContactMutationResult
+import com.toptomcruise.missy.v2.ContactState
+import com.toptomcruise.missy.v2.CreateContact
+import com.toptomcruise.missy.v2.DeleteContact
+import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
@@ -31,6 +37,7 @@ import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
@@ -43,6 +50,7 @@ import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
@@ -55,6 +63,7 @@ import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.GoogleSession
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -91,7 +100,7 @@ fun testDatabase(): MissyDatabase {
     Class.forName("org.sqlite.JDBC")
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     MissyDatabase.Schema.create(driver).value
-    return MissyDatabase(driver).also { testDrivers[it] = driver }
+    return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
 }
 
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {
@@ -336,6 +345,200 @@ class FakeCloudApi : CloudApi {
         return created
     }
 
+    // ---------------------------------------------------------------- 票 #291 聯絡人上雲（假雲端）
+    data class ContactCreateCall(val clientMutationId: String, val request: CreateContact)
+    val contactCreateCalls = mutableListOf<ContactCreateCall>()
+    /** 雲端實際存在的聯絡人（依建立順序）；測試可先 seed 好模擬另一台手機已有的資料。 */
+    val contacts = LinkedHashMap<String, com.toptomcruise.missy.v2.Contact>()
+    private val contactReceipts = mutableMapOf<String, ContactMutationResult>()
+    var contactListCalls = 0
+    var contactCreateGate: CompletableDeferred<Unit>? = null
+    var contactCreateFailure: ApiException? = null
+    var loseNextContactResponse = false
+
+    override suspend fun listContacts(): ContactList {
+        failIfExpired()
+        contactListCalls++
+        val snapshot = ContactList.newBuilder()
+            .setWorkspaceId("ws_test")
+            .addAllContacts(contacts.values.filter { it.state == ContactState.CONTACT_STATE_ACTIVE })
+            .build()
+        // 回應在路上：內容是按下那一刻的雲端，放行前別的寫入可能已經完成。
+        contactListGate?.let { gate -> contactListGate = null; gate.await() }
+        return snapshot
+    }
+
+    var contactListGate: CompletableDeferred<Unit>? = null
+    val contactUpdateCalls = mutableListOf<UpdateContact>()
+    val contactDeleteCalls = mutableListOf<DeleteContact>()
+    var contactUpdateGate: CompletableDeferred<Unit>? = null
+    var contactDeleteFailure: ApiException? = null
+
+    /** 模擬另一台手機改了雲端那一筆：版本加一。 */
+    fun editContactElsewhere(contactId: String, change: com.toptomcruise.missy.v2.Contact.Builder.() -> Unit) {
+        val next = contacts.getValue(contactId).toBuilder()
+        next.change()
+        contacts[contactId] = next.setRevision(next.revision + 1).build()
+    }
+
+    private fun contactReceipt(
+        mutation: com.toptomcruise.missy.v2.MutationRef,
+        revision: Long,
+        conflictField: String? = null,
+    ): Receipt {
+        val receipt = Receipt.newBuilder()
+            .setWorkspaceId(mutation.workspaceId)
+            .setMutation(mutation)
+            .setStatus(if (conflictField == null) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+            .setRevision(revision)
+            .setAppliedAt(timestampFromEpochMillis(1))
+        if (conflictField != null) {
+            receipt.addConflicts(
+                com.toptomcruise.missy.v2.fieldConflict {
+                    field = conflictField
+                    baseRevision = mutation.baseRevision
+                    serverRevision = revision
+                },
+            )
+        }
+        return receipt.build()
+    }
+
+    private fun finishContactWrite(clientId: String, result: ContactMutationResult): ContactMutationResult {
+        contactReceipts[clientId] = result
+        if (loseNextContactResponse) {
+            loseNextContactResponse = false
+            throw ApiException.network(IOException("回應在網路途中遺失"))
+        }
+        return result
+    }
+
+    override suspend fun updateContact(request: UpdateContact): ContactMutationResult {
+        failIfExpired()
+        contactUpdateCalls += request
+        contactUpdateGate?.await()
+        val mutation = request.mutation
+        contactReceipts[mutation.clientMutationId]?.let { return it }
+        val current = contacts[mutation.entityId] ?: throw ApiException("not_found", 404, "找不到這個聯絡人")
+        fun conflict(field: String, existing: com.toptomcruise.missy.v2.Contact? = null): ContactMutationResult {
+            val result = ContactMutationResult.newBuilder()
+                .setReceipt(contactReceipt(mutation, existing?.revision ?: current.revision, field))
+                .setContact(current)
+            existing?.let { result.existingContact = it }
+            return finishContactWrite(mutation.clientMutationId, result.build())
+        }
+        if (current.state == ContactState.CONTACT_STATE_DELETED) return conflict("state")
+        if (current.revision != mutation.baseRevision) return conflict("revision")
+        val email = request.email.trim().lowercase()
+        contacts.values.firstOrNull {
+            email.isNotEmpty() && it.contactId != current.contactId &&
+                it.state == ContactState.CONTACT_STATE_ACTIVE && it.email.equals(email, ignoreCase = true)
+        }?.let { return conflict("email", it) }
+        val next = current.toBuilder()
+            .clearBrandIds()
+            .addAllBrandIds(request.brandIdsList.distinct().sorted())
+            .setName(request.name.trim())
+            .setEmail(email)
+            .setTitle(request.title.trim())
+            .setRevision(current.revision + 1)
+            .build()
+        contacts[next.contactId] = next
+        return finishContactWrite(
+            mutation.clientMutationId,
+            ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, next.revision)).setContact(next).build(),
+        )
+    }
+
+    override suspend fun deleteContact(request: DeleteContact): ContactMutationResult {
+        failIfExpired()
+        contactDeleteCalls += request
+        contactDeleteFailure?.let { failure -> contactDeleteFailure = null; throw failure }
+        val mutation = request.mutation
+        contactReceipts[mutation.clientMutationId]?.let { return it }
+        val current = contacts[mutation.entityId] ?: throw ApiException("not_found", 404, "找不到這個聯絡人")
+        val deleted = current.state == ContactState.CONTACT_STATE_DELETED
+        if (!deleted && current.revision != mutation.baseRevision) {
+            return finishContactWrite(
+                mutation.clientMutationId,
+                ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, current.revision, "revision")).setContact(current).build(),
+            )
+        }
+        val next = if (deleted) current else current.toBuilder()
+            .setState(ContactState.CONTACT_STATE_DELETED)
+            .setRevision(current.revision + 1)
+            .setDeletedAt(timestampFromEpochMillis(2))
+            .build()
+        contacts[next.contactId] = next
+        return finishContactWrite(
+            mutation.clientMutationId,
+            ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, next.revision)).setContact(next).build(),
+        )
+    }
+
+    override suspend fun createContact(request: CreateContact): ContactMutationResult {
+        failIfExpired()
+        val clientId = request.mutation.clientMutationId
+        contactCreateCalls += ContactCreateCall(clientId, request)
+        contactCreateGate?.await()
+        contactCreateFailure?.let { failure ->
+            contactCreateFailure = null
+            throw failure
+        }
+        contactReceipts[clientId]?.let { return it }
+        val name = request.name.trim()
+        val email = request.email.trim().lowercase()
+        val title = request.title.trim()
+        val brandIds = request.brandIdsList.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        if (email.isNotEmpty()) {
+            contacts.values.firstOrNull { it.state == ContactState.CONTACT_STATE_ACTIVE && it.email.equals(email, ignoreCase = true) }?.let { existing ->
+                val receipt = Receipt.newBuilder()
+                    .setWorkspaceId(request.mutation.workspaceId)
+                    .setMutation(request.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(existing.revision)
+                    .addConflicts(
+                        com.toptomcruise.missy.v2.fieldConflict {
+                            field = "email"
+                            baseRevision = 0
+                            serverRevision = existing.revision
+                        },
+                    )
+                    .setAppliedAt(timestampFromEpochMillis(1))
+                    .build()
+                val result = ContactMutationResult.newBuilder().setReceipt(receipt).setExistingContact(existing).build()
+                contactReceipts[clientId] = result
+                return result
+            }
+        }
+        val created = com.toptomcruise.missy.v2.Contact.newBuilder()
+            .setWorkspaceId(request.mutation.workspaceId)
+            .setContactId("contact_fake_${contacts.size + 1}")
+            .addAllBrandIds(brandIds)
+            .setName(name)
+            .setEmail(email)
+            .setTitle(title)
+            .setRevision(1)
+            .setState(ContactState.CONTACT_STATE_ACTIVE)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        contacts[created.contactId] = created
+        val receipt = Receipt.newBuilder()
+            .setWorkspaceId(request.mutation.workspaceId)
+            .setMutation(request.mutation)
+            .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+            .setRevision(1)
+            .setAppliedAt(timestampFromEpochMillis(1))
+            .build()
+        val result = ContactMutationResult.newBuilder().setReceipt(receipt).setContact(created).build()
+        contactReceipts[clientId] = result
+        if (loseNextContactResponse) {
+            loseNextContactResponse = false
+            throw ApiException.network(IOException("回應在網路途中遺失"))
+        }
+        return result
+    }
+
     // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）
     data class GmailConnectCall(val clientMutationId: String, val serverAuthCode: String)
     val gmailConnectCalls = mutableListOf<GmailConnectCall>()
@@ -467,6 +670,7 @@ class FakeCloudApi : CloudApi {
         val durationMs: Long,
         val segmentCount: Int,
         val missingRanges: List<TimeRange>,
+        val rememberedTerms: List<String> = emptyList(),
     )
 
     data class UploadCall(
@@ -533,9 +737,12 @@ class FakeCloudApi : CloudApi {
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
+        rememberedTerms: List<String>,
     ): Draft {
         failIfExpired()
-        draftCalls += DraftCall(recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges)
+        draftCalls += DraftCall(
+            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
+        )
         return draft ?: error("沒有設定草稿")
     }
 
@@ -766,6 +973,8 @@ class FakeCloudApi : CloudApi {
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD ->
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT ->
+                    todo.toBuilder().setText(action.text)
                 else -> todo.toBuilder()
             }
             draft = current.toBuilder().setTodos(index, next.build()).build()
@@ -887,6 +1096,8 @@ class FakeCloudApi : CloudApi {
         var workspaceId: String = "ws_test",
         val facts: MutableList<BrandFact> = mutableListOf(),
         val todos: MutableList<com.toptomcruise.missy.v2.TodoCard> = mutableListOf(),
+        val pendings: MutableList<PendingQuestion> = mutableListOf(),
+        val letters: MutableList<com.toptomcruise.missy.v2.Letter> = mutableListOf(),
     )
 
     data class UpdateCreateCall(val dealId: String, val text: String, val clientMutationId: String)
@@ -898,6 +1109,8 @@ class FakeCloudApi : CloudApi {
     val updateSuggestions = LinkedHashMap<String, DealUpdateSuggestion>()
     val updateApplyCalls = mutableListOf<UpdateApplyCall>()
     private val updateSuggestionByMutation = mutableMapOf<String, String>()
+    private val updateLetterBaselines = mutableMapOf<String, Map<String, com.toptomcruise.missy.v2.Letter>>()
+    private val updateBrandBaselines = mutableMapOf<String, Map<String, Brand>>()
     private val updateApplyReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
     private val updateAppliedBySuggestion = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
     var updateNowMs: () -> Long = { 1_767_000_000_000L }
@@ -931,8 +1144,65 @@ class FakeCloudApi : CloudApi {
         workspaceId: String,
         facts: List<BrandFact>,
         todos: List<com.toptomcruise.missy.v2.TodoCard>,
+        pendings: List<PendingQuestion> = emptyList(),
+        letters: List<com.toptomcruise.missy.v2.Letter> = emptyList(),
     ) {
-        updateDeals[dealId] = UpdateDealState(brandId, workspaceId, facts.toMutableList(), todos.toMutableList())
+        updateDeals[dealId] = UpdateDealState(
+            brandId,
+            workspaceId,
+            facts.toMutableList(),
+            todos.toMutableList(),
+            pendings.toMutableList(),
+            letters.toMutableList(),
+        )
+    }
+
+    /** 模擬 Tom 在別台裝置手動回答待查：雲端已經存好事實、待查也標成已回答。 */
+    fun answerPendingOnServer(dealId: String, pendingId: String, answer: String) {
+        val state = updateDeals[dealId] ?: return
+        answerPendingInState(state, dealId, pendingId, answer, updateNowMs())
+    }
+
+    /** 模擬 Tom 在別台裝置手動改名：雲端品牌名稱與版本先推進。 */
+    fun renameBrandOnServer(brandId: String, displayName: String) {
+        val current = brands[brandId] ?: return
+        brands[brandId] = current.toBuilder().setDisplayName(displayName).setRevision(current.revision + 1).build()
+    }
+
+    /** 回 null 表示這次真的回答成功；否則回這項不套用的原因（跟雲端狀態機一致）。 */
+    private fun answerPendingInState(
+        state: UpdateDealState,
+        dealId: String,
+        pendingId: String,
+        answer: String,
+        now: Long,
+    ): DealUpdateApplySkipReason? {
+        val at = state.pendings.indexOfFirst { it.pendingId == pendingId }
+        if (at < 0) return DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL
+        val current = state.pendings[at]
+        if (current.status != PendingStatus.PENDING_STATUS_OPEN) {
+            return DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED
+        }
+        val factId = "bfact_${pendingId.removePrefix("pending_")}"
+        val fact = BrandFact.newBuilder()
+            .setWorkspaceId(state.workspaceId)
+            .setBrandId(state.brandId)
+            .setDealId(dealId)
+            .setBrandFactId(factId)
+            .setPendingId(pendingId)
+            .setText(answer)
+            .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(now))
+            .setConfirmedAt(timestampFromEpochMillis(now))
+            .build()
+        state.facts += fact
+        state.pendings[at] = current.toBuilder()
+            .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+            .setBrandFactId(factId)
+            .setRevision(current.revision + 1)
+            .build()
+        return null
     }
 
     fun seedUpdateSuggestion(suggestion: DealUpdateSuggestion) {
@@ -967,6 +1237,8 @@ class FakeCloudApi : CloudApi {
         val status = if (items.isEmpty()) DbgStatus.NO_SUGGESTION else DbgStatus.PENDING
         val now = updateNowMs()
         val suggestionId = "sugg_${++updateSuggestionCounter}"
+        updateLetterBaselines[suggestionId] = state.letters.associate { it.letterId to it.toBuilder().build() }
+        updateBrandBaselines[suggestionId] = brands[state.brandId]?.let { mapOf(it.brandId to it.toBuilder().build()) }.orEmpty()
         val suggestion = DealUpdateSuggestion.newBuilder()
             .setWorkspaceId(state.workspaceId)
             .setSuggestionId(suggestionId)
@@ -1032,8 +1304,10 @@ class FakeCloudApi : CloudApi {
         val state = updateDeals.getOrPut(dealId) { UpdateDealState(workspaceId = suggestion.workspaceId) }
         val existingApplied = updateAppliedBySuggestion[suggestionId]
         val results = mutableListOf<DealUpdateApplyItemResult>()
+        val updatedLetters = mutableListOf<com.toptomcruise.missy.v2.Letter>()
         if (existingApplied != null) {
             results += existingApplied.itemsList
+            updatedLetters += existingApplied.lettersList
         } else {
             if (suggestion.hasExpiresAt() && suggestion.expiresAt.seconds * 1000 <= now) {
                 throw ApiException("expired", 410, "已過期，請重新送出")
@@ -1116,6 +1390,41 @@ class FakeCloudApi : CloudApi {
                             }
                         }
                     }
+                    item.hasUpdateTodo() -> {
+                        val todoId = item.updateTodo.todoId
+                        val at = state.todos.indexOfFirst { it.todoId == todoId && it.dealId == dealId }
+                        if (at < 0) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                        } else {
+                            val old = state.todos[at]
+                            val finished = old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE ||
+                                old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED
+                            if (finished) {
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            } else {
+                                val builder = old.toBuilder().setRevision(old.revision + 1)
+                                if (item.updateTodo.text.isNotBlank()) builder.setText(item.updateTodo.text)
+                                if (item.updateTodo.dueDate.isNotBlank()) {
+                                    val raw = item.updateTodo.dueDate
+                                    val dueBuilder = com.toptomcruise.missy.v2.TodoDue.newBuilder()
+                                        .setState(com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_FIXED)
+                                        .setSource(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                                    if (raw.contains('T')) {
+                                        val local = java.time.LocalDateTime.parse(raw)
+                                        val instant = local.atZone(java.time.ZoneId.of("Asia/Taipei")).toInstant()
+                                        dueBuilder.setDueAt(timestampFromEpochMillis(instant.toEpochMilli()))
+                                    } else {
+                                        dueBuilder.setDueDate(raw)
+                                    }
+                                    builder.setDue(dueBuilder.build())
+                                }
+                                state.todos[at] = builder.build()
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
+                    }
                     item.hasAddTodo() -> {
                         val dueDate = item.addTodo.dueDate.substringBefore('T')
                         val todoId = "todo_${suggestionId.removePrefix("sugg_")}_update_$index"
@@ -1143,6 +1452,88 @@ class FakeCloudApi : CloudApi {
                         state.todos += created
                         results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
                     }
+                    item.hasAnswerPending() -> {
+                        val skip = answerPendingInState(
+                            state,
+                            dealId,
+                            item.answerPending.pendingId,
+                            item.answerPending.answer,
+                            now,
+                        )
+                        results += DealUpdateApplyItemResult.newBuilder()
+                            .setIndex(index)
+                            .setItem(item)
+                            .setApplied(skip == null)
+                            .apply { if (skip != null) setReason(skip) }
+                            .build()
+                    }
+                    item.hasRenameBrand() -> {
+                        val rename = item.renameBrand
+                        val current = brands[rename.brandId]
+                        val baseline = updateBrandBaselines[suggestionId]?.get(rename.brandId)
+                        when {
+                            current == null || rename.brandId != state.brandId -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                            baseline == null || current.revision != baseline.revision || current.displayName != baseline.displayName -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            brands.values.any { it.brandId != rename.brandId && BrandNameRules.sameName(it.displayName, rename.newName) } -> results +=
+                                DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN).build()
+                            else -> {
+                                brands[rename.brandId] = current.toBuilder()
+                                    .setDisplayName(rename.newName)
+                                    .setRevision(current.revision + 1)
+                                    .setUpdatedAt(timestampFromEpochMillis(now))
+                                    .build()
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
+                    }
+                    item.hasReviseLetter() -> {
+                        val revise = item.reviseLetter
+                        val at = state.letters.indexOfFirst { it.letterId == revise.letterId }
+                        if (at < 0) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE).build()
+                        } else {
+                            val current = state.letters[at]
+                            val baseline = updateLetterBaselines[suggestionId]?.get(current.letterId) ?: current
+                            val baselineBody = LetterBody.text(baseline.paragraphsList.map { it.text })
+                            val currentBody = LetterBody.text(current.paragraphsList.map { it.text })
+                            val changedAfterSuggestion = (revise.subject.isNotBlank() && current.subject != baseline.subject) ||
+                                (revise.body.isNotBlank() && currentBody != baselineBody)
+                            if (changedAfterSuggestion) {
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            } else {
+                                val nextRevision = current.revision + 1
+                                val ownership = current.ownershipList.toMutableList()
+                                val builder = current.toBuilder().setRevision(nextRevision)
+                                if (revise.subject.isNotBlank()) {
+                                    builder.subject = revise.subject
+                                    ownership.removeAll { it.field == com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_SUBJECT }
+                                    ownership += com.toptomcruise.missy.v2.FieldOwnership.newBuilder()
+                                        .setField(com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_SUBJECT)
+                                        .setOwner(com.toptomcruise.missy.v2.FieldOwner.FIELD_OWNER_HUMAN)
+                                        .setRevision(nextRevision).build()
+                                }
+                                if (revise.body.isNotBlank()) {
+                                    builder.clearParagraphs().addAllParagraphs(LetterBody.paragraphs(current.paragraphsList, revise.body))
+                                    ownership.removeAll { it.field == com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_BODY }
+                                    ownership += com.toptomcruise.missy.v2.FieldOwnership.newBuilder()
+                                        .setField(com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_BODY)
+                                        .setOwner(com.toptomcruise.missy.v2.FieldOwner.FIELD_OWNER_HUMAN)
+                                        .setRevision(nextRevision).build()
+                                }
+                                val updated = builder.clearOwnership().addAllOwnership(ownership).build()
+                                state.letters[at] = updated
+                                updatedLetters += updated
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
+                    }
                 }
             }
             updateSuggestions[suggestionId] = suggestion.toBuilder().setStatus(DealUpdateStatus.DEAL_UPDATE_STATUS_APPLIED).build()
@@ -1165,6 +1556,7 @@ class FakeCloudApi : CloudApi {
             .addAllItems(results)
             .addAllFacts(state.facts)
             .addAllTodos(state.todos)
+            .addAllLetters(updatedLetters)
             .build()
         updateAppliedBySuggestion[suggestionId] = result
         updateApplyReceipts[clientId] = result

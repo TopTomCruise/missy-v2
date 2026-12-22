@@ -3,12 +3,13 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/letter.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
-// 更新狀況（票 #222／#223／#275）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
-// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦」，
+// 更新狀況（票 #222／#223／#275／#285／#286／#287／#303）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿／品牌改名」，
 // 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
 // 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
 // 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -58,13 +59,63 @@ message DealUpdateAddTodo {
   string quote = 3;
 }
 
-// 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 改某一張既有待辦的內容或期限（票 #285，Tom 2026-12-22 定：同一件事細節變了用這項，
+// 整件事被取代用 close_todo＋add_todo）。todo_id 必須屬於這一案、還沒完成；
+// text 可空（空字串＝不改內容；超過 120 字截成 120 字加「…」），due_date 可空（空字串＝不改期限，
+// 格式沿用會後草稿待辦的期限欄位 YYYY-MM-DD 或 YYYY-MM-DDTHH:mm，當地時間）；
+// text 與 due_date 至少一個跟原本不同，否則解析時丟掉這一項；
+// quote 是輸入文字裡真的出現過的原句（上限 60 字）。套用不寫 Suppression、不刪待辦。
+message DealUpdateUpdateTodo {
+  string todo_id = 1;
+  string text = 2;
+  string due_date = 3;
+  string quote = 4;
+}
+
+// 回答一則待查（票 #286）。pending_id 必須屬於這一案且還沒回答；answer 是簡短答案，
+// 與其他 text 同一個上限（超過 120 字截成 120 字加「…」，空白才丟那一項）；quote 是輸入文字裡
+// 真的出現過的原句（上限 60 字，比對規則同其他種類）。套用時走跟人手動回答待查（PendingAnswer）相同的程式路徑：
+// 存成一筆已確認品牌事實並把待查標成已回答；待查在建議產生後已被回答時該項不套用。
+message DealUpdateAnswerPending {
+  string pending_id = 1;
+  string answer = 2;
+  string quote = 3;
+}
+
+// 調整未寄出的信稿（票 #287）。letter_id 必須是這一案、還沒寄出的信稿；
+// reason 是一句話說明為什麼要改（最多 30 字）；只放真的有改的欄位（主旨或內文，沿用信稿定義），
+// 改完跟原本一樣就不要提這一項；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+// 不會寄信，也不新建或刪掉信稿；套用時走信稿既有的欄位合併路徑。
+message DealUpdateReviseLetter {
+  string letter_id = 1;
+  string reason = 2;
+  string subject = 3; // 有改才填；空白表示主旨不變
+  string body = 4; // 有改才填；完整內文，段落之間空一行；空白表示內文不變
+  string quote = 5;
+}
+
+// 品牌改名（票 #303）。brand_id 必須是這一案所屬的品牌；new_name 是訊息明確顯示的正式名稱
+// （去頭尾空白後最多 40 字、不可含換行或控制字元，跟目前名稱一樣就丟掉這一項）；
+// 只在訊息明確顯示正式名稱、改名或錯字時建議，暱稱與簡稱不建議；
+// quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+// 套用走人手動改名（RenameBrand）的同一條雲端路徑；新名稱跟另一個既有品牌同名時不套用。
+message DealUpdateRenameBrand {
+  string brand_id = 1;
+  string new_name = 2;
+  string quote = 3;
+}
+
+// 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
     DealUpdateReplaceFact replace_fact = 2;
     DealUpdateCloseTodo close_todo = 3;
     DealUpdateAddTodo add_todo = 4;
+    DealUpdateUpdateTodo update_todo = 5;
+    DealUpdateAnswerPending answer_pending = 6;
+    DealUpdateReviseLetter revise_letter = 7;
+    DealUpdateRenameBrand rename_brand = 8;
   }
 }
 
@@ -108,11 +159,14 @@ message ApplyDealUpdateRequest {
   MutationRef mutation = 1;
 }
 
-// 沒套用的兩種原因；其餘失敗整份拒絕、什麼都不改。
+// 沒套用的原因；其餘失敗整份拒絕、什麼都不改。
 enum DealUpdateApplySkipReason {
   DEAL_UPDATE_APPLY_SKIP_REASON_UNSPECIFIED = 0;
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED = 1; // 目標在建議產生後被改過（版本不同）
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL = 2; // 目標已不在這一案（已搬走或不存在）
+  DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3; // 待查已被回答（手工或另一份建議）
+  DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4; // 信稿已寄出或已刪除，不能再改
+  DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN = 5; // 新名稱跟另一個既有品牌同名
 }
 
 // 逐項結果，順序與 suggestion.items 相同，index 從 0 起算。
@@ -120,16 +174,18 @@ message DealUpdateApplyItemResult {
   uint32 index = 1;
   DealUpdateItem item = 2;
   bool applied = 3;
-  // 只有 applied=false 時有值，且只會是上面兩種原因之一。
+  // 只有 applied=false 時有值，且只會是上面五種原因之一。
   DealUpdateApplySkipReason reason = 4;
   // 套用的 replace_fact：被取代前的舊案情（舊內容、舊來源、舊版本）；其他項目沒有。
   BrandFact previous_fact = 5;
 }
 
-// 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+// 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+// 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
 message DealUpdateApplyResult {
   Receipt receipt = 1;
   repeated DealUpdateApplyItemResult items = 2;
   repeated BrandFact facts = 3;
   repeated TodoCard todos = 4;
+  repeated Letter letters = 5;
 }

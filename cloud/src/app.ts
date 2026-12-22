@@ -38,7 +38,13 @@ import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
-import { compileDraftLines, estimateDraftTokens, estimateTextTokens, type DraftSourceKind } from "./draftProtocol";
+import {
+  MAX_REMEMBERED_TERMS_IN_DRAFT,
+  compileDraftLines,
+  estimateDraftTokens,
+  estimateTextTokens,
+  type DraftSourceKind,
+} from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -266,6 +272,20 @@ const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
  */
 function draftSourceKind(source: DraftSource): DraftSourceKind | null {
   return DRAFT_SOURCE_KINDS[source] ?? null;
+}
+
+/** 手機帶來的已記住詞只是這次請求的輸入：去掉空白、重複與超長，最多 200 個；不進 DB、不進日誌。 */
+function draftRememberedTerms(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const value of raw) {
+    const term = [...value.trim()].slice(0, 80).join("");
+    if (term.length === 0 || seen.has(term)) continue;
+    seen.add(term);
+    terms.push(term);
+    if (terms.length >= MAX_REMEMBERED_TERMS_IN_DRAFT) break;
+  }
+  return terms;
 }
 
 function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {
@@ -1024,6 +1044,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 來源只影響 prompt 的用詞，不進草稿、不進任何鍵（重送與冪等仍只看錄音）。
     const source = draftSourceKind(request.source);
     if (source === null) throw ApiError.badRequest("草稿來源不認得");
+    const rememberedTerms = draftRememberedTerms(request.rememberedTerms);
     const lines = compileDraftLines(
       request.transcript.map((segment) => ({
         speakerLabel: segment.speakerLabel,
@@ -1061,9 +1082,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
       const brands = await stub.brandCandidates(ctx);
       const deals = await stub.dealCandidates(ctx, requestedBrandId);
+      const contacts = await stub.contactCandidates(ctx, requestedBrandId);
       const meeting = { startedAt, timezone: request.timezone };
-      // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source);
+      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const drafted = await providers.llm.draft({
@@ -1075,6 +1097,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         timezone: request.timezone,
         brands,
         deals,
+        contacts,
+        rememberedTerms,
       });
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
       actualTokens = drafted.usage?.totalTokens ?? null;
@@ -1107,6 +1131,34 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "GET", path: "/v1/drafts/:draftId", name: "draft_get" }, async (c) => {
     const draft = await durableObject(c).getDraft(workspace(c), c.req.param("draftId"));
     return jsonResponse(JSON.parse(draft), 200);
+  });
+
+  // ---------------------------------------------------------------- 聯絡人（票 #291）
+
+  registerRoute(app, { method: "GET", path: "/v1/contacts", name: "contact_list" }, async (c) => {
+    const contacts = await durableObject(c).listContacts(workspace(c));
+    return jsonResponse(JSON.parse(contacts), 200);
+  });
+
+  /** 新增可上雲聯絡人：201 新建、200 重放（同 client_mutation_id）或 Email 重複衝突。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts", name: "contact_create" }, async (c) => {
+    const raw = await bodyText(c);
+    const outcome = await durableObject(c).createContact(workspace(c), raw);
+    return jsonResponse(JSON.parse(outcome.resultJson), outcome.created ? 201 : 200);
+  });
+
+  /** 修改聯絡人（票 #292）：版本衝突、已刪除、Email 重複都回 200＋CONFLICT 回執。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/edits", name: "contact_edit" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).updateContact(workspace(c), c.req.param("contactId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 軟刪除聯絡人（票 #292）：帶 MutationRef 本文，所以用 POST。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/delete", name: "contact_delete" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).deleteContact(workspace(c), c.req.param("contactId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   // ---------------------------------------------------------------- 品牌
@@ -1360,7 +1412,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const stub = durableObject(c);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, { ignoreUnknownFields: true });
     if (action.kind !== TodoActionKind.REPLY) {
-      const receipt = await stub.applyTodoAction(ctx, todoId, raw);
+      const receipt = await stub.applyTodoAction(ctx, todoId, raw, deps.now());
       return jsonResponse(JSON.parse(receipt), 200);
     }
 

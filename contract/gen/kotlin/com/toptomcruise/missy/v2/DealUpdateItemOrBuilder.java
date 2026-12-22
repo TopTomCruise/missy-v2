@@ -70,5 +70,65 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return Whether the updateTodo field is set.
+   */
+  boolean hasUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return The updateTodo.
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodo getUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder getUpdateTodoOrBuilder();
+
+  /**
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return Whether the answerPending field is set.
+   */
+  boolean hasAnswerPending();
+  /**
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return The answerPending.
+   */
+  com.toptomcruise.missy.v2.DealUpdateAnswerPending getAnswerPending();
+  /**
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder getAnswerPendingOrBuilder();
+
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return Whether the reviseLetter field is set.
+   */
+  boolean hasReviseLetter();
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return The reviseLetter.
+   */
+  com.toptomcruise.missy.v2.DealUpdateReviseLetter getReviseLetter();
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder getReviseLetterOrBuilder();
+
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return Whether the renameBrand field is set.
+   */
+  boolean hasRenameBrand();
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return The renameBrand.
+   */
+  com.toptomcruise.missy.v2.DealUpdateRenameBrand getRenameBrand();
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder getRenameBrandOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

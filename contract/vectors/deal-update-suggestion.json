@@ -1,6 +1,6 @@
 {
   "name": "deal-update-suggestion",
-  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo），套用時建立與會後草稿相同的待辦卡片。",
+  "note": "更新狀況（票 #222／#275／#285／#286／#287／#303）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo）、改既有待辦（update_todo，同一件事細節變了改內容或期限；整件事被取代用 close_todo＋add_todo）與回答待查（answer_pending）。新增待辦套用時建立與會後草稿相同的待辦卡片，改待辦走一般待辦更新路徑，回答待查套用時走人手動回答待查（PendingAnswer）相同的程式路徑；建議也可調整未寄出的信稿（revise_letter），套用時走信稿欄位合併路徑改草稿（不寄信）；品牌改名（rename_brand）套用時走人手動改名（RenameBrand）相同的雲端路徑，新名稱跟另一個既有品牌同名時不套用。",
   "endpoints": {
     "create": {
       "method": "POST",
@@ -28,7 +28,7 @@
   },
   "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
   "request": {
-    "text": "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄",
+    "text": "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄；報價單改到 12 月 28 日前寄給陳協理；預算上限 48 萬元，由陳協理核准；品牌正式改為晴禾生活選品",
     "clientMutationId": "cm_update_1"
   },
   "suggestion": {
@@ -65,7 +65,32 @@
           "dueDate": "2026-12-30",
           "quote": "12 月 30 日前寄出新版型錄"
         }
-      }
+      },
+      {
+        "updateTodo": {
+          "todoId": "todo_quote",
+          "text": "寄出第一階段正式報價單給陳協理",
+          "dueDate": "2026-12-28",
+          "quote": "報價單改到 12 月 28 日前寄給陳協理"
+        }
+      },
+      {
+        "answerPending": {
+          "pendingId": "pending_qinghe_budget_owner",
+          "answer": "預算上限 48 萬元，由總部陳協理核准",
+          "quote": "預算上限 48 萬元，由陳協理核准"
+        }
+      },
+      {
+        "reviseLetter": {
+          "letterId": "letter_qinghe_1_email",
+          "reason": "本季先暫緩，先改信稿說明",
+          "subject": "門市導入先暫緩，待確認後重啟",
+          "body": "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+          "quote": "林經理說本季先暫緩"
+        }
+      },
+      { "renameBrand": { "brandId": "brand_qinghe", "newName": "晴禾生活選品", "quote": "品牌正式改為晴禾生活選品" } }
     ],
     "createdAt": "2026-12-20T06:00:00Z",
     "expiresAt": "2027-01-19T06:00:00Z"
@@ -97,7 +122,11 @@
       "DEAL_UPDATE_STATUS_DISMISSED",
       "DEAL_UPDATE_STATUS_EXPIRED"
     ],
-    "add_todo_same_as_draft_todo": true
+    "add_todo_same_as_draft_todo": true,
+    "update_todo_same_as_manual_due": true,
+    "answer_pending_same_as_pending_answer": true,
+    "revise_letter_edits_draft_only": true,
+    "rename_brand_same_as_manual_rename": true
   },
   "applyRequest": {
     "mutation": {
@@ -181,7 +210,44 @@
           }
         },
         "applied": true
-      }
+      },
+      {
+        "index": 4,
+        "item": {
+          "updateTodo": {
+            "todoId": "todo_quote",
+            "text": "寄出第一階段正式報價單給陳協理",
+            "dueDate": "2026-12-28",
+            "quote": "報價單改到 12 月 28 日前寄給陳協理"
+          }
+        },
+        "applied": true
+      },
+      {
+        "index": 5,
+        "item": {
+          "answerPending": {
+            "pendingId": "pending_qinghe_budget_owner",
+            "answer": "預算上限 48 萬元，由總部陳協理核准",
+            "quote": "預算上限 48 萬元，由陳協理核准"
+          }
+        },
+        "applied": true
+      },
+      {
+        "index": 6,
+        "item": {
+          "reviseLetter": {
+            "letterId": "letter_qinghe_1_email",
+            "reason": "本季先暫緩，先改信稿說明",
+            "subject": "門市導入先暫緩，待確認後重啟",
+            "body": "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+            "quote": "林經理說本季先暫緩"
+          }
+        },
+        "applied": true
+      },
+      { "index": 7, "item": { "renameBrand": { "brandId": "brand_qinghe", "newName": "晴禾生活選品", "quote": "品牌正式改為晴禾生活選品" } }, "applied": true }
     ],
     "facts": [
       {
@@ -197,6 +263,18 @@
           "quote": "林經理說本季先暫緩",
           "occurredAt": "2026-12-20T06:05:00Z"
         },
+        "confirmedAt": "2026-12-20T06:05:00Z",
+        "revision": "1"
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "brandFactId": "bfact_qinghe_budget_owner",
+        "brandId": "brand_qinghe",
+        "text": "預算上限 48 萬元，由總部陳協理核准",
+        "createdAt": "2026-12-20T06:05:00Z",
+        "dealId": "deal_qinghe_wudian",
+        "pendingId": "pending_qinghe_budget_owner",
+        "state": "BRAND_FACT_STATE_CONFIRMED",
         "confirmedAt": "2026-12-20T06:05:00Z",
         "revision": "1"
       }
@@ -238,6 +316,62 @@
         "quickReplies": [],
         "revision": "1",
         "dealId": "deal_qinghe_wudian"
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_quote",
+        "draftId": "draft_qinghe_1",
+        "text": "寄出第一階段正式報價單給陳協理",
+        "due": {
+          "state": "TODO_DUE_STATE_FIXED",
+          "dueDate": "2026-12-28",
+          "source": "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY"
+        },
+        "state": "TODO_STATE_ADDED",
+        "acceptsInput": true,
+        "quickReplies": [],
+        "revision": "2",
+        "dealId": "deal_qinghe_wudian"
+      }
+    ],
+    "letters": [
+      {
+        "workspaceId": "ws_qinghe",
+        "letterId": "letter_qinghe_1_email",
+        "draftId": "draft_qinghe_1",
+        "channel": "LETTER_CHANNEL_EMAIL",
+        "revision": "3",
+        "to": [
+          {
+            "name": "林經理",
+            "email": "lin@qinghe.example"
+          }
+        ],
+        "subject": "門市導入先暫緩，待確認後重啟",
+        "paragraphs": [
+          {
+            "text": "林經理您好："
+          },
+          {
+            "text": "本季先暫緩，等確認後再重啟導入。"
+          },
+          {
+            "text": "下週三再一起對匯入欄位。"
+          }
+        ],
+        "attachments": [],
+        "ownership": [
+          {
+            "field": "LETTER_FIELD_SUBJECT",
+            "owner": "FIELD_OWNER_HUMAN",
+            "revision": "3"
+          },
+          {
+            "field": "LETTER_FIELD_BODY",
+            "owner": "FIELD_OWNER_HUMAN",
+            "revision": "3"
+          }
+        ]
       }
     ]
   }

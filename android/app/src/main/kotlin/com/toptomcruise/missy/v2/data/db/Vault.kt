@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
@@ -34,6 +35,7 @@ import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
 import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.CloudContact
 import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
@@ -778,6 +780,69 @@ class Vault(
                 company = normalized.company,
                 title = normalized.title,
                 tax_id = normalized.taxId,
+                cloud_contact_id = normalized.cloudContactId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
+            )
+            q.insertContactOrigin(id, normalized.origin.name)
+            normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
+            ContactWriteResult.Saved(q.selectContact(id).executeAsOne().toContact())
+        }
+    }
+
+    /**
+     * 雲端建立成功後寫回本機：回應遺失重開時背景 Pull 可能已用同 cloud_contact_id 寫入一列，
+     * 要在同一交易把表單的本機欄位補回該列，不重插、不誤判成 Email 衝突。
+     */
+    fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult {
+        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        val cloudId = normalized.cloudContactId ?: return createContact(draft)
+        return q.transactionWithResult {
+            val existing = q.selectContactByCloudId(cloudId).executeAsOneOrNull()
+            if (existing != null) {
+                q.updateContact(
+                    name = normalized.name,
+                    phone = normalized.phone ?: existing.phone,
+                    company_phone = normalized.companyPhone ?: existing.company_phone,
+                    phone_extension = normalized.phoneExtension ?: existing.phone_extension,
+                    line_name = normalized.lineName ?: existing.line_name,
+                    email = normalized.email,
+                    company = normalized.company ?: existing.company,
+                    title = normalized.title,
+                    tax_id = normalized.taxId ?: existing.tax_id,
+                    contact_id = existing.contact_id,
+                )
+                q.updateContactCloud(
+                    name = normalized.name,
+                    email = normalized.email,
+                    title = normalized.title,
+                    cloud_revision = normalized.cloudRevision,
+                    cloud_sync_problem = null,
+                    contact_id = existing.contact_id,
+                )
+                q.insertContactOrigin(existing.contact_id, normalized.origin.name)
+                q.deleteContactBrands(existing.contact_id)
+                normalized.brandIds.forEach { brandId -> q.insertContactBrand(existing.contact_id, brandId) }
+                return@transactionWithResult ContactWriteResult.Saved(q.selectContact(existing.contact_id).executeAsOne().toContact())
+            }
+            findDuplicateContact(normalized, excludingId = null)?.let {
+                return@transactionWithResult ContactWriteResult.Existing(it)
+            }
+            val id = "ct_${java.util.UUID.randomUUID()}"
+            q.insertContact(
+                contact_id = id,
+                name = normalized.name,
+                phone = normalized.phone,
+                company_phone = normalized.companyPhone,
+                phone_extension = normalized.phoneExtension,
+                line_name = normalized.lineName,
+                email = normalized.email,
+                company = normalized.company,
+                title = normalized.title,
+                tax_id = normalized.taxId,
+                cloud_contact_id = cloudId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
             )
             q.insertContactOrigin(id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
@@ -833,6 +898,9 @@ class Vault(
             title = contact.title,
             taxId = contact.taxId,
             origin = contact.origin,
+            cloudContactId = contact.cloudContactId,
+            cloudRevision = contact.cloudRevision,
+            cloudSyncProblem = contact.cloudSyncProblem,
         )
         val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
         return q.transactionWithResult {
@@ -853,6 +921,9 @@ class Vault(
                 company = normalized.company,
                 title = normalized.title,
                 tax_id = normalized.taxId,
+                cloud_contact_id = normalized.cloudContactId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
             )
             q.insertContactOrigin(contact.id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(contact.id, brandId) }
@@ -862,6 +933,78 @@ class Vault(
 
     fun contact(contactId: String): Contact? =
         q.selectContact(contactId).executeAsOneOrNull()?.toContact()
+
+    fun contactByCloudId(cloudContactId: String): Contact? =
+        q.selectContactByCloudId(cloudContactId).executeAsOneOrNull()?.toContact()
+
+    /** Pull 合併（#291）：同一本機交易；已配對只換雲端欄位，保留電話等本機欄位與 origin。 */
+    fun mergeCloudContacts(
+        clouds: List<CloudContact>,
+        heldCloudIds: Set<String> = emptySet(),
+        removeMissing: Boolean = true,
+    ): Boolean = q.transactionWithResult {
+        var changed = false
+        val before = q.selectAllContacts().executeAsList()
+        val matched = before.mapNotNull { row -> row.cloud_contact_id?.let { it to row } }.toMap()
+        val activeCloudIds = clouds.map { it.contactId }.toSet()
+        for (cloud in clouds) {
+            val name = cloud.name.trim()
+            val email = cleanText(cloud.email)?.lowercase(java.util.Locale.ROOT)
+            val title = cleanText(cloud.title)
+            val brands = cloud.brandIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+            val existing = matched[cloud.contactId]
+            if (existing != null) {
+                // 較舊的版本（回執重放、晚到的清單）不蓋掉手機上較新的內容（票 #292）。
+                if (cloud.revision < existing.cloud_revision) continue
+                val currentBrands = q.selectContactBrandIds(existing.contact_id).executeAsList()
+                val needsUpdate = existing.name != name || existing.email != email || existing.title != title ||
+                    existing.cloud_revision != cloud.revision || existing.cloud_sync_problem != null || currentBrands != brands
+                if (needsUpdate) {
+                    q.updateContactCloud(
+                        name = name,
+                        email = email,
+                        title = title,
+                        cloud_revision = cloud.revision,
+                        cloud_sync_problem = null,
+                        contact_id = existing.contact_id,
+                    )
+                    q.deleteContactBrands(existing.contact_id)
+                    brands.forEach { brandId -> q.insertContactBrand(existing.contact_id, brandId) }
+                    changed = true
+                }
+            } else {
+                val id = "ct_${java.util.UUID.randomUUID()}"
+                q.insertContact(
+                    contact_id = id,
+                    name = name,
+                    phone = null,
+                    company_phone = null,
+                    phone_extension = null,
+                    line_name = null,
+                    email = email,
+                    company = null,
+                    title = title,
+                    tax_id = null,
+                    cloud_contact_id = cloud.contactId,
+                    cloud_revision = cloud.revision,
+                    cloud_sync_problem = null,
+                )
+                q.insertContactOrigin(id, ContactOrigin.MANUAL.name)
+                brands.forEach { brandId -> q.insertContactBrand(id, brandId) }
+                changed = true
+            }
+        }
+        if (!removeMissing) return@transactionWithResult changed
+        for (row in before) {
+            val cloudId = row.cloud_contact_id ?: continue
+            if (cloudId in activeCloudIds || cloudId in heldCloudIds) continue
+            q.deleteContactBrands(row.contact_id)
+            q.deleteContactOrigin(row.contact_id)
+            q.deleteContact(row.contact_id)
+            changed = true
+        }
+        changed
+    }
 
     fun allContacts(): List<Contact> =
         q.selectAllContacts().executeAsList().map { it.toContact() }
@@ -894,6 +1037,9 @@ class Vault(
         origin = q.selectContactOrigin(contact_id).executeAsOneOrNull()
             ?.let { raw -> ContactOrigin.entries.firstOrNull { it.name == raw } }
             ?: ContactOrigin.MANUAL,
+        cloudContactId = cloud_contact_id,
+        cloudRevision = cloud_revision,
+        cloudSyncProblem = cloud_sync_problem,
     )
 
     private fun findDuplicateContact(candidate: ContactDraft, excludingId: String?): Contact? {
@@ -932,6 +1078,9 @@ class Vault(
             title = cleanText(draft.title),
             taxId = cleanText(draft.taxId),
             origin = draft.origin,
+            cloudContactId = cleanText(draft.cloudContactId),
+            cloudRevision = draft.cloudRevision,
+            cloudSyncProblem = cleanText(draft.cloudSyncProblem),
         )
     }
 
@@ -1415,8 +1564,90 @@ class Vault(
                     )
                 }
             }
+            // 更新狀況調整信稿（票 #287）：雲端套用後的完整信稿寫回同一張本地信稿表。
+            for (letter in result.lettersList) saveLetter(letter)
+            // 回答待查（票 #286）沿用 PendingAnswer TEXT 的狀態：已確認事實＋待查標已回答；
+            // 別台先回答了也只照雲端結果同步，不重複套用。
+            for (itemResult in result.itemsList) {
+                val item = if (itemResult.hasItem()) itemResult.item else continue
+                if (itemResult.applied && item.hasRenameBrand()) {
+                    applyBrandRenameInTransaction(item.renameBrand.brandId, item.renameBrand.newName)
+                }
+                if (!item.hasAnswerPending()) continue
+                val alreadyAnswered = itemResult.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED
+                if (!itemResult.applied && !alreadyAnswered) continue
+                val pendingId = item.answerPending.pendingId
+                val fact = result.factsList.firstOrNull { it.pendingId == pendingId && it.brandFactId.isNotBlank() }
+                if (!itemResult.applied && fact == null) continue
+                val row = q.selectPendingQuestion(pendingId).executeAsOneOrNull() ?: continue
+                val current = PendingCard(parsePending(row.payload_json), row.local_answer)
+                val brandFactId = fact?.brandFactId ?: current.question.brandFactId
+                val answer = when {
+                    itemResult.applied -> item.answerPending.answer
+                    fact != null -> fact.text
+                    else -> current.answer
+                }
+                if (current.question.status == PendingStatus.PENDING_STATUS_ANSWERED &&
+                    current.question.brandFactId == brandFactId &&
+                    current.answer == answer
+                ) continue
+                val nextRevision = if (current.question.status == PendingStatus.PENDING_STATUS_ANSWERED) {
+                    current.question.revision
+                } else {
+                    current.question.revision + 1
+                }
+                val nextQuestion = current.question.toBuilder()
+                    .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                    .setRevision(nextRevision)
+                    .apply { if (brandFactId.isNotBlank()) setBrandFactId(brandFactId) }
+                    .build()
+                updatePending(PendingCard(nextQuestion, answer))
+            }
         }
         notifyTodosChanged()
+    }
+
+    /** 品牌改名成功（人手動改名後或更新狀況建議套用）：同一品牌在案子、快照、草稿與目錄快取一起換新名字。 */
+    fun applyBrandRenameLocally(brandId: String, newName: String) {
+        q.transaction { applyBrandRenameInTransaction(brandId, newName) }
+        notifyTodosChanged()
+    }
+
+    private fun applyBrandRenameInTransaction(brandId: String, newName: String) {
+        if (brandId.isBlank() || newName.isBlank()) return
+        val cached = q.selectBrandCache(brandId).executeAsOneOrNull()
+        val oldBrand = cached?.let { row ->
+            runCatching { Brand.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
+        }
+        val nextBrand = (oldBrand ?: Brand.newBuilder().setBrandId(brandId).build())
+            .toBuilder()
+            .setDisplayName(newName)
+            .setRevision((oldBrand?.revision ?: 0L) + 1)
+            .setUpdatedAt(timestampFromEpochMillis(clock.nowMs()))
+            .build()
+        upsertBrandCache(nextBrand)
+        for (deal in allDeals()) {
+            if (deal.brandId != brandId) continue
+            val row = dealRow(deal.dealId)
+            saveDeal(
+                deal.toBuilder().setBrandDisplayName(newName).build(),
+                pending = row?.pending == 1L,
+                sortOrder = row?.sort_order,
+            )
+        }
+        for (snapshot in allDealSnapshots()) {
+            if (snapshot.deal.brandId != brandId) continue
+            saveDealSnapshot(snapshot.toBuilder().setDeal(snapshot.deal.toBuilder().setBrandDisplayName(newName).build()).build())
+        }
+        for (row in allDrafts()) {
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+            if (draft.brandId != brandId) continue
+            q.updateDraftRevision(
+                revision = row.revision,
+                payload_json = ProtoJson.write(draft.toBuilder().setBrandDisplayName(newName).build()),
+                draft_id = row.draft_id,
+            )
+        }
     }
 
     /** 案子快照裡的那一件待辦：本機沒有那一場草稿時，待辦動作仍沿用同一個引擎讀它。 */

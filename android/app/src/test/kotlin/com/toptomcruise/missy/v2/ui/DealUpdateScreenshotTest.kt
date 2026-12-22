@@ -36,23 +36,59 @@ class DealUpdateScreenshotTest {
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
-    private data class Shot(val name: String, val id: T1StateId, val receiptOnly: Boolean = false)
+    private data class Shot(
+        val name: String,
+        val id: T1StateId,
+        val receiptOnly: Boolean = false,
+        val answerPendingOnly: Boolean = false,
+        val renameBrandOnly: Boolean = false,
+    )
 
     private val current = mutableStateOf(T1StateId.S28)
     private val scale = mutableFloatStateOf(1f)
     private val generation = mutableIntStateOf(0)
     private val receiptOnly = mutableStateOf(false)
+    private val answerPendingOnly = mutableStateOf(false)
+    private val renameBrandOnly = mutableStateOf(false)
 
     @Test
     fun captureDealUpdateStatesAt100And130() {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
-                key(current.value, generation.intValue, receiptOnly.value) {
-                    if (receiptOnly.value) {
-                        T1CatalogScreen(catalogUi(current.value).copy(notice = null))
-                    } else {
-                        T1CatalogApp(current.value)
+                key(current.value, generation.intValue, receiptOnly.value, answerPendingOnly.value, renameBrandOnly.value) {
+                    when {
+                        receiptOnly.value -> T1CatalogScreen(catalogUi(current.value).copy(notice = null))
+                        renameBrandOnly.value -> {
+                            val base = catalogUi(current.value)
+                            val pager = base.statusPager?.copy(
+                                suggestedFacts = emptyList(),
+                                updatedTodos = emptyList(),
+                                revisedLetters = emptyList(),
+                                renamedBrands = listOf(DealUpdateItemView(DealUpdateItemKindUi.RENAME_BRAND, "晴禾選品 → 晴禾生活選品", "客戶說品牌正式名稱是晴禾生活選品")),
+                            )
+                            T1CatalogScreen(base.copy(statusPager = pager))
+                        }
+                        answerPendingOnly.value -> {
+                            val base = catalogUi(current.value)
+                            T1CatalogScreen(
+                                base.copy(
+                                    statusPager = base.statusPager?.copy(
+                                        suggestedFacts = emptyList(),
+                                        addedTodos = emptyList(),
+                                        answeredPendings = listOf(
+                                            DealUpdateItemView(
+                                                kind = DealUpdateItemKindUi.ANSWER_PENDING,
+                                                title = "預算上限 48 萬元，由陳協理核准",
+                                                quote = "預算上限 48 萬元，由陳協理核准",
+                                                pendingQuestion = "預算上限與最終核決人是誰？",
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            )
+                        }
+                        else -> T1CatalogApp(current.value)
                     }
                 }
             }
@@ -63,6 +99,8 @@ class DealUpdateScreenshotTest {
             Shot("S30-sending", T1StateId.S30),
             Shot("S31-unclear", T1StateId.S31),
             Shot("S8-pager", T1StateId.S8),
+            Shot("S8-answer-pending", T1StateId.S8, answerPendingOnly = true),
+            Shot("S8-rename-brand", T1StateId.S8, renameBrandOnly = true),
             Shot("S24-undo", T1StateId.S24),
             Shot("S24-receipt", T1StateId.S24, receiptOnly = true),
         )
@@ -70,11 +108,17 @@ class DealUpdateScreenshotTest {
             for (fontScale in listOf(1f, 1.3f)) {
                 scale.floatValue = fontScale
                 receiptOnly.value = shot.receiptOnly
+                answerPendingOnly.value = shot.answerPendingOnly
+                renameBrandOnly.value = shot.renameBrandOnly
                 current.value = shot.id
                 generation.intValue++
                 compose.waitForIdle()
                 if (shot.id == T1StateId.S24) {
                     compose.onNodeWithTag("todo-receipt:todo_wudian_2").performScrollTo()
+                    compose.waitForIdle()
+                }
+                if (shot.id == T1StateId.S8) {
+                    compose.onNodeWithTag(if (shot.renameBrandOnly) "status-rename-brand:0" else "status-revise-letter:0").performScrollTo()
                     compose.waitForIdle()
                 }
                 capture(out, "${shot.name}-${(fontScale * 100).toInt()}")

@@ -3,25 +3,41 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
+import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
+
 import {
   ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
   DealUpdateAddTodoSchema,
+  DealUpdateAnswerPendingSchema,
   DealUpdateApplyItemResultSchema,
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
   DealUpdateCloseTodoSchema,
   DealUpdateItemSchema,
+  DealUpdateRenameBrandSchema,
   DealUpdateReplaceFactSchema,
+  DealUpdateReviseLetterSchema,
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
+  DealUpdateUpdateTodoSchema,
   type DealUpdateApplyItemResult,
   type DealUpdateItem,
   type DealUpdateSuggestion,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
+import {
+  ContactListSchema,
+  ContactMutationResultSchema,
+  ContactSchema,
+  ContactState,
+  CreateContactSchema,
+  DeleteContactSchema,
+  UpdateContactSchema,
+  type Contact,
+} from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import {
   AssignDraftBrandSchema,
   BrandAssignmentResultSchema,
@@ -57,6 +73,7 @@ import {
   LetterEditSchema,
   LetterField,
   type FieldOwnership,
+  type Letter,
   type LetterAttachment,
   type LetterParagraph,
   type Recipient,
@@ -67,7 +84,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { LocalSourceRefSchema, type LocalSourceRef } from "../../contract/gen/ts/missy/v2/local_source_pb.js";
 import { FacetEvidenceSchema, FacetEvidenceStatus, MeddicFacetSchema, MeddicFrameworkSchema, type FacetEvidence } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { MutationRefSchema, ReceiptSchema, ReceiptStatus, type MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import { MutationRefSchema, ReceiptSchema, ReceiptStatus, type MutationRef, type Receipt } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import {
   PendingAnswerKind,
   PendingAnswerSchema,
@@ -112,6 +129,20 @@ import {
 
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import {
+  CONTACT_STATE_ACTIVE,
+  MAX_CONTACT_BRANDS,
+  MAX_CONTACT_NAME_CHARS,
+  MAX_CONTACT_TITLE_CHARS,
+  decideContactCreate,
+  normalizeContactInput,
+  type ContactCandidate,
+  type ContactInputProblem,
+  type ContactWriteInput,
+} from "./contacts";
+import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
+import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
+import { refitRecipients } from "./letterRecipients";
+import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
   normalizeBrandDisplayName,
@@ -124,12 +155,20 @@ import {
 import {
   decideDealUpdateApply,
   parseStoredApplyOutcomes,
+  type ApplyBrandSnapshot,
   type ApplyFactSnapshot,
   type ApplyItemOutcome,
+  type ApplyLetterSnapshot,
+  type ApplyPendingSnapshot,
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
-import { DEAL_UPDATE_TIMEZONE, type DealUpdateDealContext, type DealUpdatePlanItem } from "./dealUpdateProtocol";
+import {
+  DEAL_UPDATE_TIMEZONE,
+  MAX_UPDATE_FACT_TEXT_CHARS,
+  type DealUpdateDealContext,
+  type DealUpdatePlanItem,
+} from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -146,6 +185,7 @@ import {
 import {
   BrandFactId,
   BrandId,
+  ContactId,
   DealId,
   DraftId,
   LetterId,
@@ -159,6 +199,7 @@ import {
   evidenceIdFor,
   isSafeIdPart,
   letterIdFor,
+  mintContactId,
   mintDealId,
   mintId,
   mintSuggestionId,
@@ -170,7 +211,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanDismissedTodo, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -197,6 +238,27 @@ interface BrandRow {
   createdAt: string;
   updatedAt: string;
 }
+
+function contactStateFromDb(value: number): ContactState {
+  switch (value) {
+    case ContactState.ACTIVE:
+      return ContactState.ACTIVE;
+    case ContactState.DELETED:
+      return ContactState.DELETED;
+    default:
+      throw new Error(`SQLite contact.state 不是契約列舉：${value}`);
+  }
+}
+
+const CONTACT_INPUT_REASON: Record<ContactInputProblem, string> = {
+  name_or_email_required: "姓名或 Email 至少填一項",
+  name_too_long: `姓名最多 ${MAX_CONTACT_NAME_CHARS} 字`,
+  name_control_chars: "姓名不可含換行或其他控制字元",
+  title_too_long: `職稱最多 ${MAX_CONTACT_TITLE_CHARS} 字`,
+  title_control_chars: "職稱不可含換行或其他控制字元",
+  email_invalid: "Email 格式不正確",
+  brand_count: `品牌需 1–${MAX_CONTACT_BRANDS} 個`,
+};
 
 /** 品牌顯示名稱不合法就 400；是哪一種問題由 brands.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
 const BRAND_NAME_REASON: Record<Exclude<BrandAssignmentProblem, "unknown_brand">, string> = {
@@ -256,6 +318,36 @@ function maybeNum(row: unknown, key: string): number | null {
 function maybeText(row: unknown, key: string): string | null {
   const value = (row as Row)[key];
   return typeof value === "string" ? value : null;
+}
+
+interface StoredTerminologySuggestion {
+  readonly term: string;
+  readonly heardAs: string;
+  readonly line: number;
+}
+
+/** 草稿建議的詞存在 draft 的 JSON 欄位；壞資料當空陣列，不拖垮整份草稿讀取。 */
+function parseStoredTerminologySuggestions(raw: string | null): StoredTerminologySuggestion[] {
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const result: StoredTerminologySuggestion[] = [];
+  for (const item of parsed) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const term = typeof entry["term"] === "string" ? entry["term"].trim() : "";
+    const heardAs = typeof entry["heardAs"] === "string" ? entry["heardAs"].trim() : "";
+    const line = entry["line"];
+    if (term.length === 0 || heardAs.length === 0 || typeof line !== "number" || !Number.isInteger(line) || line < 1) continue;
+    result.push({ term, heardAs, line });
+    if (result.length >= 3) break;
+  }
+  return result;
 }
 
 function jsonArray(raw: string): JsonValue[] {
@@ -408,6 +500,21 @@ export type BeginDealUpdateOutcome =
   | { readonly kind: "busy"; readonly retryAfterMs: number }
   | { readonly kind: "acquired"; readonly claim: ClaimHandover; readonly context: DealUpdateDealContext };
 
+function pendingApplyStatusOf(status: number): ApplyPendingSnapshot["status"] {
+  switch (status) {
+    case PendingStatus.OPEN:
+      return "open";
+    case PendingStatus.ANSWERED:
+      return "answered";
+    case PendingStatus.NOT_DISCUSSED:
+      return "not_discussed";
+    case PendingStatus.NEVER_ASK_AGAIN:
+      return "never_ask_again";
+    default:
+      return "answered";
+  }
+}
+
 function dealUpdateApplyStatusOf(status: DealUpdateStatus): SuggestionApplyStatus {
   switch (status) {
     case DealUpdateStatus.PENDING:
@@ -442,6 +549,13 @@ interface LetterRow {
   ownership: FieldOwnership[];
 }
 
+interface LetterFieldChange {
+  readonly field: LetterField;
+  readonly text?: string;
+  readonly paragraphIndex?: number;
+  readonly recipients?: readonly Recipient[];
+}
+
 interface SuggestionRow {
   suggestionId: SuggestionId;
   letterId: LetterId;
@@ -473,6 +587,9 @@ type ReceiptOperation =
   | "draft_assign"
   | "brand_rename"
   | "brand_create"
+  | "contact_create"
+  | "contact_edit"
+  | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
   | "deal_update_apply";
@@ -487,6 +604,9 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "draft_assign",
   "brand_rename",
   "brand_create",
+  "contact_create",
+  "contact_edit",
+  "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
   "deal_update_apply",
@@ -1138,6 +1258,39 @@ export class WorkspaceDO extends DurableObject<Env> {
             finished: state === TodoState.DONE || state === TodoState.DISMISSED,
           };
         });
+      const pendings: ApplyPendingSnapshot[] = this.sql()
+        .exec(
+          `SELECT p.pending_id, p.status FROM pending p
+             JOIN draft d ON d.draft_id = p.draft_id
+            WHERE d.deal_id = ? ORDER BY p.rowid`,
+          dealId,
+        )
+        .toArray()
+        .map((pendingRow) => ({
+          pendingId: text(pendingRow, "pending_id"),
+          status: pendingApplyStatusOf(num(pendingRow, "status")),
+        }));
+      const letters: ApplyLetterSnapshot[] = this.dealLetterRows(dealId).map(({ letter }) => ({
+        letterId: letter.letterId,
+        dealId,
+        revision: letter.revision,
+        subject: letter.subject,
+        body: letterBodyText(letter.paragraphs),
+        ownership: letter.ownership
+          .filter((entry) => entry.field === LetterField.SUBJECT || entry.field === LetterField.BODY)
+          .map((entry) => ({
+            field: entry.field === LetterField.SUBJECT ? ("subject" as const) : ("body" as const),
+            revision: Number(entry.revision),
+          })),
+      }));
+      const brands: ApplyBrandSnapshot[] = this.sql()
+        .exec("SELECT brand_id, display_name, revision FROM brand ORDER BY rowid")
+        .toArray()
+        .map((brandRow) => ({
+          brandId: text(brandRow, "brand_id"),
+          displayName: text(brandRow, "display_name"),
+          revision: num(brandRow, "revision"),
+        }));
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1147,6 +1300,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         items,
         facts,
         todos,
+        pendings,
+        letters,
+        brands,
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1220,6 +1376,62 @@ export class WorkspaceDO extends DurableObject<Env> {
               });
               break;
             }
+            case "answer_pending": {
+              // 跟人手動回答待查（PendingAnswer TEXT）共用的同一條寫入路徑。
+              const pendingRow = this.sql()
+                .exec("SELECT * FROM pending WHERE pending_id = ?", change.pendingId)
+                .toArray()[0];
+              if (pendingRow === undefined || num(pendingRow, "status") !== PendingStatus.OPEN) {
+                throw new Error("回答待查時目標狀態已改變");
+              }
+              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt);
+              break;
+            }
+            case "update_todo": {
+              const todoId = TodoId.trust(change.todoId);
+              if (change.text !== null) {
+                // 跟人手動改內容同一條一般待辦更新路徑（applyTodoAction 的 UPDATE_TEXT 也呼叫 applyTodoTextUpdate）。
+                const textMutation = create(MutationRefSchema, {
+                  workspaceId: mutation.workspaceId,
+                  clientMutationId: `cm_${suggestionId}_todo_${change.index}`,
+                  entityId: todoId,
+                  baseRevision: BigInt(change.revision - 1),
+                });
+                const textResult = this.applyTodoTextUpdate(textMutation, todoId, change.text);
+                if (textResult.kind !== "applied") throw new Error("改待辦內容時目標版本不一致");
+              }
+              if (change.dueDate !== null || change.dueAt !== null) {
+                // 改期限跟人手動改期限同一條路（finishTodoReply 也用這個 helper）：只換期限與來源，不動文字與狀態。
+                const updatedDue = this.updateTodoDue(
+                  todoId,
+                  {
+                    ...(change.dueDate === null ? {} : { dueDate: change.dueDate }),
+                    ...(change.dueAt === null ? {} : { dueAt: change.dueAt }),
+                  },
+                  TodoDueSource.AGENT_FROM_USER_REPLY,
+                  change.revision,
+                  dealId,
+                );
+                if (updatedDue !== 1) throw new Error("改待辦期限時目標已不在這一案");
+              }
+              break;
+            }
+            case "revise_letter": {
+              const current = this.loadLetter(LetterId.trust(change.letterId));
+              if (current === null) throw new Error("調整信稿時目標已不存在");
+              const edits: LetterFieldChange[] = [];
+              if (change.subject !== undefined) edits.push({ field: LetterField.SUBJECT, text: change.subject });
+              if (change.body !== undefined) edits.push({ field: LetterField.BODY, text: change.body, paragraphIndex: 0 });
+              this.saveLetter(this.applyLetterFieldChanges(current, edits));
+              break;
+            }
+            case "rename_brand": {
+              // 跟人手動改名（renameBrand）共用同一支寫入；名字與版本在同一個交易更新。
+              const current = this.loadBrand(BrandId.trust(change.brandId));
+              if (current === null) throw new Error("改名時品牌已不存在");
+              this.applyBrandRename(current, change.displayName, change.renamedAt);
+              break;
+            }
             default: {
               const _exhaustive: never = change;
               throw new Error(`未知的套用變更：${String(_exhaustive)}`);
@@ -1238,6 +1450,16 @@ export class WorkspaceDO extends DurableObject<Env> {
 
       const factsAfter = this.sql().exec("SELECT * FROM brand_fact WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
       const todosAfter = this.sql().exec("SELECT * FROM todo WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
+      const dealLetterById = new Map<string, LetterRow>();
+      for (const { letter } of this.dealLetterRows(dealId)) dealLetterById.set(letter.letterId, letter);
+      const referencedLetterIds = new Set<string>();
+      for (const item of items) {
+        if (item.kind === "revise_letter") referencedLetterIds.add(item.letterId);
+      }
+      const lettersAfter = [...referencedLetterIds]
+        .map((letterId) => dealLetterById.get(letterId))
+        .filter((letter): letter is LetterRow => letter !== undefined)
+        .map((letter) => this.letterMessage(letter));
       const receiptJson = this.appliedReceipt(mutation, 1, nowMs);
       const resultJson = JSON.stringify(
         toJson(
@@ -1247,6 +1469,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             items: decision.results.map((outcome) => this.dealUpdateApplyItemResultMessage(outcome, items[outcome.index])),
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
+            letters: lettersAfter,
           }),
         ),
       );
@@ -1300,7 +1523,13 @@ export class WorkspaceDO extends DurableObject<Env> {
         ? DealUpdateApplySkipReason.UNSPECIFIED
         : outcome.reason === "target_changed"
           ? DealUpdateApplySkipReason.TARGET_CHANGED
-          : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
+          : outcome.reason === "target_not_in_deal"
+            ? DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL
+            : outcome.reason === "pending_already_answered"
+              ? DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED
+              : outcome.reason === "brand_name_taken"
+                ? DealUpdateApplySkipReason.BRAND_NAME_TAKEN
+                : DealUpdateApplySkipReason.LETTER_UNAVAILABLE;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
       item: this.dealUpdateItemMessage(item),
@@ -1329,34 +1558,82 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private loadDealUpdateContext(deal: DealRow, nowMs: number): DealUpdateDealContext {
+    const brand = this.loadBrand(deal.brandId);
     const factRows = this.sql()
       .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
       .toArray();
     const todoRows = this.sql()
       .exec(
-        "SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
+        "SELECT todo_id, text, state, revision, due_date, due_at FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
         deal.dealId,
         TodoState.DONE,
         TodoState.DISMISSED,
       )
       .toArray();
+    const dismissedTodos = this.dismissedTodosByDeal(deal.brandId).get(deal.dealId) ?? [];
+    const pendingRows = this.sql()
+      .exec(
+        `SELECT p.pending_id, p.reason FROM pending p
+           JOIN draft d ON d.draft_id = p.draft_id
+          WHERE d.deal_id = ? AND p.status = ? ORDER BY p.rowid`,
+        deal.dealId,
+        PendingStatus.OPEN,
+      )
+      .toArray();
+    const letterRows = this.dealLetterRows(deal.dealId).slice(0, 2);
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
+      ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
+      ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
       facts: factRows.map((row) => ({
         factId: text(row, "brand_fact_id"),
         text: text(row, "text"),
         state: factStateOf(row) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
         revision: factRevisionOf(row),
       })),
-      todos: todoRows.map((row) => ({
-        todoId: text(row, "todo_id"),
-        text: text(row, "text"),
-        state: TodoState[num(row, "state")] ?? String(num(row, "state")),
-        revision: num(row, "revision"),
+      todos: todoRows.map((row) => {
+        const dueDate = maybeText(row, "due_date");
+        const dueAt = maybeText(row, "due_at");
+        return {
+          todoId: text(row, "todo_id"),
+          text: text(row, "text"),
+          state: TodoState[num(row, "state")] ?? String(num(row, "state")),
+          revision: num(row, "revision"),
+          ...(dueDate === null ? {} : { dueDate }),
+          ...(dueAt === null ? {} : { dueAt }),
+        };
+      }),
+      pendings: pendingRows.map((row) => ({
+        pendingId: text(row, "pending_id"),
+        question: text(row, "reason"),
+      })),
+      letters: letterRows.map(({ letter }) => ({
+        letterId: letter.letterId,
+        channel: letter.channel === LetterChannel.LINE ? "line" : "email",
+        subject: letter.subject,
+        body: letterBodyText(letter.paragraphs),
+        revision: letter.revision,
       })),
     };
+  }
+
+  /** 這一案的信稿（最新草稿最新的信稿排前面），只讀草稿仍屬於這一案的信稿。 */
+  private dealLetterRows(dealId: DealId): { letter: LetterRow; dealId: DealId }[] {
+    const rows = this.sql()
+      .exec(
+        `SELECT l.letter_id FROM letter l JOIN draft d ON d.draft_id = l.draft_id
+          WHERE d.deal_id = ? ORDER BY d.created_at DESC, l.rowid DESC`,
+        dealId,
+      )
+      .toArray();
+    const result: { letter: LetterRow; dealId: DealId }[] = [];
+    for (const row of rows) {
+      const letter = this.loadLetter(LetterId.trust(text(row, "letter_id")));
+      if (letter !== null) result.push({ letter, dealId });
+    }
+    return result;
   }
 
   private dealUpdateSuggestionMessage(suggestionId: SuggestionId): DealUpdateSuggestion {
@@ -1415,6 +1692,53 @@ export class WorkspaceDO extends DurableObject<Env> {
             value: create(DealUpdateAddTodoSchema, {
               text: item.text,
               dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "answer_pending":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "answerPending",
+            value: create(DealUpdateAnswerPendingSchema, {
+              pendingId: item.pendingId,
+              answer: item.answer,
+              quote: item.quote,
+            }),
+          },
+        });
+      case "update_todo":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "updateTodo",
+            value: create(DealUpdateUpdateTodoSchema, {
+              todoId: item.todoId,
+              text: item.text ?? "",
+              dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "revise_letter":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "reviseLetter",
+            value: create(DealUpdateReviseLetterSchema, {
+              letterId: item.letterId,
+              reason: item.reason,
+              subject: item.subject ?? "",
+              body: item.body ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "rename_brand":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "renameBrand",
+            value: create(DealUpdateRenameBrandSchema, {
+              brandId: item.brandId,
+              newName: item.newName,
               quote: item.quote,
             }),
           },
@@ -1545,8 +1869,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             deal_id, assignment_status, assignment_source, suggested_short_name,
-                            brand_assignment_status, brand_assignment_source, suggested_brand_name)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            brand_assignment_status, brand_assignment_source, suggested_brand_name, terminology_suggestions_json)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
         brand.brandId,
@@ -1594,6 +1918,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         brand.status,
         brand.source,
         brand.suggestedName,
+        JSON.stringify(input.plan.terminologySuggestions),
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       input.plan.summary.points.forEach((point, index) => {
@@ -1640,6 +1965,10 @@ export class WorkspaceDO extends DurableObject<Env> {
           dealId: guess,
         });
       });
+      // 收件人的姓名與 Email 只從這個品牌仍在的聯絡人查（票 #294）；模型寫的不採用。
+      const brandContacts = this.contactsOfBrand(brand.brandId);
+      const recipientsOf = (planned: readonly PlanRecipient[] | undefined) =>
+        resolveDraftRecipients(planned ?? [], brandContacts).map((recipient) => create(RecipientSchema, recipient));
       const seenLetterChannels = new Set<unknown>();
       for (const letter of input.plan.letters) {
         // 契約的 letter_id 由 channel 決定；同一 channel 的第二封不進 INSERT，避免整份草稿 500。
@@ -1647,9 +1976,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         seenLetterChannels.add(letter.channel);
         const channel = letter.channel;
         const channelValue = channel === "line" ? LetterChannel.LINE : LetterChannel.EMAIL;
-        const to = (letter.to ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const cc = (letter.cc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const bcc = (letter.bcc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const to = recipientsOf(letter.to);
+        const cc = recipientsOf(letter.cc);
+        const bcc = recipientsOf(letter.bcc);
         const paragraphs = letter.paragraphs.map((paragraph) => {
           const ref = pendingRef(paragraph.pendingKey);
           return create(LetterParagraphSchema, {
@@ -1873,6 +2202,44 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
+  /**
+   * 人手動回答（PendingAnswer CONFIRM／TEXT）與更新狀況建議回答待查共用的唯一寫入路徑：
+   * 存成已確認品牌事實（跟著草稿的案子走），並把待查標成已回答、版號加一。
+   */
+  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string): void {
+    const pendingId = PendingId.trust(text(row, "pending_id"));
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
+    const brandId = BrandId.trust(text(draftRow, "brand_id"));
+    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
+    const dealId = maybeText(draftRow, "deal_id");
+    const factId = brandFactIdFor(pendingId);
+    this.sql().exec(
+      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                 state, source_json, confirmed_at, later_until, revision, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
+       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
+         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
+         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+      factId,
+      text(row, "draft_id"),
+      brandId,
+      answerText,
+      pendingId,
+      createdAt,
+      dealId,
+      BrandFactState.CONFIRMED,
+      createdAt,
+      createdAt,
+    );
+    this.sql().exec(
+      "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+      PendingStatus.ANSWERED,
+      factId,
+      num(row, "revision") + 1,
+      pendingId,
+    );
+  }
+
   async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
     const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
@@ -1896,41 +2263,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
-    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
-    const dealId = maybeText(draftRow, "deal_id");
     const createdAt = new Date().toISOString();
 
     switch (answer.kind) {
       case PendingAnswerKind.CONFIRM:
       case PendingAnswerKind.TEXT: {
         if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
-        const factId = brandFactIdFor(pendingId);
         this.ctx.storage.transactionSync(() => {
-          this.sql().exec(
-            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                       state, source_json, confirmed_at, later_until, revision, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
-             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-               state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-               later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
-            factId,
-            text(row, "draft_id"),
-            brandId,
-            answer.text,
-            pendingId,
-            createdAt,
-            dealId,
-            BrandFactState.CONFIRMED,
-            createdAt,
-            createdAt,
-          );
-          this.sql().exec(
-            "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
-            PendingStatus.ANSWERED,
-            factId,
-            revision + 1,
-            pendingId,
-          );
+          this.applyPendingTextAnswer(row, answer.text, createdAt);
         });
         return this.saveReceipt("pending_answer", mutation, this.appliedReceipt(mutation, revision + 1));
       }
@@ -1966,15 +2306,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
   }
 
-  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string): Promise<string> {
+  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string, nowMs: number = Date.now()): Promise<string> {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
-    const replayed = this.replayReceipt("todo_action", mutation);
-    if (replayed !== null) return replayed;
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
     if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    if (action.kind === TodoActionKind.UPDATE_TEXT) {
+      // 一般的待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用呼叫同一個函式與同一條路由語意。
+      return this.applyTodoTextUpdate(mutation, todoId, action.text).receiptJson;
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return replayed;
     const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
     if (row === undefined) throw ApiError.notFound("找不到這張待辦");
     const revision = num(row, "revision");
@@ -1985,7 +2329,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     switch (action.kind) {
       case TodoActionKind.ADD:
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
           next,
           todoId,
@@ -1994,7 +2338,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
@@ -2005,13 +2349,23 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.DONE,
           next,
           todoId,
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
+        const reason = action.removalReason;
+        if (
+          reason !== SuppressionReason.UNSPECIFIED &&
+          reason !== SuppressionReason.ALREADY_HANDLED &&
+          reason !== SuppressionReason.TOO_EARLY &&
+          reason !== SuppressionReason.DONT_SUGGEST_THIS_KIND
+        ) {
+          throw ApiError.badRequest("移除原因不認得");
+        }
+        const storedReason = reason === SuppressionReason.UNSPECIFIED ? null : reason;
         const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
         const dealId = maybeText(row, "deal_id");
         const dealRow =
@@ -2021,10 +2375,13 @@ export class WorkspaceDO extends DurableObject<Env> {
         const brandRow = draftRow ?? dealRow;
         if (brandRow === undefined) throw new Error("待辦找不到所屬品牌");
         const brandId = BrandId.trust(text(brandRow, "brand_id"));
-        this.ctx.storage.transactionSync(() => {
+        const removedAt = new Date(nowMs).toISOString();
+        return this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = ?, removed_at = ?, revision = ? WHERE todo_id = ?",
             TodoState.DISMISSED,
+            storedReason,
+            removedAt,
             next,
             todoId,
           );
@@ -2033,10 +2390,10 @@ export class WorkspaceDO extends DurableObject<Env> {
             "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
             brandId,
             `projection:todo:${todoId}`,
-            new Date().toISOString(),
+            removedAt,
           );
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       }
       case TodoActionKind.REPLY:
         // D5Q：回覆要交給模型讀懂（路由層先呼叫模型，再走 finishTodoReply 寫入）；
@@ -2219,19 +2576,100 @@ export class WorkspaceDO extends DurableObject<Env> {
     const next = revision + 1;
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
-      this.sql().exec(
-        "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
-        TodoDueState.FIXED,
-        due.dueDate ?? null,
-        due.dueAt ?? null,
-        TodoDueSource.AGENT_FROM_USER_REPLY,
-        next,
-        todoId,
-      );
+      this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
     });
+  }
+
+  /**
+   * 一般待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用共用同一個雲端函式。
+   * 以 MutationRef 綁定實體、基底版號與冪等回執；只換文字與版號，期限、狀態與來源不動。
+   */
+  private applyTodoTextUpdate(
+    mutation: MutationRef,
+    todoId: TodoId,
+    rawText: string,
+  ): { readonly kind: "applied" | "replayed" | "stale"; readonly receiptJson: string } {
+    const nextText = rawText.trim();
+    // 模型建議超過 120 字時會截成 120 字加「…」（最多 121 個字元），人手動改也走同一個上限。
+    if (nextText.length === 0 || [...nextText].length > MAX_UPDATE_FACT_TEXT_CHARS + 1) {
+      throw ApiError.badRequest("待辦內容需 1–120 字");
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return { kind: "replayed", receiptJson: replayed };
+    const row = this.sql().exec("SELECT revision FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return {
+        kind: "stale",
+        receiptJson: this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "text", revision)),
+      };
+    }
+    const next = revision + 1;
+    const updated = this.updateTodoText(todoId, nextText, next);
+    if (updated !== 1) throw new Error("改待辦內容時目標已不存在");
+    return {
+      kind: "applied",
+      receiptJson: this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next)),
+    };
+  }
+
+  /** 只換文字與版號的 SQL；applyTodoTextUpdate 與 update_todo 套用都會走這裡（有 dealId 時鎖定這一案）。 */
+  private updateTodoText(todoId: TodoId, nextText: string, nextRevision: number, dealId?: DealId): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
+  }
+
+  /**
+   * 改既有待辦的期限：手動回覆（D5Q）與更新狀況建議（票 #285）共用同一條寫入路徑。
+   * 只換期限、來源與版號，不動待辦文字、狀態與稍後時間；有 dealId 時同時鎖定這一案。
+   */
+  private updateTodoDue(
+    todoId: TodoId,
+    due: { readonly dueDate?: string; readonly dueAt?: string },
+    source: TodoDueSource,
+    nextRevision: number,
+    dealId?: DealId,
+  ): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
   }
 
   // ---------------------------------------------------------------- 處理中記號（票 #164）
@@ -2273,28 +2711,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("letter_edit", mutation, this.staleReceipt(mutation, LETTER_FIELD_NAME[edit.field], current));
     }
 
-    const next: LetterRow = { ...letter, revision: current + 1 };
-    switch (edit.field) {
-      case LetterField.SUBJECT:
-        next.subject = edit.text;
-        break;
-      case LetterField.BODY:
-        next.paragraphs = applyBodyEdit(letter.paragraphs, edit.text, edit.paragraphIndex);
-        break;
-      case LetterField.TO:
-        next.to = [...edit.recipients];
-        break;
-      case LetterField.CC:
-        next.cc = [...edit.recipients];
-        break;
-      case LetterField.BCC:
-        next.bcc = [...edit.recipients];
-        break;
-      default:
-        throw ApiError.badRequest("未知的信稿欄位");
-    }
     // 人碰過的欄位整欄歸人，AI 之後只能提建議（contract/AGENTS.md §2）。
-    next.ownership = upsertOwnership(letter.ownership, edit.field, next.revision);
+    const next = this.applyLetterFieldChanges(letter, [
+      { field: edit.field, text: edit.text, paragraphIndex: edit.paragraphIndex, recipients: edit.recipients },
+    ]);
     this.saveLetter(next);
     return this.saveReceipt("letter_edit", mutation, this.appliedReceipt(mutation, next.revision));
   }
@@ -2349,6 +2769,143 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.saveReceipt("letter_attachment_edit", mutation, this.appliedReceipt(mutation, letter.revision + 1));
   }
 
+  // ---------------------------------------------------------------- 聯絡人（票 #291）
+
+  /** 這個帳號所有活躍聯絡人（建立順序）；雲端只存品牌、稱呼、Email 與職稱。 */
+  async listContacts(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    return JSON.stringify(
+      toJson(
+        ContactListSchema,
+        create(ContactListSchema, {
+          workspaceId: this.#workspaceId,
+          contacts: this.contactRows().map((row) => this.contactMessage(row)),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * 建立聯絡人：mutation.entity_id 是 workspace_id、base_revision 固定 0。
+   * 同一個 client_mutation_id 重送回同一份結果；同帳號活躍 Email 重複回 CONFLICT(email)
+   * 並附 existing_contact，不覆蓋、不合併、不建第二筆。
+   */
+  async createContact(
+    ctx: WorkspaceContext,
+    raw: string,
+  ): Promise<{ readonly created: boolean; readonly resultJson: string }> {
+    this.authorize(ctx);
+    const request = fromJson(CreateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    if (mutation.entityId !== this.#workspaceId) throw ApiError.badRequest("mutation.entity_id 必須等於 workspace_id");
+    if (mutation.baseRevision !== 0n) throw ApiError.badRequest("新增聯絡人的 base_revision 必須是 0");
+    const value = this.contactInput(request);
+    const replayed = this.replayReceipt("contact_create", mutation);
+    if (replayed !== null) return { created: false, resultJson: replayed };
+    return this.ctx.storage.transactionSync(() => {
+      const emailOwner = value.email.length === 0 ? null : this.contactRowByActiveEmail(value.email);
+      const decision = decideContactCreate({
+        normalized: value,
+        activeEmailOwner:
+          emailOwner === null ? null : { contactId: emailOwner.contactId, revision: emailOwner.revision },
+      });
+      if (decision.kind === "duplicate_email") {
+        const existing = this.loadContactRow(ContactId.trust(decision.existing.contactId));
+        if (existing === null) throw new Error("active email 對不到既有聯絡人");
+        const receipt = create(ReceiptSchema, {
+          workspaceId: this.#workspaceId,
+          mutation,
+          status: ReceiptStatus.CONFLICT,
+          revision: BigInt(existing.revision),
+          conflicts: [{ field: "email", baseRevision: 0n, serverRevision: BigInt(existing.revision), suggestionId: "" }],
+          appliedAt: timestampFromDate(new Date()),
+        });
+        const resultJson = this.contactMutationResult(receipt, null, existing);
+        this.saveReceipt("contact_create", mutation, resultJson);
+        return { created: false, resultJson };
+      }
+      const now = new Date().toISOString();
+      const contactId = mintContactId();
+      this.sql().exec(
+        `INSERT INTO contact (contact_id, name, email, email_norm, title, revision, state, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        contactId,
+        value.name,
+        value.email,
+        value.email,
+        value.title,
+        1,
+        CONTACT_STATE_ACTIVE,
+        now,
+        now,
+      );
+      for (const brandId of value.brandIds) {
+        this.sql().exec("INSERT INTO contact_brand (contact_id, brand_id) VALUES (?, ?)", contactId, brandId);
+      }
+      const contact = this.loadContactRow(contactId);
+      if (contact === null) throw new Error("剛寫入的聯絡人讀不到");
+      const receipt = fromJson(ReceiptSchema, JSON.parse(this.appliedReceipt(mutation, 1)) as JsonValue);
+      const resultJson = this.contactMutationResult(receipt, contact, null);
+      this.saveReceipt("contact_create", mutation, resultJson);
+      return { created: true, resultJson };
+    });
+  }
+
+  /** 修改聯絡人（票 #292）：base_revision 樂觀鎖；判斷與寫入在 contactWrites.ts。 */
+  async updateContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(UpdateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const contactId = this.contactTarget(contactIdRaw, mutation);
+    const value = this.contactInput(request);
+    return this.contactWrite("contact_edit", mutation, () => writeContactUpdate(this.contactPort(), contactId, mutation, value));
+  }
+
+  /** 軟刪除聯絡人（票 #292）。 */
+  async deleteContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(DeleteContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const contactId = this.contactTarget(contactIdRaw, mutation);
+    return this.contactWrite("contact_delete", mutation, () => writeContactDelete(this.contactPort(), contactId, mutation));
+  }
+
+  private contactTarget(raw: string, mutation: MutationRef): ContactId {
+    const contactId = ContactId.parse(raw);
+    if (contactId === null) throw ApiError.badRequest("contact_id 格式不正確");
+    if (mutation.entityId !== contactId) throw ApiError.badRequest("mutation.entity_id 必須等於 contact_id");
+    return contactId;
+  }
+
+  /** 正規化四個雲端欄位並確認品牌都是這個帳號的。 */
+  private contactInput(input: ContactWriteInput): ContactWriteInput {
+    const normalized = normalizeContactInput(input);
+    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
+    for (const rawBrandId of normalized.value.brandIds) {
+      const brandId = BrandId.parse(rawBrandId);
+      if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
+    }
+    return normalized.value;
+  }
+
+  private contactWrite(operation: ReceiptOperation, mutation: MutationRef, write: () => string): string {
+    const replayed = this.replayReceipt(operation, mutation);
+    if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => this.saveReceipt(operation, mutation, write()));
+  }
+
+  private contactPort(): ContactWritePort {
+    const receipt = (json: string): Receipt => fromJson(ReceiptSchema, JSON.parse(json) as JsonValue);
+    return {
+      sql: this.sql(),
+      load: (contactId) => this.loadContactRow(contactId),
+      activeByEmail: (email) => this.contactRowByActiveEmail(email),
+      applied: (mutation, revision) => receipt(this.appliedReceipt(mutation, revision)),
+      conflict: (mutation, field, serverRevision) => receipt(this.staleReceipt(mutation, field, serverRevision)),
+      result: (value, contact, existing) => this.contactMutationResult(value, contact, existing),
+    };
+  }
+
   // ---------------------------------------------------------------- 品牌
 
   /** 這個帳號的品牌清單（建立順序）。 */
@@ -2394,6 +2951,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.brandRefs();
   }
 
+  /** 給會後草稿模型的聯絡人（票 #294）：只有這個帳號的活躍聯絡人；挑幾位在 draftContacts.ts。 */
+  async contactCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<ContactCandidate[]> {
+    this.authorize(ctx);
+    const ordered = this.sql()
+      .exec(
+        "SELECT * FROM contact WHERE state = ? ORDER BY (email_norm <> '') DESC, updated_at DESC, rowid DESC",
+        ContactState.ACTIVE,
+      )
+      .toArray()
+      .map((row) => this.contactRow(row));
+    return selectDraftContacts(ordered, brandIdRaw, this.brandRefs().map((brand) => brand.brandId));
+  }
+
   /** 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。 */
   async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
@@ -2412,21 +2982,27 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (mutation.baseRevision !== BigInt(brand.revision)) {
         return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.staleReceipt(mutation, "display_name", brand.revision), brand));
       }
-      const updated: BrandRow = {
-        ...brand,
-        displayName,
-        revision: brand.revision + 1,
-        updatedAt: new Date().toISOString(),
-      };
-      this.sql().exec(
-        "UPDATE brand SET display_name = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
-        updated.displayName,
-        updated.revision,
-        updated.updatedAt,
-        brandId,
-      );
+      const updated = this.applyBrandRename(brand, displayName, new Date().toISOString());
       return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
+  }
+
+  /** 品牌改名唯一寫入路徑：人手動改名與更新狀況建議套用共用，只換名稱與版本、listed 標成清單可見。 */
+  private applyBrandRename(brand: BrandRow, displayName: string, updatedAt: string): BrandRow {
+    const updated: BrandRow = {
+      ...brand,
+      displayName,
+      revision: brand.revision + 1,
+      updatedAt,
+    };
+    this.sql().exec(
+      "UPDATE brand SET display_name = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
+      updated.displayName,
+      updated.revision,
+      updated.updatedAt,
+      brand.brandId,
+    );
+    return updated;
   }
 
   /**
@@ -2536,12 +3112,25 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ?", draftId);
         this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
       }
+      // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
+      // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
+      this.refitDraftRecipients(draftId, brand.brandId);
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
         this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
       );
     });
+  }
+
+  /** 呼叫端負責交易。 */
+  private refitDraftRecipients(draftId: DraftId, brandId: BrandId): void {
+    const brandEmails = new Set([...this.contactsOfBrand(brandId).values()].map((contact) => contact.email));
+    for (const row of this.sql().exec("SELECT letter_id FROM letter WHERE draft_id = ?", draftId).toArray()) {
+      const letter = this.loadLetter(LetterId.trust(text(row, "letter_id")));
+      const refitted = letter === null ? null : refitRecipients(letter, brandEmails);
+      if (refitted !== null) this.saveLetter(refitted);
+    }
   }
 
   /** 品牌改選被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
@@ -2567,13 +3156,51 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 案子
 
+  /** 這一案最近被刪、原因是「以後別推這類」的待辦（內容＋原因，最新在前，最多 10 筆）。 */
+  private dismissedTodosByDeal(brandId: BrandId | null): Map<string, PlanDismissedTodo[]> {
+    const rows =
+      brandId === null
+        ? this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray()
+        : this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE deal.brand_id = ? AND todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              brandId,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray();
+    const byDeal = new Map<string, PlanDismissedTodo[]>();
+    for (const row of rows) {
+      const dealId = text(row, "deal_id");
+      const list = byDeal.get(dealId) ?? [];
+      const content = text(row, "text").trim();
+      if (list.length >= MAX_DISMISSED_TODOS || content.length === 0) continue;
+      list.push({ text: content, reason: "dont_suggest_this_kind" });
+      byDeal.set(dealId, list);
+    }
+    return byDeal;
+  }
+
   /**
-   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實。
+   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實與「以後別推這類」的已刪待辦。
    * - 手機已指定品牌：只給那個品牌的案子；
    * - 手機不知道品牌：給這個帳號的案子並附上品牌 id，模型才能「先挑品牌、再挑該品牌的案子」，
    *   寫入前照樣由 `resolveModelGuess` 驗「這個案子屬於已確定的品牌」。別的帳號的案子不會進來。
-   * 事實只跟著那一案走（`brand_fact.deal_id`）：同品牌另一案與別的帳號的事實都不會混進來。
-   * 最新在前，這是第二場會議看得到「三店改成五店」的依據。
+   * 事實與已刪待辦都只跟著那一案走（`brand_fact.deal_id`／`todo.deal_id`）：同品牌另一案與別的帳號不會混進來。
    */
   async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<PlanDeal[]> {
     this.authorize(ctx);
@@ -2619,12 +3246,18 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       factsByDeal.set(dealId, facts);
     }
-    return rows.map((row) => ({
-      dealId: text(row, "deal_id"),
-      brandId: text(row, "brand_id"),
-      shortName: text(row, "short_name"),
-      facts: factsByDeal.get(text(row, "deal_id")) ?? [],
-    }));
+    const dismissedByDeal = this.dismissedTodosByDeal(brandId);
+    return rows.map((row) => {
+      const dealId = text(row, "deal_id");
+      const dismissedTodos = dismissedByDeal.get(dealId) ?? [];
+      return {
+        dealId,
+        brandId: text(row, "brand_id"),
+        shortName: text(row, "short_name"),
+        facts: factsByDeal.get(dealId) ?? [],
+        ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
+      };
+    });
   }
 
   /** 品牌的案子清單（建立順序）；查一個案子只看到自己的事實與待辦。 */
@@ -3091,6 +3724,86 @@ export class WorkspaceDO extends DurableObject<Env> {
     };
   }
 
+  private contactRows(): ContactRow[] {
+    return this.sql()
+      .exec("SELECT * FROM contact WHERE state = ? ORDER BY rowid", ContactState.ACTIVE)
+      .toArray()
+      .map((row) => this.contactRow(row));
+  }
+
+  private contactRow(row: unknown): ContactRow {
+    const contactId = ContactId.trust(text(row, "contact_id"));
+    return {
+      contactId,
+      name: text(row, "name"),
+      email: text(row, "email"),
+      title: text(row, "title"),
+      revision: num(row, "revision"),
+      state: contactStateFromDb(num(row, "state")),
+      createdAt: text(row, "created_at"),
+      updatedAt: text(row, "updated_at"),
+      deletedAt: maybeText(row, "deleted_at"),
+      brandIds: this.sql()
+        .exec("SELECT brand_id FROM contact_brand WHERE contact_id = ? ORDER BY brand_id", contactId)
+        .toArray()
+        .map((entry) => text(entry, "brand_id")),
+    };
+  }
+
+  /** 這個品牌仍在的聯絡人（contactId → 姓名與 Email）。 */
+  private contactsOfBrand(brandId: BrandId): Map<string, { readonly name: string; readonly email: string }> {
+    const rows = this.sql()
+      .exec(
+        `SELECT c.contact_id, c.name, c.email FROM contact c JOIN contact_brand cb ON cb.contact_id = c.contact_id
+          WHERE cb.brand_id = ? AND c.state = ?`,
+        brandId,
+        ContactState.ACTIVE,
+      )
+      .toArray();
+    return new Map(rows.map((row) => [text(row, "contact_id"), { name: text(row, "name"), email: text(row, "email") }]));
+  }
+
+  private loadContactRow(contactId: ContactId): ContactRow | null {
+    const row = this.sql().exec("SELECT * FROM contact WHERE contact_id = ?", contactId).toArray()[0];
+    return row === undefined ? null : this.contactRow(row);
+  }
+
+  private contactRowByActiveEmail(emailNorm: string): ContactRow | null {
+    const row = this.sql()
+      .exec("SELECT * FROM contact WHERE state = ? AND email_norm = ?", ContactState.ACTIVE, emailNorm)
+      .toArray()[0];
+    return row === undefined ? null : this.contactRow(row);
+  }
+
+  private contactMessage(row: ContactRow): Contact {
+    return create(ContactSchema, {
+      workspaceId: this.#workspaceId,
+      contactId: row.contactId,
+      brandIds: row.brandIds,
+      name: row.name,
+      email: row.email,
+      title: row.title,
+      revision: BigInt(row.revision),
+      state: row.state,
+      createdAt: timestampFromDate(new Date(row.createdAt)),
+      updatedAt: timestampFromDate(new Date(row.updatedAt)),
+      ...(row.deletedAt === null ? {} : { deletedAt: timestampFromDate(new Date(row.deletedAt)) }),
+    });
+  }
+
+  private contactMutationResult(receipt: Receipt, contact: ContactRow | null, existing: ContactRow | null): string {
+    return JSON.stringify(
+      toJson(
+        ContactMutationResultSchema,
+        create(ContactMutationResultSchema, {
+          receipt,
+          ...(contact === null ? {} : { contact: this.contactMessage(contact) }),
+          ...(existing === null ? {} : { existingContact: this.contactMessage(existing) }),
+        }),
+      ),
+    );
+  }
+
   private brandMessage(brand: BrandRow): Brand {
     return create(BrandSchema, {
       workspaceId: this.#workspaceId,
@@ -3481,46 +4194,79 @@ export class WorkspaceDO extends DurableObject<Env> {
     return "";
   }
 
-  private applySuggestionToLetter(letter: LetterRow, suggestion: SuggestionRow): LetterRow {
+  /** 信稿欄位級改寫的唯一路徑：人工編輯、採用 AI 建議、更新狀況調整信稿都走這一份。 */
+  private applyLetterFieldChanges(letter: LetterRow, changes: readonly LetterFieldChange[]): LetterRow {
     const revision = letter.revision + 1;
-    const next: LetterRow = {
-      ...letter,
-      revision,
-      ownership: upsertOwnership(letter.ownership, suggestion.field, revision),
-    };
-    switch (suggestion.field) {
-      case LetterField.SUBJECT:
-        next.subject = suggestion.proposedText;
-        break;
-      case LetterField.BODY:
-        next.paragraphs = applyBodyEdit(letter.paragraphs, suggestion.proposedText, suggestion.paragraphIndex);
-        break;
-      case LetterField.TO:
-        next.to = suggestion.proposedRecipients;
-        break;
-      case LetterField.CC:
-        next.cc = suggestion.proposedRecipients;
-        break;
-      case LetterField.BCC:
-        next.bcc = suggestion.proposedRecipients;
-        break;
-      case LetterField.ATTACHMENTS: {
-        const attachments = [...letter.attachments];
-        for (const proposed of suggestion.proposedAttachments) {
-          const index = attachments.findIndex((item) => item.attachmentId === proposed.attachmentId);
-          const existing = index < 0 ? undefined : attachments[index];
-          // 被人移除的附件留 tombstone：即使建議裡有，也不會因為「採用」而復活。
-          if (existing?.state === AttachmentState.REMOVED_BY_HUMAN) continue;
-          if (existing) attachments[index] = proposed;
-          else attachments.push(proposed);
-        }
-        next.attachments = attachments;
-        break;
+    let next: LetterRow = { ...letter, revision };
+    for (const change of changes) {
+      next = { ...next, ownership: upsertOwnership(next.ownership, change.field, revision) };
+      switch (change.field) {
+        case LetterField.SUBJECT:
+          next.subject = change.text ?? "";
+          break;
+        case LetterField.BODY:
+          next.paragraphs = applyBodyEdit(next.paragraphs, change.text ?? "", change.paragraphIndex ?? 0);
+          break;
+        case LetterField.TO:
+          next.to = [...(change.recipients ?? [])];
+          break;
+        case LetterField.CC:
+          next.cc = [...(change.recipients ?? [])];
+          break;
+        case LetterField.BCC:
+          next.bcc = [...(change.recipients ?? [])];
+          break;
+        default:
+          throw ApiError.badRequest("未知的信稿欄位");
       }
-      default:
-        throw ApiError.badRequest("未知的信稿欄位");
     }
     return next;
+  }
+
+  private applySuggestionToLetter(letter: LetterRow, suggestion: SuggestionRow): LetterRow {
+    if (suggestion.field !== LetterField.ATTACHMENTS) {
+      return this.applyLetterFieldChanges(letter, [
+        {
+          field: suggestion.field,
+          text: suggestion.proposedText,
+          paragraphIndex: suggestion.paragraphIndex,
+          recipients: suggestion.proposedRecipients,
+        },
+      ]);
+    }
+    const revision = letter.revision + 1;
+    const attachments = [...letter.attachments];
+    for (const proposed of suggestion.proposedAttachments) {
+      const index = attachments.findIndex((item) => item.attachmentId === proposed.attachmentId);
+      const existing = index < 0 ? undefined : attachments[index];
+      // 被人移除的附件留 tombstone：即使建議裡有，也不會因為「採用」而復活。
+      if (existing?.state === AttachmentState.REMOVED_BY_HUMAN) continue;
+      if (existing) attachments[index] = proposed;
+      else attachments.push(proposed);
+    }
+    return {
+      ...letter,
+      revision,
+      attachments,
+      ownership: upsertOwnership(letter.ownership, suggestion.field, revision),
+    };
+  }
+
+  private letterMessage(letter: LetterRow): Letter {
+    return create(LetterSchema, {
+      workspaceId: this.#workspaceId,
+      letterId: letter.letterId,
+      draftId: letter.draftId,
+      channel: letter.channel,
+      revision: BigInt(letter.revision),
+      to: letter.to,
+      cc: letter.cc,
+      bcc: letter.bcc,
+      subject: letter.subject,
+      paragraphs: letter.paragraphs,
+      attachments: letter.attachments,
+      ownership: letter.ownership,
+    });
   }
 
   private draftJson(draftId: DraftId): string {
@@ -3567,20 +4313,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const letters = letterRows.map((item) => {
       const letter = this.loadLetter(LetterId.trust(text(item, "letter_id")));
       if (letter === null) throw new Error("草稿引用了不存在的信稿");
-      return create(LetterSchema, {
-        workspaceId: this.#workspaceId,
-        letterId: letter.letterId,
-        draftId,
-        channel: letter.channel,
-        revision: BigInt(letter.revision),
-        to: letter.to,
-        cc: letter.cc,
-        bcc: letter.bcc,
-        subject: letter.subject,
-        paragraphs: letter.paragraphs,
-        attachments: letter.attachments,
-        ownership: letter.ownership,
-      });
+      return this.letterMessage(letter);
     });
     const evidence: FacetEvidence[] = evidenceRows.map((item) => {
       const refs = jsonArray(text(item, "source_refs_json")).map((ref) => fromJson(LocalSourceRefSchema, ref));
@@ -3611,6 +4344,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const brandId = BrandId.trust(text(row, "brand_id"));
     const brand = this.loadBrand(brandId);
     const suggestedBrandName = maybeText(row, "suggested_brand_name");
+    const terminologySuggestions = parseStoredTerminologySuggestions(maybeText(row, "terminology_suggestions_json"));
 
     return JSON.stringify(
       toJson(
@@ -3645,6 +4379,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           brandAssignmentStatus: num(row, "brand_assignment_status") as DraftAssignmentStatus,
           brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,
           ...(suggestedBrandName === null || suggestedBrandName.length === 0 ? {} : { suggestedBrandName }),
+          ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
         }),
       ),
     );

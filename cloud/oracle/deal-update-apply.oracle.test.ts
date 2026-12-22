@@ -44,6 +44,7 @@ interface SimTodo {
   readonly state: "suggested" | "added" | "done" | "dismissed";
   readonly revision: number;
   readonly closeSuggestionId: string | null;
+  readonly dueDate: string | null;
 }
 
 interface SimSuggestion {
@@ -71,6 +72,7 @@ const SUGGESTIONS: readonly SimSuggestion[] = [
       { kind: "close_todo", todoId: "todo_t1", quote: "q1", baseRevision: 1 },
       { kind: "add_fact", text: "s1-add", quote: "q1" },
       { kind: "add_todo", text: "s1-todo", quote: "q1" },
+      { kind: "update_todo", todoId: "todo_t2", text: "t2-new", dueDate: "2026-12-25", quote: "q1", baseRevision: 2 },
     ],
   },
   {
@@ -135,10 +137,10 @@ function initialFacts(): SimFact[] {
 
 function initialTodos(): SimTodo[] {
   return [
-    { todoId: "todo_t1", dealId: DEAL_A, text: "t1-old", state: "suggested", revision: 1, closeSuggestionId: null },
-    { todoId: "todo_t2", dealId: DEAL_A, text: "t2-old", state: "added", revision: 2, closeSuggestionId: null },
-    { todoId: "todo_t3", dealId: DEAL_A, text: "t3-old", state: "done", revision: 3, closeSuggestionId: "sugg_previous" },
-    { todoId: "todo_t4", dealId: DEAL_A, text: "t4-old", state: "dismissed", revision: 4, closeSuggestionId: null },
+    { todoId: "todo_t1", dealId: DEAL_A, text: "t1-old", state: "suggested", revision: 1, closeSuggestionId: null, dueDate: null },
+    { todoId: "todo_t2", dealId: DEAL_A, text: "t2-old", state: "added", revision: 2, closeSuggestionId: null, dueDate: null },
+    { todoId: "todo_t3", dealId: DEAL_A, text: "t3-old", state: "done", revision: 3, closeSuggestionId: "sugg_previous", dueDate: null },
+    { todoId: "todo_t4", dealId: DEAL_A, text: "t4-old", state: "dismissed", revision: 4, closeSuggestionId: null, dueDate: null },
   ];
 }
 
@@ -248,6 +250,7 @@ function summarize(state: SimState, transitions: Readonly<Record<string, number>
         state: todo.state,
         revision: todo.revision,
         closeSuggestionId: todo.closeSuggestionId,
+        dueDate: todo.dueDate,
       })),
     suggestions: [...state.suggestions]
       .sort((left, right) => left.suggestionId.localeCompare(right.suggestionId))
@@ -340,9 +343,34 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
           state: "added",
           revision: 1,
           closeSuggestionId: null,
+          dueDate: change.dueDate ?? change.dueAt ?? null,
         });
         break;
       }
+      case "answer_pending":
+        throw new Error("oracle sample has no pending to answer");
+      case "update_todo": {
+        const todo = findTodo(state, change.todoId);
+        if (todo === null) throw new Error("update target missing in driver state");
+        state.todos = state.todos.map((entry) =>
+          entry.todoId === todo.todoId
+            ? {
+                ...entry,
+                text: change.text ?? entry.text,
+                revision: change.revision,
+                dueDate:
+                  change.dueDate === null && change.dueAt === null
+                    ? entry.dueDate
+                    : (change.dueDate ?? change.dueAt ?? entry.dueDate),
+              }
+            : entry,
+        );
+        break;
+      }
+      case "revise_letter":
+        throw new Error("oracle sample has no letter to revise");
+      case "rename_brand":
+        throw new Error("oracle sample has no brand to rename");
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);
@@ -417,6 +445,7 @@ function runProduction(ops: readonly Op[]): { steps: StepObservation[]; finalSta
         revision: todo.revision,
         finished: todo.state === "done" || todo.state === "dismissed",
       })),
+      pendings: [],
       storedResults: suggestion.storedResults,
       nowMs: NOW_MS,
       nextFactId: (index) => `${suggestion.suggestionId}_add_${index}`,
@@ -456,7 +485,7 @@ function referenceApply(
   const changes: (
     | { readonly kind: "add"; readonly factId: string; readonly text: string }
     | { readonly kind: "replace"; readonly factId: string; readonly text: string }
-    | { readonly kind: "todo"; readonly todoId: string; readonly dealId: string; readonly text: string }
+    | { readonly kind: "todo"; readonly todoId: string; readonly dealId: string; readonly text: string; readonly dueDate?: string | null }
   )[] = [];
   suggestion.items.forEach((item, index) => {
     if (item.kind === "add_fact") {
@@ -468,8 +497,39 @@ function referenceApply(
     if (item.kind === "add_todo") {
       const todoId = `${suggestion.suggestionId}_todo_${index}`;
       outcomes.push({ index, applied: true, reason: null, previousFact: null });
-      todos.set(todoId, { todoId, dealId: suggestion.dealId, text: item.text, state: "added", revision: 1, closeSuggestionId: null });
+      todos.set(todoId, {
+        todoId,
+        dealId: suggestion.dealId,
+        text: item.text,
+        state: "added",
+        revision: 1,
+        closeSuggestionId: null,
+        dueDate: item.dueDate ?? null,
+      });
       changes.push({ kind: "todo", todoId, dealId: suggestion.dealId, text: item.text });
+      return;
+    }
+    if (item.kind === "update_todo") {
+      const target = todos.get(item.todoId);
+      if (target === undefined || target.dealId !== suggestion.dealId) {
+        outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });
+        return;
+      }
+      if ((target.state === "done" || target.state === "dismissed") || target.revision !== item.baseRevision) {
+        outcomes.push({ index, applied: false, reason: "target_changed", previousFact: null });
+        return;
+      }
+      if (item.text === undefined && item.dueDate === undefined) {
+        outcomes.push({ index, applied: false, reason: "target_changed", previousFact: null });
+        return;
+      }
+      outcomes.push({ index, applied: true, reason: null, previousFact: null });
+      todos.set(target.todoId, {
+        ...target,
+        text: item.text ?? target.text,
+        revision: target.revision + 1,
+        dueDate: item.dueDate !== undefined ? item.dueDate : target.dueDate,
+      });
       return;
     }
     if (item.kind === "replace_fact") {
@@ -495,6 +555,11 @@ function referenceApply(
       changes.push({ kind: "replace", factId: target.factId, text: item.text });
       return;
     }
+    if (item.kind === "answer_pending") {
+      outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });
+      return;
+    }
+    if (item.kind !== "close_todo") throw new Error("oracle sample has no revise_letter");
     const target = todos.get(item.todoId);
     if (target === undefined || target.dealId !== suggestion.dealId) {
       outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });
@@ -517,6 +582,7 @@ function referenceApply(
         state: "added",
         revision: 1,
         closeSuggestionId: null,
+        dueDate: change.dueDate ?? null,
       });
     } else if (change.kind === "add") {
       state.facts.push({

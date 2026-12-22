@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import kotlinx.coroutines.delay
 
@@ -53,6 +56,7 @@ import kotlinx.coroutines.delay
 internal fun TodoSwipeRow(
     todoId: String,
     text: String,
+    revision: Long,
     dueLabel: String,
     state: TodoState,
     availability: TodoActionAvailability,
@@ -68,8 +72,14 @@ internal fun TodoSwipeRow(
     initialHalfRight: Boolean = false,
 ) {
     val hasSync = sync != null && sync.state != MutationSyncStateUi.SYNCED
-    val locked = sync?.onlineAction == true || sync?.stopped == true
-    val canSwipe = !locked
+    val textBusy = sync?.textEdit == true && sync.state != MutationSyncStateUi.SYNCED
+    val locked = sync?.onlineAction == true || sync?.stopped == true || textBusy
+    val textEdit = rememberTodoTextEditor(todoId, text, revision, actions)
+    val canOpenEdit = state != TodoState.TODO_STATE_DONE &&
+        state != TodoState.TODO_STATE_DISMISSED &&
+        sync?.stopped != true &&
+        !textBusy
+    val canSwipe = !locked && !textEdit.active
     var offlineFlash by remember { mutableStateOf(false) }
     LaunchedEffect(offlineFlash) {
         if (offlineFlash) {
@@ -150,7 +160,34 @@ internal fun TodoSwipeRow(
                         Modifier.weight(1f).padding(top = MissySpacing.x4),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
-                        T1Text(text, MissyType.titleRow)
+                        if (textEdit.active) {
+                            TodoTextEditor(
+                                todoId = todoId,
+                                value = textEdit.value,
+                                onValueChange = textEdit::onValueChange,
+                                onDone = { textEdit.commit(availability.editText) },
+                                doneEnabled = textEdit.doneEnabled(availability.editText),
+                                tooLong = textEdit.tooLong,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = MissySizes.minTouch)
+                                    .then(
+                                        if (canOpenEdit) {
+                                            Modifier.clickable(role = Role.Button, onClick = textEdit::start)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("todo-open:$todoId"),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                T1Text(text, MissyType.titleRow)
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -162,7 +199,7 @@ internal fun TodoSwipeRow(
                         }
                     }
                 }
-                if (!locked) {
+                if (!locked && !textEdit.active) {
                     Row(
                         Modifier.fillMaxWidth().testTag("todo-actions:$todoId"),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
@@ -201,6 +238,142 @@ internal fun TodoSwipeRow(
             ) {
                 OfflineFlashIcon()
             }
+        }
+    }
+}
+
+/** 雲端 applyTodoTextUpdate 接受 1–120 字（模型截短加省略號最多 121 個字元）；手機先照同一個上限擋。 */
+internal const val TODO_TEXT_MAX_CHARS = 121
+
+/**
+ * 待辦文字編輯的共用狀態（三個畫面共用，票 #295／#306 退修）：
+ * 打開時記住看到的原文與版號；送出用當時的版號，雲端在編輯期間換版會回衝突讓使用者決定。
+ * 打的字、原文與版號一起留在本機草稿，離開或重開還在。
+ */
+internal class TodoTextEditorState(
+    private val todoId: String,
+    private val actions: T1Actions,
+    private val currentText: () -> String,
+    private val currentRevision: () -> Long,
+) {
+    var active by mutableStateOf(false)
+        private set
+    var originalText by mutableStateOf("")
+        private set
+    var baseRevision by mutableStateOf(0L)
+        private set
+    var value by mutableStateOf("")
+        private set
+
+    val trimmed: String get() = value.trim()
+    val tooLong: Boolean
+        get() = trimmed.codePointCount(0, trimmed.length) > TODO_TEXT_MAX_CHARS
+    val unchangedOrBlank: Boolean
+        get() = trimmed.isEmpty() || trimmed == originalText
+
+    fun doneEnabled(canSend: Boolean): Boolean = unchangedOrBlank || (canSend && !tooLong)
+
+    fun start() {
+        val draft = actions.todoDraft(todoId)
+        originalText = draft?.originalText ?: currentText()
+        baseRevision = draft?.baseRevision ?: currentRevision()
+        value = draft?.text ?: currentText()
+        active = true
+    }
+
+    fun onValueChange(next: String) {
+        value = next
+        rebase()
+        actions.setTodoDraft(todoId, TodoEditDraft(next, baseRevision, originalText))
+    }
+
+    fun commit(canSend: Boolean): Boolean {
+        rebase()
+        val next = trimmed
+        if (next.isNotEmpty() && next != originalText) {
+            if (!canSend || tooLong) return false
+            if (actions.editTodoText(todoId, next, baseRevision) == null) {
+                // 已經跟現在確認的內容相同（例如自己的第一筆剛送達）：收起編輯，不能停在原地。
+                if (next == currentText()) {
+                    actions.setTodoDraft(todoId, null)
+                    active = false
+                    return true
+                }
+                return false
+            }
+        } else {
+            actions.setTodoDraft(todoId, null)
+        }
+        active = false
+        return true
+    }
+
+    /** 自己的動作（改內容、改期限、稍後）讓版號前進時，底版與原文跟著走；紀錄只在資料層。 */
+    fun rebase() {
+        if (!active) return
+        val next = actions.todoDraft(todoId, TodoEditDraft(value, baseRevision, originalText))
+        baseRevision = next.baseRevision
+        originalText = next.originalText
+    }
+}
+
+@Composable
+internal fun rememberTodoTextEditor(
+    todoId: String,
+    text: String,
+    revision: Long,
+    actions: T1Actions,
+): TodoTextEditorState {
+    val latestText by rememberUpdatedState(text)
+    val latestRevision by rememberUpdatedState(revision)
+    val state = remember(todoId) {
+        TodoTextEditorState(todoId, actions, { latestText }, { latestRevision })
+    }
+    LaunchedEffect(text, revision) { state.rebase() }
+    return state
+}
+
+/**
+ * 待辦文字原地編輯：沿用信稿欄位的 T1Input 與「完成」鈕（票 #295）。
+ * 按完成才送出；清空或沒改由呼叫端直接收起、不送。
+ */
+@Composable
+internal fun TodoTextEditor(
+    todoId: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDone: () -> Unit,
+    doneEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    tooLong: Boolean = false,
+) {
+    Column(
+        modifier.fillMaxWidth().testTag("todo-edit:$todoId"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Input(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = "待辦內容",
+            autoFocus = true,
+            maxLines = 5,
+            error = tooLong,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (tooLong) {
+            Meta(
+                "待辦內容最多 120 字，請縮短再送。",
+                modifier = Modifier.testTag("todo-edit-hint:$todoId"),
+                color = MissyColors.highlighterText,
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            PrimaryPillButton(
+                "完成",
+                onClick = onDone,
+                enabled = doneEnabled,
+                modifier = Modifier.testTag("todo-edit-done:$todoId"),
+            )
         }
     }
 }

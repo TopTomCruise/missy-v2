@@ -103,7 +103,14 @@ fun T1CatalogScreen(
                                     actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
                                     onAction = { notice.undo?.let { actions.undo(it.clientMutationId) } },
                                     reasons = notice.reasons,
-                                    onReason = { actions.notice("已記下原因：$it") },
+                                    onReason = { reason ->
+                                        val mapped = suppressionReasonOfLabel(reason)
+                                        val undo = notice.undo
+                                        if (undo != null && mapped != null) {
+                                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                                        }
+                                        actions.notice("已記下原因：$reason")
+                                    },
                                 )
                             }
                         }
@@ -147,7 +154,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K19 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K19 || id == T1StateId.K30 -> T1Screen.Brand
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
@@ -159,6 +166,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
                 T1StateId.K17, T1StateId.K18, T1StateId.K20, T1StateId.K21, T1StateId.K22, T1StateId.K23,
                 T1StateId.K24, T1StateId.K25, T1StateId.K26, T1StateId.K27,
+                T1StateId.K28, T1StateId.K29, T1StateId.K31,
             ) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
@@ -206,7 +214,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
-                T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K19,
+                T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K19, T1StateId.K30,
             )
         ) {
             if (id == T1StateId.K11) {
@@ -219,6 +227,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                         T1StateId.K1 -> emptyList()
                         T1StateId.K2 -> listOf(catalogChen)
                         T1StateId.K3 -> listOf(catalogLin, catalogChen)
+                        T1StateId.K30 -> listOf(catalogLin.copy(deleteFailed = true), catalogChen)
                         else -> emptyList()
                     },
                 )
@@ -252,6 +261,36 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 suggestedFacts = listOf(
                     DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "暫緩", CATALOG_UPDATE_NOTE),
                 ),
+                updatedTodos = listOf(
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.UPDATE_TODO,
+                        "週五寄五店導入時程給林經理",
+                        CATALOG_UPDATE_NOTE,
+                        dueLabel = "12月25日（五）",
+                        newText = "下週一寄五店導入時程給林經理",
+                        previousDueLabel = "12月18日（五）",
+                    ),
+                ),
+                revisedLetters = listOf(
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.REVISE_LETTER,
+                        "Email 信稿：今日門市導入訪談重點與下週三對齊",
+                        CATALOG_UPDATE_NOTE,
+                        reason = "上線延期到 4\u00A0月\u00A06\u00A0日",
+                        changes = listOf(
+                            DealUpdateFieldChangeView(
+                                "主旨",
+                                "今日門市導入訪談重點與下週三對齊",
+                                "門市導入改為 4\u00A0月\u00A06\u00A0日上線",
+                            ),
+                            DealUpdateFieldChangeView(
+                                "內文",
+                                "林經理您好：今天聊到門市 POS 導入與欄位對照。",
+                                "林經理您好：上線改到 4\u00A0月\u00A06\u00A0日，下週三照常對欄位。",
+                            ),
+                        ),
+                    ),
+                ),
                 todos = todos,
                 closeTodoIds = setOf("todo_wudian_2"),
             )
@@ -283,6 +322,16 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
         mailContacts = mailContactsFixture(id),
+        callNameSave = when (id) {
+            T1StateId.CALL_C7 -> draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") }
+            T1StateId.CALL_C7X -> draft?.let {
+                CallNameSaveView(
+                    it.draftId, "周明德", error = "這筆聯絡人已在其他裝置更新，請確認後再存",
+                    cloudNotice = ContactCloudNoticeView("周明得", "店長", "chou@qinghe.example", listOf("晴禾選品")),
+                )
+            }
+            else -> null
+        },
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -410,6 +459,7 @@ private fun catalogActions(state: TodoState) = TodoActionAvailability(
     // 示意稿也要跟資料層同一個答案：加入只給還沒決定的卡，回覆只給還開著的卡。
     add = state == TodoState.TODO_STATE_SUGGESTED,
     reply = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
+    editText = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
 )
 
 private fun nextEventFixture(
@@ -913,13 +963,19 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, noFieldsRecognized = true, placeholder = CardPreviewPlaceholder.BLANK_PAPER),
         )
         T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
+        T1StateId.K28 -> filled.copy(
+            contactId = "contact_lin",
+            cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
+        )
+        T1StateId.K29 -> filled.copy(contactId = "contact_lin", goneElsewhere = true)
+        T1StateId.K31 -> filled.copy(contactId = "contact_lin", failed = true, failedTitle = "沒有刪除", saveError = "沒有網路，連上後再試")
         else -> null
     }
 }
 
 private val catalogLinNoEmail = catalogLin.copy(email = "")
 private val CONTACT_MAIL_STATES = setOf(
-    T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16,
+    T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16, T1StateId.K32,
 )
 
 private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
@@ -965,6 +1021,24 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
         recipients = listOf(MailRecipientRowView(0, "林彥廷", "lin@qinghe.example")),
         changedNotice = "收件人有變動，請再選一次",
     )
+    T1StateId.K32 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLin, catalogChen),
+        recipients = listOf(
+            MailRecipientRowView(
+                0,
+                "林彥廷",
+                "",
+                editingEmail = true,
+                emailDraft = "lin@qinghe.example",
+                updateFailed = "這筆聯絡人已在其他裝置更新，請確認後再存",
+                pendingContactName = "林彥廷",
+                cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
+            ),
+        ),
+        recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
+        emailDraft = "lin@qinghe.example",
+    )
     else -> null
 }
 
@@ -999,7 +1073,7 @@ private const val CATALOG_UPDATE_LONG = "林經理 12/22 15:42\n剛跟你們業�
 
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
     if (id in setOf(T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25)) {
-        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val todoActions = TodoActionAvailability(complete = true, snooze = true, editText = true)
         val closed = id == T1StateId.S24
         val todos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
@@ -1045,7 +1119,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
             T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
         )
     ) {
-        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val todoActions = TodoActionAvailability(complete = true, snooze = true, editText = true)
         val allTodos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
             DealTodoView("todo_wudian_2", "週五寄五店導入時程給林經理", "12月18日（五）", actions = todoActions),
@@ -1196,7 +1270,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         id = "letter_email",
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
         to = when (id) {
-            T1StateId.K12, T1StateId.K13, T1StateId.K15 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+            T1StateId.K12, T1StateId.K13, T1StateId.K15, T1StateId.K32 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
             T1StateId.K14, T1StateId.K16 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
             else -> listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
         },
@@ -1397,7 +1471,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         val match = when (id) {
             T1StateId.CALL_C4 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, allBrands = brands)
             T1StateId.CALL_C5 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
-            T1StateId.CALL_C6 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            T1StateId.CALL_C6, T1StateId.CALL_C7, T1StateId.CALL_C7X -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             T1StateId.CALL_C9 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", allBrands = brands)
             T1StateId.CALL_C10 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             else -> null

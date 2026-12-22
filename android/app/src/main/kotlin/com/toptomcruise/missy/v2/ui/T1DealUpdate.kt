@@ -481,8 +481,12 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
                 BrandMonogram(pager.brandMonogram, 28)
                 T1Text(listOf(pager.brandName, pager.shortName).filter { it.isNotBlank() }.joinToString("・"), MissyType.label, MissyColors.textPrimary)
             }
+            pager.updatedTodos.forEachIndexed { index, item -> SuggestedUpdateTodoCard(item, pager.timeLabel, index) }
             pager.suggestedFacts.forEachIndexed { index, item -> SuggestedFactCard(item, pager.timeLabel, index) }
             pager.addedTodos.forEachIndexed { index, item -> SuggestedAddTodoCard(item, pager.timeLabel, index) }
+            pager.answeredPendings.forEachIndexed { index, item -> SuggestedAnswerPendingCard(item, pager.timeLabel, index) }
+            pager.revisedLetters.forEachIndexed { index, item -> SuggestedReviseLetterCard(item, pager.timeLabel, index) }
+            pager.renamedBrands.forEachIndexed { index, item -> SuggestedRenameBrandCard(item, pager.timeLabel, index) }
             T1Text("待辦", MissyType.label, MissyColors.textSecondary)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 pager.todos.forEach { todo ->
@@ -519,6 +523,33 @@ private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index
 }
 
 @Composable
+private fun SuggestedUpdateTodoCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    val hasText = item.newText != null
+    val hasDue = item.dueLabel != null
+    val chip = when {
+        hasText && hasDue -> "改內容與期限"
+        hasText -> "改內容"
+        else -> "改期限"
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-update-todo:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip(chip, MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        item.newText?.let { newText -> T1Text("內容：${item.title} → $newText", MissyType.body) }
+        item.dueLabel?.let { newDue -> Meta("期限：${item.previousDueLabel ?: "期限待確認"} → $newDue") }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
 private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
     val shape = RoundedCornerShape(MissyRadii.card)
     Column(
@@ -534,6 +565,71 @@ private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, in
         T1Text(item.title, MissyType.titleCard)
         val dueLabel = item.dueLabel ?: "期限待確認"
         Meta(if (dueLabel == "期限待確認") dueLabel else "期限：$dueLabel")
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedAnswerPendingCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-answer-pending:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("回答待查", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        Meta("待查的問題")
+        T1Text(item.pendingQuestion ?: "待查問題暫時讀不到", MissyType.titleRow)
+        Meta("建議的答案")
+        T1Text(item.title, MissyType.titleCard)
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedReviseLetterCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-revise-letter:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("調整信稿", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        item.reason?.takeIf { it.isNotBlank() }?.let { Meta("為什麼改：$it") }
+        item.changes.forEach { change ->
+            Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                Meta(change.label)
+                T1Text(change.after, MissyType.body)
+                Meta("原本：${change.before}")
+            }
+        }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedRenameBrandCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-rename-brand:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("品牌改名", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

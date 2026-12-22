@@ -250,7 +250,7 @@ class DraftSession(private val ui: T1Ui) {
             T1StateId.D6 -> NoticeView(
                 "已移除這張待辦卡",
                 UndoView("demo-remove", "已移除這張待辦卡"),
-                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                reasons = TODO_REMOVAL_REASON_LABELS,
             )
             T1StateId.D11A -> NoticeView(
                 "已改 3 處「九一APP」→「91APP」",
@@ -407,6 +407,17 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         showCrossBrandSync = callMatch == null,
                     )
                 }
+                if (draft.terminologySuggestions.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        draft.terminologySuggestions.forEach { suggestion ->
+                            TerminologySuggestionCard(suggestion, session, actions)
+                        }
+                    }
+                    Spacer(Modifier.height(MissySpacing.x12))
+                }
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }
                 }
@@ -450,9 +461,16 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     },
                     reasons = notice.reasons,
                     onReason = { reason ->
+                        val mapped = suppressionReasonOfLabel(reason)
+                        val undo = notice.undo
+                        if (undo != null && mapped != null) {
+                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                        }
                         session.undoReasons = session.undoReasons + reason
-                        session.notice = session.notice?.copy(reasons = emptyList())
-                        actions.notice("已記下原因：$reason")
+                        session.notice = session.notice?.copy(
+                            message = "已記下原因：$reason",
+                            reasons = emptyList(),
+                        )
                     },
                 )
             }
@@ -503,6 +521,51 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TerminologySuggestionCard(
+    suggestion: TerminologySuggestionView,
+    session: DraftSession,
+    actions: T1Actions,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+            .padding(MissySpacing.x16)
+            .testTag("terminology-suggestion:${suggestion.term}"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Text("記住這個詞？", MissyType.titleRow)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            T1Text(
+                "聽成 ${suggestion.heardAs} → 記成 ${suggestion.term}",
+                MissyType.body,
+                modifier = Modifier.weight(1f),
+            )
+            SmallPillButton(
+                "記住",
+                onClick = {
+                    val undo = actions.rememberTerm(suggestion.heardAs, suggestion.term)
+                    if (undo != null) {
+                        session.localUndo = undo
+                        session.notice = NoticeView(
+                            "已記住「${suggestion.term}」",
+                            UndoView("local-terminology-${suggestion.term}", "已記住這個詞"),
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("terminology-suggestion-remember:${suggestion.term}"),
+            )
         }
     }
 }
@@ -1349,7 +1412,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                             session.notice = NoticeView(
                                 "已移除這張待辦卡",
                                 UndoView(id, "已移除這張待辦卡"),
-                                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                                reasons = TODO_REMOVAL_REASON_LABELS,
                             )
                         }
                     }
@@ -1596,8 +1659,15 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                     },
                     reasons = notice.reasons,
                     onReason = { reason ->
-                        session.notice = session.notice?.copy(reasons = emptyList())
-                        actions.notice("已記下原因：$reason")
+                        val mapped = suppressionReasonOfLabel(reason)
+                        val undo = notice.undo
+                        if (undo != null && mapped != null) {
+                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                        }
+                        session.notice = session.notice?.copy(
+                            message = "已記下原因：$reason",
+                            reasons = emptyList(),
+                        )
                     },
                 )
             }
