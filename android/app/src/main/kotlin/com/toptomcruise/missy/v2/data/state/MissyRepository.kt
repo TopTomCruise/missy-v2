@@ -626,6 +626,10 @@ class MissyRepository(
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
 
+    /** 這個帳號本機快取裡有案子的品牌（票 #342 的案子清單）。 */
+    fun brandsWithDeals(): List<com.toptomcruise.missy.v2.data.state.BrandDealGroupUi> =
+        DealProjection.brandGroups(vault, "").filter { it.deals.isNotEmpty() }
+
     // ---------------------------------------------------------------- 更新狀況（票 #224）
 
     fun dealUpdateSuggestions(dealId: String): List<com.toptomcruise.missy.v2.DealUpdateSuggestion> =
