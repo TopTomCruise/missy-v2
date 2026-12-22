@@ -187,6 +187,7 @@ class DealActionEntryPointRuleTest {
             seed()
             openDraft()
             assertEveryEntry("online=$online 確認與改選")
+            assertPickerRows("online=$online 改選面板")
         }
     }
 
@@ -231,7 +232,7 @@ class DealActionEntryPointRuleTest {
             network.setOnline(online)
             seed()
             // 滑動入口要在面板收起時才在（展開面板時卡片滑動關掉，避免右滑誤確認）。
-            openDraft(expandPick = false)
+            openDraft()
             val own = repository.dealActions(draftId)
             val labels = compose.onNodeWithTag("deal-action-swipe:$draftId")
                 .fetchSemanticsNode()
@@ -401,7 +402,6 @@ class DealActionEntryPointRuleTest {
         "deal-change",
         "deal-new",
         "deal-new-close",
-        "deal-pick-new",
         "deal-new-input",
         "deal-suggest",
         "deal-open-brand",
@@ -418,13 +418,23 @@ class DealActionEntryPointRuleTest {
 
     // ------------------------------------------------------------ 測試資料
 
-    private fun openDraft(expandPick: Boolean = true) {
+    private fun openDraft() {
         presenter.openDraftById(draftId, DraftTab.Summary)
         compose.waitUntilAtLeastOneExists(hasTestTag("deal-card"), 10_000)
         compose.waitForIdle()
-        if (!expandPick) return
-        // 改選列要一起列舉：展開面板，讓所有入口同時在畫面上。
+    }
+
+    /** 改選面板裡同品牌的案子列也是歸案入口：可按與資料層同一個答案。 */
+    private fun assertPickerRows(label: String) {
         compose.onNodeWithTag("deal-change").performClick()
+        compose.waitForIdle()
+        val rows = compose.onAllNodes(tagPrefix("${ENTRY_PREFIX}PICK:")).fetchSemanticsNodes()
+        assertTrue("$label：改選面板要列得出案子", rows.isNotEmpty())
+        val allowed = repository.dealActions(draftId).allows(DealAssignKind.PICK, typedName())
+        rows.forEach { row ->
+            assertEquals("$label：面板案子列可按要跟資料層同一個答案", allowed, !row.config.contains(SemanticsProperties.Disabled))
+        }
+        compose.onNodeWithTag("brand-picker-dismiss").performClick()
         compose.waitForIdle()
     }
 

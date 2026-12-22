@@ -126,7 +126,7 @@ class T73UiConsistencyTest {
         val startBelow = compose.onNodeWithTag("draft-tab:Summary").getUnclippedBoundsInRoot().top.value
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-change").performClick()
+        compose.onNodeWithTag("deal-new").performClick()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(100)
         val midHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
@@ -159,7 +159,7 @@ class T73UiConsistencyTest {
         val startHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-change").performClick()
+        compose.onNodeWithTag("deal-new").performClick()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(75)
         val midHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
@@ -217,14 +217,14 @@ class T73UiConsistencyTest {
     }
 
     @Test
-    fun reducedMotionDealSwapDoesNotExceedEndpoints() {
+    fun reducedMotionDealCardCollapseDoesNotExceedEndpoints() {
         compose.setContent {
             CompositionLocalProvider(LocalMissyReducedMotion provides true) {
                 MissyTheme { DraftScreen(catalogUi(T1StateId.S1), NoActions) }
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag("deal-change").performClick()
+        compose.onNodeWithTag("deal-new").performClick()
         compose.waitForIdle()
         val tag = "deal-card"
         val start = measureHeight(tag)

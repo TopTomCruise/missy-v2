@@ -3379,6 +3379,26 @@ class T1JourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 票 #341
+
+    @Test
+    fun draftStillShowsMeetingDateAndDurationAfterTheAppRestarts() {
+        journey.seedReadyDraft()
+        showJourney()
+
+        val reopened = journey.restartApp()
+        presenterGeneration.intValue++
+        presenterState.value = reopened
+        reopened.openDraftById(journey.draft.draftId, DraftTab.Summary)
+        awaitPage { reopened.ui.value.draft?.draftId == journey.draft.draftId }
+
+        val date = T1Format.date(journey.vault.session(journey.draft.recordingId)!!.started_at)
+        val duration = reopened.ui.value.draft?.durationLabel
+        assertTrue("時長還在", !duration.isNullOrBlank())
+        compose.waitUntilAtLeastOneExists(hasText(date), 10_000)
+        compose.onAllNodes(hasText(date) and hasText(duration!!))[0].assertExists("標題下同一列看得到日期和時長")
+    }
+
     // ---------------------------------------------------------------- 票 #340 系統返回
 
     @Test
@@ -4698,6 +4718,36 @@ class T1JourneyTest {
         }
 
         fun lines(): List<TranscriptSegment> = buildTranscriptLines(draft)
+
+        /** App 整個重開：同一個資料庫，資料層與畫面邏輯全部重建，記憶體裡的東西都不留。 */
+        fun restartApp(): T1Presenter {
+            presenterScope.cancel()
+            repositoryScope.cancel()
+            presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val reopened = MissyRepository(
+                vault = vault,
+                editor = DraftEditor(vault, api, clock, schedule = {}),
+                processor = ProcessingCoordinator(
+                    vault = vault,
+                    api = api,
+                    uploader = SegmentUploader(api) { vault.rememberedTerms() },
+                    clock = clock,
+                    timezone = { "Asia/Taipei" },
+                    onDraftReady = {},
+                ),
+                clock = clock,
+                appContext = context,
+                connectivity = network,
+                workspaceId = "ws_dev_e2e",
+                deviceId = { "device_e2e" },
+                auth = auth,
+                recovery = RecordingRecovery(dir, vault),
+                scope = presenterScope,
+                zone = { java.time.ZoneId.of("Asia/Taipei") },
+                storageAvailableBytes = { Long.MAX_VALUE / 4 },
+            )
+            return T1Presenter(reopened, auth, context, presenterScope)
+        }
 
         fun newPresenter(): T1Presenter {
             presenterScope.cancel()

@@ -2319,6 +2319,7 @@ class MissyRepository(
         val todoSyncs = todos.associate { it.todoId to todoSync(it.todoId) }
         // 連網送出的信稿動作只在記憶體：畫面顯示使用者的那一欄，被拒先回到雲端內容。
         val shownLetters = letters.map(editor::displayLetter)
+        val session = vault.session(draft.recordingId)
         return DraftUi(
             draft = draft,
             read = row.read_at != null || draft.hasReadAt(),
@@ -2365,7 +2366,8 @@ class MissyRepository(
             callLabel = callLabelOf(draft.recordingId),
             meetingTitle = meetingTitleOf(draft.recordingId),
             // 換手機判斷只看事實：草稿已同步到本機，但本機 Vault 沒有這一場的 recording_session。
-            localSession = vault.session(draft.recordingId) != null,
+            localSession = session != null,
+            startedAtMs = session?.started_at,
             personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
             callDraft = isCallDraft(draft.recordingId),
             callMatch = callMatchUi(draft.recordingId, draftId),
