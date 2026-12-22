@@ -314,7 +314,7 @@ enum class EditTarget(val field: String, val value: String, val original: String
     LineBody("line.body", "新的LINE", "原本的LINE"),
 }
 
-enum class LeaveWay { Done, SummaryTab, OtherChannel, SystemBack, OtherField, Background, Copy }
+enum class LeaveWay { Done, SummaryTab, OtherChannel, SystemBack, OtherField, Background, CopyThenTab }
 
 /** 改哪一欄 × 怎麼離開 × 有沒有改字：每次只有正在編輯的那一欄會變，沒改字什麼都不送。 */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -395,7 +395,7 @@ class LetterEditLeaveUiTest(
                 }
             }
             LeaveWay.Background -> toBackgroundAndBack()
-            LeaveWay.Copy -> {
+            LeaveWay.CopyThenTab -> {
                 if (line) {
                     tap("letter-copy:$lineId")
                 } else {
@@ -410,6 +410,8 @@ class LetterEditLeaveUiTest(
                     else -> target.original
                 }
                 assertTrue("複製到的要是畫面上的字：${clipboard()}", clipboard().contains(shown))
+                // 複製不收編輯框；接著切分頁才算離開。
+                showTab(DraftTab.Summary)
             }
         }
     }

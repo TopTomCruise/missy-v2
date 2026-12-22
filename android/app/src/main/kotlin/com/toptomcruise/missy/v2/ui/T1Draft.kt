@@ -1432,7 +1432,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 MoreRow("複製全文") {
                     session.sheet = null
                     val email = draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
-                    actions.copyToClipboard(email?.let { fullLetterText(session.editor.leaveForCopy(actions, it)) }.orEmpty())
+                    actions.copyToClipboard(email?.let { fullLetterText(session.editor.shown(it)) }.orEmpty())
                     actions.notice("已複製信稿全文")
                 }
             }

@@ -85,17 +85,14 @@ class LetterEditor(letters: List<LetterView>, initial: Pair<LetterView, LetterFi
         current = null
     }
 
-    /** 複製用：畫面上看到什麼就複製什麼（含還在框裡的字），順手存回去。 */
-    fun leaveForCopy(actions: T1Actions, letter: LetterView): LetterView {
-        val editing = of(letter.id)
-        val shown = when (editing?.field) {
+    /** 複製用：畫面上看到什麼就複製什麼（含還在框裡的字）。不在這裡送，免得「已複製」蓋掉「復原」。 */
+    fun shown(letter: LetterView): LetterView {
+        val editing = of(letter.id) ?: return letter
+        return when (editing.field) {
             LetterField.LETTER_FIELD_SUBJECT -> letter.copy(subject = editing.text)
-            LetterField.LETTER_FIELD_TO -> letter.copy(to = parseRecipients(editing.text))
             LetterField.LETTER_FIELD_BODY -> letter.copy(paragraphs = listOf(ParagraphView(editing.text, null)))
             else -> letter
         }
-        if (editing != null) leave(actions)
-        return shown
     }
 }
 

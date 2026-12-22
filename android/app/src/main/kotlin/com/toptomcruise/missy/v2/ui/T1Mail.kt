@@ -742,7 +742,7 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
             PrimaryPillButton(
                 "複製",
                 onClick = {
-                    actions.copyToClipboard(letterBody(session.editor.leaveForCopy(actions, letter)))
+                    actions.copyToClipboard(letterBody(session.editor.shown(letter)))
                     actions.notice("已複製 LINE 訊息")
                 },
                 modifier = Modifier.testTag("letter-copy:${letter.id}"),
