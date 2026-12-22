@@ -1308,6 +1308,8 @@ interface T1Actions {
     fun letterDraft(letterId: String, field: LetterField): String? = null
     fun setLetterDraft(letterId: String, field: LetterField, text: String) = Unit
     fun discardLetterDraft(letterId: String, field: LetterField) = Unit
+    /** 這一欄的本機稿按過復原。 */
+    fun letterDraftUndone(letterId: String, field: LetterField): Boolean = false
     fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? = null
     fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit

@@ -3199,7 +3199,10 @@ class T1Presenter(
     }
 
     override fun letterDraft(letterId: String, field: LetterField): String? =
-        repository?.letterDraftText(letterId, field)
+        repository?.takeUnless { it.letterDraftUndone(letterId, field) }?.letterDraftText(letterId, field)
+
+    override fun letterDraftUndone(letterId: String, field: LetterField): Boolean =
+        repository?.letterDraftUndone(letterId, field) == true
 
     override fun setLetterDraft(letterId: String, field: LetterField, text: String) {
         repository?.setLetterDraftText(letterId, field, text)
