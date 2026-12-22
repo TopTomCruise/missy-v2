@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { Contact, CreateContact } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import type { WorkspaceContext } from "../src/auth";
+import type { ContactCandidate, ContactWriteInput } from "../src/contacts";
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
 import { logRequest, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
@@ -21,6 +23,23 @@ type _LogHasNoDetailsBag = AssertFalse<NoKey<Parameters<typeof logRequest>[0], "
 // 通話判斷日誌只能有結果類別，不能有機率、答案原文、音檔或金鑰。
 type _LogHasNoCallJudgementLeak = AssertFalse<
   NoKey<Parameters<typeof logRequest>[0], "probabilities" | "answers" | "audio" | "apiKey" | "rawResponse">
+>;
+// 聯絡人契約、DO 寫入介面與模型候選型別：電話、LINE、公司、職稱、統編都不能進型別（職稱是契約欄位，不在此列）。
+type _ContactHasNoLocalFields = AssertFalse<
+  NoKey<Contact, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
+>;
+type _CreateContactHasNoLocalFields = AssertFalse<
+  NoKey<CreateContact, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
+>;
+type _ContactWriteInputHasNoLocalFields = AssertFalse<
+  NoKey<ContactWriteInput, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
+>;
+type _ContactCandidateHasNoLocalFields = AssertFalse<
+  NoKey<ContactCandidate, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
+>;
+// 日誌也不能多帶聯絡人姓名、Email、職稱或電話。
+type _LogHasNoContactPii = AssertFalse<
+  NoKey<Parameters<typeof logRequest>[0], "name" | "email" | "title" | "phone" | "contactName" | "contactEmail">
 >;
 // 行程判斷日誌只能有筆數與結果類別，不能有標題、occurrence key 或例子。
 type _LogEventJudgementsHasNoTitles = AssertFalse<
@@ -61,6 +80,10 @@ function typeGuards(): void {
   logRequest({ ...baseLog, token: "m1.abc.def" });
   // @ts-expect-error 聯絡人個資不能進日誌
   logRequest({ ...baseLog, contact: { email: "lin@qinghe.example" } });
+  // @ts-expect-error 聯絡人姓名不能進日誌
+  logRequest({ ...baseLog, name: "林玉芬" });
+  // @ts-expect-error 聯絡人 Email 不能進日誌
+  logRequest({ ...baseLog, email: "lin@qinghe.example" });
   // @ts-expect-error 沒有 details 逃生門
   logRequest({ ...baseLog, details: { anything: sealed } });
   // @ts-expect-error 裸字串不能冒充 workspace id

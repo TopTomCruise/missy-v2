@@ -498,6 +498,7 @@ class T1Presenter(
             }
             rebuild()
         }.launchIn(jobs)
+        source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -519,7 +520,7 @@ class T1Presenter(
         }.launchIn(jobs)
         contactEditor.restoreDraft(source)
         refreshGmailInBackground(source)
-        refreshBrandsInBackground(source)
+        refreshContactsInBackground(source)
         if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
 
@@ -529,6 +530,11 @@ class T1Presenter(
 
     private fun refreshBrandsInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.refreshBrandCatalog() } }
+    }
+
+    /** 登入／開 App：先補品牌目錄再拉聯絡人清單合併（背景執行，不擋畫面）。 */
+    private fun refreshContactsInBackground(source: MissyRepository) {
+        boundScope.launch(Dispatchers.IO) { runCatching { source.syncContacts() } }
     }
 
     /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */

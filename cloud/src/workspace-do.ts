@@ -28,6 +28,14 @@ import {
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
+  ContactListSchema,
+  ContactMutationResultSchema,
+  ContactSchema,
+  ContactState,
+  CreateContactSchema,
+  type Contact,
+} from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import {
   AssignDraftBrandSchema,
   BrandAssignmentResultSchema,
   BrandAssignmentTarget,
@@ -73,7 +81,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { LocalSourceRefSchema, type LocalSourceRef } from "../../contract/gen/ts/missy/v2/local_source_pb.js";
 import { FacetEvidenceSchema, FacetEvidenceStatus, MeddicFacetSchema, MeddicFrameworkSchema, type FacetEvidence } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { MutationRefSchema, ReceiptSchema, ReceiptStatus, type MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import { MutationRefSchema, ReceiptSchema, ReceiptStatus, type MutationRef, type Receipt } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import {
   PendingAnswerKind,
   PendingAnswerSchema,
@@ -118,6 +126,15 @@ import {
 
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import {
+  CONTACT_STATE_ACTIVE,
+  MAX_CONTACT_BRANDS,
+  MAX_CONTACT_NAME_CHARS,
+  MAX_CONTACT_TITLE_CHARS,
+  decideContactCreate,
+  normalizeContactInput,
+  type ContactInputProblem,
+} from "./contacts";
+import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
   normalizeBrandDisplayName,
@@ -159,6 +176,7 @@ import {
 import {
   BrandFactId,
   BrandId,
+  ContactId,
   DealId,
   DraftId,
   LetterId,
@@ -172,6 +190,7 @@ import {
   evidenceIdFor,
   isSafeIdPart,
   letterIdFor,
+  mintContactId,
   mintDealId,
   mintId,
   mintSuggestionId,
@@ -210,6 +229,40 @@ interface BrandRow {
   createdAt: string;
   updatedAt: string;
 }
+
+interface ContactRow {
+  contactId: ContactId;
+  name: string;
+  email: string;
+  title: string;
+  revision: number;
+  state: ContactState;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  brandIds: string[];
+}
+
+function contactStateFromDb(value: number): ContactState {
+  switch (value) {
+    case ContactState.ACTIVE:
+      return ContactState.ACTIVE;
+    case ContactState.DELETED:
+      return ContactState.DELETED;
+    default:
+      throw new Error(`SQLite contact.state 不是契約列舉：${value}`);
+  }
+}
+
+const CONTACT_INPUT_REASON: Record<ContactInputProblem, string> = {
+  name_or_email_required: "姓名或 Email 至少填一項",
+  name_too_long: `姓名最多 ${MAX_CONTACT_NAME_CHARS} 字`,
+  name_control_chars: "姓名不可含換行或其他控制字元",
+  title_too_long: `職稱最多 ${MAX_CONTACT_TITLE_CHARS} 字`,
+  title_control_chars: "職稱不可含換行或其他控制字元",
+  email_invalid: "Email 格式不正確",
+  brand_count: `品牌需 1–${MAX_CONTACT_BRANDS} 個`,
+};
 
 /** 品牌顯示名稱不合法就 400；是哪一種問題由 brands.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
 const BRAND_NAME_REASON: Record<Exclude<BrandAssignmentProblem, "unknown_brand">, string> = {
@@ -538,6 +591,7 @@ type ReceiptOperation =
   | "draft_assign"
   | "brand_rename"
   | "brand_create"
+  | "contact_create"
   | "draft_brand_assign"
   | "brand_fact_action"
   | "deal_update_apply";
@@ -552,6 +606,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "draft_assign",
   "brand_rename",
   "brand_create",
+  "contact_create",
   "draft_brand_assign",
   "brand_fact_action",
   "deal_update_apply",
@@ -2679,6 +2734,98 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.saveReceipt("letter_attachment_edit", mutation, this.appliedReceipt(mutation, letter.revision + 1));
   }
 
+  // ---------------------------------------------------------------- 聯絡人（票 #291）
+
+  /** 這個帳號所有活躍聯絡人（建立順序）；雲端只存品牌、稱呼、Email 與職稱。 */
+  async listContacts(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    return JSON.stringify(
+      toJson(
+        ContactListSchema,
+        create(ContactListSchema, {
+          workspaceId: this.#workspaceId,
+          contacts: this.contactRows().map((row) => this.contactMessage(row)),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * 建立聯絡人：mutation.entity_id 是 workspace_id、base_revision 固定 0。
+   * 同一個 client_mutation_id 重送回同一份結果；同帳號活躍 Email 重複回 CONFLICT(email)
+   * 並附 existing_contact，不覆蓋、不合併、不建第二筆。
+   */
+  async createContact(
+    ctx: WorkspaceContext,
+    raw: string,
+  ): Promise<{ readonly created: boolean; readonly resultJson: string }> {
+    this.authorize(ctx);
+    const request = fromJson(CreateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    if (mutation.entityId !== this.#workspaceId) throw ApiError.badRequest("mutation.entity_id 必須等於 workspace_id");
+    if (mutation.baseRevision !== 0n) throw ApiError.badRequest("新增聯絡人的 base_revision 必須是 0");
+    const normalized = normalizeContactInput({
+      brandIds: request.brandIds,
+      name: request.name,
+      email: request.email,
+      title: request.title,
+    });
+    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
+    for (const rawBrandId of normalized.value.brandIds) {
+      const brandId = BrandId.parse(rawBrandId);
+      if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
+    }
+    const replayed = this.replayReceipt("contact_create", mutation);
+    if (replayed !== null) return { created: false, resultJson: replayed };
+    return this.ctx.storage.transactionSync(() => {
+      const emailOwner = normalized.value.email.length === 0 ? null : this.contactRowByActiveEmail(normalized.value.email);
+      const decision = decideContactCreate({
+        normalized: normalized.value,
+        activeEmailOwner:
+          emailOwner === null ? null : { contactId: emailOwner.contactId, revision: emailOwner.revision },
+      });
+      if (decision.kind === "duplicate_email") {
+        const existing = this.loadContactRow(ContactId.trust(decision.existing.contactId));
+        if (existing === null) throw new Error("active email 對不到既有聯絡人");
+        const receipt = create(ReceiptSchema, {
+          workspaceId: this.#workspaceId,
+          mutation,
+          status: ReceiptStatus.CONFLICT,
+          revision: BigInt(existing.revision),
+          conflicts: [{ field: "email", baseRevision: 0n, serverRevision: BigInt(existing.revision), suggestionId: "" }],
+          appliedAt: timestampFromDate(new Date()),
+        });
+        const resultJson = this.contactMutationResult(receipt, null, existing);
+        this.saveReceipt("contact_create", mutation, resultJson);
+        return { created: false, resultJson };
+      }
+      const now = new Date().toISOString();
+      const contactId = mintContactId();
+      this.sql().exec(
+        `INSERT INTO contact (contact_id, name, email, email_norm, title, revision, state, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        contactId,
+        normalized.value.name,
+        normalized.value.email,
+        normalized.value.email,
+        normalized.value.title,
+        1,
+        CONTACT_STATE_ACTIVE,
+        now,
+        now,
+      );
+      for (const brandId of normalized.value.brandIds) {
+        this.sql().exec("INSERT INTO contact_brand (contact_id, brand_id) VALUES (?, ?)", contactId, brandId);
+      }
+      const contact = this.loadContactRow(contactId);
+      if (contact === null) throw new Error("剛寫入的聯絡人讀不到");
+      const receipt = fromJson(ReceiptSchema, JSON.parse(this.appliedReceipt(mutation, 1)) as JsonValue);
+      const resultJson = this.contactMutationResult(receipt, contact, null);
+      this.saveReceipt("contact_create", mutation, resultJson);
+      return { created: true, resultJson };
+    });
+  }
+
   // ---------------------------------------------------------------- 品牌
 
   /** 這個帳號的品牌清單（建立順序）。 */
@@ -3463,6 +3610,73 @@ export class WorkspaceDO extends DurableObject<Env> {
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
     };
+  }
+
+  private contactRows(): ContactRow[] {
+    return this.sql()
+      .exec("SELECT * FROM contact WHERE state = ? ORDER BY rowid", ContactState.ACTIVE)
+      .toArray()
+      .map((row) => this.contactRow(row));
+  }
+
+  private contactRow(row: unknown): ContactRow {
+    const contactId = ContactId.trust(text(row, "contact_id"));
+    return {
+      contactId,
+      name: text(row, "name"),
+      email: text(row, "email"),
+      title: text(row, "title"),
+      revision: num(row, "revision"),
+      state: contactStateFromDb(num(row, "state")),
+      createdAt: text(row, "created_at"),
+      updatedAt: text(row, "updated_at"),
+      deletedAt: maybeText(row, "deleted_at"),
+      brandIds: this.sql()
+        .exec("SELECT brand_id FROM contact_brand WHERE contact_id = ? ORDER BY brand_id", contactId)
+        .toArray()
+        .map((entry) => text(entry, "brand_id")),
+    };
+  }
+
+  private loadContactRow(contactId: ContactId): ContactRow | null {
+    const row = this.sql().exec("SELECT * FROM contact WHERE contact_id = ?", contactId).toArray()[0];
+    return row === undefined ? null : this.contactRow(row);
+  }
+
+  private contactRowByActiveEmail(emailNorm: string): ContactRow | null {
+    const row = this.sql()
+      .exec("SELECT * FROM contact WHERE state = ? AND email_norm = ?", ContactState.ACTIVE, emailNorm)
+      .toArray()[0];
+    return row === undefined ? null : this.contactRow(row);
+  }
+
+  private contactMessage(row: ContactRow): Contact {
+    return create(ContactSchema, {
+      workspaceId: this.#workspaceId,
+      contactId: row.contactId,
+      brandIds: row.brandIds,
+      name: row.name,
+      email: row.email,
+      title: row.title,
+      revision: BigInt(row.revision),
+      state: row.state,
+      createdAt: timestampFromDate(new Date(row.createdAt)),
+      updatedAt: timestampFromDate(new Date(row.updatedAt)),
+      ...(row.deletedAt === null ? {} : { deletedAt: timestampFromDate(new Date(row.deletedAt)) }),
+    });
+  }
+
+  private contactMutationResult(receipt: Receipt, contact: ContactRow | null, existing: ContactRow | null): string {
+    return JSON.stringify(
+      toJson(
+        ContactMutationResultSchema,
+        create(ContactMutationResultSchema, {
+          receipt,
+          ...(contact === null ? {} : { contact: this.contactMessage(contact) }),
+          ...(existing === null ? {} : { existingContact: this.contactMessage(existing) }),
+        }),
+      ),
+    );
   }
 
   private brandMessage(brand: BrandRow): Brand {

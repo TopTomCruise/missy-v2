@@ -7,6 +7,10 @@ import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandList
+import com.toptomcruise.missy.v2.ContactList
+import com.toptomcruise.missy.v2.ContactMutationResult
+import com.toptomcruise.missy.v2.ContactState
+import com.toptomcruise.missy.v2.CreateContact
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
@@ -56,6 +60,7 @@ import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.GoogleSession
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -335,6 +340,90 @@ class FakeCloudApi : CloudApi {
             throw ApiException.network(java.io.IOException("回應在網路途中遺失"))
         }
         return created
+    }
+
+    // ---------------------------------------------------------------- 票 #291 聯絡人上雲（假雲端）
+    data class ContactCreateCall(val clientMutationId: String, val request: CreateContact)
+    val contactCreateCalls = mutableListOf<ContactCreateCall>()
+    /** 雲端實際存在的聯絡人（依建立順序）；測試可先 seed 好模擬另一台手機已有的資料。 */
+    val contacts = LinkedHashMap<String, com.toptomcruise.missy.v2.Contact>()
+    private val contactReceipts = mutableMapOf<String, ContactMutationResult>()
+    var contactListCalls = 0
+    var contactCreateGate: CompletableDeferred<Unit>? = null
+    var contactCreateFailure: ApiException? = null
+    var loseNextContactResponse = false
+
+    override suspend fun listContacts(): ContactList {
+        failIfExpired()
+        contactListCalls++
+        return ContactList.newBuilder()
+            .setWorkspaceId("ws_test")
+            .addAllContacts(contacts.values.filter { it.state == ContactState.CONTACT_STATE_ACTIVE })
+            .build()
+    }
+
+    override suspend fun createContact(request: CreateContact): ContactMutationResult {
+        failIfExpired()
+        val clientId = request.mutation.clientMutationId
+        contactCreateCalls += ContactCreateCall(clientId, request)
+        contactCreateGate?.await()
+        contactCreateFailure?.let { failure ->
+            contactCreateFailure = null
+            throw failure
+        }
+        contactReceipts[clientId]?.let { return it }
+        val name = request.name.trim()
+        val email = request.email.trim().lowercase()
+        val title = request.title.trim()
+        val brandIds = request.brandIdsList.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        if (email.isNotEmpty()) {
+            contacts.values.firstOrNull { it.state == ContactState.CONTACT_STATE_ACTIVE && it.email.equals(email, ignoreCase = true) }?.let { existing ->
+                val receipt = Receipt.newBuilder()
+                    .setWorkspaceId(request.mutation.workspaceId)
+                    .setMutation(request.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(existing.revision)
+                    .addConflicts(
+                        com.toptomcruise.missy.v2.fieldConflict {
+                            field = "email"
+                            baseRevision = 0
+                            serverRevision = existing.revision
+                        },
+                    )
+                    .setAppliedAt(timestampFromEpochMillis(1))
+                    .build()
+                val result = ContactMutationResult.newBuilder().setReceipt(receipt).setExistingContact(existing).build()
+                contactReceipts[clientId] = result
+                return result
+            }
+        }
+        val created = com.toptomcruise.missy.v2.Contact.newBuilder()
+            .setWorkspaceId(request.mutation.workspaceId)
+            .setContactId("contact_fake_${contacts.size + 1}")
+            .addAllBrandIds(brandIds)
+            .setName(name)
+            .setEmail(email)
+            .setTitle(title)
+            .setRevision(1)
+            .setState(ContactState.CONTACT_STATE_ACTIVE)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        contacts[created.contactId] = created
+        val receipt = Receipt.newBuilder()
+            .setWorkspaceId(request.mutation.workspaceId)
+            .setMutation(request.mutation)
+            .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+            .setRevision(1)
+            .setAppliedAt(timestampFromEpochMillis(1))
+            .build()
+        val result = ContactMutationResult.newBuilder().setReceipt(receipt).setContact(created).build()
+        contactReceipts[clientId] = result
+        if (loseNextContactResponse) {
+            loseNextContactResponse = false
+            throw ApiException.network(IOException("回應在網路途中遺失"))
+        }
+        return result
     }
 
     // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）

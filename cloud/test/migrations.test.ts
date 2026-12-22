@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -893,5 +893,116 @@ describe("刪除原因時間升級（v14 → v15）", () => {
     expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.first).toEqual({ state: 5, removal_reason: 3, removed_at: null, revision: 4 });
     expect(result.again).toEqual(result.first);
+  });
+});
+
+/**
+ * 聯絡人上雲是 v17 新增（票 #291）：只補 contact／contact_brand 兩張表與 active email 唯一索引。
+ * 既有草稿、待辦與詞彙建議一列都不動；中斷後重跑遷移也只會收斂。
+ */
+describe("聯絡人上雲升級（v15 → v17）", () => {
+  it("只補詞彙建議欄與聯絡人表，舊草稿原封不動，中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV15 = migrate(sql, 15);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_v15', 'rec_v15', 'brand_qinghe', 2, 1, NULL, '2026-12-20T00:00:00.000Z', '{}', NULL)`,
+      );
+      const atLatest = migrate(sql);
+      const draft = sql
+        .exec("SELECT draft_id, recording_id, brand_id, revision, state, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v15'")
+        .one() as Record<string, unknown>;
+      const contactTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact'").toArray();
+      const contactBrandTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact_brand'").toArray();
+      const activeEmailIndex = sql
+        .exec("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'contact_active_email'")
+        .toArray() as { sql: string }[];
+      // 模擬中斷重跑：表已存在但版本號沒落帳，再跑一次仍收斂且不動舊資料。
+      sql.exec("DELETE FROM schema_migration WHERE version = 17");
+      const rerun = migrate(sql);
+      const draftAgain = sql
+        .exec("SELECT draft_id, recording_id, brand_id, revision, state, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v15'")
+        .one() as Record<string, unknown>;
+      const versions = sql
+        .exec("SELECT version FROM schema_migration WHERE version >= 16 ORDER BY version")
+        .toArray() as { version: number }[];
+      return { atV15, atLatest, draft, draftAgain, contactTable, contactBrandTable, activeEmailIndex, rerun, versions };
+    });
+
+    expect(result.atV15).toBe(15);
+    expect(result.atLatest).toBe(17);
+    expect(result.rerun).toBe(17);
+    expect(result.draft).toEqual({
+      draft_id: "draft_v15",
+      recording_id: "rec_v15",
+      brand_id: "brand_qinghe",
+      revision: 2,
+      state: 1,
+      terminology_suggestions_json: null,
+    });
+    expect(result.draftAgain).toEqual(result.draft);
+    expect(result.contactTable).toEqual([{ name: "contact" }]);
+    expect(result.contactBrandTable).toEqual([{ name: "contact_brand" }]);
+    expect(result.activeEmailIndex).toHaveLength(1);
+    expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
+    expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }]);
+  });
+});
+
+/**
+ * v16 已有會後草稿的詞彙建議（票 #304）：升到 v17 只補聯絡人表，
+ * 既不重跑也不清掉既有的詞彙建議；中斷後重跑遷移同樣收斂。
+ */
+describe("聯絡人上雲升級（v16 → v17）", () => {
+  it("只補聯絡人表，既有詞彙建議原封不動，中斷重跑不變", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV16 = migrate(sql, 16);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json,
+                            transcript_meta_json, terminology_suggestions_json)
+         VALUES ('draft_v16', 'rec_v16', 'brand_qinghe', 3, 1, NULL, '2026-12-20T00:00:00.000Z', '{}', NULL,
+                 '[{"wrong":"晴合選品","right":"晴禾選品"}]')`,
+      );
+      const atLatest = migrate(sql);
+      const draft = sql
+        .exec("SELECT draft_id, revision, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v16'")
+        .one() as Record<string, unknown>;
+      const contactTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact'").toArray();
+      // 模擬中斷重跑：表已存在但版本號沒落帳，再跑一次仍收斂且不動舊資料。
+      sql.exec("DELETE FROM schema_migration WHERE version = 17");
+      const rerun = migrate(sql);
+      const draftAgain = sql
+        .exec("SELECT draft_id, revision, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v16'")
+        .one() as Record<string, unknown>;
+      const versions = sql
+        .exec("SELECT version FROM schema_migration WHERE version >= 16 ORDER BY version")
+        .toArray() as { version: number }[];
+      return { atV16, atLatest, draft, draftAgain, contactTable, rerun, versions };
+    });
+
+    expect(result.atV16).toBe(16);
+    expect(result.atLatest).toBe(17);
+    expect(result.rerun).toBe(17);
+    expect(result.draft).toEqual({
+      draft_id: "draft_v16",
+      revision: 3,
+      terminology_suggestions_json: '[{"wrong":"晴合選品","right":"晴禾選品"}]',
+    });
+    expect(result.draftAgain).toEqual(result.draft);
+    expect(result.contactTable).toEqual([{ name: "contact" }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }]);
   });
 });

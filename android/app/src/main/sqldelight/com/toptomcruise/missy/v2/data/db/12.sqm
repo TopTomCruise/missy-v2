@@ -1,0 +1,23 @@
+-- 票 #291：聯絡人上雲（票 A）補雲端識別、版本與同步問題三欄；既有聯絡人與電話原封不動。
+-- SQLite 的 ADD COLUMN 不能重跑，重建表讓舊資料與測試降版（同欄位已存在）都收斂。
+DROP TABLE IF EXISTS contact_v13;
+CREATE TABLE contact_v13 (
+  contact_id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  company_phone TEXT,
+  phone_extension TEXT,
+  line_name TEXT,
+  email TEXT,
+  company TEXT,
+  title TEXT,
+  tax_id TEXT,
+  cloud_contact_id TEXT,
+  cloud_revision INTEGER NOT NULL DEFAULT 0,
+  cloud_sync_problem TEXT
+);
+INSERT OR IGNORE INTO contact_v13(contact_id, name, phone, company_phone, phone_extension, line_name, email, company, title, tax_id)
+SELECT contact_id, name, phone, company_phone, phone_extension, line_name, email, company, title, tax_id FROM contact;
+DROP TABLE contact;
+ALTER TABLE contact_v13 RENAME TO contact;
+CREATE UNIQUE INDEX IF NOT EXISTS contact_cloud_contact_id ON contact(cloud_contact_id);

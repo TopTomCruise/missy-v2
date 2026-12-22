@@ -46,6 +46,8 @@ import com.toptomcruise.missy.v2.data.contact.CallMatchRules
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactSyncCoordinator
+import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.brand.BrandCatalog
@@ -222,9 +224,22 @@ class MissyRepository(
     private val storageAvailableBytes: () -> Long = {
         runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(0)
     },
+    /** 背景 Pull 要先讓開的已上雲聯絡人（等復原／送出／重試；票 #292 接上 OnlineActionEngine）。 */
+    private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     private val brandCatalog = BrandCatalog(vault, cloudApi)
+    private val contactSync = ContactSyncCoordinator(
+        vault = vault,
+        api = cloudApi,
+        workspaceId = workspaceId,
+        isOnline = { connectivity.isOnlineNow() },
+        stillOwnsAccount = { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId },
+        heldByRefresh = contactHeldByRefresh,
+    )
+
+    /** 聯絡人清單被 Pull 更新過就通知畫面重畫；換帳號跟著 Repository 消失。 */
+    val contactsRevision: StateFlow<Long> = contactSync.revision
 
     /** 品牌目錄快取換過（登入補拉或建立新品牌）就通知畫面重畫；換帳號跟著 Repository 消失。 */
     val brandCatalogRevision: StateFlow<Long> = brandCatalog.revision
@@ -2470,6 +2485,8 @@ class MissyRepository(
 
     override fun createContact(draft: ContactDraft): ContactWriteResult = vault.createContact(draft)
 
+    override fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult = vault.saveCloudCreatedContact(draft)
+
     override fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult = vault.updateContact(contactId, draft)
 
     override fun deleteContact(contactId: String): Boolean = vault.deleteContact(contactId)
@@ -2483,6 +2500,22 @@ class MissyRepository(
      */
     fun knownBrands(): List<KnownBrand> =
         vault.selectableBrandNames().map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
+
+    // ---------------------------------------------------------------- 票 #291 聯絡人上雲：Pull 與新增連網優先
+
+    /** 登入／開 App 時：先補品牌目錄，再拉雲端聯絡人清單合併到手機（離線失敗本機不動）。 */
+    suspend fun syncContacts(): Boolean {
+        if (!connectivity.isOnlineNow()) return false
+        refreshBrandCatalog()
+        return contactSync.pullContacts()
+    }
+
+    /** 新增可上雲聯絡人：雲端 APPLIED 才呼叫 localCreate 寫本機；失敗不寫本機也不進佇列。 */
+    suspend fun createContactOnline(
+        draft: ContactDraft,
+        clientMutationId: String,
+        localCreate: (ContactDraft) -> ContactWriteResult,
+    ): ContactCreateOutcome = contactSync.createContact(draft, clientMutationId, localCreate)
 
     // ---------------------------------------------------------------- 票 #246 品牌目錄（GET/POST /v1/brands）
 
