@@ -456,7 +456,7 @@ class LetterEditCrossTalkUiTest : LetterEditFixture() {
     }
 
     @Test
-    fun 四秒內改完主旨又改內文就切分頁_內文留在編輯框_之後按完成兩欄都對() {
+    fun 四秒內改完主旨又改內文就切分頁_畫面先顯示新內文_上一筆送完自動補上() {
         open("letter-open:SUBJECT:$emailId")
         type("新的主旨")
         open("letter-open:BODY:$emailId")
@@ -464,14 +464,59 @@ class LetterEditCrossTalkUiTest : LetterEditFixture() {
         showTab(DraftTab.Summary)
         showTab(DraftTab.Mail)
 
-        assertEquals("新的內文", typed())
+        assertNoEditor()
+        assertEquals("新的內文", shownBody())
         flushAll()
         await { stored()["email.subject"] == "新的主旨" }
-        tap("letter-action:BODY:$emailId")
         flushAll()
-        await { stored()["email.body"] == "新的內文" }
+        await(what = { stored().toString() }) { stored()["email.body"] == "新的內文" }
         assertEquals("原本的LINE", stored()["line.body"])
     }
+
+    @Test
+    fun 排著的那一版又改過_只送最後那一版() {
+        open("letter-open:SUBJECT:$emailId")
+        type("新的主旨")
+        open("letter-open:BODY:$emailId")
+        type("第一版")
+        showTab(DraftTab.Summary)
+        showTab(DraftTab.Mail)
+        open("letter-open:BODY:$emailId")
+        type("第二版")
+        flushAll()
+        await { stored()["email.subject"] == "新的主旨" }
+        flushAll()
+        assertEquals("打到一半不自己送", "原本的內文", stored()["email.body"])
+        assertEquals(1, api.sentMutations.size)
+        assertEquals("第二版", typed())
+        showTab(DraftTab.Summary)
+        flushAll()
+        await(what = { stored().toString() }) { stored()["email.body"] == "第二版" }
+        assertEquals(2, api.sentMutations.size)
+    }
+
+    @Test
+    fun 排著的改字_斷網不送_有網路再接著送() {
+        open("letter-open:SUBJECT:$emailId")
+        type("新的主旨")
+        open("letter-open:BODY:$emailId")
+        type("新的內文")
+        showTab(DraftTab.Summary)
+        // 第一筆送出的當下斷網：排著的那一筆不能開始。
+        network.set(false)
+        flushAll()
+        await { stored()["email.subject"] == "新的主旨" }
+        flushAll()
+        assertEquals(1, api.sentMutations.size)
+        network.set(true)
+        flushAll()
+        flushAll()
+        await(what = { stored().toString() }) { stored()["email.body"] == "新的內文" }
+        assertEquals(2, api.sentMutations.size)
+    }
+
+    private fun shownBody(): String = presenter.ui.value.draft!!.letters.first { it.id == emailId }
+        .paragraphs.joinToString("\n") { it.text }
 
     @Test
     fun 斷網時切分頁再回來_打的字還在編輯框裡() {

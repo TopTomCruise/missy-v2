@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** 測試要固定 id 才好對帳；正式路徑用 UUID。 */
 fun interface ClientIds {
@@ -1220,8 +1221,10 @@ class DraftEditor(
      */
     fun displayLetter(source: Letter): Letter {
         val withSuggestion = displaySuggestionOnLetter(source)
-        val action = pendingForDisplay(onlineLetters.current(source.letterId)) ?: return withSuggestion
-        return applyOnlineLetter(withSuggestion, action)
+        val action = pendingForDisplay(onlineLetters.current(source.letterId))
+        val shown = if (action == null) withSuggestion else applyOnlineLetter(withSuggestion, action)
+        return queuedLetterEdits.values.filter { it.letterId == source.letterId }
+            .fold(shown) { letter, edit -> applyLetterField(letter, edit.field, edit.text, edit.recipients, 0) }
     }
 
     private fun displaySuggestionOnLetter(source: Letter): Letter {
@@ -1428,12 +1431,73 @@ class DraftEditor(
     fun undoOnlineLetterAction(clientMutationId: String): Boolean {
         val undone = onlineLetters.undo(clientMutationId) ?: return false
         releaseLetterDraftClaim(undone)
+        scheduleQueuedLetterEdits()
         return true
     }
 
     /** 放棄一筆被拒的信稿動作（畫面按叉或「放棄修改」）：還沒停住就回 null。 */
     fun discardOnlineLetterAction(clientMutationId: String): OnlineLetterAction? =
-        onlineLetters.discard(clientMutationId)?.also { clearLetterDraftFor(it) }
+        onlineLetters.discard(clientMutationId)?.also {
+            clearLetterDraftFor(it)
+            scheduleQueuedLetterEdits()
+        }
+
+    // ---------------------------------------------------------------- 排在上一筆後面的改字（票 #356）
+
+    private data class QueuedLetterEdit(
+        val letterId: String,
+        val kind: LetterActionKind,
+        val field: LetterField,
+        val text: String,
+        val recipients: List<Recipient>,
+    )
+
+    /**
+     * 離開編輯時這封信上一筆還沒送完：記下哪一封哪一欄打了什麼，那一筆收掉就接著送。
+     * 跟其他連網動作一樣只在記憶體；字本身也在本機稿。
+     */
+    private val queuedLetterEdits = ConcurrentHashMap<Pair<String, LetterField>, QueuedLetterEdit>()
+
+    /** 只在「有網路、只是上一筆還沒送完」時收下；斷網照舊留本機稿，不偷偷排隊。 */
+    fun queueLetterEdit(
+        letterId: String,
+        kind: LetterActionKind,
+        text: String,
+        recipients: List<Recipient>,
+        onlineNow: Boolean,
+    ): Boolean {
+        val field = kind.field ?: return false
+        if (!onlineNow || onlineLetters.current(letterId) == null) return false
+        queuedLetterEdits[letterId to field] = QueuedLetterEdit(letterId, kind, field, text, recipients)
+        bumpOnline()
+        return true
+    }
+
+    /** 輪到的就送（一封信一次一筆）；回傳下一筆信稿動作還要等多久。 */
+    fun startQueuedLetterEdits(onlineNow: Boolean): Long? {
+        for ((key, edit) in queuedLetterEdits.entries.map { it.key to it.value }) {
+            if (vault.letter(edit.letterId) == null) {
+                queuedLetterEdits.remove(key, edit)
+                continue
+            }
+            val id = startOnlineLetterAction(
+                letterId = edit.letterId,
+                kind = edit.kind,
+                text = edit.text,
+                recipients = edit.recipients,
+                onlineNow = onlineNow,
+            ) ?: continue
+            // 送的同時又打了新字：本機稿已經不是這一版，這一筆成功時不能把它清掉。
+            if (!queuedLetterEdits.remove(key, edit)) onlineLetters.byId(id)?.let { releaseLetterDraftClaim(it) }
+        }
+        // 上一筆已經收掉卻還沒送得出去（剛好斷網）：再排一次，有網路時接著送。
+        if (queuedLetterEdits.values.any { onlineLetters.current(it.letterId) == null }) scheduleQueuedLetterEdits()
+        return onlineLetters.earliestDueInMs()
+    }
+
+    private fun scheduleQueuedLetterEdits() {
+        if (queuedLetterEdits.isNotEmpty()) scheduleSend(UndoWindow.WINDOW_MS)
+    }
 
     /**
      * 把 4 秒窗已經過了的信稿動作送出去。每一輪只送當下到期的那幾筆；
@@ -1562,6 +1626,7 @@ class DraftEditor(
                 onlineLetters.forget(restarted)
                 clearLetterDraftFor(restarted)
                 refreshIfMarkedAndIdle(action.draftId)
+                scheduleQueuedLetterEdits()
                 true
             }
             // 還在處理：已經排了同一個 id 的下一次，這一輪先當還沒完成。
@@ -1778,11 +1843,15 @@ class DraftEditor(
         vault.setSetting(letterDraftKey(letterId, field), text)
         // 新打的字不屬於任何已經在路上的那一筆：那一筆成功或放棄時都不能把它清掉。
         vault.clearSetting(letterDraftOwnerKey(letterId, field))
+        // 又改了：排著的那一版作廢，離開時再排新的。
+        if (queuedLetterEdits.remove(letterId to field) != null) bumpOnline()
     }
 
     /** 打的字跟信稿一樣：本機稿不留，免得之後蓋掉新內容。還有一筆在路上時留著（它落地後兩者就不一樣了）。 */
     fun discardUnchangedLetterDraft(letterId: String, field: LetterField) {
-        if (onlineLetters.current(letterId) == null) clearLetterDraftText(letterId, field)
+        if (onlineLetters.current(letterId) == null && letterId to field !in queuedLetterEdits.keys) {
+            clearLetterDraftText(letterId, field)
+        }
     }
 
     fun clearLetterDraftText(letterId: String, field: LetterField) {

@@ -1557,6 +1557,10 @@ class MissyRepository(
         onlineNow = connectivity.isOnlineNow(),
     )
 
+    /** 這封信上一筆還沒送完：這次改字排在它後面（票 #356）。沒網路或根本沒有上一筆回 false。 */
+    fun queueLetterEdit(letterId: String, kind: LetterActionKind, text: String, recipients: List<Recipient>): Boolean =
+        editor.queueLetterEdit(letterId, kind, text, recipients, connectivity.isOnlineNow())
+
     /** 這一筆信稿動作還在（等復原、送出中或等重試）。 */
     fun hasOnlineLetterAction(clientMutationId: String): Boolean = editor.onlineLetterActionById(clientMutationId) != null
 
@@ -1592,7 +1596,8 @@ class MissyRepository(
             result.refreshDraftIds.forEach(editor::markRefreshNeeded)
             runCatching { editor.refreshPendingDrafts() }
         }
-        return result.earliestDueInMs
+        // 補拉完才接著送排隊的改字，版號才是新的。
+        return editor.startQueuedLetterEdits(connectivity.isOnlineNow())
     }
 
     /** 打字留本機：改到一半斷網或 App 被殺，重開後打的字還在。 */

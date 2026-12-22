@@ -1286,12 +1286,14 @@ interface T1Actions {
     fun setTodoDraft(todoId: String, draft: TodoEditDraft?) = Unit
     /** 編輯中的那一份：自己的動作讓版號前進後，底版與原文跟著走。 */
     fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft = editing
+    /** [whenFree]：這封信上一筆還沒送完就排在它後面，回非 null（沒有可復原的那一筆）。離開編輯時用。 */
     fun editLetter(
         letterId: String,
         field: LetterField,
         text: String = "",
         recipients: List<com.toptomcruise.missy.v2.Recipient> = emptyList(),
         paragraphIndex: Int = 0,
+        whenFree: Boolean = false,
     ): String? = null
     fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? = null
     fun removeAttachment(letterId: String, attachmentId: String): String? = null

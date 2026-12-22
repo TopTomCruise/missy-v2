@@ -15,7 +15,8 @@ internal fun recipientsText(letter: LetterView): String = letter.to.joinToString
 private fun textOf(letter: LetterView, field: LetterField): String = when (field) {
     LetterField.LETTER_FIELD_TO -> recipientsText(letter)
     LetterField.LETTER_FIELD_SUBJECT -> letter.subject
-    else -> letterBody(letter)
+    LetterField.LETTER_FIELD_BODY -> letterBody(letter)
+    else -> error("這一欄沒有編輯框：$field")
 }
 
 /** 正在編輯哪一封的哪一欄、打到哪：三件事綁在一起，不從目前分頁或預設信稿推（票 #356）。 */
@@ -54,7 +55,7 @@ class LetterEditor(letters: List<LetterView>, initial: Pair<LetterView, LetterFi
 
     /**
      * 把打的字存回它自己那一封那一欄，編輯框不動。真的改過字才送（票 #347）。
-     * 回 false＝資料層現在不收（沒網路、這封信上一筆還在路上），字還沒交出去。
+     * 這封信上一筆還沒送完就排在它後面。回 false＝資料層現在不收（沒網路），字留在本機稿。
      */
     fun save(actions: T1Actions): Boolean {
         val editing = current ?: return true
@@ -67,8 +68,8 @@ class LetterEditor(letters: List<LetterView>, initial: Pair<LetterView, LetterFi
                 true
             }
             editing.field == LetterField.LETTER_FIELD_TO ->
-                actions.editLetter(letter.id, editing.field, recipients = parseRecipients(editing.text)) != null
-            else -> actions.editLetter(letter.id, editing.field, editing.text) != null
+                actions.editLetter(letter.id, editing.field, recipients = parseRecipients(editing.text), whenFree = true) != null
+            else -> actions.editLetter(letter.id, editing.field, editing.text, whenFree = true) != null
         }
     }
 
