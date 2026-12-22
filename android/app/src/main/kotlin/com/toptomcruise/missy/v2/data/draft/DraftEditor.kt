@@ -647,6 +647,8 @@ class DraftEditor(
         // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
         val sent = sendOnlineAction(action, online) { api.sendMutation(outbound) }
         val receipt = sent.receipt ?: return sent
+        // 改期限的回覆也算自己的動作：收到回執就記下，不管後面的補拉成不成功。
+        advanceTodoDraftAfterOwnSuccess(action, base, receipt.revision)
         // 雲端回的新版就是這一個動作造成的：內容與版號一起前進，提醒重算在同一筆寫入後發生。
         // 補拉若先拿到更新的版本（別台也改了），就不拿舊版回寫。
         if (isReply) {
@@ -690,18 +692,38 @@ class DraftEditor(
                 )
             }
         }
-        advanceTodoDraftAfterOwnSuccess(action, base, receipt.revision)
         return sent
     }
 
+    /** 自己的待辦動作造成的換版（一定是 +1）：(待辦, 底版) → 改內容時送出的新原文。 */
+    private val ownTodoAdvances = java.util.concurrent.ConcurrentHashMap<Pair<String, Long>, OwnAdvance>()
+
+    private class OwnAdvance(val text: String?)
+
     /**
-     * 自己的待辦動作成功（回執剛好是底版 +1）時，若本機還有以同一個版號為底的文字草稿，
+     * 編輯中的底版與原文只沿著自己造成的換版往前走；別台或模型的換版沒有紀錄，
+     * 照樣停在舊版，送出時讓雲端回衝突。
+     */
+    fun rebaseTodoEdit(todoId: String, baseRevision: Long, originalText: String): Pair<Long, String> {
+        var revision = baseRevision
+        var original = originalText
+        while (true) {
+            val step = ownTodoAdvances[todoId to revision] ?: return revision to original
+            revision += 1
+            original = step.text ?: original
+        }
+    }
+
+    /**
+     * 自己的待辦動作成功（回執剛好是底版 +1）時記下這一步；本機還有以同一個版號為底的文字草稿就
      * 把草稿的底版（與改內容的原文）一起前進：剛改完馬上再改不會把自己造成的換版當成別處衝突。
      * 只有回執是 base + 1 才換，別台造成的換版不會被放過。
      */
     private fun advanceTodoDraftAfterOwnSuccess(action: OnlineTodoAction, base: Long, receiptRevision: Long) {
         if (receiptRevision != base + 1) return
         val todoId = action.todoId
+        ownTodoAdvances[todoId to base] =
+            OwnAdvance(action.text.takeIf { action.kind == TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT })
         val draftText = vault.setting(todoDraftKey(todoId)) ?: return
         if (vault.setting(todoDraftBaseKey(todoId))?.toLongOrNull() != base) return
         vault.setSetting(todoDraftBaseKey(todoId), receiptRevision.toString())

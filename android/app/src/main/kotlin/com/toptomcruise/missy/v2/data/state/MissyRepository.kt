@@ -1320,6 +1320,9 @@ class MissyRepository(
     fun setTodoDraftText(todoId: String, text: String, baseRevision: Long, originalText: String) =
         editor.setTodoDraftText(todoId, text, baseRevision, originalText)
 
+    fun rebaseTodoEdit(todoId: String, baseRevision: Long, originalText: String): Pair<Long, String> =
+        editor.rebaseTodoEdit(todoId, baseRevision, originalText)
+
     /** 版本衝突停住的卡要先處理那一筆；其他被拒（例如看不懂期限）不擋新的動作。 */
     private fun todoStopped(todoId: String): Boolean =
         MutationSync.of(vault.legacyWritesForSyncEntity(todoId)).stopped
@@ -1785,6 +1788,15 @@ class MissyRepository(
     }
 
     fun forgetTerm(original: String) = vault.forgetTerm(original)
+
+    fun termRestorer(original: String): () -> Unit {
+        val key = original.trim()
+        val before = vault.rememberedTerms().firstOrNull { it.original == key }?.replacement
+        return { if (before == null) vault.forgetTerm(key) else vault.rememberTerm(key, before) }
+    }
+
+    fun rememberedWords(): Flow<Set<String>> =
+        vault.termsFlow().map { rows -> rows.mapTo(HashSet()) { it.replacement.trim() } }
 
     // ---------------------------------------------------------------- 來源面板（E1～E4）
 

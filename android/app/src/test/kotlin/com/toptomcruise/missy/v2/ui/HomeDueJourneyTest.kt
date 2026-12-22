@@ -480,6 +480,46 @@ class HomeDueJourneyTest {
         )
     }
 
+    /** 票 #307 第 5 點：打到一半的字還沒送，改期限成功後再送出，底版要是自己那一版。 */
+    @Test
+    fun 單件待辦頁打字到一半改期限成功後接著送出文字_不可被當成衝突_DUE_THEN_TEXT() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        api.draft = vault.draft("draft_a")
+        api.replyDue = { "2026-12-30" }
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("打到一半的新內容")
+
+        // 沒按完成就回首頁；重進這一件先改期限。
+        presenter.backHome()
+        compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Home"), 10_000)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("missy-screen:Due")).fetchSemanticsNodes().isEmpty() }
+        openRow("todo_a")
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-change"), 5_000)
+        compose.onNodeWithTag("due-change").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-action:REPLY:due-quick:0"), 5_000)
+        compose.onNodeWithTag("todo-action:REPLY:due-quick:0").performScrollTo().performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.revision == 2L }
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-changed"), 10_000)
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
+    }
+
     // ---------------------------------------------------------------- 旅程駕駛
 
     private fun buildRepository(vault: Vault, workspaceId: String): MissyRepository {
