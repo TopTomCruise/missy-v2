@@ -629,7 +629,7 @@ class T1Presenter(
         val skippedViews = dealUpdateSkippedViews(skipped, dealView)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
-            missy = missyView(homeView.recording != null),
+            missy = missyView(recording = homeView.recording != null, interrupted = homeView.interrupted != null),
             skipped = skippedCalls?.toView() ?: SkippedView(),
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -2191,7 +2191,7 @@ class T1Presenter(
     /** 面板開到哪一步；null = 沒開。以後做對話時，「按下 Missy 要打開什麼」只改這一段。 */
     private var missyStep: MissyStep? = null
 
-    private fun missyView(recording: Boolean): MissyMenuView? {
+    private fun missyView(recording: Boolean, interrupted: Boolean): MissyMenuView? {
         val step = missyStep ?: return null
         val brands = repository?.brandsWithDeals().orEmpty().map { group ->
             BrandPickerBrand(
@@ -2202,6 +2202,7 @@ class T1Presenter(
         }
         return MissyMenuView(
             recording = recording,
+            interrupted = interrupted,
             canUpdateStatus = brands.isNotEmpty(),
             picking = step == MissyStep.PICK_DEAL,
             brands = brands,
@@ -2221,9 +2222,16 @@ class T1Presenter(
 
     override fun missyRecord() {
         if (missyStep == null) return
-        val recordingNow = _ui.value.home.recording != null
+        val home = _ui.value.home
         closeMissy()
-        if (recordingNow) openRecording() else startRecording()
+        // 跟首頁錄音那一格同一個順序；開不了新場的兩種狀況不能按了沒反應。
+        val interrupted = home.interrupted
+        when {
+            repository == null -> notice("先登入才能錄音")
+            home.recording != null -> openRecording()
+            interrupted != null -> resumeRecording(interrupted.recordingId)
+            else -> startRecording()
+        }
     }
 
     override fun missyUpdateStatus() {

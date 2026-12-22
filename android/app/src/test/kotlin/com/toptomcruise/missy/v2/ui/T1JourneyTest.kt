@@ -3974,6 +3974,96 @@ class T1JourneyTest {
         assertEquals("沒有多疊一頁案子", T1Screen.Brand, currentScreen())
     }
 
+    /** 按下 Missy，面板有「開始錄音」就按；回傳後使用者一定要看得到結果。 */
+    private fun assertMissyRecordIsNeverADeadEnd() {
+        val presenter = presenterState.value
+        compose.onNodeWithTag("nav-missy").performClick()
+        compose.waitForIdle()
+        val rows = compose.onAllNodes(hasTestTag("missy-record"))
+        if (rows.fetchSemanticsNodes().isEmpty()) return // 不給按也可以。
+        rows[0].performClick()
+        compose.waitForIdle()
+        val ui = presenter.ui.value
+        assertTrue(
+            "按了「開始錄音」面板收掉，沒開始錄、沒換頁、也沒說為什麼",
+            startedRecordings() > 0 || ui.screen != T1Screen.Home || ui.notice != null || ui.sheet != null || ui.missy != null,
+        )
+    }
+
+    @Test
+    fun missyRecordAfterAnInterruptedRecordingIsNotADeadEnd() {
+        grantMicrophone()
+        journey.vault.saveSession(
+            Recording_session(
+                recording_id = "rec_interrupted",
+                workspace_id = "ws_dev_e2e",
+                device_id = "device_e2e",
+                meeting_id = "",
+                brand_id = "",
+                started_at = journey.clock.nowMs() - 97_610,
+                ended_at = null,
+                duration_ms = 97_610,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = journey.clock.nowMs() + 7L * 24 * 60 * 60_000,
+                transcript_expires_at = journey.clock.nowMs() + 30L * 24 * 60 * 60_000,
+                interrupted_at = null,
+            ),
+        )
+        showJourney()
+        waitForText("接著錄")
+
+        assertMissyRecordIsNeverADeadEnd()
+    }
+
+    @Test
+    fun missyRecordWhileSignedOutIsNotADeadEnd() {
+        grantMicrophone()
+        showJourney()
+        assertNull(journey.auth.signOut())
+        compose.runOnUiThread { presenterState.value.bind(null) }
+        compose.waitForIdle()
+
+        assertMissyRecordIsNeverADeadEnd()
+    }
+
+    @Test
+    fun missyRecordAfterAnInterruptedRecordingResumesThatOne() {
+        grantMicrophone()
+        journey.vault.saveSession(
+            Recording_session(
+                recording_id = "rec_interrupted",
+                workspace_id = "ws_dev_e2e",
+                device_id = "device_e2e",
+                meeting_id = "",
+                brand_id = "",
+                started_at = journey.clock.nowMs() - 97_610,
+                ended_at = null,
+                duration_ms = 97_610,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = journey.clock.nowMs() + 7L * 24 * 60 * 60_000,
+                transcript_expires_at = journey.clock.nowMs() + 30L * 24 * 60 * 60_000,
+                interrupted_at = null,
+            ),
+        )
+        showJourney()
+        waitForText("接著錄")
+
+        openMissy()
+        compose.onNodeWithTag("missy-record").assert(hasText("接著錄上一場"))
+        compose.onNodeWithTag("missy-record").performClick()
+        compose.waitForIdle()
+
+        val app = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        val started = generateSequence { app.nextStartedService }
+            .filter { it.action == com.toptomcruise.missy.v2.data.recording.RecordingService.ACTION_START }
+            .map { it.getStringExtra(com.toptomcruise.missy.v2.data.recording.RecordingService.EXTRA_RECORDING_ID) }
+            .toList()
+        assertEquals(listOf("rec_interrupted"), started)
+        assertEquals(T1Screen.Recording, currentScreen())
+    }
+
     private fun pickDealFromMissy(dealId: String) {
         openMissy()
         compose.onNodeWithTag("missy-status").performClick()
