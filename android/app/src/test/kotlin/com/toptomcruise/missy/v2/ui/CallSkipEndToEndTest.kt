@@ -214,16 +214,42 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         assertTrue("另一個照樣略過", unnamed.account.vault.callSkips.isHeld(kept))
     }
 
+    @Test
+    fun `沒有可救回的通話時，從設定的通話自動錄音頁仍能取消略過`() {
+        val unnamed = unnamedNumbers()
+        unnamed.markAlwaysSkip("hnd_350_e", "0912-345-678")
+        clock.now += com.toptomcruise.missy.v2.data.domain.Retention.AUDIO_MS + 1
+
+        val presenter = T1Presenter(unnamed.app.account?.repository, unnamed.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(unnamed.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+        click(hasContentDescription("設定") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasTestTag("settings-call-helper"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasText("以後都略過"), 5_000)
+
+        click(hasContentDescription("取消以後都略過 0912345678") and hasClickAction(), scroll = true)
+
+        compose.waitUntilAtLeastOneExists(hasText("已取消以後略過 0912345678"), 5_000)
+        compose.waitUntilDoesNotExist(hasText("以後都略過"), 5_000)
+        val next = unnamed.receive("hnd_350_f", "0912-345-678")
+        assertTrue("取消之後來電照常整理", unnamed.account.vault.draftRow("draft_hnd_350_f") != null)
+        assertFalse(unnamed.account.vault.callSkips.isHeld(next))
+    }
+
     /** 對方只有號碼、沒有名稱的來電；雲端一律判成業務通話。 */
     private inner class UnnamedNumbers(
         val app: com.toptomcruise.missy.v2.data.AppContainer,
-        val account: com.toptomcruise.missy.v2.data.account.AccountContext,
+        val account: com.toptomcruise.missy.v2.data.account.AccountData,
         private val cloud: AccountSwitchTestBase.RecordingCloud,
     ) {
         fun receive(handoffId: String, phone: String): String {
             val stored = account.repository.acceptCallHandoff(
-                handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 1),
+                handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 1)
+                    .copy(occurredAtMs = clock.nowMs() - 60_000),
                 open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                verifiedCallerName = null,
                 verifiedPhoneNumber = phone,
             ) as CallHandoffResult.Stored
             cloud.reference.fallback.draft = Draft.newBuilder()
