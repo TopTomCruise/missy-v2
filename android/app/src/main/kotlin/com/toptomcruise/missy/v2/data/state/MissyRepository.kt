@@ -817,7 +817,10 @@ class MissyRepository(
      */
     suspend fun retryCrossBrandNow(clientMutationId: String): CrossBrandRetry {
         val result = deals?.retryCrossBrand(clientMutationId) ?: CrossBrandRetry.GONE
-        if (result != CrossBrandRetry.STILL_FAILED) reconcileAllCallMatches()
+        if (result != CrossBrandRetry.STILL_FAILED) {
+            runCatching { editor.refreshPendingDrafts() }
+            reconcileAllCallMatches()
+        }
         return result
     }
 
@@ -846,6 +849,7 @@ class MissyRepository(
      */
     suspend fun flushCrossBrandAssignments(): Long? {
         val result = deals?.flushCrossBrandAssignments()
+        runCatching { editor.refreshPendingDrafts() }
         reconcileAllCallMatches()
         return result
     }

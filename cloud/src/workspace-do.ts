@@ -141,6 +141,7 @@ import {
 } from "./contacts";
 import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
 import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
+import { refitRecipients } from "./letterRecipients";
 import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
@@ -3111,12 +3112,25 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ?", draftId);
         this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
       }
+      // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
+      // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
+      this.refitDraftRecipients(draftId, brand.brandId);
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
         this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
       );
     });
+  }
+
+  /** 呼叫端負責交易。 */
+  private refitDraftRecipients(draftId: DraftId, brandId: BrandId): void {
+    const brandEmails = new Set([...this.contactsOfBrand(brandId).values()].map((contact) => contact.email));
+    for (const row of this.sql().exec("SELECT letter_id FROM letter WHERE draft_id = ?", draftId).toArray()) {
+      const letter = this.loadLetter(LetterId.trust(text(row, "letter_id")));
+      const refitted = letter === null ? null : refitRecipients(letter, brandEmails);
+      if (refitted !== null) this.saveLetter(refitted);
+    }
   }
 
   /** 品牌改選被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
