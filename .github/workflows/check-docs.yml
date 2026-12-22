@@ -66,7 +66,7 @@ jobs:
             # 這次推送改到這個 workflow：三個 job 都真的跑一次，改完的設定才算驗過。
             printf 'docs=true\ncontract=true\ncloud=true\n' >> "$GITHUB_OUTPUT"
           else
-            area docs '\.md$|^docs-budget\.json$|^scripts/'
+            area docs '\.md$|^docs-budget\.json$|^code-budget\.json$|^scripts/|^cloud/src/.*\.ts$|^android/app/src/main/.*\.kt$'
             # android 只有 app/build.gradle.kts 這一個檔在用 contract/gen 與 contract/vectors。
             area contract '^(contract|cloud)/|^android/app/build\.gradle\.kts$'
             area cloud '^(contract|cloud)/'
@@ -82,7 +82,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: 程式檔行數預算的判斷測試
+        run: node --test scripts/check-code-budget.test.mjs
       - run: node scripts/check-docs.mjs
+      - name: 程式檔行數預算
+        run: node scripts/check-code-budget.mjs
 
   contract:
     needs: areas

@@ -2,7 +2,7 @@
 // 執行：node --test scripts/check-pr.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOfflineKinds, checkPr, guardSources, offlineKindsTouched } from './check-pr.mjs';
+import { budgetApproval, checkOfflineKinds, checkPr, guardSources, offlineKindsTouched } from './check-pr.mjs';
 
 const KOTLIN = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/HomeScreen.kt';
 const TS = 'cloud/src/app.ts';
@@ -292,4 +292,45 @@ test('讀不到改動清單就不放行：無法確認離線清單，有標籤�
     assert.ok(failures[0].includes('讀不到改動清單'), failures[0]);
     assert.ok(failures[0].includes('無法確認'), failures[0]);
   }
+});
+
+// ── 程式檔行數預算調高要 code-budget-approved ─────────────────────────
+
+const workspaceBudget = (lines) => JSON.stringify({ 'cloud/src/workspace-do.ts': lines });
+
+/** 以假的 git 內容模擬基準與 HEAD 的 code-budget.json。 */
+function budgetRead(baseText, headText) {
+  return (commit) => (commit === 'base' ? baseText : headText);
+}
+
+test('PR 調高 code-budget.json 的數字又沒貼標籤：擋下來', () => {
+  const failures = budgetApproval({
+    base: 'base',
+    head: 'head',
+    labels: [],
+    read: budgetRead(workspaceBudget(3679), workspaceBudget(3680)),
+  });
+  assert.equal(failures.length, 1, JSON.stringify(failures));
+  assert.ok(failures[0].includes('code-budget-approved'), failures[0]);
+  assert.ok(failures[0].includes('cloud/src/workspace-do.ts'), failures[0]);
+});
+
+test('PR 調高 code-budget.json 的數字有 code-budget-approved 標籤：通過', () => {
+  const failures = budgetApproval({
+    base: 'base',
+    head: 'head',
+    labels: ['code-budget-approved'],
+    read: budgetRead(workspaceBudget(3679), workspaceBudget(3680)),
+  });
+  assert.deepEqual(failures, []);
+});
+
+test('第一次加入 code-budget.json 的大檔預算不算調高', () => {
+  const failures = budgetApproval({
+    base: 'base',
+    head: 'head',
+    labels: [],
+    read: budgetRead(null, workspaceBudget(3679)),
+  });
+  assert.deepEqual(failures, []);
 });
