@@ -209,6 +209,8 @@ class CapabilityMatrixTest {
             "android:T1Actions.markTodoNudgeSeen",
             "android:T1Actions.letterDraft",
             "android:T1Actions.setLetterDraft",
+            "android:T1Actions.todoDraft",
+            "android:T1Actions.setTodoDraft",
             "android:T1Actions.source",
             "android:T1Actions.refreshDraft",
             "android:T1Actions.copyToClipboard",

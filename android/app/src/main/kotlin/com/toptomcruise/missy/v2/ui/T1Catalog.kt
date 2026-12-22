@@ -447,6 +447,7 @@ private fun catalogActions(state: TodoState) = TodoActionAvailability(
     // 示意稿也要跟資料層同一個答案：加入只給還沒決定的卡，回覆只給還開著的卡。
     add = state == TodoState.TODO_STATE_SUGGESTED,
     reply = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
+    editText = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
 )
 
 private fun nextEventFixture(
@@ -1036,7 +1037,7 @@ private const val CATALOG_UPDATE_LONG = "林經理 12/22 15:42\n剛跟你們業�
 
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
     if (id in setOf(T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25)) {
-        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val todoActions = TodoActionAvailability(complete = true, snooze = true, editText = true)
         val closed = id == T1StateId.S24
         val todos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
@@ -1082,7 +1083,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
             T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
         )
     ) {
-        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val todoActions = TodoActionAvailability(complete = true, snooze = true, editText = true)
         val allTodos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
             DealTodoView("todo_wudian_2", "週五寄五店導入時程給林經理", "12月18日（五）", actions = todoActions),

@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -28,12 +33,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -133,9 +145,15 @@ private fun DueOpenCard(
     val rejected = due.sync.state == MutationSyncStateUi.REJECTED
     val phase = edit?.phase
     val done = phase == DueEditPhase.Done
-    // 編輯區開著（含送出後等待、被拒絕）不給滑動；送出中的「完成」由按鈕提供。
-    val canSwipe = edit == null || done
+    val textBusy = due.sync.textEdit && due.sync.state != MutationSyncStateUi.SYNCED
     val stopped = rejected && phase != DueEditPhase.Rejected
+    val textEdit = rememberTodoTextEditor(due.todoId, due.text, due.revision, actions)
+    val canOpenEdit = !stopped && !textBusy &&
+        (edit == null || done) &&
+        due.state != TodoState.TODO_STATE_DONE &&
+        due.state != TodoState.TODO_STATE_DISMISSED
+    // 編輯區開著（含送出後等待、被拒絕）或文字編輯中不給滑動；送出中的「完成」由按鈕提供。
+    val canSwipe = (edit == null || done) && !textEdit.active && !textBusy
     // 票 #87：完成是連網送出；沒網路時按鈕變灰、手勢拉不動，鬆手閃一下離線圖示。
     var offlineFlash by remember { mutableStateOf(false) }
     LaunchedEffect(offlineFlash) {
@@ -146,6 +164,12 @@ private fun DueOpenCard(
     }
     // 沒有原話就沒有東西可展開；只有時間碼時點標題不該長出一塊空白。
     val canExpand = due.quote.isNotBlank()
+    val reduced = LocalMissyReducedMotion.current
+    val quoteChevron by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reduced) snap() else tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
+        label = "dueQuoteChevron",
+    )
     // 完成的滑動只問資料層那個答案；離線時留著手勢是為了顯示「拉不動」的離線提示。
     val completeSwipe = canSwipe && !stopped && (due.actions.complete || !online)
     SwipeCard(
@@ -161,6 +185,7 @@ private fun DueOpenCard(
         onLeft = if (canSwipe && !stopped) actions::openDueEdit else null,
         corner = MissyRadii.card,
         modifier = Modifier.testTag("due-swipe"),
+        swipeEnabled = canSwipe,
     ) {
         Column(
             Modifier
@@ -178,20 +203,54 @@ private fun DueOpenCard(
             }
             DueChipRow(due, edit)
             Row(verticalAlignment = Alignment.Top) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .then(
-                            if (canExpand) {
-                                Modifier.clickable(role = Role.Button, onClick = onToggleQuote)
-                            } else {
-                                Modifier
-                            },
+                if (textEdit.active) {
+                    TodoTextEditor(
+                        todoId = due.todoId,
+                        value = textEdit.value,
+                        onValueChange = textEdit::onValueChange,
+                        onDone = { textEdit.commit(due.actions.editText) },
+                        doneEnabled = textEdit.doneEnabled(due.actions.editText),
+                        tooLong = textEdit.tooLong,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+                        T1Text(
+                            due.text,
+                            MissyType.titleCard,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = MissySizes.minTouch)
+                                .then(
+                                    if (canOpenEdit) {
+                                        Modifier.clickable(role = Role.Button, onClick = textEdit::start)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .testTag("todo-open:${due.todoId}")
+                                .padding(vertical = MissySpacing.x8),
                         )
-                        .testTag("todo-open:${due.todoId}")
-                        .padding(top = MissySpacing.x8),
-                ) {
-                    T1Text(due.text, MissyType.titleCard)
+                        if (canExpand) {
+                            Box(
+                                Modifier
+                                    .size(MissySizes.minTouch)
+                                    .testTag("todo-quote-toggle:${due.todoId}")
+                                    .semantics { contentDescription = if (expanded) "收合原話" else "展開原話" }
+                                    .clickable(role = Role.Button, onClick = onToggleQuote),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MissyColors.iconMuted,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { rotationZ = quoteChevron },
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (due.timecode != null) {
@@ -234,7 +293,7 @@ private fun DueOpenCard(
                     }
                 }
             }
-            DueEditArea(due, actions, online, edit, shown, phase, stopped)
+            DueEditArea(due, actions, online, edit, shown, phase, stopped, textEditing = textEdit.active)
             // 沒網路時試著滑或按：只閃一下圖示，不加說明文字。
             androidx.compose.animation.AnimatedVisibility(
                 visible = offlineFlash,
@@ -282,6 +341,7 @@ private fun DueEditArea(
     shown: DueEditView?,
     phase: DueEditPhase?,
     stopped: Boolean,
+    textEditing: Boolean = false,
 ) {
     MissyFoldContainer(expanded = edit != null) {
         MissyInPlaceSwap(target = phase) { target ->
@@ -314,8 +374,9 @@ private fun DueEditArea(
             }
         }
     }
-    // 一張卡同一時間只讓一筆改動在路上：等待或被拒絕時，只處理那一筆，其他動作與滑動都收起。
-    val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped
+    // 一張卡同一時間只讓一筆改動在路上：等待、被拒絕或文字編輯中，只處理那一筆，其他動作與滑動都收起。
+    val textBusy = due.sync.textEdit && due.sync.state != MutationSyncStateUi.SYNCED
+    val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped && !textEditing && !textBusy
     MissyFoldContainer(expanded = showActions) {
         DueActions(due, actions)
     }

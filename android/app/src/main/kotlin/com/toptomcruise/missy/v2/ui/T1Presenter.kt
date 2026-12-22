@@ -2756,6 +2756,37 @@ class T1Presenter(
         return true
     }
 
+    override fun editTodoText(todoId: String, text: String, baseRevision: Long): String? {
+        val data = repository ?: return null
+        val id = data.todoActionOnline(
+            todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT,
+            text = text,
+            baseRevision = baseRevision,
+        )
+        if (id != null) noticeWithUndo("已改好這件待辦", id)
+        return id
+    }
+
+    override fun todoDraft(todoId: String): TodoEditDraft? {
+        val data = repository ?: return null
+        val text = data.todoDraftText(todoId) ?: return null
+        return TodoEditDraft(
+            text = text,
+            baseRevision = data.todoDraftBaseRevision(todoId) ?: 0L,
+            originalText = data.todoDraftOriginalText(todoId) ?: text,
+        )
+    }
+
+    override fun setTodoDraft(todoId: String, draft: TodoEditDraft?) {
+        val data = repository ?: return
+        if (draft == null) {
+            data.setTodoDraftText(todoId, "", 0L, "")
+        } else {
+            data.setTodoDraftText(todoId, draft.text, draft.baseRevision, draft.originalText)
+        }
+    }
+
     /**
      * 票 #110：改字與附件都是連網送出。按下立刻變、4 秒可在快訊上復原；
      * 收下來才算數，本機留著的打字稿到這時才收掉（沒收下就留著，斷網或 App 被殺都還在）。
@@ -3824,6 +3855,7 @@ class T1Presenter(
                     done = todo.done,
                     closedByUpdate = todo.closeSource != null,
                     justClosedByUpdate = todo.justClosedByUpdate,
+                    revision = todo.revision,
                     actions = todo.actions,
                     sync = todo.sync?.let(::toSync),
                 )
@@ -3937,7 +3969,12 @@ class T1Presenter(
         val retryEnabled = ui.clientMutationId?.let(::canRetryRejected) ?: false
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
-            MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText, onlineAction = ui.onlineAction)
+            MutationSyncState.WAITING -> MutationSyncView(
+                MutationSyncStateUi.WAITING,
+                replyText = ui.replyText,
+                onlineAction = ui.onlineAction,
+                textEdit = ui.textEdit,
+            )
             MutationSyncState.REJECTED -> MutationSyncView(
                 state = MutationSyncStateUi.REJECTED,
                 clientMutationId = ui.clientMutationId,
@@ -3947,6 +3984,7 @@ class T1Presenter(
                 onlineAction = ui.onlineAction,
                 retryEnabled = retryEnabled,
                 pendingAttachmentNames = ui.pendingAttachmentNames,
+                textEdit = ui.textEdit,
             )
         }
     }
@@ -4023,6 +4061,7 @@ class T1Presenter(
             acceptsInput = todo.acceptsInput,
             quickReplies = todo.quickRepliesList,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
+            revision = todo.revision,
             actions = actions,
         )
     }
@@ -4073,6 +4112,7 @@ class T1Presenter(
             sync = toSync(ui.sync),
             nextTodoId = ui.othersDueToday.firstOrNull(),
             othersCount = ui.othersDueToday.size,
+            revision = ui.revision,
             actions = ui.actions,
         )
     }

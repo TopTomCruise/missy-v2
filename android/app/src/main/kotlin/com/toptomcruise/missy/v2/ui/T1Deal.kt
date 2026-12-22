@@ -1137,6 +1137,7 @@ private fun DealTodoRow(
     TodoSwipeRow(
         todoId = todo.todoId,
         text = todo.text,
+        revision = todo.revision,
         dueLabel = todo.dueLabel,
         state = TodoState.TODO_STATE_ADDED,
         availability = todo.actions,

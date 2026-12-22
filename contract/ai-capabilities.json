@@ -348,11 +348,10 @@
     },
     {
       "action": "todo.editText",
-      "ai": "planned",
-      "reason": "待辦內容手動編輯畫面由票 #295 實作；雲端 UPDATE_TEXT 與 update_todo 套用共用的內容更新路徑已先由 #285 加好。",
-      "ticket": "#295",
+      "ai": "supported",
+      "evidence": "android 案子頁、草稿頁與單件待辦頁點待辦文字開 T1Input，按完成由 T1Actions.editTodoText 送 POST /v1/todos/:todoId/actions 的 UPDATE_TEXT；更新狀況的 update_todo 套用也走同一個 applyTodoTextUpdate（cloud/src/workspace-do.ts），人與 AI 都能改待辦內容。",
       "sources": [
-        "android:T1Actions.todo",
+        "android:T1Actions.editTodoText",
         "cloud:POST /v1/todos/:todoId/actions"
       ]
     },

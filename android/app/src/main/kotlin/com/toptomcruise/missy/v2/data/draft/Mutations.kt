@@ -161,11 +161,13 @@ object Mutations {
         removalReason: SuppressionReason?,
         repliedAtEpochMs: Long? = null,
         timezone: String = "",
+        text: String = "",
     ): TodoAction {
         val builder = TodoAction.newBuilder()
             .setMutation(ref)
             .setKind(kind)
             .setReplyText(replyText)
+            .setText(text)
         snoozeUntilEpochMs?.let { builder.snoozeUntil = timestampFromEpochMillis(it) }
         removalReason?.let { builder.removalReason = it }
         // 離線時週五回「這週五前」、週一才送達：期限要以按下的時間與裝置時區算（D5Q）。
