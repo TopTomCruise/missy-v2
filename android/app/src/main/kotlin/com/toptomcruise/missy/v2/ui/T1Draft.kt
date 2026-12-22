@@ -555,9 +555,9 @@ private fun TerminologySuggestionCard(
             SmallPillButton(
                 "記住",
                 onClick = {
-                    val restore = actions.termRestorer(suggestion.heardAs)
-                    if (actions.rememberTerm(suggestion.heardAs, suggestion.term)) {
-                        session.localUndo = restore
+                    val undo = actions.rememberTerm(suggestion.heardAs, suggestion.term)
+                    if (undo != null) {
+                        session.localUndo = undo
                         session.notice = NoticeView(
                             "已記住「${suggestion.term}」",
                             UndoView("local-terminology-${suggestion.term}", "已記住這個詞"),

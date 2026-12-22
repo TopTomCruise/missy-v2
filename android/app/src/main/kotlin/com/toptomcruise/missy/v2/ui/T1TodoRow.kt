@@ -311,7 +311,7 @@ internal class TodoTextEditorState(
     /** 自己的動作（改內容、改期限、稍後）讓版號前進時，底版與原文跟著走；紀錄只在資料層。 */
     fun rebase() {
         if (!active) return
-        val next = actions.rebaseTodoEdit(todoId, TodoEditDraft(value, baseRevision, originalText))
+        val next = actions.todoDraft(todoId, TodoEditDraft(value, baseRevision, originalText))
         baseRevision = next.baseRevision
         originalText = next.originalText
     }

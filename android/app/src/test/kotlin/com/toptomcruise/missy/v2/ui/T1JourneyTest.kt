@@ -108,6 +108,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -213,7 +214,7 @@ class T1JourneyTest {
         compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
 
         // 同一個詞再按一次或重送，走同一條人手動新增詞的路徑，詞表仍然只有一筆。
-        assertTrue(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
+        assertNotNull(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
         assertEquals(1, journey.vault.rememberedTerms().size)
         assertEquals("青禾選品", journey.vault.rememberedTerms().single().original)
     }

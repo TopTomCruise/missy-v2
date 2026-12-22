@@ -2793,10 +2793,10 @@ class T1Presenter(
         return id
     }
 
-    override fun rebaseTodoEdit(todoId: String, draft: TodoEditDraft): TodoEditDraft {
-        val data = repository ?: return draft
-        val (revision, original) = data.rebaseTodoEdit(todoId, draft.baseRevision, draft.originalText)
-        return draft.copy(baseRevision = revision, originalText = original)
+    override fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft {
+        val data = repository ?: return editing
+        val (revision, original) = data.rebaseTodoEdit(todoId, editing.baseRevision, editing.originalText)
+        return editing.copy(baseRevision = revision, originalText = original)
     }
 
     override fun todoDraft(todoId: String): TodoEditDraft? {
@@ -2915,17 +2915,15 @@ class T1Presenter(
         repository?.renameSpeaker(recordingId, speakerLabel, displayName)
     }
 
-    override fun rememberTerm(original: String, replacement: String): Boolean {
-        val ok = repository?.rememberTerm(original, replacement) == true
-        if (!ok) notice("記住的詞已滿，這次只改字")
-        return ok
+    override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        val undo = repository?.rememberTerm(original, replacement)
+        if (undo == null) notice("記住的詞已滿，這次只改字")
+        return undo
     }
 
     override fun forgetTerm(original: String) {
         repository?.forgetTerm(original)
     }
-
-    override fun termRestorer(original: String): () -> Unit = repository?.termRestorer(original) ?: {}
 
     override fun source(ref: SourceTargetView): SourceView? {
         val local = localSourceRef {

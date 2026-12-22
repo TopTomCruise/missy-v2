@@ -488,16 +488,15 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
                     changedLines.forEach { (ordinal, text) ->
                         actions.editTranscriptLine(transcript.recordingId, ordinal, text)
                     }
-                    val restoreTerm = actions.termRestorer(term.base)
-                    val remembered = term.remember && actions.rememberTerm(term.base, replacement)
+                    val undoTerm = if (term.remember) actions.rememberTerm(term.base, replacement) else null
                     session.localUndo = {
                         snapshot.forEach { (ordinal, old) ->
                             actions.editTranscriptLine(transcript.recordingId, ordinal, old)
                         }
-                        if (remembered) restoreTerm()
+                        undoTerm?.invoke()
                     }
                     session.notice = NoticeView(
-                        "已改 ${found.size} 處「${term.base}」→「$replacement」" + if (remembered) "，並記住這個詞" else "",
+                        "已改 ${found.size} 處「${term.base}」→「$replacement」" + if (undoTerm != null) "，並記住這個詞" else "",
                         UndoView("local-term-${term.line}", "已改詞"),
                     )
                     session.term = null
@@ -609,16 +608,14 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
                             enabled = draftTerm.original.isNotBlank() && draftTerm.replacement.isNotBlank() &&
                                 draftTerm.original.trim() != draftTerm.replacement.trim(),
                             onClick = {
-                                val restoreOld = actions.termRestorer(term.original)
                                 actions.forgetTerm(term.original)
                                 // 改成別筆的聽錯字會蓋掉那一筆，復原要兩筆都回原樣。
-                                val restoreNew = actions.termRestorer(draftTerm.original.trim())
-                                actions.rememberTerm(draftTerm.original.trim(), draftTerm.replacement.trim())
+                                val undoNew = actions.rememberTerm(draftTerm.original.trim(), draftTerm.replacement.trim())
                                 session.vocabEdit = null
                                 session.vocabDraft = null
                                 session.localUndo = {
-                                    restoreNew()
-                                    restoreOld()
+                                    undoNew?.invoke()
+                                    actions.rememberTerm(term.original, term.replacement)
                                 }
                                 session.notice = NoticeView(
                                     "已更新「${draftTerm.original.trim()} → ${draftTerm.replacement.trim()}」；只影響之後的轉寫",
@@ -828,14 +825,13 @@ private fun applyCorrection(
         }
         actions.editTranscriptLine(transcript.recordingId, line.ordinal, text)
     }
-    val restoreTerm = actions.termRestorer(base)
-    val remembered = remember && actions.rememberTerm(base, replacement)
+    val undoTerm = if (remember) actions.rememberTerm(base, replacement) else null
     session.localUndo = {
         snapshot.forEach { (ordinal, old) -> actions.editTranscriptLine(transcript.recordingId, ordinal, old) }
-        if (remembered) restoreTerm()
+        undoTerm?.invoke()
     }
     session.notice = NoticeView(
-        "已改 ${all.size} 處「$base」→「$replacement」" + if (remembered) "，並記住這個詞" else "",
+        "已改 ${all.size} 處「$base」→「$replacement」" + if (undoTerm != null) "，並記住這個詞" else "",
         UndoView("local-correction-$base", "已改詞"),
     )
 }
