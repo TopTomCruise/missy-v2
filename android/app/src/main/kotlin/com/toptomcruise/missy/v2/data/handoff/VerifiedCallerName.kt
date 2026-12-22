@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * 票 #182／#231／#232：只在既有 parse 已接受的 AUDIO 交接邊界讀已核實欄位。
- * 電話號碼只拿來比對本機聯絡人，不寫進 Vault、檔名或日誌；LINE 名稱只在 AUDIO LINE 交接讀。
+ * 電話號碼只拿來比對本機聯絡人與略過清單（票 #339 存本帳號的通話識別），不寫進檔名或日誌；LINE 名稱只在 AUDIO LINE 交接讀。
  */
 object VerifiedCallerName {
     const val KEY = "verifiedCallerName"

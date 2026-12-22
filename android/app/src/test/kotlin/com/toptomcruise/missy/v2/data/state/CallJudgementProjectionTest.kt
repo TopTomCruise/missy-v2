@@ -56,6 +56,8 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
 class CallJudgementProjectionTest : AccountSwitchTestBase() {
+    // 這一組驗的是「判成私人照常整理、只標記」（票 #233）；票 #339 的略過行為在 CallSkipTest。
+    override val appCallSkipMode get() = com.toptomcruise.missy.v2.data.judgement.CallSkipMode.MARK_ONLY
     override val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = clock
 
     @Test

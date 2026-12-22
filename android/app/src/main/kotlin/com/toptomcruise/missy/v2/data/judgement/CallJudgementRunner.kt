@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -13,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 /**
  * 一通助手交來的通話只判斷一次：已有結果（含失敗類別）直接沿用，不重送模型、不覆蓋。
  * 判斷失敗與否都不會擋住後面的逐字稿與整理；這裡只寫結果類別與時間。
+ * 票 #339：順序是已存聯絡人→以後都略過→問模型，只有模型明確回私人（或符合規則）才略過。
+ * 已經上傳過任何一段或已有草稿的舊通話，不套規則也不略過。
  */
 class CallJudgementRunner(
     private val vault: Vault,
@@ -20,17 +23,32 @@ class CallJudgementRunner(
     private val clock: Clock = Clock.System,
     private val online: () -> Boolean = { true },
     private val log: (CallJudgementOutcome) -> Unit = {},
+    private val mode: CallSkipMode = CallSkipMode.CURRENT,
 ) {
     suspend fun ensureJudged(recordingId: String): CallJudgementRecord? {
         vault.callJudgement(recordingId)?.let { return it }
-        val first = vault.segments(recordingId).minByOrNull { it.idx }
+        val segments = vault.segments(recordingId)
+        val untouched = segments.all { it.state == ProcessingCoordinator.PHASE_LOCAL } &&
+            vault.draftForRecording(recordingId) == null
+        if (untouched) {
+            vault.decideCallLocally(recordingId, clock.nowMs())?.let { decided ->
+                decided.result?.let(log)
+                return decided
+            }
+        }
+        val first = segments.minByOrNull { it.idx }
         val audio = first?.let { runCatching { CallJudgementAudio.read(File(it.file_path)) }.getOrNull() }
         val outcome = when {
             audio == null -> CallJudgementOutcome.INVALID_AUDIO
             !online() -> CallJudgementOutcome.NETWORK
             else -> judge(recordingId, audio)
         }
-        val saved = vault.recordCallJudgementIfAbsent(recordingId, outcome, clock.nowMs())
+        val saved = vault.recordCallJudgementIfAbsent(
+            recordingId,
+            outcome,
+            clock.nowMs(),
+            skip = untouched && mode == CallSkipMode.SKIP && outcome == CallJudgementOutcome.PERSONAL,
+        )
         log(saved.result ?: outcome)
         return saved
     }

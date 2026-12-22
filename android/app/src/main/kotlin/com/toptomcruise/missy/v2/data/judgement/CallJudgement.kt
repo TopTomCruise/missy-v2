@@ -15,6 +15,10 @@ enum class CallJudgementOutcome {
     SERVER_CONFIG,
     NETWORK,
     INVALID_AUDIO,
+    /** 票 #339：符合「以後都略過」，沒問模型。 */
+    SKIP_RULE,
+    /** 票 #339：使用者按「這是業務通話」救回，之後不再判斷。 */
+    RESCUED,
 }
 
 data class CallJudgementRecord(

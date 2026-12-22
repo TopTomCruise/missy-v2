@@ -800,3 +800,73 @@ WHERE recording_id IN (SELECT recording_id FROM recording_session WHERE audio_ex
 
 deleteLocalCallMatch:
 DELETE FROM local_call_match WHERE recording_id = ?;
+
+
+-- 票 #339：通話的本機識別，收件時留下；略過清單的名稱與「以後都略過」比對只讀這裡。
+-- 號碼與名稱只存在這支手機，不進雲端請求或日誌；逐字稿 30 天到期時一起刪。
+CREATE TABLE call_identity (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  phone_norm TEXT,
+  name TEXT,
+  direction TEXT
+);
+
+insertCallIdentityIfAbsent:
+INSERT OR IGNORE INTO call_identity(recording_id, source, phone_norm, name, direction) VALUES (?, ?, ?, ?, ?);
+
+selectCallIdentity:
+SELECT * FROM call_identity WHERE recording_id = ?;
+
+deleteCallIdentity:
+DELETE FROM call_identity WHERE recording_id = ?;
+
+-- 被略過的通話：有這一列就不上傳；rescue_requested_at 有值代表使用者按了「這是業務通話」，
+-- 第一段雲端回覆後整列刪掉，回到一般整理流程。
+CREATE TABLE skipped_call (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  skipped_at INTEGER NOT NULL,
+  rescue_requested_at INTEGER
+);
+
+insertSkippedCallIfAbsent:
+INSERT OR IGNORE INTO skipped_call(recording_id, skipped_at, rescue_requested_at) VALUES (?, ?, NULL);
+
+selectSkippedCall:
+SELECT * FROM skipped_call WHERE recording_id = ?;
+
+selectAllSkippedCalls:
+SELECT * FROM skipped_call ORDER BY recording_id;
+
+requestSkippedCallRescue:
+UPDATE skipped_call SET rescue_requested_at = ? WHERE recording_id = ?;
+
+cancelSkippedCallRescue:
+UPDATE skipped_call SET rescue_requested_at = NULL WHERE recording_id = ?;
+
+deleteSkippedCall:
+DELETE FROM skipped_call WHERE recording_id = ?;
+
+-- 「以後都略過」：有號碼用整碼比對，沒有號碼用同一來源＋完整名稱。只存在這支手機、跟帳號的 Vault 走。
+CREATE TABLE skip_rule (
+  rule_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  phone_norm TEXT,
+  name TEXT,
+  created_at INTEGER NOT NULL
+);
+
+insertSkipRule:
+INSERT OR IGNORE INTO skip_rule(rule_id, source, phone_norm, name, created_at) VALUES (?, ?, ?, ?, ?);
+
+selectAllSkipRules:
+SELECT * FROM skip_rule ORDER BY created_at DESC, rule_id;
+
+deleteSkipRule:
+DELETE FROM skip_rule WHERE rule_id = ?;
+
+setCallJudgementResult:
+UPDATE call_judgement SET result = ?, judged_at = ?, manual_private_at = NULL WHERE recording_id = ?;
+
+deleteDeletedDraftsByRecordingId:
+DELETE FROM deleted_draft WHERE recording_id = ?;

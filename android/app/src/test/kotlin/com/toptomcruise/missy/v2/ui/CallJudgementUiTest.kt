@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -62,7 +64,9 @@ class CallJudgementUiTest {
         compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
         compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
         compose.waitForIdle()
-        assertEquals(listOf("draft_1"), actions.markedPrivate)
+        // 票 #339：選單只開確認提示，按「標成私人」之前不動資料。
+        assertEquals(listOf("draft_1"), actions.asked)
+        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
     }
 
     @Test
@@ -75,7 +79,9 @@ class CallJudgementUiTest {
         compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
         compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
         compose.waitForIdle()
-        assertEquals(listOf("draft_1"), actions.markedPrivate)
+        // 票 #339：選單只開確認提示，按「標成私人」之前不動資料。
+        assertEquals(listOf("draft_1"), actions.asked)
+        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
     }
 
     @Test
@@ -83,6 +89,50 @@ class CallJudgementUiTest {
         compose.setContent { T1CatalogApp(T1StateId.D2M) }
         compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
+    }
+
+    @Test
+    fun promptConfirmsWithoutAlwaysSkipByDefault() {
+        val actions = openPrompt(T1StateId.SKIP_D2)
+        click("標成私人")
+        assertEquals(listOf("draft_1" to false), actions.markedPrivate)
+    }
+
+    @Test
+    fun promptCarriesAlwaysSkipOnlyAfterTicking() {
+        val actions = openPrompt(T1StateId.SKIP_D2)
+        compose.onNodeWithTag("always-skip").performClick()
+        compose.waitForIdle()
+        click("標成私人")
+        assertEquals(listOf("draft_1" to true), actions.markedPrivate)
+    }
+
+    @Test
+    fun savedContactCannotBeTickedForAlwaysSkip() {
+        val actions = openPrompt(T1StateId.SKIP_D8)
+        compose.onNodeWithTag("always-skip").assertHasNoClickAction()
+        click("標成私人")
+        assertEquals(listOf("draft_1" to false), actions.markedPrivate)
+    }
+
+    @Test
+    fun promptNotNowChangesNothing() {
+        val actions = openPrompt(T1StateId.SKIP_D3)
+        click("先不要")
+        assertEquals(1, actions.dismissed)
+        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
+    }
+
+    private fun openPrompt(id: T1StateId): Recorder {
+        val actions = Recorder()
+        compose.setContent { T1CatalogApp(id, actions = actions) }
+        compose.waitUntilAtLeastOneExists(hasText("這是私人通話？"), 5_000)
+        return actions
+    }
+
+    private fun click(text: String) {
+        compose.onNode(hasText(text) and hasClickAction()).performClick()
+        compose.waitForIdle()
     }
 
     private fun hasText(text: String): SemanticsMatcher =
@@ -93,9 +143,17 @@ class CallJudgementUiTest {
         }
 
     private class Recorder : T1Actions {
-        val markedPrivate = mutableListOf<String>()
-        override fun markCallPrivate(draftId: String) {
-            markedPrivate += draftId
+        val asked = mutableListOf<String>()
+        val markedPrivate = mutableListOf<Pair<String, Boolean>>()
+        var dismissed = 0
+        override fun askCallPrivate(draftId: String) {
+            asked += draftId
+        }
+        override fun markCallPrivate(draftId: String, alwaysSkip: Boolean) {
+            markedPrivate += draftId to alwaysSkip
+        }
+        override fun dismissCallPrivate() {
+            dismissed++
         }
     }
 }
