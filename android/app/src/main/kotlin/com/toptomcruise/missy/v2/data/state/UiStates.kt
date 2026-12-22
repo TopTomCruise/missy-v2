@@ -72,6 +72,8 @@ data class HomeUi(
     val signedIn: Boolean,
     /** 雲端說過這個登入過期了：一樣算登入，資料照讀照改，只是送不出去。 */
     val expired: Boolean = false,
+    /** 票 #339：略過中、還救得回來的私人通話數。 */
+    val skippedCount: Int = 0,
 )
 
 /**
@@ -430,6 +432,8 @@ data class DraftUi(
     val localSession: Boolean = true,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
+    /** 票 #339：這通的對象已存成聯絡人（一律照常整理，也不能加入略過）。 */
+    val savedContactCall: Boolean = false,
     val callMatch: CallMatchUi? = null,
 )
 

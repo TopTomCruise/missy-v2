@@ -19,6 +19,7 @@ import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
@@ -130,6 +131,8 @@ class AccountEnvironment(
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
     val reminders: (Vault) -> DueReminderCoordinator,
+    /** 票 #339：判成私人要略過還是只標記。 */
+    val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 )
 
 /**
@@ -287,6 +290,7 @@ class Accounts(
             online = { env.connectivity.isOnlineNow() },
             // 日誌只記結果類別，不記音檔、姓名、號碼或理由。
             judgementLog = { outcome -> runCatching { Log.i("MissyCallJudgement", outcome.name) } },
+            skipMode = env.callSkipMode,
         )
         val notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val deals = DealCoordinator(

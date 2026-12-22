@@ -289,6 +289,7 @@ fun HomeScreen(
                         Meta(if (snoozed.isEmpty()) "今天還沒有草稿。" else "草稿都先收起來了。")
                     }
                 }
+                if (home.skippedCount > 0) SkipEntryRow(home.skippedCount, actions::openSkippedCalls)
             }
             BottomNav(onBrands = actions::openBrands)
         }
@@ -325,7 +326,7 @@ fun HomeScreen(
                     if (draft.callDraft) {
                         HomeSheetRow("這是私人通話", "草稿與逐字稿會刪掉") {
                             moreFor = null
-                            actions.markCallPrivate(draft.draftId)
+                            actions.askCallPrivate(draft.draftId)
                         }
                     }
                 }
@@ -1115,8 +1116,11 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         processing.phase == ProcessingPhases.Drafting -> "正在整理摘要與待辦"
         processing.phase == ProcessingPhases.Ready -> "草稿好了"
         !online -> "等網路中"
+        processing.phase == ProcessingPhases.Judging -> "正在判斷"
         else -> "正在轉逐字稿"
     }
+    // 票 #339：判斷中只有第 1 段送出去，也還沒有可以點進去看的東西。
+    val judging = processing.phase == ProcessingPhases.Judging && online && !failed
     val meta = when {
         empty -> "沒有產生摘要、信稿與待辦"
         failed -> "第 ${processing.failedSegments.first() + 1} 段"
@@ -1125,6 +1129,7 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         processing.phase == ProcessingPhases.Drafting -> "逐字稿好了，雲端整理中"
         processing.phase == ProcessingPhases.Ready -> "草稿好了"
         !online -> "聲音都安全存在手機，連上網路會自動接著轉"
+        judging -> "第 1／${processing.segmentsTotal} 段"
         processing.segmentsTotal <= 0 -> "已存好 ${processing.segmentsSaved} 段"
         else -> {
             val current = (processing.segmentsDone + 1).coerceAtMost(processing.segmentsTotal)
@@ -1188,16 +1193,30 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
                 RowText(headline)
                 Meta(meta)
             }
-            SecondaryPillButton(
-                if (failure) "處理" else "查看",
-                onClick = { actions.openProcessing(processing.recordingId) },
-            )
+            if (!judging) {
+                SecondaryPillButton(
+                    if (failure) "處理" else "查看",
+                    onClick = { actions.openProcessing(processing.recordingId) },
+                )
+            }
         }
         val showProgress = processing.segmentsTotal > 0 &&
             !empty &&
             processing.phase != ProcessingPhases.Drafting &&
             processing.phase != ProcessingPhases.Ready
-        if (showProgress) ProcessingProgressBar(processing)
+        if (showProgress) {
+            ProcessingProgressBar(
+                if (judging) {
+                    processing.copy(
+                        segmentStates = List(processing.segmentsTotal) {
+                            if (it == 0) ProcessingCoordinator.PHASE_UPLOADING else ProcessingCoordinator.PHASE_LOCAL
+                        },
+                    )
+                } else {
+                    processing
+                },
+            )
+        }
     }
 }
 

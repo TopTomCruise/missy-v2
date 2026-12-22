@@ -112,6 +112,27 @@ class T1CatalogRenderTest {
         T1StateId.D2 -> "待查"
         T1StateId.D2B -> "可能是私人"
         T1StateId.D2M -> "這是私人通話"
+        T1StateId.SKIP_A2 -> "略過 1 通私人通話"
+        T1StateId.SKIP_A3 -> "略過 3 通私人通話"
+        T1StateId.SKIP_A4 -> "略過 9 通私人通話"
+        T1StateId.SKIP_A5 -> "正在判斷"
+        T1StateId.SKIP_B1 -> "這是業務通話"
+        T1StateId.SKIP_B2 -> "王淑芬"
+        T1StateId.SKIP_B3 -> "只剩紀錄"
+        T1StateId.SKIP_B4 -> "未知來電"
+        T1StateId.SKIP_B5 -> "公司電話 M+"
+        T1StateId.SKIP_B6 -> "錄音保留到今天"
+        T1StateId.SKIP_B7 -> "錄音已到期"
+        T1StateId.SKIP_B8 -> "正在救回"
+        T1StateId.SKIP_B9 -> "沒有網路，先留著"
+        T1StateId.SKIP_B10 -> "目前沒有以後都略過的人"
+        T1StateId.SKIP_B11 -> "已取消以後略過"
+        T1StateId.SKIP_B12 -> "林美玲"
+        T1StateId.SKIP_D2 -> "以後都略過這個人"
+        T1StateId.SKIP_D3 -> "標成私人"
+        T1StateId.SKIP_D4 -> "已標成私人通話"
+        T1StateId.SKIP_D5 -> "已標成私人，以後都略過林美玲"
+        T1StateId.SKIP_D8 -> "已存成聯絡人，不會略過"
         T1StateId.D2W -> "正在送出"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
@@ -375,6 +396,69 @@ class T1CatalogRenderTest {
 
     @Test
     fun d2m() = render(T1StateId.D2M)
+
+    @Test
+    fun skipA2() = render(T1StateId.SKIP_A2)
+
+    @Test
+    fun skipA3() = render(T1StateId.SKIP_A3)
+
+    @Test
+    fun skipA4() = render(T1StateId.SKIP_A4)
+
+    @Test
+    fun skipA5() = render(T1StateId.SKIP_A5)
+
+    @Test
+    fun skipB1() = render(T1StateId.SKIP_B1)
+
+    @Test
+    fun skipB2() = render(T1StateId.SKIP_B2)
+
+    @Test
+    fun skipB3() = render(T1StateId.SKIP_B3)
+
+    @Test
+    fun skipB4() = render(T1StateId.SKIP_B4)
+
+    @Test
+    fun skipB5() = render(T1StateId.SKIP_B5)
+
+    @Test
+    fun skipB6() = render(T1StateId.SKIP_B6)
+
+    @Test
+    fun skipB7() = render(T1StateId.SKIP_B7)
+
+    @Test
+    fun skipB8() = render(T1StateId.SKIP_B8)
+
+    @Test
+    fun skipB9() = render(T1StateId.SKIP_B9)
+
+    @Test
+    fun skipB10() = render(T1StateId.SKIP_B10)
+
+    @Test
+    fun skipB11() = render(T1StateId.SKIP_B11)
+
+    @Test
+    fun skipB12() = render(T1StateId.SKIP_B12)
+
+    @Test
+    fun skipD2() = render(T1StateId.SKIP_D2)
+
+    @Test
+    fun skipD3() = render(T1StateId.SKIP_D3)
+
+    @Test
+    fun skipD4() = render(T1StateId.SKIP_D4)
+
+    @Test
+    fun skipD5() = render(T1StateId.SKIP_D5)
+
+    @Test
+    fun skipD8() = render(T1StateId.SKIP_D8)
 
     @Test
     fun d2w() = render(T1StateId.D2W)

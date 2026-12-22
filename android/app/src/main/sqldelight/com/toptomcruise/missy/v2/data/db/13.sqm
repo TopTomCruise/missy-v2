@@ -1,0 +1,20 @@
+-- 略過私人通話（票 #339）：只補表，既有錄音、判斷結果、草稿與聯絡人不動；舊通話不回頭重判。
+CREATE TABLE IF NOT EXISTS call_identity (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  phone_norm TEXT,
+  name TEXT,
+  direction TEXT
+);
+CREATE TABLE IF NOT EXISTS skipped_call (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  skipped_at INTEGER NOT NULL,
+  rescue_requested_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS skip_rule (
+  rule_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  phone_norm TEXT,
+  name TEXT,
+  created_at INTEGER NOT NULL
+);

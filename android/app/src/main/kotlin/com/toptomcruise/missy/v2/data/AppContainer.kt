@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.toptomcruise.missy.v2.BuildConfig
+import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.account.AccountDatabases
 import com.toptomcruise.missy.v2.data.account.AccountEnvironment
 import com.toptomcruise.missy.v2.data.account.Accounts
@@ -70,6 +71,8 @@ class AppContainer(
     surfaceOwnership: SurfaceOwnership = SurfaceOwnership(
         context.applicationContext.getSharedPreferences("missy_surfaces", Context.MODE_PRIVATE),
     ),
+    /** 票 #339：判成私人要略過還是只標記。 */
+    callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 ) {
     val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -108,6 +111,7 @@ class AppContainer(
             openDatabase = openDatabase,
             openExistingDatabase = openExistingDatabase,
             api = apiFor,
+            callSkipMode = callSkipMode,
             reminders = { vault ->
                 DueReminderCoordinator(
                     vault = vault,

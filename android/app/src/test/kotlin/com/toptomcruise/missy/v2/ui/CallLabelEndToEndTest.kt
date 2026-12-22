@@ -63,7 +63,8 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
 
         compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
         compose.waitUntilAtLeastOneExists(hasText("來電"), 10_000)
-        compose.waitUntilAtLeastOneExists(hasText("正在轉逐字稿"), 10_000)
+        // 票 #339（示意稿 A5）：背景工作還沒開始的助手通話先寫正在判斷。
+        compose.waitUntilAtLeastOneExists(hasText("正在判斷"), 10_000)
         awaitIdle { presenter.ui.value.home.processings.any { it.callLabel?.title == "這通通話" } }
 
         // 草稿同步落地後，首頁草稿卡顯示「通話草稿好了」、方向與「這通通話」。

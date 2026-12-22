@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.handoff
 
+import com.toptomcruise.missy.v2.data.contact.CallMatchRules
+import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.db.Call_judgement
 import com.toptomcruise.missy.v2.data.db.Handoff_receipt
 import com.toptomcruise.missy.v2.data.db.Recording_segment
@@ -8,7 +10,9 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.judgement.CallIdentity
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
+import com.toptomcruise.missy.v2.data.judgement.CallSourceKind
 import com.toptomcruise.missy.v2.data.recording.segmentDigest
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -85,6 +89,8 @@ class CallHandoffStore(
         // 上一次已經寫進去、只是收據沒補上（交易不會只寫一半，這裡是多一層保險）。
         vault.session(recordingId)?.let {
             callMatchRecord(handoff, recordingId, verifiedPhoneNumber, verifiedLineName)?.let(vault::insertLocalCallMatchIfAbsent)
+            callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName)
+                ?.let(vault.callSkips::saveIdentityIfAbsent)
             vault.saveHandoffReceipt(receipt(handoff.handoffId, STATUS_STORED, recordingId, null))
             return CallHandoffResult.Stored(recordingId, duplicate = true)
         }
@@ -183,6 +189,7 @@ class CallHandoffStore(
             vault.storeCallHandoff(
                 session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null),
                 callLabel, contactJudgement, callMatch,
+                identity = callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName),
             )
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
@@ -190,6 +197,39 @@ class CallHandoffStore(
             return rejectTemporary(REASON_STORAGE_FAILED)
         }
         return CallHandoffResult.Stored(recordingId, duplicate = false)
+    }
+
+    /** 票 #339：略過清單與「以後都略過」用的本機識別；只收已核實的號碼與名稱，不進場次、檔名或收據。 */
+    private fun callIdentity(
+        handoff: Handoff,
+        recordingId: String,
+        verifiedCallerName: String?,
+        verifiedPhoneNumber: String?,
+        verifiedLineName: String?,
+    ): CallIdentity? {
+        if (handoff.kind != HandoffKind.AUDIO) return null
+        val direction = when (handoff.sourceKind) {
+            HandoffSource.PHONE_INCOMING -> CallDirection.INCOMING
+            HandoffSource.PHONE_OUTGOING -> CallDirection.OUTGOING
+            else -> null
+        }
+        val source = when (handoff.sourceKind) {
+            HandoffSource.PHONE_INCOMING, HandoffSource.PHONE_OUTGOING -> CallSourceKind.PHONE
+            HandoffSource.LINE_CALL -> CallSourceKind.LINE
+            HandoffSource.CLOUD_PBX -> CallSourceKind.CLOUD_PBX
+            HandoffSource.GOOGLE_MEET -> CallSourceKind.GOOGLE_MEET
+        }
+        return CallIdentity(
+            recordingId = recordingId,
+            source = source,
+            phoneNorm = if (source == CallSourceKind.PHONE) ContactMatcher.normalizePhone(verifiedPhoneNumber) else null,
+            name = when (source) {
+                CallSourceKind.PHONE -> CallLabels.cleanName(verifiedCallerName)
+                CallSourceKind.LINE -> ContactMatcher.normalizeLine(CallMatchRules.cleanLineName(verifiedLineName))
+                else -> null
+            },
+            direction = direction?.name,
+        )
     }
 
     /** 票 #232：收件當下用本機聯絡人配對；號碼／LINE 名稱只留在手機，不進場次、檔名或收據。 */

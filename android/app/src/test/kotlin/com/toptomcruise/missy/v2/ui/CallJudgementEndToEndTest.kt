@@ -58,6 +58,8 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalTestApi::class)
 class CallJudgementEndToEndTest : AccountSwitchTestBase() {
+    // 這一組驗的是「判成私人照常整理、只標記」（票 #233）；票 #339 的略過行為在 CallSkipTest。
+    override val appCallSkipMode get() = com.toptomcruise.missy.v2.data.judgement.CallSkipMode.MARK_ONLY
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
@@ -177,6 +179,9 @@ class CallJudgementEndToEndTest : AccountSwitchTestBase() {
         compose.onNode(hasContentDescription("草稿更多動作") and hasClickAction()).performClick()
         compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
         compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
+        // 票 #339：先出確認提示，按「標成私人」才刪。
+        compose.waitUntilAtLeastOneExists(hasText("這是私人通話？"), 5_000)
+        compose.onNode(hasText("標成私人") and hasClickAction()).performClick()
         awaitIdle {
             account.vault.draftRow(draftId) == null &&
                 account.vault.transcriptLines(stored.recordingId).isEmpty() &&
