@@ -30,6 +30,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isEnabled
@@ -1715,7 +1718,7 @@ class T1JourneyTest {
         waitForText("期限待確認")
 
         journey.network.setOnline(false)
-        waitForText("已記在手機，連上網就送出")
+        waitForText("還沒送出")
         compose.onAllNodes(hasText("等 Missy 確認期限")).assertCountEquals(0)
     }
 
@@ -1999,7 +2002,7 @@ class T1JourneyTest {
         compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
-        compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
@@ -2404,7 +2407,7 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
-        waitForText("已記在手機，連上網就送出")
+        waitForText("還沒送出")
         waitForText("你打的：下週三")
 
         journey.network.setOnline(true)
@@ -2990,7 +2993,7 @@ class T1JourneyTest {
         compose.awaitDisabled("todo-action:REMOVE:due")
         compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
-        compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.api.sentMutations.isEmpty())
@@ -3162,7 +3165,7 @@ class T1JourneyTest {
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
         compose.awaitDisabled("todo-action:COMPLETE:due")
         compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
-        compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale
             compose.waitForIdle()
@@ -3339,6 +3342,30 @@ class T1JourneyTest {
             nextSummary.addPoints(if (it.pendingId == pendingId) it.toBuilder().clearSourceRef().build() else it)
         }
         return toBuilder().setSummary(nextSummary).build()
+    }
+
+    /** 票 #99：離線左滑（稍後）要和右滑（加入）一樣回彈並閃一下離線圖示。 */
+    @Test
+    fun todoOfflineLeftSwipeFlashesOfflineIconLikeRightSwipe() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val card = journey.draft.todosList[2]
+        waitForText(card.text)
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        compose.waitForIdle()
+        fun flashes() = compose.onAllNodes(hasContentDescription("沒有網路"), useUnmergedTree = true).fetchSemanticsNodes().size
+        val swipe = "todo-action-swipe:${card.todoId}"
+        compose.mainClock.autoAdvance = false
+        for (direction in listOf<androidx.compose.ui.test.TouchInjectionScope.() -> Unit>({ swipeRight() }, { swipeLeft() })) {
+            val before = flashes()
+            compose.onNodeWithTag(swipe).performTouchInput(direction)
+            compose.mainClock.advanceTimeBy(400)
+            assertTrue("離線滑卡要閃離線圖示（$before → ${flashes()}）", flashes() > before)
+            compose.mainClock.advanceTimeBy(5_000)
+        }
+        compose.mainClock.autoAdvance = true
     }
 
     private fun cardActionMatcher(cardText: String, label: String): SemanticsMatcher {

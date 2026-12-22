@@ -54,20 +54,8 @@ class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWork
 internal suspend fun mutationWork(context: Context, account: AccountData?): ListenableWorker.Result {
     if (account == null) return ListenableWorker.Result.success()
     val result = try {
-        // 票 #87／#94／#110／#111：連網動作（待辦、信稿、跨品牌選案、歸案）4 秒窗過了就在這裡送，
-        // 還在窗內就排下一次；兩個各算自己的到期時間，先到哪個就哪個先醒。
-        val onlineDue = listOfNotNull(
-            account.repository.flushOnlineTodoActions(),
-            account.repository.flushOnlineDecisions(),
-            // 票 #110：信稿改字與附件也在這裡送；4 秒窗過了才輪到它。
-            account.repository.flushOnlineLetterActions(),
-            account.repository.flushCrossBrandAssignments(),
-            account.repository.flushOnlineAssignments(),
-            // 票 #58：案情事實的改成已確認／稍後也在這裡送，4 秒窗過了才輪到它。
-            account.repository.flushOnlineFactActions(),
-            // 票 #224：更新狀況按完成後 4 秒窗過了才送 #223 的套用。
-            account.repository.flushStatusUpdateApplies(),
-        ).minOrNull()
+        // 4 秒窗過了的連網動作（待辦、信稿、歸案…）：跟 App 內計時走同一個入口，還在窗內就排下一次。
+        val onlineDue = account.repository.flushOnlineActions()
         // 升級前留在佇列的舊列（票 #112）：照連網方式各送一次，沒有自己的排程。
         val drained = account.legacyDrain.drain()
         when (val next = MutationSyncDecision.next(drained, onlineDue)) {

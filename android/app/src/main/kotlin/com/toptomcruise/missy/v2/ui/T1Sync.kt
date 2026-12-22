@@ -178,7 +178,7 @@ fun MutationSyncBlock(
     }
     when (sync?.state) {
         null, MutationSyncStateUi.SYNCED -> Unit
-        MutationSyncStateUi.WAITING -> Meta(if (online) "正在送出" else "已記在手機，連上網就送出", modifier)
+        MutationSyncStateUi.WAITING -> Meta(if (online) "正在送出" else "還沒送出", modifier)
         MutationSyncStateUi.REJECTED -> {
             val mutationId = sync.clientMutationId
             // 待辦回覆的原文放回輸入框時，4xx 仍要請使用者改文字；只有版本衝突直接給「再送一次」。

@@ -281,9 +281,10 @@ private fun TodoCard(
     }
     SwipeCard(
         rightLabel = if (canSwipe) "加入待辦" else null,
-        leftLabel = if (canSwipe && canSnooze) "稍後" else null,
+        leftLabel = if (canSwipe && (canSnooze || !online)) "稍後" else null,
         onRight = if (canSwipe) ::add else null,
-        onLeft = if (canSwipe && canSnooze) ::snooze else null,
+        // 沒網路時左滑也要接得住（票 #99）：手勢掛著才擋得下來、閃得出離線圖示。
+        onLeft = if (canSwipe && (canSnooze || !online)) ::snooze else null,
         // 票 #108：加入也是連網送出。沒網路時手勢拉不動、鬆手回彈、右上角閃一下離線圖示。
         rightBlocked = canSwipe && !todo.actions.add,
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。

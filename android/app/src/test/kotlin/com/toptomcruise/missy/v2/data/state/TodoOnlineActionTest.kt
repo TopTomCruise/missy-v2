@@ -165,6 +165,44 @@ class TodoOnlineActionTest {
         assertTrue(cloud.sentIds.isEmpty())
     }
 
+    // ------------------------------------------------------------ 4 秒到時 App 自己送（票 #98）
+
+    @Test
+    fun `4 秒到時沒網路也在 App 內試送：回原狀態留重試，連回網路不自己補送`() = runBlocking {
+        seed()
+        val id = requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        cloud.offline = true
+        network.setOnline(false)
+        clock.now += UndoWindow.WINDOW_MS
+        // 這裡不呼叫任何 flush：系統排程要有網路才醒，斷網時只剩 App 自己試。
+        waitUntil(15_000) { runBlocking { repository.due(todoId).first()!!.sync.state } == MutationSyncState.REJECTED }
+        assertEquals(TodoState.TODO_STATE_ADDED, repository.due(todoId).first()!!.state)
+        // 連回網路、背景工作這時才醒：不補送。
+        cloud.offline = false
+        network.setOnline(true)
+        repository.flushOnlineTodoActions()
+        assertEquals(listOf(id), cloud.sentIds)
+        // 按重試才送，同一個 id。
+        assertTrue(repository.retryOnlineTodoNow(id))
+        assertEquals(listOf(id, id), cloud.sentIds)
+    }
+
+    @Test
+    fun `4 秒到時 App 自己送出，背景工作同時到期也只送一次`() = runBlocking {
+        seed()
+        val id = requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        cloud.gate = CompletableDeferred()
+        clock.now += UndoWindow.WINDOW_MS
+        waitUntil(15_000) { cloud.sentIds.isNotEmpty() }
+        // App 內那一筆還卡在半路，背景工作醒來。
+        val background = CoroutineScope(Dispatchers.Default).async { repository.flushOnlineTodoActions() }
+        Thread.sleep(200)
+        cloud.gate!!.complete(Unit)
+        background.await()
+        waitUntil { vault.todo(todoId)!!.state == TodoState.TODO_STATE_DONE }
+        assertEquals(listOf(id), cloud.sentIds)
+    }
+
     // ------------------------------------------------------------ 行為 2（成功）
 
     @Test
@@ -589,6 +627,7 @@ class TodoOnlineActionTest {
         val attempts = mutableListOf<PendingMutation>()
         var gate: CompletableDeferred<Unit>? = null
         var loseNextResponse = false
+        var offline = false
         var dropResponseFor: String? = null
         /** 下一次送出時雲端回「還在處理」的等待毫秒；用過就清掉（票 #164）。 */
         var busyOnceMs: Long? = null
@@ -620,6 +659,7 @@ class TodoOnlineActionTest {
             attempts += mutation
             sentIds += mutation.clientMutationId
             gate?.await()
+            if (offline) throw ApiException.network(IOException("沒有網路"))
             busyOnceMs?.let { wait ->
                 busyOnceMs = null
                 throw ApiException(ApiException.CODE_IN_PROGRESS, 409, "這個動作還在處理", null, wait)

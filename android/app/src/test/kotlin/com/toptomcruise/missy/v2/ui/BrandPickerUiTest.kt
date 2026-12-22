@@ -439,6 +439,48 @@ class BrandPickerUiTest {
         assertEquals("舊帳號不會被送出", before, api.brandAssignCalls.size)
     }
 
+    // ---------------------------------------------------------------- 重試成功的快訊（票 #115）
+
+    @Test
+    fun 跨品牌重試成功的快訊寫這一筆真正搬去的品牌與案子() {
+        launch()
+        openPicker()
+        input("brand-picker-search", "晴禾")
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        settle()
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        settle()
+        val id = deals.crossBrandAction("draft_s3")!!.clientMutationId
+        presenter.clearNotice()
+
+        presenter.retryCrossBrand(id)
+
+        awaitCondition { presenter.ui.value.notice?.message?.startsWith("已歸到") == true }
+        assertEquals("已歸到〈晴禾選品・五店擴點〉", presenter.ui.value.notice?.message)
+    }
+
+    @Test
+    fun 同品牌歸案重試成功的快訊寫這一筆真正搬去的案子() {
+        launch()
+        openPicker()
+        compose.onNodeWithTag("deal-action:PICK:deal_shanwu_old").performClick()
+        settle()
+        api.assignUnavailable = true
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        settle()
+        val id = deals.onlineAssignment("draft_s3")!!.clientMutationId
+        api.assignUnavailable = false
+        presenter.clearNotice()
+
+        presenter.retryDealAssignment(id)
+
+        awaitCondition { presenter.ui.value.notice?.message?.startsWith("已歸到") == true }
+        assertEquals("已歸到〈山霧設計・山霧舊案〉", presenter.ui.value.notice?.message)
+    }
+
     // ---------------------------------------------------------------- 從打字到新品牌底下有案子
 
     @Test

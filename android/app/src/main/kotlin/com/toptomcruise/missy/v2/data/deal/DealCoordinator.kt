@@ -68,9 +68,17 @@ class DealCoordinator(
     private val ids: ClientIds = ClientIds.Uuid,
     private val onNotice: (String) -> Unit = {},
 ) {
+    /** App 內的到期試送（[com.toptomcruise.missy.v2.data.draft.InAppFlush]）；系統排程 [scheduleFlush] 照舊一起排。 */
+    var onScheduled: (Long) -> Unit = {}
+
+    private fun scheduleSend(delayMs: Long) {
+        scheduleFlush(delayMs)
+        onScheduled(delayMs)
+    }
+
     // ---------------------------------------------------------------- 更新狀況（票 #224）
 
-    private val updates = DealUpdates(vault, api, clock, ids, ::bumpUpdates, scheduleFlush, onNotice)
+    private val updates = DealUpdates(vault, api, clock, ids, ::bumpUpdates, ::scheduleSend, onNotice)
     private val _updateRevision = MutableStateFlow(0L)
 
     /** 更新狀況的記憶體狀態（建議、送出中、套用）變了要讓案子頁重畫。 */
@@ -119,7 +127,7 @@ class DealCoordinator(
     /** 一份草稿同時只有一筆在路上的歸案；4 秒復原窗與送出都在共用引擎（票 #113）。 */
     private val assignments = OnlineActionEngine<OnlineDealAssignment>(
         clock = clock,
-        schedule = scheduleFlush,
+        schedule = ::scheduleSend,
         onChanged = ::bumpAssignments,
     )
     private val _assignmentRevision = MutableStateFlow(0L)
@@ -624,7 +632,7 @@ class DealCoordinator(
         if (clearFailure || scheduleDelay != null) {
             if (clearFailure) synchronized(crossLock) { failedNewBrands.remove(draftId) }
             bumpCross()
-            scheduleDelay?.let { delayMs -> scheduleFlush(delayMs) }
+            scheduleDelay?.let { delayMs -> scheduleSend(delayMs) }
         }
         return outcome
     }
@@ -687,7 +695,7 @@ class DealCoordinator(
             }
         }
         bumpCross()
-        scheduleFlush(UndoWindow.WINDOW_MS)
+        scheduleSend(UndoWindow.WINDOW_MS)
         return action.clientMutationId
     }
 
@@ -744,7 +752,7 @@ class DealCoordinator(
             if (existing != null) crossActions.remove(existing.clientMutationId)
             crossActions[reverse.clientMutationId] = reverse
         }
-        scheduleFlush(0)
+        scheduleSend(0)
         return reverse.clientMutationId
     }
 
@@ -900,6 +908,15 @@ class DealCoordinator(
         val result = try {
             api.assignDraftBrand(action.draftId, ProtoJson.write(body))
         } catch (cancelled: CancellationException) {
+            // 跟共用引擎同一條（票 #105）：雲端可能已經收下，不能停在「送出中」；回原狀、同一個 id 重試。
+            val message = if (action.newBrand) "新增品牌沒有成功，請再試一次" else null
+            markCrossFailed(action.clientMutationId, MutationRejection.OTHER, message)
+            if (message != null) {
+                synchronized(crossLock) {
+                    failedNewBrands[action.draftId] = FailedNewBrand(action.targetBrandDisplayName, message)
+                }
+                bumpCross()
+            }
             throw cancelled
         } catch (error: ApiException) {
             if (error.isUnauthorized) {
@@ -1414,7 +1431,7 @@ class DealCoordinator(
     /** 一筆事實同時只有一筆在路上的動作；4 秒復原窗與送出都在共用引擎。 */
     private val factActions = OnlineActionEngine<OnlineFactAction>(
         clock = clock,
-        schedule = scheduleFlush,
+        schedule = ::scheduleSend,
         onChanged = ::bumpFacts,
     )
     private val _factRevision = MutableStateFlow(0L)

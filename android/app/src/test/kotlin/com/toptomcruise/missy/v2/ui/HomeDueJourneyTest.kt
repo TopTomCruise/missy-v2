@@ -196,7 +196,7 @@ class HomeDueJourneyTest {
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
         compose.awaitDisabled("todo-action:COMPLETE:due")
         compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
-        compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
         awaitRow("todo_a")
