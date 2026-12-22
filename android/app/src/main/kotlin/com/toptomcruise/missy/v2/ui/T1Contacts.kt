@@ -300,6 +300,27 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                                 }
                             }
                         }
+                        if (ed.goneElsewhere) {
+                            ContactWarning("contact-gone") {
+                                T1Text("這筆聯絡人已在其他裝置刪除", MissyType.titleRow, MissyColors.highlighterText)
+                                T1Text("剛打的內容沒有存。", MissyType.body, MissyColors.highlighterText)
+                            }
+                        }
+                        ed.cloudNotice?.let { cloud ->
+                            ContactWarning("contact-cloud-notice") {
+                                T1Text("這筆聯絡人已在其他裝置更新，請確認後再存", MissyType.titleRow, MissyColors.highlighterText)
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.raised).padding(MissySpacing.x12),
+                                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                                ) {
+                                    T1Text("雲端現在的內容", MissyType.label, MissyColors.textSecondary)
+                                    T1Text(cloud.name.ifBlank { "未命名" }, MissyType.titleRow)
+                                    if (cloud.title.isNotBlank()) Meta(cloud.title)
+                                    if (cloud.email.isNotBlank()) Meta(cloud.email)
+                                    if (cloud.brandNames.isNotEmpty()) Meta(cloud.brandNames.joinToString("、"))
+                                }
+                            }
+                        }
                         ed.existing?.let { existing ->
                             Column(
                                 Modifier
@@ -423,7 +444,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                             SecondaryPillButton(
                                 "刪除聯絡人",
                                 onClick = actions::deleteContact,
-                                enabled = !ed.saving,
+                                enabled = !ed.saving && !ed.goneElsewhere,
                                 fill = true,
                                 modifier = Modifier.testTag("contact-delete"),
                             )
@@ -447,7 +468,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                         PrimaryPillButton(
                             if (ed.saving) "儲存中…" else "儲存",
                             onClick = actions::saveContact,
-                            enabled = !ed.saving && ed.problems.isEmpty() && ed.existing == null,
+                            enabled = !ed.saving && !ed.goneElsewhere && ed.problems.isEmpty() && ed.existing == null,
                             fill = true,
                             modifier = Modifier.weight(1f).testTag("contact-save"),
                         )
@@ -725,4 +746,21 @@ private fun DetailRow(label: String, value: String) {
         Meta(label, modifier = Modifier.width(88.dp))
         Body(value, Modifier.weight(1f))
     }
+}
+
+/** 表單上需要使用者看一眼才能決定的提醒（黃底、黃框，跟儲存失敗同一套）。 */
+@Composable
+private fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(MissyRadii.compactMin)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MissyColors.highlighterTint)
+            .border(1.dp, MissyColors.highlighterText.copy(alpha = 0.6f), shape)
+            .padding(MissySpacing.x12)
+            .testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        content = content,
+    )
 }

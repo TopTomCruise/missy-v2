@@ -243,6 +243,9 @@ class T1CatalogRenderTest {
         T1StateId.K25 -> "沒有相機權限"
         T1StateId.K26 -> "沒有認出欄位，可以自己填"
         T1StateId.K27 -> "離開核對？"
+        T1StateId.K28 -> "雲端現在的內容"
+        T1StateId.K29 -> "這筆聯絡人已在其他裝置刪除"
+        T1StateId.CALL_C7 -> "沒有網路，連上後再試"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
         T1StateId.ARM_B1 -> "啟用待錄"
@@ -784,6 +787,9 @@ class T1CatalogRenderTest {
     @Test fun k25() = render(T1StateId.K25)
     @Test fun k26() = render(T1StateId.K26)
     @Test fun k27() = render(T1StateId.K27)
+    @Test fun k28() = render(T1StateId.K28)
+    @Test fun k29() = render(T1StateId.K29)
+    @Test fun callC7() = render(T1StateId.CALL_C7)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

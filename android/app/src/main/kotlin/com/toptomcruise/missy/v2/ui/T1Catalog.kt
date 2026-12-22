@@ -166,6 +166,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
                 T1StateId.K17, T1StateId.K18, T1StateId.K20, T1StateId.K21, T1StateId.K22, T1StateId.K23,
                 T1StateId.K24, T1StateId.K25, T1StateId.K26, T1StateId.K27,
+                T1StateId.K28, T1StateId.K29,
             ) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
@@ -320,6 +321,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
         mailContacts = mailContactsFixture(id),
+        callNameSave = if (id == T1StateId.CALL_C7) draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") } else null,
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -951,6 +953,11 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, noFieldsRecognized = true, placeholder = CardPreviewPlaceholder.BLANK_PAPER),
         )
         T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
+        T1StateId.K28 -> filled.copy(
+            contactId = "contact_lin",
+            cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
+        )
+        T1StateId.K29 -> filled.copy(contactId = "contact_lin", goneElsewhere = true)
         else -> null
     }
 }
@@ -1435,7 +1442,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         val match = when (id) {
             T1StateId.CALL_C4 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, allBrands = brands)
             T1StateId.CALL_C5 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
-            T1StateId.CALL_C6 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            T1StateId.CALL_C6, T1StateId.CALL_C7 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             T1StateId.CALL_C9 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", allBrands = brands)
             T1StateId.CALL_C10 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             else -> null

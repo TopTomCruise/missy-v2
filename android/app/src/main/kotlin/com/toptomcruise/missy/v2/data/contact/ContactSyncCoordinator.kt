@@ -25,26 +25,48 @@ class ContactSyncCoordinator(
     private val isOnline: () -> Boolean,
     private val stillOwnsAccount: () -> Boolean = { true },
     private val heldByRefresh: () -> Set<String> = { emptySet() },
+    private val gate: ContactWriteGate = ContactWriteGate(),
 ) {
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
-    /** 網路在交易外；雲端清單回來後才在 Vault 的單一交易裡決定並寫入。 */
+    /** 手機的聯絡人資料或待送狀態換過：通知畫面重畫。 */
+    fun changed() {
+        _revision.value += 1
+    }
+
+    /** 雲端回覆帶來的一筆（衝突時的現值）併進手機，回手機那一列。 */
+    fun adopt(cloud: com.toptomcruise.missy.v2.Contact): Contact? {
+        gate.commit { vault.mergeCloudContacts(listOf(cloud.toCloudContact()), removeMissing = false) }
+        changed()
+        return vault.contactByCloudId(cloud.contactId)
+    }
+
+    /**
+     * 網路在交易外；雲端清單回來後才在 Vault 的單一交易裡決定並寫入。
+     * 清單路上手機寫過雲端結果就重拉，舊清單不能蓋掉或刪掉剛寫的那一筆（票 #292）。
+     */
     suspend fun pullContacts(): Boolean {
         if (!isOnline()) return false
         val client = api ?: return false
-        val list = try {
-            client.listContacts()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) { return false }
-        if (!stillOwnsAccount()) return false
-        val clouds = list.contactsList
-            .filter { it.state == ContactState.CONTACT_STATE_ACTIVE }
-            .map { CloudContact(it.contactId, it.brandIdsList, it.name, it.email, it.title, it.revision) }
-        val changed = vault.mergeCloudContacts(clouds, heldByRefresh())
-        if (changed) _revision.value += 1
-        return true
+        repeat(PULL_ATTEMPTS) {
+            val mark = gate.mark()
+            val list = try {
+                client.listContacts()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { return false }
+            if (!stillOwnsAccount()) return false
+            val clouds = list.contactsList
+                .filter { it.state == ContactState.CONTACT_STATE_ACTIVE }
+                .map { it.toCloudContact() }
+            val merged = gate.unlessWrittenSince(mark) { vault.mergeCloudContacts(clouds, heldByRefresh()) }
+            if (merged != null) {
+                if (merged) changed()
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -72,13 +94,7 @@ class ContactSyncCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiException) {
-            return ContactCreateOutcome.Failed(
-                when {
-                    error.code == ApiException.CODE_NETWORK || error.isTimeout -> NO_NETWORK
-                    error.code == ApiException.CODE_UNAUTHORIZED -> AUTH_EXPIRED
-                    else -> UNAVAILABLE
-                },
-            )
+            return ContactCreateOutcome.Failed(failureMessage(error))
         } catch (_: Exception) { return ContactCreateOutcome.Failed(UNAVAILABLE) }
         if (!stillOwnsAccount()) return ContactCreateOutcome.Abandoned
         if (!result.hasReceipt()) return ContactCreateOutcome.Failed(UNAVAILABLE)
@@ -96,7 +112,7 @@ class ContactSyncCoordinator(
                     cloudRevision = cloud.revision,
                     cloudSyncProblem = null,
                 )
-                return when (val local = runCatching { localCreate(localDraft) }.getOrNull()) {
+                return when (val local = runCatching { gate.commit { localCreate(localDraft) } }.getOrNull()) {
                     is ContactWriteResult.Saved -> ContactCreateOutcome.Saved(local.contact)
                     is ContactWriteResult.Existing -> ContactCreateOutcome.Existing(local.contact)
                     else -> ContactCreateOutcome.Failed(UNAVAILABLE)
@@ -105,11 +121,7 @@ class ContactSyncCoordinator(
             ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
                 if (result.hasExistingContact() && receipt.conflictsList.any { it.field == "email" }) {
                     val existing = result.existingContact
-                    vault.mergeCloudContacts(
-                        listOf(CloudContact(existing.contactId, existing.brandIdsList, existing.name, existing.email, existing.title, existing.revision)),
-                        removeMissing = false,
-                    )
-                    val local = vault.contactByCloudId(existing.contactId)
+                    val local = adopt(existing)
                         ?: Contact(id = existing.contactId, name = existing.name, brandIds = existing.brandIdsList, email = existing.email.takeIf { it.isNotBlank() }, title = existing.title.takeIf { it.isNotBlank() }, cloudContactId = existing.contactId, cloudRevision = existing.revision)
                     return ContactCreateOutcome.Existing(local)
                 }
@@ -120,8 +132,15 @@ class ContactSyncCoordinator(
     }
 
     companion object {
+        private const val PULL_ATTEMPTS = 3
         const val NO_NETWORK = "沒有網路，連上後再試"
         const val UNAVAILABLE = "沒有存到雲端，請再試一次"
         const val AUTH_EXPIRED = "登入已失效，請重新登入"
+
+        fun failureMessage(error: ApiException): String = when {
+            error.code == ApiException.CODE_NETWORK || error.isTimeout -> NO_NETWORK
+            error.code == ApiException.CODE_UNAUTHORIZED -> AUTH_EXPIRED
+            else -> UNAVAILABLE
+        }
     }
 }

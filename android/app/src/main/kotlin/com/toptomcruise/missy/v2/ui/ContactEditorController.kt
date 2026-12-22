@@ -8,7 +8,11 @@ import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
+import com.toptomcruise.missy.v2.data.contact.ContactEditResult
+import com.toptomcruise.missy.v2.data.contact.ContactSyncCoordinator
+import com.toptomcruise.missy.v2.data.contact.cloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.contact.maskPhone
@@ -39,6 +43,8 @@ private sealed interface ContactSaveOutcome {
     data class BrandFailed(val message: String) : ContactSaveOutcome
     data class Failed(val message: String) : ContactSaveOutcome
     data class Store(val result: ContactWriteResult) : ContactSaveOutcome
+    data class Stale(val cloud: Contact) : ContactSaveOutcome
+    data object Gone : ContactSaveOutcome
 }
 
 /** 票 #230：聯絡人表單的狀態與規則（由 T1Presenter 接線）。 */
@@ -173,6 +179,7 @@ internal class ContactEditorController(
                 selectedBrandIds = restoredBrands,
                 pendingNewBrands = restoredPending,
                 cloudMutationId = restoredMutationId,
+                cloudBase = o.optJSONObject("cloudBase")?.let(::cloudBaseFromJson) ?: base.cloudBase,
             )
             if (sameForm(restored, base)) {
                 repo.clearContactEditorDraft()
@@ -605,7 +612,12 @@ internal class ContactEditorController(
                             ContactCreateOutcome.Abandoned -> ContactSaveOutcome.Failed("")
                         }
                     } else {
-                        ContactSaveOutcome.Store(currentStore.updateContact(ed.contactId!!, draft))
+                        when (val edit = repo.contactCloud.edits.save(ed.contactId!!, ed.cloudBase, draft, currentStore::updateContact)) {
+                            is ContactEditResult.Written -> ContactSaveOutcome.Store(edit.result)
+                            is ContactEditResult.Stale -> ContactSaveOutcome.Stale(edit.cloud)
+                            ContactEditResult.Gone -> ContactSaveOutcome.Gone
+                            is ContactEditResult.Failed -> ContactSaveOutcome.Failed(edit.message)
+                        }
                     }
                     result
                 }
@@ -623,6 +635,12 @@ internal class ContactEditorController(
                         is ContactSaveOutcome.Failed -> {
                             state = current.copy(saving = false, failed = true, saveError = value.message.ifBlank { null })
                             persistContactEditor()
+                            rebuild()
+                        }
+                        is ContactSaveOutcome.Stale -> showCloudVersion(current, value.cloud)
+                        ContactSaveOutcome.Gone -> {
+                            state = current.copy(saving = false, goneElsewhere = true, cloudNotice = null)
+                            repo.clearContactEditorDraft()
                             rebuild()
                         }
                         is ContactSaveOutcome.Store -> when (val r = value.result) {
@@ -703,6 +721,32 @@ internal class ContactEditorController(
         notifyUndo("已刪除聯絡人 ${deleting.name}", undoId)
     }
 
+    /** 別的手機先改過：沒動過的欄位換成雲端現在的，打過的字與手機上的電話保留，讓使用者看完再決定。 */
+    private fun showCloudVersion(current: ContactEditorView, cloud: Contact) {
+        val seen = current.cloudBase
+        val brands = current.knownBrands
+        fun merge(typed: String, before: String?, now: String) = if (before != null && typed.trim() == before.trim()) now else typed
+        original = editorFromContact(cloud, current.contextBrandId, current.contextBrandName, brands)
+        state = refreshEditor(
+            current.copy(
+                saving = false,
+                name = merge(current.name, seen?.name, cloud.name),
+                email = merge(current.email, seen?.email, cloud.email.orEmpty()),
+                title = merge(current.title, seen?.title, cloud.title.orEmpty()),
+                selectedBrandIds = if (seen != null && current.selectedBrandIds.toSet() == seen.brandIds.toSet()) cloud.brandIds else current.selectedBrandIds,
+                cloudBase = cloud.cloudBase(),
+                cloudNotice = ContactCloudNoticeView(
+                    name = cloud.name,
+                    title = cloud.title.orEmpty(),
+                    email = cloud.email.orEmpty(),
+                    brandNames = cloud.brandIds.mapNotNull { id -> brands.firstOrNull { it.id == id }?.name },
+                ),
+            ),
+        )
+        persistContactEditor()
+        rebuild()
+    }
+
     private fun closeContactEditor() {
         scanJob?.cancel()
         scanJob = null
@@ -764,6 +808,7 @@ internal class ContactEditorController(
             origin = contact.origin,
             selectedBrandIds = contact.brandIds,
             knownBrands = brands,
+            cloudBase = contact.cloudBase(),
         )
 
     private fun blankEditor(brandId: String, brandName: String, brands: List<KnownBrandView>) =
@@ -872,6 +917,25 @@ internal class ContactEditorController(
             pendingArray.put(JSONObject().put("name", pending.name).put("requestId", pending.requestId))
         }
         json.put("newBrands", pendingArray)
+        ed.cloudBase?.let { json.put("cloudBase", cloudBaseToJson(it)) }
         repo.setContactEditorDraftJson(json.toString())
+    }
+
+    private fun cloudBaseToJson(base: ContactCloudBase): JSONObject = JSONObject()
+        .put("revision", base.revision)
+        .put("name", base.name)
+        .put("email", base.email)
+        .put("title", base.title)
+        .put("brands", JSONArray(base.brandIds))
+
+    private fun cloudBaseFromJson(o: JSONObject): ContactCloudBase {
+        val brands = o.optJSONArray("brands")
+        return ContactCloudBase(
+            revision = o.optLong("revision"),
+            name = o.optString("name"),
+            email = o.optString("email"),
+            title = o.optString("title"),
+            brandIds = if (brands == null) emptyList() else (0 until brands.length()).map(brands::getString),
+        )
     }
 }

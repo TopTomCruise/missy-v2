@@ -390,9 +390,9 @@ private fun ContactRowEmailEditor(
             modifier = Modifier.fillMaxWidth().testTag("contact-store-email"),
             action = {
                 PrimaryPillButton(
-                    if (row.updateFailed != null) "再試一次" else "存回",
+                    if (row.saving) "儲存中…" else if (row.updateFailed != null) "再試一次" else "存回",
                     onClick = { actions.storeBackContactEmail(email.id) },
-                    enabled = ContactRules.emailValid(row.emailDraft),
+                    enabled = !row.saving && ContactRules.emailValid(row.emailDraft),
                     modifier = Modifier.testTag("letter-open:STORE_BACK:${email.id}"),
                 )
             },
