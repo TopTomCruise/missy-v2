@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.maskPhone
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import org.json.JSONArray
 import org.json.JSONObject
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -3121,6 +3122,10 @@ class T1Presenter(
         repository?.setLetterDraftText(letterId, field, text)
     }
 
+    override fun discardLetterDraft(letterId: String, field: LetterField) {
+        repository?.discardLetterDraftText(letterId, field)
+    }
+
     private fun letterChangedNotice(field: LetterField): String = when (field) {
         LetterField.LETTER_FIELD_SUBJECT -> "已改好信件主旨"
         LetterField.LETTER_FIELD_BODY -> "已改好信件內文"
@@ -4112,11 +4117,7 @@ class T1Presenter(
                     paragraphIndex = it.paragraphIndex.toInt(),
                     originalText = it.originalText,
                     proposedText = it.proposedText,
-                    askLabel = when (it.ask.name) {
-                        "REWRITE_ASK_SHORTER" -> "短一點"
-                        "REWRITE_ASK_MORE_FORMAL" -> "語氣正式一點"
-                        else -> null
-                    },
+                    ask = RewriteChoice.entries.firstOrNull { choice -> choice.wire == it.ask },
                     pending = true,
                 )
             },
