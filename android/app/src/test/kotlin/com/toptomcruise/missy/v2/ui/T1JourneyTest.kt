@@ -3390,6 +3390,12 @@ class T1JourneyTest {
         compose.waitForIdle()
         pressSystemBack()
         assertEquals("逐項處理回到草稿", T1Screen.Draft, currentScreen())
+
+        presenter.openPagerById(draftId)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("右上 ✕ 跟返回同一條路", T1Screen.Draft, currentScreen())
         pressSystemBack()
         assertEquals(T1Screen.Home, currentScreen())
     }

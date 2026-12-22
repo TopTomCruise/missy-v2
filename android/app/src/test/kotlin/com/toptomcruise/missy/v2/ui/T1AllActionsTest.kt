@@ -224,6 +224,7 @@ class T1AllActionsTest {
         override fun prevPager() = record("prevPager")
         override fun openPagerAt(index: Int) = record("openPagerAt")
         override fun backHome() = record("backHome")
+        override fun goBack() = record("goBack")
         override fun dismissSheet() = record("dismissSheet")
 
         override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
