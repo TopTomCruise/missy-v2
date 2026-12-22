@@ -396,6 +396,89 @@ class ContactSyncOnlineTest {
         assertTrue(otherVault.allContacts().isEmpty())
     }
 
+    @Test
+    fun `Email衝突後改填正確Email再按儲存應能成功建立`() {
+        bindPresenter()
+        api.contacts["contact_existing"] = cloudContact("contact_existing", "既有林", "taken@example.com", "經理", 1, listOf(brandA))
+        presenter.openAddContact(brandB)
+        presenter.changeContactField(ContactField.NAME, "新窗口")
+        presenter.changeContactField(ContactField.PHONE, "0912-555-666")
+        presenter.changeContactField(ContactField.EMAIL, "TAKEN@Example.com")
+        presenter.saveContact()
+        awaitPresenter { presenter.ui.value.contactEditor?.existing != null }
+
+        presenter.changeContactField(ContactField.EMAIL, "fresh@example.com")
+        assertNull("改掉重複 Email 後應解除既有卡片阻擋", presenter.ui.value.contactEditor?.existing)
+        presenter.saveContact()
+        awaitPresenter(timeoutMs = 2_000) { presenter.ui.value.contactEditor == null }
+
+        val saved = vault.allContacts().singleOrNull { it.email == "fresh@example.com" }
+        assertNotNull("改填不重複 Email 後應成功建立聯絡人", saved)
+        assertEquals("0912-555-666", saved?.phone)
+        assertTrue("雲端也應建立新聯絡人", api.contacts.values.any { it.email == "fresh@example.com" })
+    }
+
+    @Test
+    fun `回應遺失後重開App背景Pull先拉回雲端資料_再按儲存應補上本機電話不卡死_無Email`() {
+        bindPresenter()
+        api.loseNextContactResponse = true
+        presenter.openAddContact(brandA)
+        presenter.changeContactField(ContactField.NAME, "林玉芬")
+        presenter.changeContactField(ContactField.PHONE, "0912-345-678")
+        presenter.changeContactField(ContactField.TITLE, "業務經理")
+        presenter.saveContact()
+        awaitPresenter { presenter.ui.value.contactEditor?.failed == true }
+        assertEquals("雲端已建立一筆", 1, api.contacts.size)
+        assertTrue("回應遺失時本機尚未寫入", vault.allContacts().isEmpty())
+
+        val reopened = bindNewPresenter()
+        awaitPresenter { vault.contactByCloudId("contact_fake_1") != null }
+        assertNotNull("重開後表單草稿應保留", reopened.ui.value.contactEditor)
+        assertEquals("0912-345-678", reopened.ui.value.contactEditor?.phone)
+
+        reopened.saveContact()
+        awaitPresenter(timeoutMs = 2_000) { reopened.ui.value.contactEditor == null }
+
+        val stored = vault.allContacts().single()
+        assertEquals("contact_fake_1", stored.cloudContactId)
+        assertEquals("0912-345-678", stored.phone)
+    }
+
+    @Test
+    fun `回應遺失後重開App背景Pull先拉回雲端資料_再按儲存應補上本機電話不誤判衝突_有Email`() {
+        bindPresenter()
+        api.loseNextContactResponse = true
+        presenter.openAddContact(brandA)
+        presenter.changeContactField(ContactField.NAME, "林玉芬")
+        presenter.changeContactField(ContactField.PHONE, "0912-345-678")
+        presenter.changeContactField(ContactField.EMAIL, "yufen@example.com")
+        presenter.saveContact()
+        awaitPresenter { presenter.ui.value.contactEditor?.failed == true }
+        assertEquals(1, api.contacts.size)
+        assertTrue(vault.allContacts().isEmpty())
+
+        val reopened = bindNewPresenter()
+        awaitPresenter { vault.contactByCloudId("contact_fake_1") != null }
+
+        reopened.saveContact()
+        awaitPresenter(timeoutMs = 2_000) { reopened.ui.value.contactEditor == null }
+
+        val stored = vault.allContacts().single()
+        assertEquals("contact_fake_1", stored.cloudContactId)
+        assertEquals("yufen@example.com", stored.email)
+        assertEquals("0912-345-678", stored.phone)
+    }
+
+    private fun bindNewPresenter(): T1Presenter {
+        val beforeCalls = api.contactListCalls
+        val reopened = T1Presenter(repository, auth, context, scope, clock = clock, zone = taipei)
+        awaitPresenter { reopened.ui.value.home != null || reopened.ui.value.contactEditor != null }
+        awaitPresenter { api.contactListCalls > beforeCalls }
+        Thread.sleep(50)
+        presenter = reopened
+        return reopened
+    }
+
     private fun saved(result: ContactWriteResult): Contact {
         assertTrue("預期成功：$result", result is ContactWriteResult.Saved)
         return (result as ContactWriteResult.Saved).contact

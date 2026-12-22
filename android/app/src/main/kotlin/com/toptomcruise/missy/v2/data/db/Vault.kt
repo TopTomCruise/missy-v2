@@ -789,6 +789,66 @@ class Vault(
         }
     }
 
+    /**
+     * 雲端建立成功後寫回本機：回應遺失重開時背景 Pull 可能已用同 cloud_contact_id 寫入一列，
+     * 要在同一交易把表單的本機欄位補回該列，不重插、不誤判成 Email 衝突。
+     */
+    fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult {
+        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        val cloudId = normalized.cloudContactId ?: return createContact(draft)
+        return q.transactionWithResult {
+            val existing = q.selectContactByCloudId(cloudId).executeAsOneOrNull()
+            if (existing != null) {
+                q.updateContact(
+                    name = normalized.name,
+                    phone = normalized.phone ?: existing.phone,
+                    company_phone = normalized.companyPhone ?: existing.company_phone,
+                    phone_extension = normalized.phoneExtension ?: existing.phone_extension,
+                    line_name = normalized.lineName ?: existing.line_name,
+                    email = normalized.email,
+                    company = normalized.company ?: existing.company,
+                    title = normalized.title,
+                    tax_id = normalized.taxId ?: existing.tax_id,
+                    contact_id = existing.contact_id,
+                )
+                q.updateContactCloud(
+                    name = normalized.name,
+                    email = normalized.email,
+                    title = normalized.title,
+                    cloud_revision = normalized.cloudRevision,
+                    cloud_sync_problem = null,
+                    contact_id = existing.contact_id,
+                )
+                q.insertContactOrigin(existing.contact_id, normalized.origin.name)
+                q.deleteContactBrands(existing.contact_id)
+                normalized.brandIds.forEach { brandId -> q.insertContactBrand(existing.contact_id, brandId) }
+                return@transactionWithResult ContactWriteResult.Saved(q.selectContact(existing.contact_id).executeAsOne().toContact())
+            }
+            findDuplicateContact(normalized, excludingId = null)?.let {
+                return@transactionWithResult ContactWriteResult.Existing(it)
+            }
+            val id = "ct_${java.util.UUID.randomUUID()}"
+            q.insertContact(
+                contact_id = id,
+                name = normalized.name,
+                phone = normalized.phone,
+                company_phone = normalized.companyPhone,
+                phone_extension = normalized.phoneExtension,
+                line_name = normalized.lineName,
+                email = normalized.email,
+                company = normalized.company,
+                title = normalized.title,
+                tax_id = normalized.taxId,
+                cloud_contact_id = cloudId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
+            )
+            q.insertContactOrigin(id, normalized.origin.name)
+            normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
+            ContactWriteResult.Saved(q.selectContact(id).executeAsOne().toContact())
+        }
+    }
+
     fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult {
         val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
         return q.transactionWithResult {

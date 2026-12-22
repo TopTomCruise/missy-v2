@@ -598,7 +598,7 @@ internal class ContactEditorController(
                         origin = ed.origin,
                     )
                     val result = if (isAdd) {
-                        when (val outcome = repo.createContactOnline(draft, mutationId) { candidate -> currentStore.createContact(candidate) }) {
+                        when (val outcome = repo.createContactOnline(draft, mutationId) { candidate -> currentStore.saveCloudCreatedContact(candidate) }) {
                             is ContactCreateOutcome.Saved -> ContactSaveOutcome.Store(ContactWriteResult.Saved(outcome.contact))
                             is ContactCreateOutcome.Existing -> ContactSaveOutcome.Store(ContactWriteResult.Existing(outcome.contact))
                             is ContactCreateOutcome.Failed -> ContactSaveOutcome.Failed(outcome.message)
@@ -642,9 +642,18 @@ internal class ContactEditorController(
                                     } == true -> "手機"
                                     else -> "Email"
                                 }
-                                state = refreshEditor(
-                                    current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
+                                val provided = toContactCard(r.contact, current.knownBrands)
+                                // 雲端已把這個衝突回執綁在舊 mutation id：換新 id，改欄位後才送得出新內容。
+                                val rotated = if (isAdd) newContactMutationId() else current.cloudMutationId
+                                val refreshed = refreshEditor(
+                                    current.copy(
+                                        saving = false,
+                                        existing = provided,
+                                        existingReason = reason,
+                                        cloudMutationId = rotated,
+                                    ),
                                 )
+                                state = if (refreshed.existing == null) refreshed.copy(existing = provided, existingReason = reason) else refreshed
                                 persistContactEditor()
                                 rebuild()
                             }

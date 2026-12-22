@@ -2447,6 +2447,8 @@ class MissyRepository(
 
     override fun createContact(draft: ContactDraft): ContactWriteResult = vault.createContact(draft)
 
+    override fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult = vault.saveCloudCreatedContact(draft)
+
     override fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult = vault.updateContact(contactId, draft)
 
     override fun deleteContact(contactId: String): Boolean = vault.deleteContact(contactId)
