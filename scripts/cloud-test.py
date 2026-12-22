@@ -24,6 +24,9 @@ SECRETS = [".dev.vars*", ".env*", "local.properties", "*.keystore", "*.jks", "*.
            "*.pem", "*.key", "id_rsa*", "id_ed25519*", ".npmrc", ".netrc", "google-services.json",
            "*credentials*.json", "client_secret*.json", "*service-account*.json", "*service_account*.json"]
 WAIT_SECONDS = 45 * 60
+EMAIL = "cloud-test@localhost"  # 暫時 commit 的署名，清舊分支時靠它認出是本腳本建的
+STALE_SECONDS = 60 * 60
+GH_TRIES, RETRY_SECONDS = 5, 10
 
 
 def run(cmd, cwd, env=None, stdin=None):
@@ -35,6 +38,43 @@ def run(cmd, cwd, env=None, stdin=None):
 
 def gh(root, *args, stdin=None):
     return run(["gh", *args], root, stdin=stdin)
+
+
+def gh_json(root, *args):
+    """查狀態用：網路抖一下不算數，連續失敗 GH_TRIES 次才放棄。"""
+    for attempt in range(1, GH_TRIES + 1):
+        try:
+            return json.loads(gh(root, *args))
+        except (RuntimeError, ValueError) as error:
+            if attempt == GH_TRIES:
+                raise
+            print(f"gh 查詢失敗（{attempt}/{GH_TRIES}），重試：{error}")
+            time.sleep(RETRY_SECONDS)
+
+
+def sweep(root):
+    """刪掉沒人用的暫時分支（被強制結束的那次留下的）。有未結束 run 的、不是本腳本建的，一律不碰。"""
+    failures = []
+    try:
+        heads = run(["git", "ls-remote", "--heads", "origin", "refs/heads/scratch/*"], root)
+    except RuntimeError as error:
+        heads, failures = "", [error]
+    for line in heads.splitlines():
+        sha, ref = line.split("\t")
+        try:
+            runs = json.loads(gh(root, "run", "list", "--branch", ref.removeprefix("refs/heads/"),
+                                 "--json", "status", "-L", "20"))
+            if any(one["status"] != "completed" for one in runs):
+                continue
+            run(["git", "fetch", "-q", "--no-tags", "origin", sha], root)  # 用 sha 抓，不留追蹤 ref
+            email, made = run(["git", "show", "-s", "--format=%ce %ct", sha], root).split()
+            if email == EMAIL and (runs or time.time() - int(made) > STALE_SECONDS):
+                run(["git", "push", "-q", "origin", "--delete", ref], root)
+        except Exception as error:
+            if "remote ref does not exist" not in str(error):  # 別人剛好先刪掉了
+                failures.append(error)
+    if failures:
+        print(f"清舊暫時分支失敗（不影響這次測試），{len(failures)} 個：{' '.join(str(failures[0]).split())}")
 
 
 def snapshot(root, scratch):
@@ -56,7 +96,7 @@ def snapshot(root, scratch):
     blob = git("hash-object", "-w", str(Path(__file__).resolve().parent.parent / WORKFLOW)).strip()
     git("update-index", "--add", "--cacheinfo", f"100644,{blob},{WORKFLOW}")
     who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
-           for key, value in (("NAME", "cloud-test"), ("EMAIL", "cloud-test@localhost"))}
+           for key, value in (("NAME", "cloud-test"), ("EMAIL", EMAIL))}
     tree = git("write-tree").strip()
     return git("commit-tree", tree, "-p", base, "-m", "cloud-test scratch", env={**os.environ, **who}).strip()
 
@@ -64,7 +104,7 @@ def snapshot(root, scratch):
 def find_run(root, branch, tries=30):
     for attempt in range(tries):
         time.sleep(3 if attempt else 0)
-        runs = json.loads(gh(root, "run", "list", "--branch", branch, "--json", "databaseId", "-L", "1"))
+        runs = gh_json(root, "run", "list", "--branch", branch, "--json", "databaseId", "-L", "1")
         if runs:
             return str(runs[0]["databaseId"])
     return None
@@ -73,7 +113,7 @@ def find_run(root, branch, tries=30):
 def wait(root, run_id):
     deadline, last = time.time() + WAIT_SECONDS, None
     while time.time() < deadline:
-        state = json.loads(gh(root, "run", "view", run_id, "--json", "status,conclusion,url"))
+        state = gh_json(root, "run", "view", run_id, "--json", "status,conclusion,url")
         if state["status"] != last:
             last = state["status"]
             print(f"[{time.strftime('%H:%M:%S')}] {last} {state['url']}", flush=True)
@@ -156,6 +196,7 @@ def main(argv):
             root = run(["git", "rev-parse", "--show-toplevel"], ".").strip()
             with contextlib.suppress(RuntimeError):  # 同時跑幾個會搶 ref 鎖；用手上的 origin/main 一樣可以
                 run(["git", "fetch", "-q", "origin", "main"], root)
+            sweep(root)
             commit = snapshot(root, temp)
             current = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], root).strip().replace("HEAD", "detached")
             branch = f"scratch/{current}-{secrets.token_hex(3)}"

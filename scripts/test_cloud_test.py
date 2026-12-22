@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -44,7 +45,8 @@ class CloudTest(unittest.TestCase):
         self.git(self.repo, "checkout", "-qb", "me/feature")
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.repo)
-        self.sent, self.cancelled = {}, []
+        self.sent, self.cancelled, self.runs, self.view_failures = {}, [], {}, 0
+        cloud_test.RETRY_SECONDS = 0
 
     def git(self, cwd, *args):
         return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, encoding="utf-8").stdout
@@ -65,10 +67,16 @@ class CloudTest(unittest.TestCase):
                 self.sent = {n: self.git(self.origin, "show", f"{ref}:{n}") for n in names.split()}
                 self.sent_filters = json.loads(stdin)["tests"]
             elif args[:2] == ("run", "list"):
-                return '[{"databaseId": 7}]'
+                runs = self.runs.get(args[args.index("--branch") + 1], [{"databaseId": 7, "status": "completed"}])
+                if runs is None:
+                    raise RuntimeError("gh 掛了")
+                return json.dumps(runs)
             elif args[:2] == ("run", "view"):
                 if interrupt:
                     raise KeyboardInterrupt
+                if self.view_failures:
+                    self.view_failures -= 1
+                    raise RuntimeError("HTTP 502")
                 return "boom" if "--log-failed" in args else json.dumps(
                     {"status": "completed", "conclusion": conclusion, "url": "URL"})
             elif args[:2] == ("run", "download"):
@@ -138,6 +146,36 @@ class CloudTest(unittest.TestCase):
         code, _ = self.run_tool(["GoodTest"], interrupt=True)
         self.assertEqual((2, ["7"], []), (code, self.cancelled, self.scratch_branches()))
         self.assertTrue(self.sent, "中斷前分支要真的推上去過")
+
+    def leftover(self, name, runs, age=0, email="cloud-test@localhost"):
+        env = {**os.environ, "GIT_COMMITTER_EMAIL": email, "GIT_COMMITTER_DATE": f"{int(time.time()) - age} +0000"}
+        commit = subprocess.run(["git", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", name], env=env,
+                                check=True, capture_output=True, encoding="utf-8").stdout.strip()
+        self.git(self.repo, "push", "-q", "origin", f"{commit}:refs/heads/scratch/{name}")
+        self.runs[f"scratch/{name}"] = runs
+
+    def test_next_start_deletes_only_dead_scratch_branches(self):
+        running, done = [{"status": "in_progress"}], [{"status": "completed"}]
+        self.leftover("finished-a", done)
+        self.leftover("orphan-old", [], age=7200)
+        self.leftover("running-old", running, age=7200)
+        self.leftover("just-pushed", [])
+        self.leftover("someone-else", done, age=7200, email="t@t")
+        self.leftover("gh-broken", None, age=7200)
+
+        code, out = self.run_tool(["GoodTest"])
+
+        kept = {ref.removeprefix("refs/heads/scratch/") for ref in self.scratch_branches()}
+        self.assertEqual((0, {"running-old", "just-pushed", "someone-else", "gh-broken"}), (code, kept), out)
+        self.assertEqual(1, out.count("清舊暫時分支失敗"), out)
+
+    def test_status_check_gives_up_only_after_repeated_gh_failures(self):
+        self.view_failures = 4
+        code, out = self.run_tool(["GoodTest"])
+        self.assertEqual((0, []), (code, self.cancelled), out)
+        self.view_failures = 5
+        code, out = self.run_tool(["GoodTest"])
+        self.assertEqual((2, ["7"], []), (code, self.cancelled, self.scratch_branches()), out)
 
     def test_workflow_rejects_shell_characters_and_starts_cloud_only_when_needed(self):
         text = (HERE.parent / cloud_test.WORKFLOW).read_text(encoding="utf-8")
