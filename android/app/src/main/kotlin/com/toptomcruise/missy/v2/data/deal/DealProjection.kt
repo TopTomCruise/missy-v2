@@ -405,6 +405,17 @@ object DealProjection {
                             )
                         }
                     }
+                    DealUpdateOverlayKind.UPDATE_TODO -> {
+                        val existing = todos[item.targetId]
+                        if (existing != null && !existing.done) {
+                            todos[item.targetId] = existing.copy(
+                                text = item.text.takeIf { it.isNotBlank() } ?: existing.text,
+                                dueDate = item.dueDate.takeIf { it.isNotBlank() } ?: existing.dueDate,
+                                actions = TodoActionAvailability.None,
+                                sync = null,
+                            )
+                        }
+                    }
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {

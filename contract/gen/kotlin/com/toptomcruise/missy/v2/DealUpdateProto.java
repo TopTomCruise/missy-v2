@@ -47,6 +47,11 @@ public final class DealUpdateProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_DealUpdateAddTodo_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DealUpdateUpdateTodo_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DealUpdateUpdateTodo_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_DealUpdateItem_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -103,56 +108,61 @@ public final class DealUpdateProto {
       "ote\022#\n\rbase_revision\030\003 \001(\003R\014baseRevision" +
       "\"X\n\021DealUpdateAddTodo\022\022\n\004text\030\001 \001(\tR\004tex" +
       "t\022\031\n\010due_date\030\002 \001(\tR\007dueDate\022\024\n\005quote\030\003 " +
-      "\001(\tR\005quote\"\222\002\n\016DealUpdateItem\0228\n\010add_fac" +
-      "t\030\001 \001(\0132\033.missy.v2.DealUpdateAddFactH\000R\007" +
-      "addFact\022D\n\014replace_fact\030\002 \001(\0132\037.missy.v2" +
-      ".DealUpdateReplaceFactH\000R\013replaceFact\022>\n" +
-      "\nclose_todo\030\003 \001(\0132\035.missy.v2.DealUpdateC" +
-      "loseTodoH\000R\tcloseTodo\0228\n\010add_todo\030\004 \001(\0132" +
-      "\033.missy.v2.DealUpdateAddTodoH\000R\007addTodoB" +
-      "\006\n\004item\"\210\003\n\024DealUpdateSuggestion\022!\n\014work" +
-      "space_id\030\001 \001(\tR\013workspaceId\022#\n\rsuggestio" +
-      "n_id\030\002 \001(\tR\014suggestionId\022\027\n\007deal_id\030\003 \001(" +
-      "\tR\006dealId\0222\n\006status\030\004 \001(\0162\032.missy.v2.Dea" +
-      "lUpdateStatusR\006status\0225\n\006source\030\005 \001(\0162\035." +
-      "missy.v2.BrandFactSourceKindR\006source\022.\n\005" +
-      "items\030\006 \003(\0132\030.missy.v2.DealUpdateItemR\005i" +
-      "tems\0229\n\ncreated_at\030\007 \001(\0132\032.google.protob" +
-      "uf.TimestampR\tcreatedAt\0229\n\nexpires_at\030\010 " +
-      "\001(\0132\032.google.protobuf.TimestampR\texpires" +
-      "At\"[\n\027CreateDealUpdateRequest\022\022\n\004text\030\001 " +
-      "\001(\tR\004text\022,\n\022client_mutation_id\030\002 \001(\tR\020c" +
-      "lientMutationId\"\230\001\n\030DealUpdateSuggestion" +
-      "List\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022" +
-      "\027\n\007deal_id\030\002 \001(\tR\006dealId\022@\n\013suggestions\030" +
-      "\003 \003(\0132\036.missy.v2.DealUpdateSuggestionR\013s" +
-      "uggestions\"K\n\026ApplyDealUpdateRequest\0221\n\010" +
-      "mutation\030\001 \001(\0132\025.missy.v2.MutationRefR\010m" +
-      "utation\"\360\001\n\031DealUpdateApplyItemResult\022\024\n" +
-      "\005index\030\001 \001(\rR\005index\022,\n\004item\030\002 \001(\0132\030.miss" +
-      "y.v2.DealUpdateItemR\004item\022\030\n\007applied\030\003 \001" +
-      "(\010R\007applied\022;\n\006reason\030\004 \001(\0162#.missy.v2.D" +
-      "ealUpdateApplySkipReasonR\006reason\0228\n\rprev" +
-      "ious_fact\030\005 \001(\0132\023.missy.v2.BrandFactR\014pr" +
-      "eviousFact\"\324\001\n\025DealUpdateApplyResult\022+\n\007" +
-      "receipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007receip" +
-      "t\0229\n\005items\030\002 \003(\0132#.missy.v2.DealUpdateAp" +
-      "plyItemResultR\005items\022)\n\005facts\030\003 \003(\0132\023.mi" +
-      "ssy.v2.BrandFactR\005facts\022(\n\005todos\030\004 \003(\0132\022" +
-      ".missy.v2.TodoCardR\005todos*\336\001\n\020DealUpdate" +
-      "Status\022\"\n\036DEAL_UPDATE_STATUS_UNSPECIFIED" +
-      "\020\000\022\036\n\032DEAL_UPDATE_STATUS_PENDING\020\001\022$\n DE" +
-      "AL_UPDATE_STATUS_NO_SUGGESTION\020\002\022\036\n\032DEAL" +
-      "_UPDATE_STATUS_APPLIED\020\003\022 \n\034DEAL_UPDATE_" +
-      "STATUS_DISMISSED\020\004\022\036\n\032DEAL_UPDATE_STATUS" +
-      "_EXPIRED\020\005*\262\001\n\031DealUpdateApplySkipReason" +
-      "\022-\n)DEAL_UPDATE_APPLY_SKIP_REASON_UNSPEC" +
-      "IFIED\020\000\0220\n,DEAL_UPDATE_APPLY_SKIP_REASON" +
-      "_TARGET_CHANGED\020\001\0224\n0DEAL_UPDATE_APPLY_S" +
-      "KIP_REASON_TARGET_NOT_IN_DEAL\020\002Bm\n\031com.t" +
-      "optomcruise.missy.v2B\017DealUpdateProtoP\001\242" +
-      "\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\G" +
-      "PBMetadata\352\002\tMissy::V2b\006proto3"
+      "\001(\tR\005quote\"t\n\024DealUpdateUpdateTodo\022\027\n\007to" +
+      "do_id\030\001 \001(\tR\006todoId\022\022\n\004text\030\002 \001(\tR\004text\022" +
+      "\031\n\010due_date\030\003 \001(\tR\007dueDate\022\024\n\005quote\030\004 \001(" +
+      "\tR\005quote\"\325\002\n\016DealUpdateItem\0228\n\010add_fact\030" +
+      "\001 \001(\0132\033.missy.v2.DealUpdateAddFactH\000R\007ad" +
+      "dFact\022D\n\014replace_fact\030\002 \001(\0132\037.missy.v2.D" +
+      "ealUpdateReplaceFactH\000R\013replaceFact\022>\n\nc" +
+      "lose_todo\030\003 \001(\0132\035.missy.v2.DealUpdateClo" +
+      "seTodoH\000R\tcloseTodo\0228\n\010add_todo\030\004 \001(\0132\033." +
+      "missy.v2.DealUpdateAddTodoH\000R\007addTodo\022A\n" +
+      "\013update_todo\030\005 \001(\0132\036.missy.v2.DealUpdate" +
+      "UpdateTodoH\000R\nupdateTodoB\006\n\004item\"\210\003\n\024Dea" +
+      "lUpdateSuggestion\022!\n\014workspace_id\030\001 \001(\tR" +
+      "\013workspaceId\022#\n\rsuggestion_id\030\002 \001(\tR\014sug" +
+      "gestionId\022\027\n\007deal_id\030\003 \001(\tR\006dealId\0222\n\006st" +
+      "atus\030\004 \001(\0162\032.missy.v2.DealUpdateStatusR\006" +
+      "status\0225\n\006source\030\005 \001(\0162\035.missy.v2.BrandF" +
+      "actSourceKindR\006source\022.\n\005items\030\006 \003(\0132\030.m" +
+      "issy.v2.DealUpdateItemR\005items\0229\n\ncreated" +
+      "_at\030\007 \001(\0132\032.google.protobuf.TimestampR\tc" +
+      "reatedAt\0229\n\nexpires_at\030\010 \001(\0132\032.google.pr" +
+      "otobuf.TimestampR\texpiresAt\"[\n\027CreateDea" +
+      "lUpdateRequest\022\022\n\004text\030\001 \001(\tR\004text\022,\n\022cl" +
+      "ient_mutation_id\030\002 \001(\tR\020clientMutationId" +
+      "\"\230\001\n\030DealUpdateSuggestionList\022!\n\014workspa" +
+      "ce_id\030\001 \001(\tR\013workspaceId\022\027\n\007deal_id\030\002 \001(" +
+      "\tR\006dealId\022@\n\013suggestions\030\003 \003(\0132\036.missy.v" +
+      "2.DealUpdateSuggestionR\013suggestions\"K\n\026A" +
+      "pplyDealUpdateRequest\0221\n\010mutation\030\001 \001(\0132" +
+      "\025.missy.v2.MutationRefR\010mutation\"\360\001\n\031Dea" +
+      "lUpdateApplyItemResult\022\024\n\005index\030\001 \001(\rR\005i" +
+      "ndex\022,\n\004item\030\002 \001(\0132\030.missy.v2.DealUpdate" +
+      "ItemR\004item\022\030\n\007applied\030\003 \001(\010R\007applied\022;\n\006" +
+      "reason\030\004 \001(\0162#.missy.v2.DealUpdateApplyS" +
+      "kipReasonR\006reason\0228\n\rprevious_fact\030\005 \001(\013" +
+      "2\023.missy.v2.BrandFactR\014previousFact\"\324\001\n\025" +
+      "DealUpdateApplyResult\022+\n\007receipt\030\001 \001(\0132\021" +
+      ".missy.v2.ReceiptR\007receipt\0229\n\005items\030\002 \003(" +
+      "\0132#.missy.v2.DealUpdateApplyItemResultR\005" +
+      "items\022)\n\005facts\030\003 \003(\0132\023.missy.v2.BrandFac" +
+      "tR\005facts\022(\n\005todos\030\004 \003(\0132\022.missy.v2.TodoC" +
+      "ardR\005todos*\336\001\n\020DealUpdateStatus\022\"\n\036DEAL_" +
+      "UPDATE_STATUS_UNSPECIFIED\020\000\022\036\n\032DEAL_UPDA" +
+      "TE_STATUS_PENDING\020\001\022$\n DEAL_UPDATE_STATU" +
+      "S_NO_SUGGESTION\020\002\022\036\n\032DEAL_UPDATE_STATUS_" +
+      "APPLIED\020\003\022 \n\034DEAL_UPDATE_STATUS_DISMISSE" +
+      "D\020\004\022\036\n\032DEAL_UPDATE_STATUS_EXPIRED\020\005*\262\001\n\031" +
+      "DealUpdateApplySkipReason\022-\n)DEAL_UPDATE" +
+      "_APPLY_SKIP_REASON_UNSPECIFIED\020\000\0220\n,DEAL" +
+      "_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED" +
+      "\020\001\0224\n0DEAL_UPDATE_APPLY_SKIP_REASON_TARG" +
+      "ET_NOT_IN_DEAL\020\002Bm\n\031com.toptomcruise.mis" +
+      "sy.v2B\017DealUpdateProtoP\001\242\002\003MXX\252\002\010Missy.V" +
+      "2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMi" +
+      "ssy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -186,44 +196,50 @@ public final class DealUpdateProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateAddTodo_descriptor,
         new java.lang.String[] { "Text", "DueDate", "Quote", });
-    internal_static_missy_v2_DealUpdateItem_descriptor =
+    internal_static_missy_v2_DealUpdateUpdateTodo_descriptor =
       getDescriptor().getMessageTypes().get(4);
+    internal_static_missy_v2_DealUpdateUpdateTodo_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DealUpdateUpdateTodo_descriptor,
+        new java.lang.String[] { "TodoId", "Text", "DueDate", "Quote", });
+    internal_static_missy_v2_DealUpdateItem_descriptor =
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_DealUpdateItem_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateItem_descriptor,
-        new java.lang.String[] { "AddFact", "ReplaceFact", "CloseTodo", "AddTodo", "Item", });
+        new java.lang.String[] { "AddFact", "ReplaceFact", "CloseTodo", "AddTodo", "UpdateTodo", "Item", });
     internal_static_missy_v2_DealUpdateSuggestion_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_DealUpdateSuggestion_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateSuggestion_descriptor,
         new java.lang.String[] { "WorkspaceId", "SuggestionId", "DealId", "Status", "Source", "Items", "CreatedAt", "ExpiresAt", });
     internal_static_missy_v2_CreateDealUpdateRequest_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_CreateDealUpdateRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDealUpdateRequest_descriptor,
         new java.lang.String[] { "Text", "ClientMutationId", });
     internal_static_missy_v2_DealUpdateSuggestionList_descriptor =
-      getDescriptor().getMessageTypes().get(7);
+      getDescriptor().getMessageTypes().get(8);
     internal_static_missy_v2_DealUpdateSuggestionList_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateSuggestionList_descriptor,
         new java.lang.String[] { "WorkspaceId", "DealId", "Suggestions", });
     internal_static_missy_v2_ApplyDealUpdateRequest_descriptor =
-      getDescriptor().getMessageTypes().get(8);
+      getDescriptor().getMessageTypes().get(9);
     internal_static_missy_v2_ApplyDealUpdateRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ApplyDealUpdateRequest_descriptor,
         new java.lang.String[] { "Mutation", });
     internal_static_missy_v2_DealUpdateApplyItemResult_descriptor =
-      getDescriptor().getMessageTypes().get(9);
+      getDescriptor().getMessageTypes().get(10);
     internal_static_missy_v2_DealUpdateApplyItemResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateApplyItemResult_descriptor,
         new java.lang.String[] { "Index", "Item", "Applied", "Reason", "PreviousFact", });
     internal_static_missy_v2_DealUpdateApplyResult_descriptor =
-      getDescriptor().getMessageTypes().get(10);
+      getDescriptor().getMessageTypes().get(11);
     internal_static_missy_v2_DealUpdateApplyResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateApplyResult_descriptor,

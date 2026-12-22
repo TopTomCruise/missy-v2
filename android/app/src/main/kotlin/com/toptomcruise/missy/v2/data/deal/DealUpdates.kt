@@ -60,7 +60,7 @@ internal fun dealUpdateRequestId(
     return "cm_su_$hex"
 }
 
-enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO }
+enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, UPDATE_TODO }
 
 /** 尚未送出成功、先照使用者動作顯示的建議項目（送出前不改本機資料）。 */
 data class DealUpdateOverlayItem(
@@ -200,6 +200,10 @@ internal class DealUpdates(
                     item.hasAddTodo() -> pending += DealUpdateOverlayItem(
                         action.suggestionId, index, DealUpdateOverlayKind.ADD_TODO, "",
                         item.addTodo.text, item.addTodo.quote, 0, timeMs, item.addTodo.dueDate,
+                    )
+                    item.hasUpdateTodo() -> pending += DealUpdateOverlayItem(
+                        action.suggestionId, index, DealUpdateOverlayKind.UPDATE_TODO, item.updateTodo.todoId,
+                        item.updateTodo.text, item.updateTodo.quote, 0, timeMs, item.updateTodo.dueDate,
                     )
                 }
             }
@@ -368,6 +372,11 @@ internal class DealUpdates(
                         kind = DealUpdateOverlayKind.ADD_TODO
                         targetId = ""
                         quote = item.addTodo.quote
+                    }
+                    item.hasUpdateTodo() -> {
+                        kind = DealUpdateOverlayKind.UPDATE_TODO
+                        targetId = item.updateTodo.todoId
+                        quote = item.updateTodo.quote
                     }
                     else -> {
                         kind = DealUpdateOverlayKind.ADD_FACT

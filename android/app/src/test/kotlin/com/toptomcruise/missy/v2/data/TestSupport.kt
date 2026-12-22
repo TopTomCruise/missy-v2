@@ -1116,6 +1116,41 @@ class FakeCloudApi : CloudApi {
                             }
                         }
                     }
+                    item.hasUpdateTodo() -> {
+                        val todoId = item.updateTodo.todoId
+                        val at = state.todos.indexOfFirst { it.todoId == todoId && it.dealId == dealId }
+                        if (at < 0) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                        } else {
+                            val old = state.todos[at]
+                            val finished = old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE ||
+                                old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED
+                            if (finished) {
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            } else {
+                                val builder = old.toBuilder().setRevision(old.revision + 1)
+                                if (item.updateTodo.text.isNotBlank()) builder.setText(item.updateTodo.text)
+                                if (item.updateTodo.dueDate.isNotBlank()) {
+                                    val raw = item.updateTodo.dueDate
+                                    val dueBuilder = com.toptomcruise.missy.v2.TodoDue.newBuilder()
+                                        .setState(com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_FIXED)
+                                        .setSource(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                                    if (raw.contains('T')) {
+                                        val local = java.time.LocalDateTime.parse(raw)
+                                        val instant = local.atZone(java.time.ZoneId.of("Asia/Taipei")).toInstant()
+                                        dueBuilder.setDueAt(timestampFromEpochMillis(instant.toEpochMilli()))
+                                    } else {
+                                        dueBuilder.setDueDate(raw)
+                                    }
+                                    builder.setDue(dueBuilder.build())
+                                }
+                                state.todos[at] = builder.build()
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
+                    }
                     item.hasAddTodo() -> {
                         val dueDate = item.addTodo.dueDate.substringBefore('T')
                         val todoId = "todo_${suggestionId.removePrefix("sugg_")}_update_$index"

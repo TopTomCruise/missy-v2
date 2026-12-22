@@ -18,6 +18,7 @@ import {
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
+  DealUpdateUpdateTodoSchema,
   type DealUpdateApplyItemResult,
   type DealUpdateItem,
   type DealUpdateSuggestion,
@@ -131,7 +132,12 @@ import {
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
-import { DEAL_UPDATE_TIMEZONE, type DealUpdateDealContext, type DealUpdatePlanItem } from "./dealUpdateProtocol";
+import {
+  DEAL_UPDATE_TIMEZONE,
+  MAX_UPDATE_FACT_TEXT_CHARS,
+  type DealUpdateDealContext,
+  type DealUpdatePlanItem,
+} from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -1222,6 +1228,35 @@ export class WorkspaceDO extends DurableObject<Env> {
               });
               break;
             }
+            case "update_todo": {
+              const todoId = TodoId.trust(change.todoId);
+              if (change.text !== null) {
+                // 跟人手動改內容同一條一般待辦更新路徑（applyTodoAction 的 UPDATE_TEXT 也呼叫 applyTodoTextUpdate）。
+                const textMutation = create(MutationRefSchema, {
+                  workspaceId: mutation.workspaceId,
+                  clientMutationId: `cm_${suggestionId}_todo_${change.index}`,
+                  entityId: todoId,
+                  baseRevision: BigInt(change.revision - 1),
+                });
+                const textResult = this.applyTodoTextUpdate(textMutation, todoId, change.text);
+                if (textResult.kind !== "applied") throw new Error("改待辦內容時目標版本不一致");
+              }
+              if (change.dueDate !== null || change.dueAt !== null) {
+                // 改期限跟人手動改期限同一條路（finishTodoReply 也用這個 helper）：只換期限與來源，不動文字與狀態。
+                const updatedDue = this.updateTodoDue(
+                  todoId,
+                  {
+                    ...(change.dueDate === null ? {} : { dueDate: change.dueDate }),
+                    ...(change.dueAt === null ? {} : { dueAt: change.dueAt }),
+                  },
+                  TodoDueSource.AGENT_FROM_USER_REPLY,
+                  change.revision,
+                  dealId,
+                );
+                if (updatedDue !== 1) throw new Error("改待辦期限時目標已不在這一案");
+              }
+              break;
+            }
             default: {
               const _exhaustive: never = change;
               throw new Error(`未知的套用變更：${String(_exhaustive)}`);
@@ -1336,7 +1371,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       .toArray();
     const todoRows = this.sql()
       .exec(
-        "SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
+        "SELECT todo_id, text, state, revision, due_date, due_at FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
         deal.dealId,
         TodoState.DONE,
         TodoState.DISMISSED,
@@ -1354,12 +1389,18 @@ export class WorkspaceDO extends DurableObject<Env> {
         state: factStateOf(row) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
         revision: factRevisionOf(row),
       })),
-      todos: todoRows.map((row) => ({
-        todoId: text(row, "todo_id"),
-        text: text(row, "text"),
-        state: TodoState[num(row, "state")] ?? String(num(row, "state")),
-        revision: num(row, "revision"),
-      })),
+      todos: todoRows.map((row) => {
+        const dueDate = maybeText(row, "due_date");
+        const dueAt = maybeText(row, "due_at");
+        return {
+          todoId: text(row, "todo_id"),
+          text: text(row, "text"),
+          state: TodoState[num(row, "state")] ?? String(num(row, "state")),
+          revision: num(row, "revision"),
+          ...(dueDate === null ? {} : { dueDate }),
+          ...(dueAt === null ? {} : { dueAt }),
+        };
+      }),
     };
   }
 
@@ -1418,6 +1459,18 @@ export class WorkspaceDO extends DurableObject<Env> {
             case: "addTodo",
             value: create(DealUpdateAddTodoSchema, {
               text: item.text,
+              dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "update_todo":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "updateTodo",
+            value: create(DealUpdateUpdateTodoSchema, {
+              todoId: item.todoId,
+              text: item.text ?? "",
               dueDate: item.dueDate ?? "",
               quote: item.quote,
             }),
@@ -1974,11 +2027,15 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
-    const replayed = this.replayReceipt("todo_action", mutation);
-    if (replayed !== null) return replayed;
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
     if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    if (action.kind === TodoActionKind.UPDATE_TEXT) {
+      // 一般的待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用呼叫同一個函式與同一條路由語意。
+      return this.applyTodoTextUpdate(mutation, todoId, action.text).receiptJson;
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return replayed;
     const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
     if (row === undefined) throw ApiError.notFound("找不到這張待辦");
     const revision = num(row, "revision");
@@ -2236,19 +2293,100 @@ export class WorkspaceDO extends DurableObject<Env> {
     const next = revision + 1;
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
-      this.sql().exec(
-        "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
-        TodoDueState.FIXED,
-        due.dueDate ?? null,
-        due.dueAt ?? null,
-        TodoDueSource.AGENT_FROM_USER_REPLY,
-        next,
-        todoId,
-      );
+      this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
     });
+  }
+
+  /**
+   * 一般待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用共用同一個雲端函式。
+   * 以 MutationRef 綁定實體、基底版號與冪等回執；只換文字與版號，期限、狀態與來源不動。
+   */
+  private applyTodoTextUpdate(
+    mutation: MutationRef,
+    todoId: TodoId,
+    rawText: string,
+  ): { readonly kind: "applied" | "replayed" | "stale"; readonly receiptJson: string } {
+    const nextText = rawText.trim();
+    // 模型建議超過 120 字時會截成 120 字加「…」（最多 121 個字元），人手動改也走同一個上限。
+    if (nextText.length === 0 || [...nextText].length > MAX_UPDATE_FACT_TEXT_CHARS + 1) {
+      throw ApiError.badRequest("待辦內容需 1–120 字");
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return { kind: "replayed", receiptJson: replayed };
+    const row = this.sql().exec("SELECT revision FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return {
+        kind: "stale",
+        receiptJson: this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "text", revision)),
+      };
+    }
+    const next = revision + 1;
+    const updated = this.updateTodoText(todoId, nextText, next);
+    if (updated !== 1) throw new Error("改待辦內容時目標已不存在");
+    return {
+      kind: "applied",
+      receiptJson: this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next)),
+    };
+  }
+
+  /** 只換文字與版號的 SQL；applyTodoTextUpdate 與 update_todo 套用都會走這裡（有 dealId 時鎖定這一案）。 */
+  private updateTodoText(todoId: TodoId, nextText: string, nextRevision: number, dealId?: DealId): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
+  }
+
+  /**
+   * 改既有待辦的期限：手動回覆（D5Q）與更新狀況建議（票 #285）共用同一條寫入路徑。
+   * 只換期限、來源與版號，不動待辦文字、狀態與稍後時間；有 dealId 時同時鎖定這一案。
+   */
+  private updateTodoDue(
+    todoId: TodoId,
+    due: { readonly dueDate?: string; readonly dueAt?: string },
+    source: TodoDueSource,
+    nextRevision: number,
+    dealId?: DealId,
+  ): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
   }
 
   // ---------------------------------------------------------------- 處理中記號（票 #164）

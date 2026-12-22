@@ -645,6 +645,297 @@ class DealUpdateJourneyTest {
         waitText("寄新產品型錄給總部展示間")
     }
 
+    // ---------------------------------------------------------------- 改既有待辦內容或期限（票 #285）
+
+    @Test
+    fun 改內容建議顯示原本箭頭新的內容與原句_未按完成前不動_四秒內復原_四秒後只改內容() {
+        seedDeal()
+        val quote = "週五那件改寄給倉管主管"
+        val newText = "寄五店導入時程給林經理與倉管主管"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    updateTodo = com.toptomcruise.missy.v2.dealUpdateUpdateTodo {
+                        todoId = "todo_fri"
+                        text = newText
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        assertTag("status-update-todo:0")
+        waitText("改內容")
+        waitText("週五寄五店導入時程給林經理")
+        waitText("週五寄五店導入時程給林經理 → $newText")
+        waitText(quote)
+        assertFalse("只改內容時不顯示期限變更列", composeHasText("期限："))
+        assertEquals("未按完成前內容不動", "週五寄五店導入時程給林經理", vault.todo("todo_fri")?.text)
+        assertTrue("未按完成前不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        waitText(newText)
+        assertTag("todo-row:todo_fri")
+        assertEquals("4 秒窗內本機內容還沒改", "週五寄五店導入時程給林經理", vault.todo("todo_fri")?.text)
+        assertTrue("4 秒窗內不送套用", api.updateApplyCalls.isEmpty())
+
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        waitText("週五寄五店導入時程給林經理")
+        assertFalse("復原後新內容撤掉", composeHasText(newText))
+        assertEquals("週五寄五店導入時程給林經理", vault.todo("todo_fri")?.text)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+
+        // 再按一次完成並等 4 秒：只改內容，期限與狀態不動。
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.todo("todo_fri")?.text == newText }
+        compose.waitForIdle()
+        val changed = requireNotNull(vault.todo("todo_fri"))
+        assertEquals(newText, changed.text)
+        assertEquals("2026-12-18", changed.due.dueDate)
+        assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT, changed.due.source)
+        assertEquals(TodoState.TODO_STATE_ADDED, changed.state)
+        assertEquals("只前進一版", 2L, changed.revision)
+        assertEquals("其他待辦不變", "整理 POS 欄位對照表寄給林經理", vault.todo("todo_pos")?.text)
+        assertEquals("只套用一次", 1, api.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 改期限建議顯示待辦原期限箭頭新期限與原句_未按完成前不動_四秒內復原撤掉() {
+        seedDeal()
+        val quote = "週五那件改到下週五"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    updateTodo = com.toptomcruise.missy.v2.dealUpdateUpdateTodo {
+                        todoId = "todo_fri"
+                        dueDate = "2026-12-25"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        assertTag("status-update-todo:0")
+        waitText("改期限")
+        waitText("週五寄五店導入時程給林經理")
+        waitText("12月18日（五） → 12月25日（五）")
+        waitText(quote)
+        assertEquals("未按完成前期限不動", "2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+        assertTrue("未按完成前不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        waitText("12月25日（五）")
+        assertTag("todo-row:todo_fri")
+        assertEquals("4 秒窗內本機期限還沒改", "2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+        assertTrue("4 秒窗內不送套用", api.updateApplyCalls.isEmpty())
+
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        waitText("12月18日（五）")
+        assertFalse("復原後新期限撤掉", composeHasText("12月25日（五）"))
+        assertEquals("復原後期限原狀", "2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+        assertEquals("2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+    }
+
+    @Test
+    fun 改期限按完成四秒後套用只改一次期限_回應遺失重試同編號只生效一次() {
+        seedDeal()
+        val quote = "週五那件改到下週五"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    updateTodo = com.toptomcruise.missy.v2.dealUpdateUpdateTodo {
+                        todoId = "todo_fri"
+                        dueDate = "2026-12-25"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-update-todo:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        api.dropNextUpdateApplyResponse = true
+        runBlocking { repository.flushStatusUpdateApplies() }
+        compose.waitForIdle()
+        waitTag("status-apply-retry:sugg_1")
+        assertEquals("回應遺失時本機期限還沒改", "2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+        val firstId = api.updateApplyCalls.single().clientMutationId
+
+        clickTag("status-apply-retry:sugg_1")
+        compose.waitUntil(10_000) { vault.todo("todo_fri")?.due?.dueDate == "2026-12-25" }
+        compose.waitForIdle()
+        waitText("12月25日（五）")
+        assertEquals("重試沿用同一個編號", listOf(firstId, firstId), api.updateApplyCalls.map { it.clientMutationId })
+        val changed = requireNotNull(vault.todo("todo_fri"))
+        assertEquals("2026-12-25", changed.due.dueDate)
+        assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY, changed.due.source)
+        assertEquals(TodoDueState.TODO_DUE_STATE_FIXED, changed.due.state)
+        assertEquals("只前進一版", 2L, changed.revision)
+        assertEquals("待辦文字與狀態不動", "週五寄五店導入時程給林經理", changed.text)
+        assertEquals(TodoState.TODO_STATE_ADDED, changed.state)
+        assertEquals("其他待辦不變", "2026-12-14", vault.todo("todo_pos")?.due?.dueDate)
+        assertEquals("其他待辦不變", "2026-12-21", vault.todo("todo_import")?.due?.dueDate)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertEquals("已套用不再送", 2, api.updateApplyCalls.size)
+        assertEquals("只改一次期限", 2L, requireNotNull(vault.todo("todo_fri")).revision)
+    }
+
+    @Test
+    fun 改期限建議與其他種類同一份各自套用() {
+        seedDeal()
+        val input = "週五那件改到下週五寄給倉管主管，另外開一場說明會，並記下新需求"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    updateTodo = com.toptomcruise.missy.v2.dealUpdateUpdateTodo {
+                        todoId = "todo_fri"
+                        text = "寄五店導入時程給倉管主管"
+                        dueDate = "2026-12-25"
+                        quote = "週五那件改到下週五寄給倉管主管"
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addTodo = com.toptomcruise.missy.v2.dealUpdateAddTodo {
+                        text = "安排說明會"
+                        quote = "另外開一場說明會"
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        text = "新需求"
+                        quote = "記下新需求"
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(input)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-update-todo:0")
+        assertTag("status-add-todo:0")
+        waitText("改內容與期限")
+        waitText("週五寄五店導入時程給林經理 → 寄五店導入時程給倉管主管")
+        waitText("12月18日（五） → 12月25日（五）")
+        waitText("新增待辦")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter {
+            val snapshot = vault.dealSnapshot(dealId)
+            snapshot?.todosCount == 4 && snapshot.todosList.any { it.text == "安排說明會" } &&
+                snapshot.todosList.first { it.todoId == "todo_fri" }.due.dueDate == "2026-12-25" &&
+                snapshot.todosList.first { it.todoId == "todo_fri" }.text == "寄五店導入時程給倉管主管" &&
+                snapshot.factsList.any { it.text == "新需求" }
+        }
+        compose.waitForIdle()
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val changed = snapshot.todosList.first { it.todoId == "todo_fri" }
+        assertEquals("2026-12-25", changed.due.dueDate)
+        assertEquals("寄五店導入時程給倉管主管", changed.text)
+        assertEquals(TodoState.TODO_STATE_ADDED, changed.state)
+        assertEquals(TodoState.TODO_STATE_ADDED, snapshot.todosList.first { it.text == "安排說明會" }.state)
+        assertEquals(1, snapshot.factsList.count { it.text == "新需求" })
+        assertEquals(1, api.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 待辦已完成時改期限不套用_收據說這件待辦已經不在了() {
+        seedDeal()
+        val quote = "週五那件改到下週五"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    updateTodo = com.toptomcruise.missy.v2.dealUpdateUpdateTodo {
+                        todoId = "todo_fri"
+                        dueDate = "2026-12-25"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        // 雲端在這段期間已被 Tom 完成這張待辦。
+        val server = api.updateDeals.getValue(dealId)
+        val at = server.todos.indexOfFirst { it.todoId == "todo_fri" }
+        server.todos[at] = server.todos[at].toBuilder()
+            .setState(TodoState.TODO_STATE_DONE)
+            .setRevision(2)
+            .build()
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-update-todo:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 1 }
+        compose.waitForIdle()
+        waitText("沒套用")
+        waitText("這件待辦已經不在了")
+        assertEquals("期限不被蓋掉", "2026-12-18", vault.todo("todo_fri")?.due?.dueDate)
+        assertEquals("只送一次", 1, api.updateApplyCalls.size)
+    }
+
     // ---------------------------------------------------------------- 退修（PR #277 第一輪審查附的紅燈測試）
 
     @Test
