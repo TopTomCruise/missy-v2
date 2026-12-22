@@ -209,7 +209,7 @@ class CallHandoffStore(
         return CallHandoffResult.Stored(recordingId, duplicate = false)
     }
 
-    /** 票 #339：略過清單與「以後都略過」用的本機識別；只收已核實的號碼與名稱，不進場次、檔名或收據。 */
+    /** 票 #339：略過清單與「以後都略過」用的本機識別；電話只收已核實的號碼與名稱，公司電話與 Meet 的通知原文只供顯示。都不進場次、檔名或收據。 */
     private fun callIdentity(
         handoff: Handoff,
         recordingId: String,

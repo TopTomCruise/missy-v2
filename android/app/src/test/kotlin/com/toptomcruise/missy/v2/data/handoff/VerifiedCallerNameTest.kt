@@ -33,6 +33,10 @@ class VerifiedCallerNameTest {
         const val VERIFIED_PAYLOAD =
             """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-1820123456789abcdef0123456789ab","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"verifiedCallerName":"林小雨","audioSides":"BOTH","complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":42000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-1820123456789abcdef0123456789ab/1.wav"}]}"""
 
+        /** missy-app#172 說明附的實際送出內容（公司電話）。 */
+        const val HELPER_172_PAYLOAD =
+            """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-0123456789abcdef0123456789abcdef","sourceKind":"CLOUD_PBX","occurredAt":"2025-12-17T19:33:20Z","durationMs":30000,"direction":"UNKNOWN","phoneNumber":null,"callerName":null,"appCallerName":"王小明","audioSides":null,"complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":30000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-0123456789abcdef0123456789abcdef/1.wav"}]}"""
+
         /** 同一筆在撤權後補送：沒有 verifiedCallerName。 */
         const val REVOKED_PAYLOAD =
             """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-1820123456789abcdef0123456789ab","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"audioSides":"BOTH","complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":42000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-1820123456789abcdef0123456789ab/1.wav"}]}"""
@@ -423,7 +427,7 @@ class VerifiedCallerNameTest {
         return result as CallHandoffResult.Stored
     }
 
-    // 票 #351：公司電話（M+、易喂）與 Google Meet 的 appCallerName。小 app #234 還沒附範例，用合成值。
+    // 票 #351：公司電話（M+、易喂）與 Google Meet 的 appCallerName。
 
     private fun appPayload(id: String, source: String, field: String?): String =
         REVOKED_PAYLOAD
@@ -494,5 +498,15 @@ class VerifiedCallerNameTest {
         assertTrue(acceptApp(appPayload(id, "CLOUD_PBX", "\"陳小姐\"")).duplicate)
         assertTrue(acceptApp(appPayload(id, "CLOUD_PBX", null)).duplicate)
         assertEquals("王經理", vault.callLabel(first.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `小 app 實際送出的公司電話內容收得下，對方名稱是王小明`() {
+        val stored = acceptApp(HELPER_172_PAYLOAD)
+        val label = vault.callLabel(stored.recordingId)
+        assertEquals("王小明", label?.counterpart_name)
+        assertEquals("和王小明的通話", CallLabels.title(label?.counterpart_name))
+        assertNull(vault.localCallMatch(stored.recordingId))
+        assertFalse(vault.callIdentityFromLocalRows(stored.recordingId).canBeRule)
     }
 }
