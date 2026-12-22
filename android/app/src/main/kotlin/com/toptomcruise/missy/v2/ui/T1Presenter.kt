@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.maskPhone
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import org.json.JSONArray
 import org.json.JSONObject
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -3121,6 +3122,10 @@ class T1Presenter(
         repository?.setLetterDraftText(letterId, field, text)
     }
 
+    override fun discardLetterDraft(letterId: String, field: LetterField) {
+        repository?.discardLetterDraftText(letterId, field)
+    }
+
     private fun letterChangedNotice(field: LetterField): String = when (field) {
         LetterField.LETTER_FIELD_SUBJECT -> "已改好信件主旨"
         LetterField.LETTER_FIELD_BODY -> "已改好信件內文"
@@ -4061,7 +4066,7 @@ class T1Presenter(
                 sourceRefs = evidence?.sourceRefsList.orEmpty(),
             )
         }
-        val started = processing?.takeIf { it.recordingId == d.recordingId }?.startedAtMs?.takeIf { it > 0 }
+        val started = ui.startedAtMs?.takeIf { it > 0 }
         // 同步草稿且本機沒有這一場（換手機）：不帶本機逐字稿，不推斷標籤或載入中。
         val remoteOnly = !ui.localSession
         val transcriptView = if (remoteOnly) null else transcript?.let { toTranscript(it, ui, d) }
@@ -4112,11 +4117,7 @@ class T1Presenter(
                     paragraphIndex = it.paragraphIndex.toInt(),
                     originalText = it.originalText,
                     proposedText = it.proposedText,
-                    askLabel = when (it.ask.name) {
-                        "REWRITE_ASK_SHORTER" -> "短一點"
-                        "REWRITE_ASK_MORE_FORMAL" -> "語氣正式一點"
-                        else -> null
-                    },
+                    ask = RewriteChoice.entries.firstOrNull { choice -> choice.wire == it.ask },
                     pending = true,
                 )
             },

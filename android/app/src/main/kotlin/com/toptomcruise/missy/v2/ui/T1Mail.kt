@@ -101,8 +101,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     val mail = ui.mailContacts?.takeIf { it.letterId == email.id }
     val startDirect: () -> Unit = {
-        session.toDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_TO)
-            ?: email.to.joinToString(", ") { recipientLabel(it) }
+        session.toDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_TO) ?: recipientsText(email)
         session.edit = LetterFieldUi.To
     }
     val emailCard: @Composable () -> Unit = {
@@ -190,7 +189,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         } else {
             MailField(
                 label = "收件人",
-                value = if (session.edit == LetterFieldUi.To) session.toDraft else email.to.joinToString(", ") { recipientLabel(it) },
+                value = if (session.edit == LetterFieldUi.To) session.toDraft else recipientsText(email),
                 isEditing = session.edit == LetterFieldUi.To,
                 onChange = {
                     session.toDraft = it
@@ -260,6 +259,12 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 }
             }
         }
+        val rewriting = draft.rewriting[email.id]
+        // 改第 2 段；只有一段的信改整封（雲端的第 0 段）。「重新改寫」也照現在的內容走同一條。
+        val rewrite: (RewriteChoice) -> Unit = { choice ->
+            val paragraph = if (email.paragraphs.size > 1) 1 else 0
+            actions.rewrite(email.id, LetterField.LETTER_FIELD_BODY, paragraph, choice.key)
+        }
         if (suggestion != null && !suggestionWaits) {
             SideEffect { session.revealedSuggestionId = suggestion.id }
             SuggestionDiff(
@@ -280,9 +285,10 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                         }
                     }
                 },
+                onRewriteAgain = suggestion.ask?.let { choice -> { rewrite(choice) } },
+                busy = rewriting != null,
             )
         }
-        val rewriting = draft.rewriting[email.id]
         if (rewriting != null) {
             val label = RewriteChoice.entries.firstOrNull { it.key == rewriting }?.label ?: rewriting
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -319,11 +325,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         RevisionBox(
             busy = rewriting != null,
             tagPrefix = "letter-rewrite:${email.id}",
-            onRewrite = { choice ->
-                // 改第 2 段；只有一段的信改整封（雲端的第 0 段）。
-                val paragraph = if (email.paragraphs.size > 1) 1 else 0
-                actions.rewrite(email.id, LetterField.LETTER_FIELD_BODY, paragraph, choice.key)
-            },
+            onRewrite = rewrite,
         )
         Row(
             Modifier.fillMaxWidth(),
@@ -567,6 +569,8 @@ private fun SuggestionDiff(
     availability: SuggestionDecisionAvailability,
     onKeep: () -> Unit,
     onAccept: () -> Unit,
+    onRewriteAgain: (() -> Unit)?,
+    busy: Boolean,
 ) {
     val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     Column(
@@ -578,7 +582,7 @@ private fun SuggestionDiff(
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
         T1Text(
-            suggestion.askLabel?.let { "Missy 照「$it」改寫${NO_BREAK_SPACE}·${NO_BREAK_SPACE}第 ${suggestion.paragraphIndex + 1} 段" }
+            suggestion.ask?.let { "Missy 照「${it.label}」改寫${NO_BREAK_SPACE}·${NO_BREAK_SPACE}第 ${suggestion.paragraphIndex + 1} 段" }
                 ?: "Missy 的新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}第 ${suggestion.paragraphIndex + 1} 段",
             MissyType.label,
         )
@@ -597,13 +601,24 @@ private fun SuggestionDiff(
                 modifier = Modifier.testTag("suggestion-action:KEEP_ORIGINAL:${suggestion.id}"),
                 enabled = availability.allows(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL),
             )
-            SmallPillButton(
-                "採用這段",
-                onClick = onAccept,
-                modifier = Modifier.testTag("suggestion-action:ACCEPT:${suggestion.id}"),
-                enabled = availability.allows(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
-                filled = true,
-            )
+            if (!availability.outdated) {
+                SmallPillButton(
+                    "採用這段",
+                    onClick = onAccept,
+                    modifier = Modifier.testTag("suggestion-action:ACCEPT:${suggestion.id}"),
+                    enabled = availability.allows(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+                    filled = true,
+                )
+            } else if (onRewriteAgain != null) {
+                // 信稿已經改過，這一段對不上了：同一個位置換成對現在的內容再改一次（票 #347）。
+                SmallPillButton(
+                    "重新改寫",
+                    onClick = onRewriteAgain,
+                    modifier = Modifier.testTag("suggestion-action:REWRITE_AGAIN:${suggestion.id}"),
+                    enabled = !busy,
+                    filled = true,
+                )
+            }
         }
     }
 }
@@ -717,9 +732,7 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
                 PrimaryPillButton(
                     "完成",
                     onClick = {
-                        actions.editLetter(letter.id, LetterField.LETTER_FIELD_BODY, session.bodyDraft.orEmpty())
-                        session.edit = null
-                        session.bodyDraft = null
+                        session.commitBody(actions, letter)
                     },
                     modifier = Modifier.testTag("letter-action:BODY:${letter.id}"),
                     enabled = letter.actions.allows(LetterActionKind.BODY),
@@ -810,17 +823,11 @@ private fun ReviewRow(label: String, value: String) {
 
 private fun commitEmail(session: DraftSession, letter: LetterView, actions: T1Actions) {
     when (session.edit) {
-        LetterFieldUi.To -> actions.editLetter(
-            letter.id,
-            LetterField.LETTER_FIELD_TO,
-            recipients = parseRecipients(session.toDraft),
-        )
-        LetterFieldUi.Subject -> actions.editLetter(letter.id, LetterField.LETTER_FIELD_SUBJECT, session.subjectDraft)
-        LetterFieldUi.Body -> actions.editLetter(letter.id, LetterField.LETTER_FIELD_BODY, session.bodyDraft.orEmpty())
+        LetterFieldUi.To -> actions.editLetterIfChanged(letter, LetterField.LETTER_FIELD_TO, session.toDraft)
+        LetterFieldUi.Subject -> actions.editLetterIfChanged(letter, LetterField.LETTER_FIELD_SUBJECT, session.subjectDraft)
         else -> Unit
     }
-    session.edit = null
-    session.bodyDraft = null
+    session.commitBody(actions, letter)
 }
 
 fun letterBody(letter: LetterView): String = LetterBody.text(letter.paragraphs.map { it.text })

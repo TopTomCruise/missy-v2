@@ -1239,7 +1239,16 @@ class DraftEditor(
      */
     fun suggestionDecisionAvailability(suggestionId: String, onlineNow: Boolean): SuggestionDecisionAvailability {
         val now = clock.nowMs()
-        return suggestionDecisionPlan(suggestionId, onlineNow, now)?.availability ?: SuggestionDecisionAvailability.None
+        val available = suggestionDecisionPlan(suggestionId, onlineNow, now)?.availability ?: SuggestionDecisionAvailability.None
+        return available.copy(outdated = suggestionOutdated(suggestionId))
+    }
+
+    /** 信稿版號動過，這個待決建議已經對不上（斷網也照樣算）。 */
+    private fun suggestionOutdated(suggestionId: String): Boolean {
+        val suggestion = vault.suggestion(suggestionId) ?: return false
+        if (suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) return false
+        val confirmed = confirmedLetter(suggestion.letterId) ?: return false
+        return confirmed.revision != suggestion.baseRevision
     }
 
     /** 送出一個建議決定。收不收完全由 [suggestionDecisionAvailability] 決定。 */
@@ -1355,21 +1364,23 @@ class DraftEditor(
         val sent = sendOnlineAction(action, onlineSuggestionDecisions) { api.sendMutation(outbound) }
         val receipt = sent.receipt ?: return sent
         // 採用：信稿內容與版號一起前進（版號比本機舊就不拿舊的蓋回去）。
-        if (action.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
-            val latest = vault.letter(action.letterId)
-            if (latest != null && receipt.revision >= latest.revision) {
-                vault.saveLetter(applySuggestion(latest, suggestion).toBuilder().setRevision(receipt.revision).build())
+        vault.transaction {
+            if (action.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
+                val latest = vault.letter(action.letterId)
+                if (latest != null && receipt.revision >= latest.revision) {
+                    vault.saveLetter(applySuggestion(latest, suggestion).toBuilder().setRevision(receipt.revision).build())
+                }
             }
-        }
-        vault.suggestion(action.suggestionId)?.let {
-            vault.saveSuggestion(
-                it.toBuilder().setState(
-                    when (action.kind) {
-                        SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
-                        else -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
-                    },
-                ).build(),
-            )
+            vault.suggestion(action.suggestionId)?.let {
+                vault.saveSuggestion(
+                    it.toBuilder().setState(
+                        when (action.kind) {
+                            SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
+                            else -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
+                        },
+                    ).build(),
+                )
+            }
         }
         return sent
     }
@@ -1769,6 +1780,11 @@ class DraftEditor(
         vault.clearSetting(letterDraftOwnerKey(letterId, field))
     }
 
+    /** 打的字跟信稿一樣：本機稿不留，免得之後蓋掉新內容。還有一筆在路上時留著（它落地後兩者就不一樣了）。 */
+    fun discardUnchangedLetterDraft(letterId: String, field: LetterField) {
+        if (onlineLetters.current(letterId) == null) clearLetterDraftText(letterId, field)
+    }
+
     fun clearLetterDraftText(letterId: String, field: LetterField) {
         vault.clearSetting(letterDraftKey(letterId, field))
         vault.clearSetting(letterDraftOwnerKey(letterId, field))
@@ -1880,6 +1896,12 @@ class DraftEditor(
     private fun saveRewrite(latest: Suggestion) = vault.transaction {
         onlineSuggestionDecisions.locked {
             vault.saveSuggestion(latest)
+            vault.markLatestRewrite(latest)
+            // 停住的舊「採用」信稿改過就再也過不了：改出新版就收掉，不然新版的採用一直灰著。
+            onlineSuggestionDecisions.current(latest.letterId)
+                ?.takeIf { it.phase == OnlineActionPhase.FAILED && it.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT }
+                ?.takeIf { suggestionOutdated(it.suggestionId) }
+                ?.let { discardOnlineSuggestionDecision(it.clientMutationId) }
             val held = vault.legacyWrites().filter { it.route == MutationRoute.SUGGESTION_DECISION }.map { it.entityId } +
                 listOfNotNull(onlineSuggestionDecisions.current(latest.letterId)?.suggestionId)
             vault.suggestionsForLetter(latest.letterId)
@@ -1903,11 +1925,7 @@ class DraftEditor(
         askName: String,
         maxWaitMs: Long = REWRITE_PROCESSING_MAX_WAIT_MS,
     ): Suggestion? {
-        val entry = when (askName) {
-            "shorter" -> RewriteAsk.REWRITE_ASK_SHORTER
-            "more_formal" -> RewriteAsk.REWRITE_ASK_MORE_FORMAL
-            else -> RewriteAsk.REWRITE_ASK_UNSPECIFIED
-        }
+        val entry = RewriteChoice.entries.firstOrNull { it.key == askName }?.wire ?: RewriteAsk.REWRITE_ASK_UNSPECIFIED
         val clientMutationId = ids.nextClientMutationId()
         val startedAt = clock.nowMs()
         // 真的等掉多少自己記：牆上的時鐘不一定會動（測試、暫停中的裝置），

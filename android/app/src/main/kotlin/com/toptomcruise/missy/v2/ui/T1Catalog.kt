@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.armed.ArmedRowUi
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperProblem
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReading
@@ -841,6 +842,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             status = DealAssignmentStateUi.SUGGESTED,
             suggestedShortName = "門市導入",
             choices = listOf(webChoice),
+            brandGroups = catalogBrandGroups,
             allChoices = all,
             // 示意狀態的按鈕都要真的按得下去（T1AllActionsTest 逐顆按）。
             actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
@@ -868,31 +870,33 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             allChoices = all,
             // 選品牌或案子：依品牌分組列出所有品牌的案子（S3）；猜不到的品牌沒有自己的案子，
             // 所以第一組就是清單上的第一個品牌。
-            brandGroups = listOf(
-                BrandDealGroupView(
-                    brandId = "brand_qinghe",
-                    brandDisplayName = "晴禾選品",
-                    deals = listOf(
-                        DealOptionView("deal_wudian", "五店擴點"),
-                        DealOptionView("deal_web", "品牌官網改版"),
-                    ),
-                ),
-                BrandDealGroupView(
-                    brandId = "brand_qinghe_life",
-                    brandDisplayName = "晴禾生活",
-                    deals = listOf(DealOptionView("deal_anniv", "週年活動")),
-                ),
-                BrandDealGroupView(
-                    brandId = "brand_hongyu",
-                    brandDisplayName = "泓宇科技",
-                    deals = listOf(DealOptionView("deal_review", "第四季回顧")),
-                ),
-            ),
+            brandGroups = catalogBrandGroups,
             actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
         else -> null
     }
 }
+
+private val catalogBrandGroups = listOf(
+    BrandDealGroupView(
+        brandId = "brand_qinghe",
+        brandDisplayName = "晴禾選品",
+        deals = listOf(
+            DealOptionView("deal_wudian", "五店擴點"),
+            DealOptionView("deal_web", "品牌官網改版"),
+        ),
+    ),
+    BrandDealGroupView(
+        brandId = "brand_qinghe_life",
+        brandDisplayName = "晴禾生活",
+        deals = listOf(DealOptionView("deal_anniv", "週年活動")),
+    ),
+    BrandDealGroupView(
+        brandId = "brand_hongyu",
+        brandDisplayName = "泓宇科技",
+        deals = listOf(DealOptionView("deal_review", "第四季回顧")),
+    ),
+)
 
 private val catalogBrands = listOf(
     KnownBrandView("brand_qinghe", "晴禾選品"),
@@ -1369,7 +1373,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         paragraphIndex = 1,
         originalText = "謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。",
         proposedText = "謝謝撥空。先從兩家旗艦店導入，首週我們遠端協助匯入商品主檔。",
-        askLabel = "短一點",
+        ask = RewriteChoice.SHORTER,
         pending = true,
     )
     val statements = buildMap {
