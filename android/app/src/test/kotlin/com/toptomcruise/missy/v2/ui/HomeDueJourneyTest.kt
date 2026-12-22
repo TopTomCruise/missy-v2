@@ -61,6 +61,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -421,10 +422,15 @@ class HomeDueJourneyTest {
         waitForText("整理 POS 欄位對照表")
 
         compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
-        waitForText("已完成")
+        // 快訊「已完成「…」」按下就出現，卡片要等資料層的快照回來才換：要等完成卡本身，不能等那三個字。
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-card-done"), 10_000)
         assertEquals(0, compose.onAllNodes(hasTestTag("todo-open:todo_a")).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
-        assertTrue("照完成樣式", compose.onAllNodes(hasTestTag("due-card-done")).fetchSemanticsNodes().isNotEmpty())
+        // 卡片換掉前就算點得到標題也改不了：按下完成那一刻起資料層不再收改字，只送出完成這一筆。
+        assertNull(presenter.editTodoText("todo_a", "多改的字", requireNotNull(vault.todo("todo_a")).revision))
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        assertEquals(1, api.sentMutations.size)
     }
 
     @Test
