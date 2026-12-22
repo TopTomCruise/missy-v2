@@ -2,6 +2,13 @@ package com.toptomcruise.missy.v2.data
 
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import android.os.Handler
+import android.os.Looper
+import app.cash.sqldelight.Query
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlPreparedStatement
+import app.cash.sqldelight.driver.jdbc.JdbcDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Brand
@@ -65,7 +72,11 @@ import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 import java.nio.file.Files
+import java.sql.Connection
+import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * 把測試資料庫倒回 3.sqm 之前的形狀：舊版佇列叫 `mutation`（票 #112 之前的表名）。
@@ -95,12 +106,101 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
 private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, app.cash.sqldelight.db.SqlDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())
 
-fun testDatabase(): MissyDatabase {
+/** [onRelease]：某條執行緒剛把資料庫連線還回去（一筆交易做完，或交易外的一次讀寫做完）。 */
+fun testDatabase(onRelease: () -> Unit = {}): MissyDatabase {
     // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；明確載入一次。
     Class.forName("org.sqlite.JDBC")
-    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    val driver = PhoneLikeDriver(onRelease)
     MissyDatabase.Schema.create(driver).value
     return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
+}
+
+private const val LOCK_WAIT_SECONDS = 30L
+
+/**
+ * 記憶體資料庫，排隊方式照手機的 AndroidSqliteDriver（票 #319）：整個庫一條連線，借出去就鎖住、
+ * 還回來才放行。不能直接用 `JdbcSqliteDriver(IN_MEMORY)`：它讓所有執行緒共用連線和「目前交易」。
+ *
+ * 別的執行緒丟的資料庫例外常被正式程式的 `runCatching` 吃掉，所以另外丟到主 looper 讓那條測試紅；
+ * 沒有 looper 的純 JVM 測試，改在建庫執行緒下一次借連線時丟。
+ */
+private class PhoneLikeDriver(
+    private val onRelease: () -> Unit,
+    private val memory: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
+) : JdbcDriver() {
+    private val creator = Thread.currentThread()
+    private val lock = object : ReentrantLock(true) {
+        fun holder(): Thread? = owner
+    }
+
+    @Volatile private var backgroundFailure: AssertionError? = null
+
+    override fun getConnection(): Connection {
+        if (Thread.currentThread() === creator) backgroundFailure?.let { throw it }
+        // 手機上也會互等的寫法，這裡要紅在原地，不要讓整套測試掛到 CI 逾時。
+        if (!lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            val holder = lock.holder()
+            throw AssertionError(
+                "等資料庫連線超過 $LOCK_WAIT_SECONDS 秒，拿著的是「${holder?.name}」：\n" +
+                    holder?.stackTrace.orEmpty().joinToString("\n") { "  at $it" },
+            )
+        }
+        return memory.getConnection()
+    }
+
+    override fun closeConnection(connection: Connection) {
+        lock.unlock()
+        if (!lock.isHeldByCurrentThread) onRelease()
+    }
+
+    override fun Connection.beginTransaction() = reporting { send("BEGIN TRANSACTION") }
+
+    override fun Connection.endTransaction() = finishWith("END TRANSACTION")
+
+    override fun Connection.rollbackTransaction() = finishWith("ROLLBACK TRANSACTION")
+
+    private fun Connection.finishWith(sql: String) =
+        try { reporting { send(sql) } } finally { closeConnection(this) }
+
+    private fun Connection.send(sql: String) {
+        prepareStatement(sql).use { it.execute() }
+    }
+
+    override fun execute(identifier: Int?, sql: String, parameters: Int, binders: (SqlPreparedStatement.() -> Unit)?) =
+        reporting { super.execute(identifier, sql, parameters, binders) }
+
+    override fun <R> executeQuery(
+        identifier: Int?,
+        sql: String,
+        mapper: (SqlCursor) -> QueryResult<R>,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?,
+    ) = reporting { super.executeQuery(identifier, sql, mapper, parameters, binders) }
+
+    private inline fun <T> reporting(block: () -> T): T = try {
+        block()
+    } catch (error: SQLException) {
+        if (Thread.currentThread() !== creator) report(error)
+        throw error
+    }
+
+    private fun report(error: SQLException) {
+        val failure = AssertionError("背景執行緒「${Thread.currentThread().name}」的資料庫例外：$error", error)
+        failure.printStackTrace()
+        backgroundFailure = failure
+        // 沒跑 Robolectric 時 android.jar 的 Looper 一呼叫就丟例外。
+        runCatching { Handler(Looper.getMainLooper()).post { throw failure } }
+    }
+
+    override fun addListener(vararg queryKeys: String, listener: Query.Listener) =
+        memory.addListener(*queryKeys, listener = listener)
+
+    override fun removeListener(vararg queryKeys: String, listener: Query.Listener) =
+        memory.removeListener(*queryKeys, listener = listener)
+
+    override fun notifyListeners(vararg queryKeys: String) = memory.notifyListeners(*queryKeys)
+
+    override fun close() = memory.close()
 }
 
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {

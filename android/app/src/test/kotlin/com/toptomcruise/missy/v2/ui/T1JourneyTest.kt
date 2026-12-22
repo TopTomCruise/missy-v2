@@ -31,6 +31,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -2519,7 +2521,9 @@ class T1JourneyTest {
         waitForText("或自己打")
         compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
         journey.network.setOnline(false)
-        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        // 等送出鈕自己變灰：它看的是到期卡的投影，比 sync.online 晚到。
+        val send = hasTestTag("todo-action:REPLY:due-send")
+        compose.waitUntil(5_000) { compose.onAllNodes(send and isNotEnabled()).fetchSemanticsNodes().isNotEmpty() }
 
         // 票 #108：沒網路時送出鈕變灰、字留在輸入框、不排待送。
         compose.onNodeWithTag("todo-action:REPLY:due-send").assertIsNotEnabled()
@@ -2527,7 +2531,7 @@ class T1JourneyTest {
         assertTrue("沒網路不排待送", journey.vault.legacyWrites().isEmpty())
 
         journey.network.setOnline(true)
-        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.waitUntil(5_000) { compose.onAllNodes(send and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("todo-action:REPLY:due-send").performClick()
         waitForText("Missy 正在讀懂你說的期限")
     }
