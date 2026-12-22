@@ -19,6 +19,7 @@ import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.handoff.RecorderSourceKind
@@ -996,7 +997,7 @@ data class SuggestionView(
     val paragraphIndex: Int,
     val originalText: String,
     val proposedText: String,
-    val askLabel: String?,
+    val ask: RewriteChoice?,
     val pending: Boolean,
 )
 
@@ -1297,6 +1298,7 @@ interface T1Actions {
     /** 改到一半的字留在本機（斷網、App 被殺都還在）；畫面打開編輯時先問這一份。 */
     fun letterDraft(letterId: String, field: LetterField): String? = null
     fun setLetterDraft(letterId: String, field: LetterField, text: String) = Unit
+    fun discardLetterDraft(letterId: String, field: LetterField) = Unit
     fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? = null
     fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit

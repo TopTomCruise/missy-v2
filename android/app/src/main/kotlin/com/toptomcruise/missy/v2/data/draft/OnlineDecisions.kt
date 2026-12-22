@@ -79,6 +79,8 @@ data class OnlinePendingAnswer(
 data class SuggestionDecisionAvailability(
     val accept: Boolean = false,
     val keepOriginal: Boolean = false,
+    /** 信稿改過，這個建議對不上了：畫面把「採用這段」換成「重新改寫」。 */
+    val outdated: Boolean = false,
 ) {
     fun allows(kind: SuggestionDecisionKind): Boolean = when (kind) {
         SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> accept

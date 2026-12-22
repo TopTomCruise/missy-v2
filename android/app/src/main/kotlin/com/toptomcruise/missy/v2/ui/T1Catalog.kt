@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.armed.ArmedRowUi
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
+import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperProblem
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReading
@@ -1369,7 +1370,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         paragraphIndex = 1,
         originalText = "謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。",
         proposedText = "謝謝撥空。先從兩家旗艦店導入，首週我們遠端協助匯入商品主檔。",
-        askLabel = "短一點",
+        ask = RewriteChoice.SHORTER,
         pending = true,
     )
     val statements = buildMap {
