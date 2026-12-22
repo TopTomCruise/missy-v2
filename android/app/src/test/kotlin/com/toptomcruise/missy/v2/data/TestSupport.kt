@@ -74,6 +74,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 
@@ -113,6 +114,8 @@ fun testDatabase(): MissyDatabase {
     return MissyDatabase(driver).also { testDrivers[it] = driver }
 }
 
+private const val LOCK_WAIT_SECONDS = 30L
+
 /**
  * 記憶體資料庫，排隊方式照手機的 AndroidSqliteDriver（票 #319）：整個庫一條連線，借出去就鎖住、
  * 還回來才放行。不能直接用 `JdbcSqliteDriver(IN_MEMORY)`：它讓所有執行緒共用連線和「目前交易」。
@@ -123,14 +126,23 @@ fun testDatabase(): MissyDatabase {
 private class PhoneLikeDriver(
     private val memory: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
 ) : JdbcDriver() {
-    private val owner = Thread.currentThread()
-    private val lock = ReentrantLock(true)
+    private val creator = Thread.currentThread()
+    private val lock = object : ReentrantLock(true) {
+        fun holder(): Thread? = owner
+    }
 
     @Volatile private var backgroundFailure: AssertionError? = null
 
     override fun getConnection(): Connection {
-        if (Thread.currentThread() === owner) backgroundFailure?.let { throw it }
-        lock.lock()
+        if (Thread.currentThread() === creator) backgroundFailure?.let { throw it }
+        // 手機上也會互等的寫法，這裡要紅在原地，不要讓整套測試掛到 CI 逾時。
+        if (!lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            val holder = lock.holder()
+            throw AssertionError(
+                "等資料庫連線超過 $LOCK_WAIT_SECONDS 秒，拿著的是「${holder?.name}」：\n" +
+                    holder?.stackTrace.orEmpty().joinToString("\n") { "  at $it" },
+            )
+        }
         return memory.getConnection()
     }
 
@@ -163,7 +175,7 @@ private class PhoneLikeDriver(
     private inline fun <T> reporting(block: () -> T): T = try {
         block()
     } catch (error: SQLException) {
-        if (Thread.currentThread() !== owner) report(error)
+        if (Thread.currentThread() !== creator) report(error)
         throw error
     }
 
