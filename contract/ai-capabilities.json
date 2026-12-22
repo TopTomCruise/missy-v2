@@ -1,0 +1,466 @@
+{
+  "actions": [
+    {
+      "action": "auth.signIn",
+      "ai": "human-only",
+      "reason": "Google 登入授權只能由使用者本人完成（OAuth 同意畫面）。",
+      "sources": [
+        "android:T1Actions.signInWithGoogle",
+        "cloud:POST /v1/auth/google"
+      ]
+    },
+    {
+      "action": "auth.logoutAll",
+      "ai": "human-only",
+      "reason": "撤銷全部裝置的登入只能由使用者本人決定。",
+      "sources": [
+        "android:T1Actions.confirmLogoutAll",
+        "cloud:POST /v1/session/logout-all"
+      ]
+    },
+    {
+      "action": "gmail.connect",
+      "ai": "human-only",
+      "reason": "Google OAuth 授權與讀信範圍只有使用者本人能同意。",
+      "sources": [
+        "android:T1Actions.connectGmail",
+        "cloud:POST /v1/gmail/connection"
+      ]
+    },
+    {
+      "action": "gmail.disconnect",
+      "ai": "human-only",
+      "reason": "撤銷 Google 授權由使用者本人決定。",
+      "sources": [
+        "android:T1Actions.confirmDisconnectGmail",
+        "cloud:DELETE /v1/gmail/connection"
+      ]
+    },
+    {
+      "action": "recording.start",
+      "ai": "human-only",
+      "reason": "需要手機麥克風與前景收音，只有使用者能開始錄音。",
+      "sources": [
+        "android:T1Actions.startRecording",
+        "android:T1Actions.startRecordingForOccurrence",
+        "android:T1Actions.startRecordingAnyway"
+      ]
+    },
+    {
+      "action": "recording.stop",
+      "ai": "human-only",
+      "reason": "停止收音與中斷場次收尾由使用者在手機上操作。",
+      "sources": [
+        "android:T1Actions.stopRecording",
+        "android:T1Actions.finishInterrupted"
+      ]
+    },
+    {
+      "action": "recording.extend",
+      "ai": "human-only",
+      "reason": "延長收音時間由使用者在錄音畫面決定。",
+      "sources": [
+        "android:T1Actions.extendRecording"
+      ]
+    },
+    {
+      "action": "recording.resume",
+      "ai": "human-only",
+      "reason": "接續中斷的收音由使用者在手機上決定。",
+      "sources": [
+        "android:T1Actions.resumeRecording"
+      ]
+    },
+    {
+      "action": "recording.transcribeSegment",
+      "ai": "supported",
+      "evidence": "雲端 PUT /v1/recordings/:recordingId/segments/:index 走 Soniox STT（cloud/src/providers/stt.ts）轉寫分段。",
+      "sources": [
+        "android:T1Actions.retrySegment",
+        "cloud:PUT /v1/recordings/:recordingId/segments/:index"
+      ]
+    },
+    {
+      "action": "recording.skipSegment",
+      "ai": "human-only",
+      "reason": "跳過未轉寫的音訊段由使用者決定，只在本機標記。",
+      "sources": [
+        "android:T1Actions.skipSegment"
+      ]
+    },
+    {
+      "action": "draft.generate",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM（cloud/src/draftProtocol.ts）產生摘要、待辦、信稿、案情與 MEDDIC；POST /v1/recordings/:recordingId/draft 儲存草稿。",
+      "sources": [
+        "android:T1Actions.retryProcessing",
+        "cloud:POST /v1/recordings/:recordingId/draft"
+      ]
+    },
+    {
+      "action": "draft.snooze",
+      "ai": "human-only",
+      "reason": "只存在手機的稍後顯示設定，AI 沒有對應入口。",
+      "sources": [
+        "android:T1Actions.snoozeDraft",
+        "android:T1Actions.snoozeDraftWithUndo",
+        "android:T1Actions.restoreDraft"
+      ]
+    },
+    {
+      "action": "recording.markPrivate",
+      "ai": "human-only",
+      "reason": "刪除本機草稿與逐字稿只能由使用者確認；AI 只判斷通話類型。",
+      "sources": [
+        "android:T1Actions.markCallPrivate"
+      ]
+    },
+    {
+      "action": "transcript.editLine",
+      "ai": "human-only",
+      "reason": "逐字稿只存在手機，逐行改字由使用者做。",
+      "sources": [
+        "android:T1Actions.editTranscriptLine"
+      ]
+    },
+    {
+      "action": "transcript.renameSpeaker",
+      "ai": "human-only",
+      "reason": "講者名稱只存在手機，由使用者改。",
+      "sources": [
+        "android:T1Actions.renameSpeaker"
+      ]
+    },
+    {
+      "action": "terminology.remember",
+      "ai": "human-only",
+      "reason": "記住的詞只存在手機詞彙表，由使用者新增。",
+      "sources": [
+        "android:T1Actions.rememberTerm"
+      ]
+    },
+    {
+      "action": "terminology.forget",
+      "ai": "human-only",
+      "reason": "記住的詞只存在手機詞彙表，由使用者刪除。",
+      "sources": [
+        "android:T1Actions.forgetTerm"
+      ]
+    },
+    {
+      "action": "calendar.select",
+      "ai": "human-only",
+      "reason": "要讀哪些手機行事曆由使用者勾選，設定只存手機。",
+      "sources": [
+        "android:T1Actions.setCalendarSelected"
+      ]
+    },
+    {
+      "action": "armed.enable",
+      "ai": "human-only",
+      "reason": "待錄會自動收音，只能由使用者在手機上開啟。",
+      "sources": [
+        "android:T1Actions.enableArmed"
+      ]
+    },
+    {
+      "action": "armed.disable",
+      "ai": "human-only",
+      "reason": "關閉待錄由使用者在手機上決定。",
+      "sources": [
+        "android:T1Actions.disableArmed"
+      ]
+    },
+    {
+      "action": "armed.toggleEvent",
+      "ai": "human-only",
+      "reason": "勾選哪些行程自動錄音由使用者決定。",
+      "sources": [
+        "android:T1Actions.toggleArmedEvent"
+      ]
+    },
+    {
+      "action": "draft.assignBrand",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM 讓模型挑既有品牌（brandId）或建議新品牌名（brandName）；POST /v1/drafts/:draftId/brand-assignments 儲存確認、改選與新品牌歸屬。",
+      "sources": [
+        "android:T1Actions.assignDealToBrand",
+        "android:T1Actions.pickCallBrand",
+        "android:T1Actions.changeCallBrand",
+        "android:T1Actions.confirmSuggestedCallBrand",
+        "android:T1Actions.createBrandForDraft",
+        "cloud:POST /v1/drafts/:draftId/brand-assignments"
+      ]
+    },
+    {
+      "action": "brand.create",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM 可建議新品牌名（brandName）；POST /v1/brands 建立品牌目錄項目。",
+      "sources": [
+        "cloud:POST /v1/brands"
+      ]
+    },
+    {
+      "action": "brand.rename",
+      "ai": "human-only",
+      "reason": "品牌改名目前沒有 AI 入口，只有使用者能改。",
+      "sources": [
+        "cloud:POST /v1/brands/:brandId/renames"
+      ]
+    },
+    {
+      "action": "deal.create",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM 可給新案短名（shortName）；POST /v1/brands/:brandId/deals 建立案子。",
+      "sources": [
+        "cloud:POST /v1/brands/:brandId/deals"
+      ]
+    },
+    {
+      "action": "deal.rename",
+      "ai": "human-only",
+      "reason": "案子改名目前沒有 AI 入口，只有使用者能改。",
+      "sources": [
+        "cloud:POST /v1/deals/:dealId/renames"
+      ]
+    },
+    {
+      "action": "draft.assignDeal",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案。",
+      "sources": [
+        "android:T1Actions.confirmDeal",
+        "android:T1Actions.assignDeal",
+        "android:T1Actions.createDealForDraft",
+        "cloud:POST /v1/drafts/:draftId/assignments"
+      ]
+    },
+    {
+      "action": "deal.snooze",
+      "ai": "human-only",
+      "reason": "只存在手機的案子稍後顯示設定，AI 沒有對應入口。",
+      "sources": [
+        "android:T1Actions.snoozeDeal",
+        "android:T1Actions.restoreDeal"
+      ]
+    },
+    {
+      "action": "contact.create",
+      "ai": "planned",
+      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲）。",
+      "ticket": "#284",
+      "sources": [
+        "android:T1Actions.saveContact",
+        "android:T1Actions.rememberCallContact",
+        "android:ContactEditorController.save"
+      ]
+    },
+    {
+      "action": "contact.update",
+      "ai": "planned",
+      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲）。",
+      "ticket": "#284",
+      "sources": [
+        "android:T1Actions.saveContact",
+        "android:T1Actions.saveCallContactName",
+        "android:T1Actions.storeBackContactEmail",
+        "android:ContactEditorController.save"
+      ]
+    },
+    {
+      "action": "contact.delete",
+      "ai": "planned",
+      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲；含 4 秒復原刪除）。",
+      "ticket": "#284",
+      "sources": [
+        "android:T1Actions.deleteContact",
+        "android:ContactEditorController.delete",
+        "android:ContactEditorController.undoDelete"
+      ]
+    },
+    {
+      "action": "pending.answer",
+      "ai": "planned",
+      "reason": "AI 尚不能回答待查；#286 會讓更新狀況建議回答待查。",
+      "ticket": "#286",
+      "sources": [
+        "android:T1Actions.answerPending",
+        "android:T1Actions.confirmPending",
+        "cloud:POST /v1/pending/:pendingId/answers"
+      ]
+    },
+    {
+      "action": "todo.add",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM 產生待辦建議；DEAL_UPDATE_SYSTEM 可建議 add_todo；POST /v1/todos/:todoId/actions 的 ADD 寫入待辦。",
+      "sources": [
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "todo.complete",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM 可建議 close_todo 收掉待辦；POST /v1/todos/:todoId/actions 的 COMPLETE 寫入完成。",
+      "sources": [
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "todo.snooze",
+      "ai": "human-only",
+      "reason": "稍後由使用者決定，AI 沒有建議入口。",
+      "sources": [
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "todo.remove",
+      "ai": "human-only",
+      "reason": "移除卡片與抑制由使用者決定。",
+      "sources": [
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "todo.removeReason",
+      "ai": "planned",
+      "reason": "刪卡原因目前只顯示未存，模型讀不到；#280 會真的存下來。",
+      "ticket": "#280",
+      "sources": [
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "todo.changeDue",
+      "ai": "supported",
+      "evidence": "TODO_REPLY_SYSTEM（cloud/src/providers/openkodo.ts）解析回覆期限；POST /v1/todos/:todoId/actions 的 REPLY 寫入新期限。",
+      "sources": [
+        "android:T1Actions.todo",
+        "android:T1Actions.submitDue",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "dealUpdate.changeTodoDue",
+      "ai": "planned",
+      "reason": "更新狀況尚不能建議改既有待辦期限；#285 會加 update_todo_due。",
+      "ticket": "#285",
+      "sources": [
+        "android:T1Actions.submitDue",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "dealUpdate.reviseLetter",
+      "ai": "planned",
+      "reason": "更新狀況尚不能建議調整未寄出的信稿；#287 會加 revise_letter。",
+      "ticket": "#287",
+      "sources": [
+        "android:T1Actions.editLetter",
+        "cloud:POST /v1/letters/:letterId/edits"
+      ]
+    },
+    {
+      "action": "letter.edit",
+      "ai": "human-only",
+      "reason": "信稿欄位由人直接改；AI 只透過獨立的改寫建議（letter.rewrite）提案，人按採用才套用。",
+      "sources": [
+        "android:T1Actions.editLetter",
+        "android:T1Actions.pickMailRecipient",
+        "android:T1Actions.storeBackContactEmail",
+        "cloud:POST /v1/letters/:letterId/edits"
+      ]
+    },
+    {
+      "action": "letter.attachmentEdit",
+      "ai": "human-only",
+      "reason": "附件只能由人決定加刪；AI 最多提建議，不直接改。",
+      "sources": [
+        "android:T1Actions.addAttachment",
+        "android:T1Actions.removeAttachment",
+        "cloud:POST /v1/letters/:letterId/attachments"
+      ]
+    },
+    {
+      "action": "letter.rewrite",
+      "ai": "supported",
+      "evidence": "REWRITE_SYSTEM（cloud/src/providers/openkodo.ts）產生 Suggestion，不直接改信稿；POST /v1/letters/:letterId/rewrite。",
+      "sources": [
+        "android:T1Actions.rewrite",
+        "cloud:POST /v1/letters/:letterId/rewrite"
+      ]
+    },
+    {
+      "action": "suggestion.decide",
+      "ai": "human-only",
+      "reason": "採用或保留原文只能由人決定；AI 只產生建議。",
+      "sources": [
+        "android:T1Actions.decideSuggestion",
+        "cloud:POST /v1/suggestions/:suggestionId/decisions"
+      ]
+    },
+    {
+      "action": "dealUpdate.submit",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）解析輸入產生更新建議；POST /v1/deals/:dealId/update-suggestions。",
+      "sources": [
+        "android:T1Actions.submitStatusUpdate",
+        "cloud:POST /v1/deals/:dealId/update-suggestions"
+      ]
+    },
+    {
+      "action": "dealUpdate.apply",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
+      "sources": [
+        "android:T1Actions.completeStatusUpdate",
+        "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"
+      ]
+    },
+    {
+      "action": "fact.promote",
+      "ai": "human-only",
+      "reason": "確認層級只能由人決定（只有人的 BrandFactAction 能改成已確認）。",
+      "sources": [
+        "android:T1Actions.promoteFact",
+        "cloud:POST /v1/facts/:brandFactId/actions"
+      ]
+    },
+    {
+      "action": "fact.snooze",
+      "ai": "human-only",
+      "reason": "稍後再問由使用者決定，AI 不代按。",
+      "sources": [
+        "android:T1Actions.snoozeFact",
+        "cloud:POST /v1/facts/:brandFactId/actions"
+      ]
+    },
+    {
+      "action": "mutation.retry",
+      "ai": "human-only",
+      "reason": "連線失敗後的重試由使用者按；AI 不代送。",
+      "sources": [
+        "android:T1Actions.retryRejected",
+        "android:T1Actions.retryPendingTodo",
+        "android:T1Actions.retryCrossBrand",
+        "android:T1Actions.retryDealAssignment",
+        "android:T1Actions.retryStatusUpdateApply",
+        "android:T1Actions.retryFactAction",
+        "android:T1Actions.retryGmailConnect"
+      ]
+    },
+    {
+      "action": "action.undo",
+      "ai": "human-only",
+      "reason": "4 秒復原共用入口由使用者按；AI 不代按。",
+      "sources": [
+        "android:T1Actions.undo"
+      ]
+    }
+  ]
+}
