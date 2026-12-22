@@ -10,7 +10,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -54,6 +57,11 @@ class CallSkipScreenshotTest {
                 state.value = id
                 generation.intValue++
                 compose.waitForIdle()
+                // 「略過 N 通」在首頁最下面：捲到底才拍得到。
+                if (id in listOf(T1StateId.SKIP_A2, T1StateId.SKIP_A3, T1StateId.SKIP_A4)) {
+                    compose.onNodeWithTag("skipped-entry").performScrollTo().assertIsDisplayed()
+                    compose.waitForIdle()
+                }
                 val view = compose.activity.window.decorView
                 assertTrue("$id 畫面還沒有尺寸", view.width > 0 && view.height > 0)
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
