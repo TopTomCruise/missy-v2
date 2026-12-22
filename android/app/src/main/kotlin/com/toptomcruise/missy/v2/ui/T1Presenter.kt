@@ -2637,7 +2637,7 @@ class T1Presenter(
                         id,
                     )
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
-                    noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
+                    noticeWithUndo("已移除這張待辦卡", id, reasons = TODO_REMOVAL_REASON_LABELS)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> noticeWithUndo("已加入待辦", id)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
                     val title = due?.takeIf { it.todoId == todoId }?.text
@@ -2650,6 +2650,24 @@ class T1Presenter(
             }
         }
         return id
+    }
+
+    override fun recordTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean {
+        val data = repository ?: return false
+        if (!data.setTodoRemovalReason(clientMutationId, reason)) return false
+        val notice = _ui.value.notice
+        if (notice?.undo?.clientMutationId == clientMutationId) {
+            val label = removalReasonLabel(reason)
+            if (label.isNotEmpty()) {
+                _ui.value = _ui.value.copy(
+                    notice = notice.copy(message = "已記下原因：$label", reasons = emptyList()),
+                )
+            }
+        }
+        return true
     }
 
     /**

@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -2416,6 +2417,164 @@ class T1JourneyTest {
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertTrue("4 秒內復原就什麼都不送", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
+    }
+
+    @Test
+    fun choosingReasonAfterRemovingSendsItWithTheDelete() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        // 點原因後還在 4 秒復原窗內，復原入口要留著。
+        waitForText("復原")
+        assertTrue(journey.sentTodoActions().isEmpty())
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, sent.removalReason)
+        assertEquals(1, journey.sentTodoActions().count { it.mutation.entityId == todo.todoId })
+    }
+
+    @Test
+    fun removingWithoutChoosingReasonSendsNoReason() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single()
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED, sent.removalReason)
+        assertEquals(1, journey.sentTodoActions().size)
+    }
+
+    @Test
+    fun choosingReasonFromDraftCardSendsItWithTheDelete() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:${first.todoId}:card").performScrollTo().performClick()
+        waitForText("已移除這張待辦卡")
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        waitForText("復原")
+        assertTrue(journey.sentTodoActions().isEmpty())
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == first.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val sent = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, sent.removalReason)
+    }
+
+    @Test
+    fun choosingReasonThenUndoingWithinFourSecondsSendsNothing() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val originalState = first.state
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:${first.todoId}:card").performScrollTo().performClick()
+        waitForText("以後別推這類")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        assertTrue("原因還在等跟刪除一起送", journey.repository.hasPendingOnlineTodo(first.todoId))
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(first.text)
+        waitForNoNode(hasText("已移除這張待辦卡"))
+        assertFalse("復原後刪除與原因都撤掉", journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertEquals(originalState, journey.vault.todo(first.todoId)?.state)
+        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().isEmpty())
+
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        assertTrue("撤掉之後也不會補送", journey.sentTodoActions().isEmpty())
+    }
+
+    @Test
+    fun offlineFailureAfterChoosingReasonRetriesSameDeleteWithReason() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("todo-action:REMOVE:due").performClick()
+        waitForText("這件已移除")
+        compose.onNode(hasText("以後別推這類") and hasClickAction()).performClick()
+        waitForText("已記下原因：以後別推這類")
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        journey.api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any {
+                it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE
+            }
+        }
+        val failedAttempt = journey.sentTodoActions().single { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, failedAttempt.removalReason)
+        waitForText(todo.text)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
+        assertTrue("斷網不寫離線佇列", journey.vault.legacyWrites().isEmpty())
+
+        journey.network.setOnline(true)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.onNode(hasContentDescription("重試")).performClick()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().count {
+                it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE &&
+                    it.mutation.clientMutationId == failedAttempt.mutation.clientMutationId
+            } == 2
+        }
+        val retried = journey.sentTodoActions().last { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        assertEquals(failedAttempt.mutation.clientMutationId, retried.mutation.clientMutationId)
+        assertEquals(SuppressionReason.SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND, retried.removalReason)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_DISMISSED }
     }
 
     @Test

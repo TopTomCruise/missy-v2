@@ -3,6 +3,8 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
+import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
+
 import {
   ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
@@ -170,7 +172,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanDismissedTodo, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -1340,10 +1342,12 @@ export class WorkspaceDO extends DurableObject<Env> {
         TodoState.DISMISSED,
       )
       .toArray();
+    const dismissedTodos = this.dismissedTodosByDeal(deal.brandId).get(deal.dealId) ?? [];
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
+      ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
       facts: factRows.map((row) => ({
         factId: text(row, "brand_fact_id"),
         text: text(row, "text"),
@@ -1966,7 +1970,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
   }
 
-  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string): Promise<string> {
+  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string, nowMs: number = Date.now()): Promise<string> {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
@@ -1985,7 +1989,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     switch (action.kind) {
       case TodoActionKind.ADD:
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
           next,
           todoId,
@@ -1994,7 +1998,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
@@ -2005,13 +2009,23 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.DONE,
           next,
           todoId,
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
+        const reason = action.removalReason;
+        if (
+          reason !== SuppressionReason.UNSPECIFIED &&
+          reason !== SuppressionReason.ALREADY_HANDLED &&
+          reason !== SuppressionReason.TOO_EARLY &&
+          reason !== SuppressionReason.DONT_SUGGEST_THIS_KIND
+        ) {
+          throw ApiError.badRequest("移除原因不認得");
+        }
+        const storedReason = reason === SuppressionReason.UNSPECIFIED ? null : reason;
         const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
         const dealId = maybeText(row, "deal_id");
         const dealRow =
@@ -2021,10 +2035,13 @@ export class WorkspaceDO extends DurableObject<Env> {
         const brandRow = draftRow ?? dealRow;
         if (brandRow === undefined) throw new Error("待辦找不到所屬品牌");
         const brandId = BrandId.trust(text(brandRow, "brand_id"));
-        this.ctx.storage.transactionSync(() => {
+        const removedAt = new Date(nowMs).toISOString();
+        return this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = ?, removed_at = ?, revision = ? WHERE todo_id = ?",
             TodoState.DISMISSED,
+            storedReason,
+            removedAt,
             next,
             todoId,
           );
@@ -2033,10 +2050,10 @@ export class WorkspaceDO extends DurableObject<Env> {
             "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
             brandId,
             `projection:todo:${todoId}`,
-            new Date().toISOString(),
+            removedAt,
           );
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       }
       case TodoActionKind.REPLY:
         // D5Q：回覆要交給模型讀懂（路由層先呼叫模型，再走 finishTodoReply 寫入）；
@@ -2567,13 +2584,51 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 案子
 
+  /** 這一案最近被刪、原因是「以後別推這類」的待辦（內容＋原因，最新在前，最多 10 筆）。 */
+  private dismissedTodosByDeal(brandId: BrandId | null): Map<string, PlanDismissedTodo[]> {
+    const rows =
+      brandId === null
+        ? this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray()
+        : this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE deal.brand_id = ? AND todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              brandId,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray();
+    const byDeal = new Map<string, PlanDismissedTodo[]>();
+    for (const row of rows) {
+      const dealId = text(row, "deal_id");
+      const list = byDeal.get(dealId) ?? [];
+      const content = text(row, "text").trim();
+      if (list.length >= MAX_DISMISSED_TODOS || content.length === 0) continue;
+      list.push({ text: content, reason: "dont_suggest_this_kind" });
+      byDeal.set(dealId, list);
+    }
+    return byDeal;
+  }
+
   /**
-   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實。
+   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實與「以後別推這類」的已刪待辦。
    * - 手機已指定品牌：只給那個品牌的案子；
    * - 手機不知道品牌：給這個帳號的案子並附上品牌 id，模型才能「先挑品牌、再挑該品牌的案子」，
    *   寫入前照樣由 `resolveModelGuess` 驗「這個案子屬於已確定的品牌」。別的帳號的案子不會進來。
-   * 事實只跟著那一案走（`brand_fact.deal_id`）：同品牌另一案與別的帳號的事實都不會混進來。
-   * 最新在前，這是第二場會議看得到「三店改成五店」的依據。
+   * 事實與已刪待辦都只跟著那一案走（`brand_fact.deal_id`／`todo.deal_id`）：同品牌另一案與別的帳號不會混進來。
    */
   async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<PlanDeal[]> {
     this.authorize(ctx);
@@ -2619,12 +2674,18 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       factsByDeal.set(dealId, facts);
     }
-    return rows.map((row) => ({
-      dealId: text(row, "deal_id"),
-      brandId: text(row, "brand_id"),
-      shortName: text(row, "short_name"),
-      facts: factsByDeal.get(text(row, "deal_id")) ?? [],
-    }));
+    const dismissedByDeal = this.dismissedTodosByDeal(brandId);
+    return rows.map((row) => {
+      const dealId = text(row, "deal_id");
+      const dismissedTodos = dismissedByDeal.get(dealId) ?? [];
+      return {
+        dealId,
+        brandId: text(row, "brand_id"),
+        shortName: text(row, "short_name"),
+        facts: factsByDeal.get(dealId) ?? [],
+        ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
+      };
+    });
   }
 
   /** 品牌的案子清單（建立順序）；查一個案子只看到自己的事實與待辦。 */

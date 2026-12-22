@@ -276,6 +276,33 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(message).not.toContain("品牌官網改版\n　・");
   });
 
+  it("會後草稿帶上這一案最近被刪、以後別推這類的待辦：內容＋原因、最多十筆、最新的優先", () => {
+    const dismissedTodos = Array.from({ length: 12 }, (_, index) => ({
+      text: index === 0 ? "刪".repeat(200) : `已刪待辦${index}`,
+      reason: "dont_suggest_this_kind" as const,
+    }));
+    const message = buildDraftUserMessage(
+      LINES,
+      { startedAt: new Date("2026-12-22T02:00:00.000Z"), timezone: "Asia/Taipei" },
+      [
+        { dealId: "deal_abc", brandId: "brand_qinghe", shortName: "五店擴點", facts: [], dismissedTodos },
+        { dealId: "deal_def", brandId: "brand_qinghe", shortName: "品牌官網改版", facts: [] },
+      ],
+      [],
+    );
+
+    expect(message).toContain(`　・已刪除（以後別推這類）｜${"刪".repeat(80)}\n`);
+    expect(message).not.toContain("刪".repeat(81));
+    expect(message).toContain("　・已刪除（以後別推這類）｜已刪待辦9\n");
+    expect(message).not.toContain("已刪待辦10");
+    expect(message).not.toContain("已刪待辦11");
+    expect(message.indexOf("已刪待辦1")).toBeLessThan(message.indexOf("已刪待辦9"));
+    // 只有這一案列出來；另一個案子沒有刪除紀錄，就不混進來。
+    expect(message).toContain("- deal_def｜brand_qinghe｜品牌官網改版\n\n以下是這場會議的逐字稿");
+    expect(DRAFT_SYSTEM).toContain("這類不要再建議");
+    expect(DRAFT_SYSTEM).toContain("以後別推這類");
+  });
+
   it("案子事實進 prompt 有上限：只帶最新的十筆，過長的句子截短", () => {
     const facts = Array.from({ length: 12 }, (_, index) => ({
       text: index === 0 ? "新".repeat(200) : `陳述${index}`,
