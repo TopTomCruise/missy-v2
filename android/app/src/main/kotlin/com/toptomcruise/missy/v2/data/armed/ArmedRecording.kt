@@ -1,4 +1,5 @@
 package com.toptomcruise.missy.v2.data.armed
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarEvent
 import com.toptomcruise.missy.v2.data.calendar.NextEventFormat
 import com.toptomcruise.missy.v2.data.calendar.storageString
@@ -104,7 +105,7 @@ internal class ArmedRecordingCoordinator(
     private var judging = false; private var modelOffline = false
     private var pendingEvents: List<ArmedJudgeEvent> = emptyList(); private var pendingExamples: List<ArmedJudgeExample> = emptyList()
     private var pendingDate: LocalDate? = null; private var judgementToken = 0L
-    private data class PendingAuto(val key: String, val title: String, val startClock: String); private fun bump() = synchronized(lock) { _revision.value = _revision.value + 1 }
+    private data class PendingAuto(val key: String, val title: String, val startClock: String); private fun bump() = synchronized(lock) { _revision.bumpRevision() }
     private fun activeLocked(nowMs: Long): Boolean = store.until()?.let { it > nowMs && store.day() == localDate(nowMs).toString() } == true
     fun active(nowMs: Long): Boolean = synchronized(lock) { activeLocked(nowMs) }; fun needsRestore(nowMs: Long): Boolean = synchronized(lock) { activeLocked(nowMs) && !service.standbyActive() }
     fun judgingNow(): Boolean = synchronized(lock) { judging && judge != null }

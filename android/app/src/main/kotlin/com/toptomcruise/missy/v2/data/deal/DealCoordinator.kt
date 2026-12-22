@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.draftRefreshKey
@@ -127,7 +128,7 @@ class DealCoordinator(
     val assignmentRevision: StateFlow<Long> = _assignmentRevision.asStateFlow()
 
     private fun bumpAssignments() {
-        _assignmentRevision.value = _assignmentRevision.value + 1
+        _assignmentRevision.bumpRevision()
     }
 
     /** 這一場現在等復原、送出中或等重試的歸案；沒有就是 null。 */
@@ -498,7 +499,7 @@ class DealCoordinator(
     val crossRevision: StateFlow<Long> = _crossRevision.asStateFlow()
 
     private fun bumpCross() {
-        _crossRevision.value = _crossRevision.value + 1
+        _crossRevision.bumpRevision()
     }
 
     /**
@@ -1418,7 +1419,7 @@ class DealCoordinator(
     val factRevision: StateFlow<Long> = _factRevision.asStateFlow()
 
     private fun bumpFacts() {
-        _factRevision.value = _factRevision.value + 1
+        _factRevision.bumpRevision()
     }
 
     fun onlineFactAction(factId: String): OnlineFactAction? = factActions.current(factId)

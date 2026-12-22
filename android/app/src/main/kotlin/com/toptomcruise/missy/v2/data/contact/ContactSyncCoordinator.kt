@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.contact
 
 import com.toptomcruise.missy.v2.ContactState
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -32,7 +33,7 @@ class ContactSyncCoordinator(
 
     /** 手機的聯絡人資料或待送狀態換過：通知畫面重畫。 */
     fun changed() {
-        _revision.value += 1
+        _revision.bumpRevision()
     }
 
     /** 雲端回覆帶來的一筆（衝突時的現值）併進手機，回手機那一列。 */

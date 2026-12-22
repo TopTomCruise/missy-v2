@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.armed.ArmedPermissions
 import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
 import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
 import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
 import com.toptomcruise.missy.v2.data.calendar.CalendarSnapshot
@@ -368,7 +369,7 @@ class MissyRepository(
     private val assignmentRevision = deals?.assignmentRevision ?: MutableStateFlow(0L)
     /** 票 #232：本機通話配對、記住狀態變了要讓草稿畫面重畫。 */
     private val callMatchRevision = MutableStateFlow(0L)
-    private fun bumpCallMatch() { callMatchRevision.value = callMatchRevision.value + 1 }
+    private fun bumpCallMatch() { callMatchRevision.bumpRevision() }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
@@ -397,7 +398,7 @@ class MissyRepository(
             try {
                 delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
                 vault.forceExpirePrivateDeletion(token)
-                homeRevision.value += 1
+                homeRevision.bumpRevision()
             } finally {
                 synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
             }
@@ -406,14 +407,14 @@ class MissyRepository(
             privateUndoJobs[token]?.cancel()
             privateUndoJobs[token] = job
         }
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         return token
     }
 
     fun restorePrivateCall(token: String): Boolean {
         synchronized(privateUndoLock) { privateUndoJobs.remove(token) }?.cancel()
         val restored = vault.restorePrivateDeletion(token, clock.nowMs())
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         return restored
     }
 
@@ -2116,13 +2117,13 @@ class MissyRepository(
         val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
         vault.setSetting(HomeDraftRules.snoozeKey(draftId), wakeAt.toString())
         scheduleSnoozeWake(draftId, wakeAt)
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
     }
 
     fun restoreDraft(draftId: String) {
         vault.clearSetting(HomeDraftRules.snoozeKey(draftId))
         snoozeJobs.remove(draftId)?.cancel()
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
     }
 
     /** 待辦卡首次輕推：存在既有的 local_setting（不新增資料表、不進同步）。 */
@@ -2133,7 +2134,7 @@ class MissyRepository(
     }
 
     fun refreshHome() {
-        homeRevision.value += 1
+        homeRevision.bumpRevision()
         clockTick.value = clock.nowMs()
     }
 
@@ -2164,7 +2165,7 @@ class MissyRepository(
             val key = HomeDraftRules.snoozeKey(draftId)
             if (vault.setting(key)?.toLongOrNull() == wakeAtMs) {
                 vault.clearSetting(key)
-                homeRevision.value += 1
+                homeRevision.bumpRevision()
             }
             snoozeJobs.remove(draftId)
         }
