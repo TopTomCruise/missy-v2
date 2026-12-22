@@ -71,7 +71,7 @@ fun skippedCalls(vault: Vault, nowMs: Long, zone: ZoneId, online: Boolean): Skip
     val calls = vault.callSkips.allSkipped().mapNotNull { row ->
         val session = vault.session(row.recordingId) ?: return@mapNotNull null
         if (Retention.isExpired(session.transcript_expires_at, nowMs)) return@mapNotNull null
-        val identity = vault.callSkips.identity(row.recordingId)
+        val identity = vault.callIdentityFromLocalRows(row.recordingId)
         val audio = when {
             !vault.isCallAudioAvailable(row.recordingId, nowMs) -> SkippedAudio.EXPIRED
             Instant.ofEpochMilli(session.audio_expires_at).atZone(zone).toLocalDate() == today -> SkippedAudio.TODAY
@@ -79,8 +79,8 @@ fun skippedCalls(vault: Vault, nowMs: Long, zone: ZoneId, online: Boolean): Skip
         }
         SkippedCallUi(
             recordingId = row.recordingId,
-            source = identity?.source ?: CallSourceKind.UNKNOWN,
-            name = identity?.name,
+            source = identity.source,
+            name = identity.name,
             startedAtMs = session.started_at,
             durationMs = session.duration_ms,
             audioExpiresAtMs = session.audio_expires_at,

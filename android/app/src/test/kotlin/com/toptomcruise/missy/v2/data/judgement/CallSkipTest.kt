@@ -242,6 +242,16 @@ class CallSkipTest {
     }
 
     @Test
+    fun `已存聯絡人的通話標成私人也不加入以後都略過`() = runBlocking {
+        val recordingId = processedCall("hnd_a", verifiedPhone = "0912-345-678")
+        vault.createContact(ContactDraft(name = "林玉芬", brandIds = listOf("brand_a"), phone = "0912-345-678"))
+
+        markPrivateAlways(recordingId)
+
+        assertTrue(vault.callSkips.rules().isEmpty())
+    }
+
+    @Test
     fun `舊通話已經整理過就不回頭套用略過`() = runBlocking {
         val old = processedCall("hnd_old", verifiedPhone = "0912-345-678")
         markPrivateAlways(processedCall("hnd_new", verifiedPhone = "0912-345-678"))
