@@ -641,16 +641,6 @@ class DealCoordinator(
 
     fun newBrandDraftError(draftId: String): String? = synchronized(crossLock) { failedNewBrands[draftId]?.error }
 
-    private fun brandNameOf(brandId: String): String {
-        if (brandId.isBlank()) return ""
-        vault.allDeals().firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }?.let { return it.brandDisplayName }
-        for (row in vault.allDrafts()) {
-            val draft = runCatching { vault.draft(row.draft_id) }.getOrNull() ?: continue
-            if (draft.brandId == brandId && draft.brandDisplayName.isNotBlank()) return draft.brandDisplayName
-        }
-        return ""
-    }
-
     /** 選了別的品牌的案子（或品牌本身）：品牌、案子、待辦與事實一起搬過去；等到 4 秒後才送出。 */
     fun startCrossBrand(
         draftId: String, brandId: String, dealId: String, allowSameBrand: Boolean = false,
@@ -667,7 +657,7 @@ class DealCoordinator(
         val now = clock.nowMs()
         // 歸案是「交易 → crossLock」，所以這裡不能拿著 crossLock 讀資料庫（票 #322）。
         val workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() }
-        val brandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: brandNameOf(brandId)
+        val brandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: vault.brandNameOf(brandId).orEmpty()
         val action = synchronized(crossLock) {
             val current = crossActions.values.firstOrNull { it.draftId == draftId }
             // 已經在送出路上：不能再排第二筆（畫面上那一筆也還沒回來）。

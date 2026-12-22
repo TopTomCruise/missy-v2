@@ -56,9 +56,10 @@ class T15DealLayoutTest {
         assertInsideWidth("deal-card", "deal-later", "deal-change", "deal-new", "deal-action:CONFIRM:draft_1")
 
         clickTag("deal-change")
-        waitTag("deal-pick-panel")
-        assertNoOverflow("S1 改選展開")
-        assertInsideWidth("deal-pick-panel", "deal-action:PICK:deal_web", "deal-pick-new")
+        waitTag("brand-picker-search")
+        assertNoOverflow("S1 改選面板")
+        assertInsideWidth("deal-pick-group:brand_qinghe", "deal-action:PICK:deal_wudian", "deal-action:PICK:deal_web")
+        clickTag("brand-picker-dismiss")
 
         clickTag("deal-new")
         waitTag("deal-new-panel")
@@ -94,7 +95,8 @@ class T15DealLayoutTest {
     }
 
     private fun assertInsideWidth(vararg tags: String) {
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        // 面板開著時是兩個視窗（兩個根節點），寬度相同，拿頁面那個比。
+        val root = compose.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
         for (tag in tags) {
             val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             assertTrue(

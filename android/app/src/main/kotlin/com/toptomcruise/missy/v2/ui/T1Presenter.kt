@@ -4066,7 +4066,7 @@ class T1Presenter(
                 sourceRefs = evidence?.sourceRefsList.orEmpty(),
             )
         }
-        val started = processing?.takeIf { it.recordingId == d.recordingId }?.startedAtMs?.takeIf { it > 0 }
+        val started = ui.startedAtMs?.takeIf { it > 0 }
         // 同步草稿且本機沒有這一場（換手機）：不帶本機逐字稿，不推斷標籤或載入中。
         val remoteOnly = !ui.localSession
         val transcriptView = if (remoteOnly) null else transcript?.let { toTranscript(it, ui, d) }

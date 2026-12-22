@@ -243,7 +243,7 @@ class ContactUiJourneyTest {
         awaitText("陳怡君")
         awaitTag("contact-card:${chen.id}")
         awaitText("0922-***-222")
-        assertTrue("品牌頁沒有新增聯絡人入口", compose.onAllNodesWithTag("contact-add").fetchSemanticsNodes().isEmpty())
+        awaitTag("contact-add")
         assertFalse("品牌頁不能露出電話全碼", textExists("0922-111-222"))
 
         openDeal()
@@ -519,6 +519,28 @@ class ContactUiJourneyTest {
     }
 
     // ---------------------------------------------------------------- 4. 刪除 4 秒復原
+
+    @Test
+    fun 品牌底下沒有案子時_品牌頁照樣能加聯絡人_刪掉最後一位也還在() {
+        vault.replaceBrandCache(
+            listOf(com.toptomcruise.missy.v2.Brand.newBuilder().setBrandId("brand_new").setDisplayName("新光茶飲").build()),
+        )
+        val only = saved(vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf("brand_new"), phone = "0912-345-678")))
+
+        presenter.openBrand("brand_new")
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == "brand_new" }
+        assertTrue("這個品牌沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
+        awaitTag("contact-add")
+
+        clickTag("contact-card:${only.id}")
+        awaitText("編輯聯絡人")
+        clickTag("contact-delete")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        awaitPresenter { presenter.ui.value.brandPage?.contacts?.isEmpty() == true }
+
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+    }
 
     @Test
     fun 刪除後可復原回到原本一位_內容與品牌一樣() {

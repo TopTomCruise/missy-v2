@@ -70,7 +70,6 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
-import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.missySharedBounds
 import com.toptomcruise.missy.v2.designsystem.missySharedElement
@@ -133,7 +132,10 @@ fun DealAssignmentCard(
     }
 
     LaunchedEffect(deal.status, deal.dealId) {
-        if (deal.status == DealAssignmentStateUi.CONFIRMED) expand = null
+        if (deal.status == DealAssignmentStateUi.CONFIRMED) {
+            expand = null
+            pickerOpen = false
+        }
     }
 
     when (deal.status) {
@@ -200,7 +202,11 @@ fun DealAssignmentCard(
                                 )
                                 SmallPillButton(
                                     "改選",
-                                    onClick = { expand = if (expand == "pick") null else "pick" },
+                                    onClick = {
+                                        expand = null
+                                        pickerOpen = true
+                                        actions.loadAllDeals()
+                                    },
                                     modifier = Modifier.testTag("deal-change"),
                                 )
                                 SmallPillButton(
@@ -222,9 +228,6 @@ fun DealAssignmentCard(
                                     enabled = deal.actions.confirm,
                                     modifier = Modifier.testTag("deal-action:CONFIRM:$draftId"),
                                 )
-                            }
-                            MissyFoldContainer(expanded = expand == "pick") {
-                                DealPickPanel(deal, draftId, actions, onOpenNew = { expand = "new" })
                             }
                             MissyFoldContainer(expanded = expand == "new") {
                                 DealNewPanel(
@@ -350,16 +353,28 @@ fun DealAssignmentCard(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
                 ) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .missyDashedBorder(MissyColors.borderUi, cornerRadius = 20.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        T1Text("?", MissyType.titleRow, MissyColors.textSecondary)
+                    // 已經歸到某個品牌（只差案子）：一直看得到是哪一家。
+                    val knownBrand = deal.brandDisplayName.takeIf {
+                        deal.brandId.isNotBlank() && it.isNotBlank() && it != "未命名品牌"
+                    }
+                    if (knownBrand != null) {
+                        BrandMonogram(knownBrand.take(1), 40)
+                    } else {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .missyDashedBorder(MissyColors.borderUi, cornerRadius = 20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            T1Text("?", MissyType.titleRow, MissyColors.textSecondary)
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                        T1Text("第一次看到這個品牌", MissyType.label, MissyColors.textSecondary)
+                        if (knownBrand != null) {
+                            T1Text(knownBrand, MissyType.titleRow, modifier = Modifier.testTag("deal-brand-name"))
+                        } else {
+                            T1Text("第一次看到這個品牌", MissyType.label, MissyColors.textSecondary)
+                        }
                         T1Text("這場是哪個案子？", MissyType.titleCard)
                     }
                 }
@@ -405,49 +420,54 @@ fun DealAssignmentCard(
                 DealAssignmentSync(deal, actions)
                 if (showCrossBrandSync) DealCrossBrandSync(deal, actions)
             }
-            if (pickerOpen) {
-                val seed = brandPickerSeed ?: if (deal.newBrandName.isNotBlank() || deal.newBrandError != null) {
-                    BrandPickerSeed(
-                        query = deal.newBrandName,
-                        confirming = deal.newBrandName.isNotBlank(),
-                        error = deal.newBrandError,
-                    )
-                } else {
-                    null
-                }
-                BrandPickerSheet(
-                    brands = deal.brandGroups.map { group ->
-                        BrandPickerBrand(
-                            brandId = group.brandId,
-                            displayName = group.brandDisplayName,
-                            deals = group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
-                        )
-                    },
-                    currentBrandId = deal.brandId,
-                    online = online,
-                    // 同品牌的案子也走連網送出：能不能按只問資料層那一個答案。
-                    sameBrandEnabled = deal.actions.pick,
-                    onPickBrand = { brandId ->
-                        pickerOpen = false
-                        if (brandId != deal.brandId) {
-                            actions.assignDealToBrand(draftId, brandId, "")
-                        }
-                    },
-                    onPickDeal = { brandId, dealId ->
-                        pickerOpen = false
-                        if (brandId == deal.brandId) {
-                            actions.assignDeal(draftId, dealId)
-                        } else {
-                            // 別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
-                            actions.assignDealToBrand(draftId, brandId, dealId)
-                        }
-                    },
-                    onCreateBrand = { name -> actions.createBrandForDraft(draftId, name) },
-                    onDismiss = { pickerOpen = false },
-                    seed = seed,
-                )
-            }
         }
+    }
+
+    // 改選與選品牌或案子是同一張面板：列出所有品牌的案子，這一場目前的品牌排第一組。
+    if (pickerOpen) {
+        val seed = brandPickerSeed ?: if (deal.newBrandName.isNotBlank() || deal.newBrandError != null) {
+            BrandPickerSeed(
+                query = deal.newBrandName,
+                confirming = deal.newBrandName.isNotBlank(),
+                error = deal.newBrandError,
+            )
+        } else {
+            null
+        }
+        BrandPickerSheet(
+            brands = deal.brandGroups.map { group ->
+                BrandPickerBrand(
+                    brandId = group.brandId,
+                    displayName = group.brandDisplayName,
+                    deals = group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
+                )
+            },
+            currentBrandId = deal.brandId,
+            online = online,
+            // 同品牌的案子也走連網送出：能不能按只問資料層那一個答案。
+            sameBrandEnabled = deal.actions.pick,
+            onPickBrand = { brandId ->
+                pickerOpen = false
+                if (brandId != deal.brandId) {
+                    actions.assignDealToBrand(draftId, brandId, "")
+                }
+            },
+            onPickDeal = { brandId, dealId ->
+                pickerOpen = false
+                if (brandId == deal.brandId && dealId == deal.dealId && deal.status == DealAssignmentStateUi.SUGGESTED) {
+                    // 點的就是猜到的那一案：等於按「確認」。
+                    actions.confirmDeal(draftId)
+                } else if (brandId == deal.brandId) {
+                    actions.assignDeal(draftId, dealId)
+                } else {
+                    // 別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
+                    actions.assignDealToBrand(draftId, brandId, dealId)
+                }
+            },
+            onCreateBrand = { name -> actions.createBrandForDraft(draftId, name) },
+            onDismiss = { pickerOpen = false },
+            seed = seed,
+        )
     }
 }
 
@@ -525,74 +545,6 @@ internal fun OfflineIcon(size: Dp, modifier: Modifier = Modifier) {
             strokeWidth = 1.8f * s,
             cap = StrokeCap.Round,
         )
-    }
-}
-
-@Composable
-private fun DealPickPanel(
-    deal: DraftDealView,
-    draftId: String,
-    actions: T1Actions,
-    onOpenNew: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxWidth().testTag("deal-pick-panel"),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-    ) {
-        T1Text("同品牌另一案", MissyType.label, MissyColors.textSecondary)
-        if (deal.choices.isEmpty()) {
-            Meta("這個品牌還沒有其他案子")
-        }
-        deal.choices.forEach { choice ->
-            val pickEnabled = deal.actions.pick
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.rowMinHeight)
-                    .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
-                    .then(if (pickEnabled) Modifier else Modifier.semantics { disabled() })
-                    .tapWithoutDrag(role = Role.Button) {
-                        if (pickEnabled) actions.assignDeal(draftId, choice.dealId)
-                    }
-                    .testTag("deal-action:PICK:${choice.dealId}")
-                    .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                BrandMonogram(choice.shortName.take(1), 28)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RowText(choice.shortName)
-                    Meta(
-                        if (choice.factCount + choice.todoCount > 0) {
-                            "另有 ${numberWithUnit(choice.factCount, "項事實")}與 ${numberWithUnit(choice.todoCount, "張待辦")}"
-                        } else {
-                            "同品牌另一個案子"
-                        },
-                    )
-                }
-                Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-            }
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MissySizes.rowMinHeight)
-                .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
-                .clickable(role = Role.Button, onClick = onOpenNew)
-                .testTag("deal-pick-new")
-                .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(percent = 50)).background(MissyColors.sunken),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(18.dp))
-            }
-            T1Text("開新案", MissyType.titleRow, modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-        }
     }
 }
 
@@ -873,6 +825,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                         onOpen = actions::openEditContact,
                         onRetryDelete = actions::retryContactDelete,
                         onDismissDelete = actions::dismissContactDelete,
+                        onAdd = { actions.openAddContact(page.brandId) },
                         modifier = Modifier.padding(top = MissySpacing.x8),
                     )
                     if (page.deals.isEmpty()) {

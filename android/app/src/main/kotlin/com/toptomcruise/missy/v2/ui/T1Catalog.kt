@@ -842,6 +842,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             status = DealAssignmentStateUi.SUGGESTED,
             suggestedShortName = "門市導入",
             choices = listOf(webChoice),
+            brandGroups = catalogBrandGroups,
             allChoices = all,
             // 示意狀態的按鈕都要真的按得下去（T1AllActionsTest 逐顆按）。
             actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
@@ -869,31 +870,33 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             allChoices = all,
             // 選品牌或案子：依品牌分組列出所有品牌的案子（S3）；猜不到的品牌沒有自己的案子，
             // 所以第一組就是清單上的第一個品牌。
-            brandGroups = listOf(
-                BrandDealGroupView(
-                    brandId = "brand_qinghe",
-                    brandDisplayName = "晴禾選品",
-                    deals = listOf(
-                        DealOptionView("deal_wudian", "五店擴點"),
-                        DealOptionView("deal_web", "品牌官網改版"),
-                    ),
-                ),
-                BrandDealGroupView(
-                    brandId = "brand_qinghe_life",
-                    brandDisplayName = "晴禾生活",
-                    deals = listOf(DealOptionView("deal_anniv", "週年活動")),
-                ),
-                BrandDealGroupView(
-                    brandId = "brand_hongyu",
-                    brandDisplayName = "泓宇科技",
-                    deals = listOf(DealOptionView("deal_review", "第四季回顧")),
-                ),
-            ),
+            brandGroups = catalogBrandGroups,
             actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
         else -> null
     }
 }
+
+private val catalogBrandGroups = listOf(
+    BrandDealGroupView(
+        brandId = "brand_qinghe",
+        brandDisplayName = "晴禾選品",
+        deals = listOf(
+            DealOptionView("deal_wudian", "五店擴點"),
+            DealOptionView("deal_web", "品牌官網改版"),
+        ),
+    ),
+    BrandDealGroupView(
+        brandId = "brand_qinghe_life",
+        brandDisplayName = "晴禾生活",
+        deals = listOf(DealOptionView("deal_anniv", "週年活動")),
+    ),
+    BrandDealGroupView(
+        brandId = "brand_hongyu",
+        brandDisplayName = "泓宇科技",
+        deals = listOf(DealOptionView("deal_review", "第四季回顧")),
+    ),
+)
 
 private val catalogBrands = listOf(
     KnownBrandView("brand_qinghe", "晴禾選品"),

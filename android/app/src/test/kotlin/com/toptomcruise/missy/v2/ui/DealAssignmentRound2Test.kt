@@ -7,6 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -309,6 +312,86 @@ class DealAssignmentRound2Test {
     }
 
     @Test
+    fun 猜到品牌和案子時_改選列出所有品牌的案子且猜到的品牌排第一組() {
+        seedDeal("deal_other", "週年活動", brandId = "brand_hongyu", brandDisplayName = "泓宇科技")
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        clickTag("deal-change")
+        waitForTag("deal-pick-row:deal_other")
+        fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+        assertTrue("猜到的品牌排第一組", top("deal-pick-group:$brandId") < top("deal-pick-group:brand_hongyu"))
+
+        compose.onNodeWithTag("deal-pick-row:deal_other").performScrollTo().performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        awaitPresenter { vault.draft("draft_a").dealId == "deal_other" }
+        assertEquals("品牌跟著換", "brand_hongyu", vault.draft("draft_a").brandId)
+    }
+
+    @Test
+    fun 改選面板裡點原本猜的那一案等於確認() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        clickTag("deal-change")
+        clickTag("deal-action:PICK:$dealA")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
+        assertEquals(dealA, vault.draft("draft_a").dealId)
+    }
+
+    @Test
+    fun 只選了品牌沒選案子時_草稿看得到品牌名且不寫第一次看到() {
+        seedTwoDeals()
+        seedDraft(draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED))
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-unassigned")
+        val card = hasAnyAncestor(hasTestTag("deal-unassigned"))
+        compose.onNode(shows("晴禾選品") and card, useUnmergedTree = true).assertExists("卡上要看得到歸到哪一家")
+        compose.onNode(shows("第一次看到這個品牌"), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun 改選到還沒有會議的品牌時_草稿馬上顯示選的那一家而不是原本猜的() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        vault.replaceBrandCache(
+            listOf(com.toptomcruise.missy.v2.Brand.newBuilder().setBrandId("brand_new").setDisplayName("新光茶飲").build()),
+        )
+        show()
+        openDraft("draft_a")
+        clickTag("deal-change")
+        waitForTag("brand-pick-brand:brand_new")
+        compose.onNodeWithTag("brand-pick-brand:brand_new").performScrollTo().performClick()
+        waitForTag("deal-unassigned")
+
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("卡上要寫剛選的品牌，實際：$card", card.contains("新光茶飲"))
+        assertTrue("不能還寫原本猜的品牌，實際：$card", !card.contains("晴禾選品"))
+    }
+
+    @Test
+    fun 品牌還沒認出來時_照舊說第一次看到() {
+        seedTwoDeals()
+        seedDraft(
+            draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED, brandId = "", brandDisplayName = ""),
+            brandId = "brand_unknown",
+        )
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-unassigned")
+        compose.onNode(shows("第一次看到這個品牌"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun 短名稱剛好24字時_建立新案可按並成功排入佇列() {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)
@@ -389,7 +472,7 @@ class DealAssignmentRound2Test {
     }
 
     @Test
-    fun 改選展開時_手指落在案子列上往上滑_草稿頁要能捲動() {
+    fun 改選面板_手指落在案子列上往上滑_面板要能捲動() {
         seedDeal(dealA, "五店擴點")
         for (i in 1..12) seedDeal("deal_$i", "案子編號$i")
         seedDraft(SUGGESTED_A)
@@ -398,13 +481,13 @@ class DealAssignmentRound2Test {
         clickTag("deal-change")
         settleUi()
         val page = compose.onNode(
-            SemanticsMatcher("草稿頁捲動區") { n ->
+            SemanticsMatcher("改選面板捲動區") { n ->
                 n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
-                    collectTags(n).contains("deal-pick-panel")
+                    collectTags(n).any { tag -> tag.startsWith("deal-action:PICK:") }
             },
         ).fetchSemanticsNode()
         val range = page.config[SemanticsProperties.VerticalScrollAxisRange]
-        assertTrue("頁面要長到需要捲動：max=${range.maxValue()}", range.maxValue() > 0f)
+        assertTrue("面板要長到需要捲動：max=${range.maxValue()}", range.maxValue() > 0f)
         assertEquals(0f, range.value(), 0.5f)
         val tag = collectTags(page).first { it.startsWith("deal-action:PICK:") }
         compose.onNodeWithTag(tag).performTouchInput {
@@ -415,7 +498,7 @@ class DealAssignmentRound2Test {
         settleUi()
         assertNothingSent("draft_a", "在改選列上往上滑")
         assertTrue(
-            "手指落在改選列上往上滑，草稿頁沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
+            "手指落在改選列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
             range.value() > 0f,
         )
     }
@@ -505,6 +588,13 @@ class DealAssignmentRound2Test {
     private fun waitForTag(tag: String) {
         compose.waitUntilAtLeastOneExists(tagMatcher(tag), 10_000)
     }
+
+    /** 畫面文字為了不留孤字塞了不換行字元，比對前先拿掉。 */
+    private fun shows(part: String): SemanticsMatcher =
+        SemanticsMatcher("畫面文字含 $part") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").replace("\u00A0", " ").contains(part) }
+        }
 
     private fun tagMatcher(tag: String): SemanticsMatcher =
         SemanticsMatcher("tag $tag") { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
