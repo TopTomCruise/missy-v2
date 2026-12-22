@@ -720,6 +720,42 @@ class ContactUiJourneyTest {
     // ---------------------------------------------------------------- 9. 離線與隱私
 
     @Test
+    fun 信稿補Email時別的手機已填過Email_先看到雲端現在的Email再決定() {
+        awaitPresenter { api.contactListCalls >= 1 }
+        Thread.sleep(50)
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val cloud = com.toptomcruise.missy.v2.Contact.newBuilder()
+            .setWorkspaceId(workspace)
+            .setContactId("contact_lin")
+            .addBrandIds(brandId)
+            .setName("林彥廷")
+            .setRevision(1)
+            .setState(com.toptomcruise.missy.v2.ContactState.CONTACT_STATE_ACTIVE)
+            .build()
+        api.contacts["contact_lin"] = cloud
+        val lin = saved(
+            vault.createContact(
+                ContactDraft(name = "林彥廷", brandIds = listOf(brandId), phone = "0912-345-678", cloudContactId = "contact_lin", cloudRevision = 1),
+            ),
+        )
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+        openMail()
+        pickContactForRow(0, lin.id)
+        awaitTag("contact-store-email")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("typed.here@qinghe.example")
+        compose.waitForIdle()
+
+        // 另一支手機先替同一位補了不同的 Email。
+        api.editContactElsewhere("contact_lin") { setEmail("other.phone@qinghe.example") }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitTag("contact-mail-update-failed")
+
+        assertEquals("雲端還沒被蓋掉", "other.phone@qinghe.example", api.contacts.getValue("contact_lin").email)
+        assertTrue("剛打的字還在", editableTexts().any { it == "typed.here@qinghe.example" })
+        assertTrue("要看得到雲端現在的 Email 才能決定蓋不蓋", textExists("other.phone@qinghe.example"))
+    }
+
+    @Test
     fun 斷網新增修改刪除都留著可重試_連網後才寫手機且電話不上雲() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         ShadowLog.clear()

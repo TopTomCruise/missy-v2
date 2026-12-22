@@ -323,16 +323,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                         ed.cloudNotice?.let { cloud ->
                             ContactWarning("contact-cloud-notice") {
                                 T1Text("這筆聯絡人已在其他裝置更新，請確認後再存", MissyType.titleRow, MissyColors.highlighterText)
-                                Column(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.raised).padding(MissySpacing.x12),
-                                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                                ) {
-                                    T1Text("雲端現在的內容", MissyType.label, MissyColors.textSecondary)
-                                    T1Text(cloud.name.ifBlank { "未命名" }, MissyType.titleRow)
-                                    if (cloud.title.isNotBlank()) Meta(cloud.title)
-                                    if (cloud.email.isNotBlank()) Meta(cloud.email)
-                                    if (cloud.brandNames.isNotEmpty()) Meta(cloud.brandNames.joinToString("、"))
-                                }
+                                ContactCloudContent(cloud)
                             }
                         }
                         ed.existing?.let { existing ->
@@ -763,6 +754,27 @@ private fun DetailRow(label: String, value: String) {
 }
 
 /** 表單上需要使用者看一眼才能決定的提醒（黃底、黃框，跟儲存失敗同一套）。 */
+/** 票 #292：雲端現在的內容（白底小卡），放在黃色提醒框裡。 */
+@Composable
+private fun ContactCloudContent(cloud: ContactCloudNoticeView) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.raised).padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        T1Text("雲端現在的內容", MissyType.label, MissyColors.textSecondary)
+        T1Text(cloud.name.ifBlank { "未命名" }, MissyType.titleRow)
+        if (cloud.title.isNotBlank()) Meta(cloud.title)
+        if (cloud.email.isNotBlank()) Meta(cloud.email)
+        if (cloud.brandNames.isNotEmpty()) Meta(cloud.brandNames.joinToString("、"))
+    }
+}
+
+/** 信稿補 Email 與通話補姓名撞到別的手機修改時用；衝突那句話已在輸入框下方。 */
+@Composable
+internal fun ContactCloudBox(tag: String, cloud: ContactCloudNoticeView) {
+    ContactWarning(tag) { ContactCloudContent(cloud) }
+}
+
 @Composable
 private fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.compactMin)

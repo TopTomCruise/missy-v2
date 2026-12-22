@@ -767,12 +767,7 @@ internal class ContactEditorController(
                 title = merge(current.title, seen?.title, cloud.title.orEmpty()),
                 selectedBrandIds = if (seen != null && current.selectedBrandIds.toSet() == seen.brandIds.toSet()) cloud.brandIds else current.selectedBrandIds,
                 cloudBase = cloud.cloudBase(),
-                cloudNotice = ContactCloudNoticeView(
-                    name = cloud.name,
-                    title = cloud.title.orEmpty(),
-                    email = cloud.email.orEmpty(),
-                    brandNames = cloud.brandIds.mapNotNull { id -> brands.firstOrNull { it.id == id }?.name },
-                ),
+                cloudNotice = cloud.toCloudNotice(brands),
             ),
         )
         persistContactEditor()
@@ -972,3 +967,11 @@ internal class ContactEditorController(
         )
     }
 }
+
+/** 票 #292：衝突時給使用者看的雲端內容；表單、信稿補 Email、通話補姓名共用。 */
+internal fun Contact.toCloudNotice(brands: List<KnownBrandView>) = ContactCloudNoticeView(
+    name = name,
+    title = title.orEmpty(),
+    email = email.orEmpty(),
+    brandNames = brandIds.mapNotNull { id -> brands.firstOrNull { it.id == id }?.name },
+)

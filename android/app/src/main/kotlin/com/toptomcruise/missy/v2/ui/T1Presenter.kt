@@ -221,6 +221,8 @@ class T1Presenter(
         val savedEmail: String? = null,
         /** 票 #292：挑這位聯絡人時看到的雲端版本。 */
         val contactBase: ContactCloudBase? = null,
+        /** 票 #292：存回撞到別的手機的修改，那一列顯示雲端現在的內容。 */
+        val cloudNotice: ContactCloudNoticeView? = null,
     )
     private var mailContactSaving = false
     /** 通知點進來的那一件；null 代表不在那一頁。 */
@@ -1854,7 +1856,8 @@ class T1Presenter(
     override fun saveCallContactName(draftId: String, name: String) {
         val data = repository ?: return
         if (_ui.value.callNameSave?.saving == true) return
-        _ui.value = _ui.value.copy(callNameSave = CallNameSaveView(draftId, name, saving = true))
+        val shown = _ui.value.callNameSave?.takeIf { it.draftId == draftId }?.cloudNotice
+        _ui.value = _ui.value.copy(callNameSave = CallNameSaveView(draftId, name, saving = true, cloudNotice = shown))
         boundScope.launch {
             val result = runCatching { data.saveCallContactName(draftId, name) }.getOrNull()
             if (repository !== data) return@launch
@@ -1866,13 +1869,19 @@ class T1Presenter(
                 return@launch
             }
             val message = contactEditFailure(result, "姓名沒有存好，再試一次")
-            if (pending == null) notice(message) else _ui.value = _ui.value.copy(callNameSave = pending.copy(saving = false, error = message))
+            val cloudNotice = (result as? ContactEditResult.Stale)?.let { cloudNoticeFor(data, it) } ?: pending?.cloudNotice
+            if (pending == null) notice(message) else {
+                _ui.value = _ui.value.copy(callNameSave = pending.copy(saving = false, error = message, cloudNotice = cloudNotice))
+            }
         }
     }
 
     override fun dismissCallNameSave() {
         _ui.value = _ui.value.copy(callNameSave = null)
     }
+
+    private fun cloudNoticeFor(data: MissyRepository, stale: ContactEditResult.Stale) =
+        stale.cloud.toCloudNotice(data.knownBrands().map { KnownBrandView(it.id, it.name) })
 
     private fun contactEditFailure(result: ContactEditResult?, fallback: String): String = when (result) {
         is ContactEditResult.Failed -> result.message.ifBlank { fallback }
@@ -3247,6 +3256,7 @@ class T1Presenter(
                         emailError = if (editing) errorText else null,
                         updateFailed = if (editing && mailFailedLetterId == letter.id) mailFailedMessage else null,
                         saving = editing && mailContactSaving,
+                        cloudNotice = if (editing) pending?.cloudNotice else null,
                         pendingContactName = selectedName,
                     ),
                 )
@@ -3264,6 +3274,7 @@ class T1Presenter(
                         emailError = errorText,
                         updateFailed = if (mailFailedLetterId == letter.id) mailFailedMessage else null,
                         saving = mailContactSaving,
+                        cloudNotice = pending.cloudNotice,
                         pendingContactName = name.takeIf { it.isNotBlank() },
                     ),
                 )
@@ -3433,6 +3444,7 @@ class T1Presenter(
                 baseRecipients = existing,
                 contactId = contact.id,
                 contactName = contact.name,
+                contactBase = contact.cloudBase(),
             )
             rebuild()
             return
@@ -3608,7 +3620,9 @@ class T1Presenter(
                 mailPendingEmail = pending.copy(savedEmail = saved.contact.email.orEmpty(), contactName = saved.contact.name)
                 storeBackContactEmail(sending.letterId)
             } else {
-                if (result is ContactEditResult.Stale) mailPendingEmail = pending.copy(contactBase = result.cloud.cloudBase())
+                if (result is ContactEditResult.Stale) {
+                    mailPendingEmail = pending.copy(contactBase = result.cloud.cloudBase(), cloudNotice = cloudNoticeFor(data, result))
+                }
                 mailFailedLetterId = sending.letterId
                 mailFailedMessage = contactEditFailure(result, "沒有存好聯絡人")
                 rebuild()

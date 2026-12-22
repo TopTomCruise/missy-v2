@@ -775,6 +775,48 @@ class ContactSyncOnlineTest {
     }
 
     @Test
+    fun `通話補姓名時別的手機已改過_先看到雲端現在的內容再決定`() {
+        api.contacts["contact_call"] = cloudContact("contact_call", "", "call@example.com", "", 1, listOf(brandA))
+        val remembered = saved(
+            vault.createContact(
+                ContactDraft(
+                    name = "",
+                    brandIds = listOf(brandA),
+                    phone = "0911-444-555",
+                    email = "call@example.com",
+                    origin = ContactOrigin.PHONE_REMEMBER,
+                    cloudContactId = "contact_call",
+                    cloudRevision = 1,
+                ),
+            ),
+        )
+        seedLetterDraft("draft_call", recipientName = "周明德")
+        vault.insertLocalCallMatchIfAbsent(
+            LocalCallMatchRecord(
+                recordingId = "rec_draft_call",
+                source = CallSource.PHONE_CALL,
+                chosenBrandId = brandA,
+                rememberPrompted = true,
+                rememberedContactId = remembered.id,
+            ),
+        )
+        bindPresenter()
+        api.editContactElsewhere("contact_call") { setName("周明得") }
+
+        presenter.saveCallContactName("draft_call", "周明德")
+        awaitPresenter { presenter.ui.value.callNameSave?.error != null }
+        assertEquals("雲端還沒被蓋掉", "周明得", api.contacts.getValue("contact_call").name)
+        assertEquals("要看得到雲端現在的姓名", "周明得", presenter.ui.value.callNameSave!!.cloudNotice?.name)
+        assertEquals("打的字還在", "周明德", presenter.ui.value.callNameSave!!.name)
+
+        // 看過之後再按一次才覆蓋。
+        presenter.saveCallContactName("draft_call", "周明德")
+        awaitPresenter { presenter.ui.value.callNameSave?.done == true }
+        assertEquals("周明德", api.contacts.getValue("contact_call").name)
+        assertEquals("0911-444-555", vault.contact(remembered.id)!!.phone)
+    }
+
+    @Test
     fun `信稿補Email存回已上雲聯絡人_斷網不寫手機_雲端成功才寫`() {
         api.contacts["contact_a"] = cloudContact("contact_a", "雲端舊名", "", "舊職稱", 1, listOf(brandA))
         val local = saved(

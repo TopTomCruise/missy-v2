@@ -248,6 +248,8 @@ class T1CatalogRenderTest {
         T1StateId.K30 -> "刪除沒有送出，聯絡人還在"
         T1StateId.K31 -> "沒有刪除"
         T1StateId.CALL_C7 -> "沒有網路，連上後再試"
+        T1StateId.K32 -> "雲端現在的內容"
+        T1StateId.CALL_C7X -> "雲端現在的內容"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
         T1StateId.ARM_B1 -> "啟用待錄"
@@ -794,6 +796,8 @@ class T1CatalogRenderTest {
     @Test fun k30() = render(T1StateId.K30)
     @Test fun k31() = render(T1StateId.K31)
     @Test fun callC7() = render(T1StateId.CALL_C7)
+    @Test fun k32() = render(T1StateId.K32)
+    @Test fun callC7x() = render(T1StateId.CALL_C7X)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

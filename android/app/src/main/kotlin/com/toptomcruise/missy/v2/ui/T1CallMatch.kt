@@ -210,6 +210,10 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
                     Spacer(Modifier.height(MissySpacing.x8))
                     Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("call-name-error"))
                 }
+                nameSave?.cloudNotice?.let { cloud ->
+                    Spacer(Modifier.height(MissySpacing.x8))
+                    ContactCloudBox("call-name-cloud-notice", cloud)
+                }
             }
         }
         null -> Unit

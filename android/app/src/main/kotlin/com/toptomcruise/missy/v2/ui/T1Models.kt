@@ -200,10 +200,12 @@ enum class T1StateId(val group: String, val label: String) {
     K29("K", "聯絡人・其他裝置已刪除"),
     K30("K", "品牌頁・刪除沒有送出"),
     K31("K", "聯絡人・沒網路不能刪除"),
+    K32("K", "信稿・存回時其他裝置改過"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
     CALL_C7("通話", "通話草稿・補姓名沒有網路"),
+    CALL_C7X("通話", "通話草稿・補姓名時其他裝置改過"),
     CALL_C9("通話", "LINE 通話・未存名稱先選品牌"),
     CALL_C10("通話", "LINE 通話・記住這個 LINE 名稱？"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
@@ -583,6 +585,8 @@ data class CallNameSaveView(
     val saving: Boolean = false,
     val error: String? = null,
     val done: Boolean = false,
+    /** 別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 )
 
 data class KnownBrandView(val id: String, val name: String)
@@ -661,6 +665,8 @@ data class MailRecipientRowView(
     val pendingContactName: String? = null,
     /** 票 #292：聯絡人 Email 正在等雲端回覆。 */
     val saving: Boolean = false,
+    /** 票 #292：別的手機先改過時，雲端現在的內容。 */
+    val cloudNotice: ContactCloudNoticeView? = null,
 ) {
     val noEmail: Boolean get() = email.isBlank()
     val label: String get() = when {

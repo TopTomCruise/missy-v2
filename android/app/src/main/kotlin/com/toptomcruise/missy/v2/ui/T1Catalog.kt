@@ -322,7 +322,16 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
         mailContacts = mailContactsFixture(id),
-        callNameSave = if (id == T1StateId.CALL_C7) draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") } else null,
+        callNameSave = when (id) {
+            T1StateId.CALL_C7 -> draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") }
+            T1StateId.CALL_C7X -> draft?.let {
+                CallNameSaveView(
+                    it.draftId, "周明德", error = "這筆聯絡人已在其他裝置更新，請確認後再存",
+                    cloudNotice = ContactCloudNoticeView("周明得", "店長", "chou@qinghe.example", listOf("晴禾選品")),
+                )
+            }
+            else -> null
+        },
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -966,7 +975,7 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
 
 private val catalogLinNoEmail = catalogLin.copy(email = "")
 private val CONTACT_MAIL_STATES = setOf(
-    T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16,
+    T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16, T1StateId.K32,
 )
 
 private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
@@ -1011,6 +1020,24 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
         contacts = listOf(catalogLin, catalogChen),
         recipients = listOf(MailRecipientRowView(0, "林彥廷", "lin@qinghe.example")),
         changedNotice = "收件人有變動，請再選一次",
+    )
+    T1StateId.K32 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLin, catalogChen),
+        recipients = listOf(
+            MailRecipientRowView(
+                0,
+                "林彥廷",
+                "",
+                editingEmail = true,
+                emailDraft = "lin@qinghe.example",
+                updateFailed = "這筆聯絡人已在其他裝置更新，請確認後再存",
+                pendingContactName = "林彥廷",
+                cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
+            ),
+        ),
+        recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
+        emailDraft = "lin@qinghe.example",
     )
     else -> null
 }
@@ -1243,7 +1270,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         id = "letter_email",
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
         to = when (id) {
-            T1StateId.K12, T1StateId.K13, T1StateId.K15 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+            T1StateId.K12, T1StateId.K13, T1StateId.K15, T1StateId.K32 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
             T1StateId.K14, T1StateId.K16 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
             else -> listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
         },
@@ -1444,7 +1471,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         val match = when (id) {
             T1StateId.CALL_C4 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, allBrands = brands)
             T1StateId.CALL_C5 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
-            T1StateId.CALL_C6, T1StateId.CALL_C7 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            T1StateId.CALL_C6, T1StateId.CALL_C7, T1StateId.CALL_C7X -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             T1StateId.CALL_C9 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", allBrands = brands)
             T1StateId.CALL_C10 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
             else -> null

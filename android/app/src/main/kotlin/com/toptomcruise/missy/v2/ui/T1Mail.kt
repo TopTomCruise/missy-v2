@@ -403,6 +403,7 @@ private fun ContactRowEmailEditor(
         row.updateFailed?.let { message ->
             Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
         }
+        row.cloudNotice?.let { ContactCloudBox("contact-mail-cloud-notice", it) }
     }
 }
 
