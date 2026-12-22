@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -186,6 +187,122 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         compose.waitUntilAtLeastOneExists(hasText("正在判斷"), 10_000)
         compose.waitUntilAtLeastOneExists(hasText("第 1／2 段"), 5_000)
         compose.onAllNodes(hasText("查看") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `兩個沒名稱的號碼看得出是哪一個，取消只影響那一個`() {
+        val unnamed = unnamedNumbers()
+        unnamed.markAlwaysSkip("hnd_350_a", "0912-345-678")
+        unnamed.markAlwaysSkip("hnd_350_b", "0987-654-321")
+
+        val presenter = T1Presenter(unnamed.app.account?.repository, unnamed.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(unnamed.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasTestTag("skipped-entry"), 10_000)
+        click(hasTestTag("skipped-entry"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasText("0912345678"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("0987654321"), 5_000)
+
+        click(hasContentDescription("取消以後都略過 0912345678") and hasClickAction(), scroll = true)
+
+        compose.waitUntilAtLeastOneExists(hasText("已取消以後略過 0912345678"), 5_000)
+        compose.waitUntilDoesNotExist(hasContentDescription("取消以後都略過 0912345678"), 5_000)
+        compose.onNode(hasContentDescription("取消以後都略過 0987654321")).assertExists()
+        val cancelled = unnamed.receive("hnd_350_c", "0912-345-678")
+        assertTrue("取消的那個照常整理", unnamed.account.vault.draftRow("draft_hnd_350_c") != null)
+        assertFalse(unnamed.account.vault.callSkips.isHeld(cancelled))
+        val kept = unnamed.receive("hnd_350_d", "0987-654-321")
+        assertTrue("另一個照樣略過", unnamed.account.vault.callSkips.isHeld(kept))
+    }
+
+    @Test
+    fun `沒有可救回的通話時，從設定的通話自動錄音頁仍能取消略過`() {
+        val unnamed = unnamedNumbers()
+        unnamed.markAlwaysSkip("hnd_350_e", "0912-345-678")
+        clock.now += com.toptomcruise.missy.v2.data.domain.Retention.AUDIO_MS + 1
+
+        val presenter = T1Presenter(unnamed.app.account?.repository, unnamed.app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(unnamed.app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("設定"), 10_000)
+        compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+        click(hasContentDescription("設定") and hasClickAction())
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings-call-helper"), 5_000)
+        click(hasTestTag("settings-call-helper"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasText("以後都略過"), 5_000)
+
+        click(hasContentDescription("取消以後都略過 0912345678") and hasClickAction(), scroll = true)
+
+        compose.waitUntilAtLeastOneExists(hasText("已取消以後略過 0912345678"), 5_000)
+        compose.waitUntilDoesNotExist(hasText("以後都略過"), 5_000)
+        val next = unnamed.receive("hnd_350_f", "0912-345-678")
+        assertTrue("取消之後來電照常整理", unnamed.account.vault.draftRow("draft_hnd_350_f") != null)
+        assertFalse(unnamed.account.vault.callSkips.isHeld(next))
+    }
+
+    /** 對方只有號碼、沒有名稱的來電；雲端一律判成業務通話。 */
+    private inner class UnnamedNumbers(
+        val app: com.toptomcruise.missy.v2.data.AppContainer,
+        val account: com.toptomcruise.missy.v2.data.account.AccountData,
+        private val cloud: AccountSwitchTestBase.RecordingCloud,
+    ) {
+        fun receive(handoffId: String, phone: String): String {
+            val stored = account.repository.acceptCallHandoff(
+                handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 1)
+                    .copy(occurredAtMs = clock.nowMs() - 60_000),
+                open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                verifiedCallerName = null,
+                verifiedPhoneNumber = phone,
+            ) as CallHandoffResult.Stored
+            cloud.reference.fallback.draft = Draft.newBuilder()
+                .setWorkspaceId(HandoffFixtures.WORKSPACE)
+                .setDraftId("draft_$handoffId")
+                .setRecordingId(stored.recordingId)
+                .setRevision(1)
+                .setState(DraftState.DRAFT_STATE_READY)
+                .setSummary(summary { conclusion = "想先試兩家門市。" })
+                .build()
+            process(app, stored.recordingId)
+            return stored.recordingId
+        }
+
+        fun markAlwaysSkip(handoffId: String, phone: String) {
+            receive(handoffId, phone)
+            assertTrue(account.repository.markPrivateCall("draft_$handoffId", alwaysSkip = true) != null)
+        }
+    }
+
+    private fun unnamedNumbers(): UnnamedNumbers {
+        val app = launchApp()
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val cloud = cloud(HandoffFixtures.WORKSPACE)
+        cloud.reference.fallback.judgementResponse = {
+            CallJudgementResponse.newBuilder()
+                .setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS)
+                .build()
+        }
+        cloud.reference.fallback.uploadResponse = { call ->
+            segmentUploadResponse {
+                segment = recordingSegment {
+                    workspaceId = HandoffFixtures.WORKSPACE
+                    recordingId = call.recordingId
+                    index = call.index
+                    startMs = call.startMs
+                    endMs = call.endMs
+                    localDigest = call.digest
+                    state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+                }
+                text = "我們先用POS。"
+                segments.add(
+                    transcriptSegment {
+                        speakerLabel = "講者 1"
+                        startMs = 0
+                        endMs = 1_200
+                        text = "我們先用POS。"
+                    },
+                )
+            }
+        }
+        return UnnamedNumbers(app, account, cloud)
     }
 
     private fun process(app: com.toptomcruise.missy.v2.data.AppContainer, recordingId: String) {

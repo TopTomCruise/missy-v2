@@ -133,6 +133,8 @@ class T1CatalogRenderTest {
         T1StateId.SKIP_D4 -> "已標成私人通話"
         T1StateId.SKIP_D5 -> "已標成私人，以後都略過林美玲"
         T1StateId.SKIP_D8 -> "已存成聯絡人，不會略過"
+        T1StateId.SKIP_R1 -> "0987654321"
+        T1StateId.SKIP_R2 -> "以後都略過"
         T1StateId.D2W -> "正在送出"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
@@ -459,6 +461,12 @@ class T1CatalogRenderTest {
 
     @Test
     fun skipD8() = render(T1StateId.SKIP_D8)
+
+    @Test
+    fun skipR1() = render(T1StateId.SKIP_R1)
+
+    @Test
+    fun skipR2() = render(T1StateId.SKIP_R2)
 
     @Test
     fun d2w() = render(T1StateId.D2W)
