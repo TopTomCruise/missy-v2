@@ -556,7 +556,7 @@ enum class BottomTab { Next, Brands }
 /** 底部導覽：下一步與品牌兩頁；品牌頁以短名稱分案（S4）。 */
 @Composable
 fun BottomNav(
-    onMissy: (() -> Unit)? = null,
+    onMissy: () -> Unit,
     selected: BottomTab = BottomTab.Next,
     onNext: (() -> Unit)? = null,
     onBrands: (() -> Unit)? = null,
@@ -600,7 +600,9 @@ fun BottomNav(
                     .clip(CircleShape)
                     .background(MissyColors.navGlassFallback)
                     .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
-                    .then(if (onMissy != null) Modifier.clickable(role = Role.Button, onClick = onMissy) else Modifier),
+                    .clickable(role = Role.Button, onClick = onMissy)
+                    .semantics { contentDescription = "Missy" }
+                    .testTag("nav-missy"),
                 contentAlignment = Alignment.Center,
             ) { MissyMark(40.dp, MissyMood.Idle) }
             NavTab(
