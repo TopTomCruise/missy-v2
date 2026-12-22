@@ -115,5 +115,20 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder getReviseLetterOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return Whether the renameBrand field is set.
+   */
+  boolean hasRenameBrand();
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   * @return The renameBrand.
+   */
+  com.toptomcruise.missy.v2.DealUpdateRenameBrand getRenameBrand();
+  /**
+   * <code>.missy.v2.DealUpdateRenameBrand rename_brand = 8 [json_name = "renameBrand"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder getRenameBrandOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

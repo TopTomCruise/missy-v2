@@ -28,6 +28,8 @@ import {
   type BrandAssignmentResultJson,
   type BrandFactJson,
   type BrandFactMutationResultJson,
+  type BrandListJson,
+  type BrandMutationResultJson,
   type DealJson,
   type DealMutationResultJson,
   type DealSnapshotJson,
@@ -45,6 +47,7 @@ interface UpdateItemJson {
   answerPending?: { pendingId: string; answer: string; quote: string };
   updateTodo?: { todoId: string; dueDate: string; quote: string };
   reviseLetter?: { letterId: string; reason: string; subject?: string; body?: string; quote: string };
+  renameBrand?: { brandId: string; newName: string; quote: string };
 }
 
 interface UpdateSuggestionJson {
@@ -4169,6 +4172,142 @@ describe("更新狀況：調整未寄出的信稿（票 #287）", () => {
       expect(logs.join("\n")).not.toContain(secretSubject);
       expect(logs.join("\n")).not.toContain(secretBody);
       expect(logs.join("\n")).not.toContain(secretReason);
+      expect(logs.join("\n")).not.toContain(secretQuote);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("更新狀況：品牌改名（票 #303）", () => {
+  beforeEach(resetGlobalUsage);
+  const renameManually = async (app: UpdateApp, token: string, workspace: string, brandId: string, displayName: string, id: string, rev: string) => {
+    const r = await call<BrandMutationResultJson>(app, "POST", `/v1/brands/${brandId}/renames`, {
+      token,
+      json: { mutation: { workspace_id: workspace, client_mutation_id: id, entity_id: brandId, base_revision: rev }, display_name: displayName },
+    });
+    expect(r.status).toBe(200);
+  };
+  const brandOf = async (app: UpdateApp, token: string, brandId: string) =>
+    (await call<BrandListJson>(app, "GET", "/v1/brands", { token })).body.brands.find((brand) => brand.brandId === brandId);
+
+  it("模型收到這一案品牌；按完成走手動改名同一條路徑，品牌、案子、草稿下一次讀都是新名字，其他項目照套", async () => {
+    const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_apply", ticketPlan);
+    await renameManually(makeApp(), token, workspace, seeded.deal.brandId, "晴禾選品", "cm_brand_old", "1");
+    const quote = "品牌正式改為晴禾生活選品";
+    let seenBrand: unknown = null;
+    const app = updateApp((request) => {
+      seenBrand = (request as { context: { brand?: unknown } }).context.brand;
+      return { items: [{ kind: "rename_brand", brandId: seeded.deal.brandId, newName: "晴禾生活選品", quote }, { kind: "add_fact", text: "品牌改名了", quote }] };
+    });
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_brand_rename_create");
+    expect(created.status).toBe(201);
+    expect(seenBrand).toEqual({ brandId: seeded.deal.brandId, displayName: "晴禾選品", revision: 2 });
+    expect(created.body.items).toEqual([
+      { renameBrand: { brandId: seeded.deal.brandId, newName: "晴禾生活選品", quote } },
+      { addFact: { text: "品牌改名了", quote } },
+    ]);
+    expect((await brandOf(app, token, seeded.deal.brandId))?.displayName).toBe("晴禾選品");
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_apply");
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, true]);
+    expect(applied.body.items[0]?.item).toEqual({ renameBrand: { brandId: seeded.deal.brandId, newName: "晴禾生活選品", quote } });
+    expect(applied.body.facts.some((fact) => fact.text === "品牌改名了")).toBe(true);
+    const brand = await brandOf(app, token, seeded.deal.brandId);
+    expect(brand?.displayName).toBe("晴禾生活選品");
+    expect(brand?.revision).toBe("3");
+    const dealAfter = await call<{ deal: DealJson }>(app, "GET", `/v1/deals/${seeded.deal.dealId}`, { token });
+    expect(dealAfter.body.deal.brandDisplayName).toBe("晴禾生活選品");
+    expect(dealAfter.body.deal.shortName).toBe("五店擴點");
+    expect((await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token })).body.brandDisplayName).toBe("晴禾生活選品");
+  });
+
+  it("新名稱跟另一個既有品牌同名（去頭尾空白、英文不分大小寫）：不套用，收據原因 BRAND_NAME_TAKEN，其他項目照套", async () => {
+    const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_dup", ticketPlan);
+    const setup = makeApp();
+    await renameManually(setup, token, workspace, seeded.deal.brandId, "Qinghe Select", "cm_brand_old", "1");
+    expect((await call(setup, "POST", "/v1/brands", { token, json: { request_id: "cm_brand_other", display_name: "Qinghe Life" } })).status).toBe(201);
+    const quote = "英文名稱是 qinghe life";
+    const app = updateApp(() => ({
+      items: [{ kind: "rename_brand", brandId: seeded.deal.brandId, newName: " qinghe life ", quote }, { kind: "add_fact", text: "品牌改用英文名稱", quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_brand_rename_dup_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_dup_apply");
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, true]);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN");
+    expect(applied.body.facts.some((fact) => fact.text === "品牌改用英文名稱")).toBe(true);
+    const brand = await brandOf(app, token, seeded.deal.brandId);
+    expect(brand?.displayName).toBe("Qinghe Select");
+    expect(brand?.revision).toBe("2");
+  });
+
+  it("建議產生後 Tom 自己改過品牌名稱：以 Tom 的版本為準不套用，收據原因 TARGET_CHANGED，其他項目照套", async () => {
+    const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_human", ticketPlan);
+    const quote = "品牌正式改為晴禾生活選品";
+    const app = updateApp(() => ({
+      items: [{ kind: "rename_brand", brandId: seeded.deal.brandId, newName: "晴禾生活選品", quote }, { kind: "add_fact", text: "品牌改名了", quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_brand_rename_human_create");
+    expect(created.status).toBe(201);
+    await renameManually(makeApp(), token, workspace, seeded.deal.brandId, "Tom 自己改的名字", "cm_brand_human_edit", "1");
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_human_apply");
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, true]);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    expect(applied.body.facts.some((fact) => fact.text === "品牌改名了")).toBe(true);
+    const brand = await brandOf(app, token, seeded.deal.brandId);
+    expect(brand?.displayName).toBe("Tom 自己改的名字");
+    expect(brand?.revision).toBe("2");
+    expect((await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token })).body.brandDisplayName).toBe("Tom 自己改的名字");
+  });
+
+  it("別案 brand_id、跟現在同名、壞名稱與原句不在輸入：只丟那一項，其他合理建議照留", async () => {
+    const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_drop", ticketPlan);
+    const quote = "品牌是山霧設計";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "rename_brand", brandId: "brand_other", newName: "山霧設計", quote },
+        { kind: "rename_brand", brandId: seeded.deal.brandId, newName: " 未命名品牌 ", quote },
+        { kind: "rename_brand", brandId: seeded.deal.brandId, newName: "名".repeat(41), quote },
+        { kind: "rename_brand", brandId: seeded.deal.brandId, newName: "山霧設計", quote: "不在輸入的原句" },
+        { kind: "add_fact", text: "品牌是山霧設計", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_brand_rename_drop_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toEqual([{ addFact: { text: "品牌是山霧設計", quote } }]);
+  });
+
+  it("重送同一份套用只套用一次：同編號回原封不動結果，換新編號不再改版；日誌不記名稱與原句", async () => {
+    const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_replay", ticketPlan);
+    const secretName = "Z9Q_SECRET_BRAND_NEW";
+    const secretQuote = "Z9Q_SECRET_BRAND_QUOTE";
+    const app = updateApp(() => ({ items: [{ kind: "rename_brand", brandId: seeded.deal.brandId, newName: secretName, quote: secretQuote }] }));
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => logs.push(String(line)));
+    try {
+      const created = await submit(app, token, seeded.deal.dealId, secretQuote, "cm_brand_rename_replay_create");
+      expect(created.status).toBe(201);
+      const first = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_replay_apply");
+      expect(first.status).toBe(200);
+      expect(first.body.items[0]?.applied ?? false).toBe(true);
+      const replay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_replay_apply");
+      expect(replay.body).toEqual(first.body);
+      const newId = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_brand_rename_replay_apply_new");
+      expect(newId.body.receipt.mutation.clientMutationId).toBe("cm_brand_rename_replay_apply_new");
+      expect(newId.body.items).toEqual(first.body.items);
+      const brand = await brandOf(app, token, seeded.deal.brandId);
+      expect(brand?.displayName).toBe(secretName);
+      expect(brand?.revision).toBe("2");
+      expect(logs.join("\n")).not.toContain(secretName);
       expect(logs.join("\n")).not.toContain(secretQuote);
     } finally {
       spy.mockRestore();

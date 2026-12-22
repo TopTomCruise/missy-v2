@@ -425,7 +425,7 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
 
 data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
@@ -474,6 +474,7 @@ data class StatusUpdatePagerView(
     val answeredPendings: List<DealUpdateItemView> = emptyList(),
     val updatedTodos: List<DealUpdateItemView> = emptyList(),
     val revisedLetters: List<DealUpdateItemView> = emptyList(),
+    val renamedBrands: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )

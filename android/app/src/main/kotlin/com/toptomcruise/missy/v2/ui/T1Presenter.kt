@@ -2227,6 +2227,15 @@ class T1Presenter(
                     changes = changes,
                 )
             }
+            item.hasRenameBrand() -> {
+                val rename = item.renameBrand
+                val oldName = repository?.knownBrands()?.firstOrNull { it.id == rename.brandId }?.name ?: "目前名稱讀不到"
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.RENAME_BRAND,
+                    "$oldName → ${rename.newName}",
+                    rename.quote,
+                )
+            }
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2258,7 +2267,8 @@ class T1Presenter(
                     it.kind == DealUpdateItemKindUi.ADD_TODO ||
                         it.kind == DealUpdateItemKindUi.ANSWER_PENDING ||
                         it.kind == DealUpdateItemKindUi.UPDATE_TODO ||
-                        it.kind == DealUpdateItemKindUi.REVISE_LETTER
+                        it.kind == DealUpdateItemKindUi.REVISE_LETTER ||
+                        it.kind == DealUpdateItemKindUi.RENAME_BRAND
                 }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
@@ -2286,6 +2296,8 @@ class T1Presenter(
                     repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ->
                     repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ->
+                    repository?.knownBrands()?.firstOrNull { it.id == item.targetId }?.name ?: "品牌名稱"
                 else -> item.quote.ifBlank { "一項新案情" }
             }
             val targetPresent =
@@ -2294,7 +2306,9 @@ class T1Presenter(
                 item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
                     "這件待辦已經不在了"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
-                    if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER) {
+                    if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ||
+                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND
+                    ) {
                         "你已經改過，以你的版本為準，這次沒有套用"
                     } else {
                         "已經在別處改過，這次沒有套用"
@@ -2305,6 +2319,8 @@ class T1Presenter(
                     "這個待查已經回答過了"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->
                     "這封信已經不能改了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN ->
+                    "已經有同名的品牌"
                 else -> "這次沒有套用"
             }
             DealUpdateSkippedView(text, reason)
@@ -2345,6 +2361,7 @@ class T1Presenter(
             answeredPendings = items.filter { it.kind == DealUpdateItemKindUi.ANSWER_PENDING },
             updatedTodos = items.filter { it.kind == DealUpdateItemKindUi.UPDATE_TODO },
             revisedLetters = items.filter { it.kind == DealUpdateItemKindUi.REVISE_LETTER },
+            renamedBrands = items.filter { it.kind == DealUpdateItemKindUi.RENAME_BRAND },
             todos = current.todos,
             closeTodoIds = closeIds,
         )

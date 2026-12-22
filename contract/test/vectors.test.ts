@@ -63,6 +63,7 @@ import {
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
   DealUpdateItemSchema,
+  DealUpdateRenameBrandSchema,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
@@ -792,7 +793,7 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
 
-test("更新狀況：契約固定輸入上限、業務補充來源、七種建議（含新增待辦、改既有待辦、回答待查與調整未寄出的信稿）與未處理狀態", () => {
+test("更新狀況：契約固定輸入上限、業務補充來源、八種建議（含新增待辦、改既有待辦、回答待查、調整未寄出的信稿與品牌改名）與未處理狀態", () => {
   const vector = read("deal-update-suggestion.json");
   const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
   assert.deepEqual(endpoints["create"], {
@@ -821,7 +822,7 @@ test("更新狀況：契約固定輸入上限、業務補充來源、七種建�
 
   const request = fromJson(CreateDealUpdateRequestSchema, vector.request as JsonValue);
   assert.equal(request.clientMutationId, "cm_update_1");
-  assert.equal(request.text, "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄；報價單改到 12 月 28 日前寄給陳協理；預算上限 48 萬元，由陳協理核准");
+  assert.equal(request.text, "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄；報價單改到 12 月 28 日前寄給陳協理；預算上限 48 萬元，由陳協理核准；品牌正式改為晴禾生活選品");
   assert.deepEqual(Object.keys(toJson(CreateDealUpdateRequestSchema, request) as Record<string, unknown>).sort(), [
     "clientMutationId",
     "text",
@@ -838,10 +839,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、七種建�
   const suggestion = fromJson(DealUpdateSuggestionSchema, vector.suggestion as JsonValue);
   assert.equal(suggestion.status, DealUpdateStatus.PENDING);
   assert.equal(suggestion.source, BrandFactSourceKind.BUSINESS_SUPPLEMENT);
-  assert.equal(suggestion.items.length, 7);
+  assert.equal(suggestion.items.length, 8);
   assert.deepEqual(
     suggestion.items.map((item) => item.item.case),
-    ["addFact", "replaceFact", "closeTodo", "addTodo", "updateTodo", "answerPending", "reviseLetter"],
+    ["addFact", "replaceFact", "closeTodo", "addTodo", "updateTodo", "answerPending", "reviseLetter", "renameBrand"],
   );
   const asJson = toJson(DealUpdateSuggestionSchema, suggestion) as Record<string, unknown>;
   const items = asJson["items"] as Record<string, Record<string, unknown>>[];
@@ -884,6 +885,9 @@ test("更新狀況：契約固定輸入上限、業務補充來源、七種建�
     body: "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
     quote: "林經理說本季先暫緩",
   });
+  const renameJson = { brandId: "brand_qinghe", newName: "晴禾生活選品", quote: "品牌正式改為晴禾生活選品" };
+  assert.deepEqual(items[7]?.["renameBrand"], renameJson);
+  assert.deepEqual({ ...fromJson(DealUpdateRenameBrandSchema, renameJson) }, { $typeName: "missy.v2.DealUpdateRenameBrand", ...renameJson });
   // 回答待查欄位照票 #286：pending_id、answer、quote。
   const answerPending = fromJson(DealUpdateAnswerPendingSchema, {
     pendingId: "pending_qinghe_budget_owner",
@@ -929,15 +933,17 @@ test("更新狀況：契約固定輸入上限、業務補充來源、七種建�
   assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
   assert.equal(DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED, 3);
   assert.equal(DealUpdateApplySkipReason.LETTER_UNAVAILABLE, 4);
+  assert.equal(DealUpdateApplySkipReason.BRAND_NAME_TAKEN, 5);
 
   const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
   assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
-  assert.equal(applyResult.items.length, 7);
-  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true, true, true]);
+  assert.equal(applyResult.items.length, 8);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true, true, true, true]);
   assert.equal(applyResult.items[3]?.item?.item.case, "addTodo");
   assert.equal(applyResult.items[4]?.item?.item.case, "updateTodo");
   assert.equal(applyResult.items[5]?.item?.item.case, "answerPending");
   assert.equal(applyResult.items[6]?.item?.item.case, "reviseLetter");
+  assert.equal(applyResult.items[7]?.item?.item.case, "renameBrand");
   const answeredPendingFact = applyResult.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
   assert.equal(answeredPendingFact?.text, "預算上限 48 萬元，由總部陳協理核准");
   assert.equal(answeredPendingFact?.state, BrandFactState.CONFIRMED);
@@ -989,8 +995,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、七種建�
     ["updateTodo", 5],
     ["answerPending", 6],
     ["reviseLetter", 7],
+    ["renameBrand", 8],
   ]);
   assert.equal((vector.expect as Record<string, unknown>)["answer_pending_same_as_pending_answer"], true);
+  assert.equal((vector.expect as Record<string, unknown>)["rename_brand_same_as_manual_rename"], true);
   const legacyItem = fromJson(DealUpdateItemSchema, { futureUnknownKind: { text: "x" } }, { ignoreUnknownFields: true });
   assert.equal(legacyItem.item.case, undefined, "舊版收到不認得的 oneof 只會得到 ITEM_NOT_SET，不整包失敗");
 });

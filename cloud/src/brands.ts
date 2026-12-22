@@ -40,6 +40,11 @@ export function normalizeBrandDisplayName(raw: string): BrandNameResult {
   return { ok: true, value: trimmed };
 }
 
+/** 同名比對：去頭尾空白後英文不分大小寫完全相同（沿用選品牌面板「同名先列出來」的規則）。 */
+export function sameBrandDisplayName(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
 export type BrandSelection =
   | { readonly target: "existing"; readonly brandId: string }
   | { readonly target: "new"; readonly displayName: string };

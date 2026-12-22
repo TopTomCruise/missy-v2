@@ -8,8 +8,8 @@ import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
-// 更新狀況（票 #222／#223／#275／#285／#286／#287）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
-// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿」，
+// 更新狀況（票 #222／#223／#275／#285／#286／#287／#303）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿／品牌改名」，
 // 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
 // 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
 // 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -94,7 +94,18 @@ message DealUpdateReviseLetter {
   string quote = 5;
 }
 
-// 每一項只會是七種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 品牌改名（票 #303）。brand_id 必須是這一案所屬的品牌；new_name 是訊息明確顯示的正式名稱
+// （去頭尾空白後最多 40 字、不可含換行或控制字元，跟目前名稱一樣就丟掉這一項）；
+// 只在訊息明確顯示正式名稱、改名或錯字時建議，暱稱與簡稱不建議；
+// quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+// 套用走人手動改名（RenameBrand）的同一條雲端路徑；新名稱跟另一個既有品牌同名時不套用。
+message DealUpdateRenameBrand {
+  string brand_id = 1;
+  string new_name = 2;
+  string quote = 3;
+}
+
+// 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
@@ -104,6 +115,7 @@ message DealUpdateItem {
     DealUpdateUpdateTodo update_todo = 5;
     DealUpdateAnswerPending answer_pending = 6;
     DealUpdateReviseLetter revise_letter = 7;
+    DealUpdateRenameBrand rename_brand = 8;
   }
 }
 
@@ -154,6 +166,7 @@ enum DealUpdateApplySkipReason {
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL = 2; // 目標已不在這一案（已搬走或不存在）
   DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3; // 待查已被回答（手工或另一份建議）
   DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4; // 信稿已寄出或已刪除，不能再改
+  DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN = 5; // 新名稱跟另一個既有品牌同名
 }
 
 // 逐項結果，順序與 suggestion.items 相同，index 從 0 起算。
@@ -161,7 +174,7 @@ message DealUpdateApplyItemResult {
   uint32 index = 1;
   DealUpdateItem item = 2;
   bool applied = 3;
-  // 只有 applied=false 時有值，且只會是上面四種原因之一。
+  // 只有 applied=false 時有值，且只會是上面五種原因之一。
   DealUpdateApplySkipReason reason = 4;
   // 套用的 replace_fact：被取代前的舊案情（舊內容、舊來源、舊版本）；其他項目沒有。
   BrandFact previous_fact = 5;
