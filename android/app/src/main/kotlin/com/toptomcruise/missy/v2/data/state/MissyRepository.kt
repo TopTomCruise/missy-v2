@@ -75,6 +75,7 @@ import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.MeetingLabels
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
+import com.toptomcruise.missy.v2.data.draft.latestSuggestions
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
 import com.toptomcruise.missy.v2.data.handoff.Handoff
@@ -1601,12 +1602,23 @@ class MissyRepository(
 
     fun clearLetterDraftText(letterId: String, field: LetterField) = editor.clearLetterDraftText(letterId, field)
 
+    fun discardLetterDraftText(letterId: String, field: LetterField) = editor.discardUnchangedLetterDraft(letterId, field)
+
     /** 路上的改寫請求。 */
     val rewrites get() = editor.rewrites
 
     /** 「請 Missy 改」：雲端回建議後存在本機，畫面照存下的建議顯示。 */
-    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? =
-        editor.rewrite(letterId, field, paragraphIndex, ask)
+    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? {
+        val suggestion = editor.rewrite(letterId, field, paragraphIndex, ask) ?: return null
+        // 雲端改的是比手機新的那一版（別處改過、還沒拉到）：補拉一次，不然怎麼重新改寫都對不上。
+        if ((vault.letter(letterId)?.revision ?: 0) < suggestion.baseRevision) {
+            vault.letterDraftId(letterId)?.let { draftId ->
+                editor.markRefreshNeeded(draftId)
+                runCatching { editor.refreshPendingDrafts() }
+            }
+        }
+        return suggestion
+    }
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
@@ -2346,7 +2358,7 @@ class MissyRepository(
         val pendingCards = vault.pendingCards(draftId).map(editor::displayPending)
         val pending = pendingCards.map { it.question }
         val letters = vault.letters(draftId).map(editor::displayLetter)
-        val suggestions = vault.suggestions(draftId).map(editor::displaySuggestion)
+        val suggestions = vault.latestSuggestions(draftId).map(editor::displaySuggestion)
         val mutations = vault.legacyWrites()
         val queued = mutations.map { vault.syncEntityId(it) }.toSet()
         fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.legacyWritesForSyncEntity(entityId))
