@@ -1313,6 +1313,12 @@ class MissyRepository(
     /** 這一筆連網動作還在（等復原、送出中或等重試）。 */
     fun hasOnlineTodoAction(clientMutationId: String): Boolean = editor.onlineTodoActionById(clientMutationId) != null
 
+    /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上，跟著它一起送。 */
+    fun setTodoRemovalReason(
+        clientMutationId: String,
+        reason: com.toptomcruise.missy.v2.SuppressionReason,
+    ): Boolean = editor.setOnlineTodoRemovalReason(clientMutationId, reason)
+
     /**
      * 這一筆現在按「再送一次」會不會收下（票 #109 退修第 1 輪第 6 項）。
      * 連網送出的動作（待辦、待查、建議、跨品牌選案）沒有佇列列：斷網時直接回 Failed，畫面就不能亮著。

@@ -327,11 +327,11 @@
     },
     {
       "action": "todo.removeReason",
-      "ai": "planned",
-      "reason": "刪卡原因目前只顯示未存，模型讀不到；#280 會真的存下來。",
-      "ticket": "#280",
+      "ai": "human-only",
+      "reason": "刪卡原因由使用者選填，AI 不會替他決定；只有「以後別推這類」會帶進草稿與更新狀況 prompt 作為不要再建議。",
       "sources": [
         "android:T1Actions.todo",
+        "android:T1Actions.recordTodoRemovalReason",
         "cloud:POST /v1/todos/:todoId/actions"
       ]
     },

@@ -244,6 +244,26 @@ describe("更新狀況 model protocol", () => {
     );
   });
 
+  it("更新狀況帶上這一案最近被刪、以後別推這類的待辦：內容＋原因、最多十筆、最新的優先", () => {
+    const dismissedTodos = Array.from({ length: 12 }, (_, index) => ({
+      text: index === 0 ? "刪".repeat(200) : `已刪待辦${index}`,
+      reason: "dont_suggest_this_kind" as const,
+    }));
+    const context: DealUpdateDealContext = { ...CONTEXT, dismissedTodos };
+    const user = buildDealUpdateUserMessage(context, "客戶問下一步");
+
+    expect(user).toContain("這一案不要再建議的已刪除待辦");
+    expect(user).toContain(`- 以後別推這類｜${"刪".repeat(80)}\n`);
+    expect(user).not.toContain("刪".repeat(81));
+    expect(user).toContain("- 以後別推這類｜已刪待辦9\n");
+    expect(user).not.toContain("已刪待辦10");
+    expect(user).not.toContain("已刪待辦11");
+    expect(user.indexOf("已刪待辦1")).toBeLessThan(user.indexOf("已刪待辦9"));
+    expect(dealUpdateSystemPrompt()).toContain("這類不要再建議");
+    // 沒有被刪的待辦時不印空清單。
+    expect(buildDealUpdateUserMessage(CONTEXT, "客戶問下一步")).not.toContain("不要再建議的已刪除待辦");
+  });
+
   it("prompt 加入 add_todo 說明與例子、現在時間供相對日期換算，並保留防注入與原句規則", () => {
     const prompt = dealUpdateSystemPrompt();
     expect(prompt).toContain("add_todo");

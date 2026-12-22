@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { contextFrom, verifySessionToken } from "../src/auth";
+import type { DealUpdateDealContext } from "../src/dealUpdateProtocol";
 import { createFakeProviders } from "../src/providers/index";
 import type { WorkspaceDO } from "../src/workspace-do";
 import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
@@ -3758,6 +3759,82 @@ describe("更新狀況：改既有待辦內容或期限（票 #285）", () => {
       expect(logs.join("\n")).not.toContain(secretQuote);
       expect(logs.join("\n")).not.toContain(secretText);
       expect(logs.join("\n")).not.toContain(friday?.text ?? "週五寄五店導入時程給林經理");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("更新狀況帶上這一案「以後別推這類」的已刪待辦（票 #280）", () => {
+  it("Model 只收到這一案、原因是以後別推這類的已刪待辦；其他原因與別案不帶，日誌不記內容", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seededA = await seedWithPlan(token, workspace, "rec_reason_update_a", ticketPlan);
+    const seededB = await seedWithPlan(
+      token,
+      workspace,
+      "rec_reason_update_b",
+      (dealId) => ({ ...ticketPlan(dealId), todos: [{ text: "別的案子的待辦" }] }),
+      { shortName: "別的案子" },
+    );
+    const todosA = seededA.snapshot.todos;
+    const todoB = seededB.snapshot.todos[0];
+    if (todosA.length < 3 || todoB === undefined) throw new Error("種子待辦不足");
+
+    let now = Date.now();
+    const removeApp = makeApp({ now: () => now });
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    const remove = async (
+      todo: (typeof todosA)[number],
+      clientMutationId: string,
+      reason: string | undefined,
+    ): Promise<void> => {
+      now += 1_000;
+      const result = await call<ReceiptJson>(removeApp, "POST", `/v1/todos/${todo.todoId}/actions`, {
+        token,
+        json: {
+          mutation: {
+            workspace_id: workspace,
+            client_mutation_id: clientMutationId,
+            entity_id: todo.todoId,
+            base_revision: todo.revision,
+          },
+          kind: "TODO_ACTION_KIND_REMOVE",
+          ...(reason === undefined ? {} : { removal_reason: reason }),
+        },
+      });
+      expect(result.status).toBe(200);
+      expect(result.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    };
+    try {
+      await remove(todosA[0]!, "cm_reason_update_dont", "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND");
+      await remove(todosA[1]!, "cm_reason_update_early", "SUPPRESSION_REASON_TOO_EARLY");
+      await remove(todosA[2]!, "cm_reason_update_already", "SUPPRESSION_REASON_ALREADY_HANDLED");
+      await remove(todoB, "cm_reason_update_other_deal", "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND");
+
+      const seenContexts: DealUpdateDealContext[] = [];
+      const app = updateApp((request) => {
+        seenContexts.push((request as { context: DealUpdateDealContext }).context);
+        return { items: [] };
+      });
+      const result = await submit(app, token, seededA.deal.dealId, "客戶說先照原本安排", "cm_reason_update_submit");
+      expect(result.status).toBe(201);
+      expect(seenContexts).toHaveLength(1);
+      const context = seenContexts[0];
+      expect(context?.dismissedTodos).toEqual([
+        { text: todosA[0]!.text, reason: "dont_suggest_this_kind" },
+      ]);
+      const serialized = JSON.stringify(context?.dismissedTodos);
+      expect(serialized).not.toContain(todosA[1]!.text);
+      expect(serialized).not.toContain(todosA[2]!.text);
+      expect(serialized).not.toContain(todoB.text);
+      expect(logs.length).toBeGreaterThan(0);
+      expect(logs.join("\n")).not.toContain(todosA[0]!.text);
+      expect(logs.join("\n")).not.toContain(todoB.text);
     } finally {
       spy.mockRestore();
     }

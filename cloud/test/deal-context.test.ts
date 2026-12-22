@@ -664,3 +664,85 @@ describe("更新狀況套用後的下一場草稿（票 #223）", () => {
     ]);
   });
 });
+
+describe("下一場草稿帶上這一案「以後別推這類」的已刪待辦（票 #280）", () => {
+  it("只帶這一案、只有這個原因：內容＋原因、最新在前、最多 10 筆；別案與其他原因都不混入", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const dealA = await createDeal(setup, token, workspace, "cm_ctx_reason_deal_a", "五店擴點", BRAND_QINGHE);
+    const dealB = await createDeal(setup, token, workspace, "cm_ctx_reason_deal_b", "品牌官網改版", BRAND_QINGHE);
+
+    const dontSuggestTexts = Array.from({ length: 12 }, (_, index) => `D${index}`);
+    const alreadyText = "A_ALREADY";
+    const earlyText = "A_EARLY";
+    const otherDealText = "B_DONT";
+    const planA: DraftPlan = {
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: dealA.dealId,
+      customerHopes: [],
+      todos: [...dontSuggestTexts, alreadyText, earlyText].map((text) => ({ text })),
+    };
+    const planB: DraftPlan = {
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: dealB.dealId,
+      customerHopes: [],
+      todos: [{ text: otherDealText }],
+    };
+    const draftA = await createDraft(appWithPlan(planA), token, "rec_ctx_reason_a", BRAND_QINGHE);
+    const draftB = await createDraft(appWithPlan(planB), token, "rec_ctx_reason_b", BRAND_QINGHE);
+    const todoA = new Map(draftA.todos.map((todo) => [todo.text, todo]));
+    const todoB = new Map(draftB.todos.map((todo) => [todo.text, todo]));
+
+    let now = Date.now();
+    const removeApp = makeApp({ now: () => now });
+    const remove = async (todo: (typeof draftA.todos)[number], clientMutationId: string, reason: string) => {
+      now += 1_000;
+      const result = await call<ReceiptJson>(removeApp, "POST", `/v1/todos/${todo.todoId}/actions`, {
+        token,
+        json: {
+          mutation: {
+            workspace_id: workspace,
+            client_mutation_id: clientMutationId,
+            entity_id: todo.todoId,
+            base_revision: todo.revision,
+          },
+          kind: "TODO_ACTION_KIND_REMOVE",
+          removal_reason: reason,
+        },
+      });
+      expect(result.status).toBe(200);
+      expect(result.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    };
+
+    // 建立順序是 D0…D11，但先刪 D11、最後才刪 D0：最新的是 D0，不能用 rowid 順序冒充。
+    for (let index = 11; index >= 0; index -= 1) {
+      const todo = todoA.get(`D${index}`);
+      if (!todo) throw new Error(`缺少待辦 D${index}`);
+      await remove(todo, `cm_ctx_reason_d${index}`, "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND");
+    }
+    // 其他兩種原因更晚才刪，但只存不進模型的不要再建議。
+    await remove(todoA.get(alreadyText)!, "cm_ctx_reason_already", "SUPPRESSION_REASON_ALREADY_HANDLED");
+    await remove(todoA.get(earlyText)!, "cm_ctx_reason_early", "SUPPRESSION_REASON_TOO_EARLY");
+    await remove(todoB.get(otherDealText)!, "cm_ctx_reason_b", "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND");
+
+    const seen: DraftRequest[] = [];
+    await createDraft(appWithPlan(secondMeetingPlan(dealA.dealId), seen), token, "rec_ctx_reason_next", BRAND_QINGHE);
+    expect(seen).toHaveLength(1);
+    const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
+    const contextB = seen[0]?.deals?.find((deal) => deal.dealId === dealB.dealId);
+
+    expect(contextA?.dismissedTodos).toEqual(
+      dontSuggestTexts.slice(0, 10).map((text) => ({ text, reason: "dont_suggest_this_kind" })),
+    );
+    expect(contextB?.dismissedTodos).toEqual([{ text: otherDealText, reason: "dont_suggest_this_kind" }]);
+    const aJson = JSON.stringify(contextA?.dismissedTodos);
+    expect(aJson).not.toContain(otherDealText);
+    expect(aJson).not.toContain(alreadyText);
+    expect(aJson).not.toContain(earlyText);
+    expect(aJson).not.toContain("D10");
+    expect(aJson).not.toContain("D11");
+  });
+});

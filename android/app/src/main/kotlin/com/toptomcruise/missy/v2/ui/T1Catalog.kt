@@ -103,7 +103,14 @@ fun T1CatalogScreen(
                                     actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
                                     onAction = { notice.undo?.let { actions.undo(it.clientMutationId) } },
                                     reasons = notice.reasons,
-                                    onReason = { actions.notice("已記下原因：$it") },
+                                    onReason = { reason ->
+                                        val mapped = suppressionReasonOfLabel(reason)
+                                        val undo = notice.undo
+                                        if (undo != null && mapped != null) {
+                                            actions.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                                        }
+                                        actions.notice("已記下原因：$reason")
+                                    },
                                 )
                             }
                         }

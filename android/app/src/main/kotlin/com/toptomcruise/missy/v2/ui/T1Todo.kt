@@ -263,7 +263,7 @@ private fun TodoCard(
         session.notice = NoticeView(
             "已移除這張待辦卡",
             UndoView(id, "已移除這張待辦卡"),
-            reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+            reasons = TODO_REMOVAL_REASON_LABELS,
         )
     }
     SwipeCard(
