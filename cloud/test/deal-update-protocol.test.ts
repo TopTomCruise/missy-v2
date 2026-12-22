@@ -28,6 +28,10 @@ const CONTEXT: DealUpdateDealContext = {
     { todoId: "todo_done", text: "已完成的待辦", state: "DONE", revision: 4 },
     { todoId: "todo_dismissed", text: "已移除的待辦", state: "DISMISSED", revision: 5 },
   ],
+  pendings: [
+    { pendingId: "pending_qinghe_budget_owner", question: "預算上限與最終核決人是誰？" },
+    { pendingId: "pending_qinghe_old_pos", question: "門市舊 POS 是用哪一家？" },
+  ],
 };
 
 describe("更新狀況 input validation", () => {
@@ -98,6 +102,93 @@ describe("更新狀況 model protocol", () => {
         "not_an_object",
       ]),
     );
+  });
+
+
+  it("回答待查：接受 answer_pending，原句須逐字在輸入、答案空白只丟該項", () => {
+    const input = "陳協理說預算上限 48 萬元由他核准；舊 POS 是鼎新。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          {
+            kind: "answer_pending",
+            pendingId: "pending_qinghe_budget_owner",
+            answer: "上限 48 萬元，由陳協理核准",
+            quote: "預算上限 48 萬元由他核准",
+          },
+          { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: "鼎新", quote: "不存在的原句" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_budget_owner", answer: "   ", quote: "預算上限 48 萬元由他核准" },
+          { kind: "answer_pending", pending_id: "pending_qinghe_old_pos", answer: "鼎新", quote: "舊 POS 是鼎新." },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_budget_owner",
+        answer: "上限 48 萬元，由陳協理核准",
+        quote: "預算上限 48 萬元由他核准",
+      },
+      { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: "鼎新", quote: "舊 POS 是鼎新。" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["quote_not_in_input", "missing_text"]),
+    );
+  });
+
+  it("模型給的 pending_id 不屬於這一案或缺 id 只丟那一項；答案過長沿用 120 字截短規則、其他照留", () => {
+    const input = "預算上限 48 萬元由陳協理核准；三店改五店。";
+    const longAnswer = "長".repeat(130);
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "answer_pending", pendingId: "pending_other_deal", answer: "別案的答案", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_budget_owner", answer: "上限 48 萬元，由陳協理核准", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", answer: "沒有 id", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: longAnswer, quote: "三店改五店" },
+          { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_budget_owner",
+        answer: "上限 48 萬元，由陳協理核准",
+        quote: "預算上限 48 萬元由陳協理核准",
+      },
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_old_pos",
+        answer: `${"長".repeat(120)}…`,
+        quote: "三店改五店",
+      },
+      { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["unknown_target", "missing_target"]),
+    );
+    expect(result.dropped.filter((item) => item.reason === "text_too_long")).toHaveLength(0);
+  });
+
+  it("prompt 加入 answer_pending 說明與例子，並把這一案未回答的待查 id 與問題文字當資料帶上", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("answer_pending");
+    expect(prompt).toContain("pendingId");
+    expect(prompt).toContain("answer");
+    expect(prompt).toContain("只是相關");
+    expect(prompt).toContain("陳協理");
+    const user = buildDealUpdateUserMessage(CONTEXT, "陳協理說預算上限 48 萬元由他核准");
+    expect(user).toContain("這一案還沒回答的待查");
+    expect(user).toContain("pending_qinghe_budget_owner｜預算上限與最終核決人是誰？");
+    expect(user).toContain("pending_qinghe_old_pos｜門市舊 POS 是用哪一家？");
+    expect(user).toContain("不可信資料");
   });
 
   it("新增待辦：接受 add_todo（期限可空、可為日期或當地時刻），原句須逐字在輸入裡", () => {

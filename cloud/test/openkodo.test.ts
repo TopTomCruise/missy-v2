@@ -90,7 +90,7 @@ function dealUpdateInput() {
     workspaceId: WORKSPACE,
     dealId: DealId.trust("deal_1"),
     inputText: "客戶說下週再談",
-    context: { dealId: "deal_1", shortName: "測試案", facts: [], todos: [] },
+    context: { dealId: "deal_1", shortName: "測試案", facts: [], todos: [], pendings: [] },
   };
 }
 

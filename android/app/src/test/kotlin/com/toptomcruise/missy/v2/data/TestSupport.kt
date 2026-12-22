@@ -31,6 +31,7 @@ import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
@@ -887,6 +888,7 @@ class FakeCloudApi : CloudApi {
         var workspaceId: String = "ws_test",
         val facts: MutableList<BrandFact> = mutableListOf(),
         val todos: MutableList<com.toptomcruise.missy.v2.TodoCard> = mutableListOf(),
+        val pendings: MutableList<PendingQuestion> = mutableListOf(),
     )
 
     data class UpdateCreateCall(val dealId: String, val text: String, val clientMutationId: String)
@@ -931,8 +933,57 @@ class FakeCloudApi : CloudApi {
         workspaceId: String,
         facts: List<BrandFact>,
         todos: List<com.toptomcruise.missy.v2.TodoCard>,
+        pendings: List<PendingQuestion> = emptyList(),
     ) {
-        updateDeals[dealId] = UpdateDealState(brandId, workspaceId, facts.toMutableList(), todos.toMutableList())
+        updateDeals[dealId] = UpdateDealState(
+            brandId,
+            workspaceId,
+            facts.toMutableList(),
+            todos.toMutableList(),
+            pendings.toMutableList(),
+        )
+    }
+
+    /** 模擬 Tom 在別台裝置手動回答待查：雲端已經存好事實、待查也標成已回答。 */
+    fun answerPendingOnServer(dealId: String, pendingId: String, answer: String) {
+        val state = updateDeals[dealId] ?: return
+        answerPendingInState(state, dealId, pendingId, answer, updateNowMs())
+    }
+
+    /** 回 null 表示這次真的回答成功；否則回這項不套用的原因（跟雲端狀態機一致）。 */
+    private fun answerPendingInState(
+        state: UpdateDealState,
+        dealId: String,
+        pendingId: String,
+        answer: String,
+        now: Long,
+    ): DealUpdateApplySkipReason? {
+        val at = state.pendings.indexOfFirst { it.pendingId == pendingId }
+        if (at < 0) return DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL
+        val current = state.pendings[at]
+        if (current.status != PendingStatus.PENDING_STATUS_OPEN) {
+            return DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED
+        }
+        val factId = "bfact_${pendingId.removePrefix("pending_")}"
+        val fact = BrandFact.newBuilder()
+            .setWorkspaceId(state.workspaceId)
+            .setBrandId(state.brandId)
+            .setDealId(dealId)
+            .setBrandFactId(factId)
+            .setPendingId(pendingId)
+            .setText(answer)
+            .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(now))
+            .setConfirmedAt(timestampFromEpochMillis(now))
+            .build()
+        state.facts += fact
+        state.pendings[at] = current.toBuilder()
+            .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+            .setBrandFactId(factId)
+            .setRevision(current.revision + 1)
+            .build()
+        return null
     }
 
     fun seedUpdateSuggestion(suggestion: DealUpdateSuggestion) {
@@ -1177,6 +1228,21 @@ class FakeCloudApi : CloudApi {
                             .build()
                         state.todos += created
                         results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                    }
+                    item.hasAnswerPending() -> {
+                        val skip = answerPendingInState(
+                            state,
+                            dealId,
+                            item.answerPending.pendingId,
+                            item.answerPending.answer,
+                            now,
+                        )
+                        results += DealUpdateApplyItemResult.newBuilder()
+                            .setIndex(index)
+                            .setItem(item)
+                            .setApplied(skip == null)
+                            .apply { if (skip != null) setReason(skip) }
+                            .build()
                     }
                 }
             }

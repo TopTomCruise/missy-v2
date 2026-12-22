@@ -92,6 +92,7 @@ const CONTEXT: DealUpdateDealContext = {
     { factId: "bfact_b", text: "預算已核", state: "confirmed", revision: 5 },
   ],
   todos: [{ todoId: "todo_a", text: "約下週三", state: "1", revision: 3 }],
+  pendings: [{ pendingId: "pending_a", question: "誰負責簽核？" }],
 };
 
 const INPUT = "三店改五店，本季先暫緩。";
@@ -106,11 +107,11 @@ interface ItemPlan {
 }
 
 const itemPlanArb: fc.Arbitrary<ItemPlan> = fc.record({
-  kind: fc.constantFrom("add_fact", "replace_fact", "close_todo", "add_todo", "update_todo", "delete_all"),
+  kind: fc.constantFrom("add_fact", "replace_fact", "close_todo", "add_todo", "answer_pending", "update_todo", "delete_all"),
   text: fc.constantFrom("五店擴點", "本季先暫緩", "", "長".repeat(61), "長".repeat(130)),
 
   quote: fc.constantFrom("三店改五店", "本季先暫緩", "客戶說打八折", ""),
-  targetId: fc.constantFrom("bfact_a", "bfact_b", "bfact_other", "todo_a", "todo_other", ""),
+  targetId: fc.constantFrom("bfact_a", "bfact_b", "bfact_other", "todo_a", "todo_other", "pending_a", "pending_other", ""),
   dueDate: fc.constantFrom("2026-12-30", "一月初", ""),
   humanState: fc.boolean(),
 });
@@ -121,9 +122,9 @@ interface ModelExpectation {
 }
 
 const SAFETY_STATEMENT =
-  "For every 輸入、案子快照與模型 items，materializeDealUpdatePlan 回傳的每一項都只有五種合法 kind：quote 去掉頭尾空白後非空且正規化（連續空白與換行壓成一格、全形／半形標點相同）後真的出現在輸入裡（最多留 60 字），add_fact／replace_fact／add_todo／update_todo 的 text 非空、超過 120 字截成 120 字加「…」（不丟整項），update_todo 的 text 與 dueDate 至少一個跟原本不同且各自合法（同一欄位壞只丟該欄，兩欄都沒改才丟整項），replace_fact／close_todo／update_todo 的目標必須在這一案快照裡且 baseRevision 等於快照版本，帶任何已確認／state／confirmed 欄位的項目一律丟掉；items 不是陣列才回 null。";
+  "For every 輸入、案子快照與模型 items，materializeDealUpdatePlan 回傳的每一項都只有六種合法 kind：quote 去掉頭尾空白後非空且正規化（連續空白與換行壓成一格、全形／半形標點相同）後真的出現在輸入裡（最多留 60 字），add_fact／replace_fact／add_todo／update_todo 的 text 與 answer_pending 的 answer 非空、超過 120 字截成 120 字加「…」（不丟整項），update_todo 的 text 與 dueDate 至少一個跟原本不同且各自合法（同一欄位壞只丟該欄，兩欄都沒改才丟整項），replace_fact／close_todo／update_todo 的目標必須在這一案快照裡且 baseRevision 等於快照版本，answer_pending 的 pendingId 必須在這一案未回答待查清單裡，帶任何已確認／state／confirmed 欄位的項目一律丟掉；items 不是陣列才回 null。";
 const SAFETY_AUTHORITY =
-  "票 #222「原句不在輸入裡、目標不屬於這一案、格式壞：只丟那一項」「模型不能把案情寫成已確認」、票 #275 add_todo、票 #279 原句寬容比對與文字上限 120 字、票 #285 update_todo，與 cloud/AGENTS.md §2 不可信輸入隔離。";
+  "票 #222「原句不在輸入裡、目標不屬於這一案、格式壞：只丟那一項」「模型不能把案情寫成已確認」、票 #275 add_todo、票 #279 原句寬容比對與文字上限 120 字、票 #285 update_todo、票 #286 answer_pending，與 cloud/AGENTS.md §2 不可信輸入隔離。";
 const SAFETY_LIMITS =
   "只檢查解析出的建議與丟棄規則；不檢查模型建議內容好不好、不檢查資料庫或 HTTP 寫入（那些在 cloud/test/deal-update.test.ts）。";
 
@@ -177,6 +178,12 @@ oracleProperty<readonly ItemPlan[], ModelExpectation>({
           quote: shortQuote,
           baseRevision: todo.revision,
         });
+      } else if (item.kind === "answer_pending") {
+        const answer = item.text.trim();
+        const pending = CONTEXT.pendings.find((entry) => entry.pendingId === item.targetId);
+        if (answer.length > 0 && pending !== undefined) {
+          expected.push({ kind: "answer_pending", pendingId: pending.pendingId, answer: clipText(answer), quote: shortQuote });
+        }
       }
     }
     return { plan: { items: expected }, count: expected.length };
@@ -185,13 +192,15 @@ oracleProperty<readonly ItemPlan[], ModelExpectation>({
     const raw = {
       items: items.map((item) => ({
         kind: item.kind,
-        text: item.text,
+        ...(item.kind === "answer_pending" ? { answer: item.text } : { text: item.text }),
         quote: item.quote,
         ...(item.kind === "close_todo"
           ? { todoId: item.targetId }
           : item.kind === "update_todo"
             ? { todoId: item.targetId, dueDate: item.dueDate }
-            : { factId: item.targetId }),
+            : item.kind === "answer_pending"
+              ? { pendingId: item.targetId }
+              : { factId: item.targetId }),
         ...(item.humanState ? { state: "confirmed" } : {}),
       })),
     };

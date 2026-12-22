@@ -484,6 +484,7 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
             pager.updatedTodos.forEachIndexed { index, item -> SuggestedUpdateTodoCard(item, pager.timeLabel, index) }
             pager.suggestedFacts.forEachIndexed { index, item -> SuggestedFactCard(item, pager.timeLabel, index) }
             pager.addedTodos.forEachIndexed { index, item -> SuggestedAddTodoCard(item, pager.timeLabel, index) }
+            pager.answeredPendings.forEachIndexed { index, item -> SuggestedAnswerPendingCard(item, pager.timeLabel, index) }
             T1Text("待辦", MissyType.label, MissyColors.textSecondary)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 pager.todos.forEach { todo ->
@@ -562,6 +563,27 @@ private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, in
         T1Text(item.title, MissyType.titleCard)
         val dueLabel = item.dueLabel ?: "期限待確認"
         Meta(if (dueLabel == "期限待確認") dueLabel else "期限：$dueLabel")
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedAnswerPendingCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-answer-pending:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("回答待查", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        Meta("待查的問題")
+        T1Text(item.pendingQuestion ?: "待查問題暫時讀不到", MissyType.titleRow)
+        Meta("建議的答案")
+        T1Text(item.title, MissyType.titleCard)
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

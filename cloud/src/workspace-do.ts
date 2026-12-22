@@ -9,6 +9,7 @@ import {
   ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
   DealUpdateAddTodoSchema,
+  DealUpdateAnswerPendingSchema,
   DealUpdateApplyItemResultSchema,
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
@@ -129,6 +130,7 @@ import {
   parseStoredApplyOutcomes,
   type ApplyFactSnapshot,
   type ApplyItemOutcome,
+  type ApplyPendingSnapshot,
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
@@ -415,6 +417,21 @@ export type BeginDealUpdateOutcome =
   | { readonly kind: "replayed"; readonly suggestionJson: string }
   | { readonly kind: "busy"; readonly retryAfterMs: number }
   | { readonly kind: "acquired"; readonly claim: ClaimHandover; readonly context: DealUpdateDealContext };
+
+function pendingApplyStatusOf(status: number): ApplyPendingSnapshot["status"] {
+  switch (status) {
+    case PendingStatus.OPEN:
+      return "open";
+    case PendingStatus.ANSWERED:
+      return "answered";
+    case PendingStatus.NOT_DISCUSSED:
+      return "not_discussed";
+    case PendingStatus.NEVER_ASK_AGAIN:
+      return "never_ask_again";
+    default:
+      return "answered";
+  }
+}
 
 function dealUpdateApplyStatusOf(status: DealUpdateStatus): SuggestionApplyStatus {
   switch (status) {
@@ -1146,6 +1163,18 @@ export class WorkspaceDO extends DurableObject<Env> {
             finished: state === TodoState.DONE || state === TodoState.DISMISSED,
           };
         });
+      const pendings: ApplyPendingSnapshot[] = this.sql()
+        .exec(
+          `SELECT p.pending_id, p.status FROM pending p
+             JOIN draft d ON d.draft_id = p.draft_id
+            WHERE d.deal_id = ? ORDER BY p.rowid`,
+          dealId,
+        )
+        .toArray()
+        .map((pendingRow) => ({
+          pendingId: text(pendingRow, "pending_id"),
+          status: pendingApplyStatusOf(num(pendingRow, "status")),
+        }));
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1155,6 +1184,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         items,
         facts,
         todos,
+        pendings,
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1226,6 +1256,17 @@ export class WorkspaceDO extends DurableObject<Env> {
                 reminderTitle: "",
                 dealId,
               });
+              break;
+            }
+            case "answer_pending": {
+              // 跟人手動回答待查（PendingAnswer TEXT）共用的同一條寫入路徑。
+              const pendingRow = this.sql()
+                .exec("SELECT * FROM pending WHERE pending_id = ?", change.pendingId)
+                .toArray()[0];
+              if (pendingRow === undefined || num(pendingRow, "status") !== PendingStatus.OPEN) {
+                throw new Error("回答待查時目標狀態已改變");
+              }
+              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt);
               break;
             }
             case "update_todo": {
@@ -1337,7 +1378,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         ? DealUpdateApplySkipReason.UNSPECIFIED
         : outcome.reason === "target_changed"
           ? DealUpdateApplySkipReason.TARGET_CHANGED
-          : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
+          : outcome.reason === "target_not_in_deal"
+            ? DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL
+            : DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
       item: this.dealUpdateItemMessage(item),
@@ -1378,6 +1421,15 @@ export class WorkspaceDO extends DurableObject<Env> {
       )
       .toArray();
     const dismissedTodos = this.dismissedTodosByDeal(deal.brandId).get(deal.dealId) ?? [];
+    const pendingRows = this.sql()
+      .exec(
+        `SELECT p.pending_id, p.reason FROM pending p
+           JOIN draft d ON d.draft_id = p.draft_id
+          WHERE d.deal_id = ? AND p.status = ? ORDER BY p.rowid`,
+        deal.dealId,
+        PendingStatus.OPEN,
+      )
+      .toArray();
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
@@ -1401,6 +1453,10 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(dueAt === null ? {} : { dueAt }),
         };
       }),
+      pendings: pendingRows.map((row) => ({
+        pendingId: text(row, "pending_id"),
+        question: text(row, "reason"),
+      })),
     };
   }
 
@@ -1460,6 +1516,17 @@ export class WorkspaceDO extends DurableObject<Env> {
             value: create(DealUpdateAddTodoSchema, {
               text: item.text,
               dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "answer_pending":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "answerPending",
+            value: create(DealUpdateAnswerPendingSchema, {
+              pendingId: item.pendingId,
+              answer: item.answer,
               quote: item.quote,
             }),
           },
@@ -1930,6 +1997,44 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
+  /**
+   * 人手動回答（PendingAnswer CONFIRM／TEXT）與更新狀況建議回答待查共用的唯一寫入路徑：
+   * 存成已確認品牌事實（跟著草稿的案子走），並把待查標成已回答、版號加一。
+   */
+  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string): void {
+    const pendingId = PendingId.trust(text(row, "pending_id"));
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
+    const brandId = BrandId.trust(text(draftRow, "brand_id"));
+    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
+    const dealId = maybeText(draftRow, "deal_id");
+    const factId = brandFactIdFor(pendingId);
+    this.sql().exec(
+      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                 state, source_json, confirmed_at, later_until, revision, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
+       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
+         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
+         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+      factId,
+      text(row, "draft_id"),
+      brandId,
+      answerText,
+      pendingId,
+      createdAt,
+      dealId,
+      BrandFactState.CONFIRMED,
+      createdAt,
+      createdAt,
+    );
+    this.sql().exec(
+      "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+      PendingStatus.ANSWERED,
+      factId,
+      num(row, "revision") + 1,
+      pendingId,
+    );
+  }
+
   async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
     const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
@@ -1953,41 +2058,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
-    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
-    const dealId = maybeText(draftRow, "deal_id");
     const createdAt = new Date().toISOString();
 
     switch (answer.kind) {
       case PendingAnswerKind.CONFIRM:
       case PendingAnswerKind.TEXT: {
         if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
-        const factId = brandFactIdFor(pendingId);
         this.ctx.storage.transactionSync(() => {
-          this.sql().exec(
-            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                       state, source_json, confirmed_at, later_until, revision, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
-             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-               state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-               later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
-            factId,
-            text(row, "draft_id"),
-            brandId,
-            answer.text,
-            pendingId,
-            createdAt,
-            dealId,
-            BrandFactState.CONFIRMED,
-            createdAt,
-            createdAt,
-          );
-          this.sql().exec(
-            "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
-            PendingStatus.ANSWERED,
-            factId,
-            revision + 1,
-            pendingId,
-          );
+          this.applyPendingTextAnswer(row, answer.text, createdAt);
         });
         return this.saveReceipt("pending_answer", mutation, this.appliedReceipt(mutation, revision + 1));
       }

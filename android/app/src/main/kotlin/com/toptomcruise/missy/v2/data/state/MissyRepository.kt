@@ -600,6 +600,10 @@ class MissyRepository(
     fun statusUpdateSkipped(dealId: String): List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> =
         deals?.statusUpdateSkipped(dealId).orEmpty()
 
+    /** 待查的問題文字（更新狀況建議回答待查顯示用）；不在本機就回 null。 */
+    fun pendingQuestion(pendingId: String): String? =
+        vault.pendingCard(pendingId)?.question?.reason?.takeIf { it.isNotBlank() }
+
     suspend fun flushStatusUpdateApplies(): Long? = deals?.flushOnlineStatusApplies()?.earliestDueInMs
 
     // ---------------------------------------------------------------- 案情事實（票 #58）
