@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Contact, CreateContact } from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import type { Contact, CreateContact, DeleteContact, UpdateContact } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import type { WorkspaceContext } from "../src/auth";
 import type { ContactCandidate, ContactWriteInput } from "../src/contacts";
 import { Ephemeral } from "../src/ephemeral";
@@ -27,6 +27,9 @@ type _LogHasNoCallJudgementLeak = AssertFalse<
 // 聯絡人契約、DO 寫入介面與模型候選型別：電話、LINE、公司、職稱、統編都不能進型別（職稱是契約欄位，不在此列）。
 type _ContactHasNoLocalFields = AssertFalse<
   NoKey<Contact, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
+>;
+type _ContactChangesHaveNoLocalFields = AssertFalse<
+  NoKey<UpdateContact | DeleteContact, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">
 >;
 type _CreateContactHasNoLocalFields = AssertFalse<
   NoKey<CreateContact, "phone" | "companyPhone" | "phoneExtension" | "lineName" | "company" | "taxId">

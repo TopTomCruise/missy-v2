@@ -34,6 +34,8 @@ import {
   ContactSchema,
   ContactState,
   CreateContactSchema,
+  DeleteContactSchema,
+  UpdateContactSchema,
   type Contact,
 } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import {
@@ -135,8 +137,10 @@ import {
   normalizeContactInput,
   type ContactCandidate,
   type ContactInputProblem,
+  type ContactWriteInput,
 } from "./contacts";
 import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
+import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
 import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
@@ -232,19 +236,6 @@ interface BrandRow {
   revision: number;
   createdAt: string;
   updatedAt: string;
-}
-
-interface ContactRow {
-  contactId: ContactId;
-  name: string;
-  email: string;
-  title: string;
-  revision: number;
-  state: ContactState;
-  createdAt: string;
-  updatedAt: string;
-  deletedAt: string | null;
-  brandIds: string[];
 }
 
 function contactStateFromDb(value: number): ContactState {
@@ -596,6 +587,8 @@ type ReceiptOperation =
   | "brand_rename"
   | "brand_create"
   | "contact_create"
+  | "contact_edit"
+  | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
   | "deal_update_apply";
@@ -611,6 +604,8 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "brand_rename",
   "brand_create",
   "contact_create",
+  "contact_edit",
+  "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
   "deal_update_apply",
@@ -2803,23 +2798,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     const mutation = this.mutationOf(request.mutation);
     if (mutation.entityId !== this.#workspaceId) throw ApiError.badRequest("mutation.entity_id 必須等於 workspace_id");
     if (mutation.baseRevision !== 0n) throw ApiError.badRequest("新增聯絡人的 base_revision 必須是 0");
-    const normalized = normalizeContactInput({
-      brandIds: request.brandIds,
-      name: request.name,
-      email: request.email,
-      title: request.title,
-    });
-    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
-    for (const rawBrandId of normalized.value.brandIds) {
-      const brandId = BrandId.parse(rawBrandId);
-      if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
-    }
+    const value = this.contactInput(request);
     const replayed = this.replayReceipt("contact_create", mutation);
     if (replayed !== null) return { created: false, resultJson: replayed };
     return this.ctx.storage.transactionSync(() => {
-      const emailOwner = normalized.value.email.length === 0 ? null : this.contactRowByActiveEmail(normalized.value.email);
+      const emailOwner = value.email.length === 0 ? null : this.contactRowByActiveEmail(value.email);
       const decision = decideContactCreate({
-        normalized: normalized.value,
+        normalized: value,
         activeEmailOwner:
           emailOwner === null ? null : { contactId: emailOwner.contactId, revision: emailOwner.revision },
       });
@@ -2844,16 +2829,16 @@ export class WorkspaceDO extends DurableObject<Env> {
         `INSERT INTO contact (contact_id, name, email, email_norm, title, revision, state, created_at, updated_at, deleted_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
         contactId,
-        normalized.value.name,
-        normalized.value.email,
-        normalized.value.email,
-        normalized.value.title,
+        value.name,
+        value.email,
+        value.email,
+        value.title,
         1,
         CONTACT_STATE_ACTIVE,
         now,
         now,
       );
-      for (const brandId of normalized.value.brandIds) {
+      for (const brandId of value.brandIds) {
         this.sql().exec("INSERT INTO contact_brand (contact_id, brand_id) VALUES (?, ?)", contactId, brandId);
       }
       const contact = this.loadContactRow(contactId);
@@ -2863,6 +2848,61 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.saveReceipt("contact_create", mutation, resultJson);
       return { created: true, resultJson };
     });
+  }
+
+  /** 修改聯絡人（票 #292）：base_revision 樂觀鎖；判斷與寫入在 contactWrites.ts。 */
+  async updateContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(UpdateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const contactId = this.contactTarget(contactIdRaw, mutation);
+    const value = this.contactInput(request);
+    return this.contactWrite("contact_edit", mutation, () => writeContactUpdate(this.contactPort(), contactId, mutation, value));
+  }
+
+  /** 軟刪除聯絡人（票 #292）。 */
+  async deleteContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(DeleteContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const contactId = this.contactTarget(contactIdRaw, mutation);
+    return this.contactWrite("contact_delete", mutation, () => writeContactDelete(this.contactPort(), contactId, mutation));
+  }
+
+  private contactTarget(raw: string, mutation: MutationRef): ContactId {
+    const contactId = ContactId.parse(raw);
+    if (contactId === null) throw ApiError.badRequest("contact_id 格式不正確");
+    if (mutation.entityId !== contactId) throw ApiError.badRequest("mutation.entity_id 必須等於 contact_id");
+    return contactId;
+  }
+
+  /** 正規化四個雲端欄位並確認品牌都是這個帳號的。 */
+  private contactInput(input: ContactWriteInput): ContactWriteInput {
+    const normalized = normalizeContactInput(input);
+    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
+    for (const rawBrandId of normalized.value.brandIds) {
+      const brandId = BrandId.parse(rawBrandId);
+      if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
+    }
+    return normalized.value;
+  }
+
+  private contactWrite(operation: ReceiptOperation, mutation: MutationRef, write: () => string): string {
+    const replayed = this.replayReceipt(operation, mutation);
+    if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => this.saveReceipt(operation, mutation, write()));
+  }
+
+  private contactPort(): ContactWritePort {
+    const receipt = (json: string): Receipt => fromJson(ReceiptSchema, JSON.parse(json) as JsonValue);
+    return {
+      sql: this.sql(),
+      load: (contactId) => this.loadContactRow(contactId),
+      activeByEmail: (email) => this.contactRowByActiveEmail(email),
+      applied: (mutation, revision) => receipt(this.appliedReceipt(mutation, revision)),
+      conflict: (mutation, field, serverRevision) => receipt(this.staleReceipt(mutation, field, serverRevision)),
+      result: (value, contact, existing) => this.contactMutationResult(value, contact, existing),
+    };
   }
 
   // ---------------------------------------------------------------- 品牌
