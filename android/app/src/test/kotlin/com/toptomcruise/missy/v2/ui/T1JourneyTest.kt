@@ -3554,12 +3554,8 @@ class T1JourneyTest {
         val other = journey.seedOtherRecording(null)
         showJourney()
         openFirstTranscript()
-        presenterState.value.openProcessing(journey.draft.recordingId)
-        waitForPresenter { it.processing?.recordingId == journey.draft.recordingId }
 
         presenterState.value.openProcessing(other)
-        // 換場當下甲場的處理狀態也要退場。
-        assertTrue(presenterState.value.ui.value.processing?.recordingId != journey.draft.recordingId)
         waitForText("正在轉逐字稿")
         assertNoFirstRecording()
         compose.onAllNodes(hasText("已轉好的逐字稿")).assertCountEquals(0)

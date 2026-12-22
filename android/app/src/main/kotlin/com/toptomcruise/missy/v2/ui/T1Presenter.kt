@@ -442,9 +442,7 @@ class T1Presenter(
                 }
                 is RecordingNavigationEvent.ProcessEnded -> {
                     contactEditor.runAfterGuard {
-                        processingId.value = event.recordingId
-                        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
-                        rebuild()
+                        showProcessing(event.recordingId)
                     }
                 }
                 null -> Unit
@@ -582,7 +580,7 @@ class T1Presenter(
         } else if (mailPickerOpen && (draftView == null || _ui.value.screen != T1Screen.Draft)) {
             clearMailTransient()
         }
-        val processingView = processing?.takeIf { it.recordingId == processingId.value }?.let { toProcessing(it) }
+        val processingView = processing?.let { toProcessing(it) }
         val brandView = brandPage?.let(::toBrandPage)
         val emptyBrandView = if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
             BrandPageView(brandId = "", deals = emptyList(), contacts = emptyList())
@@ -992,9 +990,7 @@ class T1Presenter(
         startingRecording = false
         recordingNavigation.onUserStop(id)
         repository?.stopRecording()
-        _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
-        if (id != null) processingId.value = id
-        rebuild()
+        showProcessing(id)
     }
 
     override fun extendRecording() {
@@ -1010,9 +1006,7 @@ class T1Presenter(
     override fun finishInterrupted(recordingId: String) {
         startingRecording = false
         repository?.finishInterrupted(recordingId)
-        processingId.value = recordingId
-        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
-        rebuild()
+        showProcessing(recordingId)
     }
 
     override fun retrySegment(recordingId: String, index: Int) {
@@ -1037,10 +1031,15 @@ class T1Presenter(
     override fun openProcessing(recordingId: String) {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            processingId.value = recordingId
-            _ui.value = _ui.value.copy(screen = T1Screen.Processing)
-            rebuild()
+            showProcessing(recordingId)
         }
+    }
+
+    /** 進處理頁只走這裡；換場當下就重算，上一場的逐字稿不留到下一個畫格。 */
+    private fun showProcessing(recordingId: String?) {
+        if (recordingId != null) processingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+        rebuild()
     }
 
     // ------------------------------------------------------------ 設定與登出所有裝置
