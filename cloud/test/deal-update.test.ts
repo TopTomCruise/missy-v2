@@ -882,13 +882,14 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
       { seed: 222, numRuns: 4 },
     );
   }, 120_000);
-  it("模型回抄超過 60 字的新增案情只丟該項，建議表與處理記號都不得有全文", async () => {
+  it("模型回抄超過 120 字的新增案情截成 120 字加「…」，建議表與處理記號都不得有全文", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const { deal } = await seedCase(token, workspace, { recordingId: "rec_update_long_add" });
     await resetGlobalUsage();
     const marker = "TAIL-ADD-FULLTEXT-9f2c";
-    const longText = `本季先暫緩 ${"長".repeat(80)}${marker}`;
+    const longText = `本季先暫緩 ${"長".repeat(130)}${marker}`;
+    const truncated = `本季先暫緩 ${"長".repeat(114)}…`;
     const app = makeApp({
       providers: createFakeProviders({
         llm: {
@@ -905,14 +906,17 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
     const result = await submit(app, token, deal.dealId, longText, "cm_update_long_add");
 
     expect(result.status).toBe(201);
-    expect(result.body.items).toEqual([{ addFact: { text: "本季先暫緩", quote: "本季先暫緩" } }]);
+    expect(result.body.items).toEqual([
+      { addFact: { text: truncated, quote: "本季先暫緩" } },
+      { addFact: { text: "本季先暫緩", quote: "本季先暫緩" } },
+    ]);
     const stored = await storedUpdateStrings(workspace);
     expect(stored.items.every((value) => !value.includes(marker) && !value.includes(longText))).toBe(true);
     expect(stored.claims.every((value) => !value.includes(marker) && !value.includes(longText))).toBe(true);
     expect(await storageContains(workspace, marker)).toBe(false);
   });
 
-  it("模型回抄超過 60 字的取代案情只丟該項，建議表與處理記號都不得有全文", async () => {
+  it("模型回抄超過 120 字的取代案情截成 120 字加「…」，建議表與處理記號都不得有全文", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const { deal, snapshot } = await seedCase(token, workspace, { recordingId: "rec_update_long_replace" });
@@ -920,7 +924,8 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
     const fact = snapshot.facts[0];
     expect(fact).toBeDefined();
     const marker = "TAIL-REPLACE-FULLTEXT-4b7e";
-    const longText = `取代內容 ${"長".repeat(80)}${marker}`;
+    const longText = `取代內容 ${"長".repeat(130)}${marker}`;
+    const truncated = `取代內容 ${"長".repeat(115)}…`;
     const app = makeApp({
       providers: createFakeProviders({
         llm: {
@@ -938,11 +943,19 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
 
     expect(result.status).toBe(201);
     expect(result.body.items).toEqual([
+      {
+        replaceFact: {
+          factId: fact?.brandFactId,
+          text: truncated,
+          quote: "本季先暫緩",
+          baseRevision: fact?.revision,
+        },
+      },
       { closeTodo: { todoId: snapshot.todos[0]?.todoId, quote: "本季先暫緩", baseRevision: snapshot.todos[0]?.revision } },
     ]);
     const stored = await storedUpdateStrings(workspace);
-    expect(stored.items.every((value) => !value.includes(marker))).toBe(true);
-    expect(stored.claims.every((value) => !value.includes(marker))).toBe(true);
+    expect(stored.items.every((value) => !value.includes(marker) && !value.includes(longText))).toBe(true);
+    expect(stored.claims.every((value) => !value.includes(marker) && !value.includes(longText))).toBe(true);
     expect(await storageContains(workspace, marker)).toBe(false);
   });
 
@@ -2714,7 +2727,7 @@ describe("更新狀況：新增待辦（票 #275）", () => {
     expect(listed.body.suggestions).toEqual([created.body]);
   });
 
-  it("模型給的待辦內容空白或原句不在輸入：只丟那一項，其他合理建議照留", async () => {
+  it("模型給的待辦內容空白或原句不在輸入只丟那一項；超過 120 字截短，其他合理建議照留", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_add_todo_filter", ticketPlan);
@@ -2724,7 +2737,7 @@ describe("更新狀況：新增待辦（票 #275）", () => {
         { kind: "add_todo", text: "安排說明會", quote: "客戶希望加說明會" },
         { kind: "add_todo", text: "   ", quote: "客戶希望加說明會" },
         { kind: "add_todo", text: "原句不在輸入", quote: "客戶說要打八折" },
-        { kind: "add_todo", text: "長".repeat(61), quote: "客戶希望加說明會" },
+        { kind: "add_todo", text: "長".repeat(130), quote: "客戶希望加說明會" },
         { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
       ],
     }));
@@ -2733,10 +2746,11 @@ describe("更新狀況：新增待辦（票 #275）", () => {
     expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
     expect(created.body.items).toEqual([
       { addTodo: { text: "安排說明會", quote: "客戶希望加說明會" } },
+      { addTodo: { text: `${"長".repeat(120)}…`, quote: "客戶希望加說明會" } },
       { addFact: { text: "五店擴點", quote: "三店改五店" } },
     ]);
     expect(JSON.stringify(created.body)).not.toContain("打八折");
-    expect(JSON.stringify(created.body)).not.toContain("長".repeat(61));
+    expect(JSON.stringify(created.body)).not.toContain("長".repeat(130));
   });
 
   it("日誌不記新增待辦的內容與原句", async () => {
