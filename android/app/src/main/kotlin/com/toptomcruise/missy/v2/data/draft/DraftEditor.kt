@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.PreparedDraft
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -298,7 +299,7 @@ class DraftEditor(
     val onlineRevision: StateFlow<Long> = _onlineRevision.asStateFlow()
 
     private fun bumpOnline() {
-        _onlineRevision.value = _onlineRevision.value + 1
+        _onlineRevision.bumpRevision()
     }
 
     fun onlineTodoAction(todoId: String): OnlineTodoAction? = online.current(todoId)

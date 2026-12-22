@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.contact
 
 import com.toptomcruise.missy.v2.ContactState
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -43,7 +44,7 @@ class ContactSyncCoordinator(
             .filter { it.state == ContactState.CONTACT_STATE_ACTIVE }
             .map { CloudContact(it.contactId, it.brandIdsList, it.name, it.email, it.title, it.revision) }
         val changed = vault.mergeCloudContacts(clouds, heldByRefresh())
-        if (changed) _revision.value += 1
+        if (changed) _revision.bumpRevision()
         return true
     }
 
