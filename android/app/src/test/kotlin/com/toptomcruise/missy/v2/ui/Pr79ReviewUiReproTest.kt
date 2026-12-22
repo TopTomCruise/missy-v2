@@ -300,7 +300,7 @@ class Pr79ReviewUiReproTest {
                             .testTag("under-nav"),
                     )
                     Box(Modifier.align(Alignment.BottomCenter)) {
-                        BottomNav(onBrands = { brandsClicks++ })
+                        BottomNav(onMissy = {}, onBrands = { brandsClicks++ })
                     }
                 }
             }
@@ -308,8 +308,10 @@ class Pr79ReviewUiReproTest {
         compose.waitForIdle()
         val next = compose.onNodeWithTag("nav-next").fetchSemanticsNode().boundsInRoot
         val brands = compose.onNodeWithTag("nav-brands").fetchSemanticsNode().boundsInRoot
-        // 點在兩個分頁中間（Missy 圖標空白處）：事件要被導覽列外框吃掉，不可穿透到底層可點區。
-        val blankX = (next.right + brands.left) / 2f
+        // 點在分頁和中間 Missy 按鈕之間的空白處：事件要被導覽列外框吃掉，不可穿透到底層可點區。
+        val missy = compose.onNodeWithTag("nav-missy").fetchSemanticsNode().boundsInRoot
+        assertTrue("要真的有空白可點", missy.left - next.right > 2f)
+        val blankX = (next.right + missy.left) / 2f
         compose.onRoot().performTouchInput { click(Offset(blankX, next.center.y)) }
         compose.waitForIdle()
         assertEquals("導覽列空白處的觸控穿透到底層", 0, underClicks)

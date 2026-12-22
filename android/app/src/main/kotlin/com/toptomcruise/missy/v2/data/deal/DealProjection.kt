@@ -207,7 +207,7 @@ object DealProjection {
      * 選案清單的分組：這個帳號所有品牌的案子，猜到的（這一場目前的）品牌排第一組，
      * 其餘照案子的建立順序；同一品牌内也照建立順序。本地暫存案（尚未拿到雲端 id）不列。
      */
-    private fun brandGroups(vault: Vault, brandId: String): List<BrandDealGroupUi> {
+    fun brandGroups(vault: Vault, brandId: String): List<BrandDealGroupUi> {
         val selectable = vault.selectableBrandNames()
         val pending = vault.pendingDealIds()
         val groups = LinkedHashMap<String, MutableList<DealOptionUi>>()

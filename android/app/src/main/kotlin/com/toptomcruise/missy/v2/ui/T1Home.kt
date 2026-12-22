@@ -293,7 +293,7 @@ fun HomeScreen(
                 }
                 if (home.skippedCount > 0) SkipEntryRow(home.skippedCount, actions::openSkippedCalls)
             }
-            BottomNav(onBrands = actions::openBrands)
+            BottomNav(onMissy = actions::openMissy, onBrands = actions::openBrands)
         }
         MissySnackbarHost(snackbar, aboveBottomNav = true)
         moreFor?.let { id ->
@@ -337,7 +337,7 @@ fun HomeScreen(
         if (ui.notificationVisible) {
             NotificationOverlay(onOpen = { actions.openDraft(DraftTab.Summary); actions.dismissNotification() })
         }
-        HomeSheets(ui, actions, onRequestMicrophone)
+        HomeSheets(ui, actions)
     }
 }
 
@@ -1326,7 +1326,7 @@ private fun NotificationOverlay(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+internal fun HomeSheets(ui: T1Ui, actions: T1Actions) {
     val context = androidx.compose.ui.platform.LocalContext.current
     when (ui.sheet?.kind) {
         SheetKind.Storage -> MissyBottomSheet(

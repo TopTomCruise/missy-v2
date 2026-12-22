@@ -29,6 +29,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -3833,6 +3834,338 @@ class T1JourneyTest {
         compose.waitForIdle()
     }
 
+    // ------------------------------------------------------------ 票 #342 底部中間的 Missy 按鈕
+
+    @Test
+    fun missyButtonStartsARecording() {
+        grantMicrophone()
+        journey.seedReadyDraft()
+        showJourney()
+
+        openMissy()
+        compose.onNodeWithTag("missy-record").assert(hasText("開始錄音"))
+        compose.onNodeWithTag("missy-record").performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, startedRecordings())
+        assertEquals(T1Screen.Recording, currentScreen())
+        compose.onNodeWithTag("missy-record").assertDoesNotExist()
+    }
+
+    @Test
+    fun missyRecordFromBrandPageStillWarnsAboutLowStorage() {
+        grantMicrophone()
+        journey.storageBytes = 0
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openBrands()
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+
+        openMissy()
+        compose.onNodeWithTag("missy-record").performClick()
+
+        waitForText("手機空間不太夠")
+        assertEquals(0, startedRecordings())
+    }
+
+    @Test
+    fun missyButtonWhileRecordingGoesBackToIt() {
+        grantMicrophone()
+        val presenter = journey.startRecordingOnScreen()
+        showJourney(presenter)
+        compose.waitForIdle()
+        // 錄音中一進來是錄音頁；返回首頁，錄音照舊。
+        pressSystemBack()
+        assertEquals(T1Screen.Home, currentScreen())
+
+        openMissy()
+        compose.onNodeWithTag("missy-record").assert(hasText("回到錄音"))
+        compose.onNodeWithTag("missy-record").performClick()
+        compose.waitForIdle()
+
+        assertEquals(T1Screen.Recording, currentScreen())
+        assertEquals("沒有開第二場", 0, startedRecordings())
+    }
+
+    @Test
+    fun missyUpdateStatusFromAnotherPagePicksADealAndOpensIt() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openBrands()
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+
+        openMissy()
+        compose.onNodeWithTag("missy-status").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("deal-pick-row:$BACK_DEAL")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("deal-pick-row:$BACK_DEAL").performClick()
+
+        awaitPage { presenter.ui.value.statusCompose?.dealId == BACK_DEAL && presenter.ui.value.dealPage != null }
+        assertEquals(T1Screen.Deal, currentScreen())
+        compose.onNodeWithTag("deal-pick-row:$BACK_DEAL").assertDoesNotExist()
+
+        // 返回：先離開「更新狀況」留在案子頁，再回原本那一頁。
+        pressSystemBack()
+        assertEquals(T1Screen.Deal, currentScreen())
+        pressSystemBack()
+        assertEquals(T1Screen.Brand, currentScreen())
+    }
+
+    @Test
+    fun missyUpdateStatusOfAnotherBrandReturnsToTheBrandItCameFrom() {
+        seedDealPage()
+        journey.vault.saveDeal(
+            com.toptomcruise.missy.v2.Deal.newBuilder()
+                .setWorkspaceId("ws_dev_e2e")
+                .setDealId("deal_other")
+                .setBrandId("brand_other")
+                .setBrandDisplayName("另一個品牌")
+                .setShortName("另一個案")
+                .setRevision(1)
+                .build(),
+        )
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openBrand(BACK_BRAND)
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+
+        pickDealFromMissy("deal_other")
+
+        assertEquals("brand_other", presenter.ui.value.brandPage?.brandId)
+        pressSystemBack()
+        pressSystemBack()
+        assertEquals(T1Screen.Brand, currentScreen())
+        awaitSettled { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+    }
+
+    @Test
+    fun missyUpdateStatusFromHomeReturnsHome() {
+        seedDealPage()
+        showJourney()
+
+        pickDealFromMissy(BACK_DEAL)
+
+        pressSystemBack()
+        pressSystemBack()
+        assertEquals(T1Screen.Home, currentScreen())
+    }
+
+    @Test
+    fun missyUpdateStatusOnADealPageGoesStraightToThatDeal() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openBrand(BACK_BRAND)
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+        presenter.openDeal(BACK_DEAL)
+        awaitPage { presenter.ui.value.dealPage?.dealId == BACK_DEAL }
+
+        // 案子頁目前沒有 Missy 按鈕，這裡直接走那顆按鈕會呼叫的動作。
+        compose.runOnUiThread { presenter.openMissy() }
+        waitForMissy()
+        compose.onNodeWithTag("missy-status").performClick()
+
+        awaitPage { presenter.ui.value.statusCompose?.dealId == BACK_DEAL }
+        compose.onAllNodes(hasTestTag("brand-picker-dismiss")).assertCountEquals(0)
+        assertEquals(T1Screen.Deal, currentScreen())
+        pressSystemBack()
+        pressSystemBack()
+        assertEquals("沒有多疊一頁案子", T1Screen.Brand, currentScreen())
+    }
+
+    /** 按下 Missy，面板有「開始錄音」就按；回傳後使用者一定要看得到結果。 */
+    private fun assertMissyRecordIsNeverADeadEnd() {
+        val presenter = presenterState.value
+        compose.onNodeWithTag("nav-missy").performClick()
+        compose.waitForIdle()
+        val rows = compose.onAllNodes(hasTestTag("missy-record"))
+        if (rows.fetchSemanticsNodes().isEmpty()) return // 不給按也可以。
+        rows[0].performClick()
+        compose.waitForIdle()
+        val ui = presenter.ui.value
+        assertTrue(
+            "按了「開始錄音」面板收掉，沒開始錄、沒換頁、也沒說為什麼",
+            startedRecordings() > 0 || ui.screen != T1Screen.Home || ui.notice != null || ui.sheet != null || ui.missy != null,
+        )
+    }
+
+    @Test
+    fun missyRecordAfterAnInterruptedRecordingIsNotADeadEnd() {
+        grantMicrophone()
+        journey.vault.saveSession(
+            Recording_session(
+                recording_id = "rec_interrupted",
+                workspace_id = "ws_dev_e2e",
+                device_id = "device_e2e",
+                meeting_id = "",
+                brand_id = "",
+                started_at = journey.clock.nowMs() - 97_610,
+                ended_at = null,
+                duration_ms = 97_610,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = journey.clock.nowMs() + 7L * 24 * 60 * 60_000,
+                transcript_expires_at = journey.clock.nowMs() + 30L * 24 * 60 * 60_000,
+                interrupted_at = null,
+            ),
+        )
+        showJourney()
+        waitForText("接著錄")
+
+        assertMissyRecordIsNeverADeadEnd()
+    }
+
+    @Test
+    fun missyRecordWhileSignedOutIsNotADeadEnd() {
+        grantMicrophone()
+        showJourney()
+        assertNull(journey.auth.signOut())
+        compose.runOnUiThread { presenterState.value.bind(null) }
+        compose.waitForIdle()
+
+        assertMissyRecordIsNeverADeadEnd()
+    }
+
+    @Test
+    fun missyRecordAfterAnInterruptedRecordingResumesThatOne() {
+        grantMicrophone()
+        journey.vault.saveSession(
+            Recording_session(
+                recording_id = "rec_interrupted",
+                workspace_id = "ws_dev_e2e",
+                device_id = "device_e2e",
+                meeting_id = "",
+                brand_id = "",
+                started_at = journey.clock.nowMs() - 97_610,
+                ended_at = null,
+                duration_ms = 97_610,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = journey.clock.nowMs() + 7L * 24 * 60 * 60_000,
+                transcript_expires_at = journey.clock.nowMs() + 30L * 24 * 60 * 60_000,
+                interrupted_at = null,
+            ),
+        )
+        showJourney()
+        waitForText("接著錄")
+
+        openMissy()
+        compose.onNodeWithTag("missy-record").assert(hasText("接著錄上一場"))
+        compose.onNodeWithTag("missy-record").performClick()
+        compose.waitForIdle()
+
+        val app = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        val started = generateSequence { app.nextStartedService }
+            .filter { it.action == com.toptomcruise.missy.v2.data.recording.RecordingService.ACTION_START }
+            .map { it.getStringExtra(com.toptomcruise.missy.v2.data.recording.RecordingService.EXTRA_RECORDING_ID) }
+            .toList()
+        assertEquals(listOf("rec_interrupted"), started)
+        assertEquals(T1Screen.Recording, currentScreen())
+    }
+
+    private fun pickDealFromMissy(dealId: String) {
+        openMissy()
+        compose.onNodeWithTag("missy-status").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("deal-pick-row:$dealId")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("deal-pick-row:$dealId").performClick()
+        awaitSettled {
+            val ui = presenterState.value.ui.value
+            ui.statusCompose?.dealId == dealId && ui.dealPage?.dealId == dealId
+        }
+        assertEquals(T1Screen.Deal, currentScreen())
+    }
+
+    /** 換訂閱要靠主執行緒跑排隊的工作；只讀狀態值的等待不會讓它跑，每一輪都先讓畫面閒下來。 */
+    private fun awaitSettled(predicate: () -> Boolean) {
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            predicate()
+        }
+    }
+
+    @Test
+    fun missyHidesUpdateStatusWithoutAnyDeal() {
+        showJourney()
+
+        openMissy()
+
+        compose.onNodeWithTag("missy-record").assertExists()
+        compose.onNodeWithTag("missy-status").assertDoesNotExist()
+    }
+
+    @Test
+    fun missyDoubleTapOpensOneSheetAndStartsOneRecording() {
+        grantMicrophone()
+        journey.seedReadyDraft()
+        showJourney()
+
+        val missy = compose.onNodeWithTag("nav-missy")
+        missy.performClick()
+        missy.performClick()
+        waitForMissy()
+        assertEquals(1, compose.onAllNodes(hasTestTag("missy-record")).fetchSemanticsNodes().size)
+
+        val record = compose.onNodeWithTag("missy-record").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread {
+            record()
+            record()
+        }
+        compose.waitForIdle()
+
+        assertEquals(1, startedRecordings())
+    }
+
+    @Test
+    fun closingTheMissySheetDoesNothing() {
+        grantMicrophone()
+        seedDealPage()
+        showJourney()
+
+        openMissy()
+        dismissSheetWithSystemBack()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("missy-record")).fetchSemanticsNodes().isEmpty() }
+        assertEquals(T1Screen.Home, currentScreen())
+
+        openMissy()
+        compose.onNodeWithTag("missy-status").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("brand-picker-dismiss")).fetchSemanticsNodes().isNotEmpty() }
+        dismissSheetWithSystemBack()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("brand-picker-dismiss")).fetchSemanticsNodes().isEmpty() }
+
+        assertEquals(T1Screen.Home, currentScreen())
+        assertNull(presenterState.value.ui.value.statusCompose)
+        assertEquals(0, startedRecordings())
+    }
+
+    private fun grantMicrophone() {
+        org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startedRecordings(): Int {
+        val app = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        return generateSequence { app.nextStartedService }
+            .count { it.action == com.toptomcruise.missy.v2.data.recording.RecordingService.ACTION_START }
+    }
+
+    private fun openMissy() {
+        compose.onNodeWithTag("nav-missy").performClick()
+        waitForMissy()
+    }
+
+    private fun waitForMissy() {
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("missy-record")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun dismissSheetWithSystemBack() {
+        compose.runOnUiThread {
+            (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog)
+                .onBackPressedDispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+    }
+
     private fun seedDealPage() {
         journey.seedReadyDraft()
         journey.vault.saveDeal(
@@ -4202,6 +4535,7 @@ class T1JourneyTest {
                 .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         val clock = FixedClock(1_766_000_000_000L)
+        var storageBytes = Long.MAX_VALUE / 4
         val vault: Vault = testVault(clock)
         val api = FakeCloudApi()
         val dir: File = TestDatabaseDirs.newDir("journey-")
@@ -4238,7 +4572,7 @@ class T1JourneyTest {
             recovery = RecordingRecovery(dir, vault),
             scope = repositoryScope,
             zone = { java.time.ZoneId.of("Asia/Taipei") },
-            storageAvailableBytes = { Long.MAX_VALUE / 4 },
+            storageAvailableBytes = { storageBytes },
         )
         val sender = LegacyWriteDrain(
             vault = vault,
