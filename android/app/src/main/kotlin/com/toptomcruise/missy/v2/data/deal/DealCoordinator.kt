@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
+import com.toptomcruise.missy.v2.data.draft.draftRefreshKey
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
@@ -977,6 +978,8 @@ class DealCoordinator(
                 brandAssignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
                 brandAssignmentSource = DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN,
             )
+            // 雲端同時重算了信稿收件人（票 #314）：整份重抓，手機不能還寄給原品牌的人。
+            vault.setSetting(draftRefreshKey(action.draftId), "1")
         }
         // 這一筆之後，同一份草稿上更舊的跨品牌選案都不會成立了。
         forgetStaleCrossBrand(action.draftId, receipt.revision, keep = action.clientMutationId)
@@ -1003,6 +1006,8 @@ class DealCoordinator(
             null
         }
         synchronized(crossLock) { crossActions.remove(action.clientMutationId) }
+        // 別台改過品牌時信稿收件人也跟著變了（票 #314）；下面只寫歸屬，其餘靠重抓。
+        vault.setSetting(draftRefreshKey(action.draftId), "1")
         if (server != null) {
             vault.transaction {
                 vault.updateDraftDeal(

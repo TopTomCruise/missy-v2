@@ -38,14 +38,21 @@ export function selectDraftContacts(
  * 收件人查表。`brandContacts` 只能放「這個帳號、這份草稿的品牌、仍在」的聯絡人：
  * 查得到就整組用表上的姓名與 Email（沒 Email 就空著）；查不到就丟掉 contactId，
  * 有姓名留姓名、Email 空著。不用姓名去比對人。
+ * 同一位聯絡人在一欄只留第一項；表上沒姓名就用模型聽到的稱呼（票 #314）。
  */
 export function resolveDraftRecipients(
   recipients: readonly PlanRecipient[],
   brandContacts: ReadonlyMap<string, { readonly name: string; readonly email: string }>,
 ): { readonly name: string; readonly email: string }[] {
+  const listed = new Set<string>();
   return recipients.flatMap((recipient) => {
-    const contact = recipient.contactId === undefined ? undefined : brandContacts.get(recipient.contactId);
-    if (contact !== undefined) return [{ name: contact.name, email: contact.email }];
+    const contactId = recipient.contactId ?? "";
+    const contact = brandContacts.get(contactId);
+    if (contact !== undefined) {
+      if (listed.has(contactId)) return [];
+      listed.add(contactId);
+      return [{ name: contact.name || recipient.name, email: contact.email }];
+    }
     return recipient.name.length === 0 ? [] : [{ name: recipient.name, email: "" }];
   });
 }

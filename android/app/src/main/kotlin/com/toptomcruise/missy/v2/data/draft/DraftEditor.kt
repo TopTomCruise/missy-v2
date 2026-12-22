@@ -2176,7 +2176,7 @@ class DraftEditor(
         draftIdOf(mutation)?.let { markRefreshNeeded(it) }
     }
 
-    private fun refreshKey(draftId: String) = "draft_needs_refresh:$draftId"
+    private fun refreshKey(draftId: String) = draftRefreshKey(draftId)
 
     private fun replyKindOf(route: MutationRoute, bodyJson: String): TodoActionKind? = if (route != MutationRoute.TODO_ACTION) null else runCatching {
         TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind
@@ -2750,3 +2750,6 @@ class DraftEditor(
         else -> "subject"
     }
 }
+
+/** 這份草稿要向雲端重抓的記號；別的元件改了品牌，也在自己的交易裡留同一個記號。 */
+internal fun draftRefreshKey(draftId: String) = "draft_needs_refresh:$draftId"
