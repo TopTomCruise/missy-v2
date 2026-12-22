@@ -533,6 +533,46 @@ class CrossBrandDealDataTest {
         assertTrue("跨品牌那條指令完全沒被用到", api.brandAssignCalls.isEmpty())
     }
 
+    // ---------------------------------------------------------------- 斷網與取消（票 #105、#106）
+
+    @Test
+    fun 四秒內斷網_App內到點自己試送_回原狀留重試_連回網路不補送() {
+        seedTwoBrands()
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        api.offline = true
+        network.setOnline(false)
+        clock.now += 4_000
+        // 這裡不呼叫任何 flush。
+        val failed = runBlocking {
+            withTimeout(15_000) { repository.draft("draft_u").first { it?.deal?.crossBrandRetryId == id }!!.deal!! }
+        }
+        assertEquals("沒送出就回原本的品牌", brandId, failed.brandId)
+
+        api.offline = false
+        network.setOnline(true)
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("連回網路不自己補送", 1, api.brandAssignCalls.size)
+        assertEquals(CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals(listOf(id, id), api.brandAssignCalls.map { it.clientMutationId })
+    }
+
+    @Test
+    fun 送出途中被取消_回原狀可以重試同一筆() {
+        seedTwoBrands()
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        api.brandAssignFailures += kotlinx.coroutines.CancellationException("工作被換掉")
+        clock.now += 4_000
+        runCatching { runBlocking { repository.flushCrossBrandAssignments() } }
+
+        val deal = awaitDeal()
+        assertEquals("不能停在送出中：要留重試", id, deal.crossBrandRetryId)
+        assertEquals(brandId, deal.brandId)
+        assertEquals(CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals(listOf(id, id), api.brandAssignCalls.map { it.clientMutationId })
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun buildRepository(): MissyRepository {

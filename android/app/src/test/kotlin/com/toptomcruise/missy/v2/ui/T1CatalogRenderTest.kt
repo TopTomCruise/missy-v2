@@ -137,7 +137,7 @@ class T1CatalogRenderTest {
         T1StateId.D7A -> "POS欄位對照表.xlsx"
         T1StateId.D7L -> "由你在 LINE 送出"
         T1StateId.D8 -> "離線"
-        T1StateId.D9 -> "已記在手機"
+        T1StateId.D9 -> "還沒送出"
         T1StateId.D10 -> "有新建議"
         T1StateId.D7R -> "採用這段"
         T1StateId.D11 -> "Missy 記住的詞 3"

@@ -367,7 +367,7 @@ private fun DueEditArea(
                     title = "Missy 正在讀懂你說的期限",
                     lines = listOf(
                         if (view.text in quickOptionLabels(due)) "你選的：${view.text}" else "你打的：${view.text}",
-                        if (online) "正在送出" else "已記在手機，連上網就送出",
+                        if (online) "正在送出" else "還沒送出",
                     ),
                 )
                 else -> DueEditorBlock(due, view, actions)

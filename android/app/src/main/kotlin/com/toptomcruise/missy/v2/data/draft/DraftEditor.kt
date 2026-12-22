@@ -280,12 +280,20 @@ class DraftEditor(
     private val assignmentWaitingRetry: (String) -> Boolean = { false },
     private val ids: ClientIds = ClientIds.Uuid,
 ) {
+    /** App 內的到期試送（[InAppFlush]）；系統排程 [schedule] 照舊一起排。 */
+    var onScheduled: (Long) -> Unit = {}
+
+    private fun scheduleSend(delayMs: Long) {
+        schedule(delayMs)
+        onScheduled(delayMs)
+    }
+
     // ---------------------------------------------------------------- 連網送出的待辦狀態動作
 
     /** 這一刻有哪些卡有連網送出在等（一個 todoId 同時只有一筆）。 */
     private val online = OnlineActionEngine<OnlineTodoAction>(
         clock = clock,
-        schedule = schedule,
+        schedule = ::scheduleSend,
         onChanged = ::bumpOnline,
     )
 
@@ -838,12 +846,12 @@ class DraftEditor(
     /** 待查與建議決定各一個引擎：一題（一封信用一筆）同時只有一筆在路上的動作。 */
     private val onlinePendingAnswers = OnlineActionEngine<OnlinePendingAnswer>(
         clock = clock,
-        schedule = schedule,
+        schedule = ::scheduleSend,
         onChanged = ::bumpOnline,
     )
     private val onlineSuggestionDecisions = OnlineActionEngine<OnlineSuggestionDecision>(
         clock = clock,
-        schedule = schedule,
+        schedule = ::scheduleSend,
         onChanged = ::bumpOnline,
     )
 
@@ -855,7 +863,7 @@ class DraftEditor(
      */
     private val onlineLetters = OnlineActionEngine<OnlineLetterAction>(
         clock = clock,
-        schedule = schedule,
+        schedule = ::scheduleSend,
         onChanged = ::bumpOnline,
     )
 
@@ -2285,7 +2293,7 @@ class DraftEditor(
             }
             QueuedRetry(id, vault.legacyWrite(id)?.let(::confirmedRevisionOf))
         } ?: return null
-        schedule(0)
+        scheduleSend(0)
         return queued
     }
 

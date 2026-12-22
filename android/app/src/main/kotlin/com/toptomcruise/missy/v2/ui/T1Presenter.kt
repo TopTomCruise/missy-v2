@@ -1941,7 +1941,8 @@ class T1Presenter(
         val draftId = _ui.value.draft?.draftId.orEmpty()
         val newBrandName = deal?.newBrandName?.takeIf { it.isNotBlank() }
             ?: data.newBrandDraftName(draftId).takeIf { it.isNotBlank() }
-        val label = newBrandName ?: deal?.fullLabel.orEmpty()
+        // 重試前就拿定搬去哪裡（票 #115）：失敗後畫面已回到原本的案子，不能從畫面讀。
+        val label = data.crossBrandTargetLabel(clientMutationId)
         retries += clientMutationId
         boundScope.launch {
             val result = try {
@@ -2003,7 +2004,7 @@ class T1Presenter(
     override fun retryDealAssignment(clientMutationId: String): Boolean {
         if (clientMutationId in retries) return false
         val data = repository ?: return false
-        val label = _ui.value.draft?.deal?.fullLabel.orEmpty()
+        val label = data.dealAssignmentTargetLabel(clientMutationId)
         retries += clientMutationId
         boundScope.launch {
             val result = try {

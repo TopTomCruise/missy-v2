@@ -83,6 +83,7 @@ import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
+import com.toptomcruise.missy.v2.data.draft.InAppFlush
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
@@ -141,6 +142,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -846,6 +849,19 @@ class MissyRepository(
         }
     }
 
+    /** 這一筆歸案要搬去的品牌與案子：重試成功的快訊照這一筆寫（票 #115）。 */
+    fun crossBrandTargetLabel(clientMutationId: String): String =
+        deals?.crossBrandActionById(clientMutationId)
+            ?.let { destinationLabel(it.targetBrandDisplayName, it.targetDealShortName) }.orEmpty()
+
+    fun dealAssignmentTargetLabel(clientMutationId: String): String =
+        deals?.onlineAssignmentById(clientMutationId)?.let { action ->
+            destinationLabel(runCatching { vault.draft(action.draftId).brandDisplayName }.getOrDefault(""), action.targetShortName)
+        }.orEmpty()
+
+    private fun destinationLabel(brand: String, deal: String): String =
+        listOf(brand, deal).filter { it.isNotBlank() }.joinToString("・")
+
     fun dismissCrossBrand(clientMutationId: String): Boolean {
         val action = deals?.crossBrandActionById(clientMutationId)
         if (deals?.dismissCrossBrand(clientMutationId) != true) return false
@@ -1427,6 +1443,25 @@ class MissyRepository(
      * 把 4 秒窗已經過了的連網動作送出去，回傳還要等多久（null＝沒有等復原的）。
      * 送出成功或被拒都立刻補拉一次：卡片最後以雲端內容為準。
      */
+    private val flushing = Mutex()
+
+    /**
+     * 送出復原窗已過的所有連網動作，回傳下一筆還要幾毫秒（null＝沒有在等的）。
+     * App 內計時與背景工作共用這一個；一次只有一邊在送，後到的等它送完才回報（背景工作因此撐住程序）。
+     * 新的連網動作要在這裡加一行（`OnlineActionFailureRuleTest` 守著）。
+     */
+    suspend fun flushOnlineActions(): Long? = flushing.withLock {
+        listOfNotNull(
+            flushOnlineTodoActions(),
+            flushOnlineDecisions(),
+            flushOnlineLetterActions(),
+            flushCrossBrandAssignments(),
+            flushOnlineAssignments(),
+            flushOnlineFactActions(),
+            flushStatusUpdateApplies(),
+        ).minOrNull()
+    }
+
     suspend fun flushOnlineTodoActions(): Long? {
         val result = editor.flushOnlineTodoActions()
         // 成功：卡片最後以雲端內容為準（含同一刻別台也改的欄位）。
@@ -1755,6 +1790,14 @@ class MissyRepository(
     val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
 
     init {
+        // 4 秒到時 App 內直接試送（票 #98、#106）：系統排程要有網路才醒。
+        val inApp = InAppFlush(
+            scope,
+            { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId },
+            ::flushOnlineActions,
+        )
+        editor.onScheduled = inApp::schedule
+        deals?.onScheduled = inApp::schedule
         calendarCoordinator.onCalendarApplied = { armedRecording.reschedule(clock.nowMs()) }
         // 重試換了新 id 就在排進佇列時記下（送出之前）：之後的回執一定對得到這一筆。
         editor.onReplyQueued = { entityId, clientMutationId, text ->
