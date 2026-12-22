@@ -15,13 +15,16 @@ import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
 import com.toptomcruise.missy.v2.data.handoff.HandoffSource
+import com.toptomcruise.missy.v2.data.state.SkipRuleUi
 import com.toptomcruise.missy.v2.data.state.SkippedAudio
+import com.toptomcruise.missy.v2.data.state.SkippedCallsUi
 import com.toptomcruise.missy.v2.data.state.skippedCalls
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.ui.toView
 import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
@@ -435,6 +438,25 @@ class CallSkipTest {
         assertNull(vault.callSkips.identity(id))
         assertNull(vault.callLabel(id))
         assertTrue(skippedCalls(vault, clock.now, TAIPEI, online = true).calls.isEmpty())
+    }
+
+    @Test
+    fun `有名稱的對象清單不帶號碼，沒名稱的才帶`() = runBlocking {
+        markPrivateAlways(processedCall("hnd_a", verifiedPhone = "0912-345-678", verifiedName = "林美玲"))
+        markPrivateAlways(processedCall("hnd_b", verifiedPhone = "0987-654-321"))
+
+        val rules = skippedCalls(vault, clock.now, TAIPEI, online = true).rules
+
+        assertEquals(setOf("林美玲" to null, null to "0987654321"), rules.map { it.name to it.phone }.toSet())
+    }
+
+    @Test
+    fun `沒名稱也沒號碼的對象寫未知來電和加入時間`() {
+        val rule = SkipRuleUi("r1", CallSourceKind.PHONE, name = null, phone = null, createdAtMs = clock.now)
+
+        val shown = SkippedCallsUi(rules = listOf(rule), nowMs = clock.now).toView().rules.single().name
+
+        assertTrue(shown.matches(Regex("""未知來電（今天 \d{2}:\d{2}）""")), shown)
     }
 
     @Test
