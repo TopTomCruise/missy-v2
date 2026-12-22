@@ -357,6 +357,23 @@ class LetterRewriteUiTest {
     }
 
     @Test
+    fun 開著內文沒打字時信稿被更新_離開不把舊字送回去() {
+        rewritten()
+        openBody()
+        val remote = api.draft!!
+        val letter = remote.getLetters(0).toBuilder()
+            .setParagraphs(1, letterParagraph { text = "別處改的內文" })
+            .setRevision(2)
+        api.draft = remote.toBuilder().setRevision(2).setLetters(0, letter).build()
+        vault.saveDraft(api.draft!!)
+        await { presenter.ui.value.draft!!.letters.single().paragraphs[1].text == "別處改的內文" }
+        showSummaryTab()
+        flushAll()
+        assertTrue("不送出：${api.sentMutations.map { it.route }}", api.sentMutations.isEmpty())
+        assertEquals("別處改的內文", vault.letter(letterId)!!.getParagraphs(1).text)
+    }
+
+    @Test
     fun 內文改過字_採用換成重新改寫() {
         rewritten()
         openBody()
