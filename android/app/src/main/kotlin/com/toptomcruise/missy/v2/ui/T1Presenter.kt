@@ -3925,7 +3925,7 @@ class T1Presenter(
     private fun toCallLabel(label: com.toptomcruise.missy.v2.data.state.CallLabelUi?): CallLabelView? =
         label?.let {
             CallLabelView(
-                directionLabel = com.toptomcruise.missy.v2.data.domain.CallLabels.directionLabel(it.direction),
+                directionLabel = it.direction?.let(com.toptomcruise.missy.v2.data.domain.CallLabels::directionLabel),
                 title = com.toptomcruise.missy.v2.data.domain.CallLabels.title(it.displayName),
             )
         }

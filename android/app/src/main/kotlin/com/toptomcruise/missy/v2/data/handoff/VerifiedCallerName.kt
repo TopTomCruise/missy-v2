@@ -13,6 +13,13 @@ object VerifiedCallerName {
     const val KEY = "verifiedCallerName"
     const val PHONE_KEY = "verifiedPhoneNumber"
     const val LINE_KEY = "lineName"
+    const val APP_KEY = "appCallerName"
+
+    /** 票 #351：只有這兩種來源的通話收 [APP_KEY]。 */
+    val APP_NAME_SOURCES = setOf(HandoffSource.CLOUD_PBX, HandoffSource.GOOGLE_MEET)
+
+    fun readAppName(payload: String?, handoff: Handoff): String? =
+        readField(payload, handoff, APP_KEY, APP_NAME_SOURCES)?.let { CallLabels.appName(it) }
 
     fun read(payload: String?, handoff: Handoff): String? =
         readField(payload, handoff, KEY)?.let { CallLabels.cleanName(it) }

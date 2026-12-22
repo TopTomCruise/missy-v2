@@ -67,12 +67,14 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
                     val verifiedName = VerifiedCallerName.read(payload, step.handoff)
                     val verifiedPhone = VerifiedCallerName.readPhone(payload, step.handoff)
                     val verifiedLine = VerifiedCallerName.readLineName(payload, step.handoff)
+                    val appName = VerifiedCallerName.readAppName(payload, step.handoff)
                     val result = account.repository.acceptCallHandoff(
                         step.handoff,
                         open = { uri -> runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull() },
                         verifiedCallerName = verifiedName,
                         verifiedPhoneNumber = verifiedPhone,
                         verifiedLineName = verifiedLine,
+                        appCallerName = appName,
                     )
                     val (status, problem) = HandoffAck.of(result)
                     ack(context, step.handoff.handoffId, status, problem)

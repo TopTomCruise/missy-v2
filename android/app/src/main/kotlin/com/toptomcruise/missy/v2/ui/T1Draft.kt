@@ -503,7 +503,7 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
             } else if (label != null) {
                 T1Text(label.title, MissyType.titleEntity)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    CallDirectionChip(label.directionLabel)
+                    label.directionLabel?.let { CallDirectionChip(it) }
                     Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
                 }
             } else {
@@ -1640,7 +1640,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                             verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                         ) {
                             T1Text(label.title, MissyType.titleEntity)
-                            CallDirectionChip(label.directionLabel)
+                            label.directionLabel?.let { CallDirectionChip(it) }
                         }
                     }
                 }
