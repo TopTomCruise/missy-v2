@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.contact.maskPhone
@@ -36,6 +37,7 @@ import org.json.JSONObject
 
 private sealed interface ContactSaveOutcome {
     data class BrandFailed(val message: String) : ContactSaveOutcome
+    data class Failed(val message: String) : ContactSaveOutcome
     data class Store(val result: ContactWriteResult) : ContactSaveOutcome
 }
 
@@ -155,6 +157,8 @@ internal class ContactEditorController(
                     if (pendingName.isNotBlank() && requestId.isNotBlank()) add(PendingNewBrandView(pendingName, requestId))
                 }
             }
+            val restoredMutationId = o.optString("cloudMutationId").takeIf { it.isNotBlank() }
+                ?: if (contactId == null) newContactMutationId() else ""
             val restored = base.copy(
                 name = o.optString("name"),
                 phone = o.optString("phone"),
@@ -168,6 +172,7 @@ internal class ContactEditorController(
                 moreExpanded = o.optBoolean("moreExpanded", false),
                 selectedBrandIds = restoredBrands,
                 pendingNewBrands = restoredPending,
+                cloudMutationId = restoredMutationId,
             )
             if (sameForm(restored, base)) {
                 repo.clearContactEditorDraft()
@@ -189,7 +194,7 @@ internal class ContactEditorController(
     fun openAdd(brandId: String) {
         val name = brandNameOf(brandId)
         val brands = knownBrandViews(brandId, name)
-        val blank = blankEditor(brandId, name, brands)
+        val blank = blankEditor(brandId, name, brands).copy(cloudMutationId = newContactMutationId())
         openEditor(blank, blank, currentScreen(), brandId.ifBlank { currentBrandId() }, currentOpenedDealId())
     }
 
@@ -559,7 +564,9 @@ internal class ContactEditorController(
         val isAdd = ed.contactId == null
         val pendingBrands = ed.pendingNewBrands
         val baseSelectedIds = ed.selectedBrandIds
-        state = ed.copy(saving = true, failed = false, saveError = null, leaveConfirm = false)
+        val mutationId = ed.cloudMutationId.ifBlank { if (isAdd) newContactMutationId() else "" }
+        state = ed.copy(saving = true, failed = false, saveError = null, leaveConfirm = false, cloudMutationId = mutationId)
+        persistContactEditor()
         rebuild()
         launchBound {
             val outcome = runCatching {
@@ -590,8 +597,17 @@ internal class ContactEditorController(
                         taxId = ed.taxId.ifBlank { null },
                         origin = ed.origin,
                     )
-                    val result = if (isAdd) currentStore.createContact(draft) else currentStore.updateContact(ed.contactId!!, draft)
-                    ContactSaveOutcome.Store(result)
+                    val result = if (isAdd) {
+                        when (val outcome = repo.createContactOnline(draft, mutationId) { candidate -> currentStore.saveCloudCreatedContact(candidate) }) {
+                            is ContactCreateOutcome.Saved -> ContactSaveOutcome.Store(ContactWriteResult.Saved(outcome.contact))
+                            is ContactCreateOutcome.Existing -> ContactSaveOutcome.Store(ContactWriteResult.Existing(outcome.contact))
+                            is ContactCreateOutcome.Failed -> ContactSaveOutcome.Failed(outcome.message)
+                            ContactCreateOutcome.Abandoned -> ContactSaveOutcome.Failed("")
+                        }
+                    } else {
+                        ContactSaveOutcome.Store(currentStore.updateContact(ed.contactId!!, draft))
+                    }
+                    result
                 }
             }
             if (!isBoundTo(repo) || session != token) return@launchBound
@@ -601,6 +617,11 @@ internal class ContactEditorController(
                     when (value) {
                         is ContactSaveOutcome.BrandFailed -> {
                             state = current.copy(saving = false, failed = true, saveError = value.message)
+                            persistContactEditor()
+                            rebuild()
+                        }
+                        is ContactSaveOutcome.Failed -> {
+                            state = current.copy(saving = false, failed = true, saveError = value.message.ifBlank { null })
                             persistContactEditor()
                             rebuild()
                         }
@@ -621,9 +642,18 @@ internal class ContactEditorController(
                                     } == true -> "手機"
                                     else -> "Email"
                                 }
-                                state = refreshEditor(
-                                    current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
+                                val provided = toContactCard(r.contact, current.knownBrands)
+                                // 雲端已把這個衝突回執綁在舊 mutation id：換新 id，改欄位後才送得出新內容。
+                                val rotated = if (isAdd) newContactMutationId() else current.cloudMutationId
+                                val refreshed = refreshEditor(
+                                    current.copy(
+                                        saving = false,
+                                        existing = provided,
+                                        existingReason = reason,
+                                        cloudMutationId = rotated,
+                                    ),
                                 )
+                                state = if (refreshed.existing == null) refreshed.copy(existing = provided, existingReason = reason) else refreshed
                                 persistContactEditor()
                                 rebuild()
                             }
@@ -807,6 +837,9 @@ internal class ContactEditorController(
         rebuild()
     }
 
+    private fun newContactMutationId(): String =
+        "cm_contact_" + java.util.UUID.randomUUID().toString().replace("-", "")
+
     private fun persistContactEditor() {
         val ed = state ?: return
         // 票 #192：名片候選只在記憶體，未按儲存前不寫進任何本機草稿。
@@ -832,6 +865,7 @@ internal class ContactEditorController(
             .put("phoneExtension", ed.phoneExtension)
             .put("taxId", ed.taxId)
             .put("moreExpanded", ed.moreExpanded)
+            .put("cloudMutationId", ed.cloudMutationId)
             .put("brands", JSONArray(ed.selectedBrandIds))
         val pendingArray = JSONArray()
         ed.pendingNewBrands.forEach { pending ->

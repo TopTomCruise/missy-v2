@@ -425,7 +425,7 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
 
 data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
@@ -474,6 +474,7 @@ data class StatusUpdatePagerView(
     val answeredPendings: List<DealUpdateItemView> = emptyList(),
     val updatedTodos: List<DealUpdateItemView> = emptyList(),
     val revisedLetters: List<DealUpdateItemView> = emptyList(),
+    val renamedBrands: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )
@@ -618,6 +619,8 @@ data class ContactEditorView(
     val dirty: Boolean = false,
     val leaveConfirm: Boolean = false,
     val scan: CardScanView? = null,
+    /** 新增時固定的 client_mutation_id：重試沿用同一個，雲端才不會建第二筆。 */
+    val cloudMutationId: String = "",
 ) {
     val isAdd: Boolean get() = contactId == null
 }

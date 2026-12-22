@@ -16,6 +16,7 @@ import {
 const CONTEXT: DealUpdateDealContext = {
   dealId: "deal_qinghe_wudian",
   shortName: "五店擴點",
+  brand: { brandId: "brand_qinghe", displayName: "晴禾選品", revision: 2 },
   asOf: { now: "2026-12-22T07:58:00.000Z", timezone: "Asia/Taipei" },
   facts: [
     { factId: "bfact_1", text: "目前三店", state: "customer_hope", revision: 3 },
@@ -716,5 +717,41 @@ describe("更新狀況：調整未寄出的信稿（票 #287）", () => {
       },
     ]);
     expect(result.dropped.map((item) => item.reason)).toContain("no_change");
+  });
+});
+
+describe("更新狀況：品牌改名（票 #303）", () => {
+  it("prompt 說明 rename_brand 只在明確顯示正式名稱、改名或錯字時建議、暱稱簡稱不建議，使用者訊息帶這一案品牌", () => {
+    const prompt = dealUpdateSystemPrompt();
+    for (const word of ["rename_brand", "brandId", "newName", "暱稱", "簡稱", "正式名稱", "錯字", "山霧設計", '{"items":[]}']) expect(prompt).toContain(word);
+    const user = buildDealUpdateUserMessage(CONTEXT, "客戶說品牌改名了");
+    expect(user).toContain("brand_qinghe");
+    expect(user).toContain("晴禾選品");
+  });
+
+  it("接受 rename_brand：去頭尾空白、版本取自品牌快照、原句須逐字在輸入；別案 brand_id、同名、壞名稱、原句不在輸入與自標確認只丟該項", () => {
+    const input = "客戶說正式名稱是山霧設計，不是山誤設計；不是別家。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "rename_brand", brandId: "brand_other", newName: "別家", quote: "不是別家" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: " 晴禾選品 ", quote: "不是山誤設計" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: "   ", quote: "不是山誤設計" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: "名".repeat(41), quote: "不是山誤設計" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: "換\n行", quote: "不是山誤設計" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: "山霧設計", quote: "不在輸入的原句" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: "山霧設計", quote: "不是山誤設計", state: "confirmed" },
+          { kind: "rename_brand", brandId: "brand_qinghe", newName: " 山霧設計 ", quote: "正式名稱是山霧設計" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+    expect(result.plan?.items).toEqual([
+      { kind: "rename_brand", brandId: "brand_qinghe", newName: "山霧設計", quote: "正式名稱是山霧設計", baseRevision: 2 },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["unknown_target", "unchanged", "invalid_name", "quote_not_in_input", "human_state_not_allowed"]),
+    );
   });
 });

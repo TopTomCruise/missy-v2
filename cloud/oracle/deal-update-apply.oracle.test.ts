@@ -369,6 +369,8 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
       }
       case "revise_letter":
         throw new Error("oracle sample has no letter to revise");
+      case "rename_brand":
+        throw new Error("oracle sample has no brand to rename");
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);

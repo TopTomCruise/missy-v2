@@ -335,6 +335,15 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     },
   },
   "POST /v1/recordings/:recordingId/draft": { body: JSON.stringify(draftRequestJson()) },
+  "POST /v1/contacts": {
+    body: JSON.stringify({
+      mutation: mutationBody("cm_slow_contact", "ws_slow_body"),
+      brand_ids: ["brand_auth_first"],
+      name: "慢速本文聯絡人",
+      email: "slow-contact@example.com",
+      title: "經理",
+    }),
+  },
   "POST /v1/brands": { body: JSON.stringify({ request_id: "brand_req_slow_body", display_name: "慢速本文品牌" }) },
   "POST /v1/brands/:brandId/renames": { body: JSON.stringify(mutationBody("cm_slow_brand", "brand_auth_first")) },
   "POST /v1/drafts/:draftId/brand-assignments": {

@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 interface Migration {
   readonly version: number;
@@ -360,6 +360,30 @@ const V16: readonly MigrationStep[] = [
   ...addColumn("draft", "terminology_suggestions_json", "ALTER TABLE draft ADD COLUMN terminology_suggestions_json TEXT"),
 ];
 
+// v17：聯絡人上雲（票 #291）。只存品牌、稱呼、Email 與職稱；電話、LINE、公司、統編
+// 與名片刻意沒有欄位。active email 的部分唯一索引供同帳號唯一檢查與日後 Gmail 查信。
+const V17: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS contact (
+     contact_id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     email TEXT NOT NULL,
+     email_norm TEXT NOT NULL,
+     title TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     state INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     deleted_at TEXT
+   )`,
+  `CREATE TABLE IF NOT EXISTS contact_brand (
+     contact_id TEXT NOT NULL,
+     brand_id TEXT NOT NULL,
+     PRIMARY KEY (contact_id, brand_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS contact_brand_brand ON contact_brand (brand_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS contact_active_email ON contact (email_norm) WHERE state = 1 AND email_norm <> ''`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -377,6 +401,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 14, statements: V14 },
   { version: 15, statements: V15 },
   { version: 16, statements: V16 },
+  { version: 17, statements: V17 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

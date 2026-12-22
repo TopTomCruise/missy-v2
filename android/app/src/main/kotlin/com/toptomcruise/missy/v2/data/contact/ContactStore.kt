@@ -6,6 +6,8 @@ interface ContactStore {
     fun contactsForBrand(brandId: String): List<Contact>
     fun contact(contactId: String): Contact?
     fun createContact(draft: ContactDraft): ContactWriteResult
+    /** 雲端剛建立成功要寫回本機：同一個 cloud_contact_id 若已被背景 Pull 寫入，同一交易補回本機欄位而不是重插。 */
+    fun saveCloudCreatedContact(draft: ContactDraft): ContactWriteResult = createContact(draft)
     fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult
     fun deleteContact(contactId: String): Boolean
     fun restoreContact(contact: Contact): ContactWriteResult

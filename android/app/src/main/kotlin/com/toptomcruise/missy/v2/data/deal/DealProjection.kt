@@ -433,7 +433,7 @@ object DealProjection {
                             )
                         }
                     }
-                    DealUpdateOverlayKind.REVISE_LETTER -> Unit
+                    DealUpdateOverlayKind.REVISE_LETTER, DealUpdateOverlayKind.RENAME_BRAND -> Unit
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {

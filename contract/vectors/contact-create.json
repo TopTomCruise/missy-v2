@@ -1,0 +1,149 @@
+{
+  "name": "contact-create-idempotent-privacy",
+  "note": "聯絡人上雲（票 #291）：新增只送 brand_ids、name、email、title 四欄；name 與 title 去頭尾空白、email 小寫正規化、brand_ids 排序去重。同一個 client_mutation_id 重送回同一筆 Contact（201 只發生一次），同帳號活躍 Email 不分大小寫重複回 CONFLICT(email) 並附 existing_contact；任何電話、LINE、公司、統編都不在契約裡。",
+  "endpoints": {
+    "list": {
+      "auth": "bearer_session",
+      "method": "GET",
+      "path": "/v1/contacts",
+      "success_status": 200
+    },
+    "create": {
+      "auth": "bearer_session",
+      "method": "POST",
+      "path": "/v1/contacts",
+      "success_status": 201
+    }
+  },
+  "request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_contact_20261222",
+      "entity_id": "ws_qinghe",
+      "base_revision": "0"
+    },
+    "brand_ids": ["brand_shanwu", "brand_qinghe", "brand_shanwu"],
+    "name": " 林玉芬 ",
+    "email": "YuFen@Example.com",
+    "title": " 業務經理 "
+  },
+  "result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_20261222",
+        "entityId": "ws_qinghe",
+        "baseRevision": "0"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "1",
+      "appliedAt": "2026-12-22T06:00:00Z"
+    },
+    "contact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": ["brand_qinghe", "brand_shanwu"],
+      "name": "林玉芬",
+      "email": "yufen@example.com",
+      "title": "業務經理",
+      "revision": "1",
+      "state": "CONTACT_STATE_ACTIVE",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T06:00:00Z"
+    }
+  },
+  "duplicate_email_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_contact_dup_20261222",
+      "entity_id": "ws_qinghe",
+      "base_revision": "0"
+    },
+    "brand_ids": ["brand_qinghe"],
+    "name": "另一位",
+    "email": "YUFEN@example.com",
+    "title": "經理"
+  },
+  "duplicate_email_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_dup_20261222",
+        "entityId": "ws_qinghe",
+        "baseRevision": "0"
+      },
+      "status": "RECEIPT_STATUS_CONFLICT",
+      "revision": "1",
+      "conflicts": [
+        {
+          "field": "email",
+          "baseRevision": "0",
+          "serverRevision": "1"
+        }
+      ],
+      "appliedAt": "2026-12-22T06:00:01Z"
+    },
+    "existingContact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": ["brand_qinghe", "brand_shanwu"],
+      "name": "林玉芬",
+      "email": "yufen@example.com",
+      "title": "業務經理",
+      "revision": "1",
+      "state": "CONTACT_STATE_ACTIVE",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T06:00:00Z"
+    }
+  },
+  "contact_list": {
+    "workspaceId": "ws_qinghe",
+    "contacts": [
+      {
+        "workspaceId": "ws_qinghe",
+        "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+        "brandIds": ["brand_qinghe", "brand_shanwu"],
+        "name": "林玉芬",
+        "email": "yufen@example.com",
+        "title": "業務經理",
+        "revision": "1",
+        "state": "CONTACT_STATE_ACTIVE",
+        "createdAt": "2026-12-22T06:00:00Z",
+        "updatedAt": "2026-12-22T06:00:00Z"
+      }
+    ]
+  },
+  "expect": {
+    "request_fields": ["brandIds", "email", "mutation", "name", "title"],
+    "contact_fields": [
+      "brandIds",
+      "contactId",
+      "createdAt",
+      "email",
+      "name",
+      "revision",
+      "state",
+      "title",
+      "updatedAt",
+      "workspaceId"
+    ],
+    "forbidden_fields": [
+      "phone",
+      "companyPhone",
+      "phoneExtension",
+      "lineName",
+      "company",
+      "taxId"
+    ],
+    "name_trimmed": "林玉芬",
+    "title_trimmed": "業務經理",
+    "email_lowercased": "yufen@example.com",
+    "brand_ids_normalized": ["brand_qinghe", "brand_shanwu"],
+    "same_client_mutation_id_returns_same_contact": true,
+    "duplicate_email_conflict_field": "email",
+    "contact_state_active": 1,
+    "contact_state_deleted": 2
+  }
+}
