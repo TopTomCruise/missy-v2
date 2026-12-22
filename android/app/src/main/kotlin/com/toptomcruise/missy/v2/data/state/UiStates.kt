@@ -432,6 +432,8 @@ data class DraftUi(
     val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */
     val localSession: Boolean = true,
+    /** 這一場開始收音的時間；沒有本機場次就沒有。重開 App 後草稿標題下的日期靠它。 */
+    val startedAtMs: Long? = null,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
     /** 票 #339：這通的對象已存成聯絡人（一律照常整理，也不能加入略過）。 */

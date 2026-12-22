@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -417,13 +418,16 @@ class T15DealJourneyTest {
         waitForTag("deal-card-body:$dealB")
         waitForText("會員系統：改版後一起接上")
 
-        clickTag("deal-card-head:$dealB")
+        // 聯絡人區塊讓第二張卡落在底部導覽列後面：直接觸發標題列的點擊動作。
+        compose.onNodeWithTag("deal-card-head:$dealB").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
         compose.waitUntil(5_000) {
             compose.onAllNodes(tagMatcher("deal-card-body:$dealB")).fetchSemanticsNodes().isEmpty()
         }
         compose.onAllNodes(hasText("會員系統：改版後一起接上")).assertCountEquals(0)
 
-        clickTag("deal-card-head:$dealB")
+        compose.onNodeWithTag("deal-card-head:$dealB").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
         waitForTag("deal-card-body:$dealB")
         waitForText("會員系統：改版後一起接上")
     }
@@ -504,7 +508,7 @@ class T15DealJourneyTest {
         compose.onNodeWithTag("deal-change").performClick()
         waitForTag("deal-action:PICK:$dealB")
         compose.onNodeWithTag("deal-action:PICK:$dealB").assertIsNotEnabled()
-        compose.onNodeWithTag("deal-change").performClick()
+        clickTag("brand-picker-dismiss")
         compose.onNodeWithTag("deal-new").performClick()
         waitForTag("deal-new-panel")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
