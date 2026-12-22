@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 程式檔行數只能變少：正式程式新檔上限 800 行，已列管的大檔凍結在 code-budget.json 的行數。
-// 用法：node scripts/check-code-budget.mjs
+// 程式檔行數只能變少：正式程式新檔上限 800 行；已列管的大檔預算＝合併當下 main 行數 + 300 行。
+// 預算寫在 code-budget.json，用完才需要拆檔或貼 code-budget-approved；用法：node scripts/check-code-budget.mjs
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUDGET_FILE = 'code-budget.json';
 export const DEFAULT_LIMIT = 800;
+export const BIG_FILE_HEADROOM = 300;
 export const APPROVED_LABEL = 'code-budget-approved';
 const SOURCE_ROOTS = ['cloud/src', 'android/app/src/main'];
 
@@ -82,8 +83,10 @@ export function checkCodeBudget({ root = ROOT } = {}) {
     if (path in budget) {
       if (lines > budget[path]) {
         failures.push(`${path} 有 ${lines} 行 > 預算 ${budget[path]}（+${lines - budget[path]}）。`);
-      } else if (lines < budget[path]) {
-        notices.push(`${path} 已降到 ${lines} 行（預算 ${budget[path]}），可順手下調 ${BUDGET_FILE}。`);
+      } else if (lines < budget[path] - BIG_FILE_HEADROOM) {
+        notices.push(
+          `${path} 已降到 ${lines} 行（預算 ${budget[path]}，含 ${BIG_FILE_HEADROOM} 行餘裕），可順手把 ${BUDGET_FILE} 下調到 ${lines + BIG_FILE_HEADROOM}。`,
+        );
       }
     } else if (lines > DEFAULT_LIMIT) {
       failures.push(`${path} 有 ${lines} 行，超過上限 ${DEFAULT_LIMIT} 行（未列入 ${BUDGET_FILE}）。`);

@@ -39,23 +39,29 @@ test('新檔 801 行：紅，訊息說哪支、幾行、上限 800 行', () => {
   assert.ok(failures[0].includes('800'), failures[0]);
 });
 
-test('大檔多 1 行：紅', () => {
-  const root = tempRoot({ [BIG_TS]: 1000 });
-  writeLines(root, BIG_TS, 1001);
+test('大檔在 +300 額度內多 1 行：過；超過預算才紅', () => {
+  const within = tempRoot({ [BIG_TS]: 1300 });
+  writeLines(within, BIG_TS, 1001);
+  const ok = checkCodeBudget({ root: within });
+  assert.deepEqual(ok.failures, []);
+  assert.deepEqual(ok.notices, []);
 
-  const { failures } = checkCodeBudget({ root });
+  const over = tempRoot({ [BIG_TS]: 1300 });
+  writeLines(over, BIG_TS, 1301);
+  const { failures } = checkCodeBudget({ root: over });
   assert.equal(failures.length, 1, JSON.stringify(failures));
   assert.ok(failures[0].includes(BIG_TS), failures[0]);
-  assert.ok(failures[0].includes('1001'), failures[0]);
-  assert.ok(failures[0].includes('1000'), failures[0]);
+  assert.ok(failures[0].includes('1301'), failures[0]);
+  assert.ok(failures[0].includes('1300'), failures[0]);
 });
 
-test('大檔少 50 行：過（不強迫改預算檔）', () => {
-  const root = tempRoot({ [BIG_TS]: 1000 });
+test('大檔比 main 少 50 行：過（不強迫改預算檔，可順手下調）', () => {
+  const root = tempRoot({ [BIG_TS]: 1300 });
   writeLines(root, BIG_TS, 950);
 
   const result = checkCodeBudget({ root });
   assert.deepEqual(result.failures, []);
+  assert.ok(result.notices.some((notice) => notice.includes(BIG_TS) && notice.includes('下調')), JSON.stringify(result.notices));
 });
 
 test('生成碼、測試檔與 fixture 再大都不算', () => {
