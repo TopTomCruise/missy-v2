@@ -993,22 +993,24 @@ class MissyRepository(
         if (deals != null) deals.unsnooze(draftId) else vault.clearSetting("deal_snooze:$draftId")
     }
 
+    /**
+     * 票 #333：按「品牌」要開哪一個。上次看的（已不存在就當沒看過）→ 最近有案子更新的 →
+     * 只有沒案子的品牌時，最新建立的那個。
+     */
     fun latestBrandId(): String? {
-        // 票 #246：還沒有任何會議或案子的新品牌（剛從聯絡人建立）也要進得到品牌頁：
-        // 先看雲端目錄裡「還沒有案子與草稿」的品牌，最新建立的那個優先；其餘照原本的規則。
-        val used = buildSet {
-            vault.allDeals().forEach { if (it.brandId.isNotBlank()) add(it.brandId) }
-            vault.allDrafts().forEach { row ->
-                runCatching { parseDraft(row.payload_json) }.getOrNull()?.brandId?.takeIf { it.isNotBlank() }?.let(::add)
-            }
-        }
-        brandCatalog.cached().lastOrNull { it.brandId.isNotBlank() && it.brandId !in used }?.let { return it.brandId }
+        vault.setting(KEY_VIEWED_BRAND)
+            ?.takeIf { it in vault.selectableBrandNames() || vault.dealsForBrand(it).isNotEmpty() }
+            ?.let { return it }
         return deals?.latestBrandId()
             ?: vault.latestDraft()?.draft_id?.let { draftId ->
                 runCatching { vault.draft(draftId).brandId }.getOrNull()?.takeIf { id -> id.isNotBlank() }
             }
             ?: vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
+            ?: brandCatalog.cached().lastOrNull { it.brandId.isNotBlank() }?.brandId
     }
+
+    /** 票 #333：記住看過的品牌頁；每個帳號自己一份本機庫，互不影響。 */
+    fun rememberViewedBrand(brandId: String) = vault.setSetting(KEY_VIEWED_BRAND, brandId)
 
     /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
     fun canOpenDraft(draftId: String): Boolean = try {
@@ -2609,6 +2611,7 @@ class MissyRepository(
     private companion object {
         const val TAG = "MissyRepository"
         const val KEY_CONTACT_EDITOR_DRAFT = "contact_editor_draft"
+        const val KEY_VIEWED_BRAND = "last_viewed_brand"
         const val SNOOZE_PREFIX = "draft_snooze:"
         const val HOME_TICK_MILLIS = 30_000L
         const val MAX_TERMS = 1_000

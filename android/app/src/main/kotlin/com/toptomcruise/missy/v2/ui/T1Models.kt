@@ -555,6 +555,8 @@ data class BrandPageView(
     val deals: List<DealSummaryView>,
     /** 票 #230：案子頁與品牌頁共用同一份聯絡人投影；電話已遮罩。 */
     val contacts: List<ContactCardView> = emptyList(),
+    /** 票 #333：「換品牌」面板列的全部品牌（含沒有案子的）。 */
+    val allBrands: List<BrandPickerBrand> = emptyList(),
 )
 
 /** 票 #230：聯絡人卡片只放遮罩後的電話；全碼只在 [ContactEditorView] 的輸入欄。 */

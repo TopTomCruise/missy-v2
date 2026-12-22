@@ -11,8 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +67,51 @@ class ContactScreenshotTest {
             }
         }
         println("Contact screenshots: ${out.absolutePath}")
+    }
+
+    /** 票 #333：品牌名那一列：一個品牌沒有膠囊、兩個品牌、長品牌名，100% 與 130%。 */
+    @Test
+    fun captureBrandSwitchAt100And130() {
+        val page = catalogUi(T1StateId.K3).brandPage!!
+        val two = listOf(BrandPickerBrand(page.brandId, page.brandDisplayName), BrandPickerBrand("brand_qinghe_life", "晴禾生活"))
+        val longName = "晴禾選品國際生活股份有限公司台灣分公司"
+        val pages = listOf(
+            "one-brand" to page.copy(allBrands = two.take(1)),
+            "two-brands" to page.copy(allBrands = two),
+            "long-name" to page.copy(brandDisplayName = longName, allBrands = two),
+        )
+        val shown = mutableStateOf(pages.first().second)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                key(shown.value, scale.floatValue) {
+                    MissyTheme { BrandScreen(catalogUi(T1StateId.K3).copy(brandPage = shown.value), object : T1Actions {}) }
+                }
+            }
+        }
+        val out = File("build/reports/brand-switch-333").apply { mkdirs() }
+        for ((name, view) in pages) {
+            for (fontScale in listOf(1f, 1.3f)) {
+                scale.floatValue = fontScale
+                shown.value = view
+                compose.waitForIdle()
+                val percent = (fontScale * 100).toInt()
+                capture(out, "$name-$percent")
+                val title = compose.onNodeWithTag("brand-title").fetchSemanticsNode().boundsInRoot
+                val pill = compose.onAllNodesWithTag("brand-switch").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+                assertEquals("$name 兩個以上品牌才有膠囊", view.allBrands.size > 1, pill != null)
+                if (pill != null) {
+                    assertTrue("$name-$percent 膠囊在品牌名右邊，不重疊", pill.left >= title.right)
+                    assertTrue("$name-$percent 膠囊沒有跑出畫面", pill.right <= compose.activity.window.decorView.width)
+                }
+            }
+        }
+        scale.floatValue = 1f
+        shown.value = pages[1].second
+        compose.waitForIdle()
+        compose.onNodeWithTag("brand-switch").performClick()
+        compose.waitForIdle()
+        capture(out, "picker-100")
     }
 
     private fun capture(out: File, name: String) {

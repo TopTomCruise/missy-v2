@@ -528,6 +528,8 @@ class T1Presenter(
         }.launchIn(jobs)
         source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
         source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
+        // 票 #333：不管從哪裡進到品牌頁都算看過。
+        brandId.onEach { it?.let(source::rememberViewedBrand) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -4115,6 +4117,7 @@ class T1Presenter(
         brandDisplayName = page.brandDisplayName,
         deals = page.deals.map(::toDealSummary),
         contacts = contactEditor.cardsForBrand(page.brandId, page.brandDisplayName),
+        allBrands = repository?.knownBrands().orEmpty().map { BrandPickerBrand(it.id, it.name) },
     )
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {

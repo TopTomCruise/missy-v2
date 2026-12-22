@@ -129,6 +129,7 @@ class ContactUiJourneyTest {
     private val workspace = "ws_test"
     private val brandId = "brand_qinghe"
     private val brandLife = "brand_qinghe_life"
+    private val brandHong = "brand_hongyu"
     private val dealId = "deal_wudian"
     private val letterId = "letter_email"
     private val draftId = "draft_contacts"
@@ -189,6 +190,10 @@ class ContactUiJourneyTest {
         assertEquals("聯絡人屬於剛建立的品牌", setOf(created.brandId), vault.allContacts().single().brandIds.toSet())
         clickTag("nav-next")
         awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        // 票 #333：從聯絡人進到的品牌頁也算看過，之後多了更新的品牌也回到這個。
+        seedBrand(brandHong, "泓宇科技")
+        pressBrandTab()
+        awaitBrandPage(created.brandId)
     }
 
     @Test
@@ -2321,9 +2326,10 @@ class ContactUiJourneyTest {
         assertEquals("聯絡人同時屬於原本品牌與新品牌", setOf(brandId, created.brandId), saved.brandIds.toSet())
         assertTrue("新品牌沒有任何會議或案子", vault.allDeals().none { it.brandId == created.brandId } && vault.allDrafts().isEmpty())
 
-        // 品牌頁：底層「品牌」入口打開沒有會議的新品牌，看得到名稱與剛存的聯絡人。
-        presenter.openBrands()
-        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        // 品牌頁：底層「品牌」回到上次看的品牌，沒有會議的新品牌從「換品牌」進去。
+        pressBrandTab()
+        awaitBrandPage(brandId)
+        switchBrand(created.brandId)
         awaitText("新光茶飲")
         awaitText("林彥廷")
         assertTrue("新品牌底下沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
@@ -2449,8 +2455,9 @@ class ContactUiJourneyTest {
         )
 
         // 品牌頁看得到它也看得到之後的選品牌面板：沒有會議或案子也照列。
-        presenter.openBrands()
-        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        pressBrandTab()
+        awaitBrandPage(brandId)
+        switchBrand(created.brandId)
         awaitText("新光茶飲")
         openDeal()
         awaitTag("contact-add")
@@ -2681,8 +2688,9 @@ class ContactUiJourneyTest {
         awaitPresenter { !presenter.ui.value.sync.online }
         rebuild()
         compose.waitForIdle()
-        presenter.openBrands()
-        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        pressBrandTab()
+        awaitBrandPage(brandId)
+        switchBrand(created.brandId)
         awaitText("新光茶飲")
         assertTrue("重開後打過的聯絡人也在", textExists("跨手機"))
 
@@ -2778,6 +2786,126 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.contactEditor == null }
         val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }
         assertTrue("品牌名稱不進日誌", logs.none { it.contains("秘密品牌名稱XYZ") })
+    }
+
+    // ---------------------------------------------------------------- 票 #333 品牌分頁換品牌
+
+    @Test
+    fun 有案子的品牌加只有聯絡人的新品牌_按品牌看到有案子那個_可換過去再換回來() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrand(brandId, "晴禾選品")
+        seedBrand(brandHong, "泓宇科技")
+        saved(vault.createContact(ContactDraft(name = "陳大同", brandIds = listOf(brandHong), email = "datong@hongyu.example")))
+
+        pressBrandTab()
+        awaitBrandPage(brandId)
+
+        clickTag("brand-switch")
+        awaitTag("brand-pick-brand:$brandHong")
+        assertTrue("目前這個有標記", "已選取" in rowTexts("brand-pick-brand:$brandId"))
+        assertFalse("別的品牌沒有標記", "已選取" in rowTexts("brand-pick-brand:$brandHong"))
+        assertTrue("這裡只換頁，沒有新增那一列", compose.onAllNodesWithTag("brand-picker-add").fetchSemanticsNodes().isEmpty())
+        field(0).performTextReplacement("泓宇")
+        compose.waitForIdle()
+        assertTrue("搜尋會濾掉別的品牌", compose.onAllNodesWithTag("brand-pick-brand:$brandId").fetchSemanticsNodes().isEmpty())
+        clickTag("brand-pick-brand:$brandHong")
+        awaitBrandPage(brandHong)
+        awaitText("陳大同")
+        assertTrue("面板關上", compose.onAllNodesWithTag("brand-picker-search").fetchSemanticsNodes().isEmpty())
+
+        // 換頁只讀本機：沒網路也能換回來，列不變灰。
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("brand-switch")
+        clickTag("brand-pick-brand:$brandId")
+        awaitBrandPage(brandId)
+        awaitText("五店擴點")
+        assertEquals("不改任何案子的歸屬", listOf(brandId), vault.allDeals().map { it.brandId })
+        assertEquals("不改聯絡人的歸屬", listOf(brandHong), vault.allContacts().single().brandIds)
+    }
+
+    @Test
+    fun 沒看過任何品牌_打開最近有案子更新的那個_不是更新建立的空品牌() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = "draft_life",
+                dealId = "deal_anniv",
+                dealShortName = "週年活動",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                brandId = brandLife,
+                brandDisplayName = "晴禾生活",
+            ),
+        )
+        seedBrand(brandHong, "泓宇科技")
+
+        pressBrandTab()
+        awaitBrandPage(brandLife)
+    }
+
+    @Test
+    fun 只有沒案子的品牌_打開最新建立的那個() {
+        seedBrand("brand_old", "山霧設計")
+        seedBrand(brandHong, "泓宇科技")
+
+        pressBrandTab()
+        awaitBrandPage(brandHong)
+    }
+
+    @Test
+    fun 上次看的品牌重開App還記得_換帳號互不影響() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        pressBrandTab()
+        awaitTag("brand-switch")
+        val first = presenter.ui.value.brandPage!!.brandId
+        val other = if (first == brandId) brandLife else brandId
+        switchBrand(other)
+
+        rebuild()
+        compose.waitForIdle()
+        pressBrandTab()
+        awaitBrandPage(other)
+
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        seedDealIn(vaultB, "deal_b", "brand_b", "乙的品牌", "乙的案子")
+        val repoA = repository
+        presenter.bind(buildRepository(vaultB, FakeCloudApi(), "ws_other"))
+        compose.waitForIdle()
+        pressBrandTab()
+        awaitBrandPage("brand_b")
+        presenter.bind(repoA)
+        compose.waitForIdle()
+        pressBrandTab()
+        awaitBrandPage(other)
+    }
+
+    @Test
+    fun 上次看的品牌已經不存在_當作沒看過() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrand(brandHong, "泓宇科技")
+        presenter.openBrand(brandHong)
+        awaitBrandPage(brandHong)
+        clickTag("nav-next")
+        api.brands.remove(brandHong)
+        vault.replaceBrandCache(api.brands.values.toList())
+
+        pressBrandTab()
+        awaitBrandPage(brandId)
+    }
+
+    @Test
+    fun 只有一個品牌沒有換品牌_目錄回來多了品牌不換掉正在看的() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        pressBrandTab()
+        awaitBrandPage(brandId)
+        assertTrue("只有一個品牌不顯示", compose.onAllNodesWithTag("brand-switch").fetchSemanticsNodes().isEmpty())
+
+        api.seedBrand(brandHong, "泓宇科技")
+        kotlinx.coroutines.runBlocking { assertTrue(repository.refreshBrandCatalog()) }
+        awaitTag("brand-switch")
+        assertEquals(brandId, presenter.ui.value.brandPage?.brandId)
     }
 
     // ---------------------------------------------------------------- 駕駛
@@ -2882,6 +3010,28 @@ class ContactUiJourneyTest {
             cloudApi = targetApi,
         )
     }
+
+    private fun seedBrand(id: String, name: String) {
+        vault.upsertBrandCache(api.seedBrand(id, name))
+    }
+
+    private fun pressBrandTab() {
+        if (presenter.ui.value.screen != T1Screen.Home) presenter.backHome()
+        compose.waitForIdle()
+        clickTag("nav-brands")
+    }
+
+    private fun switchBrand(id: String) {
+        clickTag("brand-switch")
+        clickTag("brand-pick-brand:$id")
+        awaitBrandPage(id)
+    }
+
+    private fun awaitBrandPage(id: String) {
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand && presenter.ui.value.brandPage?.brandId == id }
+    }
+
+    private fun rowTexts(tag: String): List<String> = collectTexts(compose.onAllNodesWithTag(tag)[0].fetchSemanticsNode())
 
     private fun seedDeal(id: String, brand: String, brandName: String, shortName: String) =
         seedDealIn(vault, id, brand, brandName, shortName)

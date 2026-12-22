@@ -69,6 +69,10 @@ fun BrandPickerSheet(
     /** 票 #246：只把新品牌記在畫面上（聯絡人按「儲存」才真的建立），不呼叫 onCreateBrand。 */
     onStageBrand: ((String) -> Unit)? = null,
     dismissLabel: String = "先不選",
+    /** 票 #333：只換頁時不給「＋ 新增」。 */
+    allowAdd: Boolean = true,
+    /** 票 #333：單選時也標出目前這個品牌。 */
+    markCurrent: Boolean = false,
 ) {
     val multiSelect = onToggleBrand != null
     var query by remember(seed) { mutableStateOf(seed?.query.orEmpty()) }
@@ -226,7 +230,7 @@ fun BrandPickerSheet(
                         tag = "brand-pick-brand:${group.brandId}",
                         muted = muted,
                         offline = offlineFlash == "brand:${group.brandId}",
-                        selected = multiSelect && group.brandId in selectedBrandIds,
+                        selected = if (multiSelect) group.brandId in selectedBrandIds else markCurrent && !otherBrand,
                         onPick = {
                             if (multiSelect) onToggleBrand?.invoke(group.brandId)
                             else if (muted) offlineFlash = "brand:${group.brandId}" else onPickBrand(group.brandId)
@@ -255,7 +259,7 @@ fun BrandPickerSheet(
             }
         }
 
-        if (!confirming) {
+        if (!confirming && allowAdd) {
             val addEnabled = query.isEmpty() || checked is BrandNameResult.Ok
             val addText = if (trimmed.isEmpty()) "＋ 新增品牌" else "＋ 新增『$trimmed』"
             Row(
