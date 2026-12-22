@@ -133,8 +133,11 @@ import {
   MAX_CONTACT_TITLE_CHARS,
   decideContactCreate,
   normalizeContactInput,
+  type ContactCandidate,
   type ContactInputProblem,
 } from "./contacts";
+import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
+import { refitRecipients } from "./letterRecipients";
 import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
@@ -1967,6 +1970,10 @@ export class WorkspaceDO extends DurableObject<Env> {
           dealId: guess,
         });
       });
+      // 收件人的姓名與 Email 只從這個品牌仍在的聯絡人查（票 #294）；模型寫的不採用。
+      const brandContacts = this.contactsOfBrand(brand.brandId);
+      const recipientsOf = (planned: readonly PlanRecipient[] | undefined) =>
+        resolveDraftRecipients(planned ?? [], brandContacts).map((recipient) => create(RecipientSchema, recipient));
       const seenLetterChannels = new Set<unknown>();
       for (const letter of input.plan.letters) {
         // 契約的 letter_id 由 channel 決定；同一 channel 的第二封不進 INSERT，避免整份草稿 500。
@@ -1974,9 +1981,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         seenLetterChannels.add(letter.channel);
         const channel = letter.channel;
         const channelValue = channel === "line" ? LetterChannel.LINE : LetterChannel.EMAIL;
-        const to = (letter.to ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const cc = (letter.cc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const bcc = (letter.bcc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const to = recipientsOf(letter.to);
+        const cc = recipientsOf(letter.cc);
+        const bcc = recipientsOf(letter.bcc);
         const paragraphs = letter.paragraphs.map((paragraph) => {
           const ref = pendingRef(paragraph.pendingKey);
           return create(LetterParagraphSchema, {
@@ -2904,6 +2911,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.brandRefs();
   }
 
+  /** 給會後草稿模型的聯絡人（票 #294）：只有這個帳號的活躍聯絡人；挑幾位在 draftContacts.ts。 */
+  async contactCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<ContactCandidate[]> {
+    this.authorize(ctx);
+    const ordered = this.sql()
+      .exec(
+        "SELECT * FROM contact WHERE state = ? ORDER BY (email_norm <> '') DESC, updated_at DESC, rowid DESC",
+        ContactState.ACTIVE,
+      )
+      .toArray()
+      .map((row) => this.contactRow(row));
+    return selectDraftContacts(ordered, brandIdRaw, this.brandRefs().map((brand) => brand.brandId));
+  }
+
   /** 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。 */
   async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
@@ -3052,12 +3072,25 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ?", draftId);
         this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
       }
+      // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
+      // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
+      this.refitDraftRecipients(draftId, brand.brandId);
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
         this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
       );
     });
+  }
+
+  /** 呼叫端負責交易。 */
+  private refitDraftRecipients(draftId: DraftId, brandId: BrandId): void {
+    const brandEmails = new Set([...this.contactsOfBrand(brandId).values()].map((contact) => contact.email));
+    for (const row of this.sql().exec("SELECT letter_id FROM letter WHERE draft_id = ?", draftId).toArray()) {
+      const letter = this.loadLetter(LetterId.trust(text(row, "letter_id")));
+      const refitted = letter === null ? null : refitRecipients(letter, brandEmails);
+      if (refitted !== null) this.saveLetter(refitted);
+    }
   }
 
   /** 品牌改選被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
@@ -3675,6 +3708,19 @@ export class WorkspaceDO extends DurableObject<Env> {
         .toArray()
         .map((entry) => text(entry, "brand_id")),
     };
+  }
+
+  /** 這個品牌仍在的聯絡人（contactId → 姓名與 Email）。 */
+  private contactsOfBrand(brandId: BrandId): Map<string, { readonly name: string; readonly email: string }> {
+    const rows = this.sql()
+      .exec(
+        `SELECT c.contact_id, c.name, c.email FROM contact c JOIN contact_brand cb ON cb.contact_id = c.contact_id
+          WHERE cb.brand_id = ? AND c.state = ?`,
+        brandId,
+        ContactState.ACTIVE,
+      )
+      .toArray();
+    return new Map(rows.map((row) => [text(row, "contact_id"), { name: text(row, "name"), email: text(row, "email") }]));
   }
 
   private loadContactRow(contactId: ContactId): ContactRow | null {

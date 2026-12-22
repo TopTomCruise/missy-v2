@@ -396,6 +396,38 @@ export async function createDraft(
   return result.body;
 }
 
+let contactMutationCounter = 0;
+
+/** 走正式的 POST /v1/contacts 建聯絡人（品牌列順手鋪好），回雲端發的 contactId。 */
+export async function addContact(
+  app: TestApp,
+  token: string,
+  workspace: string,
+  input: { readonly name?: string; readonly email?: string; readonly title?: string; readonly brandIds?: readonly string[] },
+): Promise<string> {
+  contactMutationCounter += 1;
+  const brandIds = input.brandIds ?? [BRAND_QINGHE];
+  for (const brandId of brandIds) await seedFixtureBrand(workspace, brandId);
+  const result = await call<{ contact?: { contactId: string } }>(app, "POST", "/v1/contacts", {
+    token,
+    json: {
+      mutation: {
+        workspace_id: workspace,
+        client_mutation_id: `cm_fixture_contact_${contactMutationCounter}`,
+        entity_id: workspace,
+        base_revision: "0",
+      },
+      brand_ids: brandIds,
+      name: input.name ?? "",
+      email: input.email ?? "",
+      title: input.title ?? "",
+    },
+  });
+  const contactId = result.body.contact?.contactId;
+  if (contactId === undefined) throw new Error(`建立聯絡人失敗：${result.status} ${JSON.stringify(result.body)}`);
+  return contactId;
+}
+
 /** 全域計數跨測試累計（同一個測試檔共用 DO storage）；配額測試前先歸零才可重現。 */
 export async function resetGlobalUsage(): Promise<void> {
   const { runInDurableObject } = await import("cloudflare:test");

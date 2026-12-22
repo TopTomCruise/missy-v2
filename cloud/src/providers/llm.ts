@@ -1,7 +1,7 @@
 import type { Ephemeral } from "../ephemeral";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
-import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -61,6 +61,8 @@ export interface DraftRequest {
   readonly brands?: readonly PlanBrand[];
   /** 案子（只給 id、所屬品牌與短名稱）；模型只能從這裡挑一個或說不知道。沒有任何案子時留空陣列。 */
   readonly deals?: readonly PlanDeal[];
+  /** 這個帳號的聯絡人（筆數已裁切）；模型只能回裡面的 contactId（票 #294）。 */
+  readonly contacts?: readonly PlanContact[];
   /** 手機目前已記住的詞（只帶正確寫法，最多 200 個）：只用於這次 prompt 與過濾重複建議，不落地。 */
   readonly rememberedTerms?: readonly string[];
 }

@@ -302,6 +302,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         request.brands ?? [],
         source,
         rememberedTerms,
+        request.contacts ?? [],
       );
       return complete(draftSystemPrompt(source), user, (raw) =>
         materializeDraftPlan(raw, lines, request.timezone, rememberedTerms),
