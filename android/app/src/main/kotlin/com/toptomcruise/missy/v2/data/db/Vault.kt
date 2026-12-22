@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
@@ -1769,7 +1770,7 @@ class Vault(
         val saved = if (
             todo.state == TodoState.TODO_STATE_ADDED &&
             todo.hasSnoozedUntil() &&
-            todo.snoozedUntil.toEpochMs() <= now
+            !TodoSnooze.isSnoozing(todo, now)
         ) {
             todo.toBuilder().clearSnoozedUntil().build()
         } else {
@@ -2186,7 +2187,7 @@ class Vault(
         return if (
             todo.state == TodoState.TODO_STATE_ADDED &&
             todo.hasSnoozedUntil() &&
-            todo.snoozedUntil.toEpochMs() <= clock.nowMs()
+            !TodoSnooze.isSnoozing(todo, clock.nowMs())
         ) {
             todo.toBuilder().clearSnoozedUntil().build()
         } else {

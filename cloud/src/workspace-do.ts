@@ -2337,9 +2337,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
+        // 已加入的維持已加入、只記喚回時間（手機清單先收起來，期限提醒照響）；手機同一條規則（票 #329）。
         this.sql().exec(
           "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
-          TodoState.SNOOZED,
+          num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
           todoId,

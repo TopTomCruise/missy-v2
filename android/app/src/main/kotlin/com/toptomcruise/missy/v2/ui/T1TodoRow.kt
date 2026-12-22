@@ -59,6 +59,8 @@ internal fun TodoSwipeRow(
     revision: Long,
     dueLabel: String,
     state: TodoState,
+    /** 有喚回時間＝已加入的按過稍後；被拒時的說明文字靠它分辨。 */
+    hasWakeTime: Boolean,
     availability: TodoActionAvailability,
     sync: MutationSyncView?,
     online: Boolean,
@@ -224,7 +226,7 @@ internal fun TodoSwipeRow(
                             currentSync,
                             actions,
                             online = online,
-                            activity = stoppedTodoActivity(state, currentSync),
+                            activity = stoppedTodoActivity(state, currentSync, hasWakeTime),
                             discardWarning = TODO_DISCARD_WARNING,
                         )
                     }

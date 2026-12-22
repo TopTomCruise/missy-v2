@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.google.protobuf.Timestamp
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -10,14 +11,27 @@ import com.toptomcruise.missy.v2.data.draft.toEpochMs
  * 首頁的張數（[openCount]）從草稿頁的清單（[visible]）算出來，兩邊才不會一個顯示、一個不數。
  */
 object TodoSnooze {
-    private fun isVisible(todo: TodoCard, nowMs: Long): Boolean = when (todo.state) {
-        TodoState.TODO_STATE_DONE, TodoState.TODO_STATE_DISMISSED -> false
-        // 舊資料可能留下「已稍後但沒有喚回時間」的卡：不能讓它永久消失，當成還沒決定。
-        TodoState.TODO_STATE_SNOOZED -> !todo.hasSnoozedUntil() || todo.snoozedUntil.toEpochMs() <= nowMs
-        else -> true
+    /**
+     * 「稍後中」全手機只有這一個判斷：喚回時間還沒到。
+     * 已加入的稍後後仍是已加入，只多了喚回時間（票 #329）；還沒加入的是稍後狀態。
+     * 沒有喚回時間的舊資料不算稍後中，不能讓它永久消失。
+     */
+    fun isSnoozing(todo: TodoCard, nowMs: Long): Boolean =
+        (todo.state == TodoState.TODO_STATE_ADDED || todo.state == TodoState.TODO_STATE_SNOOZED) &&
+            todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() > nowMs
+
+    /** 把「稍後」套到一張卡：已加入的維持已加入（提醒照期限響），其他的改成稍後。雲端同一條規則。 */
+    fun snoozed(todo: TodoCard, until: Timestamp): TodoCard {
+        val state = if (todo.state == TodoState.TODO_STATE_ADDED) todo.state else TodoState.TODO_STATE_SNOOZED
+        return todo.toBuilder().setState(state).setSnoozedUntil(until).build()
     }
 
-    /** 畫面上要看得到的卡：到期的稍後回到「還沒決定」，不替使用者加入；其餘狀態照原樣。 */
+    private fun isVisible(todo: TodoCard, nowMs: Long): Boolean = when (todo.state) {
+        TodoState.TODO_STATE_DONE, TodoState.TODO_STATE_DISMISSED -> false
+        else -> !isSnoozing(todo, nowMs)
+    }
+
+    /** 畫面上要看得到的卡：稍後中的不列；稍後狀態到期回到「還沒決定」，不替使用者加入；其餘照原樣。 */
     fun visible(todos: List<TodoCard>, nowMs: Long): List<TodoCard> = todos.mapNotNull { todo ->
         if (isVisible(todo, nowMs)) {
             if (todo.state == TodoState.TODO_STATE_SNOOZED) {

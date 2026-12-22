@@ -339,7 +339,8 @@ class DealTodoJourneyTest {
         waitGoneTag("todo-row:todo_a")
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
-        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_SNOOZED }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.hasSnoozedUntil() == true }
+        assertEquals("已加入的稍後仍是已加入", TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
         assertEquals("只送一次稍後", 1, api.sentMutations.size)
         val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
             .also { ProtoJson.parseInto(api.sentMutations.single().bodyJson, it) }.build()
@@ -692,7 +693,8 @@ class DealTodoJourneyTest {
         waitGoneTag("todo-row:todo_a")
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
-        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_SNOOZED }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.hasSnoozedUntil() == true }
+        assertEquals("已加入的稍後仍是已加入", TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
         assertEquals(1, api.sentMutations.size)
 
         clock.now = expectedWake

@@ -9,7 +9,6 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import kotlinx.coroutines.runBlocking
 
 /** 期限提醒的純規則：07:30、只補當天、改了期限舊的不響、沒有權限不補。 */
 class DueReminderTest {
@@ -517,7 +515,7 @@ class DueReminderTest {
 
     /** 稍後跨過 07:30 才到期重新出現：只是回到眼前，不補響已經過去的今天提醒。 */
     @Test
-    fun `07_30 前按稍後、稍後時間到才重新出現，不補響`() {
+    fun `舊版留下的稍後狀態，07_30 後才到期重新出現，不補響`() {
         val clock = FixedClock(at(7, 29) + 59_000)
         val vault = testVault(clock)
         vault.saveDraft(draftWith(todo()))
@@ -564,32 +562,18 @@ class DueReminderTest {
         assertTrue(notifier.visible.isEmpty())
     }
 
-    /** PR #55 審查 repro1：稍後到期後真的按「加入待辦」（TODO_ACTION_KIND_ADD）重新加入，不補響。 */
+    /** PR #55 審查 repro1：舊版留下的稍後狀態，到期後按「加入待辦」重新加入，不補響。 */
     @Test
-    fun `07_30 前按稍後、過了 07_30 稍後到期重新加入不補響`() {
+    fun `舊版留下的稍後狀態，過了 07_30 到期重新加入不補響`() {
         val clock = FixedClock(at(7, 29) + 59_000)
         val vault = testVault(clock)
-        val api = FakeCloudApi().apply { revision = 1 }
         vault.saveDraft(draftWith(todo(id = "todo_1")))
-        api.draft = vault.draft("draft_test")
-        val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = LegacyWriteDrain(
-            vault = vault,
-            api = api,
-            clock = clock,
-            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
-            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
-        )
         val notifier = FakeNotifier()
         val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
 
         val wake = at(7, 40)
-        requireNotNull(editor.startOnlineTodoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake, onlineNow = true))
-        coordinator.run()
-
-        // 07:30 到達、4 秒窗結束，稍後送出到雲端；這時還不能響。
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_SNOOZED, snoozedUntilMs = wake))
         clock.now = at(7, 30) + 5_000
-        runBlocking { editor.flushOnlineTodoActions() }
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
 
@@ -612,30 +596,17 @@ class DueReminderTest {
         assertEquals(emptyList<String>(), notifier.delivered)
     }
 
-    /** PR #55 審查 repro1b：真實 nextMondayAtNine 時間軸，週五稍後到週一 09:00 後重新加入，不補響。 */
+    /** PR #55 審查 repro1b：舊版週五按的稍後，週一 09:00 到期後重新加入，不補響。 */
     @Test
-    fun `週五按稍後到週一 09_00 後重新加入不補響`() {
+    fun `舊版週五留下的稍後，週一 09_00 後重新加入不補響`() {
         val friday = LocalDate.of(2026, 12, 11)
         val clock = FixedClock(at(10, 0, friday))
         val vault = testVault(clock)
-        val api = FakeCloudApi().apply { revision = 1 }
         vault.saveDraft(draftWith(todo(id = "todo_1")))
-        api.draft = vault.draft("draft_test")
-        val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = LegacyWriteDrain(
-            vault = vault,
-            api = api,
-            clock = clock,
-            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
-            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
-        )
         val notifier = FakeNotifier()
         val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
 
-        val mondayNine = at(9, 0, date)
-        requireNotNull(editor.startOnlineTodoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = mondayNine, onlineNow = true))
-        clock.now += 4_000
-        runBlocking { editor.flushOnlineTodoActions() }
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_SNOOZED, snoozedUntilMs = at(9, 0, date)))
 
         clock.now = at(7, 30, date)
         coordinator.run()
