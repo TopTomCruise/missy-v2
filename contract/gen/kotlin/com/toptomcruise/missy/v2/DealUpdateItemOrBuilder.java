@@ -70,5 +70,32 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder();
 
+  /**
+   * <pre>
+   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return Whether the answerPending field is set.
+   */
+  boolean hasAnswerPending();
+  /**
+   * <pre>
+   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return The answerPending.
+   */
+  com.toptomcruise.missy.v2.DealUpdateAnswerPending getAnswerPending();
+  /**
+   * <pre>
+   * 編號 5 保留給票 #285（調整既有待辦期限）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder getAnswerPendingOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

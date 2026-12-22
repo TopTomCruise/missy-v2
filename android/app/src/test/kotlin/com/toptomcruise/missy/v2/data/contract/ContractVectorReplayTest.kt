@@ -6,11 +6,13 @@ import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.CreateDraftRequest
 import com.toptomcruise.missy.v2.DealUpdateApplyResult
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
@@ -461,28 +463,46 @@ class ContractVectorReplayTest {
 
 
     /**
-     * 票 #275：更新狀況新增待辦的向量跨端重放；舊版不認得 addTodo 這個 oneof 時只忽略該欄位，不閃退。
+     * 票 #275／#286：更新狀況新增待辦與回答待查的向量跨端重放；
+     * 舊版不認得新 oneof 時只忽略該欄位，不閃退。
      */
     @Test
-    fun `deal-update-suggestion：add_todo 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
+    fun `deal-update-suggestion：add_todo 與 answer_pending 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(4, suggestion.itemsCount)
+        assertEquals(5, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
         assertEquals("2026-12-30", addTodo.dueDate)
         assertEquals("12 月 30 日前寄出新版型錄", addTodo.quote)
+        assertEquals(DealUpdateItem.ItemCase.ANSWER_PENDING, suggestion.getItems(4).itemCase)
+        val answerPending = suggestion.getItems(4).answerPending
+        assertEquals("pending_qinghe_budget_owner", answerPending.pendingId)
+        assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPending.answer)
+        assertEquals("預算上限 48 萬元，由陳協理核准", answerPending.quote)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
         assertEquals("2026-12-30", itemJson.getString("dueDate"))
         assertEquals("12 月 30 日前寄出新版型錄", itemJson.getString("quote"))
+        val answerPendingJson = suggestionJson.getJSONArray("items").getJSONObject(4).getJSONObject("answerPending")
+        assertEquals("pending_qinghe_budget_owner", answerPendingJson.getString("pendingId"))
+        assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPendingJson.getString("answer"))
+        assertEquals("預算上限 48 萬元，由陳協理核准", answerPendingJson.getString("quote"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(4, applied.itemsCount)
+        assertEquals(5, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
+        assertEquals(DealUpdateItem.ItemCase.ANSWER_PENDING, applied.getItems(4).item.itemCase)
+        assertEquals(true, applied.getItems(4).applied)
+        val answeredFact = applied.factsList.first { it.pendingId == "pending_qinghe_budget_owner" }
+        assertEquals("bfact_qinghe_budget_owner", answeredFact.brandFactId)
+        assertEquals("預算上限 48 萬元，由總部陳協理核准", answeredFact.text)
+        assertEquals(BrandFactState.BRAND_FACT_STATE_CONFIRMED, answeredFact.state)
+        assertFalse(answeredFact.hasSource())
+        assertEquals(3, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED_VALUE)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)

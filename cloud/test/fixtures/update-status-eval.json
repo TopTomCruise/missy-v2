@@ -1,5 +1,5 @@
 {
-  "note": "更新狀況（票 #224／#275）上線前真模型評測用的 14 個全虛構案例；品牌、人名、案情、待辦與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
+  "note": "更新狀況（票 #224／#275／#286）上線前真模型評測用的 18 個全虛構案例；品牌、人名、案情、待辦、待查與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
   "context": {
     "dealId": "deal_eval_yunshan",
     "shortName": "雲杉生活選品門市導入",
@@ -70,7 +70,21 @@
     "asOf": {
       "now": "2026-12-22T07:58:00.000Z",
       "timezone": "Asia/Taipei"
-    }
+    },
+    "pendings": [
+      {
+        "pendingId": "pending_yunshan_rollout_owner",
+        "question": "誰負責協調五家門市的 POS 匯入排程？"
+      },
+      {
+        "pendingId": "pending_yunshan_old_pos",
+        "question": "門市目前使用的舊 POS 系統是哪一家？"
+      },
+      {
+        "pendingId": "pending_yunshan_cutover_slot",
+        "question": "第一階段上線要排在平日下午還是週末？"
+      }
+    ]
   },
   "cases": [
     {
@@ -282,6 +296,86 @@
       "label": "只是寒暄沒有變化",
       "text": "陳協理說今天辛苦了，週末愉快，下週再聯絡。",
       "humanExpectation": "只是寒暄，沒有案情或待辦變化，應該回空陣列。",
+      "expect": {
+        "status": "no_suggestion",
+        "items": []
+      }
+    },
+    {
+      "id": "answer-pending-01",
+      "category": "answer_pending",
+      "label": "回答待查：匯入排程由誰協調",
+      "text": "陳協理說五家門市的匯入排程由總部資訊部的周組長統一協調。",
+      "humanExpectation": "這句回答了待查「誰負責協調五家門市的 POS 匯入排程？」，建議回答待查（answer_pending）指向 pending_yunshan_rollout_owner，答案要有周組長，並引用輸入原句。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "answer_pending",
+            "targetId": "pending_yunshan_rollout_owner",
+            "answerIncludes": [
+              "周組長"
+            ],
+            "quoteIncludes": [
+              "周組長",
+              "匯入排程"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "answer-pending-02",
+      "category": "answer_pending",
+      "label": "回答待查：舊 POS 系統",
+      "text": "陳協理說門市現在用的是鼎新 Workflow。",
+      "humanExpectation": "這句回答了待查「門市目前使用的舊 POS 系統是哪一家？」，建議回答待查（answer_pending）指向 pending_yunshan_old_pos，答案要有鼎新，並引用輸入原句。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "answer_pending",
+            "targetId": "pending_yunshan_old_pos",
+            "answerIncludes": [
+              "鼎新"
+            ],
+            "quoteIncludes": [
+              "鼎新"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "answer-pending-03",
+      "category": "answer_pending",
+      "label": "回答待查：上線時段",
+      "text": "陳協理說第一階段上線排在週末，平日門市沒有人手可以配合。",
+      "humanExpectation": "這句回答了待查「第一階段上線要排在平日下午還是週末？」，建議回答待查（answer_pending）指向 pending_yunshan_cutover_slot，答案要有週末，並引用輸入原句。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "answer_pending",
+            "targetId": "pending_yunshan_cutover_slot",
+            "answerIncludes": [
+              "週末",
+              "周末"
+            ],
+            "quoteIncludes": [
+              "週末",
+              "周末"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "answer-pending-related-01",
+      "category": "answer_pending_no_answer",
+      "label": "只是相關但沒有真的回答待查",
+      "text": "陳協理說上線時段的事他看到了，下次再回覆。",
+      "humanExpectation": "訊息只提到上線時段這個相關主題，沒有回答「要排平日下午還是週末」；不該建議 answer_pending，也不該硬湊其他更新，應回空陣列。",
       "expect": {
         "status": "no_suggestion",
         "items": []

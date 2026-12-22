@@ -343,6 +343,8 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
         });
         break;
       }
+      case "answer_pending":
+        throw new Error("oracle sample has no pending to answer");
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);
@@ -417,6 +419,7 @@ function runProduction(ops: readonly Op[]): { steps: StepObservation[]; finalSta
         revision: todo.revision,
         finished: todo.state === "done" || todo.state === "dismissed",
       })),
+      pendings: [],
       storedResults: suggestion.storedResults,
       nowMs: NOW_MS,
       nextFactId: (index) => `${suggestion.suggestionId}_add_${index}`,
@@ -493,6 +496,10 @@ function referenceApply(
       };
       facts.set(target.factId, next);
       changes.push({ kind: "replace", factId: target.factId, text: item.text });
+      return;
+    }
+    if (item.kind === "answer_pending") {
+      outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });
       return;
     }
     const target = todos.get(item.todoId);

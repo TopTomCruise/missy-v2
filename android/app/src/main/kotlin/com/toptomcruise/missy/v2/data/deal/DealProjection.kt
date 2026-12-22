@@ -405,6 +405,23 @@ object DealProjection {
                             )
                         }
                     }
+                    DealUpdateOverlayKind.ANSWER_PENDING -> {
+                        val id = "pending_answer_${item.suggestionId}_${item.index}"
+                        if (id !in facts) {
+                            val added = BrandFact.newBuilder()
+                                .setWorkspaceId(snapshot?.workspaceId.orEmpty())
+                                .setBrandId(brandId)
+                                .setDealId(dealId)
+                                .setBrandFactId(id)
+                                .setPendingId(item.targetId)
+                                .setText(item.text)
+                                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                                .setRevision(0)
+                                .setCreatedAt(timestampFromEpochMillis(item.timeMs))
+                                .build()
+                            putFact(facts, added, nowMs, factActions, factSync)
+                        }
+                    }
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {

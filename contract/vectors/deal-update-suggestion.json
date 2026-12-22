@@ -1,6 +1,6 @@
 {
   "name": "deal-update-suggestion",
-  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo），套用時建立與會後草稿相同的待辦卡片。",
+  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo）與回答待查（answer_pending）：新增待辦套用時建立與會後草稿相同的待辦卡片，回答待查套用時走人手動回答待查（PendingAnswer）相同的程式路徑。",
   "endpoints": {
     "create": {
       "method": "POST",
@@ -28,7 +28,7 @@
   },
   "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
   "request": {
-    "text": "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄",
+    "text": "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄；預算上限 48 萬元，由陳協理核准",
     "clientMutationId": "cm_update_1"
   },
   "suggestion": {
@@ -65,6 +65,13 @@
           "dueDate": "2026-12-30",
           "quote": "12 月 30 日前寄出新版型錄"
         }
+      },
+      {
+        "answerPending": {
+          "pendingId": "pending_qinghe_budget_owner",
+          "answer": "預算上限 48 萬元，由總部陳協理核准",
+          "quote": "預算上限 48 萬元，由陳協理核准"
+        }
       }
     ],
     "createdAt": "2026-12-20T06:00:00Z",
@@ -97,7 +104,8 @@
       "DEAL_UPDATE_STATUS_DISMISSED",
       "DEAL_UPDATE_STATUS_EXPIRED"
     ],
-    "add_todo_same_as_draft_todo": true
+    "add_todo_same_as_draft_todo": true,
+    "answer_pending_same_as_pending_answer": true
   },
   "applyRequest": {
     "mutation": {
@@ -181,6 +189,17 @@
           }
         },
         "applied": true
+      },
+      {
+        "index": 4,
+        "item": {
+          "answerPending": {
+            "pendingId": "pending_qinghe_budget_owner",
+            "answer": "預算上限 48 萬元，由總部陳協理核准",
+            "quote": "預算上限 48 萬元，由陳協理核准"
+          }
+        },
+        "applied": true
       }
     ],
     "facts": [
@@ -197,6 +216,18 @@
           "quote": "林經理說本季先暫緩",
           "occurredAt": "2026-12-20T06:05:00Z"
         },
+        "confirmedAt": "2026-12-20T06:05:00Z",
+        "revision": "1"
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "brandFactId": "bfact_qinghe_budget_owner",
+        "brandId": "brand_qinghe",
+        "text": "預算上限 48 萬元，由總部陳協理核准",
+        "createdAt": "2026-12-20T06:05:00Z",
+        "dealId": "deal_qinghe_wudian",
+        "pendingId": "pending_qinghe_budget_owner",
+        "state": "BRAND_FACT_STATE_CONFIRMED",
         "confirmedAt": "2026-12-20T06:05:00Z",
         "revision": "1"
       }

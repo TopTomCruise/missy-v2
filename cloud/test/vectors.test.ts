@@ -10,6 +10,7 @@ import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/g
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { TodoActionKind, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import {
+  DealUpdateApplyResultSchema,
   DealUpdateItemSchema,
   DealUpdateSuggestionSchema,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
@@ -707,7 +708,13 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
   it("deal-update-suggestion：向量在雲端重放，add_todo 套用成同一種待辦，舊版忽略未知 oneof", async () => {
     const data = vector("deal-update-suggestion.json");
     const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
-    expect(suggestionVector.items.map((item) => item.item.case)).toEqual(["addFact", "replaceFact", "closeTodo", "addTodo"]);
+    expect(suggestionVector.items.map((item) => item.item.case)).toEqual([
+      "addFact",
+      "replaceFact",
+      "closeTodo",
+      "addTodo",
+      "answerPending",
+    ]);
     const addTodo = suggestionVector.items[3]?.item.value;
     if (addTodo === undefined || !("text" in addTodo) || !("dueDate" in addTodo)) throw new Error("向量缺少 addTodo");
     const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as { items: Record<string, Record<string, unknown>>[] };
@@ -784,6 +791,137 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     const legacyParsed = fromJson(
       DealUpdateItemSchema,
       { futureUnknownOneof: { text: "x", quote: "y" } },
+      { ignoreUnknownFields: true },
+    );
+    expect(legacyParsed.item.case).toBeUndefined();
+  });
+
+
+  it("deal-update-suggestion：answer_pending 向量在雲端重放，走 PendingAnswer 路徑存成事實且舊版忽略未知 oneof", async () => {
+    const data = vector("deal-update-suggestion.json");
+    const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
+    const answerPending = suggestionVector.items[4]?.item.value;
+    if (
+      answerPending === undefined ||
+      !("pendingId" in answerPending) ||
+      !("answer" in answerPending) ||
+      !("quote" in answerPending)
+    ) {
+      throw new Error("向量缺少 answerPending");
+    }
+    const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as {
+      items: Record<string, Record<string, unknown>>[];
+    };
+    const answerPendingJson = suggestionJson.items[4]?.["answerPending"] as Record<string, unknown>;
+    expect(answerPendingJson).toEqual({
+      pendingId: "pending_qinghe_budget_owner",
+      answer: "預算上限 48 萬元，由總部陳協理核准",
+      quote: "預算上限 48 萬元，由陳協理核准",
+    });
+    const applyResultVector = fromJson(
+      DealUpdateApplyResultSchema,
+      data["applyResult"] as never,
+    );
+    expect(applyResultVector.items).toHaveLength(5);
+    expect(applyResultVector.items[4]?.item?.item.case).toBe("answerPending");
+    expect(applyResultVector.items[4]?.applied).toBe(true);
+    const vectorFact = applyResultVector.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
+    expect(vectorFact?.text).toBe("預算上限 48 萬元，由總部陳協理核准");
+    expect(vectorFact?.state).toBe(1);
+    expect(vectorFact?.source).toBeUndefined();
+
+    const workspace = uniqueWorkspace("ws_vector_answer_pending");
+    const token = await tokenFor(workspace);
+    const request = data["request"] as { text: string; clientMutationId: string };
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_vector_answer_deal", "五店擴點");
+    const seedPlanApp = makeApp({
+      providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: deal.dealId } } }),
+    });
+    const draft = await createDraft(seedPlanApp, token, "rec_vector_answer_seed");
+    const pending = draft.pending.find((item) => item.questionKey === "budget_owner");
+    if (pending === undefined) throw new Error("測試草稿缺少待查");
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              {
+                kind: "answer_pending",
+                pendingId: pending.pendingId,
+                answer: answerPendingJson["answer"],
+                quote: answerPendingJson["quote"],
+              },
+            ],
+          }),
+        },
+      }),
+    });
+    const created = await call<{ suggestionId: string; status: string; items?: Record<string, unknown>[] }>(
+      app,
+      "POST",
+      `/v1/deals/${deal.dealId}/update-suggestions`,
+      { token, json: { text: request.text, clientMutationId: "cm_vector_answer_update_1" } },
+    );
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([
+      {
+        answerPending: {
+          pendingId: pending.pendingId,
+          answer: answerPendingJson["answer"],
+          quote: answerPendingJson["quote"],
+        },
+      },
+    ]);
+
+    const applyRequest = data["applyRequest"] as { mutation: Record<string, unknown> };
+    const applied = await call<{
+      receipt: { status: string };
+      items: { item?: Record<string, unknown>; applied?: boolean }[];
+      facts: { brandFactId: string; text: string; pendingId?: string; state: string; source?: unknown; dealId?: string }[];
+    }>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`, {
+      token,
+      json: {
+        mutation: {
+          ...applyRequest.mutation,
+          workspace_id: workspace,
+          entity_id: created.body.suggestionId,
+        },
+      },
+    });
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items).toHaveLength(1);
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.item).toEqual({
+      answerPending: {
+        pendingId: pending.pendingId,
+        answer: answerPendingJson["answer"],
+        quote: answerPendingJson["quote"],
+      },
+    });
+    const answeredFactId = `bfact_${pending.pendingId.slice("pending_".length)}`;
+    const fact = applied.body.facts.find((item) => item.pendingId === pending.pendingId);
+    expect(fact?.brandFactId).toBe(answeredFactId);
+    expect(fact?.text).toBe(answerPendingJson["answer"]);
+    expect(fact?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(fact?.source).toBeUndefined();
+    expect(fact?.dealId).toBe(deal.dealId);
+
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token });
+    expect(draftAfter.status).toBe(200);
+    const pendingAfter = draftAfter.body.pending.find((item) => item.pendingId === pending.pendingId);
+    expect(pendingAfter?.status).toBe("PENDING_STATUS_ANSWERED");
+    expect(pendingAfter?.brandFactId).toBe(answeredFactId);
+    expect(draftAfter.body.brandFacts.find((item) => item.brandFactId === answeredFactId)?.text).toBe(
+      answerPendingJson["answer"],
+    );
+
+    // 舊版手機（不知道 answerPending）用 ignoreUnknownFields 解析：未知 oneof 被忽略，不讓整包失敗。
+    const legacyParsed = fromJson(
+      DealUpdateItemSchema,
+      { futureUnknownAnswerPending: { pendingId: "pending_x", answer: "y", quote: "z" } },
       { ignoreUnknownFields: true },
     );
     expect(legacyParsed.item.case).toBeUndefined();

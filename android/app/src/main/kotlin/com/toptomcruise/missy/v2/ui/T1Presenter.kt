@@ -2173,6 +2173,12 @@ class T1Presenter(
                 item.addTodo.quote,
                 dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
             )
+            item.hasAnswerPending() -> DealUpdateItemView(
+                DealUpdateItemKindUi.ANSWER_PENDING,
+                item.answerPending.answer,
+                item.answerPending.quote,
+                pendingQuestion = repository?.pendingQuestion(item.answerPending.pendingId),
+            )
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2200,7 +2206,8 @@ class T1Presenter(
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
                 ?.title?.ifBlank { null }
-                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO }?.title?.ifBlank { null }
+                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO || it.kind == DealUpdateItemKindUi.ANSWER_PENDING }
+                    ?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
             DealUpdateCardView(
@@ -2222,6 +2229,8 @@ class T1Presenter(
                     deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO ->
                     deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.ANSWER_PENDING ->
+                    repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
                 else -> item.quote.ifBlank { "一項新案情" }
             }
             val reason = when (item.reason) {
@@ -2229,6 +2238,8 @@ class T1Presenter(
                     "已經在別處改過，這次沒有套用"
                 com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
                     "已經不在這個案子，這次沒有套用"
+                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
+                    "這個待查已經回答過了"
                 else -> "這次沒有套用"
             }
             DealUpdateSkippedView(text, reason)
@@ -2253,6 +2264,7 @@ class T1Presenter(
             quotes = quotes,
             suggestedFacts = items.filter { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT },
             addedTodos = items.filter { it.kind == DealUpdateItemKindUi.ADD_TODO },
+            answeredPendings = items.filter { it.kind == DealUpdateItemKindUi.ANSWER_PENDING },
             todos = current.todos,
             closeTodoIds = closeIds,
         )

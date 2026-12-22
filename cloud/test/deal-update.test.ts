@@ -39,6 +39,7 @@ interface UpdateItemJson {
   replaceFact?: { factId: string; text: string; quote: string; baseRevision: string };
   closeTodo?: { todoId: string; quote: string; baseRevision: string };
   addTodo?: { text: string; dueDate?: string; quote: string };
+  answerPending?: { pendingId: string; answer: string; quote: string };
 }
 
 interface UpdateSuggestionJson {
@@ -2829,5 +2830,363 @@ describe("更新狀況：新增待辦（票 #275）", () => {
     expect(removed.body.status).toBe("RECEIPT_STATUS_APPLIED");
     const afterRemove = await snapshotOf(app, token, deal.dealId);
     expect(afterRemove.todos.find((todo) => todo.todoId === added?.todoId)?.state).toBe("TODO_STATE_DISMISSED");
+  });
+});
+
+describe("更新狀況：回答待查（票 #286）", () => {
+  beforeEach(resetGlobalUsage);
+
+  it("模型只收到這一案還沒回答的待查（id 與問題文字），已回答與別案的都不列", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_context", ticketPlan);
+    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_other", shortName: "別的案子" });
+    const setup = makeApp();
+    await answerPendingText(
+      setup,
+      token,
+      workspace,
+      seeded.draft,
+      "budget_owner",
+      "由陳協理核准",
+      "cm_answer_pending_context_manual",
+    );
+    const seen: { pendingId: string; question: string }[][] = [];
+    const app = updateApp((request) => {
+      const context = (request as { context: { pendings: { pendingId: string; question: string }[] } }).context;
+      seen.push(context.pendings.map((item) => ({ pendingId: item.pendingId, question: item.question })));
+      return { items: [] };
+    });
+    const result = await submit(app, token, seeded.deal.dealId, "今天聊到這裡", "cm_answer_pending_context");
+    expect(result.status).toBe(201);
+    const expected = seeded.draft.pending
+      .filter((item) => item.questionKey !== "budget_owner")
+      .map((item) => ({ pendingId: item.pendingId, question: item.reason }));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toEqual(expected);
+    expect(seen[0]?.some((item) => item.pendingId.includes(other.draft.draftId))).toBe(false);
+    expect(seen[0]?.every((item) => item.question.length > 0)).toBe(true);
+  });
+
+  it("回答待查按完成走跟人手動回答相同的路徑：存成已確認事實、待查標已回答，其他案情待辦不動", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_apply", ticketPlan);
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "decision_process");
+    const manualPending = seeded.draft.pending.find((item) => item.questionKey === "quant_target");
+    if (pending === undefined || manualPending === undefined) throw new Error("missing pending");
+    const setup = makeApp();
+    const manual = await answerPendingText(
+      setup,
+      token,
+      workspace,
+      seeded.draft,
+      "quant_target",
+      "這一季先省兩個人力",
+      "cm_answer_pending_manual",
+    );
+    expect(manual.result.status).toBe(200);
+
+    const answer = "最後由陳協理簽核";
+    const quote = "最後由陳協理簽核";
+    const app = updateApp(() => ({
+      items: [{ kind: "answer_pending", pendingId: pending.pendingId, answer, quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_answer_pending_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([{ answerPending: { pendingId: pending.pendingId, answer, quote } }]);
+    // 按完成前不改案情、待查仍開著。
+    const beforeApply = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(beforeApply.facts.some((item) => item.pendingId === pending.pendingId)).toBe(false);
+    const beforeDraft = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(beforeDraft.body.pending.find((item) => item.pendingId === pending.pendingId)?.status).toBe("PENDING_STATUS_OPEN");
+
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_apply",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items).toHaveLength(1);
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.item).toEqual({ answerPending: { pendingId: pending.pendingId, answer, quote } });
+    expect(applied.body.items[0]?.reason).toBeUndefined();
+
+    const answeredFactId = `bfact_${pending.pendingId.slice("pending_".length)}`;
+    const fact = applied.body.facts.find((item) => item.brandFactId === answeredFactId);
+    expect(fact).toBeDefined();
+    expect(fact?.text).toBe(answer);
+    expect(fact?.pendingId).toBe(pending.pendingId);
+    expect(fact?.dealId).toBe(seeded.deal.dealId);
+    expect(fact?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(fact?.source).toBeUndefined();
+    expect(fact?.revision).toBe("1");
+
+    // 跟人手動回答（PendingAnswer TEXT）得到的品牌事實形狀一致。
+    const manualFactId = `bfact_${manualPending.pendingId.slice("pending_".length)}`;
+    const manualFact = applied.body.facts.find((item) => item.brandFactId === manualFactId);
+    expect(manualFact).toBeDefined();
+    expect(manualFact?.state).toBe(fact?.state);
+    expect(manualFact?.source).toBeUndefined();
+    expect(manualFact?.confirmedAt).toBeDefined();
+    expect(fact?.confirmedAt).toBeDefined();
+    expect(manualFact?.text).toBe("這一季先省兩個人力");
+
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    const pendingAfter = draftAfter.body.pending.find((item) => item.pendingId === pending.pendingId);
+    expect(pendingAfter?.status).toBe("PENDING_STATUS_ANSWERED");
+    expect(pendingAfter?.brandFactId).toBe(answeredFactId);
+    expect(pendingAfter?.revision).toBe(String(Number(pending.revision) + 1));
+    expect(draftAfter.body.brandFacts.find((item) => item.brandFactId === answeredFactId)?.text).toBe(answer);
+    expect(draftAfter.body.brandFacts.find((item) => item.brandFactId === manualFactId)?.text).toBe("這一季先省兩個人力");
+    expect(draftAfter.body.todos).toEqual(seeded.draft.todos);
+    // 原有事實一條都沒被改或重複，只多兩筆（手動回答＋這份建議）。
+    for (const original of seeded.snapshot.facts) {
+      expect(applied.body.facts.find((item) => item.brandFactId === original.brandFactId)).toEqual(original);
+    }
+    expect(applied.body.todos).toEqual(beforeApply.todos);
+    // 案子快照與逐項結果一致。
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual({
+      ...beforeApply,
+      facts: applied.body.facts,
+      todos: applied.body.todos,
+    });
+  });
+
+  it("待查已被 Tom 回答：這項不套用不覆蓋，收據原因說已回答，其他項目照套", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_race", ticketPlan);
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "budget_owner");
+    if (pending === undefined) throw new Error("missing pending");
+    const quote = "陳協理已核准";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "answer_pending", pendingId: pending.pendingId, answer: "由總部核准", quote },
+        { kind: "add_fact", text: "本季先暫緩", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_answer_pending_race_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toHaveLength(2);
+
+    const setup = makeApp();
+    const tom = await answerPendingText(
+      setup,
+      token,
+      workspace,
+      seeded.draft,
+      "budget_owner",
+      "陳協理可以簽核",
+      "cm_answer_pending_race_tom",
+    );
+    expect(tom.result.status).toBe(200);
+    const tomFactId = `bfact_${pending.pendingId.slice("pending_".length)}`;
+    const afterTom = await snapshotOf(app, token, seeded.deal.dealId);
+
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_race_apply",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, true]);
+    expect(applied.body.items[0]?.reason).toBe(
+      "DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED",
+    );
+    expect(applied.body.items[1]?.applied).toBe(true);
+    const answered = applied.body.facts.find((item) => item.brandFactId === tomFactId);
+    expect(answered?.text).toBe("陳協理可以簽核");
+    expect(applied.body.facts.filter((item) => item.brandFactId === tomFactId)).toHaveLength(1);
+    expect(applied.body.facts.some((item) => item.text === "由總部核准")).toBe(false);
+    expect(applied.body.todos).toEqual(afterTom.todos);
+    // Tom 的回答仍是原本那一筆：狀態、版本、文字都沒被第二次回答改動。
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    const pendingAfter = draftAfter.body.pending.find((item) => item.pendingId === pending.pendingId);
+    expect(pendingAfter?.status).toBe("PENDING_STATUS_ANSWERED");
+    expect(pendingAfter?.brandFactId).toBe(tomFactId);
+    expect(pendingAfter?.revision).toBe(String(Number(pending.revision) + 1));
+    expect(draftAfter.body.brandFacts.find((item) => item.brandFactId === tomFactId)?.text).toBe("陳協理可以簽核");
+  });
+
+  it("模型給不屬於這一案的 pending_id、答案空白或原句不在輸入：只丟那一項，其他建議照留", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_filter", ticketPlan);
+    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_filter_other", shortName: "別的案子" });
+    const otherPending = other.draft.pending[0];
+    if (otherPending === undefined) throw new Error("missing other pending");
+    const input = "客戶說本季先暫緩；最後由陳協理簽核";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "answer_pending", pendingId: otherPending.pendingId, answer: "偷回答別案", quote: "本季先暫緩" },
+        { kind: "answer_pending", pendingId: "pending_does_not_exist", answer: "不存在的待查", quote: "本季先暫緩" },
+        { kind: "answer_pending", answer: "沒有 id", quote: "本季先暫緩" },
+        { kind: "answer_pending", pendingId: seeded.draft.pending[0]?.pendingId, answer: "   ", quote: "本季先暫緩" },
+        { kind: "answer_pending", pendingId: seeded.draft.pending[0]?.pendingId, answer: "亂回答", quote: "客戶說要打八折" },
+        { kind: "answer_pending", pendingId: seeded.draft.pending[0]?.pendingId, answer: "由陳協理簽核", quote: "最後由陳協理簽核" },
+        { kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, input, "cm_answer_pending_filter_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([
+      {
+        answerPending: {
+          pendingId: seeded.draft.pending[0]?.pendingId,
+          answer: "由陳協理簽核",
+          quote: "最後由陳協理簽核",
+        },
+      },
+      { addFact: { text: "本季先暫緩", quote: "本季先暫緩" } },
+    ]);
+    const raw = JSON.stringify(created.body);
+    expect(raw).not.toContain(otherPending.pendingId);
+    expect(raw).not.toContain("偷回答別案");
+    expect(raw).not.toContain("打八折");
+  });
+
+  it("同一份建議同時有回答待查與新增、取代案情、收掉待辦、新增待辦：各自套用", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_mixed", ticketPlan);
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "budget_owner");
+    const todo = seeded.snapshot.todos[0];
+    const fact = seeded.snapshot.facts.find((item) => item.text === "目前三店");
+    if (pending === undefined || todo === undefined || fact === undefined) throw new Error("missing seed");
+    const input = "預算由陳協理簽核；三店改五店；樣品不用寄了；12 月 30 日前寄出新版型錄；另外本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "answer_pending", pendingId: pending.pendingId, answer: "預算由陳協理簽核", quote: "預算由陳協理簽核" },
+        { kind: "replace_fact", factId: fact.brandFactId, text: "五店擴點", quote: "三店改五店" },
+        { kind: "close_todo", todoId: todo.todoId, quote: "樣品不用寄了" },
+        { kind: "add_todo", text: "寄出新版型錄", dueDate: "2026-12-30", quote: "12 月 30 日前寄出新版型錄" },
+        { kind: "add_fact", text: "本季先暫緩", quote: "另外本季先暫緩" },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, input, "cm_answer_pending_mixed_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toHaveLength(5);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_mixed_apply",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied)).toEqual([true, true, true, true, true]);
+    expect(applied.body.facts.find((item) => item.pendingId === pending.pendingId)?.text).toBe("預算由陳協理簽核");
+    expect(applied.body.facts.find((item) => item.brandFactId === fact.brandFactId)?.text).toBe("五店擴點");
+    expect(applied.body.facts.some((item) => item.text === "本季先暫緩")).toBe(true);
+    expect(applied.body.todos.find((item) => item.todoId === todo.todoId)?.state).toBe("TODO_STATE_DONE");
+    expect(applied.body.todos.find((item) => item.text === "寄出新版型錄")?.state).toBe("TODO_STATE_ADDED");
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(draftAfter.body.pending.find((item) => item.pendingId === pending.pendingId)?.status).toBe("PENDING_STATUS_ANSWERED");
+  });
+
+  it("重送同一份套用與已套用後換新編號再按：只回答一次、只多一筆事實", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_replay", ticketPlan);
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "budget_owner");
+    if (pending === undefined) throw new Error("missing pending");
+    const answer = "預算由陳協理簽核";
+    const app = updateApp(() => ({
+      items: [{ kind: "answer_pending", pendingId: pending.pendingId, answer, quote: answer }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, answer, "cm_answer_pending_replay_create");
+    expect(created.status).toBe(201);
+    const first = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_replay_apply",
+    );
+    expect(first.status).toBe(200);
+    const firstFactCount = first.body.facts.filter((item) => item.pendingId === pending.pendingId).length;
+    expect(firstFactCount).toBe(1);
+
+    const replay = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_replay_apply",
+    );
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+
+    const newId = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_answer_pending_replay_apply_new",
+    );
+    expect(newId.status).toBe(200);
+    expect(newId.body.items).toEqual(first.body.items);
+    expect(newId.body.facts).toEqual(first.body.facts);
+    expect(newId.body.receipt.mutation.clientMutationId).toBe("cm_answer_pending_replay_apply_new");
+
+    const snapshot = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(snapshot.facts.filter((item) => item.pendingId === pending.pendingId)).toHaveLength(1);
+    expect(snapshot.facts.filter((item) => item.text === answer)).toHaveLength(1);
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    const pendingAfter = draftAfter.body.pending.find((item) => item.pendingId === pending.pendingId);
+    expect(pendingAfter?.revision).toBe(String(Number(pending.revision) + 1));
+    expect(draftAfter.body.brandFacts.filter((item) => item.pendingId === pending.pendingId)).toHaveLength(1);
+  });
+
+  it("日誌不記回答待查的答案與原句", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_privacy", ticketPlan);
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "budget_owner");
+    if (pending === undefined) throw new Error("missing pending");
+    const secretAnswer = "SECRET-ANSWER-PENDING-4d2a";
+    const secretQuote = "SECRET-ANSWER-QUOTE-9b1c";
+    const app = updateApp(() => ({
+      items: [{ kind: "answer_pending", pendingId: pending.pendingId, answer: secretAnswer, quote: secretQuote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, secretQuote, "cm_answer_pending_privacy_create");
+    expect(created.status).toBe(201);
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const applied = await applySuggestion(
+        app,
+        token,
+        workspace,
+        seeded.deal.dealId,
+        created.body.suggestionId,
+        "cm_answer_pending_privacy_apply",
+      );
+      expect(applied.status).toBe(200);
+      expect(applied.body.facts.some((item) => item.text === secretAnswer)).toBe(true);
+      expect(logs.join("\n")).not.toContain(secretAnswer);
+      expect(logs.join("\n")).not.toContain(secretQuote);
+      const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+      expect(listed.status).toBe(200);
+      expect(logs.join("\n")).not.toContain(secretAnswer);
+      expect(logs.join("\n")).not.toContain(secretQuote);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

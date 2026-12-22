@@ -197,8 +197,10 @@ export function createOpenKodoDealUpdateClient(protocol, options) {
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
-  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
+  const target = actual.factId ?? actual.todoId ?? actual.pendingId;
+  if (expected.targetId !== undefined && expected.targetId !== target) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => asText(actual.text).includes(word))) return false;
+  if (expected.answerIncludes !== undefined && !expected.answerIncludes.some((word) => asText(actual.answer).includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => asText(actual.quote).includes(word))) return false;
   if (expected.dueDate !== undefined) {
     const actualDue = asText(actual.dueDate).trim();
@@ -215,8 +217,20 @@ export function describeDealUpdateItem(entry) {
   const item = asObject(entry);
   if (item === null) return String(entry);
   const kind = asText(item.kind) || "unknown";
-  const target = kind === "replace_fact" ? asText(item.factId) : kind === "close_todo" ? asText(item.todoId) : "";
-  const text = kind === "close_todo" ? "" : ` text「${asText(item.text)}」`;
+  const target =
+    kind === "replace_fact"
+      ? asText(item.factId)
+      : kind === "close_todo"
+        ? asText(item.todoId)
+        : kind === "answer_pending"
+          ? asText(item.pendingId)
+          : "";
+  const text =
+    kind === "close_todo"
+      ? ""
+      : kind === "answer_pending"
+        ? ` answer「${asText(item.answer)}」`
+        : ` text「${asText(item.text)}」`;
   const due = kind === "add_todo" && asText(item.dueDate).trim().length > 0 ? ` dueDate「${asText(item.dueDate)}」` : "";
   return `${kind}${target ? `:${target}` : ""}${text}${due} quote「${asText(item.quote)}」`;
 }

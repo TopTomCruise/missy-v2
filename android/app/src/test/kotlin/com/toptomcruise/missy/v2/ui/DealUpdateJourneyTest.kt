@@ -26,6 +26,8 @@ import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.PendingQuestion
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
@@ -119,6 +121,8 @@ class DealUpdateJourneyTest {
     private val brandId = "brand_qinghe"
     private val dealId = "deal_wudian"
     private val draftId = "draft_a"
+    private val pendingId = "pending_a_budget_owner"
+    private val pendingQuestion = "預算上限與最終核決人是誰？"
     private val note = "林經理剛來電，說本季先暫緩"
 
     @Before
@@ -941,6 +945,281 @@ class DealUpdateJourneyTest {
         assertTrue("本機設定不存輸入與建議", vault.settings().values.none { it.contains(secretNote) || it.contains(secretFact) })
     }
 
+
+    // ---------------------------------------------------------------- 回答待查（票 #286）
+
+    @Test
+    fun 回答待查建議顯示待查問題與建議答案_未按完成前不改_四秒內復原撤掉() {
+        seedDeal()
+        val quote = "陳協理說預算上限 48 萬元由他核准"
+        val answer = "預算上限 48 萬元，由陳協理核准"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        this.answer = answer
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        assertTag("status-answer-pending:0")
+        waitText("回答待查")
+        waitText(pendingQuestion)
+        waitText(answer)
+        waitText(quote)
+        assertEquals("未按完成前不新增事實", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN, vault.pendingCard(pendingId)?.status)
+        assertTrue("未按完成前不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        waitText(answer)
+        assertTag("fact-card:pending_answer_sugg_1_0")
+        assertEquals("4 秒窗內本機事實還沒改", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN, vault.pendingCard(pendingId)?.status)
+        assertTrue("4 秒窗內不送套用", api.updateApplyCalls.isEmpty())
+
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        assertFalse("復原後待查回答事實撤掉", existsTag("fact-card:pending_answer_sugg_1_0"))
+        assertEquals(3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN, vault.pendingCard(pendingId)?.status)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+        assertEquals(3, vault.dealSnapshot(dealId)?.factsCount)
+    }
+
+    @Test
+    fun 回答待查按完成四秒後套用_存成事實並把待查標已回答_回應遺失重送只回答一次() {
+        seedDeal()
+        val quote = "陳協理說預算上限 48 萬元由他核准"
+        val answer = "預算上限 48 萬元，由陳協理核准"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        this.answer = answer
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-answer-pending:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        api.dropNextUpdateApplyResponse = true
+        runBlocking { repository.flushStatusUpdateApplies() }
+        compose.waitForIdle()
+        waitTag("status-apply-retry:sugg_1")
+        assertEquals("回應遺失時本機還沒改", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN, vault.pendingCard(pendingId)?.status)
+        val firstId = api.updateApplyCalls.first().clientMutationId
+
+        compose.onNodeWithTag("status-apply-retry:sugg_1").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.waitUntil(10_000) {
+            vault.dealSnapshot(dealId)?.factsCount == 4 &&
+                vault.pendingCard(pendingId)?.status == PendingStatus.PENDING_STATUS_ANSWERED
+        }
+        compose.waitForIdle()
+        assertEquals("重試沿用同一個編號", listOf(firstId, firstId), api.updateApplyCalls.map { it.clientMutationId })
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val fact = snapshot.factsList.first { it.pendingId == pendingId }
+        assertEquals("bfact_a_budget_owner", fact.brandFactId)
+        assertEquals(answer, fact.text)
+        assertEquals(BrandFactState.BRAND_FACT_STATE_CONFIRMED, fact.state)
+        assertFalse("回答待查的事實沒有人工來源原話", fact.hasSource())
+        assertEquals(dealId, fact.dealId)
+        assertEquals("只多一筆事實", 1, snapshot.factsList.count { it.pendingId == pendingId })
+        val pending = requireNotNull(vault.pendingCard(pendingId))
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, pending.status)
+        assertEquals(answer, pending.answer)
+        assertEquals("bfact_a_budget_owner", pending.question.brandFactId)
+        assertEquals(2L, pending.revision)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+        waitTag("fact-card:bfact_a_budget_owner")
+        waitText(answer)
+        assertEquals("只套用一次", 1, api.updateApplyCalls.map { it.clientMutationId }.distinct().size)
+    }
+
+    @Test
+    fun 待查已被Tom回答_這項不套用且收據說已回答_其他項目照套() {
+        seedDeal()
+        val quote = "陳協理說預算由他簽核，本季先暫緩"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        answer = "預算由陳協理簽核"
+                        this.quote = "預算由陳協理簽核"
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        text = "本季先暫緩"
+                        this.quote = "本季先暫緩"
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-answer-pending:0")
+        assertTag("status-suggest-fact:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        // 別台裝置的 Tom 先回答了這題。
+        api.answerPendingOnServer(dealId, pendingId, "Tom 已經回答了")
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter {
+            presenter.ui.value.dealUpdateSkipped.size == 1 && vault.dealSnapshot(dealId)?.factsCount == 5
+        }
+        compose.waitForIdle()
+
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val tomFact = snapshot.factsList.first { it.pendingId == pendingId }
+        assertEquals("Tom 已經回答了", tomFact.text)
+        assertEquals("bfact_a_budget_owner", tomFact.brandFactId)
+        assertEquals("只保留 Tom 回答那一筆", 1, snapshot.factsList.count { it.pendingId == pendingId })
+        assertFalse("不可蓋掉 Tom 的回答", snapshot.factsList.any { it.text == "預算由陳協理簽核" })
+        assertTrue("其他項目照套", snapshot.factsList.any { it.text == "本季先暫緩" })
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, vault.pendingCard(pendingId)?.status)
+        assertEquals("Tom 已經回答了", vault.pendingCard(pendingId)?.answer)
+        waitText("沒套用：$pendingQuestion")
+        waitText("這個待查已經回答過了")
+        waitText("本季先暫緩")
+        assertFalse("沒套用不蓋回答章", existsTag("fact-card:pending_answer_sugg_1_0"))
+    }
+
+    @Test
+    fun 同一份建議同時收掉待辦與回答待查_兩項都套用() {
+        seedDeal()
+        val input = "本季先暫緩，預算由陳協理簽核"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    closeTodo = com.toptomcruise.missy.v2.dealUpdateCloseTodo {
+                        todoId = "todo_fri"
+                        quote = "本季先暫緩"
+                        baseRevision = 1
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        answer = "預算由陳協理簽核"
+                        quote = "預算由陳協理簽核"
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(input)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-suggest-close:todo_fri")
+        assertTag("status-answer-pending:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter {
+            val snapshot = vault.dealSnapshot(dealId)
+            snapshot?.factsCount == 4 &&
+                snapshot.todosList.first { it.todoId == "todo_fri" }.state == TodoState.TODO_STATE_DONE &&
+                vault.pendingCard(pendingId)?.status == PendingStatus.PENDING_STATUS_ANSWERED
+        }
+        compose.waitForIdle()
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        assertEquals(TodoState.TODO_STATE_DONE, snapshot.todosList.first { it.todoId == "todo_fri" }.state)
+        assertEquals("預算由陳協理簽核", snapshot.factsList.first { it.pendingId == pendingId }.text)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, vault.pendingCard(pendingId)?.status)
+        waitTag("todo-receipt:todo_fri")
+        waitTag("fact-card:bfact_a_budget_owner")
+        assertEquals("只套用一次", 1, api.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 日誌不記回答待查的答案與原句() {
+        seedDeal()
+        val secretAnswer = "Z9Q_SECRET_PENDING_ANSWER_6T"
+        val secretQuote = "Z9Q_SECRET_PENDING_QUOTE_2P"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    answerPending = com.toptomcruise.missy.v2.dealUpdateAnswerPending {
+                        pendingId = this@DealUpdateJourneyTest.pendingId
+                        answer = secretAnswer
+                        quote = secretQuote
+                    }
+                },
+            )
+        }
+        ShadowLog.clear()
+        showDealPage()
+        openCompose()
+        type(secretQuote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.dealSnapshot(dealId)?.factsCount == 4 }
+        compose.waitForIdle()
+
+        val logs = ShadowLog.getLogs().map { log ->
+            log.tag + " " + log.msg.orEmpty() + " " + log.throwable?.toString().orEmpty()
+        }
+        assertTrue("日誌不可有回答待查的答案：$logs", logs.none { it.contains(secretAnswer) })
+        assertTrue("日誌不可有回答待查的原句：$logs", logs.none { it.contains(secretQuote) })
+        assertTrue(
+            "本機設定不存回答待查的內容與原句",
+            vault.settings().values.none { it.contains(secretAnswer) || it.contains(secretQuote) },
+        )
+    }
+
     // ---------------------------------------------------------------- 工具
 
     private fun newDeals(targetVault: Vault, targetApi: FakeCloudApi) = DealCoordinator(
@@ -1065,6 +1344,16 @@ class DealUpdateJourneyTest {
             todo("todo_fri", "週五寄五店導入時程給林經理", "2026-12-18"),
             todo("todo_import", "安排首週遠端協助匯入", "2026-12-21"),
         )
+        val pending = PendingQuestion.newBuilder()
+            .setWorkspaceId(workspace)
+            .setPendingId(pendingId)
+            .setDraftId(draftId)
+            .setReason(pendingQuestion)
+            .setStatus(PendingStatus.PENDING_STATUS_OPEN)
+            .setRevision(1)
+            .setQuestionKey("budget_owner")
+            .setConfirmable(true)
+            .build()
         val draft = Draft.newBuilder()
             .setWorkspaceId(workspace)
             .setDraftId(draftId)
@@ -1079,6 +1368,7 @@ class DealUpdateJourneyTest {
             .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "先從兩家旗艦門店導入" })
             .addAllTodos(todos)
             .addAllBrandFacts(facts)
+            .addPending(pending)
             .build()
         vault.saveDraft(draft)
         api.draft = draft
@@ -1091,7 +1381,7 @@ class DealUpdateJourneyTest {
                 .addDraftIds(draftId)
                 .build(),
         )
-        api.seedUpdateDeal(dealId, brandId, workspace, facts, todos)
+        api.seedUpdateDeal(dealId, brandId, workspace, facts, todos, listOf(pending))
     }
 
     private fun todo(todoId: String, text: String, dueDate: String): TodoCard = todoCard {

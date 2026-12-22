@@ -12,9 +12,9 @@ const fixture = JSON.parse(fixtureRaw) as UpdateStatusEvalFixture & {
   context: { asOf?: { now: string; timezone: string } };
 };
 
-describe("更新狀況真模型評測集（票 #224／#275）", () => {
+describe("更新狀況真模型評測集（票 #224／#275／#286）", () => {
   it("至少 4 案新增待辦，含同時收掉舊待辦、明確日期、相對日期與沒有期限", () => {
-    expect(fixture.cases.length).toBeGreaterThanOrEqual(14);
+    expect(fixture.cases.length).toBeGreaterThanOrEqual(18);
     const addTodoCases = fixture.cases.filter((item) =>
       item.expect.items.some((expected) => expected.kind === "add_todo"),
     );
@@ -56,6 +56,61 @@ describe("更新狀況真模型評測集（票 #224／#275）", () => {
     expect(describeDealUpdateItem(good.items[0])).toContain("dueDate「2026-12-30」");
   });
 
+
+  it("至少 3 案回答待查，含一案只是相關但沒真的回答、不該建議；待查清單與目標 id 都對得上", () => {
+    const context = fixture.context as {
+      pendings?: { pendingId: string; question: string }[];
+    };
+    const pendings = context.pendings ?? [];
+    expect(pendings.length).toBeGreaterThanOrEqual(3);
+    expect(pendings.every((item) => item.pendingId.startsWith("pending_") && item.question.length > 0)).toBe(true);
+    const answerCases = fixture.cases.filter((item) =>
+      item.expect.items.some((expected) => expected.kind === "answer_pending"),
+    );
+    expect(answerCases.length).toBeGreaterThanOrEqual(3);
+    for (const item of answerCases) {
+      for (const expected of item.expect.items) {
+        if (expected.kind === "answer_pending") {
+          expect(pendings.some((pending) => pending.pendingId === expected.targetId)).toBe(true);
+        }
+      }
+    }
+    const related = fixture.cases.find((item) => item.id === "answer-pending-related-01");
+    expect(related).toBeDefined();
+    expect(related?.expect.items ?? []).toEqual([]);
+    expect(related?.humanExpectation).toContain("不該建議 answer_pending");
+    // 至少 4 案（3 案真的回答＋1 案只是相關），都鎖定正確類別。
+    const answerPendingCases = fixture.cases.filter((item) => item.category.startsWith("answer_pending"));
+    expect(answerPendingCases.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("評分把 pendingId 與 answer 納入比對：指錯待查或答案不含指定字不算對", () => {
+    const item = fixture.cases.find((entry) => entry.id === "answer-pending-01");
+    expect(item).toBeDefined();
+    if (item === undefined) return;
+    const good = {
+      items: [
+        {
+          kind: "answer_pending",
+          pendingId: "pending_yunshan_rollout_owner",
+          answer: "由總部資訊部周組長統一協調",
+          quote: "五家門市的匯入排程由總部資訊部的周組長統一協調",
+        },
+      ],
+    };
+    expect(classifyUpdateStatusCase(item, good, item.text).verdict).toBe("correct");
+    const wrongTarget = {
+      items: [{ ...good.items[0], pendingId: "pending_yunshan_old_pos" }],
+    };
+    expect(classifyUpdateStatusCase(item, wrongTarget, item.text).verdict).not.toBe("correct");
+    const wrongAnswer = {
+      items: [{ ...good.items[0], answer: "由業務部統一處理" }],
+    };
+    expect(classifyUpdateStatusCase(item, wrongAnswer, item.text).verdict).not.toBe("correct");
+    expect(describeDealUpdateItem(good.items[0])).toContain("pending_yunshan_rollout_owner");
+    expect(describeDealUpdateItem(good.items[0])).toContain("answer「由總部資訊部周組長統一協調」");
+  });
+
   it("無金鑰時可用假模型跑完整評分", async () => {
     const byText = new Map(fixture.cases.map((entry) => [entry.text, entry]));
     const fake = {
@@ -68,8 +123,14 @@ describe("更新狀況真模型評測集（票 #224／#275）", () => {
             ? {}
             : expected.kind === "close_todo"
               ? { todoId: expected.targetId }
-              : { factId: expected.targetId }),
-          ...(expected.kind === "close_todo" ? {} : { text: expected.textIncludes?.[0] ?? "待辦" }),
+              : expected.kind === "answer_pending"
+                ? { pendingId: expected.targetId }
+                : { factId: expected.targetId }),
+          ...(expected.kind === "close_todo"
+            ? {}
+            : expected.kind === "answer_pending"
+              ? { answer: expected.answerIncludes?.[0] ?? expected.textIncludes?.[0] ?? "答案" }
+              : { text: expected.textIncludes?.[0] ?? "待辦" }),
           quote: expected.quoteIncludes?.[0] ?? "",
           ...(expected.dueDate === undefined || expected.dueDate === null || expected.dueDate === ""
             ? {}
