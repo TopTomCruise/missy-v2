@@ -44,6 +44,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +116,8 @@ fun HomeScreen(
     val snoozedWakeLabel = snoozed
         .minByOrNull { it.snoozedUntilMs ?: Long.MAX_VALUE }
         ?.snoozedUntilLabel
-    var expanded by remember {
+    // 展開狀態用 rememberSaveable：點進去再返回，清單長度與捲動位置要跟離開時一樣（票 #340）。
+    var expanded by rememberSaveable {
         val target = ui.homeExpandDraftId
         mutableStateOf(if (target != null && drafts.any { it.draftId == target }) setOf(target) else emptySet())
     }
@@ -124,9 +126,9 @@ fun HomeScreen(
         if (drafts.any { it.draftId == target }) expanded = expanded + target
         actions.consumeHomeDraftCardExpand()
     }
-    var earlierOpen by remember { mutableStateOf(false) }
-    var snoozedOpen by remember { mutableStateOf(false) }
-    var dueOpen by remember { mutableStateOf(false) }
+    var earlierOpen by rememberSaveable { mutableStateOf(false) }
+    var snoozedOpen by rememberSaveable { mutableStateOf(false) }
+    var dueOpen by rememberSaveable { mutableStateOf(false) }
     var moreFor by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

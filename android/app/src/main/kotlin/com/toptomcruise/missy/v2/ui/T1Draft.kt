@@ -55,9 +55,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
@@ -116,7 +118,11 @@ data class TermEditState(
     val editedAfter: String? = null,
 )
 
-class DraftSession(private val ui: T1Ui) {
+class DraftSession(
+    private val ui: T1Ui,
+    /** 展開中的原話由畫面持有並保存：離開草稿頁再返回要還在（票 #340）。 */
+    todoExpandedState: MutableState<Set<String>> = mutableStateOf(emptySet()),
+) {
     val state = ui.stateId
     var tab by mutableStateOf(
         when {
@@ -290,7 +296,7 @@ class DraftSession(private val ui: T1Ui) {
     )
     /** 待辦回覆送出後先留著原文；被拒絕時放回輸入框，資料層有 replyText 就以它為準。 */
     var replyDraft by mutableStateOf<Map<String, String>>(emptyMap())
-    var todoExpanded by mutableStateOf<Set<String>>(emptySet())
+    var todoExpanded by todoExpandedState
     var meetingStarted by mutableStateOf(false)
 
     fun commitBody(actions: T1Actions, letter: LetterView?) {
@@ -306,7 +312,8 @@ class DraftSession(private val ui: T1Ui) {
 fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? = null) {
     val draft = ui.draft ?: return
     val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
-    val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
+    val todoExpanded = rememberSaveable(draft.draftId) { mutableStateOf(emptySet<String>()) }
+    val session = remember(ui.stateId, draft.draftId) { DraftSession(ui, todoExpanded) }
     val callMatch = draft.callMatch
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(

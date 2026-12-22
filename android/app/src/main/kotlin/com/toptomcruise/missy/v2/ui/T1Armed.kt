@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,7 +146,7 @@ private data class Blocked(val title: String, val body: String, val label: Strin
     }
 }
 @Composable private fun ArmedOthersCard(rows: List<ArmedRowUi>, actions: T1Actions) {
-    var open by remember { mutableStateOf(false) }; val reduced = LocalMissyReducedMotion.current
+    var open by rememberSaveable { mutableStateOf(false) }; val reduced = LocalMissyReducedMotion.current
     val rotation by animateFloatAsState(if (open && !reduced) 180f else 0f, tween(if (reduced) 0 else MissyMotion.EXPAND_MILLIS), label = "armedOthersArrow")
     ArmedCard {
         Row(Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight).clickable(role = Role.Button) { open = !open }
