@@ -73,6 +73,7 @@ class CallSkipTest {
         verifiedName: String? = null,
         verifiedPhone: String? = null,
         verifiedLine: String? = null,
+        appName: String? = null,
         segments: Int = 2,
         occurredAtMs: Long = HandoffFixtures.OCCURRED,
     ): String {
@@ -92,6 +93,7 @@ class CallSkipTest {
             verifiedCallerName = verifiedName,
             verifiedPhoneNumber = verifiedPhone,
             verifiedLineName = verifiedLine,
+            appCallerName = appName,
         )
         assertTrue(result is CallHandoffResult.Stored, "預期收下：$result")
         return (result as CallHandoffResult.Stored).recordingId
@@ -540,5 +542,33 @@ class CallSkipTest {
 
     private companion object {
         val TAIPEI: ZoneId = ZoneId.of("Asia/Taipei")
+    }
+
+    @Test
+    fun `公司電話略過後清單看得到對方名稱，但不能加入以後都略過`() = runBlocking {
+        val recordingId = accept("hnd_pbx", source = HandoffSource.CLOUD_PBX, appName = "王經理")
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS)
+        cloudWorks(recordingId)
+        assertTrue(coordinator.process(recordingId) is ProcessOutcome.Ready)
+
+        markPrivateAlways(recordingId)
+
+        val list = skippedCalls(vault, clock.nowMs(), ZoneId.of("Asia/Taipei"), online = true)
+        assertEquals("王經理", list.calls.single().name)
+        assertTrue(list.rules.isEmpty())
+    }
+
+    @Test
+    fun `公司電話標成私人後救回，對方名稱還在`() = runBlocking {
+        val recordingId = accept("hnd_pbx", source = HandoffSource.CLOUD_PBX, appName = "王經理")
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS)
+        cloudWorks(recordingId)
+        assertTrue(coordinator.process(recordingId) is ProcessOutcome.Ready)
+        markPrivateAlways(recordingId)
+        assertNull(vault.callLabel(recordingId))
+
+        assertTrue(vault.requestCallRescue(recordingId, clock.now))
+
+        assertEquals("王經理", vault.callLabel(recordingId)?.counterpart_name)
     }
 }

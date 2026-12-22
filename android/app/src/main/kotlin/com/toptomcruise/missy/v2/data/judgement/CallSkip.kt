@@ -35,8 +35,13 @@ data class CallIdentity(
     /** 電話的來電／去電；救回手動標私人的通話時把本機標籤補回去。 */
     val direction: String? = null,
 ) {
-    /** 沒有號碼也沒有名稱就認不出「這個人」，不能勾以後都略過。 */
-    val canBeRule: Boolean get() = phoneNorm != null || name != null
+    /**
+     * 沒有號碼也沒有名稱就認不出「這個人」，不能勾以後都略過。
+     * 公司電話與 Meet 的名稱是沒核實過的通知原文（票 #351），只拿來顯示，也不能勾。
+     */
+    val canBeRule: Boolean
+        get() = source != CallSourceKind.CLOUD_PBX && source != CallSourceKind.GOOGLE_MEET &&
+            (phoneNorm != null || name != null)
 }
 
 data class SkipRule(
