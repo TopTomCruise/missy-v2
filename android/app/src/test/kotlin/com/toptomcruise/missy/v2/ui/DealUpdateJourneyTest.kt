@@ -34,6 +34,7 @@ import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoCloseSource
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -48,6 +49,8 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
@@ -57,6 +60,7 @@ import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -68,11 +72,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1801,6 +1811,116 @@ class DealUpdateJourneyTest {
         assertEquals(tomName, api.brands.getValue(brandId).displayName); assertEquals(2L, api.brands.getValue(brandId).revision)
     }
 
+    // ---------------------------------------------------------------- 套用結果通知不靠別的畫面順手重畫
+
+    @Test
+    fun 套用狀態改變時_案子頁資料流一定再送一份新快照() = runBlocking {
+        seedDeal()
+        val emailId = "letter_a_email"
+        val quote = "上線延到 4 月 6 日"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    reviseLetter = com.toptomcruise.missy.v2.dealUpdateReviseLetter {
+                        letterId = emailId
+                        reason = "上線延期到 4 月 6 日"
+                        subject = "建議改掉的主旨"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        val submitted = repository.submitDealUpdate(dealId, quote, "cm_test_status_flow") as? DealUpdateSubmitResult.Suggested
+            ?: error("要有建議")
+        val suggestionId = submitted.suggestion.suggestionId
+        val tomSubject = "Tom 自己改過的主旨"
+        val server = api.updateDeals.getValue(dealId)
+        val serverAt = server.letters.indexOfFirst { it.letterId == emailId }
+        server.letters[serverAt] = server.letters[serverAt].toBuilder().setSubject(tomSubject).setRevision(2).build()
+        val local = requireNotNull(vault.letter(emailId)).toBuilder().setSubject(tomSubject).setRevision(2).build()
+        vault.saveLetter(local)
+        assertNotNull(repository.startStatusUpdateApply(suggestionId))
+        clock.now += 4_000
+
+        val emissions = Channel<BrandPageUi?>(Channel.UNLIMITED)
+        val collector = scope.launch(Dispatchers.IO) { repository.brand(brandId).collect { emissions.send(it) } }
+        val initial = withTimeout(5_000) { emissions.receive() }
+        assertTrue(initial?.deals?.any { it.dealId == dealId } == true)
+        val gate = CompletableDeferred<Unit>()
+        api.updateApplyGate = gate
+        val flush = scope.async(Dispatchers.IO) { repository.flushStatusUpdateApplies() }
+        withTimeout(5_000) {
+            while (api.updateApplyCalls.isEmpty()) delay(5)
+        }
+        val sending = withTimeoutOrNull(5_000) {
+            var next = emissions.receive()
+            while (next == initial) next = emissions.receive()
+            next
+        }
+        assertNotNull("送出開始要讓案子頁資料流重畫", sending)
+        gate.complete(Unit)
+        flush.await()
+        api.updateApplyGate = null
+        val settled = withTimeoutOrNull(5_000) {
+            var next = emissions.receive()
+            while (next == sending) next = emissions.receive()
+            next
+        }
+        assertNotNull("套用結果回來要讓案子頁資料流重畫", settled)
+        collector.cancel()
+        assertEquals(1, repository.statusUpdateSkipped(dealId).size)
+    }
+
+    @Test
+    fun 案子快照的待辦版號比本機舊列新時_以快照為準收據不被本機舊狀態蓋掉() {
+        seedDeal()
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val todoAt = snapshot.todosList.indexOfFirst { it.todoId == "todo_fri" }
+        val finished = snapshot.todosList[todoAt].toBuilder()
+            .setState(TodoState.TODO_STATE_DONE)
+            .setRevision(2)
+            .setCloseSource(
+                TodoCloseSource.newBuilder()
+                    .setSuggestionId("sugg_1")
+                    .setQuote(note)
+                    .setClosedAt(timestampFromEpochMillis(clock.nowMs()))
+                    .build(),
+            )
+            .build()
+        val newer = snapshot.toBuilder().setTodos(todoAt, finished).build()
+        // 套用交易提交的瞬間：案子快照已是新版，本機待辦列還讀到舊版。
+        vault.saveDealSnapshot(newer)
+
+        val page = DealProjection.brandPage(vault, brandId, clock.nowMs(), taipei)
+        val todo = page.deals.first { it.dealId == dealId }.todos.first { it.todoId == "todo_fri" }
+        assertTrue("以較新的快照為準", todo.done)
+        assertTrue("快照收據不被本機舊狀態蓋掉", todo.closeSource != null)
+    }
+
+    @Test
+    fun 案子頁重畫到一半套用剛好完成_已收掉的待辦與新案情不可退回未完成() = runBlocking {
+        seedDeal()
+        val submitted = repository.submitDealUpdate(dealId, note, "cm_test_mid_redraw") as? DealUpdateSubmitResult.Suggested
+            ?: error("要有建議")
+        assertNotNull(repository.startStatusUpdateApply(submitted.suggestion.suggestionId))
+        repository.finishStatusStamp("todo_fri")
+        clock.now += 4_000
+        network.onNextAsk = { runBlocking { repository.flushStatusUpdateApplies() } }
+
+        val seen = java.util.concurrent.CopyOnWriteArrayList<BrandPageUi>()
+        val collector = scope.launch(Dispatchers.IO) { repository.brand(brandId).collect { page -> page?.let(seen::add) } }
+        fun deal(page: BrandPageUi) = page.deals.first { it.dealId == dealId }
+        withTimeout(5_000) {
+            while (seen.none { page -> deal(page).facts.any { it.factId == "bfact_sugg_1_0" } }) delay(5)
+        }
+        collector.cancel()
+        assertEquals("雲端只套用一次", 1, api.updateApplyCalls.size)
+        for (page in seen) {
+            assertTrue("按完成後待辦不可退回未完成", deal(page).todos.first { it.todoId == "todo_fri" }.done)
+            assertTrue("按完成後新案情不可消失", deal(page).facts.any { it.text == "暫緩" })
+        }
+    }
+
     // ---------------------------------------------------------------- 工具
 
     private fun brandRenameItem(newName: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
@@ -2116,7 +2236,12 @@ class DealUpdateJourneyTest {
     private class FakeNetwork : NetworkMonitor {
         private val state = MutableStateFlow(true)
         override val online: Flow<Boolean> = state
-        override fun isOnlineNow(): Boolean = state.value
+        /** 只觸發一次：讓測試在投影讀到一半時插進別的事。 */
+        @Volatile var onNextAsk: (() -> Unit)? = null
+        override fun isOnlineNow(): Boolean {
+            onNextAsk?.let { hook -> onNextAsk = null; hook() }
+            return state.value
+        }
         fun setOnline(value: Boolean) {
             state.value = value
         }

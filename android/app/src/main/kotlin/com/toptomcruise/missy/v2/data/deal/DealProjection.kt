@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.confirmedAtOrNull
 import com.toptomcruise.missy.v2.laterUntilOrNull
@@ -53,6 +54,7 @@ object DealProjection {
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
+        statusUpdateRevision: Long = 0,
     ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
@@ -69,6 +71,7 @@ object DealProjection {
                 todoSync,
                 updateOverlay,
             ),
+            statusUpdateRevision = statusUpdateRevision,
         )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
@@ -286,6 +289,9 @@ object DealProjection {
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
     ): DealSummaryUi {
+        // 先讀案子快照再讀本機表：套用交易提交後才讀到新快照時，後面本機列一定也已是新版，
+        // 不會出現「新快照＋舊本機列」的混搭畫面（票 #297）。
+        val snapshot = vault.dealSnapshot(dealId)
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
         val factsOfDraft: Map<String, String> = buildMap {
@@ -296,12 +302,12 @@ object DealProjection {
                 }
             }
         }
-        val localTodoIds = HashSet<String>()
+        val localTodoCards = LinkedHashMap<String, TodoCard>()
         val localTodos = LinkedHashMap<String, DealTodoUi>()
         for ((draftId, draft) in drafts) {
             if (draft.dealId != dealId) continue
             for (todo in vault.todos(draftId)) {
-                localTodoIds += todo.todoId
+                localTodoCards[todo.todoId] = todo
                 // 跟草稿頁、首頁共用同一個稍後喚回規則；被更新狀況收掉的那張留成收據。
                 val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
                 localTodos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
@@ -310,7 +316,6 @@ object DealProjection {
         // 事實以 fact_id 為鍵：快照是雲端的真相，本機舊 payload 不能把它蓋回希望。
         val facts = LinkedHashMap<String, DealFactUi>()
         val todos = LinkedHashMap<String, DealTodoUi>()
-        val snapshot = vault.dealSnapshot(dealId)
         if (snapshot != null) {
             for (source in snapshot.factsList) {
                 if (source.text.isBlank()) continue
@@ -327,8 +332,15 @@ object DealProjection {
             for (todo in snapshot.todosList) {
                 val assigned = localDraftDeals[todo.draftId]
                 if (assigned != null && assigned != dealId) continue
-                if (todo.todoId in localTodoIds) continue
-                if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) continue
+                val localCard = localTodoCards[todo.todoId]
+                if (localCard != null) {
+                    // 快照與本機列恰好在同一個套用交易的提交前後被讀到（票 #297）：
+                    // 版號大的那一份才算數，不能讓較舊的本機列蓋掉已收掉的收據。
+                    if (todo.revision <= localCard.revision) continue
+                    localTodos.remove(todo.todoId)
+                } else if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) {
+                    continue
+                }
                 // 手動案（draft_id 留空）的待辦也存在 todo_card：本機最新狀態優先於快照，
                 // 按完成／稍後／移除的回執落地後才不會被舊快照蓋回未完成而復活。
                 val current = if (todo.draftId.isBlank()) vault.todo(todo.todoId) ?: todo else todo
