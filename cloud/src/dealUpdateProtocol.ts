@@ -14,7 +14,7 @@ import {
 
 export const MAX_UPDATE_INPUT_CHARS = 4000;
 export const MAX_UPDATE_QUOTE_CHARS = MAX_SOURCE_EXCERPT_CHARS;
-export const MAX_UPDATE_FACT_TEXT_CHARS = MAX_SOURCE_EXCERPT_CHARS;
+export const MAX_UPDATE_FACT_TEXT_CHARS = 120;
 export const DEAL_UPDATE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** 更新狀況沒有手機時區欄位：沿用待辦回覆缺欄位時的預設時區（todo.proto TodoAction.timezone）。 */
 export const DEAL_UPDATE_TIMEZONE = "Asia/Taipei";
@@ -122,8 +122,74 @@ function clip(text: string, max: number): string {
   return [...text].slice(0, max).join("");
 }
 
+function clipTextWithEllipsis(text: string, max: number): string {
+  return [...text].length > max ? `${clip(text, max)}…` : text;
+}
+
 function sanitizeLine(value: string): string {
   return value.replace(/\r?\n/g, " ").replace(/\|/g, "｜").trim();
+}
+
+interface QuoteMatchIndex {
+  readonly normalized: string;
+  readonly starts: readonly number[];
+  readonly ends: readonly number[];
+}
+
+const QUOTE_PUNCTUATION_EQUIVALENTS: Readonly<Record<string, string>> = {
+  "。": ".",
+  "、": ",",
+};
+
+function normalizeQuoteCharacter(character: string): string {
+  return [...character.normalize("NFKC")]
+    .map((part) => QUOTE_PUNCTUATION_EQUIVALENTS[part] ?? part)
+    .join("");
+}
+
+/** 原句比對用的正規化：連續空白與換行壓成一格，並記住每個字元對回輸入的範圍。 */
+function normalizeForQuoteMatch(source: string): QuoteMatchIndex {
+  let normalized = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let pendingSpaceStart: number | null = null;
+  let pendingSpaceEnd = 0;
+  let offset = 0;
+  const append = (text: string, start: number, end: number): void => {
+    normalized += text;
+    for (let index = 0; index < text.length; index++) {
+      starts.push(start);
+      ends.push(end);
+    }
+  };
+  for (const character of source) {
+    const start = offset;
+    offset += character.length;
+    if (/\s/u.test(character)) {
+      if (pendingSpaceStart === null) pendingSpaceStart = start;
+      pendingSpaceEnd = offset;
+      continue;
+    }
+    if (pendingSpaceStart !== null) {
+      if (normalized.length > 0) append(" ", pendingSpaceStart, pendingSpaceEnd);
+      pendingSpaceStart = null;
+    }
+    append(normalizeQuoteCharacter(character), start, offset);
+  }
+  return { normalized, starts, ends };
+}
+
+/** 回傳輸入裡對應的原句原文；正規化後找不到就回 null。 */
+function findOriginalQuote(inputText: string, quote: string): string | null {
+  const needle = normalizeForQuoteMatch(quote).normalized;
+  if (needle.length === 0) return null;
+  const haystack = normalizeForQuoteMatch(inputText);
+  const at = haystack.normalized.indexOf(needle);
+  if (at < 0) return null;
+  const start = haystack.starts[at];
+  const end = haystack.ends[at + needle.length - 1];
+  if (start === undefined || end === undefined) return null;
+  return inputText.slice(start, end);
 }
 
 const FACT_STATE_LABEL: Readonly<Record<DealUpdateFactSnapshot["state"], string>> = {
@@ -234,23 +300,21 @@ export function materializeDealUpdatePlanWithDiagnostics(
       dropped.push({ kind: "item", reason: "missing_quote" });
       continue;
     }
-    if (!inputText.includes(quote)) {
+    const originalQuote = findOriginalQuote(inputText, quote);
+    if (originalQuote === null) {
       dropped.push({ kind: "item", reason: "quote_not_in_input" });
       continue;
     }
-    const shortQuote = clip(quote, MAX_UPDATE_QUOTE_CHARS);
+    const shortQuote = clip(originalQuote, MAX_UPDATE_QUOTE_CHARS);
     if (kind === "add_fact" || kind === "add_todo") {
       const text = asText(entry["text"]);
       if (text === null || text.length === 0) {
         dropped.push({ kind: "item", reason: "missing_text" });
         continue;
       }
-      if ([...text].length > MAX_UPDATE_FACT_TEXT_CHARS) {
-        dropped.push({ kind: "item", reason: "text_too_long" });
-        continue;
-      }
+      const clippedText = clipTextWithEllipsis(text, MAX_UPDATE_FACT_TEXT_CHARS);
       if (kind === "add_fact") {
-        items.push({ kind: "add_fact", text, quote: shortQuote });
+        items.push({ kind: "add_fact", text: clippedText, quote: shortQuote });
         continue;
       }
       const rawDue = entry["dueDate"] ?? entry["due_date"];
@@ -270,7 +334,7 @@ export function materializeDealUpdatePlanWithDiagnostics(
           }
         }
       }
-      items.push({ kind: "add_todo", text, quote: shortQuote, ...(dueDate === undefined ? {} : { dueDate }) });
+      items.push({ kind: "add_todo", text: clippedText, quote: shortQuote, ...(dueDate === undefined ? {} : { dueDate }) });
       continue;
     }
     if (kind === "replace_fact") {
@@ -279,10 +343,7 @@ export function materializeDealUpdatePlanWithDiagnostics(
         dropped.push({ kind: "item", reason: "missing_text" });
         continue;
       }
-      if ([...text].length > MAX_UPDATE_FACT_TEXT_CHARS) {
-        dropped.push({ kind: "item", reason: "text_too_long" });
-        continue;
-      }
+      const clippedText = clipTextWithEllipsis(text, MAX_UPDATE_FACT_TEXT_CHARS);
       const factId = asText(entry["factId"]) ?? asText(entry["fact_id"]);
       const target = factId === null ? undefined : context.facts.find((fact) => fact.factId === factId);
       if (factId === null || factId.length === 0) {
@@ -293,7 +354,7 @@ export function materializeDealUpdatePlanWithDiagnostics(
         dropped.push({ kind: "item", reason: "unknown_target" });
         continue;
       }
-      items.push({ kind: "replace_fact", factId: target.factId, text, quote: shortQuote, baseRevision: target.revision });
+      items.push({ kind: "replace_fact", factId: target.factId, text: clippedText, quote: shortQuote, baseRevision: target.revision });
       continue;
     }
     const todoId = asText(entry["todoId"]) ?? asText(entry["todo_id"]);
