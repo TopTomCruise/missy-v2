@@ -41,6 +41,8 @@ private val lin = call("clin", "LINE 通話", "林美玲", "今天 16:05", 6)
 private val hsu = SkipRuleView("r1", "LINE 通話", "許雅婷")
 private val cheng = SkipRuleView("r2", "電話", "鄭志明")
 private val linRule = SkipRuleView("rlin", "LINE 通話", "林美玲")
+private val unnamedA = SkipRuleView("ra", "電話", "0912345678")
+private val unnamedB = SkipRuleView("rb", "電話", "0987654321")
 
 private fun list(
     calls: List<SkippedCallView>,
@@ -118,5 +120,7 @@ internal fun skipCatalogUi(id: T1StateId): T1Ui = when (id) {
     T1StateId.SKIP_D4 -> home(2, marked("已標成私人通話"))
     T1StateId.SKIP_D5 -> home(2, marked("已標成私人，以後都略過林美玲"))
     T1StateId.SKIP_D8 -> promptOn(savedPrompt)
+    T1StateId.SKIP_R1 -> list(listOf(c2), rules = listOf(unnamedA, unnamedB, hsu))
+    T1StateId.SKIP_R2 -> catalogUi(T1StateId.H8).copy(skipped = SkippedView(rules = listOf(unnamedA, unnamedB, hsu)))
     else -> error("不是略過通話的狀態：$id")
 }

@@ -62,6 +62,11 @@ class CallSkipScreenshotTest {
                     compose.onNodeWithTag("skipped-entry").performScrollTo().assertIsDisplayed()
                     compose.waitForIdle()
                 }
+                // 通話自動錄音頁的清單在最下面。
+                if (id == T1StateId.SKIP_R2) {
+                    compose.onNodeWithTag("skip-rules").performScrollTo().assertIsDisplayed()
+                    compose.waitForIdle()
+                }
                 val view = compose.activity.window.decorView
                 assertTrue("$id 畫面還沒有尺寸", view.width > 0 && view.height > 0)
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.judgement.CallSourceKind
 import com.toptomcruise.missy.v2.data.state.PrivateCallPromptUi
+import com.toptomcruise.missy.v2.data.state.SkipRuleUi
 import com.toptomcruise.missy.v2.data.state.SkippedAudio
 import com.toptomcruise.missy.v2.data.state.SkippedCallUi
 import com.toptomcruise.missy.v2.data.state.SkippedCallsUi
@@ -61,6 +62,10 @@ private fun retentionLabel(call: SkippedCallUi): String {
     }
 }
 
+/** 票 #350：有名稱寫名稱；沒名稱寫號碼；都沒有才寫未知來電，加上加入時間分辨。 */
+private fun ruleName(rule: SkipRuleUi, nowMs: Long): String =
+    rule.name ?: rule.phone ?: "$UNKNOWN_CALLER（${T1Format.started(rule.createdAtMs, nowMs)}）"
+
 internal fun SkippedCallsUi.toView(): SkippedView = SkippedView(
     calls = calls.map {
         SkippedCallView(
@@ -73,7 +78,7 @@ internal fun SkippedCallsUi.toView(): SkippedView = SkippedView(
             rescuing = it.rescuing,
         )
     },
-    rules = rules.map { SkipRuleView(it.ruleId, callSourceLabel(it.source), it.name ?: UNKNOWN_CALLER) },
+    rules = rules.map { SkipRuleView(it.ruleId, callSourceLabel(it.source), ruleName(it, nowMs)) },
     online = online,
 )
 

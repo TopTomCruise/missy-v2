@@ -22,7 +22,14 @@ data class SkippedCallUi(
     val rescuing: Boolean,
 )
 
-data class SkipRuleUi(val ruleId: String, val source: CallSourceKind, val name: String?)
+/** 票 #350：[phone] 只在沒有名稱時帶出，給使用者分辨是哪一個；只顯示在這支手機，不寫日誌。 */
+data class SkipRuleUi(
+    val ruleId: String,
+    val source: CallSourceKind,
+    val name: String?,
+    val phone: String? = null,
+    val createdAtMs: Long = 0,
+)
 
 data class SkippedCallsUi(
     val calls: List<SkippedCallUi> = emptyList(),
@@ -88,6 +95,8 @@ fun skippedCalls(vault: Vault, nowMs: Long, zone: ZoneId, online: Boolean): Skip
             rescuing = row.rescueRequestedAtMs != null && audio != SkippedAudio.EXPIRED,
         )
     }.sortedByDescending { it.startedAtMs }
-    val rules = vault.callSkips.rules().map { SkipRuleUi(it.ruleId, it.source, it.name) }
+    val rules = vault.callSkips.rules().map {
+        SkipRuleUi(it.ruleId, it.source, it.name, it.phoneNorm.takeIf { _ -> it.name == null }, it.createdAtMs)
+    }
     return SkippedCallsUi(calls, rules, nowMs, online)
 }

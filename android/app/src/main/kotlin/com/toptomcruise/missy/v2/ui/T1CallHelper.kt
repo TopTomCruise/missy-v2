@@ -393,6 +393,11 @@ fun CallHelperScreen(ui: T1Ui, actions: T1Actions) {
                     "唯讀；要改來源，請到助手裡設定。",
                     modifier = Modifier.padding(top = MissySpacing.x8, start = MissySpacing.x4, end = MissySpacing.x4),
                 )
+                // 票 #350：沒有可救回的通話時首頁沒有入口；只要還有略過對象，這裡一定看得到、取消得掉。
+                if (ui.skipped.rules.isNotEmpty()) {
+                    CallHelperSection("以後都略過")
+                    SkipRulesCard(ui.skipped.rules, actions)
+                }
             }
         }
         ui.callHelperSheet?.let { sheet -> CallHelperNoticeSheet(sheet, actions) }
