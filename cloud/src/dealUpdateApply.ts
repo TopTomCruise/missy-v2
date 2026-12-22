@@ -5,7 +5,7 @@
 import { parseDueText } from "./draftProtocol";
 import { DEAL_UPDATE_TIMEZONE, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 
-export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "pending_already_answered";
+export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "pending_already_answered" | "letter_unavailable";
 
 /** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
 export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
@@ -38,6 +38,20 @@ export interface ApplyPendingSnapshot {
   readonly pendingId: string;
   /** open 以外都代表這題已經有答案或已被處理，舊建議不可再回答一次。 */
   readonly status: "open" | "answered" | "not_discussed" | "never_ask_again";
+}
+
+export interface ApplyLetterOwnershipSnapshot {
+  readonly field: "subject" | "body";
+  readonly revision: number;
+}
+
+export interface ApplyLetterSnapshot {
+  readonly letterId: string;
+  readonly dealId: string | null;
+  readonly revision: number;
+  readonly subject: string;
+  readonly body: string;
+  readonly ownership: readonly ApplyLetterOwnershipSnapshot[];
 }
 
 export interface ApplyItemOutcome {
@@ -98,6 +112,16 @@ export type ApplyChange =
       readonly dueAt: string | null;
       readonly revision: number;
       readonly occurredAt: string;
+    }
+  | {
+      readonly kind: "revise_letter";
+      readonly letterId: string;
+      readonly dealId: string;
+      readonly subject?: string;
+      readonly body?: string;
+      readonly reason: string;
+      readonly quote: string;
+      readonly revisedAt: string;
     };
 
 export type DealUpdateApplyDecision =
@@ -120,6 +144,7 @@ export interface DecideDealUpdateApplyInput {
   readonly facts: readonly ApplyFactSnapshot[];
   readonly todos: readonly ApplyTodoSnapshot[];
   readonly pendings: readonly ApplyPendingSnapshot[];
+  readonly letters?: readonly ApplyLetterSnapshot[];
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
   readonly timezone?: string;
@@ -151,6 +176,8 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
   for (const todo of input.todos) todos.set(todo.todoId, todo);
   const pendings = new Map<string, ApplyPendingSnapshot>();
   for (const pending of input.pendings) pendings.set(pending.pendingId, pending);
+  const letters = new Map<string, ApplyLetterSnapshot>();
+  for (const letter of input.letters ?? []) letters.set(letter.letterId, letter);
   const results: ApplyItemOutcome[] = [];
   const changes: ApplyChange[] = [];
 
@@ -253,6 +280,50 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
         });
         break;
       }
+      case "revise_letter": {
+        const target = letters.get(item.letterId);
+        if (target === undefined || target.dealId !== input.dealId) {
+          results.push(skipped(index, "letter_unavailable"));
+          break;
+        }
+        if (
+          (item.subject !== undefined &&
+            target.ownership.some((entry) => entry.field === "subject" && entry.revision > item.baseRevision)) ||
+          (item.body !== undefined &&
+            target.ownership.some((entry) => entry.field === "body" && entry.revision > item.baseRevision))
+        ) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        const nextRevision = target.revision + 1;
+        const ownership = [...target.ownership];
+        const mark = (field: "subject" | "body"): void => {
+          const indexOf = ownership.findIndex((entry) => entry.field === field);
+          if (indexOf >= 0) ownership[indexOf] = { field, revision: nextRevision };
+          else ownership.push({ field, revision: nextRevision });
+        };
+        if (item.subject !== undefined) mark("subject");
+        if (item.body !== undefined) mark("body");
+        letters.set(target.letterId, {
+          ...target,
+          revision: nextRevision,
+          ...(item.subject === undefined ? {} : { subject: item.subject }),
+          ...(item.body === undefined ? {} : { body: item.body }),
+          ownership,
+        });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "revise_letter",
+          letterId: target.letterId,
+          dealId: input.dealId,
+          ...(item.subject === undefined ? {} : { subject: item.subject }),
+          ...(item.body === undefined ? {} : { body: item.body }),
+          reason: item.reason,
+          quote: item.quote,
+          revisedAt: nowIso,
+        });
+        break;
+      }
       case "update_todo": {
         const target = todos.get(item.todoId);
         if (target === undefined || target.dealId !== input.dealId) {
@@ -311,7 +382,8 @@ function isSkipReason(value: unknown): value is DealUpdateApplySkipReason | null
     value === null ||
     value === "target_changed" ||
     value === "target_not_in_deal" ||
-    value === "pending_already_answered"
+    value === "pending_already_answered" ||
+    value === "letter_unavailable"
   );
 }
 

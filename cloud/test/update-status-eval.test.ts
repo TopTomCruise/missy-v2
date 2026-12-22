@@ -12,12 +12,13 @@ const fixture = JSON.parse(fixtureRaw) as UpdateStatusEvalFixture & {
   context: {
     asOf?: { now: string; timezone: string };
     todos?: readonly { todoId: string; text?: string; dueDate?: string }[];
+    letters?: readonly { letterId: string }[];
   };
 };
 
-describe("更新狀況真模型評測集（票 #224／#275／#285／#286）", () => {
+describe("更新狀況真模型評測集（票 #224／#275／#285／#286／#287）", () => {
   it("至少 4 案新增待辦，含同時收掉舊待辦、明確日期、相對日期與沒有期限", () => {
-    expect(fixture.cases.length).toBeGreaterThanOrEqual(23);
+    expect(fixture.cases.length).toBeGreaterThanOrEqual(26);
     const addTodoCases = fixture.cases.filter((item) =>
       item.expect.items.some((expected) => expected.kind === "add_todo"),
     );
@@ -178,6 +179,16 @@ describe("更新狀況真模型評測集（票 #224／#275／#285／#286）", ()
     expect(describeDealUpdateItem(good.items[0])).toContain("answer「由總部資訊部周組長統一協調」");
   });
 
+  it("至少 3 案調整未寄出的信稿，含客戶暫緩與只是閒聊不該改信", () => {
+    const reviseCases = fixture.cases.filter((item) =>
+      item.expect.items.some((expected) => expected.kind === "revise_letter"),
+    );
+    expect(reviseCases.length).toBeGreaterThanOrEqual(2);
+    expect(reviseCases.some((item) => item.id === "revise-letter-postpone-01")).toBe(true);
+    expect(fixture.cases.find((item) => item.id === "revise-letter-smalltalk-01")?.expect.items).toEqual([]);
+    expect(fixture.context.letters?.length).toBe(2);
+  });
+
   it("無金鑰時可用假模型跑完整評分", async () => {
     const byText = new Map(fixture.cases.map((entry) => [entry.text, entry]));
     const fake = {
@@ -192,12 +203,22 @@ describe("更新狀況真模型評測集（票 #224／#275／#285／#286）", ()
               ? { todoId: expected.targetId }
               : expected.kind === "answer_pending"
                 ? { pendingId: expected.targetId }
-                : { factId: expected.targetId }),
+                : expected.kind === "revise_letter"
+                  ? { letterId: expected.targetId }
+                  : { factId: expected.targetId }),
           ...(expected.kind === "close_todo" || (expected.kind === "update_todo" && expected.textIncludes === undefined)
             ? {}
             : expected.kind === "answer_pending"
               ? { answer: expected.answerIncludes?.[0] ?? expected.textIncludes?.[0] ?? "答案" }
-              : { text: expected.textIncludes?.[0] ?? "待辦" }),
+              : expected.kind === "revise_letter"
+                ? {
+                    reason: (expected.reasonIncludes ?? expected.textIncludes)?.[0] ?? "這次要調整信稿",
+                    ...(expected.subjectIncludes === undefined ? {} : { subject: expected.subjectIncludes[0] }),
+                    ...(expected.bodyIncludes ?? expected.subjectOrBodyIncludes
+                      ? { body: (expected.bodyIncludes ?? expected.subjectOrBodyIncludes)?.[0] ?? "改過的內文" }
+                      : {}),
+                  }
+                : { text: expected.textIncludes?.[0] ?? "待辦" }),
           quote: expected.quoteIncludes?.[0] ?? "",
           ...(expected.dueDate === undefined || expected.dueDate === null || expected.dueDate === ""
             ? {}

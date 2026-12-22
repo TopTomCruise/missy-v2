@@ -11,7 +11,8 @@ public inline fun dealUpdateApplyResult(block: com.toptomcruise.missy.v2.DealUpd
   com.toptomcruise.missy.v2.DealUpdateApplyResultKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateApplyResult.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦。
+ * 一次帶齊：回執、每一項有沒有套用與原因、取代項的舊內容、更新後的全部案情與待辦，
+ * 以及這次建議提到、套用後更新過的信稿（完整內容與版本；其他信稿不變）。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateApplyResult`
@@ -270,6 +271,77 @@ public object DealUpdateApplyResultKt {
 @kotlin.jvm.JvmName("clearTodos")
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TodoCard, TodosProxy>.clear() {
       _builder.clearTodos()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class LettersProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     */
+     public val letters: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.lettersList
+      )
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     * @param value The letters to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addLetters")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.add(value: com.toptomcruise.missy.v2.Letter) {
+      _builder.addLetters(value)
+    }
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     * @param value The letters to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignLetters")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.plusAssign(value: com.toptomcruise.missy.v2.Letter) {
+      add(value)
+    }
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     * @param values The letters to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllLetters")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.Letter>) {
+      _builder.addAllLetters(values)
+    }
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     * @param values The letters to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllLetters")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.Letter>) {
+      addAll(values)
+    }
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     * @param index The index to set the value at.
+     * @param value The letters to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setLetters")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.Letter) {
+      _builder.setLetters(index, value)
+    }
+    /**
+     * `repeated .missy.v2.Letter letters = 5 [json_name = "letters"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearLetters")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.Letter, LettersProxy>.clear() {
+      _builder.clearLetters()
     }
   }
 }

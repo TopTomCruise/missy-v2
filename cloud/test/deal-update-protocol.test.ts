@@ -32,6 +32,29 @@ const CONTEXT: DealUpdateDealContext = {
     { pendingId: "pending_qinghe_budget_owner", question: "預算上限與最終核決人是誰？" },
     { pendingId: "pending_qinghe_old_pos", question: "門市舊 POS 是用哪一家？" },
   ],
+  letters: [
+    {
+      letterId: "letter_1_email",
+      channel: "email",
+      subject: "今日門市導入訪談重點與下週三對齊",
+      body: "林經理您好：\n\n今天聊到門市 POS 導入與欄位對照，先整理三個重點。",
+      revision: 2,
+    },
+    {
+      letterId: "letter_1_line",
+      channel: "line",
+      subject: "",
+      body: "林經理好，今天聊到的三點整理如下。",
+      revision: 1,
+    },
+    {
+      letterId: "letter_old_email",
+      channel: "email",
+      subject: "第三封不該帶進 prompt",
+      body: "超過兩封的信稿不送給模型。",
+      revision: 1,
+    },
+  ],
 };
 
 describe("更新狀況 input validation", () => {
@@ -554,5 +577,144 @@ describe("更新狀況原句比對與長度上限（票 #279）", () => {
       { kind: "add_fact", text: exactText, quote: "本季先暫緩" },
     ]);
     expect(result.dropped).toEqual([]);
+  });
+});
+
+describe("更新狀況：調整未寄出的信稿（票 #287）", () => {
+  it("prompt 加入 revise_letter 說明與例子，使用者訊息帶最新 2 封未寄出信稿的完整主旨與內文", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("revise_letter");
+    expect(prompt).toContain("letterId");
+    expect(prompt).toContain("reason");
+    expect(prompt).toContain("30 字");
+    expect(prompt).toContain("subject");
+    expect(prompt).toContain("body");
+    expect(prompt).toMatch(/暫緩|延後|改期/);
+    expect(prompt).toContain('{"items":[]}');
+
+    const user = buildDealUpdateUserMessage(CONTEXT, "客戶說要改信");
+    expect(user).toContain("letter_1_email");
+    expect(user).toContain("今日門市導入訪談重點與下週三對齊");
+    expect(user).toContain("今天聊到門市 POS 導入與欄位對照，先整理三個重點。");
+    expect(user).toContain("letter_1_line");
+    expect(user).toContain("林經理好，今天聊到的三點整理如下。");
+    expect(user).not.toContain("letter_old_email");
+    expect(user).not.toContain("第三封不該帶進 prompt");
+  });
+
+  it("接受 revise_letter：只留有改的欄位、版本取自快照、reason 上限 30 字、原句須逐字在輸入裡", () => {
+    const input = "客戶說上線延到 4 月 6 日，主旨與內文都要改。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          {
+            kind: "revise_letter",
+            letterId: "letter_1_email",
+            reason: "上線延期到 4 月 6 日",
+            subject: "門市導入改為 4 月 6 日上線",
+            body: "林經理您好：\n\n上線改到 4 月 6 日，下週三照常對欄位。",
+            quote: "上線延到 4 月 6 日",
+          },
+          {
+            kind: "revise_letter",
+            letterId: "letter_1_line",
+            reason: "只改內文",
+            body: "林經理好，上線改到 4 月 6 日。",
+            quote: "上線延到 4 月 6 日",
+          },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "revise_letter",
+        letterId: "letter_1_email",
+        reason: "上線延期到 4 月 6 日",
+        subject: "門市導入改為 4 月 6 日上線",
+        body: "林經理您好：\n\n上線改到 4 月 6 日，下週三照常對欄位。",
+        quote: "上線延到 4 月 6 日",
+        baseRevision: 2,
+      },
+      {
+        kind: "revise_letter",
+        letterId: "letter_1_line",
+        reason: "只改內文",
+        body: "林經理好，上線改到 4 月 6 日。",
+        quote: "上線延到 4 月 6 日",
+        baseRevision: 1,
+      },
+    ]);
+  });
+
+  it("revise_letter 的 letter_id 不屬於這案、原句不在輸入、reason 空白或超過 30 字、自標已確認：只丟那一項", () => {
+    const input = "上線延到 4 月 6 日，其他照舊。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "revise_letter", letterId: "letter_other", reason: "別案的信", body: "改內文", quote: "上線延到 4 月 6 日" },
+          { kind: "revise_letter", letterId: "letter_1_email", reason: "原句不在", body: "改內文", quote: "客戶說要打八折" },
+          { kind: "revise_letter", letterId: "letter_1_email", reason: "   ", body: "改內文", quote: "上線延到 4 月 6 日" },
+          { kind: "revise_letter", letterId: "letter_1_email", reason: "長".repeat(31), body: "改內文", quote: "上線延到 4 月 6 日" },
+          { kind: "revise_letter", letterId: "letter_1_email", reason: "自標確認", body: "改內文", quote: "上線延到 4 月 6 日", state: "confirmed" },
+          { kind: "revise_letter", letterId: "letter_1_line", reason: "有效", body: "有效內文", quote: "上線延到 4 月 6 日" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "revise_letter",
+        letterId: "letter_1_line",
+        reason: "有效",
+        body: "有效內文",
+        quote: "上線延到 4 月 6 日",
+        baseRevision: 1,
+      },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["unknown_target", "quote_not_in_input", "missing_reason", "reason_too_long", "human_state_not_allowed"]),
+    );
+  });
+
+  it("改過的內容跟原本一樣就丟掉這一項；只送沒改的欄位不算改，另一個真的改了的欄位保留", () => {
+    const input = "上線延到 4 月 6 日。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          {
+            kind: "revise_letter",
+            letterId: "letter_1_email",
+            reason: "沒有真的改",
+            subject: "今日門市導入訪談重點與下週三對齊",
+            body: "林經理您好：\n\n今天聊到門市 POS 導入與欄位對照，先整理三個重點。",
+            quote: "上線延到 4 月 6 日",
+          },
+          {
+            kind: "revise_letter",
+            letterId: "letter_1_email",
+            reason: "只改內文",
+            subject: "今日門市導入訪談重點與下週三對齊",
+            body: "林經理您好：\n\n上線延到 4 月 6 日。",
+            quote: "上線延到 4 月 6 日",
+          },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "revise_letter",
+        letterId: "letter_1_email",
+        reason: "只改內文",
+        body: "林經理您好：\n\n上線延到 4 月 6 日。",
+        quote: "上線延到 4 月 6 日",
+        baseRevision: 2,
+      },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toContain("no_change");
   });
 });

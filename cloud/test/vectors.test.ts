@@ -716,6 +716,7 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       "addTodo",
       "updateTodo",
       "answerPending",
+      "reviseLetter",
     ]);
     const addTodo = suggestionVector.items[3]?.item.value;
     if (addTodo === undefined || !("text" in addTodo) || !("dueDate" in addTodo)) throw new Error("向量缺少 addTodo");
@@ -917,7 +918,7 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       DealUpdateApplyResultSchema,
       data["applyResult"] as never,
     );
-    expect(applyResultVector.items).toHaveLength(6);
+    expect(applyResultVector.items).toHaveLength(7);
     expect(applyResultVector.items[5]?.item?.item.case).toBe("answerPending");
     expect(applyResultVector.items[5]?.applied).toBe(true);
     const vectorFact = applyResultVector.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
@@ -1017,6 +1018,98 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     const legacyParsed = fromJson(
       DealUpdateItemSchema,
       { futureUnknownAnswerPending: { pendingId: "pending_x", answer: "y", quote: "z" } },
+      { ignoreUnknownFields: true },
+    );
+    expect(legacyParsed.item.case).toBeUndefined();
+  });
+
+
+  it("deal-update-suggestion：revise_letter 向量在雲端重放，套用走信稿欄位合併路徑且舊版忽略未知 oneof", async () => {
+    const data = vector("deal-update-suggestion.json");
+    const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
+    const revise = suggestionVector.items[6]?.item.value;
+    if (revise === undefined || !("letterId" in revise) || !("reason" in revise) || !("body" in revise)) {
+      throw new Error("向量缺少 reviseLetter");
+    }
+    const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as {
+      items: Record<string, Record<string, unknown>>[];
+    };
+    const reviseJson = suggestionJson.items[6]?.["reviseLetter"] as Record<string, unknown>;
+    expect(reviseJson).toEqual({
+      letterId: "letter_qinghe_1_email",
+      reason: "本季先暫緩，先改信稿說明",
+      subject: "門市導入先暫緩，待確認後重啟",
+      body: "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+      quote: "林經理說本季先暫緩",
+    });
+
+    const workspace = uniqueWorkspace("ws_vector_revise_letter");
+    const token = await tokenFor(workspace);
+    const request = data["request"] as { text: string; clientMutationId: string };
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_vector_revise_deal", "五店擴點");
+    const seedPlanApp = makeApp({
+      providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: deal.dealId } } }),
+    });
+    const draft = await createDraft(seedPlanApp, token, "rec_vector_revise_seed");
+    const email = letterOfChannel(draft, "EMAIL");
+    const reviseItem = { ...reviseJson, letterId: email.letterId };
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              {
+                kind: "revise_letter",
+                letterId: email.letterId,
+                reason: reviseJson["reason"],
+                subject: reviseJson["subject"],
+                body: reviseJson["body"],
+                quote: reviseJson["quote"],
+              },
+            ],
+          }),
+        },
+      }),
+    });
+    const created = await call<{ suggestionId: string; status: string; items?: Record<string, unknown>[] }>(
+      app,
+      "POST",
+      `/v1/deals/${deal.dealId}/update-suggestions`,
+      { token, json: { text: request.text, clientMutationId: "cm_vector_revise_update_1" } },
+    );
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([{ reviseLetter: reviseItem }]);
+
+    const applyRequest = data["applyRequest"] as { mutation: Record<string, unknown> };
+    const applied = await call<{
+      receipt: { status: string };
+      items: { item?: Record<string, unknown>; applied?: boolean }[];
+      letters?: { letterId: string; subject?: string; paragraphs: { text: string }[]; revision: string; ownership?: { field: string; owner: string; revision: string }[] }[];
+    }>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`, {
+      token,
+      json: {
+        mutation: {
+          ...applyRequest.mutation,
+          workspace_id: workspace,
+          entity_id: created.body.suggestionId,
+        },
+      },
+    });
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.item).toEqual({ reviseLetter: reviseItem });
+    const updatedLetter = applied.body.letters?.find((letter) => letter.letterId === email.letterId);
+    expect(updatedLetter?.subject).toBe(reviseJson["subject"]);
+    expect(updatedLetter?.paragraphs.map((paragraph) => paragraph.text).join("\n\n")).toBe(String(reviseJson["body"]));
+    expect(updatedLetter?.revision).toBe(String(Number(email.revision) + 1));
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token });
+    expect(letterOfChannel(draftAfter.body, "EMAIL").subject).toBe(reviseJson["subject"]);
+    const legacyParsed = fromJson(
+      DealUpdateItemSchema,
+      { futureUnknownReviseLetter: { letterId: "letter_x", reason: "r", quote: "q" } },
       { ignoreUnknownFields: true },
     );
     expect(legacyParsed.item.case).toBeUndefined();

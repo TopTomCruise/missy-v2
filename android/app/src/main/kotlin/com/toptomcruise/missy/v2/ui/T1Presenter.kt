@@ -36,6 +36,7 @@ import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
+import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
@@ -2192,6 +2193,34 @@ class T1Presenter(
                     previousDueLabel = todo?.dueLabel ?: "期限待確認",
                 )
             }
+            item.hasReviseLetter() -> {
+                val revise = item.reviseLetter
+                val letter = repository?.letterForDealUpdate(revise.letterId)
+                val label = letter?.let(::statusLetterLabel) ?: "一封信稿"
+                val changes = buildList {
+                    if (revise.subject.isNotBlank()) {
+                        add(
+                            DealUpdateFieldChangeView(
+                                label = "主旨",
+                                before = letter?.subject?.takeIf { it.isNotBlank() } ?: "（沒有主旨）",
+                                after = revise.subject,
+                            ),
+                        )
+                    }
+                    if (revise.body.isNotBlank()) {
+                        val before = letter?.let { LetterBody.text(it.paragraphsList.map { paragraph -> paragraph.text }) }
+                            ?.takeIf { it.isNotBlank() } ?: "（沒有內文）"
+                        add(DealUpdateFieldChangeView(label = "內文", before = before, after = revise.body))
+                    }
+                }
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.REVISE_LETTER,
+                    label,
+                    revise.quote,
+                    reason = revise.reason,
+                    changes = changes,
+                )
+            }
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2222,7 +2251,8 @@ class T1Presenter(
                 ?: items.firstOrNull {
                     it.kind == DealUpdateItemKindUi.ADD_TODO ||
                         it.kind == DealUpdateItemKindUi.ANSWER_PENDING ||
-                        it.kind == DealUpdateItemKindUi.UPDATE_TODO
+                        it.kind == DealUpdateItemKindUi.UPDATE_TODO ||
+                        it.kind == DealUpdateItemKindUi.REVISE_LETTER
                 }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
@@ -2248,6 +2278,8 @@ class T1Presenter(
                     deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.ANSWER_PENDING ->
                     repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ->
+                    repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
                 else -> item.quote.ifBlank { "一項新案情" }
             }
             val targetPresent =
@@ -2256,15 +2288,34 @@ class T1Presenter(
                 item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
                     "這件待辦已經不在了"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
-                    "已經在別處改過，這次沒有套用"
+                    if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER) {
+                        "你已經改過，以你的版本為準，這次沒有套用"
+                    } else {
+                        "已經在別處改過，這次沒有套用"
+                    }
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
                     "已經不在這個案子，這次沒有套用"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
                     "這個待查已經回答過了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->
+                    "這封信已經不能改了"
                 else -> "這次沒有套用"
             }
             DealUpdateSkippedView(text, reason)
         }
+
+    private fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
+        val channel = when (letter.channel) {
+            LetterChannel.LETTER_CHANNEL_EMAIL -> "Email 信稿"
+            LetterChannel.LETTER_CHANNEL_LINE -> "LINE 信稿"
+            else -> "信稿"
+        }
+        return if (letter.channel == LetterChannel.LETTER_CHANNEL_EMAIL && letter.subject.isNotBlank()) {
+            "$channel：${letter.subject}"
+        } else {
+            channel
+        }
+    }
 
     private fun statusPagerView(state: StatusPagerState, deal: DealSummaryView?, brandName: String): StatusUpdatePagerView? {
         val current = deal ?: return null
@@ -2287,6 +2338,7 @@ class T1Presenter(
             addedTodos = items.filter { it.kind == DealUpdateItemKindUi.ADD_TODO },
             answeredPendings = items.filter { it.kind == DealUpdateItemKindUi.ANSWER_PENDING },
             updatedTodos = items.filter { it.kind == DealUpdateItemKindUi.UPDATE_TODO },
+            revisedLetters = items.filter { it.kind == DealUpdateItemKindUi.REVISE_LETTER },
             todos = current.todos,
             closeTodoIds = closeIds,
         )

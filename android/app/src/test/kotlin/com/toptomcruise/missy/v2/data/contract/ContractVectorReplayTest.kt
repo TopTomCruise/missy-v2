@@ -487,7 +487,7 @@ class ContractVectorReplayTest {
     fun `deal-update-suggestion：add_todo、update_todo（改內容與期限）與 answer_pending 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(6, suggestion.itemsCount)
+        assertEquals(7, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
@@ -506,6 +506,14 @@ class ContractVectorReplayTest {
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPending.answer)
         assertEquals("預算上限 48 萬元，由陳協理核准", answerPending.quote)
         assertEquals(6, DealUpdateItem.ItemCase.ANSWER_PENDING.number)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, suggestion.getItems(6).itemCase)
+        val revise = suggestion.getItems(6).reviseLetter
+        assertEquals("letter_qinghe_1_email", revise.letterId)
+        assertEquals("本季先暫緩，先改信稿說明", revise.reason)
+        assertEquals("門市導入先暫緩，待確認後重啟", revise.subject)
+        assertEquals("林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。", revise.body)
+        assertEquals("林經理說本季先暫緩", revise.quote)
+        assertEquals(7, DealUpdateItem.ItemCase.REVISE_LETTER.number)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
@@ -521,21 +529,35 @@ class ContractVectorReplayTest {
         assertEquals("pending_qinghe_budget_owner", answerPendingJson.getString("pendingId"))
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answerPendingJson.getString("answer"))
         assertEquals("預算上限 48 萬元，由陳協理核准", answerPendingJson.getString("quote"))
+        val reviseJson = suggestionJson.getJSONArray("items").getJSONObject(6).getJSONObject("reviseLetter")
+        assertEquals("letter_qinghe_1_email", reviseJson.getString("letterId"))
+        assertEquals("本季先暫緩，先改信稿說明", reviseJson.getString("reason"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(6, applied.itemsCount)
+        assertEquals(7, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
         assertEquals(DealUpdateItem.ItemCase.UPDATE_TODO, applied.getItems(4).item.itemCase)
         assertEquals(true, applied.getItems(4).applied)
         assertEquals(DealUpdateItem.ItemCase.ANSWER_PENDING, applied.getItems(5).item.itemCase)
         assertEquals(true, applied.getItems(5).applied)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, applied.getItems(6).item.itemCase)
+        assertEquals(true, applied.getItems(6).applied)
+        val revised = applied.lettersList.single { it.letterId == "letter_qinghe_1_email" }
+        assertEquals("門市導入先暫緩，待確認後重啟", revised.subject)
+        assertEquals(3L, revised.revision)
+        assertEquals(
+            "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+            revised.paragraphsList.joinToString("\n\n") { it.text },
+        )
+        assertEquals(2, revised.ownershipList.size)
         val answeredFact = applied.factsList.first { it.pendingId == "pending_qinghe_budget_owner" }
         assertEquals("bfact_qinghe_budget_owner", answeredFact.brandFactId)
         assertEquals("預算上限 48 萬元，由總部陳協理核准", answeredFact.text)
         assertEquals(BrandFactState.BRAND_FACT_STATE_CONFIRMED, answeredFact.state)
         assertFalse(answeredFact.hasSource())
         assertEquals(3, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED_VALUE)
+        assertEquals(4, DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)

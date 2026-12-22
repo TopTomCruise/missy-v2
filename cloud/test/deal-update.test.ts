@@ -16,6 +16,7 @@ import {
   callRaw,
   createDeal,
   createDraft,
+  letterOfChannel,
   makeApp,
   quotaDays,
   quotaUsage,
@@ -31,6 +32,7 @@ import {
   type DealMutationResultJson,
   type DealSnapshotJson,
   type DraftJson,
+  type LetterJson,
   type ReceiptJson,
   type TodoJson,
 } from "./support";
@@ -42,6 +44,7 @@ interface UpdateItemJson {
   addTodo?: { text: string; dueDate?: string; quote: string };
   answerPending?: { pendingId: string; answer: string; quote: string };
   updateTodo?: { todoId: string; dueDate: string; quote: string };
+  reviseLetter?: { letterId: string; reason: string; subject?: string; body?: string; quote: string };
 }
 
 interface UpdateSuggestionJson {
@@ -148,6 +151,7 @@ interface ApplyResultJson {
   items: ApplyItemResultJson[];
   facts: BrandFactJson[];
   todos: TodoJson[];
+  letters?: LetterJson[];
 }
 
 async function applySuggestion(
@@ -3835,6 +3839,337 @@ describe("更新狀況帶上這一案「以後別推這類」的已刪待辦（�
       expect(logs.length).toBeGreaterThan(0);
       expect(logs.join("\n")).not.toContain(todosA[0]!.text);
       expect(logs.join("\n")).not.toContain(todoB.text);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("更新狀況：調整未寄出的信稿（票 #287）", () => {
+  beforeEach(resetGlobalUsage);
+
+  it("模型收到這一案最新 2 封未寄出信稿的完整主旨與內文；建立建議前後信稿完全沒變", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_context_old", ticketPlan);
+    const newerPlan = (dealId: string): DraftPlan => ({
+      ...ticketPlan(dealId),
+      letters: [
+        {
+          channel: "email",
+          subject: "新版信稿主旨：4 月 6 日上線",
+          to: [{ name: "林經理", email: "lin@qinghe.example" }],
+          paragraphs: [
+            { text: "林經理您好：" },
+            { text: "完整內文第二段，含預算核准待查。", pendingKey: "budget_owner" },
+          ],
+          attachments: [],
+        },
+        {
+          channel: "line",
+          subject: "",
+          paragraphs: [{ text: "LINE 完整內文：下週三照常對欄位。" }],
+        },
+      ],
+    });
+    const planApp = makeApp({ providers: createFakeProviders({ llm: { plan: newerPlan(seeded.deal.dealId) } }) });
+    const newer = await createDraft(planApp, token, "rec_revise_context_new");
+    const email = letterOfChannel(newer, "EMAIL");
+    const line = letterOfChannel(newer, "LINE");
+    const oldEmail = letterOfChannel(seeded.draft, "EMAIL");
+    let seenContext: unknown = null;
+    const quote = "客戶說上線延到 4 月 6 日";
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: (request) => {
+            seenContext = request.context;
+            return {
+              items: [
+                {
+                  kind: "revise_letter",
+                  letterId: email.letterId,
+                  reason: "上線延期到 4 月 6 日",
+                  subject: "門市導入改為 4 月 6 日上線",
+                  body: "林經理您好：\n\n上線改到 4 月 6 日。",
+                  quote,
+                },
+              ],
+            };
+          },
+        },
+      }),
+    });
+
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_context_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([
+      {
+        reviseLetter: {
+          letterId: email.letterId,
+          reason: "上線延期到 4 月 6 日",
+          subject: "門市導入改為 4 月 6 日上線",
+          body: "林經理您好：\n\n上線改到 4 月 6 日。",
+          quote,
+        },
+      },
+    ]);
+    const context = seenContext as { letters?: { letterId: string; subject: string; body: string }[] };
+    expect(context.letters?.map((letter) => letter.letterId)).toEqual([line.letterId, email.letterId]);
+    expect(context.letters?.find((letter) => letter.letterId === email.letterId)?.subject).toBe("新版信稿主旨：4 月 6 日上線");
+    expect(context.letters?.find((letter) => letter.letterId === email.letterId)?.body).toBe(
+      "林經理您好：\n\n完整內文第二段，含預算核准待查。",
+    );
+    expect(context.letters?.find((letter) => letter.letterId === line.letterId)?.body).toBe("LINE 完整內文：下週三照常對欄位。");
+    expect(context.letters?.some((letter) => letter.letterId === oldEmail.letterId)).toBe(false);
+    // 確認前信稿內容與版本完全不動。
+    const before = await call<DraftJson>(app, "GET", `/v1/drafts/${newer.draftId}`, { token });
+    expect(letterOfChannel(before.body, "EMAIL")).toEqual(email);
+    expect(letterOfChannel(before.body, "LINE")).toEqual(line);
+  });
+
+  it("按完成套用調整信稿：走既有欄位合併、版本加一、改過的欄位歸人、待查段落保留；同一份其他種類也各自套用", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_apply", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const line = letterOfChannel(seeded.draft, "LINE");
+    const quote = "上線延到 4 月 6 日";
+    const newSubject = "門市導入改為 4 月 6 日上線";
+    const newBody = [
+      "林經理您好：",
+      "今天聊到門市 POS 導入與欄位對照，先整理三個重點。",
+      "預算核准的部分，也麻煩轉達營運長。",
+      "正式上線改到 4 月 6 日，下週三照常對匯入欄位。",
+    ].join("\n\n");
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_fact", text: "上線延到 4 月 6 日", quote },
+        { kind: "revise_letter", letterId: email.letterId, reason: "上線延期到 4 月 6 日", subject: newSubject, body: newBody, quote },
+        { kind: "revise_letter", letterId: line.letterId, reason: "LINE 也同步改期", body: "林經理好，上線改到 4 月 6 日。", quote },
+      ],
+    }));
+
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_apply_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items?.[1]).toEqual({
+      reviseLetter: {
+        letterId: email.letterId,
+        reason: "上線延期到 4 月 6 日",
+        subject: newSubject,
+        body: newBody,
+        quote,
+      },
+    });
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_apply");
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, true, true]);
+    expect(applied.body.items[1]?.item).toEqual({
+      reviseLetter: {
+        letterId: email.letterId,
+        reason: "上線延期到 4 月 6 日",
+        subject: newSubject,
+        body: newBody,
+        quote,
+      },
+    });
+    const updatedEmail = applied.body.letters?.find((letter) => letter.letterId === email.letterId);
+    expect(updatedEmail).toBeDefined();
+    expect(updatedEmail?.subject).toBe(newSubject);
+    expect(updatedEmail?.paragraphs.map((paragraph) => paragraph.text).join("\n\n")).toBe(newBody);
+    expect(updatedEmail?.paragraphs[2]?.pendingId).toBe(email.paragraphs[2]?.pendingId);
+    expect(BigInt(updatedEmail?.revision ?? "0")).toBe(BigInt(email.revision) + 1n);
+    const ownership = updatedEmail?.ownership ?? [];
+    expect(ownership.find((entry) => entry.field === "LETTER_FIELD_SUBJECT")).toMatchObject({
+      owner: "FIELD_OWNER_HUMAN",
+      revision: updatedEmail?.revision,
+    });
+    expect(ownership.find((entry) => entry.field === "LETTER_FIELD_BODY")).toMatchObject({
+      owner: "FIELD_OWNER_HUMAN",
+      revision: updatedEmail?.revision,
+    });
+    const updatedLine = applied.body.letters?.find((letter) => letter.letterId === line.letterId);
+    expect(updatedLine?.paragraphs.map((paragraph) => paragraph.text).join("\n\n")).toBe("林經理好，上線改到 4 月 6 日。");
+    expect(updatedLine?.subject ?? "").toBe("");
+    // 案情的其他種類照樣各自套用。
+    expect(applied.body.facts.some((fact) => fact.text === "上線延到 4 月 6 日")).toBe(true);
+    // 草稿頁讀到同一份更新後信稿；其他信稿欄位（收件者、附件）不變。
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(letterOfChannel(draftAfter.body, "EMAIL").subject).toBe(newSubject);
+    expect(letterOfChannel(draftAfter.body, "EMAIL").to).toEqual(email.to);
+    expect(letterOfChannel(draftAfter.body, "EMAIL").attachments).toEqual(email.attachments);
+    expect(letterOfChannel(draftAfter.body, "LINE").paragraphs.map((paragraph) => paragraph.text).join("\n\n")).toBe(
+      "林經理好，上線改到 4 月 6 日。",
+    );
+  });
+
+  it("建議產生後 Tom 自己改過同一欄：以 Tom 的版本為準不套用，收據說明原因，其他項目照套", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_human", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const quote = "上線延到 4 月 6 日";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "revise_letter", letterId: email.letterId, reason: "上線延期", subject: "建議的新主旨", quote },
+        { kind: "add_fact", text: "上線延到 4 月 6 日", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_human_create");
+    expect(created.status).toBe(201);
+    const setup = makeApp();
+    const edited = await call<ReceiptJson>(setup, "POST", `/v1/letters/${email.letterId}/edits`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_revise_human_edit",
+          entityId: email.letterId,
+          baseRevision: email.revision,
+        },
+        field: "LETTER_FIELD_SUBJECT",
+        text: "Tom 自己改的主旨",
+      },
+    });
+    expect(edited.status).toBe(200);
+
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_human_apply");
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, true]);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    expect(applied.body.facts.some((fact) => fact.text === "上線延到 4 月 6 日")).toBe(true);
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(letterOfChannel(draftAfter.body, "EMAIL").subject).toBe("Tom 自己改的主旨");
+    expect(letterOfChannel(draftAfter.body, "EMAIL").revision).toBe("2");
+  });
+
+  it("改過的內容跟原本一樣、letter_id 不屬於這個案子：只丟那一項，其他合理建議照留", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_drop", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const quote = "上線延到 4 月 6 日";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "revise_letter", letterId: email.letterId, reason: "沒改", subject: email.subject, body: email.paragraphs.map((p) => p.text).join("\n\n"), quote },
+        { kind: "revise_letter", letterId: "letter_not_in_deal", reason: "別案", subject: "不該出現", quote },
+        { kind: "add_fact", text: "上線延到 4 月 6 日", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_drop_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toEqual([{ addFact: { text: "上線延到 4 月 6 日", quote } }]);
+  });
+
+  it("信稿已寄出或刪掉：這項不套用，收據說這封信已經不能改了", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    for (const mode of ["deleted", "moved"] as const) {
+      const recordingId = `rec_revise_gone_${mode}`;
+      const seeded = await seedWithPlan(token, workspace, recordingId, ticketPlan);
+      const email = letterOfChannel(seeded.draft, "EMAIL");
+      const quote = "上線延到 4 月 6 日";
+      const app = updateApp(() => ({
+        items: [{ kind: "revise_letter", letterId: email.letterId, reason: "上線延期", subject: "建議的新主旨", quote }],
+      }));
+      const created = await submit(app, token, seeded.deal.dealId, quote, `cm_revise_gone_${mode}_create`);
+      expect(created.status).toBe(201);
+      const stub = workspaceStub(workspace);
+      await runInDurableObject(stub, (_instance, state) => {
+        if (mode === "deleted") state.storage.sql.exec("DELETE FROM letter WHERE letter_id = ?", email.letterId);
+        else state.storage.sql.exec("UPDATE draft SET deal_id = ? WHERE draft_id = ?", "deal_other", seeded.draft.draftId);
+      });
+      const applied = await applySuggestion(
+        app,
+        token,
+        workspace,
+        seeded.deal.dealId,
+        created.body.suggestionId,
+        `cm_revise_gone_${mode}_apply`,
+      );
+      expect(applied.status).toBe(200);
+      expect(applied.body.items[0]?.applied ?? false).toBe(false);
+      expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE");
+      expect(applied.body.letters ?? []).toEqual([]);
+    }
+  });
+
+  it("重送同一份套用只套用一次：同編號回原封不動結果，換新編號不再改版", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_replay", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const quote = "上線延到 4 月 6 日";
+    const app = updateApp(() => ({
+      items: [{ kind: "revise_letter", letterId: email.letterId, reason: "上線延期", subject: "只改一次的主旨", quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_replay_create");
+    expect(created.status).toBe(201);
+    const first = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_replay_apply");
+    expect(first.status).toBe(200);
+    expect(letterOfChannel((await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token })).body, "EMAIL").revision).toBe("2");
+
+    const replay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_replay_apply");
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+
+    const newId = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_replay_apply_new");
+    expect(newId.status).toBe(200);
+    expect(newId.body.receipt.mutation.clientMutationId).toBe("cm_revise_replay_apply_new");
+    expect(newId.body.items).toEqual(first.body.items);
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    const letter = letterOfChannel(draftAfter.body, "EMAIL");
+    expect(letter.subject).toBe("只改一次的主旨");
+    expect(letter.revision).toBe("2");
+  });
+
+  it("4 秒內復原（沿用 #223 手機窗內不送出）：不送出套用，信稿與建議都不動", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_undo", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const quote = "上線延到 4 月 6 日";
+    const app = updateApp(() => ({
+      items: [{ kind: "revise_letter", letterId: email.letterId, reason: "上線延期", subject: "不該套用的主旨", quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_revise_undo_create");
+    expect(created.status).toBe(201);
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(letterOfChannel(draftAfter.body, "EMAIL")).toEqual(email);
+    const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+    expect(listed.body.suggestions).toEqual([created.body]);
+  });
+
+  it("日誌不記信稿內容、修改原因與原句", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_revise_privacy", ticketPlan);
+    const email = letterOfChannel(seeded.draft, "EMAIL");
+    const secretSubject = "SECRET-SUBJECT-8f2a";
+    const secretBody = "SECRET-BODY-3c7d";
+    const secretReason = "SECRET-REASON-91be";
+    const secretQuote = "SECRET-QUOTE-5a4f";
+    const app = updateApp(() => ({
+      items: [{ kind: "revise_letter", letterId: email.letterId, reason: secretReason, subject: secretSubject, body: secretBody, quote: secretQuote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, secretQuote, "cm_revise_privacy_create");
+    expect(created.status).toBe(201);
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_revise_privacy_apply");
+      expect(applied.status).toBe(200);
+      expect(applied.body.letters?.[0]?.subject).toBe(secretSubject);
+      const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+      expect(listed.status).toBe(200);
+      expect(logs.join("\n")).not.toContain(secretSubject);
+      expect(logs.join("\n")).not.toContain(secretBody);
+      expect(logs.join("\n")).not.toContain(secretReason);
+      expect(logs.join("\n")).not.toContain(secretQuote);
     } finally {
       spy.mockRestore();
     }
