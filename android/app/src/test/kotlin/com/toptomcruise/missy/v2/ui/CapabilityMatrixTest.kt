@@ -173,6 +173,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.prevPager",
             "android:T1Actions.openPagerAt",
             "android:T1Actions.backHome",
+            "android:T1Actions.goBack",
             "android:T1Actions.dismissSheet",
             "android:T1Actions.openBrand",
             "android:T1Actions.openBrands",

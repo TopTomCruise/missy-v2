@@ -352,7 +352,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             TopBar(
                 title = if (draft.callLabel != null || callMatch != null) "通話草稿" else "會後草稿",
                 recording = ui.home.recording != null,
-                onBack = actions::backHome,
+                onBack = actions::goBack,
                 sub = true,
                 onMore = if (draft.callDraft) {
                     {
@@ -1611,7 +1611,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title = "逐字稿", recording = false, onBack = actions::backHome, sub = true)
+            TopBar(title = "逐字稿", recording = false, onBack = actions::goBack, sub = true)
             Column(
                 Modifier
                     .fillMaxSize()

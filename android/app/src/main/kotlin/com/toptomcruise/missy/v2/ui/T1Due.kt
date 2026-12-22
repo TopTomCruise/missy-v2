@@ -74,7 +74,7 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
             TopBar(
                 title = "待辦",
                 recording = ui.home.recording != null,
-                onBack = actions::backHome,
+                onBack = actions::goBack,
                 sub = true,
             )
             T1ScrollableContent(

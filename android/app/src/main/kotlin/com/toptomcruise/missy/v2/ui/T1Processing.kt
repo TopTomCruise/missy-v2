@@ -64,7 +64,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title = "處理進度", recording = false, onBack = actions::backHome, sub = true)
+            TopBar(title = "處理進度", recording = false, onBack = actions::goBack, sub = true)
             Column(
                 Modifier
                     .fillMaxSize()

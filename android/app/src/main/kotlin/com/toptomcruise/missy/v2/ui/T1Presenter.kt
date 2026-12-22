@@ -213,6 +213,8 @@ class T1Presenter(
     private val statusSending = mutableMapOf<String, StatusSending>()
     private val statusEpoch = mutableMapOf<String, Int>()
     private var statusRequestSeq = 0L
+    /** 票 #340：上一頁紀錄；換帳號整份丟掉。 */
+    private val history = PageHistory()
     /** 同一段文字在同一 session 內固定同一個送出編號；重開 App 是新的 session，不會撞到已套用的舊編號。 */
     private val statusSessionSalt = java.util.UUID.randomUUID().toString().take(12)
     private var mailPickerOpen = false
@@ -367,6 +369,7 @@ class T1Presenter(
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
+        history.clear()
         statusDrafts.clear()
         statusSending.clear()
         statusEpoch.clear()
@@ -436,7 +439,7 @@ class T1Presenter(
                 RecordingNavigationEvent.EnterRecording -> {
                     if (_ui.value.screen == T1Screen.Home) {
                         contactEditor.runAfterGuard {
-                            _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+                            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) }
                         }
                     }
                 }
@@ -958,7 +961,7 @@ class T1Presenter(
         data.clearPendingRecordingStart()
         val id = data.startRecording(meetingId = request.occurrenceKey.orEmpty())
         recordingNavigation.onUserStart(id)
-        _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
+        turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null) }
     }
 
     override fun startRecordingAnyway() = startRecordingFromStorage(requestId = null)
@@ -1004,7 +1007,7 @@ class T1Presenter(
     override fun resumeRecording(recordingId: String) {
         recordingNavigation.onUserStart(recordingId)
         repository?.resumeRecording(recordingId)
-        _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
+        turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null) }
     }
 
     override fun finishInterrupted(recordingId: String) {
@@ -1028,7 +1031,7 @@ class T1Presenter(
     override fun openRecording() {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) }
         }
     }
 
@@ -1040,7 +1043,7 @@ class T1Presenter(
     }
 
     /** 進處理頁只走這裡；換場當下就重算，上一場的逐字稿不留到下一個畫格。 */
-    private fun showProcessing(recordingId: String?) {
+    private fun showProcessing(recordingId: String?) = turnPage {
         if (recordingId != null) processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
         rebuild()
@@ -1054,7 +1057,7 @@ class T1Presenter(
             calendarPage = CalendarPage.NONE
             repository?.refreshCalendarPermission()
             pullCalendarState()
-            _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView()) }
             rebuild()
             repository?.let(::refreshGmailInBackground)
         }
@@ -1065,10 +1068,8 @@ class T1Presenter(
         gmailDisconnectVisible = false
         gmailDisconnectError = null
         calendarPage = CalendarPage.NONE
-        _ui.value = _ui.value.copy(
-            screen = if (_ui.value.screen == T1Screen.Settings) T1Screen.Home else _ui.value.screen,
-            settings = SettingsView(),
-        )
+        if (_ui.value.screen == T1Screen.Settings) return leavePage()
+        _ui.value = _ui.value.copy(settings = SettingsView())
         rebuild()
     }
 
@@ -1140,12 +1141,12 @@ class T1Presenter(
     // ------------------------------------------------------------ 票 #257 待錄
     override fun openArmedPage() { contactEditor.runAfterGuard {
         calendarPage = CalendarPage.NONE; repository?.refreshCalendarPermission(); pullCalendarState(); repository?.refreshCalendar(); repository?.refreshArmed()
-        _ui.value = _ui.value.copy(screen = T1Screen.Armed); rebuild()
+        turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Armed) }; rebuild()
     } }
-    override fun closeArmedPage() { pendingArmedEnable = false; calendarPage = CalendarPage.NONE; _ui.value = _ui.value.copy(screen = if (_ui.value.screen == T1Screen.Armed) T1Screen.Settings else _ui.value.screen, settings = SettingsView()); rebuild() }
+    override fun closeArmedPage() { pendingArmedEnable = false; calendarPage = CalendarPage.NONE; if (_ui.value.screen == T1Screen.Armed) leavePage() else rebuild() }
     override fun enableArmed() {
         val data = repository ?: return
-        if (_ui.value.screen != T1Screen.Armed) _ui.value = _ui.value.copy(screen = T1Screen.Armed, calendarPage = CalendarPage.NONE)
+        if (_ui.value.screen != T1Screen.Armed) turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Armed, calendarPage = CalendarPage.NONE) }
         pendingArmedEnable = false; data.refreshCalendarPermission(); pullCalendarState(); if (data.armedBlocker() == null && !data.enableArmed()) notice("待錄沒有啟用"); data.refreshArmed(); rebuild()
     }
     override fun disableArmed() { val data = repository ?: return; pendingArmedEnable = false; data.disableArmed(); notice("已停用待錄"); rebuild() }
@@ -1246,7 +1247,7 @@ class T1Presenter(
 
     override fun openCallHelperPage() {
         callHelperSheet = null
-        _ui.value = _ui.value.copy(screen = T1Screen.CallRecording, callHelperSheet = null)
+        turnPage { _ui.value = _ui.value.copy(screen = T1Screen.CallRecording, callHelperSheet = null) }
         if (!callHelperRequested) {
             callHelperRequested = true
             startCallHelperLookup(showChecking = callHelperReading == null)
@@ -1257,9 +1258,7 @@ class T1Presenter(
 
     override fun closeCallHelperPage() {
         if (_ui.value.screen != T1Screen.CallRecording) return
-        callHelperSheet = null
-        _ui.value = _ui.value.copy(screen = T1Screen.Settings, callHelperSheet = null)
-        rebuild()
+        leavePage()
     }
 
     override fun recheckCallHelper() {
@@ -1559,7 +1558,24 @@ class T1Presenter(
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
     }
 
-    private fun openDraftByIdNow(draftId: String, tab: DraftTab) {
+    // 票 #340：從通知直接打開的頁沒有上一頁，返回回「下一步」。
+    fun openDraftFromNotification(draftId: String, tab: DraftTab) {
+        contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab, fromNotification = true) }
+    }
+
+    fun openTodoFromNotification(todoId: String) {
+        if (todoId.isBlank()) return
+        contactEditor.runAfterGuard { openTodoByIdNow(todoId, fromNotification = true) }
+    }
+
+    fun openArmedFromNotification() {
+        contactEditor.runAfterGuard {
+            openArmedPage()
+            history.clear()
+        }
+    }
+
+    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1572,10 +1588,13 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) draft = null
-        this.draftId.value = draftId
-        data.markDraftRead(draftId)
-        _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+        turnPage {
+            if (draft?.draft?.draftId != draftId) draft = null
+            this.draftId.value = draftId
+            data.markDraftRead(draftId)
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+        }
+        if (fromNotification) history.clear()
         rebuild()
     }
 
@@ -1589,7 +1608,7 @@ class T1Presenter(
         contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
     }
 
-    private fun openTodoByIdNow(todoId: String) {
+    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false) {
         clearMailTransient()
         val data = repository ?: run {
             notice("這件待辦暫時打不開")
@@ -1614,11 +1633,14 @@ class T1Presenter(
                 notice("這件待辦暫時打不開")
                 return@launch
             }
-            due = target
-            if (draft?.draft?.draftId != target.draftId) draft = null
-            draftId.value = target.draftId
-            dueTodoId.value = todoId
-            _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
+            turnPage {
+                due = target
+                if (draft?.draft?.draftId != target.draftId) draft = null
+                draftId.value = target.draftId
+                dueTodoId.value = todoId
+                _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
+            }
+            if (fromNotification) history.clear()
             rebuild()
         }
     }
@@ -1627,10 +1649,12 @@ class T1Presenter(
     override fun openTranscript(recordingId: String) {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            draftId.value = null
-            draft = null
-            this.recordingId.value = recordingId
-            _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
+            turnPage {
+                draftId.value = null
+                draft = null
+                this.recordingId.value = recordingId
+                _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
+            }
             rebuild()
         }
     }
@@ -1668,10 +1692,12 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) draft = null
-        this.draftId.value = draftId
-        data.markDraftRead(draftId)
-        _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
+        turnPage {
+            if (draft?.draft?.draftId != draftId) draft = null
+            this.draftId.value = draftId
+            data.markDraftRead(draftId)
+            _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
+        }
         rebuild()
     }
 
@@ -2050,17 +2076,19 @@ class T1Presenter(
         if (brandId.isBlank()) return
         contactEditor.runAfterGuard {
             clearMailTransient()
-            this.brandId.value = brandId
-            openedDealId = null
-            statusComposeDealId = null
-            statusPager = null
-            _ui.value = _ui.value.copy(
-                screen = T1Screen.Brand,
-                sheet = null,
-                sendStage = null,
-                pagerIndex = null,
-                dealPage = null,
-            )
+            turnPage {
+                this.brandId.value = brandId
+                openedDealId = null
+                statusComposeDealId = null
+                statusPager = null
+                _ui.value = _ui.value.copy(
+                    screen = T1Screen.Brand,
+                    sheet = null,
+                    sendStage = null,
+                    pagerIndex = null,
+                    dealPage = null,
+                )
+            }
             repository?.let(::refreshGmailInBackground)
         }
     }
@@ -2069,17 +2097,19 @@ class T1Presenter(
         if (dealId.isBlank()) return
         contactEditor.runAfterGuard {
             clearMailTransient()
-            openedDealId = dealId
-            statusComposeDealId = null
-            statusPager = null
-            val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
-            _ui.value = _ui.value.copy(
-                screen = T1Screen.Deal,
-                sheet = null,
-                sendStage = null,
-                pagerIndex = null,
-                dealPage = deal,
-            )
+            turnPage {
+                openedDealId = dealId
+                statusComposeDealId = null
+                statusPager = null
+                val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
+                _ui.value = _ui.value.copy(
+                    screen = T1Screen.Deal,
+                    sheet = null,
+                    sendStage = null,
+                    pagerIndex = null,
+                    dealPage = deal,
+                )
+            }
             rebuild()
             repository?.let { data ->
                 boundScope.launch {
@@ -2090,21 +2120,107 @@ class T1Presenter(
         }
     }
 
-    override fun backToBrand() {
-        contactEditor.runAfterGuard {
-            clearMailTransient()
-            openedDealId = null
-            statusComposeDealId = null
-            statusPager = null
-            _ui.value = _ui.value.copy(
-                screen = T1Screen.Brand,
-                sheet = null,
-                sendStage = null,
-                pagerIndex = null,
-                dealPage = null,
-            )
-            rebuild()
+    override fun backToBrand() = goBack()
+
+    // ------------------------------------------------------------ 票 #340 返回
+
+    /** 頁面左上角返回鍵和系統返回都走這裡：先收疊在頁面上的行事曆設定，再回剛才那一頁。 */
+    override fun goBack() {
+        val screen = _ui.value.screen
+        if (screen == T1Screen.Home) return
+        if (calendarPage != CalendarPage.NONE && (screen == T1Screen.Settings || screen == T1Screen.Armed)) {
+            return closeCalendarSettings()
         }
+        when (screen) {
+            T1Screen.Settings -> closeSettings()
+            T1Screen.Armed -> closeArmedPage()
+            else -> leavePage()
+        }
+    }
+
+    private fun leavePage() {
+        contactEditor.runAfterGuard {
+            val screen = _ui.value.screen
+            clearMailTransient()
+            callHelperSheet = null
+            val page = history.back(::stillThere) ?: here().copy(screen = parentScreen(screen), openedDealId = null)
+            if (page.screen == T1Screen.Home) backHome() else show(page)
+        }
+    }
+
+    private fun here() = PageRef(
+        screen = _ui.value.screen,
+        visit = history.visit,
+        draftId = draftId.value,
+        draft = draft,
+        recordingId = recordingId.value,
+        processingId = processingId.value,
+        processing = processing,
+        brandId = brandId.value,
+        brandPage = brandPage,
+        openedDealId = openedDealId,
+        dueTodoId = dueTodoId.value,
+        due = due,
+        tab = _ui.value.tab,
+        pagerIndex = _ui.value.pagerIndex,
+    )
+
+    /** 換到不同的頁面才記下原頁；收完音換到處理進度時，收音頁已經沒得回。 */
+    private inline fun turnPage(open: () -> Unit) {
+        val from = here()
+        open()
+        val to = _ui.value.screen
+        if (to == from.screen || (from.screen == T1Screen.Recording && to == T1Screen.Processing)) return
+        history.turned(from)
+        _ui.value = _ui.value.copy(visit = history.visit)
+    }
+
+    private fun stillThere(page: PageRef): Boolean = when (page.screen) {
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording -> true
+        T1Screen.Recording -> recording != null
+        T1Screen.Processing -> page.processingId != null
+        T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
+        T1Screen.Transcript -> page.recordingId != null
+        T1Screen.Due -> page.dueTodoId != null
+        T1Screen.Deal -> page.openedDealId != null
+    }
+
+    /** 同一個對象的資料層訂閱還在，內容是新的就不拿舊的蓋掉；換了對象才先墊上離開時的內容。 */
+    private fun show(page: PageRef) {
+        if (draftId.value != page.draftId) {
+            draft = page.draft
+            draftId.value = page.draftId
+        }
+        recordingId.value = page.recordingId
+        if (processingId.value != page.processingId) {
+            processing = page.processing
+            processingId.value = page.processingId
+        }
+        if (brandId.value != page.brandId) {
+            brandPage = page.brandPage
+            brandId.value = page.brandId
+        }
+        openedDealId = page.openedDealId
+        if (dueTodoId.value != page.dueTodoId) {
+            due = page.due
+            dueTodoId.value = page.dueTodoId
+        }
+        dueEdit = null
+        dueDoneRevision = null
+        dueEditDerived = false
+        statusComposeDealId = null
+        statusPager = null
+        _ui.value = _ui.value.copy(
+            screen = page.screen,
+            visit = history.visit,
+            tab = page.tab,
+            pagerIndex = page.pagerIndex,
+            sheet = null,
+            sendStage = null,
+            settings = SettingsView(),
+            callHelperSheet = null,
+        )
+        rebuild()
     }
 
     // ------------------------------------------------------------ 票 #224 更新狀況
@@ -2565,7 +2681,9 @@ class T1Presenter(
             val id = data.latestBrandId()
             if (id != null) {
                 openBrand(id)
+                history.clear() // 分頁是第一層：返回回「下一步」。
             } else {
+                history.clear()
                 // 還沒有品牌（全新帳號、舊版未歸案資料或目錄還在載入）：進品牌頁空狀態，
                 // 給真的能做的路（新增聯絡人一起建品牌），目錄回來有品牌就自動接上。
                 brandId.value = null
