@@ -222,10 +222,12 @@ internal class DealUpdates(
         val found = synchronized(lock) {
             suggestionsByDeal.entries.firstOrNull { (_, list) -> list.any { it.suggestionId == suggestionId } }
         } ?: return null
+        // 先讀資料庫再進引擎鎖（票 #322）；這個值只拿來填欄位，不影響收不收。
+        val cachedWorkspaceId = vault.deal(found.key)?.workspaceId.orEmpty()
         val action = applyActions.locked {
             if (applyActions.current(suggestionId) != null) return@locked null
             val suggestion = found.value.first { it.suggestionId == suggestionId }
-            val workspaceId = suggestion.workspaceId.ifBlank { vault.deal(found.key)?.workspaceId.orEmpty() }
+            val workspaceId = suggestion.workspaceId.ifBlank { cachedWorkspaceId }
             val started = StatusApplyAction(
                 clientMutationId = ids.nextClientMutationId(),
                 suggestionId = suggestionId,

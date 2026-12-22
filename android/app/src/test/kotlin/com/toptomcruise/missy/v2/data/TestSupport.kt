@@ -100,7 +100,7 @@ fun testDatabase(): MissyDatabase {
     Class.forName("org.sqlite.JDBC")
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     MissyDatabase.Schema.create(driver).value
-    return MissyDatabase(driver).also { testDrivers[it] = driver }
+    return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
 }
 
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {
