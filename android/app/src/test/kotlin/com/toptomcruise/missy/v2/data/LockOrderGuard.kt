@@ -50,11 +50,13 @@ private class LockOrderGuard(private val inner: SqlDriver) : SqlDriver by inner 
     private fun check() {
         violation?.let { throw AssertionError(it.message, it) }
         val stack = Throwable().stackTrace
-        // 堆疊由內到外：index 越大越外層。
-        val outermostLock = stack.indexOfLast {
-            it.methodName == "locked" && it.className == OnlineActionEngine::class.java.name
-        }
-        if (outermostLock < 0) return
+        // 堆疊由內到外：index 越大越外層。`locked` 放開鎖之後才發通知（直接呼叫 `announceDeferred`），那一段不算拿著鎖。
+        val engine = OnlineActionEngine::class.java.name
+        val outermostLock = stack.indices.lastOrNull { index ->
+            val frame = stack[index]
+            frame.className == engine && frame.methodName == "locked" &&
+                stack.getOrNull(index - 1)?.methodName != "announceDeferred"
+        } ?: return
         val outermostTransaction = stack.indexOfLast {
             it.methodName.startsWith("transaction") && it.className == "app.cash.sqldelight.TransacterImpl"
         }
