@@ -3154,6 +3154,7 @@ class T1Presenter(
         text: String,
         recipients: List<Recipient>,
         paragraphIndex: Int,
+        whenFree: Boolean,
     ): String? {
         val data = repository ?: return null
         val kind = when (field) {
@@ -3165,8 +3166,9 @@ class T1Presenter(
         }
         val id = data.letterActionOnline(letterId, kind, text, recipients, paragraphIndex)
         if (id == null) {
-            // 沒網路或這封信還有動作在路上：按鈕本來就是灰的；分頁換頁這種必經路徑走到這裡，
-            // 打的字留在本機稿裡，不跳提示、不假裝存好了。
+            // 上一筆還沒送完：排在它後面。沒有可復原的那一筆，回空字串代表收下了。
+            if (whenFree && data.queueLetterEdit(letterId, kind, text, recipients)) return ""
+            // 沒網路：打的字留在本機稿裡，不跳提示、不假裝存好了。
             return null
         }
         // 打的字先留著：雲端回執成功或使用者明確放棄時，資料層才清掉屬於這一筆的版本。

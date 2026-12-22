@@ -295,6 +295,7 @@ class T1AllActionsTest {
             text: String,
             recipients: List<Recipient>,
             paragraphIndex: Int,
+            whenFree: Boolean,
         ): String? {
             record("editLetter")
             return "cm_letter"
