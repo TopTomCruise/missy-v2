@@ -294,14 +294,18 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
       const source = request.source ?? "unspecified";
+      const rememberedTerms = request.rememberedTerms ?? [];
       const user = buildDraftUserMessage(
         lines,
         { startedAt: request.startedAt, timezone: request.timezone },
         request.deals ?? [],
         request.brands ?? [],
         source,
+        rememberedTerms,
       );
-      return complete(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone));
+      return complete(draftSystemPrompt(source), user, (raw) =>
+        materializeDraftPlan(raw, lines, request.timezone, rememberedTerms),
+      );
     },
     async todoReply(request) {
       const quoted = (label: string, body: string): string => [label, '\"\"\"', body, '\"\"\"'].join("\n");

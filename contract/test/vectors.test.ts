@@ -168,6 +168,45 @@ test("草稿來源是新增的可選欄位：舊手機不帶，其餘欄位逐�
   assert.equal(seen.size, Object.keys(DraftSource).length / 2, "每一種來源都要有一條");
 });
 
+test("會後草稿的已記住詞與詞彙建議：新增可選欄位，舊請求與舊回應形狀不變", () => {
+  const vector = read("terminology-suggestions.json");
+  const request = fromJson(CreateDraftRequestSchema, vector.request);
+  const expectRequest = vector.expect_request as Record<string, unknown>;
+  assert.equal(request.rememberedTerms.length, expectRequest["remembered_terms_count"]);
+  assert.equal(request.rememberedTerms[0], expectRequest["first_remembered_term"]);
+  const requestJson = toJson(CreateDraftRequestSchema, request) as Record<string, unknown>;
+  assert.deepEqual(requestJson["rememberedTerms"], ["晴禾選品", "果嶺會員卡"]);
+  const legacyRequest = fromJson(CreateDraftRequestSchema, vector.legacy_request);
+  assert.equal(legacyRequest.rememberedTerms.length, 0);
+  const legacyRequestJson = toJson(CreateDraftRequestSchema, legacyRequest) as Record<string, unknown>;
+  assert.equal("rememberedTerms" in legacyRequestJson, expectRequest["legacy_json_has_remembered_terms"]);
+  const roundTrip = fromJson(CreateDraftRequestSchema, requestJson as JsonValue);
+  assert.ok(equals(CreateDraftRequestSchema, request, roundTrip));
+
+  const response = fromJson(DraftSchema, vector.response);
+  const expectResponse = vector.expect_response as Record<string, unknown>;
+  assert.equal(response.terminologySuggestions.length, expectResponse["suggestion_count"]);
+  assert.equal(response.terminologySuggestions[0]?.term, expectResponse["first_term"]);
+  assert.equal(response.terminologySuggestions[0]?.heardAs, expectResponse["first_heard_as"]);
+  assert.equal(response.terminologySuggestions[0]?.line, expectResponse["first_line"]);
+  const responseJson = toJson(DraftSchema, response) as JsonValue;
+  const responseRoundTrip = fromJson(DraftSchema, responseJson);
+  assert.ok(equals(DraftSchema, response, responseRoundTrip));
+
+  // 舊版草稿 JSON（沒有新欄位）照樣讀得進來，序列化時也不會多出新欄位。
+  const legacyResponse = fromJson(DraftSchema, vector.legacy_response);
+  assert.equal(legacyResponse.terminologySuggestions.length, 0);
+  const legacyResponseJson = toJson(DraftSchema, legacyResponse) as Record<string, unknown>;
+  assert.equal(
+    "terminologySuggestions" in legacyResponseJson,
+    expectResponse["legacy_json_has_terminology_suggestions"],
+  );
+  // 新回應只多 terminologySuggestions，其他欄位與舊回應完全相同。
+  const withoutSuggestions = { ...(responseJson as Record<string, unknown>) };
+  delete withoutSuggestions["terminologySuggestions"];
+  assert.deepEqual(withoutSuggestions, legacyResponseJson);
+});
+
 test("同一個 client_mutation_id 重放得到同一張回執", () => {
   const vector = read("mutation-replay.json");
   const edit = fromJson(LetterEditSchema, vector.letter_edit);

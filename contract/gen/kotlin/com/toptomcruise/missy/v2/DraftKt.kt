@@ -941,6 +941,105 @@ public object DraftKt {
     public fun clearSuggestedBrandName() {
       _builder.clearSuggestedBrandName()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class TerminologySuggestionsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     */
+     public val terminologySuggestions: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.terminologySuggestionsList
+      )
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     * @param value The terminologySuggestions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addTerminologySuggestions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.add(value: com.toptomcruise.missy.v2.TerminologySuggestion) {
+      _builder.addTerminologySuggestions(value)
+    }
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     * @param value The terminologySuggestions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignTerminologySuggestions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.plusAssign(value: com.toptomcruise.missy.v2.TerminologySuggestion) {
+      add(value)
+    }
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     * @param values The terminologySuggestions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllTerminologySuggestions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.TerminologySuggestion>) {
+      _builder.addAllTerminologySuggestions(values)
+    }
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     * @param values The terminologySuggestions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllTerminologySuggestions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.TerminologySuggestion>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     * @param index The index to set the value at.
+     * @param value The terminologySuggestions to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setTerminologySuggestions")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.TerminologySuggestion) {
+      _builder.setTerminologySuggestions(index, value)
+    }
+    /**
+     * ```
+     * 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+     * ```
+     *
+     * `repeated .missy.v2.TerminologySuggestion terminology_suggestions = 26 [json_name = "terminologySuggestions"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearTerminologySuggestions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.clear() {
+      _builder.clearTerminologySuggestions()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

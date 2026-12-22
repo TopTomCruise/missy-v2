@@ -407,6 +407,17 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         showCrossBrandSync = callMatch == null,
                     )
                 }
+                if (draft.terminologySuggestions.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        draft.terminologySuggestions.forEach { suggestion ->
+                            TerminologySuggestionCard(suggestion, session, actions)
+                        }
+                    }
+                    Spacer(Modifier.height(MissySpacing.x12))
+                }
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }
                 }
@@ -510,6 +521,51 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TerminologySuggestionCard(
+    suggestion: TerminologySuggestionView,
+    session: DraftSession,
+    actions: T1Actions,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+            .padding(MissySpacing.x16)
+            .testTag("terminology-suggestion:${suggestion.term}"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Text("記住這個詞？", MissyType.titleRow)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            T1Text(
+                "聽成 ${suggestion.heardAs} → 記成 ${suggestion.term}",
+                MissyType.body,
+                modifier = Modifier.weight(1f),
+            )
+            SmallPillButton(
+                "記住",
+                onClick = {
+                    val remembered = actions.rememberTerm(suggestion.heardAs, suggestion.term)
+                    if (remembered) {
+                        session.localUndo = { actions.forgetTerm(suggestion.heardAs) }
+                        session.notice = NoticeView(
+                            "已記住「${suggestion.term}」",
+                            UndoView("local-terminology-${suggestion.term}", "已記住這個詞"),
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("terminology-suggestion-remember:${suggestion.term}"),
+            )
         }
     }
 }

@@ -813,6 +813,7 @@ class LocalCloudIntegrationTest {
                 durationMs = 600_000,
                 segmentCount = 2,
                 missingRanges = emptyList(),
+                rememberedTerms = emptyList(),
             )
         }
         vault.saveDraft(draft)

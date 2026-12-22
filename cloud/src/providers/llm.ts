@@ -24,6 +24,7 @@ export type {
   PlanRecipient,
   PlanSourceRef,
   PlanSummaryPoint,
+  PlanTerminologySuggestion,
   PlanTodo,
 } from "../draftProtocol";
 
@@ -60,6 +61,8 @@ export interface DraftRequest {
   readonly brands?: readonly PlanBrand[];
   /** 案子（只給 id、所屬品牌與短名稱）；模型只能從這裡挑一個或說不知道。沒有任何案子時留空陣列。 */
   readonly deals?: readonly PlanDeal[];
+  /** 手機目前已記住的詞（只帶正確寫法，最多 200 個）：只用於這次 prompt 與過濾重複建議，不落地。 */
+  readonly rememberedTerms?: readonly string[];
 }
 
 export interface RewriteRequest {
@@ -201,6 +204,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
   ],
   framework: MEDDIC_FRAMEWORK,
   customerHopes: [],
+  terminologySuggestions: [],
   evidence: [
     {
       facetKey: "E",

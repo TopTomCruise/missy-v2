@@ -38,7 +38,13 @@ import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
-import { compileDraftLines, estimateDraftTokens, estimateTextTokens, type DraftSourceKind } from "./draftProtocol";
+import {
+  MAX_REMEMBERED_TERMS_IN_DRAFT,
+  compileDraftLines,
+  estimateDraftTokens,
+  estimateTextTokens,
+  type DraftSourceKind,
+} from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -266,6 +272,20 @@ const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
  */
 function draftSourceKind(source: DraftSource): DraftSourceKind | null {
   return DRAFT_SOURCE_KINDS[source] ?? null;
+}
+
+/** 手機帶來的已記住詞只是這次請求的輸入：去掉空白、重複與超長，最多 200 個；不進 DB、不進日誌。 */
+function draftRememberedTerms(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const value of raw) {
+    const term = [...value.trim()].slice(0, 80).join("");
+    if (term.length === 0 || seen.has(term)) continue;
+    seen.add(term);
+    terms.push(term);
+    if (terms.length >= MAX_REMEMBERED_TERMS_IN_DRAFT) break;
+  }
+  return terms;
 }
 
 function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {
@@ -1024,6 +1044,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 來源只影響 prompt 的用詞，不進草稿、不進任何鍵（重送與冪等仍只看錄音）。
     const source = draftSourceKind(request.source);
     if (source === null) throw ApiError.badRequest("草稿來源不認得");
+    const rememberedTerms = draftRememberedTerms(request.rememberedTerms);
     const lines = compileDraftLines(
       request.transcript.map((segment) => ({
         speakerLabel: segment.speakerLabel,
@@ -1063,7 +1084,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const deals = await stub.dealCandidates(ctx, requestedBrandId);
       const meeting = { startedAt, timezone: request.timezone };
       // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source);
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const drafted = await providers.llm.draft({
@@ -1075,6 +1096,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         timezone: request.timezone,
         brands,
         deals,
+        rememberedTerms,
       });
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
       actualTokens = drafted.usage?.totalTokens ?? null;

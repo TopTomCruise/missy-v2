@@ -271,6 +271,36 @@ function maybeText(row: unknown, key: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
+interface StoredTerminologySuggestion {
+  readonly term: string;
+  readonly heardAs: string;
+  readonly line: number;
+}
+
+/** 草稿建議的詞存在 draft 的 JSON 欄位；壞資料當空陣列，不拖垮整份草稿讀取。 */
+function parseStoredTerminologySuggestions(raw: string | null): StoredTerminologySuggestion[] {
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const result: StoredTerminologySuggestion[] = [];
+  for (const item of parsed) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const term = typeof entry["term"] === "string" ? entry["term"].trim() : "";
+    const heardAs = typeof entry["heardAs"] === "string" ? entry["heardAs"].trim() : "";
+    const line = entry["line"];
+    if (term.length === 0 || heardAs.length === 0 || typeof line !== "number" || !Number.isInteger(line) || line < 1) continue;
+    result.push({ term, heardAs, line });
+    if (result.length >= 3) break;
+  }
+  return result;
+}
+
 function jsonArray(raw: string): JsonValue[] {
   const parsed = JSON.parse(raw) as JsonValue;
   if (!Array.isArray(parsed)) throw new Error("SQLite 欄位不是 JSON 陣列");
@@ -1753,8 +1783,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             deal_id, assignment_status, assignment_source, suggested_short_name,
-                            brand_assignment_status, brand_assignment_source, suggested_brand_name)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            brand_assignment_status, brand_assignment_source, suggested_brand_name, terminology_suggestions_json)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
         brand.brandId,
@@ -1802,6 +1832,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         brand.status,
         brand.source,
         brand.suggestedName,
+        JSON.stringify(input.plan.terminologySuggestions),
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       input.plan.summary.points.forEach((point, index) => {
@@ -3974,6 +4005,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const brandId = BrandId.trust(text(row, "brand_id"));
     const brand = this.loadBrand(brandId);
     const suggestedBrandName = maybeText(row, "suggested_brand_name");
+    const terminologySuggestions = parseStoredTerminologySuggestions(maybeText(row, "terminology_suggestions_json"));
 
     return JSON.stringify(
       toJson(
@@ -4008,6 +4040,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           brandAssignmentStatus: num(row, "brand_assignment_status") as DraftAssignmentStatus,
           brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,
           ...(suggestedBrandName === null || suggestedBrandName.length === 0 ? {} : { suggestedBrandName }),
+          ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
         }),
       ),
     );

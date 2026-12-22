@@ -43,7 +43,7 @@ public final class DraftRequestProto {
       "\n\034missy/v2/draft_request.proto\022\010missy.v2" +
       "\032\037google/protobuf/timestamp.proto\032\031missy" +
       "/v2/transcript.proto\032\034missy/v2/transcrip" +
-      "tion.proto\"\364\002\n\022CreateDraftRequest\022\031\n\010bra" +
+      "tion.proto\"\237\003\n\022CreateDraftRequest\022\031\n\010bra" +
       "nd_id\030\001 \001(\tR\007brandId\022;\n\ntranscript\030\002 \003(\013" +
       "2\033.missy.v2.TranscriptSegmentR\ntranscrip" +
       "t\0229\n\nstarted_at\030\003 \001(\0132\032.google.protobuf." +
@@ -52,14 +52,15 @@ public final class DraftRequestProto {
       "s\022#\n\rsegment_count\030\006 \001(\rR\014segmentCount\022:" +
       "\n\016missing_ranges\030\007 \003(\0132\023.missy.v2.TimeRa" +
       "ngeR\rmissingRanges\022-\n\006source\030\010 \001(\0162\025.mis" +
-      "sy.v2.DraftSourceR\006source*\237\001\n\013DraftSourc" +
-      "e\022\034\n\030DRAFT_SOURCE_UNSPECIFIED\020\000\022\030\n\024DRAFT" +
-      "_SOURCE_MEETING\020\001\022\033\n\027DRAFT_SOURCE_PHONE_" +
-      "CALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_CALL\020\003\022\037\n\033DR" +
-      "AFT_SOURCE_IMPORTED_AUDIO\020\004Bo\n\031com.topto" +
-      "mcruise.missy.v2B\021DraftRequestProtoP\001\242\002\003" +
-      "MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPB" +
-      "Metadata\352\002\tMissy::V2b\006proto3"
+      "sy.v2.DraftSourceR\006source\022)\n\020remembered_" +
+      "terms\030\t \003(\tR\017rememberedTerms*\237\001\n\013DraftSo" +
+      "urce\022\034\n\030DRAFT_SOURCE_UNSPECIFIED\020\000\022\030\n\024DR" +
+      "AFT_SOURCE_MEETING\020\001\022\033\n\027DRAFT_SOURCE_PHO" +
+      "NE_CALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_CALL\020\003\022\037\n" +
+      "\033DRAFT_SOURCE_IMPORTED_AUDIO\020\004Bo\n\031com.to" +
+      "ptomcruise.missy.v2B\021DraftRequestProtoP\001" +
+      "\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\" +
+      "GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -73,7 +74,7 @@ public final class DraftRequestProto {
     internal_static_missy_v2_CreateDraftRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDraftRequest_descriptor,
-        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", });
+        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", "RememberedTerms", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.TranscriptProto.getDescriptor();

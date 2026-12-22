@@ -156,6 +156,7 @@ export interface DraftJson {
   brandAssignmentStatus?: string;
   brandAssignmentSource?: string;
   suggestedBrandName?: string;
+  terminologySuggestions?: { term: string; heardAs: string; line: number }[];
 }
 
 export interface PendingJson {

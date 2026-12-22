@@ -133,10 +133,11 @@
     },
     {
       "action": "terminology.remember",
-      "ai": "human-only",
-      "reason": "記住的詞只存在手機詞彙表，由使用者新增。",
+      "ai": "supported",
+      "evidence": "DRAFT_SYSTEM（cloud/src/draftProtocol.ts）在會後草稿建議逐字稿明顯聽錯的專有名詞（terminology_suggestions，最多 3 個）；手機草稿頁按「記住」才走 T1Actions.rememberTerm 寫入手機詞表，不按不改。",
       "sources": [
-        "android:T1Actions.rememberTerm"
+        "android:T1Actions.rememberTerm",
+        "cloud:POST /v1/recordings/:recordingId/draft"
       ]
     },
     {

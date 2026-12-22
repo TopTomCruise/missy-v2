@@ -82,6 +82,7 @@ import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.TODO_NUDGE_SETTING_PREFIX
+import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -93,6 +94,7 @@ import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.segmentUploadResponse
+import com.toptomcruise.missy.v2.terminologySuggestion
 import com.toptomcruise.missy.v2.transcriptSegment
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -155,6 +157,121 @@ class T1JourneyTest {
         RecorderState.capturing = false
         journey.close()
     }
+
+    @Test
+    fun draftRequestCarriesNewest200RememberedTerms() {
+        journey.seedReadyDraft(saveDraft = false)
+        for (index in 0 until 205) {
+            journey.clock.now += 1
+            journey.vault.rememberTerm("聽錯$index", "詞$index")
+        }
+        val outcome = runBlocking { journey.coordinator.process(journey.draft.recordingId) }
+        assertTrue("process outcome=$outcome", outcome is ProcessOutcome.Ready)
+        val call = journey.api.draftCalls.single()
+        assertEquals(200, call.rememberedTerms.size)
+        assertEquals("詞204", call.rememberedTerms.first())
+        assertEquals("詞5", call.rememberedTerms.last())
+    }
+
+    @Test
+    fun draftTerminologySuggestionRemembersOnlyOnTapWithUndoAndLeavesTranscriptUntouched() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        val linesBefore = journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text }
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        waitForText("聽成 青禾選品 → 記成 晴禾選品")
+        assertTrue("不按就不動：詞表還是空的", journey.vault.rememberedTerms().isEmpty())
+
+        // 不按就不動，下次開草稿頁仍在。
+        rebuildTo(DraftTab.Summary)
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
+        val term = journey.vault.rememberedTerms().single()
+        assertEquals("青禾選品", term.original)
+        assertEquals("晴禾選品", term.replacement)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("不改這份逐字稿", linesBefore, journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text })
+
+        // 4 秒內可以復原：詞表沒有這個詞，卡片回來。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().isEmpty() }
+        waitForText("記住這個詞？")
+        assertEquals(linesBefore, journey.vault.transcriptLines(journey.draft.recordingId).map { it.ordinal to it.text })
+    }
+
+    @Test
+    fun draftTerminologySuggestionRememberedTwiceKeepsOneVocabularyRow() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
+
+        // 同一個詞再按一次或重送，走同一條人手動新增詞的路徑，詞表仍然只有一筆。
+        assertTrue(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
+        assertEquals(1, journey.vault.rememberedTerms().size)
+        assertEquals("青禾選品", journey.vault.rememberedTerms().single().original)
+    }
+
+    @Test
+    fun draftTerminologySuggestionHiddenWhenAlreadyRememberedOrAbsent() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "晴禾選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+        assertEquals(0, compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().size)
+
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        val noSuggestion = journey.draft.toBuilder().clearTerminologySuggestions().build()
+        journey.saveDraft(noSuggestion)
+        presenterState.value.openDraftById(noSuggestion.draftId, DraftTab.Summary)
+        waitForText("客戶痛點明確")
+        assertEquals(0, compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().size)
+    }
+
+    /** 會後草稿的詞彙建議卡：412dp、100% 與 130% 截圖（只放 build/）。 */
+    @Test
+    fun captureDraftTerminologySuggestionAt100And130() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        val waiter = journey.newPresenter()
+        presenterState = mutableStateOf(waiter)
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme { key(presenterGeneration.intValue) { T1App(presenterState.value) } }
+            }
+        }
+        waiter.openDraftById(journey.draft.draftId, DraftTab.Summary)
+        waitForText("記住這個詞？")
+        val out = File("build/reports/terminology-304").apply { mkdirs() }
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "draft-terminology-suggestion-${(fontScale * 100).toInt()}")
+        }
+        listOf("100", "130").forEach { size ->
+            assertTrue("draft-terminology-suggestion-$size.png 沒有產生", File(out, "draft-terminology-suggestion-$size.png").isFile)
+        }
+        println("Terminology screenshots: ${out.absolutePath}")
+    }
+
+    private fun Draft.withTerminologySuggestion(
+        term: String = "晴禾選品",
+        heardAs: String = "青禾選品",
+        line: Int = 1,
+    ): Draft = toBuilder().addTerminologySuggestions(
+        terminologySuggestion { this.term = term; this.heardAs = heardAs; this.line = line },
+    ).build()
 
     @Test
     fun recordingToHomeShowsReadyDraftAndOpensIt() {
@@ -3464,7 +3581,7 @@ class T1JourneyTest {
             assertEquals("READY", vault.processing(draft.recordingId)?.phase)
         }
 
-        fun seedReadyDraft(withTranscript: Boolean = true) {
+        fun seedReadyDraft(withTranscript: Boolean = true, saveDraft: Boolean = true) {
             seedRecording()
             vault.updateSegment(
                 recordingId = draft.recordingId,
@@ -3502,11 +3619,12 @@ class T1JourneyTest {
                     completedAt = clock.nowMs(),
                 )
             }
-            vault.saveDraft(draft)
-            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
             api.draft = draft
             // 之後補傳的段也要有逐字稿回應（真的雲端會回）。
             api.uploadResponse = uploadResponse(draft)
+            if (!saveDraft) return
+            vault.saveDraft(draft)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
         }
 
         /** 1 封 email（可關）、1 則 LINE、2 張待辦、3 題待查：首頁、逐項處理與收據共用件數。 */

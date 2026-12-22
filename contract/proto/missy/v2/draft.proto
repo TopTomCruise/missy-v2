@@ -31,6 +31,14 @@ message DraftItem {
   string item_id = 2;
 }
 
+// 模型建議「記住這個詞」：逐字稿把專有名詞聽錯時，讓使用者按記住才加進手機詞表。
+// 雲端只在草稿裡保存這個建議，不存手機詞表；不按就不動，也不改逐字稿。
+message TerminologySuggestion {
+  string term = 1; // 正確寫法（例：晴禾選品）
+  string heard_as = 2; // 逐字稿裡聽到／聽錯的寫法（例：青禾選品）
+  int32 line = 3; // 逐字稿行號（1 起算）
+}
+
 message Draft {
   string workspace_id = 1;
   string draft_id = 2;
@@ -64,4 +72,6 @@ message Draft {
   DraftAssignmentSource brand_assignment_source = 24;
   // 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
   string suggested_brand_name = 25;
+  // 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
+  repeated TerminologySuggestion terminology_suggestions = 26;
 }

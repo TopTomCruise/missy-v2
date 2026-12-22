@@ -32,4 +32,7 @@ message CreateDraftRequest {
   uint32 segment_count = 6;
   repeated TimeRange missing_ranges = 7;
   DraftSource source = 8;
+  // 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+  // 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+  repeated string remembered_terms = 9;
 }

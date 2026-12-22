@@ -39,6 +39,8 @@ private static final long serialVersionUID = 0L;
     timezone_ = "";
     missingRanges_ = java.util.Collections.emptyList();
     source_ = 0;
+    rememberedTerms_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -315,6 +317,63 @@ private static final long serialVersionUID = 0L;
     return result == null ? com.toptomcruise.missy.v2.DraftSource.UNRECOGNIZED : result;
   }
 
+  public static final int REMEMBERED_TERMS_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.LazyStringArrayList rememberedTerms_ =
+      com.google.protobuf.LazyStringArrayList.emptyList();
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @return A list containing the rememberedTerms.
+   */
+  public com.google.protobuf.ProtocolStringList
+      getRememberedTermsList() {
+    return rememberedTerms_;
+  }
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @return The count of rememberedTerms.
+   */
+  public int getRememberedTermsCount() {
+    return rememberedTerms_.size();
+  }
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @param index The index of the element to return.
+   * @return The rememberedTerms at the given index.
+   */
+  public java.lang.String getRememberedTerms(int index) {
+    return rememberedTerms_.get(index);
+  }
+  /**
+   * <pre>
+   * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+   * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+   * </pre>
+   *
+   * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the rememberedTerms at the given index.
+   */
+  public com.google.protobuf.ByteString
+      getRememberedTermsBytes(int index) {
+    return rememberedTerms_.getByteString(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -352,6 +411,9 @@ private static final long serialVersionUID = 0L;
     }
     if (source_ != com.toptomcruise.missy.v2.DraftSource.DRAFT_SOURCE_UNSPECIFIED.getNumber()) {
       output.writeEnum(8, source_);
+    }
+    for (int i = 0; i < rememberedTerms_.size(); i++) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 9, rememberedTerms_.getRaw(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -392,6 +454,14 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeEnumSize(8, source_);
     }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < rememberedTerms_.size(); i++) {
+        dataSize += computeStringSizeNoTag(rememberedTerms_.getRaw(i));
+      }
+      size += dataSize;
+      size += 1 * getRememberedTermsList().size();
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -425,6 +495,8 @@ private static final long serialVersionUID = 0L;
     if (!getMissingRangesList()
         .equals(other.getMissingRangesList())) return false;
     if (source_ != other.source_) return false;
+    if (!getRememberedTermsList()
+        .equals(other.getRememberedTermsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -459,6 +531,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + SOURCE_FIELD_NUMBER;
     hash = (53 * hash) + source_;
+    if (getRememberedTermsCount() > 0) {
+      hash = (37 * hash) + REMEMBERED_TERMS_FIELD_NUMBER;
+      hash = (53 * hash) + getRememberedTermsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -628,6 +704,8 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000040);
       source_ = 0;
+      rememberedTerms_ =
+          com.google.protobuf.LazyStringArrayList.emptyList();
       return this;
     }
 
@@ -704,6 +782,10 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.source_ = source_;
+      }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        rememberedTerms_.makeImmutable();
+        result.rememberedTerms_ = rememberedTerms_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -794,6 +876,16 @@ private static final long serialVersionUID = 0L;
       if (other.source_ != 0) {
         setSourceValue(other.getSourceValue());
       }
+      if (!other.rememberedTerms_.isEmpty()) {
+        if (rememberedTerms_.isEmpty()) {
+          rememberedTerms_ = other.rememberedTerms_;
+          bitField0_ |= 0x00000100;
+        } else {
+          ensureRememberedTermsIsMutable();
+          rememberedTerms_.addAll(other.rememberedTerms_);
+        }
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -878,6 +970,12 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 64
+            case 74: {
+              java.lang.String s = input.readStringRequireUtf8();
+              ensureRememberedTermsIsMutable();
+              rememberedTerms_.add(s);
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1842,6 +1940,162 @@ private static final long serialVersionUID = 0L;
     public Builder clearSource() {
       bitField0_ = (bitField0_ & ~0x00000080);
       source_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.LazyStringArrayList rememberedTerms_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+    private void ensureRememberedTermsIsMutable() {
+      if (!rememberedTerms_.isModifiable()) {
+        rememberedTerms_ = new com.google.protobuf.LazyStringArrayList(rememberedTerms_);
+      }
+      bitField0_ |= 0x00000100;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @return A list containing the rememberedTerms.
+     */
+    public com.google.protobuf.ProtocolStringList
+        getRememberedTermsList() {
+      rememberedTerms_.makeImmutable();
+      return rememberedTerms_;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @return The count of rememberedTerms.
+     */
+    public int getRememberedTermsCount() {
+      return rememberedTerms_.size();
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param index The index of the element to return.
+     * @return The rememberedTerms at the given index.
+     */
+    public java.lang.String getRememberedTerms(int index) {
+      return rememberedTerms_.get(index);
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the rememberedTerms at the given index.
+     */
+    public com.google.protobuf.ByteString
+        getRememberedTermsBytes(int index) {
+      return rememberedTerms_.getByteString(index);
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param index The index to set the value at.
+     * @param value The rememberedTerms to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRememberedTerms(
+        int index, java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureRememberedTermsIsMutable();
+      rememberedTerms_.set(index, value);
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param value The rememberedTerms to add.
+     * @return This builder for chaining.
+     */
+    public Builder addRememberedTerms(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      ensureRememberedTermsIsMutable();
+      rememberedTerms_.add(value);
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param values The rememberedTerms to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllRememberedTerms(
+        java.lang.Iterable<java.lang.String> values) {
+      ensureRememberedTermsIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, rememberedTerms_);
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRememberedTerms() {
+      rememberedTerms_ =
+        com.google.protobuf.LazyStringArrayList.emptyList();
+      bitField0_ = (bitField0_ & ~0x00000100);;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
+     * 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
+     * </pre>
+     *
+     * <code>repeated string remembered_terms = 9 [json_name = "rememberedTerms"];</code>
+     * @param value The bytes of the rememberedTerms to add.
+     * @return This builder for chaining.
+     */
+    public Builder addRememberedTermsBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      ensureRememberedTermsIsMutable();
+      rememberedTerms_.add(value);
+      bitField0_ |= 0x00000100;
       onChanged();
       return this;
     }

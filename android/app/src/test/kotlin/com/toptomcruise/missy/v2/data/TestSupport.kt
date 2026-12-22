@@ -468,6 +468,7 @@ class FakeCloudApi : CloudApi {
         val durationMs: Long,
         val segmentCount: Int,
         val missingRanges: List<TimeRange>,
+        val rememberedTerms: List<String> = emptyList(),
     )
 
     data class UploadCall(
@@ -534,9 +535,12 @@ class FakeCloudApi : CloudApi {
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
+        rememberedTerms: List<String>,
     ): Draft {
         failIfExpired()
-        draftCalls += DraftCall(recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges)
+        draftCalls += DraftCall(
+            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
+        )
         return draft ?: error("沒有設定草稿")
     }
 

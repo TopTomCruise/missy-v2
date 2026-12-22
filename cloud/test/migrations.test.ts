@@ -96,7 +96,10 @@ describe("WorkspaceDO 結構遷移", () => {
         .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mutation_claim'")
         .toArray() as { sql: string }[];
       const claimRows = sql.exec("SELECT COUNT(*) AS count FROM mutation_claim").one() as { count: number };
-      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable, claimTable, claimRows };
+      const suggestionColumn = sql
+        .exec("SELECT name FROM pragma_table_info('draft') WHERE name = 'terminology_suggestions_json'")
+        .toArray();
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable, claimTable, claimRows, suggestionColumn };
     });
 
     expect(result.atV1).toBe(1);
@@ -117,7 +120,8 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(result.suggestionColumn.length).toBe(1);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {

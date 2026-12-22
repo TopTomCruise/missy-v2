@@ -92,6 +92,8 @@ interface CloudApi {
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
+        /** 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）；只在這次請求使用。 */
+        rememberedTerms: List<String> = emptyList(),
     ): Draft
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
@@ -291,6 +293,7 @@ class ApiClient(
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
+        rememberedTerms: List<String>,
     ): Draft = withContext(Dispatchers.IO) {
         val ranges = JSONArray()
         for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
@@ -312,6 +315,11 @@ class ApiClient(
             .put("durationMs", durationMs)
             .put("segmentCount", segmentCount)
             .put("missingRanges", ranges)
+        if (rememberedTerms.isNotEmpty()) {
+            val terms = JSONArray()
+            for (term in rememberedTerms) terms.put(term)
+            body.put("rememberedTerms", terms)
+        }
         val response = execute(
             request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,
