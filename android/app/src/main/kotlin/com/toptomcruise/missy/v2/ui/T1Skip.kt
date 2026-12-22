@@ -1,6 +1,5 @@
 package com.toptomcruise.missy.v2.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +78,6 @@ internal fun SkipEntryRow(count: Int, onClick: () -> Unit) {
 
 @Composable
 fun SkippedCallsScreen(ui: T1Ui, actions: T1Actions) {
-    BackHandler { actions.closeSkippedCalls() }
     val view = ui.skipped
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {

@@ -1732,15 +1732,14 @@ class T1Presenter(
     override fun openSkippedCalls() {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            _ui.value = _ui.value.copy(screen = T1Screen.Skipped, sheet = null)
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Skipped, sheet = null) }
             rebuild()
         }
     }
 
     override fun closeSkippedCalls() {
         if (_ui.value.screen != T1Screen.Skipped) return
-        _ui.value = _ui.value.copy(screen = T1Screen.Home)
-        rebuild()
+        leavePage()
     }
 
     override fun rescueSkippedCall(recordingId: String) {
@@ -2229,7 +2228,7 @@ class T1Presenter(
     }
 
     private fun stillThere(page: PageRef): Boolean = when (page.screen) {
-        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording -> true
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped -> true
         T1Screen.Recording -> recording != null
         T1Screen.Processing -> page.processingId != null
         T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
