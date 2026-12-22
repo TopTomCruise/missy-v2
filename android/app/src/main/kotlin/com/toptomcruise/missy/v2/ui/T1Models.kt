@@ -698,6 +698,14 @@ data class DraftView(
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
     val callMatch: CallMatchView? = null,
+    /** 模型建議的「記住的詞」；已在詞表的已濾掉，空的就不顯示卡片。 */
+    val terminologySuggestions: List<TerminologySuggestionView> = emptyList(),
+)
+
+data class TerminologySuggestionView(
+    val term: String,
+    val heardAs: String,
+    val line: Int,
 )
 
 data class CallBrandOptionView(val id: String, val name: String)

@@ -145,6 +145,7 @@ class ProcessingCoordinator(
                 durationMs = session.duration_ms,
                 segmentCount = segments.size,
                 missingRanges = missingRanges(recordingId, segments),
+                rememberedTerms = rememberedTermsForDraft(),
             )
             vault.saveDraft(draft)
             vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
@@ -194,6 +195,15 @@ class ProcessingCoordinator(
         vault.putProcessing(recordingId, PHASE_UPLOADING, "")
     }
 
+    /** 目前已記住的詞只帶正確寫法（詞表只在手機）；最近記住的先，最多 200 個。 */
+    private fun rememberedTermsForDraft(): List<String> =
+        vault.rememberedTerms().asSequence()
+            .map { it.replacement.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_REMEMBERED_TERMS_IN_DRAFT)
+            .toList()
+
     /** 逐字稿的唯一真相在手機：送講者（使用者改過的名字）＋時間＋原話，行號由雲端依序產生。 */
     private fun draftTranscript(recordingId: String): List<TranscriptSegment> =
         vault.transcriptLines(recordingId).map { line ->
@@ -238,6 +248,7 @@ class ProcessingCoordinator(
         const val PHASE_READY = "READY"
         const val PHASE_QUOTA = "QUOTA"
         const val SEGMENT_FAILED = "segment_failed"
+        const val MAX_REMEMBERED_TERMS_IN_DRAFT = 200
         const val DRAFT_EMPTY_TRANSCRIPT = "empty_transcript"
     }
 }

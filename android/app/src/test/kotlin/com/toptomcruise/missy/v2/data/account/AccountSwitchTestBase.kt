@@ -212,6 +212,7 @@ abstract class AccountSwitchTestBase {
             durationMs: Long,
             segmentCount: Int,
             missingRanges: List<com.toptomcruise.missy.v2.TimeRange>,
+            rememberedTerms: List<String>,
         ): com.toptomcruise.missy.v2.Draft = request { token ->
             drafts += Received(workspaceId, token, recordingId)
             beforeDraft?.invoke()
@@ -219,6 +220,7 @@ abstract class AccountSwitchTestBase {
             draftGate?.await()
             reference.createDraft(
                 recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges,
+                rememberedTerms,
             )
         }
 

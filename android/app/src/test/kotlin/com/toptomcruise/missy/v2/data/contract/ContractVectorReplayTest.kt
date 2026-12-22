@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.Summary
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
@@ -564,6 +565,48 @@ class ContractVectorReplayTest {
         )
         assertEquals(DealUpdateItem.ItemCase.CLOSE_TODO, oldClose.itemCase)
         assertEquals("todo_followup", oldClose.closeTodo.todoId)
+    }
+
+    /**
+     * 票 #304：會後草稿的已記住詞與詞彙建議跨端重放。
+     * 舊手機 707feea 用同一個 ProtoJson（JsonFormat ignoringUnknownFields）：不認得 terminologySuggestions 時忽略、不閃退。
+     */
+    @Test
+    fun `terminology-suggestions：已記住的詞隨請求帶上，建議跨端一致，舊版忽略新欄位不閃退`() {
+        val vector = vector("terminology-suggestions.json")
+        val expectRequest = vector.getJSONObject("expect_request")
+        val request = parseOf<CreateDraftRequest>(vector.getJSONObject("request"))
+        assertEquals(expectRequest.getInt("remembered_terms_count"), request.rememberedTermsCount)
+        assertEquals("晴禾選品", request.getRememberedTerms(0))
+        assertEquals("果嶺會員卡", request.getRememberedTerms(1))
+        val termsJson = JSONObject(ProtoJson.write(request)).getJSONArray("rememberedTerms")
+        assertEquals(listOf("晴禾選品", "果嶺會員卡"), (0 until termsJson.length()).map { termsJson.getString(it) })
+        val legacyRequest = parseOf<CreateDraftRequest>(vector.getJSONObject("legacy_request"))
+        assertEquals(0, legacyRequest.rememberedTermsCount)
+        assertEquals(
+            expectRequest.getBoolean("legacy_json_has_remembered_terms"),
+            JSONObject(ProtoJson.write(legacyRequest)).has("rememberedTerms"),
+        )
+
+        val expectResponse = vector.getJSONObject("expect_response")
+        val response = parseOf<Draft>(vector.getJSONObject("response"))
+        assertEquals(expectResponse.getInt("suggestion_count"), response.terminologySuggestionsCount)
+        val suggestion = response.getTerminologySuggestions(0)
+        assertEquals(expectResponse.getString("first_term"), suggestion.term)
+        assertEquals(expectResponse.getString("first_heard_as"), suggestion.heardAs)
+        assertEquals(expectResponse.getInt("first_line"), suggestion.line)
+        val written = JSONObject(ProtoJson.write(response)).getJSONArray("terminologySuggestions").getJSONObject(0)
+        assertEquals("晴禾選品", written.getString("term"))
+        assertEquals("青禾選品", written.getString("heardAs"))
+        assertEquals(1, written.getInt("line"))
+        val legacyResponse = parseOf<Draft>(vector.getJSONObject("legacy_response"))
+        assertEquals(0, legacyResponse.terminologySuggestionsCount)
+        assertEquals(
+            expectResponse.getBoolean("legacy_json_has_terminology_suggestions"),
+            JSONObject(ProtoJson.write(legacyResponse)).has("terminologySuggestions"),
+        )
+        // 舊版 707feea 的 Draft 沒有這個欄位，走同一個 ProtoJson（ignoringUnknownFields）只忽略、不閃退。
+        assertEquals("舊版照常讀到", parseOf<Summary>(vector.getJSONObject("legacy_unknown_field")).conclusion)
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

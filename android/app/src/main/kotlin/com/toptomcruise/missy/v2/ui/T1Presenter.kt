@@ -3645,6 +3645,14 @@ class T1Presenter(
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
         // 與首頁收據共用同一個判定，且吃本機 read_at（不只看雲端 payload）。
         val handled = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.handled(ui.read, openPending, openTodos)
+        // 詞表只在手機；逐字稿 flow 已訂閱 termsFlow，記住／復原時一併重組這張卡。
+        val remembered = transcript?.terms.orEmpty().mapTo(HashSet()) { it.replacement.trim() }
+        val terminologySuggestions = d.terminologySuggestionsList.mapNotNull { suggestion ->
+            val term = suggestion.term.trim()
+            val heardAs = suggestion.heardAs.trim()
+            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in remembered) null
+            else TerminologySuggestionView(term, heardAs, suggestion.line)
+        }
         return DraftView(
             draftId = d.draftId,
             recordingId = d.recordingId,
@@ -3705,6 +3713,7 @@ class T1Presenter(
             personalCall = ui.personalCall,
             callDraft = ui.callDraft,
             callMatch = ui.callMatch?.let(::toCallMatch),
+            terminologySuggestions = terminologySuggestions,
         )
     }
 

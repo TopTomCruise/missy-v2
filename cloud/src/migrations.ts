@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 interface Migration {
   readonly version: number;
@@ -354,6 +354,12 @@ const V15: readonly MigrationStep[] = [
   ...addColumn("todo", "removed_at", "ALTER TABLE todo ADD COLUMN removed_at TEXT"),
 ];
 
+// v16：會後草稿的詞彙建議（票 #304）。只存那份草稿建議的詞（最多 3 筆），不存手機詞表；
+// 舊草稿沒有這一欄＝沒有建議，手機不顯示卡片。
+const V16: readonly MigrationStep[] = [
+  ...addColumn("draft", "terminology_suggestions_json", "ALTER TABLE draft ADD COLUMN terminology_suggestions_json TEXT"),
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -370,6 +376,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 13, statements: V13 },
   { version: 14, statements: V14 },
   { version: 15, statements: V15 },
+  { version: 16, statements: V16 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
