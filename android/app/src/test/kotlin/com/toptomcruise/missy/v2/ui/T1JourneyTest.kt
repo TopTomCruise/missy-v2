@@ -3521,6 +3521,103 @@ class T1JourneyTest {
         error("畫面狀態沒有跟上：${presenterState.value.ui.value.home}")
     }
 
+    // 票 #320：看過甲場逐字稿再開乙場，每一步都只看得到乙場。
+    @Test
+    fun otherRecordingProcessingPageNeverShowsThePreviousTranscript() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording("乙場專屬：先做三個月試行")
+        showJourney()
+        openFirstTranscript()
+
+        presenterState.value.openProcessing(other)
+        // 換場當下舊逐字稿就退場，不等新的讀回來。
+        assertTrue(presenterState.value.ui.value.transcript?.recordingId != journey.draft.recordingId)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+
+        // 甲場草稿在背景換版，也不可以把乙場處理頁換回甲場。
+        journey.vault.saveDraft(
+            journey.draft.toBuilder()
+                .setSummary(journey.draft.summary.toBuilder().setConclusion("甲場背景更新"))
+                .build(),
+        )
+        repeat(20) {
+            compose.waitForIdle()
+            Thread.sleep(10)
+        }
+        assertOnlyOtherRecording(other)
+    }
+
+    @Test
+    fun otherRecordingWithoutTranscriptShowsProcessingNotThePreviousTranscript() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording(null)
+        showJourney()
+        openFirstTranscript()
+        presenterState.value.openProcessing(journey.draft.recordingId)
+        waitForPresenter { it.processing?.recordingId == journey.draft.recordingId }
+
+        presenterState.value.openProcessing(other)
+        // 換場當下甲場的處理狀態也要退場。
+        assertTrue(presenterState.value.ui.value.processing?.recordingId != journey.draft.recordingId)
+        waitForText("正在轉逐字稿")
+        assertNoFirstRecording()
+        compose.onAllNodes(hasText("已轉好的逐字稿")).assertCountEquals(0)
+
+        presenterState.value.openTranscript(other)
+        waitForText("逐字稿還在轉")
+        assertNoFirstRecording()
+    }
+
+    @Test
+    fun otherRecordingTranscriptAndDraftShowOnlyItsOwnLines() {
+        journey.seedReadyDraft()
+        val other = journey.seedOtherRecording("乙場專屬：先做三個月試行")
+        showJourney()
+        openFirstTranscript()
+
+        presenterState.value.openProcessing(other)
+        waitForText("乙場專屬")
+        presenterState.value.openTranscript(other)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+
+        // 乙場草稿做好了：看過甲場再開乙場草稿。
+        journey.vault.saveDraft(
+            journey.draft.toBuilder()
+                .setDraftId("draft_other")
+                .setRecordingId(other)
+                .clearLetters()
+                .clearPending()
+                .clearTodos()
+                .clearItems()
+                .setSummary(journey.draft.summary.toBuilder().setConclusion("乙場的結論"))
+                .build(),
+        )
+        openFirstTranscript()
+        presenterState.value.openDraftById("draft_other", DraftTab.Transcript)
+        waitForText("乙場專屬")
+        assertOnlyOtherRecording(other)
+    }
+
+    private fun openFirstTranscript() {
+        presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Transcript)
+        waitForText("甲場專屬")
+        presenterState.value.backHome()
+    }
+
+    private fun assertNoFirstRecording() {
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("甲場專屬")).assertCountEquals(0)
+        assertTrue(presenterState.value.ui.value.transcript?.recordingId != journey.draft.recordingId)
+    }
+
+    private fun assertOnlyOtherRecording(other: String) {
+        assertNoFirstRecording()
+        waitForText("乙場專屬")
+        assertEquals(other, presenterState.value.ui.value.transcript?.recordingId)
+    }
+
     private fun waitForText(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
     }
@@ -3883,6 +3980,39 @@ class T1JourneyTest {
                 ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT,
             )
             return draft.recordingId
+        }
+
+        /** 票 #320：乙場錄音（轉寫中）；甲場另加一句只有它有的話，用來抓串場。 */
+        fun seedOtherRecording(lineText: String?): String {
+            val other = "rec_other"
+            val first = draft.recordingId
+            vault.appendTranscriptLine(
+                recordingId = first,
+                ordinal = vault.transcriptLines(first).size,
+                segmentIndex = 0,
+                speakerLabel = "講者 1",
+                startMs = 90_000,
+                endMs = 91_000,
+                text = "甲場專屬：這句話只屬於第一場",
+            )
+            vault.saveSession(requireNotNull(vault.session(first)).copy(recording_id = other))
+            val done = vault.segments(first).first().copy(recording_id = other)
+            vault.saveSegment(done)
+            // 還有一段沒轉完：處理頁才會列出已轉好的原話。
+            vault.saveSegment(done.copy(idx = 1, state = ProcessingCoordinator.PHASE_LOCAL, transcribed_at = null))
+            if (lineText != null) {
+                vault.appendTranscriptLine(
+                    recordingId = other,
+                    ordinal = 0,
+                    segmentIndex = 0,
+                    speakerLabel = "講者 1",
+                    startMs = 1_000,
+                    endMs = 2_000,
+                    text = lineText,
+                )
+            }
+            vault.putProcessing(other, ProcessingCoordinator.PHASE_UPLOADING, "")
+            return other
         }
 
         fun seedWaitingRecording(): String {

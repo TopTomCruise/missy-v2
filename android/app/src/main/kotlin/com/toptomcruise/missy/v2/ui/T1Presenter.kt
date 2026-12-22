@@ -93,9 +93,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -164,8 +167,13 @@ class T1Presenter(
     private var due: DueUi? = null
     private var loadedTranscript: TranscriptUi? = null
 
-    /** 訂閱的鍵是 recordingId：換頁不清快取（同一場不會重新發送），只認目前這一場。 */
-    private val transcript: TranscriptUi? get() = loadedTranscript?.takeIf { it.recordingId == recordingId.value }
+    /** 換頁不清快取（同一場不會重新發送），只認畫面上這一場。 */
+    private val transcript: TranscriptUi?
+        get() = loadedTranscript?.takeIf { it.recordingId == shownRecording(_ui.value.screen, processingId.value, recordingId.value) }
+
+    /** 畫面上是哪一場：處理頁認它打開的那一場，其他頁認草稿或逐字稿頁的那一場。 */
+    private fun shownRecording(screen: T1Screen, processing: String?, opened: String?): String? =
+        if (screen == T1Screen.Processing) processing else opened
 
     /** 詞表裡已記住的正確寫法；直接訂閱詞表，不靠逐字稿載到沒。 */
     private var rememberedWords: Set<String> = emptySet()
@@ -489,7 +497,9 @@ class T1Presenter(
                 processing = it
                 rebuild()
             }.launchIn(jobs)
-        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
+        combine(_ui.map { it.screen }, processingId, recordingId, ::shownRecording)
+            .distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
             .onEach {
                 loadedTranscript = it
                 rebuild()
@@ -562,7 +572,7 @@ class T1Presenter(
         } else if (mailPickerOpen && (draftView == null || _ui.value.screen != T1Screen.Draft)) {
             clearMailTransient()
         }
-        val processingView = processing?.let { toProcessing(it) }
+        val processingView = processing?.takeIf { it.recordingId == processingId.value }?.let { toProcessing(it) }
         val brandView = brandPage?.let(::toBrandPage)
         val emptyBrandView = if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
             BrandPageView(brandId = "", deals = emptyList(), contacts = emptyList())
@@ -974,6 +984,7 @@ class T1Presenter(
         repository?.stopRecording()
         _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
         if (id != null) processingId.value = id
+        rebuild()
     }
 
     override fun extendRecording() {
@@ -991,6 +1002,7 @@ class T1Presenter(
         repository?.finishInterrupted(recordingId)
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+        rebuild()
     }
 
     override fun retrySegment(recordingId: String, index: Int) {
@@ -1017,6 +1029,7 @@ class T1Presenter(
             clearMailTransient()
             processingId.value = recordingId
             _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+            rebuild()
         }
     }
 
