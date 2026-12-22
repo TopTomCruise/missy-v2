@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.guardingLockOrder
 import com.toptomcruise.missy.v2.data.todoAction
 import com.toptomcruise.missy.v2.data.editLetterField
 import com.toptomcruise.missy.v2.data.answerPending
@@ -449,7 +450,7 @@ abstract class AccountSwitchTestBase {
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}?busy_timeout=10000", properties)
         openDrivers += driver
         if (created.add(name)) MissyDatabase.Schema.create(driver).value
-        return OpenedDatabase(MissyDatabase(driver)) {}
+        return OpenedDatabase(MissyDatabase(driver.guardingLockOrder())) {}
     }
 
     /** 走真的登入路徑（AuthRepository → session → Accounts 換組），再等新的一組接上。 */
