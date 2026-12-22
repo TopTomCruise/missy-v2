@@ -1,0 +1,194 @@
+{
+  "name": "contact-sync-conflict",
+  "note": "聯絡人上雲（票 #292）：修改送四個雲端欄位、刪除只送 mutation；base_revision 過舊回 CONFLICT(revision) 附雲端目前內容；已刪除的聯絡人收到舊修改回 CONFLICT(state) 不復活；電話、LINE、公司、統編永遠不在本文裡。",
+  "endpoints": {
+    "edit": {
+      "method": "POST",
+      "path": "/v1/contacts/:contactId/edits",
+      "auth": "bearer_session",
+      "success_status": 200
+    },
+    "delete": {
+      "method": "POST",
+      "path": "/v1/contacts/:contactId/delete",
+      "auth": "bearer_session",
+      "success_status": 200
+    }
+  },
+  "update_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_contact_chg_20261222",
+      "entity_id": "contact_7f3a9c2b1d4e5f60718293a4",
+      "base_revision": "1"
+    },
+    "brand_ids": [
+      "brand_shanwu",
+      "brand_qinghe",
+      "brand_shanwu"
+    ],
+    "name": " 林經理 ",
+    "email": "New@Example.com",
+    "title": " 協理 "
+  },
+  "update_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_chg_20261222",
+        "entityId": "contact_7f3a9c2b1d4e5f60718293a4",
+        "baseRevision": "1"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "2",
+      "appliedAt": "2026-12-22T07:00:00Z"
+    },
+    "contact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": [
+        "brand_qinghe",
+        "brand_shanwu"
+      ],
+      "name": "林經理",
+      "email": "new@example.com",
+      "title": "協理",
+      "revision": "2",
+      "state": "CONTACT_STATE_ACTIVE",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T07:00:00Z"
+    }
+  },
+  "stale_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_chg_other_phone",
+        "entityId": "contact_7f3a9c2b1d4e5f60718293a4",
+        "baseRevision": "1"
+      },
+      "status": "RECEIPT_STATUS_CONFLICT",
+      "revision": "2",
+      "appliedAt": "2026-12-22T07:00:00Z",
+      "conflicts": [
+        {
+          "field": "revision",
+          "baseRevision": "1",
+          "serverRevision": "2"
+        }
+      ]
+    },
+    "contact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": [
+        "brand_qinghe",
+        "brand_shanwu"
+      ],
+      "name": "林經理",
+      "email": "new@example.com",
+      "title": "協理",
+      "revision": "2",
+      "state": "CONTACT_STATE_ACTIVE",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T07:00:00Z"
+    }
+  },
+  "delete_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_contact_del_20261222",
+      "entity_id": "contact_7f3a9c2b1d4e5f60718293a4",
+      "base_revision": "2"
+    }
+  },
+  "delete_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_del_20261222",
+        "entityId": "contact_7f3a9c2b1d4e5f60718293a4",
+        "baseRevision": "2"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "3",
+      "appliedAt": "2026-12-22T07:00:00Z"
+    },
+    "contact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": [
+        "brand_qinghe",
+        "brand_shanwu"
+      ],
+      "name": "林經理",
+      "email": "new@example.com",
+      "title": "協理",
+      "revision": "3",
+      "state": "CONTACT_STATE_DELETED",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T08:00:00Z",
+      "deletedAt": "2026-12-22T08:00:00Z"
+    }
+  },
+  "deleted_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_contact_chg_late",
+        "entityId": "contact_7f3a9c2b1d4e5f60718293a4",
+        "baseRevision": "2"
+      },
+      "status": "RECEIPT_STATUS_CONFLICT",
+      "revision": "3",
+      "appliedAt": "2026-12-22T07:00:00Z",
+      "conflicts": [
+        {
+          "field": "state",
+          "baseRevision": "2",
+          "serverRevision": "3"
+        }
+      ]
+    },
+    "contact": {
+      "workspaceId": "ws_qinghe",
+      "contactId": "contact_7f3a9c2b1d4e5f60718293a4",
+      "brandIds": [
+        "brand_qinghe",
+        "brand_shanwu"
+      ],
+      "name": "林經理",
+      "email": "new@example.com",
+      "title": "協理",
+      "revision": "3",
+      "state": "CONTACT_STATE_DELETED",
+      "createdAt": "2026-12-22T06:00:00Z",
+      "updatedAt": "2026-12-22T08:00:00Z",
+      "deletedAt": "2026-12-22T08:00:00Z"
+    }
+  },
+  "expect": {
+    "update_request_fields": [
+      "brandIds",
+      "email",
+      "mutation",
+      "name",
+      "title"
+    ],
+    "delete_request_fields": [
+      "mutation"
+    ],
+    "forbidden_fields": [
+      "phone",
+      "companyPhone",
+      "phoneExtension",
+      "lineName",
+      "company",
+      "taxId"
+    ]
+  }
+}

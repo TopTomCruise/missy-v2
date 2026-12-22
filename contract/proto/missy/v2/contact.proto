@@ -44,6 +44,22 @@ message CreateContact {
   string title = 5; // 職稱（去頭尾空白，可空字串，上限 40 字，禁控制字元）
 }
 
+// 修改聯絡人（票 #292，全量送出四個雲端欄位）。
+// mutation.entity_id = contact_id；base_revision 是手機開始編輯時看到的版本，須等於雲端目前版本。
+message UpdateContact {
+  MutationRef mutation = 1;
+  repeated string brand_ids = 2;
+  string name = 3;
+  string email = 4;
+  string title = 5;
+}
+
+// 刪除聯絡人（軟刪除並釋放 Email 唯一鍵）。
+// mutation.entity_id = contact_id；base_revision 須等於雲端目前版本（已刪除則冪等回 APPLIED）。
+message DeleteContact {
+  MutationRef mutation = 1;
+}
+
 // 寫入回執：
 // - APPLIED：contact 為寫入後的最新狀態。
 // - CONFLICT（版本過舊／已刪除）：contact 為雲端目標聯絡人的最新狀態（含 DELETED），conflicts[0].field = "revision" 或 "state"。

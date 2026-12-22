@@ -11,6 +11,8 @@ import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.ContactState
 import com.toptomcruise.missy.v2.CreateContact
+import com.toptomcruise.missy.v2.DeleteContact
+import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
@@ -357,10 +359,120 @@ class FakeCloudApi : CloudApi {
     override suspend fun listContacts(): ContactList {
         failIfExpired()
         contactListCalls++
-        return ContactList.newBuilder()
+        val snapshot = ContactList.newBuilder()
             .setWorkspaceId("ws_test")
             .addAllContacts(contacts.values.filter { it.state == ContactState.CONTACT_STATE_ACTIVE })
             .build()
+        // 回應在路上：內容是按下那一刻的雲端，放行前別的寫入可能已經完成。
+        contactListGate?.let { gate -> contactListGate = null; gate.await() }
+        return snapshot
+    }
+
+    var contactListGate: CompletableDeferred<Unit>? = null
+    val contactUpdateCalls = mutableListOf<UpdateContact>()
+    val contactDeleteCalls = mutableListOf<DeleteContact>()
+    var contactUpdateGate: CompletableDeferred<Unit>? = null
+    var contactDeleteFailure: ApiException? = null
+
+    /** 模擬另一台手機改了雲端那一筆：版本加一。 */
+    fun editContactElsewhere(contactId: String, change: com.toptomcruise.missy.v2.Contact.Builder.() -> Unit) {
+        val next = contacts.getValue(contactId).toBuilder()
+        next.change()
+        contacts[contactId] = next.setRevision(next.revision + 1).build()
+    }
+
+    private fun contactReceipt(
+        mutation: com.toptomcruise.missy.v2.MutationRef,
+        revision: Long,
+        conflictField: String? = null,
+    ): Receipt {
+        val receipt = Receipt.newBuilder()
+            .setWorkspaceId(mutation.workspaceId)
+            .setMutation(mutation)
+            .setStatus(if (conflictField == null) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+            .setRevision(revision)
+            .setAppliedAt(timestampFromEpochMillis(1))
+        if (conflictField != null) {
+            receipt.addConflicts(
+                com.toptomcruise.missy.v2.fieldConflict {
+                    field = conflictField
+                    baseRevision = mutation.baseRevision
+                    serverRevision = revision
+                },
+            )
+        }
+        return receipt.build()
+    }
+
+    private fun finishContactWrite(clientId: String, result: ContactMutationResult): ContactMutationResult {
+        contactReceipts[clientId] = result
+        if (loseNextContactResponse) {
+            loseNextContactResponse = false
+            throw ApiException.network(IOException("回應在網路途中遺失"))
+        }
+        return result
+    }
+
+    override suspend fun updateContact(request: UpdateContact): ContactMutationResult {
+        failIfExpired()
+        contactUpdateCalls += request
+        contactUpdateGate?.await()
+        val mutation = request.mutation
+        contactReceipts[mutation.clientMutationId]?.let { return it }
+        val current = contacts[mutation.entityId] ?: throw ApiException("not_found", 404, "找不到這個聯絡人")
+        fun conflict(field: String, existing: com.toptomcruise.missy.v2.Contact? = null): ContactMutationResult {
+            val result = ContactMutationResult.newBuilder()
+                .setReceipt(contactReceipt(mutation, existing?.revision ?: current.revision, field))
+                .setContact(current)
+            existing?.let { result.existingContact = it }
+            return finishContactWrite(mutation.clientMutationId, result.build())
+        }
+        if (current.state == ContactState.CONTACT_STATE_DELETED) return conflict("state")
+        if (current.revision != mutation.baseRevision) return conflict("revision")
+        val email = request.email.trim().lowercase()
+        contacts.values.firstOrNull {
+            email.isNotEmpty() && it.contactId != current.contactId &&
+                it.state == ContactState.CONTACT_STATE_ACTIVE && it.email.equals(email, ignoreCase = true)
+        }?.let { return conflict("email", it) }
+        val next = current.toBuilder()
+            .clearBrandIds()
+            .addAllBrandIds(request.brandIdsList.distinct().sorted())
+            .setName(request.name.trim())
+            .setEmail(email)
+            .setTitle(request.title.trim())
+            .setRevision(current.revision + 1)
+            .build()
+        contacts[next.contactId] = next
+        return finishContactWrite(
+            mutation.clientMutationId,
+            ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, next.revision)).setContact(next).build(),
+        )
+    }
+
+    override suspend fun deleteContact(request: DeleteContact): ContactMutationResult {
+        failIfExpired()
+        contactDeleteCalls += request
+        contactDeleteFailure?.let { failure -> contactDeleteFailure = null; throw failure }
+        val mutation = request.mutation
+        contactReceipts[mutation.clientMutationId]?.let { return it }
+        val current = contacts[mutation.entityId] ?: throw ApiException("not_found", 404, "找不到這個聯絡人")
+        val deleted = current.state == ContactState.CONTACT_STATE_DELETED
+        if (!deleted && current.revision != mutation.baseRevision) {
+            return finishContactWrite(
+                mutation.clientMutationId,
+                ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, current.revision, "revision")).setContact(current).build(),
+            )
+        }
+        val next = if (deleted) current else current.toBuilder()
+            .setState(ContactState.CONTACT_STATE_DELETED)
+            .setRevision(current.revision + 1)
+            .setDeletedAt(timestampFromEpochMillis(2))
+            .build()
+        contacts[next.contactId] = next
+        return finishContactWrite(
+            mutation.clientMutationId,
+            ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, next.revision)).setContact(next).build(),
+        )
     }
 
     override suspend fun createContact(request: CreateContact): ContactMutationResult {

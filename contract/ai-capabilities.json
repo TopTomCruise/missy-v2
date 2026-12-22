@@ -261,25 +261,27 @@
     },
     {
       "action": "contact.update",
-      "ai": "planned",
-      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲）。",
-      "ticket": "#284",
+      "ai": "supported",
+      "evidence": "POST /v1/contacts/:contactId/edits 以版本鎖修改雲端聯絡人（只含品牌、稱呼、Email 與職稱，電話不上雲）。",
       "sources": [
         "android:T1Actions.saveContact",
         "android:T1Actions.saveCallContactName",
         "android:T1Actions.storeBackContactEmail",
-        "android:ContactEditorController.save"
+        "android:ContactEditorController.save",
+        "cloud:POST /v1/contacts/:contactId/edits"
       ]
     },
     {
       "action": "contact.delete",
-      "ai": "planned",
-      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲；含 4 秒復原刪除）。",
-      "ticket": "#284",
+      "ai": "supported",
+      "evidence": "POST /v1/contacts/:contactId/delete 軟刪除雲端聯絡人；手機 4 秒復原窗過了才送。",
       "sources": [
         "android:T1Actions.deleteContact",
+        "android:T1Actions.retryContactDelete",
+        "android:T1Actions.dismissContactDelete",
         "android:ContactEditorController.delete",
-        "android:ContactEditorController.undoDelete"
+        "android:ContactEditorController.undoDelete",
+        "cloud:POST /v1/contacts/:contactId/delete"
       ]
     },
     {
