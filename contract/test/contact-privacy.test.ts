@@ -13,6 +13,8 @@ import {
   ContactState,
   ContactStateSchema,
   CreateContactSchema,
+  DeleteContactSchema,
+  UpdateContactSchema,
 } from "../gen/ts/missy/v2/contact_pb.js";
 
 /**
@@ -39,11 +41,13 @@ test("聯絡人契約的欄位集合完全等於白名單：沒有電話、LINE�
     "workspace_id",
   ]);
   assert.deepEqual(fieldNames(CreateContactSchema), ["brand_ids", "email", "mutation", "name", "title"]);
+  assert.deepEqual(fieldNames(UpdateContactSchema), ["brand_ids", "email", "mutation", "name", "title"]);
+  assert.deepEqual(fieldNames(DeleteContactSchema), ["mutation"]);
   assert.deepEqual(fieldNames(ContactListSchema), ["contacts", "workspace_id"]);
   assert.deepEqual(fieldNames(ContactMutationResultSchema), ["contact", "existing_contact", "receipt"]);
 
   const forbidden = ["phone", "company_phone", "phone_extension", "line_name", "company", "tax_id"];
-  for (const schema of [ContactSchema, CreateContactSchema, ContactListSchema, ContactMutationResultSchema]) {
+  for (const schema of [ContactSchema, CreateContactSchema, UpdateContactSchema, DeleteContactSchema, ContactListSchema, ContactMutationResultSchema]) {
     const names = fieldNames(schema);
     for (const word of forbidden) assert.equal(names.includes(word), false, `${schema.typeName} 不得有 ${word}`);
   }
@@ -126,4 +130,25 @@ test("聯絡人新增向量：只送三個雲端欄位，未知的本機欄位�
   );
   // 空 Contact 序列化也不帶任何本機欄位（白名單外的東西不存在）。
   assert.deepEqual(Object.keys(toJson(ContactSchema, create(ContactSchema, {})) as Record<string, unknown>), []);
+});
+
+test("聯絡人修改與刪除向量：請求只有雲端欄位，衝突回雲端目前內容", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const vector = JSON.parse(readFileSync(join(root, "vectors", "contact-sync-conflict.json"), "utf8")) as Record<string, unknown>;
+  const expect = vector["expect"] as Record<string, string[]>;
+
+  const update = fromJson(UpdateContactSchema, vector["update_request"] as JsonValue);
+  assert.deepEqual(Object.keys(toJson(UpdateContactSchema, update) as Record<string, unknown>).sort(), expect["update_request_fields"]);
+  assert.equal(update.mutation?.baseRevision, 1n);
+  const remove = fromJson(DeleteContactSchema, vector["delete_request"] as JsonValue);
+  assert.deepEqual(Object.keys(toJson(DeleteContactSchema, remove) as Record<string, unknown>).sort(), expect["delete_request_fields"]);
+
+  const applied = fromJson(ContactMutationResultSchema, vector["update_result"] as JsonValue);
+  const stale = fromJson(ContactMutationResultSchema, vector["stale_result"] as JsonValue);
+  assert.equal(stale.receipt?.conflicts[0]?.field, "revision");
+  assert.equal(stale.contact?.revision, applied.contact?.revision);
+  const gone = fromJson(ContactMutationResultSchema, vector["deleted_result"] as JsonValue);
+  assert.equal(gone.receipt?.conflicts[0]?.field, "state");
+  assert.equal(gone.contact?.state, ContactState.DELETED);
+  assert.ok(fromJson(ContactMutationResultSchema, vector["delete_result"] as JsonValue).contact?.deletedAt);
 });

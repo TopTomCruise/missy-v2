@@ -18,7 +18,11 @@ import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactEditResult
+import com.toptomcruise.missy.v2.data.contact.cloudBase
+import com.toptomcruise.missy.v2.data.contact.savesThroughCloud
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactRules
@@ -162,7 +166,13 @@ class T1Presenter(
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
     private var due: DueUi? = null
-    private var transcript: TranscriptUi? = null
+    private var loadedTranscript: TranscriptUi? = null
+
+    /** 訂閱的鍵是 recordingId：換頁不清快取（同一場不會重新發送），只認目前這一場。 */
+    private val transcript: TranscriptUi? get() = loadedTranscript?.takeIf { it.recordingId == recordingId.value }
+
+    /** 詞表裡已記住的正確寫法；直接訂閱詞表，不靠逐字稿載到沒。 */
+    private var rememberedWords: Set<String> = emptySet()
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
     private var authState: AuthState = auth.state.value
@@ -215,7 +225,12 @@ class T1Presenter(
         val contactId: String? = null,
         val contactName: String? = null,
         val savedEmail: String? = null,
+        /** 票 #292：挑這位聯絡人時看到的雲端版本。 */
+        val contactBase: ContactCloudBase? = null,
+        /** 票 #292：存回撞到別的手機的修改，那一列顯示雲端現在的內容。 */
+        val cloudNotice: ContactCloudNoticeView? = null,
     )
+    private var mailContactSaving = false
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -336,7 +351,8 @@ class T1Presenter(
         dueDoneRevision = null
         dueEditDerived = false
         processing = null
-        transcript = null
+        loadedTranscript = null
+        rememberedWords = emptySet()
         recording = null
         brandPage = null
         brandId.value = null
@@ -484,9 +500,13 @@ class T1Presenter(
             }.launchIn(jobs)
         recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
             .onEach {
-                transcript = it
+                loadedTranscript = it
                 rebuild()
             }.launchIn(jobs)
+        source.rememberedWords().onEach {
+            rememberedWords = it
+            rebuild()
+        }.launchIn(jobs)
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
         }.launchIn(jobs)
@@ -499,6 +519,7 @@ class T1Presenter(
             rebuild()
         }.launchIn(jobs)
         source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
+        source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -1535,10 +1556,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
@@ -1581,10 +1599,7 @@ class T1Presenter(
                 return@launch
             }
             due = target
-            if (draft?.draft?.draftId != target.draftId) {
-                draft = null
-                transcript = null
-            }
+            if (draft?.draft?.draftId != target.draftId) draft = null
             draftId.value = target.draftId
             dueTodoId.value = todoId
             _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
@@ -1598,7 +1613,6 @@ class T1Presenter(
             clearMailTransient()
             draftId.value = null
             draft = null
-            transcript = null
             this.recordingId.value = recordingId
             _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
             rebuild()
@@ -1638,10 +1652,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
@@ -1660,8 +1671,9 @@ class T1Presenter(
         }
         if (draft?.draft?.draftId == draftId || _ui.value.screen == T1Screen.Pager || _ui.value.screen == T1Screen.Draft) {
             draft = null
-            transcript = null
             this.draftId.value = null
+            // 私人通話的逐字稿不留在畫面狀態：換掉訂閱的鍵。
+            recordingId.value = null
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
         rebuild()
@@ -1844,7 +1856,50 @@ class T1Presenter(
     override fun declineRememberCall(draftId: String) { if (repository?.declineRememberCall(draftId) == true) notice("沒有記住") }
 
     override fun saveCallContactName(draftId: String, name: String) {
-        if (repository?.saveCallContactName(draftId, name) == true) notice("已補上姓名") else notice("姓名沒有存好，再試一次")
+        val data = repository ?: return
+        if (_ui.value.callNameSave?.saving == true) return
+        val shown = _ui.value.callNameSave?.takeIf { it.draftId == draftId }?.cloudNotice
+        _ui.value = _ui.value.copy(callNameSave = CallNameSaveView(draftId, name, saving = true, cloudNotice = shown))
+        boundScope.launch {
+            val result = runCatching { data.saveCallContactName(draftId, name) }.getOrNull()
+            if (repository !== data) return@launch
+            val pending = _ui.value.callNameSave?.takeIf { it.draftId == draftId }
+            if (result is ContactEditResult.Written && result.result is ContactWriteResult.Saved) {
+                // 面板看到 done 才收；使用者已經按取消就只跳提示。
+                _ui.value = _ui.value.copy(callNameSave = pending?.copy(saving = false, done = true))
+                notice("已補上姓名")
+                return@launch
+            }
+            val message = contactEditFailure(result, "姓名沒有存好，再試一次")
+            val cloudNotice = (result as? ContactEditResult.Stale)?.let { cloudNoticeFor(data, it) } ?: pending?.cloudNotice
+            if (pending == null) notice(message) else {
+                _ui.value = _ui.value.copy(callNameSave = pending.copy(saving = false, error = message, cloudNotice = cloudNotice))
+            }
+        }
+    }
+
+    override fun dismissCallNameSave() {
+        _ui.value = _ui.value.copy(callNameSave = null)
+    }
+
+    private fun cloudNoticeFor(data: MissyRepository, stale: ContactEditResult.Stale) =
+        stale.cloud.toCloudNotice(data.knownBrands().map { KnownBrandView(it.id, it.name) })
+
+    private fun contactEditFailure(result: ContactEditResult?, fallback: String): String = when (result) {
+        is ContactEditResult.Failed -> result.message.ifBlank { fallback }
+        is ContactEditResult.Stale -> "這筆聯絡人已在其他裝置更新，請確認後再存"
+        ContactEditResult.Gone -> "這筆聯絡人已在其他裝置刪除"
+        is ContactEditResult.Written -> if (result.result is ContactWriteResult.Existing) "這個電話或 Email 已經是另一位聯絡人" else fallback
+        null -> fallback
+    }
+
+    override fun retryContactDelete(contactId: String) {
+        val data = repository ?: return
+        boundScope.launch { data.contactCloud.deletes.retry(contactId) }
+    }
+
+    override fun dismissContactDelete(contactId: String) {
+        repository?.contactCloud?.deletes?.dismiss(contactId)
     }
 
     override fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
@@ -2791,6 +2846,12 @@ class T1Presenter(
         return id
     }
 
+    override fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft {
+        val data = repository ?: return editing
+        val (revision, original) = data.rebaseTodoEdit(todoId, editing.baseRevision, editing.originalText)
+        return editing.copy(baseRevision = revision, originalText = original)
+    }
+
     override fun todoDraft(todoId: String): TodoEditDraft? {
         val data = repository ?: return null
         val text = data.todoDraftText(todoId) ?: return null
@@ -2907,10 +2968,10 @@ class T1Presenter(
         repository?.renameSpeaker(recordingId, speakerLabel, displayName)
     }
 
-    override fun rememberTerm(original: String, replacement: String): Boolean {
-        val ok = repository?.rememberTerm(original, replacement) == true
-        if (!ok) notice("記住的詞已滿，這次只改字")
-        return ok
+    override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        val undo = repository?.rememberTerm(original, replacement)
+        if (undo == null) notice("記住的詞已滿，這次只改字")
+        return undo
     }
 
     override fun forgetTerm(original: String) {
@@ -3185,6 +3246,7 @@ class T1Presenter(
             repository?.knownBrands()?.firstOrNull { it.id == brandId }?.name.orEmpty()
         }
         val raw = runCatching { store.contactsForBrand(brandId) }.getOrDefault(emptyList())
+            .filterNot { repository?.contactCloud?.deletes?.hides(it.id) == true }
         val pending = mailPendingEmail?.takeIf { it.draftId == draftView.draftId && it.letterId == letter.id }
         val pendingContact = pending?.contactId?.let { id -> raw.firstOrNull { it.id == id } }
         val errorText = pending?.text?.takeIf { it.isNotBlank() && !ContactRules.emailValid(it.trim()) }?.let { "Email 格式不對" }
@@ -3201,6 +3263,8 @@ class T1Presenter(
                         emailDraft = if (editing) pending?.text.orEmpty() else "",
                         emailError = if (editing) errorText else null,
                         updateFailed = if (editing && mailFailedLetterId == letter.id) mailFailedMessage else null,
+                        saving = editing && mailContactSaving,
+                        cloudNotice = if (editing) pending?.cloudNotice else null,
                         pendingContactName = selectedName,
                     ),
                 )
@@ -3217,6 +3281,8 @@ class T1Presenter(
                         emailDraft = pending.text,
                         emailError = errorText,
                         updateFailed = if (mailFailedLetterId == letter.id) mailFailedMessage else null,
+                        saving = mailContactSaving,
+                        cloudNotice = pending.cloudNotice,
                         pendingContactName = name.takeIf { it.isNotBlank() },
                     ),
                 )
@@ -3350,6 +3416,7 @@ class T1Presenter(
                     baseRecipients = previousPending?.takeIf { it.rowIndex == pickerRow }?.baseRecipients ?: existing,
                     contactId = contact.id,
                     contactName = contact.name,
+                    contactBase = contact.cloudBase(),
                 )
                 rebuild()
                 return
@@ -3385,6 +3452,7 @@ class T1Presenter(
                 baseRecipients = existing,
                 contactId = contact.id,
                 contactName = contact.name,
+                contactBase = contact.cloudBase(),
             )
             rebuild()
             return
@@ -3454,6 +3522,10 @@ class T1Presenter(
                     taxId = contact.taxId,
                     origin = contact.origin,
                 )
+                if (contact.savesThroughCloud()) {
+                    storeContactEmailOnline(repo, pending.copy(text = email), draft, store::updateContact)
+                    return
+                }
                 val update = runCatching { store.updateContact(contactId, draft) }.getOrNull()
                 if (update !is ContactWriteResult.Saved) {
                     mailFailedLetterId = letterId
@@ -3520,6 +3592,50 @@ class T1Presenter(
         mailFailedMessage = null
         noticeWithUndo("已更新收件人", id)
         rebuild()
+    }
+
+    /** 票 #292：會上雲的聯絡人等雲端回成功才寫手機，再接著走原本的信稿更新。 */
+    private fun storeContactEmailOnline(
+        data: MissyRepository,
+        sending: PendingRowEmail,
+        draft: ContactDraft,
+        localWrite: (String, ContactDraft) -> ContactWriteResult,
+    ) {
+        val contactId = sending.contactId ?: return
+        if (mailContactSaving) return
+        mailContactSaving = true
+        mailFailedLetterId = null
+        mailFailedMessage = null
+        rebuild()
+        boundScope.launch {
+            val result = try {
+                runCatching { data.contactCloud.edits.save(contactId, sending.contactBase, draft, localWrite) }.getOrNull()
+            } finally {
+                // 換帳號收掉 scope 也要放開，下一次綁定才按得下去。
+                mailContactSaving = false
+            }
+            if (repository !== data) return@launch
+            // 等雲端時使用者可能已經換人或改了字：那就只留聯絡人的結果，不替他改信稿。
+            val pending = mailPendingEmail?.takeIf {
+                it.draftId == sending.draftId && it.letterId == sending.letterId && it.contactId == contactId && it.text.trim() == sending.text
+            }
+            if (pending == null) {
+                rebuild()
+                return@launch
+            }
+            val saved = (result as? ContactEditResult.Written)?.result as? ContactWriteResult.Saved
+            if (saved != null) {
+                mailPendingEmail = pending.copy(savedEmail = saved.contact.email.orEmpty(), contactName = saved.contact.name)
+                storeBackContactEmail(sending.letterId)
+            } else {
+                if (result is ContactEditResult.Stale) {
+                    mailPendingEmail = pending.copy(contactBase = result.cloud.cloudBase(), cloudNotice = cloudNoticeFor(data, result))
+                }
+                mailFailedLetterId = sending.letterId
+                mailFailedMessage = contactEditFailure(result, "沒有存好聯絡人")
+                rebuild()
+            }
+        }
     }
 
     // ------------------------------------------------------------ 映射
@@ -3751,12 +3867,10 @@ class T1Presenter(
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
         // 與首頁收據共用同一個判定，且吃本機 read_at（不只看雲端 payload）。
         val handled = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.handled(ui.read, openPending, openTodos)
-        // 詞表只在手機；逐字稿 flow 已訂閱 termsFlow，記住／復原時一併重組這張卡。
-        val remembered = transcript?.terms.orEmpty().mapTo(HashSet()) { it.replacement.trim() }
         val terminologySuggestions = d.terminologySuggestionsList.mapNotNull { suggestion ->
             val term = suggestion.term.trim()
             val heardAs = suggestion.heardAs.trim()
-            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in remembered) null
+            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in rememberedWords) null
             else TerminologySuggestionView(term, heardAs, suggestion.line)
         }
         return DraftView(

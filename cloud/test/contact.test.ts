@@ -464,3 +464,236 @@ describe("聯絡人上雲：建立與查詢（票 #291）", () => {
     expect(listed.map((contact) => contact.contactId)).toEqual([first.body.contact?.contactId]);
   });
 });
+
+function editBody(
+  workspace: string,
+  contactId: string,
+  clientMutationId: string,
+  baseRevision: string,
+  extra: { readonly brandIds?: readonly string[]; readonly name?: string; readonly email?: string; readonly title?: string } = {},
+): Record<string, unknown> {
+  return {
+    mutation: { workspace_id: workspace, client_mutation_id: clientMutationId, entity_id: contactId, base_revision: baseRevision },
+    brand_ids: extra.brandIds ?? [BRAND_QINGHE],
+    name: extra.name ?? "林玉芬",
+    email: extra.email ?? "yufen@example.com",
+    title: extra.title ?? "業務經理",
+  };
+}
+
+async function setup(): Promise<{ workspace: string; token: string; app: App }> {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  const app = makeApp();
+  await seedFixtureBrand(workspace, BRAND_QINGHE);
+  await seedFixtureBrand(workspace, BRAND_OTHER);
+  return { workspace, token, app };
+}
+
+describe("聯絡人上雲：修改與刪除（票 #292）", () => {
+  it("修改姓名、職稱、Email、品牌：版本加一，清單是新內容；同一個 mutation 重送只改一次", async () => {
+    const { workspace, token, app } = await setup();
+    const created = await create(app, token, workspace, "cm_edit_create");
+    const contactId = created.body.contact?.contactId ?? "";
+    const body = editBody(workspace, contactId, "cm_edit_1", "1", {
+      brandIds: [BRAND_OTHER, BRAND_QINGHE],
+      name: " 林經理 ",
+      email: "New@Example.com",
+      title: " 協理 ",
+    });
+
+    const first = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, { token, json: body });
+    expect(first.status).toBe(200);
+    expect(first.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(first.body.receipt.revision).toBe("2");
+    expect(first.body.contact).toMatchObject({
+      contactId,
+      brandIds: [BRAND_OTHER, BRAND_QINGHE],
+      name: "林經理",
+      email: "new@example.com",
+      title: "協理",
+      revision: "2",
+      state: "CONTACT_STATE_ACTIVE",
+    });
+
+    const replay = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, { token, json: body });
+    expect(replay.body).toEqual(first.body);
+    expect(await list(app, token)).toEqual([first.body.contact]);
+  });
+
+  it("別的手機先改過：舊版本回 CONFLICT(revision) 附雲端現在的內容，不覆蓋", async () => {
+    const { workspace, token, app } = await setup();
+    const created = await create(app, token, workspace, "cm_stale_create");
+    const contactId = created.body.contact?.contactId ?? "";
+    const winner = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, {
+      token,
+      json: editBody(workspace, contactId, "cm_stale_a", "1", { name: "A 機的名字" }),
+    });
+    const loser = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, {
+      token,
+      json: editBody(workspace, contactId, "cm_stale_b", "1", { name: "B 機的名字" }),
+    });
+    expect(loser.status).toBe(200);
+    expect(loser.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+    expect(loser.body.receipt.conflicts[0]?.field).toBe("revision");
+    expect(loser.body.receipt.conflicts[0]?.serverRevision).toBe("2");
+    expect(loser.body.contact).toEqual(winner.body.contact);
+    expect((await list(app, token)).map((contact) => contact.name)).toEqual(["A 機的名字"]);
+  });
+
+  it("刪除是軟刪除：清單不再出現、Email 可重新使用；舊的修改回 CONFLICT(state) 不復活；再刪一次冪等", async () => {
+    const { workspace, token, app } = await setup();
+    const created = await create(app, token, workspace, "cm_del_create", { email: "gone@example.com" });
+    const contactId = created.body.contact?.contactId ?? "";
+    const deleteBody = (id: string, base: string): Record<string, unknown> => ({
+      mutation: { workspace_id: workspace, client_mutation_id: id, entity_id: contactId, base_revision: base },
+    });
+
+    const deleted = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/delete`, {
+      token,
+      json: deleteBody("cm_del_1", "1"),
+    });
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(deleted.body.receipt.revision).toBe("2");
+    expect(deleted.body.contact).toMatchObject({ contactId, state: "CONTACT_STATE_DELETED", revision: "2" });
+    expect(deleted.body.contact?.deletedAt).toBeDefined();
+    expect(await list(app, token)).toEqual([]);
+
+    for (const base of ["1", "2"]) {
+      const late = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, {
+        token,
+        json: editBody(workspace, contactId, `cm_del_late_${base}`, base, { email: "gone@example.com" }),
+      });
+      expect(late.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+      expect(late.body.receipt.conflicts[0]?.field).toBe("state");
+      expect(late.body.contact?.state).toBe("CONTACT_STATE_DELETED");
+    }
+    expect(await list(app, token)).toEqual([]);
+
+    const again = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/delete`, {
+      token,
+      json: deleteBody("cm_del_2", "1"),
+    });
+    expect(again.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(again.body.receipt.revision).toBe("2");
+
+    const readded = await create(app, token, workspace, "cm_del_readd", { email: "gone@example.com" });
+    expect(readded.status).toBe(201);
+    expect(readded.body.contact?.contactId).not.toBe(contactId);
+  });
+
+  it("版本過舊的刪除不刪：回 CONFLICT(revision) 附雲端現在的內容", async () => {
+    const { workspace, token, app } = await setup();
+    const created = await create(app, token, workspace, "cm_delstale_create");
+    const contactId = created.body.contact?.contactId ?? "";
+    await call(app, "POST", `/v1/contacts/${contactId}/edits`, {
+      token,
+      json: editBody(workspace, contactId, "cm_delstale_edit", "1", { name: "改過了" }),
+    });
+    const stale = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/delete`, {
+      token,
+      json: { mutation: { workspace_id: workspace, client_mutation_id: "cm_delstale_del", entity_id: contactId, base_revision: "1" } },
+    });
+    expect(stale.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+    expect(stale.body.receipt.conflicts[0]?.field).toBe("revision");
+    expect(stale.body.contact).toMatchObject({ name: "改過了", revision: "2", state: "CONTACT_STATE_ACTIVE" });
+    expect(await list(app, token)).toHaveLength(1);
+  });
+
+  it("改成別人正在用的 Email 回 CONFLICT(email) 附 existing_contact，兩筆都不動", async () => {
+    const { workspace, token, app } = await setup();
+    const owner = await create(app, token, workspace, "cm_edit_owner", { email: "owner@example.com" });
+    const other = await create(app, token, workspace, "cm_edit_other", { name: "另一位", email: "other@example.com" });
+    const contactId = other.body.contact?.contactId ?? "";
+    const clash = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/edits`, {
+      token,
+      json: editBody(workspace, contactId, "cm_edit_clash", "1", { name: "另一位", email: "OWNER@example.com" }),
+    });
+    expect(clash.body.receipt.status).toBe("RECEIPT_STATUS_CONFLICT");
+    expect(clash.body.receipt.conflicts[0]?.field).toBe("email");
+    expect(clash.body.contact).toEqual(other.body.contact);
+    expect(clash.body.existingContact).toEqual(owner.body.contact);
+    expect(await list(app, token)).toEqual([owner.body.contact, other.body.contact]);
+  });
+
+  it("壞輸入、別人的品牌、別帳號的聯絡人、撤銷登入、換實體重用 id 一律擋下且不寫入", async () => {
+    const { workspace, token, app } = await setup();
+    const created = await create(app, token, workspace, "cm_guard_create");
+    const second = await create(app, token, workspace, "cm_guard_second", { email: "second@example.com" });
+    const contactId = created.body.contact?.contactId ?? "";
+    const secondId = second.body.contact?.contactId ?? "";
+    await call(app, "POST", `/v1/contacts/${contactId}/edits`, { token, json: editBody(workspace, contactId, "cm_guard_used", "1") });
+    const before = await workspaceRows(workspace);
+    const post = async (path: string, json: unknown, as = token): Promise<number> =>
+      (await call(app, "POST", path, { token: as, json })).status;
+    const edits = `/v1/contacts/${contactId}/edits`;
+
+    expect(await post(edits, editBody(workspace, contactId, "cm_guard_1", "2", { name: " ", email: "" }))).toBe(400);
+    expect(await post(edits, editBody(workspace, contactId, "cm_guard_2", "2", { email: "a@bad" }))).toBe(400);
+    expect(await post(edits, editBody(workspace, secondId, "cm_guard_3", "2"))).toBe(400);
+    expect(await post(edits, editBody(workspace, contactId, "cm_guard_4", "2", { brandIds: ["brand_ghost"] }))).toBe(404);
+    expect(await post(`/v1/contacts/contact_ghost/edits`, editBody(workspace, "contact_ghost", "cm_guard_5", "1"))).toBe(404);
+    expect(await post(`/v1/contacts/${secondId}/edits`, editBody(workspace, secondId, "cm_guard_used", "1"))).toBe(409);
+    expect(
+      await post(`/v1/contacts/${contactId}/delete`, {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_guard_used", entity_id: contactId, base_revision: "2" },
+      }),
+    ).toBe(409);
+
+    const stranger = uniqueWorkspace("ws_contact_stranger");
+    const strangerToken = await tokenFor(stranger);
+    expect(
+      await post(
+        `/v1/contacts/${contactId}/delete`,
+        { mutation: { workspace_id: stranger, client_mutation_id: "cm_guard_6", entity_id: contactId, base_revision: "2" } },
+        strangerToken,
+      ),
+    ).toBe(404);
+    expect(await workspaceRows(workspace)).toBe(before);
+
+    expect((await call(app, "POST", "/v1/session/logout-all", { token })).status).toBe(204);
+    const revoked = await workspaceRows(workspace);
+    expect(await post(edits, editBody(workspace, contactId, "cm_guard_7", "2"))).toBe(401);
+    expect(await workspaceRows(workspace)).toBe(revoked);
+  });
+});
+
+const conflictVectors = import.meta.glob("../../contract/vectors/contact-sync-conflict.json", { eager: true, import: "default" }) as Record<
+  string,
+  Record<string, unknown>
+>;
+
+describe("聯絡人修改與刪除的黃金向量（票 #292）", () => {
+  it("修改、過舊修改、刪除、刪除後晚到的修改：雲端回的欄位與衝突和向量一致", async () => {
+    const data = Object.values(conflictVectors)[0];
+    if (data === undefined) throw new Error("找不到 contact-sync-conflict.json 向量");
+    const { workspace, token, app } = await setup();
+    await seedFixtureBrand(workspace, "brand_shanwu");
+    const created = await create(app, token, workspace, "cm_vector_create");
+    const contactId = created.body.contact?.contactId ?? "";
+    const send = async (path: "edits" | "delete", name: string, override: Record<string, string> = {}): Promise<ContactMutationResultJson> => {
+      const body = data[name] as Record<string, unknown>;
+      const mutation = { ...(body["mutation"] as Record<string, unknown>), workspace_id: workspace, entity_id: contactId, ...override };
+      const result = await call<ContactMutationResultJson>(app, "POST", `/v1/contacts/${contactId}/${path}`, {
+        token,
+        json: { ...body, mutation },
+      });
+      expect(result.status).toBe(200);
+      return result.body;
+    };
+    const shape = (actual: ContactMutationResultJson, name: string): void => {
+      const wanted = data[name] as unknown as ContactMutationResultJson;
+      expect(actual.receipt.status).toBe(wanted.receipt.status);
+      expect(actual.receipt.revision).toBe(wanted.receipt.revision);
+      expect(actual.receipt.conflicts?.[0]?.field).toBe(wanted.receipt.conflicts?.[0]?.field);
+      expect(Object.keys(actual.contact ?? {}).sort()).toEqual(Object.keys(wanted.contact ?? {}).sort());
+      expect(actual.contact).toMatchObject({ name: wanted.contact?.name, email: wanted.contact?.email, state: wanted.contact?.state });
+    };
+
+    shape(await send("edits", "update_request"), "update_result");
+    shape(await send("edits", "update_request", { client_mutation_id: "cm_contact_chg_other_phone" }), "stale_result");
+    shape(await send("delete", "delete_request"), "delete_result");
+    shape(await send("edits", "update_request", { client_mutation_id: "cm_contact_chg_late", base_revision: "2" }), "deleted_result");
+  });
+});

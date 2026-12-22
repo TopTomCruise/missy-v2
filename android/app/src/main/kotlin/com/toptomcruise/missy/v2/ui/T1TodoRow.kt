@@ -264,8 +264,6 @@ internal class TodoTextEditorState(
         private set
     var value by mutableStateOf("")
         private set
-    private var submittedText: String? = null
-    private var submittedBase: Long? = null
 
     val trimmed: String get() = value.trim()
     val tooLong: Boolean
@@ -285,10 +283,12 @@ internal class TodoTextEditorState(
 
     fun onValueChange(next: String) {
         value = next
+        rebase()
         actions.setTodoDraft(todoId, TodoEditDraft(next, baseRevision, originalText))
     }
 
     fun commit(canSend: Boolean): Boolean {
+        rebase()
         val next = trimmed
         if (next.isNotEmpty() && next != originalText) {
             if (!canSend || tooLong) return false
@@ -301,8 +301,6 @@ internal class TodoTextEditorState(
                 }
                 return false
             }
-            submittedText = next
-            submittedBase = baseRevision
         } else {
             actions.setTodoDraft(todoId, null)
         }
@@ -310,18 +308,12 @@ internal class TodoTextEditorState(
         return true
     }
 
-    /** 自己送出的那一筆成功（畫面文字與版號正好前進到送出的字、底版 +1）時，把開著的編輯框原文與版號一起換新。 */
-    fun onLatest(text: String, revision: Long) {
-        val sent = submittedText ?: return
-        val base = submittedBase ?: return
-        if (text != sent || revision != base + 1) return
-        submittedText = null
-        submittedBase = null
-        if (active && baseRevision == base) {
-            originalText = text
-            baseRevision = revision
-            actions.setTodoDraft(todoId, TodoEditDraft(value, baseRevision, originalText))
-        }
+    /** 自己的動作（改內容、改期限、稍後）讓版號前進時，底版與原文跟著走；紀錄只在資料層。 */
+    fun rebase() {
+        if (!active) return
+        val next = actions.todoDraft(todoId, TodoEditDraft(value, baseRevision, originalText))
+        baseRevision = next.baseRevision
+        originalText = next.originalText
     }
 }
 
@@ -337,7 +329,7 @@ internal fun rememberTodoTextEditor(
     val state = remember(todoId) {
         TodoTextEditorState(todoId, actions, { latestText }, { latestRevision })
     }
-    LaunchedEffect(text, revision) { state.onLatest(text, revision) }
+    LaunchedEffect(text, revision) { state.rebase() }
     return state
 }
 

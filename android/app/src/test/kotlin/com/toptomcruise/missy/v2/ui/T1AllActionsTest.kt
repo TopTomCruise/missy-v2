@@ -311,9 +311,9 @@ class T1AllActionsTest {
         override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = record("editTranscriptLine")
         override fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) = record("renameSpeaker")
 
-        override fun rememberTerm(original: String, replacement: String): Boolean {
+        override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
             record("rememberTerm")
-            return true
+            return {}
         }
 
         override fun forgetTerm(original: String) = record("forgetTerm")
@@ -411,6 +411,9 @@ class T1AllActionsTest {
         override fun saveContact() = record("saveContact")
         override fun deleteContact() = record("deleteContact")
         override fun showExistingContact() = record("showExistingContact")
+        override fun retryContactDelete(contactId: String) = record("retryContactDelete:$contactId")
+        override fun dismissContactDelete(contactId: String) = record("dismissContactDelete:$contactId")
+        override fun dismissCallNameSave() = record("dismissCallNameSave")
         override fun dismissExistingContact() = record("dismissExistingContact")
         override fun openContactCardScan() = record("openContactCardScan")
         override fun dismissContactCardScanSource() = record("dismissContactCardScanSource")

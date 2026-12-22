@@ -42,6 +42,16 @@ public final class ContactProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_CreateContact_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_UpdateContact_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_UpdateContact_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DeleteContact_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DeleteContact_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ContactMutationResult_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -74,17 +84,22 @@ public final class ContactProto {
       "n\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation" +
       "\022\033\n\tbrand_ids\030\002 \003(\tR\010brandIds\022\022\n\004name\030\003 " +
       "\001(\tR\004name\022\024\n\005email\030\004 \001(\tR\005email\022\024\n\005title" +
-      "\030\005 \001(\tR\005title\"\257\001\n\025ContactMutationResult\022" +
-      "+\n\007receipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007rec" +
-      "eipt\022+\n\007contact\030\002 \001(\0132\021.missy.v2.Contact" +
-      "R\007contact\022<\n\020existing_contact\030\003 \001(\0132\021.mi" +
-      "ssy.v2.ContactR\017existingContact*b\n\014Conta" +
-      "ctState\022\035\n\031CONTACT_STATE_UNSPECIFIED\020\000\022\030" +
-      "\n\024CONTACT_STATE_ACTIVE\020\001\022\031\n\025CONTACT_STAT" +
-      "E_DELETED\020\002Bj\n\031com.toptomcruise.missy.v2" +
-      "B\014ContactProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Miss" +
-      "y\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b" +
-      "\006proto3"
+      "\030\005 \001(\tR\005title\"\237\001\n\rUpdateContact\0221\n\010mutat" +
+      "ion\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutati" +
+      "on\022\033\n\tbrand_ids\030\002 \003(\tR\010brandIds\022\022\n\004name\030" +
+      "\003 \001(\tR\004name\022\024\n\005email\030\004 \001(\tR\005email\022\024\n\005tit" +
+      "le\030\005 \001(\tR\005title\"B\n\rDeleteContact\0221\n\010muta" +
+      "tion\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutat" +
+      "ion\"\257\001\n\025ContactMutationResult\022+\n\007receipt" +
+      "\030\001 \001(\0132\021.missy.v2.ReceiptR\007receipt\022+\n\007co" +
+      "ntact\030\002 \001(\0132\021.missy.v2.ContactR\007contact\022" +
+      "<\n\020existing_contact\030\003 \001(\0132\021.missy.v2.Con" +
+      "tactR\017existingContact*b\n\014ContactState\022\035\n" +
+      "\031CONTACT_STATE_UNSPECIFIED\020\000\022\030\n\024CONTACT_" +
+      "STATE_ACTIVE\020\001\022\031\n\025CONTACT_STATE_DELETED\020" +
+      "\002Bj\n\031com.toptomcruise.missy.v2B\014ContactP" +
+      "rotoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mis" +
+      "sy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -110,8 +125,20 @@ public final class ContactProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateContact_descriptor,
         new java.lang.String[] { "Mutation", "BrandIds", "Name", "Email", "Title", });
-    internal_static_missy_v2_ContactMutationResult_descriptor =
+    internal_static_missy_v2_UpdateContact_descriptor =
       getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_UpdateContact_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_UpdateContact_descriptor,
+        new java.lang.String[] { "Mutation", "BrandIds", "Name", "Email", "Title", });
+    internal_static_missy_v2_DeleteContact_descriptor =
+      getDescriptor().getMessageTypes().get(4);
+    internal_static_missy_v2_DeleteContact_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DeleteContact_descriptor,
+        new java.lang.String[] { "Mutation", });
+    internal_static_missy_v2_ContactMutationResult_descriptor =
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_ContactMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ContactMutationResult_descriptor,

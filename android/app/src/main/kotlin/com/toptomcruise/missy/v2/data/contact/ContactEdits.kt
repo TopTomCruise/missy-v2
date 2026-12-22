@@ -1,0 +1,161 @@
+package com.toptomcruise.missy.v2.data.contact
+
+import com.toptomcruise.missy.v2.ContactState
+import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+
+/**
+ * 聯絡人修改（票 #292）：姓名、Email、職稱、品牌等雲端回成功才寫手機；
+ * 只改電話等本機欄位、或還沒上雲的聯絡人，直接寫手機。
+ */
+class ContactEdits(
+    private val vault: Vault,
+    private val api: CloudApi?,
+    private val workspaceId: String,
+    private val isOnline: () -> Boolean,
+    private val stillOwnsAccount: () -> Boolean,
+    private val gate: ContactWriteGate,
+    private val sync: ContactSyncCoordinator,
+) {
+    /**
+     * @param base 使用者打開表單時看到的版本；沒有表單的入口（補姓名、信稿補 Email）傳 null 用手機現值。
+     * @param localWrite 寫手機那一列的既有入口。
+     */
+    suspend fun save(
+        contactId: String,
+        base: ContactCloudBase?,
+        draft: ContactDraft,
+        localWrite: (String, ContactDraft) -> ContactWriteResult,
+    ): ContactEditResult {
+        val current = vault.contact(contactId) ?: return ContactEditResult.Gone
+        if (current.cloudContactId == null) {
+            val nothingToUpload = draft.name.isBlank() && draft.email.isNullOrBlank()
+            if (!current.savesThroughCloud() || nothingToUpload) {
+                return ContactEditResult.Written(localWrite(contactId, draft))
+            }
+            return firstUpload(contactId, draft, localWrite)
+        }
+        val seen = base ?: requireNotNull(current.cloudBase())
+        if (seen.sameCloudFields(draft)) {
+            // 雲端欄位沒動：用手機現值寫回（背景 Pull 可能已帶來更新的版本），只換本機欄位。
+            val localOnly = draft.copy(name = current.name, email = current.email, title = current.title, brandIds = current.brandIds)
+            return ContactEditResult.Written(localWrite(contactId, localOnly))
+        }
+        if (draft.name.isBlank() && draft.email.isNullOrBlank()) return ContactEditResult.Failed(IDENTITY_REQUIRED)
+        if (!isOnline()) return ContactEditResult.Failed(ContactSyncCoordinator.NO_NETWORK)
+        val client = api ?: return ContactEditResult.Failed(ContactSyncCoordinator.UNAVAILABLE)
+        val wanted = current.copy(name = draft.name, brandIds = draft.brandIds, email = draft.email, title = draft.title)
+        val request = wanted.toUpdatePayload(workspaceId, mutationId("cm_contact_chg_", contactId, seen.revision, draft), seen.revision)
+        val result = try {
+            client.updateContact(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            return ContactEditResult.Failed(ContactSyncCoordinator.failureMessage(error))
+        } catch (_: Exception) {
+            return ContactEditResult.Failed(ContactSyncCoordinator.UNAVAILABLE)
+        }
+        if (!stillOwnsAccount()) return ContactEditResult.Failed("")
+        if (!result.hasReceipt() || !result.hasContact()) return ContactEditResult.Failed(ContactSyncCoordinator.UNAVAILABLE)
+        val cloud = result.contact
+        return when (result.receipt.status) {
+            ReceiptStatus.RECEIPT_STATUS_APPLIED -> {
+                val written = gate.commit {
+                    vault.mergeCloudContacts(listOf(cloud.toCloudContact()), removeMissing = false)
+                    // 雲端欄位以合併後那一列為準（回執重放可能比手機舊），這次只帶本機欄位進去。
+                    val merged = vault.contact(contactId) ?: return@commit ContactWriteResult.NotFound
+                    localWrite(contactId, draft.copy(name = merged.name, email = merged.email, title = merged.title, brandIds = merged.brandIds))
+                }
+                settled(contactId)
+                ContactEditResult.Written(written)
+            }
+            ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
+                // 拒絕回執雲端會存著：下一次要用新的 id。
+                settled(contactId)
+                when {
+                    result.hasExistingContact() && result.receipt.conflictsList.any { it.field == "email" } -> {
+                        sync.adopt(result.existingContact)
+                            ?.let { ContactEditResult.Written(ContactWriteResult.Existing(it)) }
+                            ?: ContactEditResult.Failed(ContactSyncCoordinator.UNAVAILABLE)
+                    }
+                    cloud.state == ContactState.CONTACT_STATE_DELETED -> {
+                        gate.commit { vault.deleteContact(contactId) }
+                        sync.changed()
+                        ContactEditResult.Gone
+                    }
+                    else -> sync.adopt(cloud)?.let { ContactEditResult.Stale(it) } ?: ContactEditResult.Gone
+                }
+            }
+            else -> ContactEditResult.Failed(ContactSyncCoordinator.UNAVAILABLE)
+        }
+    }
+
+    /** 補上姓名或 Email 的本機聯絡人照 #291 的新增走，成功後雲端編號掛回同一列。 */
+    private suspend fun firstUpload(
+        contactId: String,
+        draft: ContactDraft,
+        localWrite: (String, ContactDraft) -> ContactWriteResult,
+    ): ContactEditResult {
+        val outcome = sync.createContact(draft, mutationId("cm_contact_", contactId, 0, draft)) { uploaded ->
+            attach(contactId, uploaded, localWrite)
+        }
+        return when (outcome) {
+            is ContactCreateOutcome.Saved -> {
+                settled(contactId)
+                ContactEditResult.Written(ContactWriteResult.Saved(outcome.contact))
+            }
+            is ContactCreateOutcome.Existing -> {
+                settled(contactId)
+                ContactEditResult.Written(ContactWriteResult.Existing(outcome.contact))
+            }
+            is ContactCreateOutcome.Failed -> ContactEditResult.Failed(outcome.message)
+            ContactCreateOutcome.Abandoned -> ContactEditResult.Failed("")
+        }
+    }
+
+    private fun attach(
+        contactId: String,
+        uploaded: ContactDraft,
+        localWrite: (String, ContactDraft) -> ContactWriteResult,
+    ): ContactWriteResult = vault.queries.transactionWithResult {
+        val cloudId = requireNotNull(uploaded.cloudContactId)
+        // 回應遺失後 Pull 可能已經另建一列同一個雲端編號：併回使用者原本那一列。
+        vault.contactByCloudId(cloudId)?.takeIf { it.id != contactId }?.let { vault.deleteContact(it.id) }
+        vault.queries.attachContactCloudId(cloudId, uploaded.cloudRevision, contactId)
+        localWrite(contactId, uploaded)
+    }
+
+    /**
+     * 同一份內容重送沿用同一個 client_mutation_id（回應遺失、App 重開都一樣，雲端只生效一次）；
+     * 內容或 base 不同就是另一個 id。亂數底稿存手機，拿到確定的回執才換。
+     */
+    private fun mutationId(prefix: String, contactId: String, baseRevision: Long, draft: ContactDraft): String {
+        val key = nonceKey(contactId)
+        val nonce = vault.setting(key) ?: java.util.UUID.randomUUID().toString().also { vault.setSetting(key, it) }
+        val content = listOf(
+            nonce,
+            baseRevision.toString(),
+            draft.name.trim(),
+            draft.email.orEmpty().trim().lowercase(),
+            draft.title.orEmpty().trim(),
+            draft.brandIds.sorted().joinToString(","),
+        ).joinToString("\u0000")
+        val digest = MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8))
+        return prefix + digest.joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    private fun settled(contactId: String) {
+        vault.clearSetting(nonceKey(contactId))
+        sync.changed()
+    }
+
+    private fun nonceKey(contactId: String) = "contact_nonce:$contactId"
+
+    companion object {
+        const val IDENTITY_REQUIRED = "姓名或 Email 要留一個"
+    }
+}

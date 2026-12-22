@@ -954,6 +954,8 @@ class Vault(
             val brands = cloud.brandIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
             val existing = matched[cloud.contactId]
             if (existing != null) {
+                // 較舊的版本（回執重放、晚到的清單）不蓋掉手機上較新的內容（票 #292）。
+                if (cloud.revision < existing.cloud_revision) continue
                 val currentBrands = q.selectContactBrandIds(existing.contact_id).executeAsList()
                 val needsUpdate = existing.name != name || existing.email != email || existing.title != title ||
                     existing.cloud_revision != cloud.revision || existing.cloud_sync_problem != null || currentBrands != brands

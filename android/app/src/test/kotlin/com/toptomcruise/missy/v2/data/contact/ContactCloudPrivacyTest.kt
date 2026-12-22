@@ -7,8 +7,10 @@ import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.ContactState
 import com.toptomcruise.missy.v2.CreateContact
+import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
@@ -133,6 +135,58 @@ class ContactCloudPrivacyTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test
+    fun `修改與刪除的請求只帶雲端欄位與 mutation，原始 HTTP 位元組零電話哨兵`() {
+        val contact = sentinelContact().copy(cloudContactId = "contact_wire_1", cloudRevision = 3)
+        val server = MockWebServer()
+        server.start()
+        try {
+            repeat(2) { server.enqueue(MockResponse().setResponseCode(200).setBody("{}").setHeader("content-type", "application/json")) }
+            val api = ApiClient(
+                baseUrl = server.url("/").toString(),
+                tokens = TokenProvider { "token_wire" },
+                deviceId = DeviceIdProvider { "device_wire" },
+            )
+            runBlocking {
+                api.updateContact(contact.toUpdatePayload("ws_test", "cm_contact_chg_wire", 3))
+                api.deleteContact(contactDeletePayload("ws_test", "cm_contact_del_wire", "contact_wire_1", 3))
+            }
+            val edit = server.takeRequest()
+            val delete = server.takeRequest()
+            assertEquals("/v1/contacts/contact_wire_1/edits", edit.path)
+            assertEquals("/v1/contacts/contact_wire_1/delete", delete.path)
+            val editBody = edit.body.readUtf8()
+            val deleteBody = delete.body.readUtf8()
+            assertEquals(setOf("mutation", "brandIds", "name", "email", "title"), JSONObject(editBody).keys().asSequence().toSet())
+            assertEquals(setOf("mutation"), JSONObject(deleteBody).keys().asSequence().toSet())
+            for (sentinel in forbiddenSentinels) {
+                assertFalse(editBody.contains(sentinel), "修改本文不得出現 $sentinel")
+                assertFalse(deleteBody.contains(sentinel), "刪除本文不得出現 $sentinel")
+            }
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `contract 向量雙端重放：修改刪除的欄位白名單與版本衝突回應手機解得開`() {
+        val dir = File(System.getProperty("missy.contractVectors") ?: error("少了 missy.contractVectors"))
+        val vector = JSONObject(File(dir, "contact-sync-conflict.json").readText())
+        val update = parseOf<UpdateContact>(vector.getJSONObject("update_request"))
+        assertEquals(setOf("mutation", "brandIds", "name", "email", "title"), JSONObject(ProtoJson.write(update)).keys().asSequence().toSet())
+        val delete = parseOf<DeleteContact>(vector.getJSONObject("delete_request"))
+        assertEquals(setOf("mutation"), JSONObject(ProtoJson.write(delete)).keys().asSequence().toSet())
+
+        val stale = parseOf<ContactMutationResult>(vector.getJSONObject("stale_result"))
+        assertEquals(ReceiptStatus.RECEIPT_STATUS_CONFLICT, stale.receipt.status)
+        assertEquals("revision", stale.receipt.conflictsList.single().field)
+        assertEquals(ContactState.CONTACT_STATE_ACTIVE, stale.contact.state)
+        val gone = parseOf<ContactMutationResult>(vector.getJSONObject("deleted_result"))
+        assertEquals("state", gone.receipt.conflictsList.single().field)
+        assertEquals(ContactState.CONTACT_STATE_DELETED, gone.contact.state)
+        assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, parseOf<ContactMutationResult>(vector.getJSONObject("delete_result")).receipt.status)
     }
 
     @Test
