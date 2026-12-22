@@ -135,7 +135,15 @@ fun CallMatchSync(match: CallMatchView, actions: T1Actions, online: Boolean) {
 @Composable
 fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions) {
     val match = draft.callMatch ?: return
-    when (sheet) {
+    // 姓名還沒存好（等雲端或失敗）時面板不收：畫面重建也要接得回來。
+    val nameSave = ui.callNameSave?.takeIf { it.draftId == draft.draftId }
+    LaunchedEffect(nameSave?.done) {
+        if (nameSave?.done == true) {
+            actions.dismissCallNameSave()
+            onSheet(null)
+        }
+    }
+    when (sheet ?: CallSheetKind.Name.takeIf { nameSave != null && !nameSave.done }) {
         CallSheetKind.Brand, CallSheetKind.ChangeBrand -> {
             val changing = sheet == CallSheetKind.ChangeBrand
             val allBrands = (match.allBrands.ifEmpty { draft.deal?.brandGroups?.map { CallBrandOptionView(it.brandId, it.brandDisplayName) }.orEmpty() })
@@ -185,18 +193,27 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
             }
         }
         CallSheetKind.Name -> {
-            var name by remember(draft.draftId, sheet) { mutableStateOf("") }
+            var name by remember(draft.draftId) { mutableStateOf(nameSave?.name.orEmpty()) }
+            val close = { actions.dismissCallNameSave(); onSheet(null) }
             MissyBottomSheet(
-                title = "補姓名", onDismissRequest = { onSheet(null) },
+                title = "補姓名", onDismissRequest = close,
                 actions = {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
-                        SmallPillButton("取消", onClick = { onSheet(null) }, modifier = Modifier.weight(1f).testTag("call-name-cancel"))
-                        SmallPillButton("儲存", onClick = { actions.saveCallContactName(draft.draftId, name); onSheet(null) }, filled = true,
-                            enabled = name.isNotBlank(), fill = true, modifier = Modifier.weight(1f).testTag("call-name-save"))
+                        SmallPillButton("取消", onClick = close, modifier = Modifier.weight(1f).testTag("call-name-cancel"))
+                        SmallPillButton(if (nameSave?.saving == true) "儲存中…" else "儲存", onClick = { actions.saveCallContactName(draft.draftId, name) }, filled = true,
+                            enabled = name.isNotBlank() && nameSave?.saving != true, fill = true, modifier = Modifier.weight(1f).testTag("call-name-save"))
                     }
                 },
             ) {
                 T1Input(value = name, onValueChange = { name = it }, singleLine = true, placeholder = "姓名", modifier = Modifier.fillMaxWidth().testTag("call-name-input"))
+                nameSave?.error?.let { error ->
+                    Spacer(Modifier.height(MissySpacing.x8))
+                    Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("call-name-error"))
+                }
+                nameSave?.cloudNotice?.let { cloud ->
+                    Spacer(Modifier.height(MissySpacing.x8))
+                    ContactCloudBox("call-name-cloud-notice", cloud)
+                }
             }
         }
         null -> Unit

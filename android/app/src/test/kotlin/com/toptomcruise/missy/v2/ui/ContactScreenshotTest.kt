@@ -49,6 +49,8 @@ class ContactScreenshotTest {
             T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K11,
             T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16,
             T1StateId.K17, T1StateId.K18,
+            T1StateId.K28, T1StateId.K29, T1StateId.K30, T1StateId.K31, T1StateId.CALL_C7,
+            T1StateId.K32, T1StateId.CALL_C7X,
         )
         for (id in states) {
             for (fontScale in listOf(1f, 1.3f)) {

@@ -67,6 +67,7 @@ const PARAM_VALUES: Record<string, string> = {
   index: "0",
   draftId: "draft_auth_first",
   brandId: "brand_auth_first",
+  contactId: "contact_auth_first",
   dealId: "deal_auth_first",
   letterId: "letter_auth_first",
   pendingId: "pending_auth_first",
@@ -344,6 +345,15 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
       title: "經理",
     }),
   },
+  "POST /v1/contacts/:contactId/edits": {
+    body: JSON.stringify({
+      mutation: mutationBody("cm_slow_contact_edit", "contact_auth_first"),
+      brand_ids: ["brand_auth_first"],
+      name: "慢速本文聯絡人",
+      email: "slow-contact@example.com",
+    }),
+  },
+  "POST /v1/contacts/:contactId/delete": { body: JSON.stringify({ mutation: mutationBody("cm_slow_contact_delete", "contact_auth_first") }) },
   "POST /v1/brands": { body: JSON.stringify({ request_id: "brand_req_slow_body", display_name: "慢速本文品牌" }) },
   "POST /v1/brands/:brandId/renames": { body: JSON.stringify(mutationBody("cm_slow_brand", "brand_auth_first")) },
   "POST /v1/drafts/:draftId/brand-assignments": {
