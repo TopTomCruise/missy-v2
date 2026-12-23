@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { FETCH_ALLOWED, fetchWhitelistProblems } from "../scripts/fetchWhitelist.mjs";
 import { PARSE_BUDGET, parseProblems } from "../scripts/parseRules.mjs";
+import { makeApp } from "./support";
+import { pathParamProblems, urlProblems } from "../scripts/urlRules.mjs";
 
 describe("checkRules 的對外 fetch 白名單", () => {
   it("callJudgement.ts 不在白名單：直接 fetch 時檢查要失敗，錯誤訊息也不再放行它", () => {
@@ -52,5 +54,43 @@ describe("checkRules 擋新的直接解析（票 #405）", () => {
     const allowed = PARSE_BUDGET["src/workspace-do.ts"]!;
     expect(parseProblems("src/workspace-do.ts", "JSON.parse(row);".repeat(allowed))).toEqual([]);
     expect(parseProblems("src/workspace-do.ts", "JSON.parse(row);".repeat(allowed + 1))).toHaveLength(1);
+  });
+});
+
+describe("checkRules 擋從網址參數讀資料（票 #401：紀錄平台會附上請求網址）", () => {
+  it.each([
+    'const q = c.req.query("phone");',
+    "const all = c.req.queries();",
+    'const q = c.req.raw.query("phone");',
+    'const q = new URL(c.req.url).searchParams.get("q");',
+    'const q = parsed.searchParams.get("q");',
+    "const url = c.req.url;",
+    "const q = new URL(c.req.url).search;",
+    'const q = c.req.valid("query");',
+  ])("這樣讀會失敗：%s", (source) => {
+    expect(urlProblems("src/newRoute.ts", source)).toHaveLength(1);
+  });
+
+  it("只取 pathname、讀路徑參數與標頭不算", () => {
+    const source = 'const path = new URL(c.req.url).pathname; c.req.param("draftId"); c.req.header("x-device");';
+    expect(urlProblems("src/app.ts", source)).toEqual([]);
+  });
+
+  it("組對外請求的本文不算", () => {
+    expect(urlProblems("src/google.ts", "const body = new URLSearchParams({ code });")).toEqual([]);
+  });
+
+  it("路徑參數只准是編號：名稱或文字的參數會失敗", () => {
+    const problems = pathParamProblems(["/v1/brands/:brandName", "/v1/search/:query", "/v1/files/*"]);
+    expect(problems).toHaveLength(3);
+    expect(problems.join("\n")).toContain(":brandName");
+  });
+
+  it("現有路由表的路徑參數都是編號", () => {
+    const paths = makeApp()
+      .routes.filter((route) => route.method !== "ALL")
+      .map((route) => route.path);
+    expect(paths.length).toBeGreaterThan(20);
+    expect(pathParamProblems(paths)).toEqual([]);
   });
 });

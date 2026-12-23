@@ -17,10 +17,19 @@ export function workerConfigForMode(
       compatibilityFlags: ["nodejs_compat"],
       workersDev: true,
       previewUrls: false,
-      // 只有 staging 保存紀錄（票 #401，查草稿耗時與失敗原因）。呼叫紀錄關掉：它會帶請求網址與標頭，
-      // 標頭裡有使用者記住的詞；留下來的只有 `src/log.ts` 那幾種固定欄位。
+      // 只有 staging 保存紀錄（票 #401，查草稿耗時與失敗原因）。呼叫紀錄關掉：它會帶請求標頭，
+      // 標頭裡有使用者記住的詞。紀錄平台仍替 `src/log.ts` 的每一行附上請求方法、網址與路徑：
+      // 網址參數用 `redactQueryString` 去掉；路徑會留下，可以接受，因為路徑參數都是編號
+      // （隨機、摘要、序號或固定代碼，不含名稱與文字），雲端也不從網址參數讀資料（checkRules 守著）。
       ...(mode === "staging"
-        ? { observability: { enabled: true, logs: { enabled: true, invocationLogs: false, persist: true }, traces: { enabled: false } } }
+        ? {
+            observability: {
+              enabled: true,
+              redactQueryString: true,
+              logs: { enabled: true, invocationLogs: false, persist: true },
+              traces: { enabled: false },
+            },
+          }
         : {}),
       env: {
         // staging 的 `ENV` 由這裡決定；其他 mode 一律當 secret 宣告，值只能來自 `.dev.vars`，
