@@ -123,6 +123,7 @@ private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再�
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
 /** 票 #224：更新狀況輸入上限與契約 CreateDealUpdateRequest.text 相同（1–4000 字）。 */
 private const val MAX_STATUS_UPDATE_CHARS = 4_000
+private const val NOTICE_TODO_CHARS = 22
 
 /** 希望卡「稍後」：明天 09:00 台北時間再問，由手機換算成絕對時間。 */
 private val FACT_SNOOZE_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
@@ -3061,6 +3062,8 @@ class T1Presenter(
             dueEdit?.phase == DueEditPhase.Rejected
         ) return null
         val data = repository ?: return null
+        // 動作一收下，清單就可能拿掉這一件：提示要寫的名字先記下（票 #365）。
+        val title = todoNoticeTitle(todoId)
         val id = data.todoActionOnline(todoId, kind, snoozeUntilMs, replyText, removalReason)
         if (id != null) {
             when (kind) {
@@ -3075,17 +3078,21 @@ class T1Presenter(
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     noticeWithUndo("已移除這張待辦卡", id, reasons = TODO_REMOVAL_REASON_LABELS)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> noticeWithUndo("已加入待辦", id)
-                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
-                    val title = due?.takeIf { it.todoId == todoId }?.text
-                        ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
-                        ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
-                        ?: "這件待辦"
-                    noticeWithUndo("已完成「$title」", id)
-                }
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> noticeWithUndo("已完成「$title」", id)
                 else -> Unit
             }
         }
         return id
+    }
+
+    /** 提示裡寫的待辦內容；太長截斷（單件頁、草稿頁、案子頁同一份）。 */
+    private fun todoNoticeTitle(todoId: String): String {
+        val text = due?.takeIf { it.todoId == todoId }?.text
+            ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: return "這件待辦"
+        if (text.codePointCount(0, text.length) <= NOTICE_TODO_CHARS) return text
+        return text.substring(0, text.offsetByCodePoints(0, NOTICE_TODO_CHARS)) + "…"
     }
 
     override fun recordTodoRemovalReason(
