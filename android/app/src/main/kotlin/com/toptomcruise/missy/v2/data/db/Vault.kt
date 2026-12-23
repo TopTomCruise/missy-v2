@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
+import com.toptomcruise.missy.v2.data.judgement.SHORT_CALL_MAX_MS
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.CloudContact
 import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
@@ -235,8 +236,6 @@ class Vault(
         receipt: Handoff_receipt,
         /** 電話來電／去電，或公司電話與 Meet 帶了名稱時才有本機通話標籤；與場次、收據同一個交易寫入。 */
         callLabel: Call_label? = null,
-        /** 票 #233：已存聯絡人的號碼在這一次交易就記成聯絡人，不另開判斷。 */
-        judgement: CallJudgementRow? = null,
         /** 票 #232：號碼／LINE 名稱配對結果與場次同一個交易寫入，重送不會重配。 */
         callMatch: LocalCallMatchRecord? = null,
         /** 票 #339：略過清單與「以後都略過」比對用；同一個交易寫入後立刻套本機規則。 */
@@ -253,13 +252,6 @@ class Vault(
                     recording_id = callLabel.recording_id,
                     direction = callLabel.direction,
                     counterpart_name = callLabel.counterpart_name,
-                )
-            }
-            if (judgement != null) {
-                q.insertCallJudgementIfAbsent(
-                    recording_id = judgement.recording_id,
-                    result = judgement.result,
-                    judged_at = judgement.judged_at,
                 )
             }
             q.insertRecordingSession(
@@ -299,7 +291,13 @@ class Vault(
                 recording_id = receipt.recording_id,
                 reason = receipt.reason,
             )
-            decideCallLocally(session.recording_id, clock.nowMs())
+            // 票 #385：短通話排在聯絡人之前，而且只在收件這裡判——更新前收進來的不回頭略過。
+            // 長度是實際音檔各段加總；0 代表讀不到，不算短。
+            if (session.duration_ms in 1..SHORT_CALL_MAX_MS) {
+                recordCallJudgementIfAbsent(session.recording_id, CallJudgementOutcome.TOO_SHORT, clock.nowMs(), skip = true)
+            } else {
+                decideCallLocally(session.recording_id, clock.nowMs())
+            }
         }
     }
 
@@ -321,8 +319,6 @@ class Vault(
     fun allCallLabels(): List<Call_label> = q.selectAllCallLabels().executeAsList()
 
     // ---------------------------------------------------------------- 通話判斷（票 #233）
-
-    fun hasSavedContactPhone(phone: String?): Boolean = ContactMatcher.anyMatchesSavedPhone(allContacts(), phone)
 
     // ---------------------------------------------------------------- 通話品牌配對（票 #232）
 

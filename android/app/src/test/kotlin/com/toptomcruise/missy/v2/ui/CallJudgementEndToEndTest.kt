@@ -94,7 +94,7 @@ class CallJudgementEndToEndTest : AccountSwitchTestBase() {
         ShadowLog.clear()
         val stored = account.repository.acceptCallHandoff(
             handoff = step.handoff,
-            open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = verifiedName,
             verifiedPhoneNumber = verifiedPhone,
         ) as CallHandoffResult.Stored

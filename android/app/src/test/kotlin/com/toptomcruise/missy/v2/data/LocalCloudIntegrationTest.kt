@@ -685,7 +685,11 @@ class LocalCloudIntegrationTest {
             )
             val stored = store.accept(
                 com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff(),
-                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(
+                    com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(
+                        com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES,
+                    ),
+                ),
             )
             assertTrue(stored is com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored, "交接要先收下：$stored")
             val recordingId = (stored as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored).recordingId
