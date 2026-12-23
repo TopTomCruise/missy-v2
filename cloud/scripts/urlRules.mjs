@@ -31,6 +31,7 @@ const ID_PARAMS = new Set([
   "todoId",
   "brandFactId",
   "suggestionId",
+  "noteId",
 ]);
 
 export function pathParamProblems(paths) {

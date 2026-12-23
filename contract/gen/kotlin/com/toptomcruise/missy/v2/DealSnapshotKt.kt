@@ -287,7 +287,205 @@ public object DealSnapshotKt {
 @kotlin.jvm.JvmName("setDraftIds")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, DraftIdsProxy>.clear() {
       _builder.clearDraftIds()
-    }}
+    }
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class NotesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     */
+     public val notes: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.notesList
+      )
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     * @param value The notes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addNotes")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.add(value: com.toptomcruise.missy.v2.DealNote) {
+      _builder.addNotes(value)
+    }
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     * @param value The notes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignNotes")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.plusAssign(value: com.toptomcruise.missy.v2.DealNote) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     * @param values The notes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllNotes")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealNote>) {
+      _builder.addAllNotes(values)
+    }
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     * @param values The notes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllNotes")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealNote>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     * @param index The index to set the value at.
+     * @param value The notes to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setNotes")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DealNote) {
+      _builder.setNotes(index, value)
+    }
+    /**
+     * ```
+     * 票 #396：全部紀錄
+     * ```
+     *
+     * `repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearNotes")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.clear() {
+      _builder.clearNotes()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class AppliedUpdatesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     */
+     public val appliedUpdates: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.appliedUpdatesList
+      )
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     * @param value The appliedUpdates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAppliedUpdates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.add(value: com.toptomcruise.missy.v2.DealUpdateSuggestion) {
+      _builder.addAppliedUpdates(value)
+    }
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     * @param value The appliedUpdates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAppliedUpdates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.plusAssign(value: com.toptomcruise.missy.v2.DealUpdateSuggestion) {
+      add(value)
+    }
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     * @param values The appliedUpdates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllAppliedUpdates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealUpdateSuggestion>) {
+      _builder.addAllAppliedUpdates(values)
+    }
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     * @param values The appliedUpdates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllAppliedUpdates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealUpdateSuggestion>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     * @param index The index to set the value at.
+     * @param value The appliedUpdates to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setAppliedUpdates")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DealUpdateSuggestion) {
+      _builder.setAppliedUpdates(index, value)
+    }
+    /**
+     * ```
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * ```
+     *
+     * `repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearAppliedUpdates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.clear() {
+      _builder.clearAppliedUpdates()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.DealSnapshot.copy(block: `com.toptomcruise.missy.v2`.DealSnapshotKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.DealSnapshot =

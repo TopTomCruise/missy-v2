@@ -2963,6 +2963,7 @@ describe("更新狀況：回答待查（票 #286）", () => {
       ...beforeApply,
       facts: applied.body.facts,
       todos: applied.body.todos,
+      appliedUpdates: [expect.objectContaining({ status: "DEAL_UPDATE_STATUS_APPLIED" })],
     });
   });
 

@@ -1010,6 +1010,44 @@ private static final long serialVersionUID = 0L;
     return terminologySuggestions_.get(index);
   }
 
+  public static final int OCCURRED_AT_FIELD_NUMBER = 27;
+  private com.google.protobuf.Timestamp occurredAt_;
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   * @return Whether the occurredAt field is set.
+   */
+  @java.lang.Override
+  public boolean hasOccurredAt() {
+    return ((bitField0_ & 0x00000010) != 0);
+  }
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   * @return The occurredAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getOccurredAt() {
+    return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
+  }
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getOccurredAtOrBuilder() {
+    return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1101,6 +1139,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < terminologySuggestions_.size(); i++) {
       output.writeMessage(26, terminologySuggestions_.get(i));
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      output.writeMessage(27, getOccurredAt());
     }
     getUnknownFields().writeTo(output);
   }
@@ -1206,6 +1247,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(26, terminologySuggestions_.get(i));
     }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(27, getOccurredAt());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1280,6 +1325,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getSuggestedBrandName())) return false;
     if (!getTerminologySuggestionsList()
         .equals(other.getTerminologySuggestionsList())) return false;
+    if (hasOccurredAt() != other.hasOccurredAt()) return false;
+    if (hasOccurredAt()) {
+      if (!getOccurredAt()
+          .equals(other.getOccurredAt())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1365,6 +1415,10 @@ private static final long serialVersionUID = 0L;
     if (getTerminologySuggestionsCount() > 0) {
       hash = (37 * hash) + TERMINOLOGY_SUGGESTIONS_FIELD_NUMBER;
       hash = (53 * hash) + getTerminologySuggestionsList().hashCode();
+    }
+    if (hasOccurredAt()) {
+      hash = (37 * hash) + OCCURRED_AT_FIELD_NUMBER;
+      hash = (53 * hash) + getOccurredAt().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -1507,6 +1561,7 @@ private static final long serialVersionUID = 0L;
         internalGetItemsFieldBuilder();
         internalGetBrandFactsFieldBuilder();
         internalGetTerminologySuggestionsFieldBuilder();
+        internalGetOccurredAtFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1597,6 +1652,11 @@ private static final long serialVersionUID = 0L;
         terminologySuggestionsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x02000000);
+      occurredAt_ = null;
+      if (occurredAtBuilder_ != null) {
+        occurredAtBuilder_.dispose();
+        occurredAtBuilder_ = null;
+      }
       return this;
     }
 
@@ -1766,6 +1826,12 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x01000000) != 0)) {
         result.suggestedBrandName_ = suggestedBrandName_;
+      }
+      if (((from_bitField0_ & 0x04000000) != 0)) {
+        result.occurredAt_ = occurredAtBuilder_ == null
+            ? occurredAt_
+            : occurredAtBuilder_.build();
+        to_bitField0_ |= 0x00000010;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -2039,6 +2105,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.hasOccurredAt()) {
+        mergeOccurredAt(other.getOccurredAt());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2259,6 +2328,13 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 210
+            case 218: {
+              input.readMessage(
+                  internalGetOccurredAtFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x04000000;
+              break;
+            } // case 218
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -5678,6 +5754,163 @@ private static final long serialVersionUID = 0L;
         terminologySuggestions_ = null;
       }
       return terminologySuggestionsBuilder_;
+    }
+
+    private com.google.protobuf.Timestamp occurredAt_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> occurredAtBuilder_;
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     * @return Whether the occurredAt field is set.
+     */
+    public boolean hasOccurredAt() {
+      return ((bitField0_ & 0x04000000) != 0);
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     * @return The occurredAt.
+     */
+    public com.google.protobuf.Timestamp getOccurredAt() {
+      if (occurredAtBuilder_ == null) {
+        return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
+      } else {
+        return occurredAtBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public Builder setOccurredAt(com.google.protobuf.Timestamp value) {
+      if (occurredAtBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        occurredAt_ = value;
+      } else {
+        occurredAtBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x04000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public Builder setOccurredAt(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (occurredAtBuilder_ == null) {
+        occurredAt_ = builderForValue.build();
+      } else {
+        occurredAtBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x04000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public Builder mergeOccurredAt(com.google.protobuf.Timestamp value) {
+      if (occurredAtBuilder_ == null) {
+        if (((bitField0_ & 0x04000000) != 0) &&
+          occurredAt_ != null &&
+          occurredAt_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getOccurredAtBuilder().mergeFrom(value);
+        } else {
+          occurredAt_ = value;
+        }
+      } else {
+        occurredAtBuilder_.mergeFrom(value);
+      }
+      if (occurredAt_ != null) {
+        bitField0_ |= 0x04000000;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public Builder clearOccurredAt() {
+      bitField0_ = (bitField0_ & ~0x04000000);
+      occurredAt_ = null;
+      if (occurredAtBuilder_ != null) {
+        occurredAtBuilder_.dispose();
+        occurredAtBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getOccurredAtBuilder() {
+      bitField0_ |= 0x04000000;
+      onChanged();
+      return internalGetOccurredAtFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getOccurredAtOrBuilder() {
+      if (occurredAtBuilder_ != null) {
+        return occurredAtBuilder_.getMessageOrBuilder();
+      } else {
+        return occurredAt_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
+      }
+    }
+    /**
+     * <pre>
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetOccurredAtFieldBuilder() {
+      if (occurredAtBuilder_ == null) {
+        occurredAtBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getOccurredAt(),
+                getParentForChildren(),
+                isClean());
+        occurredAt_ = null;
+      }
+      return occurredAtBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

@@ -37,6 +37,8 @@ private static final long serialVersionUID = 0L;
     todos_ = java.util.Collections.emptyList();
     draftIds_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    notes_ = java.util.Collections.emptyList();
+    appliedUpdates_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -237,6 +239,128 @@ private static final long serialVersionUID = 0L;
     return draftIds_.getByteString(index);
   }
 
+  public static final int NOTES_FIELD_NUMBER = 6;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DealNote> notes_;
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DealNote> getNotesList() {
+    return notes_;
+  }
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DealNoteOrBuilder> 
+      getNotesOrBuilderList() {
+    return notes_;
+  }
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  @java.lang.Override
+  public int getNotesCount() {
+    return notes_.size();
+  }
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealNote getNotes(int index) {
+    return notes_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealNoteOrBuilder getNotesOrBuilder(
+      int index) {
+    return notes_.get(index);
+  }
+
+  public static final int APPLIED_UPDATES_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion> appliedUpdates_;
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion> getAppliedUpdatesList() {
+    return appliedUpdates_;
+  }
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder> 
+      getAppliedUpdatesOrBuilderList() {
+    return appliedUpdates_;
+  }
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  @java.lang.Override
+  public int getAppliedUpdatesCount() {
+    return appliedUpdates_.size();
+  }
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSuggestion getAppliedUpdates(int index) {
+    return appliedUpdates_.get(index);
+  }
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder getAppliedUpdatesOrBuilder(
+      int index) {
+    return appliedUpdates_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -265,6 +389,12 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < draftIds_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 5, draftIds_.getRaw(i));
+    }
+    for (int i = 0; i < notes_.size(); i++) {
+      output.writeMessage(6, notes_.get(i));
+    }
+    for (int i = 0; i < appliedUpdates_.size(); i++) {
+      output.writeMessage(7, appliedUpdates_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -298,6 +428,14 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getDraftIdsList().size();
     }
+    for (int i = 0; i < notes_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, notes_.get(i));
+    }
+    for (int i = 0; i < appliedUpdates_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, appliedUpdates_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -326,6 +464,10 @@ private static final long serialVersionUID = 0L;
         .equals(other.getTodosList())) return false;
     if (!getDraftIdsList()
         .equals(other.getDraftIdsList())) return false;
+    if (!getNotesList()
+        .equals(other.getNotesList())) return false;
+    if (!getAppliedUpdatesList()
+        .equals(other.getAppliedUpdatesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -354,6 +496,14 @@ private static final long serialVersionUID = 0L;
     if (getDraftIdsCount() > 0) {
       hash = (37 * hash) + DRAFT_IDS_FIELD_NUMBER;
       hash = (53 * hash) + getDraftIdsList().hashCode();
+    }
+    if (getNotesCount() > 0) {
+      hash = (37 * hash) + NOTES_FIELD_NUMBER;
+      hash = (53 * hash) + getNotesList().hashCode();
+    }
+    if (getAppliedUpdatesCount() > 0) {
+      hash = (37 * hash) + APPLIED_UPDATES_FIELD_NUMBER;
+      hash = (53 * hash) + getAppliedUpdatesList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -492,6 +642,8 @@ private static final long serialVersionUID = 0L;
         internalGetDealFieldBuilder();
         internalGetFactsFieldBuilder();
         internalGetTodosFieldBuilder();
+        internalGetNotesFieldBuilder();
+        internalGetAppliedUpdatesFieldBuilder();
       }
     }
     @java.lang.Override
@@ -520,6 +672,20 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000008);
       draftIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      if (notesBuilder_ == null) {
+        notes_ = java.util.Collections.emptyList();
+      } else {
+        notes_ = null;
+        notesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000020);
+      if (appliedUpdatesBuilder_ == null) {
+        appliedUpdates_ = java.util.Collections.emptyList();
+      } else {
+        appliedUpdates_ = null;
+        appliedUpdatesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000040);
       return this;
     }
 
@@ -570,6 +736,24 @@ private static final long serialVersionUID = 0L;
         result.todos_ = todos_;
       } else {
         result.todos_ = todosBuilder_.build();
+      }
+      if (notesBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0)) {
+          notes_ = java.util.Collections.unmodifiableList(notes_);
+          bitField0_ = (bitField0_ & ~0x00000020);
+        }
+        result.notes_ = notes_;
+      } else {
+        result.notes_ = notesBuilder_.build();
+      }
+      if (appliedUpdatesBuilder_ == null) {
+        if (((bitField0_ & 0x00000040) != 0)) {
+          appliedUpdates_ = java.util.Collections.unmodifiableList(appliedUpdates_);
+          bitField0_ = (bitField0_ & ~0x00000040);
+        }
+        result.appliedUpdates_ = appliedUpdates_;
+      } else {
+        result.appliedUpdates_ = appliedUpdatesBuilder_.build();
       }
     }
 
@@ -674,6 +858,58 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
+      if (notesBuilder_ == null) {
+        if (!other.notes_.isEmpty()) {
+          if (notes_.isEmpty()) {
+            notes_ = other.notes_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+          } else {
+            ensureNotesIsMutable();
+            notes_.addAll(other.notes_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.notes_.isEmpty()) {
+          if (notesBuilder_.isEmpty()) {
+            notesBuilder_.dispose();
+            notesBuilder_ = null;
+            notes_ = other.notes_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+            notesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetNotesFieldBuilder() : null;
+          } else {
+            notesBuilder_.addAllMessages(other.notes_);
+          }
+        }
+      }
+      if (appliedUpdatesBuilder_ == null) {
+        if (!other.appliedUpdates_.isEmpty()) {
+          if (appliedUpdates_.isEmpty()) {
+            appliedUpdates_ = other.appliedUpdates_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+          } else {
+            ensureAppliedUpdatesIsMutable();
+            appliedUpdates_.addAll(other.appliedUpdates_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.appliedUpdates_.isEmpty()) {
+          if (appliedUpdatesBuilder_.isEmpty()) {
+            appliedUpdatesBuilder_.dispose();
+            appliedUpdatesBuilder_ = null;
+            appliedUpdates_ = other.appliedUpdates_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+            appliedUpdatesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetAppliedUpdatesFieldBuilder() : null;
+          } else {
+            appliedUpdatesBuilder_.addAllMessages(other.appliedUpdates_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -744,6 +980,32 @@ private static final long serialVersionUID = 0L;
               draftIds_.add(s);
               break;
             } // case 42
+            case 50: {
+              com.toptomcruise.missy.v2.DealNote m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DealNote.parser(),
+                      extensionRegistry);
+              if (notesBuilder_ == null) {
+                ensureNotesIsMutable();
+                notes_.add(m);
+              } else {
+                notesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 50
+            case 58: {
+              com.toptomcruise.missy.v2.DealUpdateSuggestion m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DealUpdateSuggestion.parser(),
+                      extensionRegistry);
+              if (appliedUpdatesBuilder_ == null) {
+                ensureAppliedUpdatesIsMutable();
+                appliedUpdates_.add(m);
+              } else {
+                appliedUpdatesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1543,6 +1805,630 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000010;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DealNote> notes_ =
+      java.util.Collections.emptyList();
+    private void ensureNotesIsMutable() {
+      if (!((bitField0_ & 0x00000020) != 0)) {
+        notes_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DealNote>(notes_);
+        bitField0_ |= 0x00000020;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealNote, com.toptomcruise.missy.v2.DealNote.Builder, com.toptomcruise.missy.v2.DealNoteOrBuilder> notesBuilder_;
+
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealNote> getNotesList() {
+      if (notesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(notes_);
+      } else {
+        return notesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public int getNotesCount() {
+      if (notesBuilder_ == null) {
+        return notes_.size();
+      } else {
+        return notesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealNote getNotes(int index) {
+      if (notesBuilder_ == null) {
+        return notes_.get(index);
+      } else {
+        return notesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder setNotes(
+        int index, com.toptomcruise.missy.v2.DealNote value) {
+      if (notesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureNotesIsMutable();
+        notes_.set(index, value);
+        onChanged();
+      } else {
+        notesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder setNotes(
+        int index, com.toptomcruise.missy.v2.DealNote.Builder builderForValue) {
+      if (notesBuilder_ == null) {
+        ensureNotesIsMutable();
+        notes_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        notesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder addNotes(com.toptomcruise.missy.v2.DealNote value) {
+      if (notesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureNotesIsMutable();
+        notes_.add(value);
+        onChanged();
+      } else {
+        notesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder addNotes(
+        int index, com.toptomcruise.missy.v2.DealNote value) {
+      if (notesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureNotesIsMutable();
+        notes_.add(index, value);
+        onChanged();
+      } else {
+        notesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder addNotes(
+        com.toptomcruise.missy.v2.DealNote.Builder builderForValue) {
+      if (notesBuilder_ == null) {
+        ensureNotesIsMutable();
+        notes_.add(builderForValue.build());
+        onChanged();
+      } else {
+        notesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder addNotes(
+        int index, com.toptomcruise.missy.v2.DealNote.Builder builderForValue) {
+      if (notesBuilder_ == null) {
+        ensureNotesIsMutable();
+        notes_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        notesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder addAllNotes(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DealNote> values) {
+      if (notesBuilder_ == null) {
+        ensureNotesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, notes_);
+        onChanged();
+      } else {
+        notesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder clearNotes() {
+      if (notesBuilder_ == null) {
+        notes_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000020);
+        onChanged();
+      } else {
+        notesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public Builder removeNotes(int index) {
+      if (notesBuilder_ == null) {
+        ensureNotesIsMutable();
+        notes_.remove(index);
+        onChanged();
+      } else {
+        notesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealNote.Builder getNotesBuilder(
+        int index) {
+      return internalGetNotesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealNoteOrBuilder getNotesOrBuilder(
+        int index) {
+      if (notesBuilder_ == null) {
+        return notes_.get(index);  } else {
+        return notesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DealNoteOrBuilder> 
+         getNotesOrBuilderList() {
+      if (notesBuilder_ != null) {
+        return notesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(notes_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealNote.Builder addNotesBuilder() {
+      return internalGetNotesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DealNote.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealNote.Builder addNotesBuilder(
+        int index) {
+      return internalGetNotesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DealNote.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #396：全部紀錄
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealNote.Builder> 
+         getNotesBuilderList() {
+      return internalGetNotesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealNote, com.toptomcruise.missy.v2.DealNote.Builder, com.toptomcruise.missy.v2.DealNoteOrBuilder> 
+        internalGetNotesFieldBuilder() {
+      if (notesBuilder_ == null) {
+        notesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DealNote, com.toptomcruise.missy.v2.DealNote.Builder, com.toptomcruise.missy.v2.DealNoteOrBuilder>(
+                notes_,
+                ((bitField0_ & 0x00000020) != 0),
+                getParentForChildren(),
+                isClean());
+        notes_ = null;
+      }
+      return notesBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion> appliedUpdates_ =
+      java.util.Collections.emptyList();
+    private void ensureAppliedUpdatesIsMutable() {
+      if (!((bitField0_ & 0x00000040) != 0)) {
+        appliedUpdates_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DealUpdateSuggestion>(appliedUpdates_);
+        bitField0_ |= 0x00000040;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSuggestion, com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder, com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder> appliedUpdatesBuilder_;
+
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion> getAppliedUpdatesList() {
+      if (appliedUpdatesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(appliedUpdates_);
+      } else {
+        return appliedUpdatesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public int getAppliedUpdatesCount() {
+      if (appliedUpdatesBuilder_ == null) {
+        return appliedUpdates_.size();
+      } else {
+        return appliedUpdatesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSuggestion getAppliedUpdates(int index) {
+      if (appliedUpdatesBuilder_ == null) {
+        return appliedUpdates_.get(index);
+      } else {
+        return appliedUpdatesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder setAppliedUpdates(
+        int index, com.toptomcruise.missy.v2.DealUpdateSuggestion value) {
+      if (appliedUpdatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.set(index, value);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder setAppliedUpdates(
+        int index, com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder builderForValue) {
+      if (appliedUpdatesBuilder_ == null) {
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder addAppliedUpdates(com.toptomcruise.missy.v2.DealUpdateSuggestion value) {
+      if (appliedUpdatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.add(value);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder addAppliedUpdates(
+        int index, com.toptomcruise.missy.v2.DealUpdateSuggestion value) {
+      if (appliedUpdatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.add(index, value);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder addAppliedUpdates(
+        com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder builderForValue) {
+      if (appliedUpdatesBuilder_ == null) {
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.add(builderForValue.build());
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder addAppliedUpdates(
+        int index, com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder builderForValue) {
+      if (appliedUpdatesBuilder_ == null) {
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder addAllAppliedUpdates(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DealUpdateSuggestion> values) {
+      if (appliedUpdatesBuilder_ == null) {
+        ensureAppliedUpdatesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, appliedUpdates_);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder clearAppliedUpdates() {
+      if (appliedUpdatesBuilder_ == null) {
+        appliedUpdates_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000040);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public Builder removeAppliedUpdates(int index) {
+      if (appliedUpdatesBuilder_ == null) {
+        ensureAppliedUpdatesIsMutable();
+        appliedUpdates_.remove(index);
+        onChanged();
+      } else {
+        appliedUpdatesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder getAppliedUpdatesBuilder(
+        int index) {
+      return internalGetAppliedUpdatesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder getAppliedUpdatesOrBuilder(
+        int index) {
+      if (appliedUpdatesBuilder_ == null) {
+        return appliedUpdates_.get(index);  } else {
+        return appliedUpdatesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder> 
+         getAppliedUpdatesOrBuilderList() {
+      if (appliedUpdatesBuilder_ != null) {
+        return appliedUpdatesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(appliedUpdates_);
+      }
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder addAppliedUpdatesBuilder() {
+      return internalGetAppliedUpdatesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DealUpdateSuggestion.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder addAppliedUpdatesBuilder(
+        int index) {
+      return internalGetAppliedUpdatesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DealUpdateSuggestion.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 按完成套用過的更新狀況，只供唯讀顯示
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder> 
+         getAppliedUpdatesBuilderList() {
+      return internalGetAppliedUpdatesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSuggestion, com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder, com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder> 
+        internalGetAppliedUpdatesFieldBuilder() {
+      if (appliedUpdatesBuilder_ == null) {
+        appliedUpdatesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateSuggestion, com.toptomcruise.missy.v2.DealUpdateSuggestion.Builder, com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder>(
+                appliedUpdates_,
+                ((bitField0_ & 0x00000040) != 0),
+                getParentForChildren(),
+                isClean());
+        appliedUpdates_ = null;
+      }
+      return appliedUpdatesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealSnapshot)

@@ -41,6 +41,7 @@ private static final long serialVersionUID = 0L;
     brandDisplayName_ = "";
     stage_ = 0;
     stageHistory_ = java.util.Collections.emptyList();
+    lastNoteOn_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -407,6 +408,68 @@ private static final long serialVersionUID = 0L;
     return stageHistory_.get(index);
   }
 
+  public static final int LAST_NOTE_ON_FIELD_NUMBER = 11;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object lastNoteOn_ = "";
+  /**
+   * <pre>
+   * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+   * </pre>
+   *
+   * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+   * @return The lastNoteOn.
+   */
+  @java.lang.Override
+  public java.lang.String getLastNoteOn() {
+    java.lang.Object ref = lastNoteOn_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      lastNoteOn_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+   * </pre>
+   *
+   * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+   * @return The bytes for lastNoteOn.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getLastNoteOnBytes() {
+    java.lang.Object ref = lastNoteOn_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      lastNoteOn_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int NOTES_REVISION_FIELD_NUMBER = 12;
+  private long notesRevision_ = 0L;
+  /**
+   * <pre>
+   * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+   * </pre>
+   *
+   * <code>int64 notes_revision = 12 [json_name = "notesRevision"];</code>
+   * @return The notesRevision.
+   */
+  @java.lang.Override
+  public long getNotesRevision() {
+    return notesRevision_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -450,6 +513,12 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < stageHistory_.size(); i++) {
       output.writeMessage(10, stageHistory_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(lastNoteOn_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 11, lastNoteOn_);
+    }
+    if (notesRevision_ != 0L) {
+      output.writeInt64(12, notesRevision_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -495,6 +564,13 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(10, stageHistory_.get(i));
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(lastNoteOn_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(11, lastNoteOn_);
+    }
+    if (notesRevision_ != 0L) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt64Size(12, notesRevision_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -535,6 +611,10 @@ private static final long serialVersionUID = 0L;
     if (stage_ != other.stage_) return false;
     if (!getStageHistoryList()
         .equals(other.getStageHistoryList())) return false;
+    if (!getLastNoteOn()
+        .equals(other.getLastNoteOn())) return false;
+    if (getNotesRevision()
+        != other.getNotesRevision()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -573,6 +653,11 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + STAGE_HISTORY_FIELD_NUMBER;
       hash = (53 * hash) + getStageHistoryList().hashCode();
     }
+    hash = (37 * hash) + LAST_NOTE_ON_FIELD_NUMBER;
+    hash = (53 * hash) + getLastNoteOn().hashCode();
+    hash = (37 * hash) + NOTES_REVISION_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+        getNotesRevision());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -742,6 +827,8 @@ private static final long serialVersionUID = 0L;
         stageHistoryBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000200);
+      lastNoteOn_ = "";
+      notesRevision_ = 0L;
       return this;
     }
 
@@ -822,6 +909,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000100) != 0)) {
         result.stage_ = stage_;
       }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.lastNoteOn_ = lastNoteOn_;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.notesRevision_ = notesRevision_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -899,6 +992,14 @@ private static final long serialVersionUID = 0L;
             stageHistoryBuilder_.addAllMessages(other.stageHistory_);
           }
         }
+      }
+      if (!other.getLastNoteOn().isEmpty()) {
+        lastNoteOn_ = other.lastNoteOn_;
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
+      if (other.getNotesRevision() != 0L) {
+        setNotesRevision(other.getNotesRevision());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -988,6 +1089,16 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 82
+            case 90: {
+              lastNoteOn_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
+            case 96: {
+              notesRevision_ = input.readInt64();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 96
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2035,6 +2146,142 @@ private static final long serialVersionUID = 0L;
         stageHistory_ = null;
       }
       return stageHistoryBuilder_;
+    }
+
+    private java.lang.Object lastNoteOn_ = "";
+    /**
+     * <pre>
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * </pre>
+     *
+     * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+     * @return The lastNoteOn.
+     */
+    public java.lang.String getLastNoteOn() {
+      java.lang.Object ref = lastNoteOn_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        lastNoteOn_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * </pre>
+     *
+     * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+     * @return The bytes for lastNoteOn.
+     */
+    public com.google.protobuf.ByteString
+        getLastNoteOnBytes() {
+      java.lang.Object ref = lastNoteOn_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        lastNoteOn_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * </pre>
+     *
+     * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+     * @param value The lastNoteOn to set.
+     * @return This builder for chaining.
+     */
+    public Builder setLastNoteOn(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      lastNoteOn_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * </pre>
+     *
+     * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearLastNoteOn() {
+      lastNoteOn_ = getDefaultInstance().getLastNoteOn();
+      bitField0_ = (bitField0_ & ~0x00000400);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * </pre>
+     *
+     * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+     * @param value The bytes for lastNoteOn to set.
+     * @return This builder for chaining.
+     */
+    public Builder setLastNoteOnBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      lastNoteOn_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+
+    private long notesRevision_ ;
+    /**
+     * <pre>
+     * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+     * </pre>
+     *
+     * <code>int64 notes_revision = 12 [json_name = "notesRevision"];</code>
+     * @return The notesRevision.
+     */
+    @java.lang.Override
+    public long getNotesRevision() {
+      return notesRevision_;
+    }
+    /**
+     * <pre>
+     * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+     * </pre>
+     *
+     * <code>int64 notes_revision = 12 [json_name = "notesRevision"];</code>
+     * @param value The notesRevision to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNotesRevision(long value) {
+
+      notesRevision_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+     * </pre>
+     *
+     * <code>int64 notes_revision = 12 [json_name = "notesRevision"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNotesRevision() {
+      bitField0_ = (bitField0_ & ~0x00000800);
+      notesRevision_ = 0L;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Deal)

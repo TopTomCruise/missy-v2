@@ -60,14 +60,21 @@ data class BrandListEntry(
     val updatedAtMs: Long,
     /** 分在哪一區、長條與列尾寫哪一階（票 #395）。 */
     val standing: BrandStanding,
+    /** 最後一次聯絡是哪一天（票 #396）；沒有往來是 null。 */
+    val lastContact: java.time.LocalDate? = null,
 )
 
 /** 清單的每一列：商機數、分區與階段；最近有更新的在前，同時間依名稱。 */
-fun brandListEntries(brands: Map<String, String>, deals: List<Deal>, updated: Map<String, Long>): List<BrandListEntry> {
+fun brandListEntries(
+    brands: Map<String, String>,
+    deals: List<Deal>,
+    updated: Map<String, Long>,
+    lastContact: Map<String, java.time.LocalDate> = emptyMap(),
+): List<BrandListEntry> {
     val counts = deals.groupingBy { it.brandId }.eachCount()
     val standings = brandStandings(brands.keys.toList(), deals.map { it.brandId to it.stage.toPhase() })
     return brands
-        .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L, standings.getValue(id)) }
+        .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L, standings.getValue(id), lastContact[id]) }
         .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
 }
 
@@ -128,6 +135,17 @@ class BrandCatalog(
             vault.applyBrandRenameLocally(brandId, brand.displayName)
             // 本機改名會自己加一版；版本以雲端回的為準。
             vault.upsertBrandCache(brand)
+            bump()
+        }
+        return result
+    }
+
+    /** 寫品牌備註（票 #396）：雲端回的品牌（套用或衝突都是目前版本）寫回目錄快取。 */
+    suspend fun setNote(brandId: String, bodyJson: String): BrandMutationResult {
+        val client = api ?: throw ApiException("unsupported_action", 400, "這個版本還不能寫備註")
+        val result = client.setBrandNote(brandId, bodyJson)
+        if (result.brand.brandId == brandId && result.brand.displayName.isNotBlank()) {
+            vault.upsertBrandCache(result.brand)
             bump()
         }
         return result

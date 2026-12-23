@@ -47,6 +47,7 @@ import {
   BrandSchema,
   CreateBrandRequestSchema,
   RenameBrandSchema,
+  SetBrandNoteSchema,
   UndoCreateBrandResultSchema,
   type Brand,
 } from "../../contract/gen/ts/missy/v2/brand_pb.js";
@@ -62,6 +63,10 @@ import {
   DraftAssignmentTarget,
   RenameDealSchema,
   ChangeDealStageSchema,
+  CreateDealNoteSchema,
+  DealNoteMutationResultSchema,
+  DeleteDealNoteSchema,
+  EditDealNoteSchema,
   DealStage,
   DealStageActor,
   DealStageChangeSchema,
@@ -134,6 +139,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { openBody, type CheckedBody } from "./body";
+import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import {
   CONTACT_STATE_ACTIVE,
@@ -196,6 +202,7 @@ import {
   DealId,
   DraftId,
   LetterId,
+  NoteId,
   PendingId,
   RecordingId,
   SuggestionId,
@@ -234,6 +241,7 @@ interface DealRow {
   brandId: BrandId;
   shortName: string;
   stage: DealStage;
+  notesRevision: number;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -242,6 +250,7 @@ interface DealRow {
 interface BrandRow {
   brandId: BrandId;
   displayName: string;
+  note: string;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -593,6 +602,10 @@ type ReceiptOperation =
   | "deal_create"
   | "deal_rename"
   | "deal_stage"
+  | "deal_note_create"
+  | "deal_note_edit"
+  | "deal_note_delete"
+  | "brand_note"
   | "draft_assign"
   | "brand_rename"
   | "brand_create"
@@ -611,6 +624,10 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
+  "deal_note_create",
+  "deal_note_edit",
+  "deal_note_delete",
+  "brand_note",
   "draft_assign",
   "brand_rename",
   "brand_create",
@@ -1881,9 +1898,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.ensureBrand(brand.brandId);
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
-                            deal_id, assignment_status, assignment_source, suggested_short_name,
+                            started_at, deal_id, assignment_status, assignment_source, suggested_short_name,
                             brand_assignment_status, brand_assignment_source, suggested_brand_name, terminology_suggestions_json)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
         brand.brandId,
@@ -1923,6 +1940,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             }),
           ),
         ),
+        input.startedAt,
         guess,
         // 模型只在「有挑到這個品牌現有的案子」時才算系統猜的；其餘停在未歸案。
         guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
@@ -3045,6 +3063,38 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
+  /** 品牌備註（票 #396）：和改名比同一個版本；寫一樣的內容不動。 */
+  async setBrandNote(ctx: WorkspaceContext, brandIdRaw: string, raw: CheckedBody<typeof SetBrandNoteSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(SetBrandNoteSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    const brandId = BrandId.parse(brandIdRaw);
+    if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
+    if (mutation.entityId !== brandId) throw ApiError.badRequest("mutation.entity_id 必須等於 brand_id");
+    const note = brandNoteText(request.note);
+    const replayed = this.replayReceipt("brand_note", mutation);
+    if (replayed !== null) return replayed;
+    const brand = this.loadBrand(brandId);
+    if (brand === null) throw ApiError.notFound("找不到這個品牌");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(brand.revision)) {
+        return this.saveReceipt("brand_note", mutation, this.brandMutationResult(this.staleReceipt(mutation, "note", brand.revision), brand));
+      }
+      if (brand.note === note) {
+        return this.saveReceipt("brand_note", mutation, this.brandMutationResult(this.appliedReceipt(mutation, brand.revision), brand));
+      }
+      const updated: BrandRow = { ...brand, note, revision: brand.revision + 1, updatedAt: new Date().toISOString() };
+      this.sql().exec(
+        "UPDATE brand SET note = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
+        updated.note,
+        updated.revision,
+        updated.updatedAt,
+        brandId,
+      );
+      return this.saveReceipt("brand_note", mutation, this.brandMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
   /** 品牌改名唯一寫入路徑：人手動改名與更新狀況建議套用共用，只換名稱與版本、listed 標成清單可見。 */
   private applyBrandRename(brand: BrandRow, displayName: string, updatedAt: string): BrandRow {
     const updated: BrandRow = {
@@ -3346,7 +3396,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     const rows = this.sql()
       .exec(
         `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
-                deal.stage AS stage, deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
+                deal.stage AS stage, deal.notes_revision AS notes_revision, deal.revision AS revision,
+                deal.created_at AS created_at, deal.updated_at AS updated_at
            FROM deal JOIN brand ON brand.brand_id = deal.brand_id
           ORDER BY brand.rowid, deal.rowid`,
       )
@@ -3380,9 +3431,30 @@ export class WorkspaceDO extends DurableObject<Env> {
           facts: facts.map((row) => this.brandFactMessage(row)),
           todos: todos.map((row) => this.todoMessage(row, text(row, "draft_id"))),
           draftIds: drafts.map((row) => text(row, "draft_id")),
+          notes: noteMessages(this.sql(), dealId),
+          appliedUpdates: this.appliedDealUpdates(dealId),
         }),
       ),
     );
+  }
+
+  /** 按完成套用過的更新狀況（票 #396）：只列真的套用的項目，給往來時間軸唯讀顯示。 */
+  private appliedDealUpdates(dealId: DealId): DealUpdateSuggestion[] {
+    return this.sql()
+      .exec(
+        "SELECT suggestion_id, apply_result_json FROM deal_update_suggestion WHERE deal_id = ? AND status = ? ORDER BY created_at DESC, rowid DESC",
+        dealId,
+        DealUpdateStatus.APPLIED,
+      )
+      .toArray()
+      .map((row) => {
+        const message = this.dealUpdateSuggestionMessage(SuggestionId.trust(text(row, "suggestion_id")));
+        const outcomes = parseStoredApplyOutcomes(maybeText(row, "apply_result_json"));
+        message.items = message.items.filter((_item, index) => outcomes?.[index]?.applied === true);
+        delete message.expiresAt; // 套用過的不再到期
+        return message;
+      })
+      .filter((message) => message.items.length > 0);
   }
 
   /** 品牌頁手動開案；草稿歸案時走 AssignDraft，在同一個交易裡建案加搬遷。 */
@@ -3482,6 +3554,84 @@ export class WorkspaceDO extends DurableObject<Env> {
       );
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
+  }
+
+  // ---------------------------------------------------------------- 往來紀錄（票 #396）
+
+  async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(CreateDealNoteSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const text = noteText(request.text);
+    const occurredOn = noteDate(request.occurredOn, Date.now());
+    const replayed = this.replayReceipt("deal_note_create", mutation);
+    if (replayed !== null) return this.noteResult(replayed);
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      insertNote(this.sql(), dealId, text, occurredOn, new Date().toISOString());
+      return this.saveNoteReceipt("deal_note_create", mutation, this.appliedReceipt(mutation, 1), dealId);
+    });
+  }
+
+  async editDealNote(ctx: WorkspaceContext, noteIdRaw: string, raw: CheckedBody<typeof EditDealNoteSchema>): Promise<string> {
+    this.authorize(ctx);
+    const noteId = NoteId.parse(noteIdRaw);
+    if (!noteId) throw ApiError.badRequest("note_id 格式不正確");
+    const request = openBody(EditDealNoteSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    if (mutation.entityId !== noteId) throw ApiError.badRequest("mutation.entity_id 必須等於 note_id");
+    const text = noteText(request.text);
+    const occurredOn = noteDate(request.occurredOn, Date.now());
+    const replayed = this.replayReceipt("deal_note_edit", mutation);
+    if (replayed !== null) return this.noteResult(replayed);
+    const note = loadNote(this.sql(), noteId);
+    if (note === null) throw ApiError.notFound("找不到這筆紀錄");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(note.revision)) {
+        return this.saveNoteReceipt("deal_note_edit", mutation, this.staleReceipt(mutation, "note", note.revision), note.dealId);
+      }
+      updateNote(this.sql(), note, text, occurredOn, new Date().toISOString());
+      const revision = loadNote(this.sql(), noteId)?.revision ?? note.revision;
+      return this.saveNoteReceipt("deal_note_edit", mutation, this.appliedReceipt(mutation, revision), note.dealId);
+    });
+  }
+
+  async deleteDealNote(ctx: WorkspaceContext, noteIdRaw: string, raw: CheckedBody<typeof DeleteDealNoteSchema>): Promise<string> {
+    this.authorize(ctx);
+    const noteId = NoteId.parse(noteIdRaw);
+    if (!noteId) throw ApiError.badRequest("note_id 格式不正確");
+    const mutation = this.mutationOf(openBody(DeleteDealNoteSchema, raw).mutation);
+    if (mutation.entityId !== noteId) throw ApiError.badRequest("mutation.entity_id 必須等於 note_id");
+    const replayed = this.replayReceipt("deal_note_delete", mutation);
+    if (replayed !== null) return this.noteResult(replayed);
+    const note = loadNote(this.sql(), noteId);
+    if (note === null) throw ApiError.notFound("找不到這筆紀錄");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(note.revision)) {
+        return this.saveNoteReceipt("deal_note_delete", mutation, this.staleReceipt(mutation, "note", note.revision), note.dealId);
+      }
+      deleteNote(this.sql(), note);
+      return this.saveNoteReceipt("deal_note_delete", mutation, this.appliedReceipt(mutation, note.revision), note.dealId);
+    });
+  }
+
+  private saveNoteReceipt(operation: ReceiptOperation, mutation: MutationRef, receiptJson: string, dealId: string): string {
+    const stored = `{"receipt":${receiptJson},"dealId":${JSON.stringify(dealId)}}`;
+    return this.noteResult(this.saveReceipt(operation, mutation, stored));
+  }
+
+  /** 回執加上商機與它現在的全部紀錄；重送拿到的也是現在的內容。 */
+  private noteResult(stored: string): string {
+    const { receipt, dealId } = JSON.parse(stored) as { receipt: JsonValue; dealId: string };
+    const deal = this.loadDeal(DealId.trust(dealId));
+    const latest = create(DealNoteMutationResultSchema, {
+      ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
+      notes: noteMessages(this.sql(), dealId),
+    });
+    return JSON.stringify({ ...(toJson(DealNoteMutationResultSchema, latest) as Record<string, JsonValue>), receipt });
   }
 
   /**
@@ -3820,6 +3970,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       brandId: BrandId.trust(text(row, "brand_id")),
       displayName: text(row, "display_name"),
+      note: text(row, "note"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
@@ -3911,6 +4062,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       workspaceId: this.#workspaceId,
       brandId: brand.brandId,
       displayName: brand.displayName,
+      note: brand.note,
       revision: BigInt(brand.revision),
       createdAt: timestampFromDate(new Date(brand.createdAt)),
       updatedAt: timestampFromDate(new Date(brand.updatedAt)),
@@ -3920,7 +4072,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 伺服器發品牌 id；名字由呼叫端先驗過（純函式 normalizeBrandDisplayName）。listed＝明確建立或改名，清單一定列。 */
   private insertBrand(displayName: string, listed: boolean): BrandRow {
     const now = new Date().toISOString();
-    const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, revision: 1, createdAt: now, updatedAt: now };
+    const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, note: "", revision: 1, createdAt: now, updatedAt: now };
     this.sql().exec(
       `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at, listed) VALUES (?, ?, ?, ?, ?, ?)`,
       brand.brandId,
@@ -4002,6 +4154,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId: BrandId.trust(text(row, "brand_id")),
       shortName: text(row, "short_name"),
       stage: num(row, "stage"),
+      notesRevision: num(row, "notes_revision"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
@@ -4036,6 +4189,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandDisplayName: this.brandDisplayNameOf(deal.brandId),
       stage: deal.stage,
       stageHistory: this.dealStageHistory(deal.dealId),
+      lastNoteOn: lastNoteOn(this.sql(), deal.dealId),
+      notesRevision: BigInt(deal.notesRevision),
     });
   }
 
@@ -4046,6 +4201,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId,
       shortName,
       stage: DealStage.PROSPECT,
+      notesRevision: 0,
       revision: 1,
       createdAt: now,
       updatedAt: now,
@@ -4485,6 +4641,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           revision: BigInt(num(row, "revision")),
           state: num(row, "state") as DraftState,
           ...(readAt === null ? {} : { readAt: timestampFromDate(new Date(readAt)) }),
+          occurredAt: timestampFromDate(new Date(maybeText(row, "started_at") ?? text(row, "created_at"))),
           summary,
           pending,
           todos,

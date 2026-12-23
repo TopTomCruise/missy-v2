@@ -168,6 +168,7 @@ internal class BrandNameController(
                 entry.dealCount.takeIf { it > 0 || dealsReady },
                 entry.standing.stage,
                 entry.standing.section,
+                entry.lastContact,
             )
         }
 

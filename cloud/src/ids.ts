@@ -63,6 +63,7 @@ export const SuggestionId = idKind<"SuggestionId">("sugg");
 export const BrandId = idKind<"BrandId">("brand");
 export const BrandFactId = idKind<"BrandFactId">("bfact");
 export const DealId = idKind<"DealId">("deal");
+export const NoteId = idKind<"NoteId">("note");
 export const EvidenceId = idKind<"EvidenceId">("evidence");
 export const ClientMutationId = idKind<"ClientMutationId">("cm");
 export const TranscriptId = idKind<"TranscriptId">("transcript");

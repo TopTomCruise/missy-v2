@@ -173,4 +173,34 @@ public interface DealOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealStageChangeOrBuilder getStageHistoryOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+   * </pre>
+   *
+   * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+   * @return The lastNoteOn.
+   */
+  java.lang.String getLastNoteOn();
+  /**
+   * <pre>
+   * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+   * </pre>
+   *
+   * <code>string last_note_on = 11 [json_name = "lastNoteOn"];</code>
+   * @return The bytes for lastNoteOn.
+   */
+  com.google.protobuf.ByteString
+      getLastNoteOnBytes();
+
+  /**
+   * <pre>
+   * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+   * </pre>
+   *
+   * <code>int64 notes_revision = 12 [json_name = "notesRevision"];</code>
+   * @return The notesRevision.
+   */
+  long getNotesRevision();
 }

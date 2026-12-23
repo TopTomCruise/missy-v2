@@ -174,6 +174,31 @@ public object BrandKt {
 
     public val BrandKt.Dsl.updatedAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.updatedAtOrNull
+
+    /**
+     * ```
+     * 票 #396：品牌備註，最多 1000 字，沒有是空字串
+     * ```
+     *
+     * `string note = 7 [json_name = "note"];`
+     */
+    public var note: kotlin.String
+      @kotlin.jvm.JvmName("getNote")
+        get() = _builder.note
+      @kotlin.jvm.JvmName("setNote")
+        set(value) {
+        _builder.note = value
+      }
+    /**
+     * ```
+     * 票 #396：品牌備註，最多 1000 字，沒有是空字串
+     * ```
+     *
+     * `string note = 7 [json_name = "note"];`
+     */
+    public fun clearNote() {
+      _builder.clearNote()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

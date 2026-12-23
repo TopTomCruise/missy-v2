@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealNoteMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.DealUpdateApplyResult
@@ -69,6 +70,9 @@ data class GoogleSession(
     val token: String,
     val workspaceId: String,
 )
+
+private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備註"
+private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來"
 
 interface CloudApi {
     suspend fun devSession(workspaceId: String): String
@@ -138,6 +142,20 @@ interface CloudApi {
     /** `POST /v1/brands/:brandId/renames`：只改顯示名稱；版本對不上回 CONFLICT 與目前的品牌。 */
     suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能改品牌名稱")
+
+    /** 票 #396：品牌備註。 */
+    suspend fun setBrandNote(brandId: String, bodyJson: String): BrandMutationResult =
+        throw ApiException("unsupported_action", 400, OLD_CLOUD_BRAND_NOTE)
+
+    /** 票 #396：往來紀錄。 */
+    suspend fun createDealNote(dealId: String, bodyJson: String): DealNoteMutationResult =
+        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
+
+    suspend fun editDealNote(noteId: String, bodyJson: String): DealNoteMutationResult =
+        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
+
+    suspend fun deleteDealNote(noteId: String, bodyJson: String): DealNoteMutationResult =
+        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
 
     /** `GET /v1/contacts`：這個帳號的活躍聯絡人（只含品牌、稱呼、Email、職稱）。 */
     suspend fun listContacts(): ContactList = ContactList.getDefaultInstance()
@@ -436,6 +454,30 @@ class ApiClient(
     override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/renames").post(bodyJson.toRequestBody(jsonMedia)))
         BrandMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun setBrandNote(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {
+        val response = postNew("/v1/brands/$brandId/note", bodyJson, OLD_CLOUD_BRAND_NOTE)
+        BrandMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun createDealNote(dealId: String, bodyJson: String) = noteResult("/v1/deals/$dealId/notes", bodyJson)
+
+    override suspend fun editDealNote(noteId: String, bodyJson: String) = noteResult("/v1/notes/$noteId/edits", bodyJson)
+
+    override suspend fun deleteDealNote(noteId: String, bodyJson: String) = noteResult("/v1/notes/$noteId/delete", bodyJson)
+
+    private suspend fun noteResult(path: String, bodyJson: String): DealNoteMutationResult = withContext(Dispatchers.IO) {
+        val response = postNew(path, bodyJson, OLD_CLOUD_DEAL_NOTE)
+        DealNoteMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    /** 舊雲端沒有這個端點：404 不帶錯誤信封，跟「找不到這一筆」分得出來。 */
+    private fun postNew(path: String, bodyJson: String, unsupported: String): String = try {
+        execute(request(path).post(bodyJson.toRequestBody(jsonMedia)))
+    } catch (failure: ApiException) {
+        if (failure.status == 404 && failure.code != "not_found") throw ApiException("unsupported_action", 400, unsupported)
+        throw failure
     }
 
     override suspend fun listContacts(): ContactList = withContext(Dispatchers.IO) {

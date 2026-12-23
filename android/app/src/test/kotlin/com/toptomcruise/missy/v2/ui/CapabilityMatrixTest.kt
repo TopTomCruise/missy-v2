@@ -379,6 +379,24 @@ class CapabilityMatrixTest {
             "android:DealStageController.panelView",
             "android:DealStageController.open",
             "android:DealStageController.close",
+            // 票 #396：往來紀錄編輯頁、更新狀況唯讀面板、備註面板的開關與畫面投影
+            "android:T1Actions.openNote",
+            "android:T1Actions.closeNote",
+            "android:T1Actions.openUpdateRecord",
+            "android:T1Actions.dismissUpdateRecord",
+            "android:T1Actions.openBrandNote",
+            "android:T1Actions.dismissBrandNote",
+            "android:NoteController.reset",
+            "android:NoteController.view",
+            "android:NoteController.openedRecord",
+            "android:NoteController.open",
+            "android:NoteController.close",
+            "android:NoteController.openRecord",
+            "android:NoteController.closeRecord",
+            "android:BrandNoteController.reset",
+            "android:BrandNoteController.view",
+            "android:BrandNoteController.open",
+            "android:BrandNoteController.close",
         )
     }
 }

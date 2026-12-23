@@ -9,7 +9,7 @@ export const PARSE_BUDGET = {
   "src/google.ts": 1,
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,
-  "src/workspace-do.ts": 37,
+  "src/workspace-do.ts": 38,
 };
 
 // 每條路由把 DO 回的 JSON 原樣轉出去的固定寫法，不算（解析的是自己寫出去的東西）。

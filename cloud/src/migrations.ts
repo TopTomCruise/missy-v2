@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 interface Migration {
   readonly version: number;
@@ -407,6 +407,24 @@ const V19: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS deal_stage_change_deal ON deal_stage_change (deal_id)`,
 ];
 
+// v20：往來紀錄、品牌備註、草稿的開始時間（票 #396）。舊資料不補假紀錄，
+// 也不動 revision 與 updated_at；舊草稿沒有開始時間，讀的時候用建立時間。
+const V20: readonly MigrationStep[] = [
+  ...addColumn("deal", "notes_revision", "ALTER TABLE deal ADD COLUMN notes_revision INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("brand", "note", "ALTER TABLE brand ADD COLUMN note TEXT NOT NULL DEFAULT ''"),
+  ...addColumn("draft", "started_at", "ALTER TABLE draft ADD COLUMN started_at TEXT"),
+  `CREATE TABLE IF NOT EXISTS deal_note (
+     note_id TEXT PRIMARY KEY,
+     deal_id TEXT NOT NULL,
+     text TEXT NOT NULL,
+     occurred_on TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS deal_note_deal ON deal_note (deal_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -427,6 +445,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 17, statements: V17 },
   { version: 18, statements: V18 },
   { version: 19, statements: V19 },
+  { version: 20, statements: V20 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

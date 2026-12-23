@@ -147,6 +147,7 @@ export interface DraftJson {
   /** 案子（#56）：未歸案時缺欄位；proto3 JSON 會省略空字串。 */
   dealId?: string;
   dealShortName?: string;
+  occurredAt?: string;
   assignmentStatus?: string;
   assignmentSource?: string;
   suggestedDealShortName?: string;
@@ -246,6 +247,9 @@ export interface DealJson {
   /** 商機階段與紀錄（#395）。 */
   stage?: string;
   stageHistory?: { fromStage?: string; toStage?: string; changedAt?: string; actor?: string }[];
+  /** 往來紀錄（#396）。 */
+  lastNoteOn?: string;
+  notesRevision?: string;
 }
 
 export interface DealListJson {
@@ -266,6 +270,8 @@ export interface DealSnapshotJson {
   facts: BrandFactJson[];
   todos: TodoJson[];
   draftIds: string[];
+  notes?: { noteId: string; dealId: string; text: string; occurredOn: string; revision: string }[];
+  appliedUpdates?: { suggestionId: string; createdAt?: string; items?: { addFact?: { text: string } }[] }[];
 }
 
 export interface DealMutationResultJson {

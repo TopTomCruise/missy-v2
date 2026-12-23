@@ -83,6 +83,8 @@ fun MissyBottomSheet(
     modifier: Modifier = Modifier,
     dismissEnabled: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** 有值時任何關閉手勢都不關面板，改呼叫它：沒存的字要先問（DESIGN.md §5）。 */
+    onBlockedDismiss: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -90,10 +92,23 @@ fun MissyBottomSheet(
     val offset = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { MissySizes.sheetDismissDrag.toPx() }
     val close: () -> Unit = {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismissRequest() }
+        if (onBlockedDismiss != null) {
+            onBlockedDismiss()
+            scope.launch { offset.animateTo(0f, tween(SETTLE_MILLIS)) }
+        } else {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismissRequest() }
+        }
     }
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        // 點遮罩與返回鍵由 Material 先收起才通知，被擋下時要再升回來。
+        onDismissRequest = {
+            if (onBlockedDismiss != null) {
+                onBlockedDismiss()
+                scope.launch { sheetState.show() }
+            } else {
+                onDismissRequest()
+            }
+        },
         modifier = modifier,
         sheetState = sheetState,
         sheetGesturesEnabled = false,
