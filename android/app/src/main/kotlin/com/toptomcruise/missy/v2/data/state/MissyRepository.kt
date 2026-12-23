@@ -609,6 +609,7 @@ class MissyRepository(
         vault.allDraftsFlow(),
         vault.allTodosFlow(),
         vault.dealSnapshotsFlow(),
+        vault.allPendingFlow(),
         vault.settingsFlow(),
         brandCatalogRevision,
         factRevision,

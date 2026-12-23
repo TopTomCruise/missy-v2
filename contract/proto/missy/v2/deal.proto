@@ -4,6 +4,7 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 import "missy/v2/deal_update.proto";
+import "missy/v2/meddic.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
@@ -88,6 +89,16 @@ message DealSnapshot {
   repeated string draft_ids = 5;
   repeated DealNote notes = 6; // 票 #396：全部紀錄
   repeated DealUpdateSuggestion applied_updates = 7; // 按完成套用過的更新狀況，只供唯讀顯示
+  repeated DealMeddicEvidence meddic = 8; // 票 #411：這一案各場草稿的 MEDDIC 依據
+}
+
+// 商機頁把同一個商機每一場的 MEDDIC 合起來看。就是各場草稿現有的那一筆，不另存商機版。
+message DealMeddicEvidence {
+  FacetEvidence evidence = 1;
+  string recording_id = 2; // 原手機用來排除標成私人的錄音
+  google.protobuf.Timestamp occurred_at = 3;
+  PendingQuestion pending = 4; // evidence.pending_id 有值時，那一題現在的樣子
+  string answer = 5; // 補答後記下的那句話
 }
 
 // 草稿的歸案狀態。產生草稿的模型只從該品牌現有的案子裡挑一個或說不知道，

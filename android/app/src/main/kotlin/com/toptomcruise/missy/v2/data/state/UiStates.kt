@@ -283,6 +283,9 @@ data class DealSummaryUi(
     /** 票 #396：往來脊（新到舊，含「今天」）與套用過的更新狀況內容。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
+    /** 票 #411：這一案各場合起來的 MEDDIC 六格。 */
+    val meddic: List<com.toptomcruise.missy.v2.data.domain.MeddicCell> =
+        com.toptomcruise.missy.v2.data.domain.meddicCells(emptyList()),
 )
 
 /**

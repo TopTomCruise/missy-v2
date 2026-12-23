@@ -482,6 +482,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 selectPendingQuestionsForDraft:
 SELECT * FROM pending_question WHERE draft_id = ? ORDER BY rowid;
 
+selectAllPendingQuestions:
+SELECT * FROM pending_question;
+
 selectPendingQuestion:
 SELECT * FROM pending_question WHERE pending_id = ?;
 

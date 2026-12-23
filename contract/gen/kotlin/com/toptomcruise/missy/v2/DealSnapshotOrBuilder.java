@@ -197,4 +197,48 @@ public interface DealSnapshotOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder getAppliedUpdatesOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence> 
+      getMeddicList();
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  com.toptomcruise.missy.v2.DealMeddicEvidence getMeddic(int index);
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  int getMeddicCount();
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder> 
+      getMeddicOrBuilderList();
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder getMeddicOrBuilder(
+      int index);
 }

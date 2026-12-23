@@ -30,6 +30,7 @@ internal fun dealSummaryView(
         },
         timeline = summary.timeline,
         appliedUpdates = summary.appliedUpdates,
+        meddic = summary.meddic,
         facts = ordered,
         todos = summary.todos.map { todo ->
             DealTodoView(

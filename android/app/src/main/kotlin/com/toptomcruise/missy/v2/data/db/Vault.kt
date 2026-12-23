@@ -1270,6 +1270,9 @@ class Vault(
     fun pendingFlow(draftId: String): Flow<List<PendingRow>> =
         q.selectPendingQuestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
 
+    /** 票 #411：任何一題有變化，商機頁的 MEDDIC 就重算。 */
+    fun allPendingFlow(): Flow<List<PendingRow>> = q.selectAllPendingQuestions().asFlow().mapToList(Dispatchers.IO)
+
     fun suggestionsFlow(draftId: String): Flow<List<com.toptomcruise.missy.v2.data.db.Suggestion>> =
         q.selectSuggestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
 

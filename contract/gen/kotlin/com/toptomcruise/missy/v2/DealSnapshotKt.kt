@@ -485,6 +485,105 @@ public object DealSnapshotKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealUpdateSuggestion, AppliedUpdatesProxy>.clear() {
       _builder.clearAppliedUpdates()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class MeddicProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     */
+     public val meddic: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.meddicList
+      )
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     * @param value The meddic to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addMeddic")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.add(value: com.toptomcruise.missy.v2.DealMeddicEvidence) {
+      _builder.addMeddic(value)
+    }
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     * @param value The meddic to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignMeddic")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.plusAssign(value: com.toptomcruise.missy.v2.DealMeddicEvidence) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     * @param values The meddic to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllMeddic")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealMeddicEvidence>) {
+      _builder.addAllMeddic(values)
+    }
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     * @param values The meddic to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllMeddic")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealMeddicEvidence>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     * @param index The index to set the value at.
+     * @param value The meddic to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setMeddic")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DealMeddicEvidence) {
+      _builder.setMeddic(index, value)
+    }
+    /**
+     * ```
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * ```
+     *
+     * `repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearMeddic")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.clear() {
+      _builder.clearMeddic()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

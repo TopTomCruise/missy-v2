@@ -272,6 +272,13 @@ export interface DealSnapshotJson {
   draftIds: string[];
   notes?: { noteId: string; dealId: string; text: string; occurredOn: string; revision: string }[];
   appliedUpdates?: { suggestionId: string; createdAt?: string; items?: { addFact?: { text: string } }[] }[];
+  meddic?: {
+    evidence: { draftId: string; facetKey: string; status: string; pendingId?: string; sourceRefs?: { excerpt?: string }[] };
+    recordingId: string;
+    occurredAt?: string;
+    pending?: { pendingId: string; status: string; revision: string };
+    answer?: string;
+  }[];
 }
 
 export interface DealMutationResultJson {
