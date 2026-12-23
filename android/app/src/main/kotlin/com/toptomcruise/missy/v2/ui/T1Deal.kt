@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -76,7 +75,6 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.missySharedBounds
 import com.toptomcruise.missy.v2.designsystem.missySharedElement
-import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import kotlinx.coroutines.delay
 
 /** 可點選列：水平拖曳超過 touch slop 就取消點擊，避免滑動被當成選案／確認。 */
@@ -730,47 +728,10 @@ private fun FactCompactRow(fact: DealFactView) {
     }
 }
 
-@Composable
-private fun DealPreview(summary: DealSummaryView) {
-    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        summary.facts.firstOrNull()?.let { fact -> FactCompactRow(fact) }
-        summary.todos.firstOrNull()?.let { todo ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(
-                    Modifier
-                        .padding(top = 3.dp)
-                        .size(18.dp)
-                        .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(4.dp)),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T1Text(todo.text, MissyType.titleRow)
-                    Meta(todo.dueLabel)
-                }
-            }
-        }
-    }
-}
-
-/** 品牌頁（S4）：同一個品牌底下用短名稱分案；每案點標題原地展開／收合。 */
+/** 品牌頁（S4，票 #367）：先列商機（名稱＋下一步），再列聯絡人。 */
 @Composable
 fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     val page = ui.brandPage
-    var open by rememberSaveable(page?.brandId) {
-        mutableStateOf(page?.deals?.map { it.dealId }?.toSet() ?: emptySet())
-    }
-    var openedFor by rememberSaveable(page?.brandId) { mutableStateOf<String?>(null) }
-    // 第一次拿到清單時預設全部展開（和示意稿 S4 相同）；之後使用者點標題就照自己的開合。
-    LaunchedEffect(page?.brandId, page?.deals?.map { it.dealId }) {
-        val key = page?.deals?.joinToString(",") { it.dealId }.orEmpty()
-        if (page != null && openedFor == null) {
-            open = page.deals.map { it.dealId }.toSet()
-            openedFor = key
-        }
-    }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(title = "品牌", recording = ui.home.recording != null, onBack = actions::goBack)
@@ -796,36 +757,25 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                             52,
                             modifier = Modifier.missySharedElement("brand-monogram", "shared-brand-monogram"),
                         )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = MissySizes.minTouch)
+                                .clip(RoundedCornerShape(MissyRadii.row))
+                                .clickable(role = Role.Button, onClickLabel = "改品牌名稱", onClick = actions::openRenameBrand)
+                                .testTag("brand-title"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         ) {
-                            Row(
-                                Modifier
-                                    .heightIn(min = MissySizes.minTouch)
-                                    .clip(RoundedCornerShape(MissyRadii.row))
-                                    .clickable(role = Role.Button, onClickLabel = "改品牌名稱", onClick = actions::openRenameBrand)
-                                    .testTag("brand-title"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                            ) {
-                                T1Text(
-                                    page.brandDisplayName.ifBlank { "品牌" },
-                                    MissyType.titleEntity,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Icon(Icons.Rounded.Edit, contentDescription = "改品牌名稱", tint = MissyColors.textPrimary)
-                            }
-                            // 清單還沒讀到時不數：「0 個案子」跟「沒有案子」是同一句話。
-                            if (page.deals.isNotEmpty() || page.data == DealDataState.READY) {
-                                T1Text(
-                                    numberWithUnit(page.deals.size, "個案子"),
-                                    MissyType.titleRow,
-                                    modifier = Modifier.testTag("brand-count"),
-                                )
-                            }
+                            T1Text(
+                                page.brandDisplayName.ifBlank { "品牌" },
+                                MissyType.titleEntity,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(Icons.Rounded.Edit, contentDescription = "改品牌名稱", tint = MissyColors.textPrimary)
                         }
                     }
+                    BrandDeals(page, actions)
                     ContactsSection(
                         contacts = page.contacts,
                         onOpen = actions::openEditContact,
@@ -834,92 +784,6 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                         onAdd = { actions.openAddContact(page.brandId) },
                         modifier = Modifier.padding(top = MissySpacing.x8),
                     )
-                    if (page.deals.isEmpty()) {
-                        if (page.data == DealDataState.READY) Meta("這個品牌底下還沒有案子。") else DealDataNotice(page.data)
-                    }
-                    page.deals.forEach { deal ->
-                        val expanded = deal.dealId in open
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(MissyRadii.card))
-                                .background(MissyColors.raised)
-                                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                                .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12)
-                                .testTag("deal-card:${deal.dealId}"),
-                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                        ) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = MissySizes.rowMinHeight)
-                                    .clickable(role = Role.Button) {
-                                        open = if (expanded) open - deal.dealId else open + deal.dealId
-                                    }
-                                    .testTag("deal-card-head:${deal.dealId}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T1Text("個案", MissyType.label, MissyColors.textSecondary)
-                                    T1Text(
-                                        deal.shortName,
-                                        MissyType.titleCard,
-                                        modifier = Modifier.missySharedBounds(
-                                            key = "deal-short:${deal.dealId}",
-                                            tag = "shared-deal-short:${deal.dealId}",
-                                        ),
-                                    )
-                                }
-                                Icon(
-                                    if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
-                                    contentDescription = if (expanded) "收起" else "展開",
-                                    tint = MissyColors.iconMuted,
-                                )
-                            }
-                            Column(Modifier.fillMaxWidth()) {
-                                MissyFoldContainer(
-                                    expanded = expanded,
-                                    modifier = Modifier.testTag("deal-card-body:${deal.dealId}"),
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
-                                        DealSummaryRows(deal)
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .height(MissyBorders.glass)
-                                                .background(MissyColors.borderSubtle),
-                                        )
-                                        CustomerEmailCard(deal.dealId, ui, actions)
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = MissySizes.rowMinHeight)
-                                                .clip(RoundedCornerShape(MissyRadii.row))
-                                                .clickable(role = Role.Button) { actions.openDeal(deal.dealId) }
-                                                .testTag("deal-open-card:${deal.dealId}")
-                                                .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                                        ) {
-                                            T1Text("看案情卡", MissyType.titleRow, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                Icons.Rounded.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = MissyColors.iconMuted,
-                                            )
-                                        }
-                                    }
-                                }
-                                MissyFoldContainer(
-                                    expanded = !expanded,
-                                    modifier = Modifier.testTag("deal-card-preview:${deal.dealId}"),
-                                ) {
-                                    DealPreview(deal)
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -935,6 +799,72 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     // 票 #342：Missy 在這一頁也能開始錄音，空間不足的提醒要跟首頁一樣出現。
     HomeSheets(ui, actions)
     ui.brandNamePanel?.let { BrandNameSheet(it, actions) }
+    ui.dealNamePanel?.let { DealNameSheet(it, actions) }
+}
+
+@Composable
+private fun BrandDeals(page: BrandPageView, actions: T1Actions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = MissySizes.minTouch),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T1Text("商機", MissyType.label, MissyColors.textSecondary, Modifier.weight(1f))
+            SmallPillButton("＋ 新增商機", onClick = actions::openNewDeal, modifier = Modifier.testTag("deal-add"))
+        }
+        if (page.deals.isEmpty()) {
+            // 清單還沒讀到時不寫「還沒有」。
+            if (page.data == DealDataState.READY) Meta("還沒有商機") else DealDataNotice(page.data)
+        } else {
+            BrandCard {
+                page.deals.forEachIndexed { index, deal ->
+                    key(deal.dealId) {
+                        if (index > 0) {
+                            Box(Modifier.fillMaxWidth().height(MissyBorders.glass).background(MissyColors.borderSubtle))
+                        }
+                        BrandDealRow(deal, actions)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandDealRow(deal: DealSummaryView, actions: T1Actions) {
+    val next = deal.todos.filter { !it.done && !it.closedByUpdate }.minByOrNull { it.dueDate ?: "9999" }
+    Box(Modifier.fillMaxWidth().testTag("deal-card:${deal.dealId}")) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MissySizes.rowMinHeight)
+                .clickable(role = Role.Button) { actions.openDeal(deal.dealId) }
+                .testTag("deal-open-card:${deal.dealId}")
+                .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                T1Text(
+                    deal.shortName,
+                    MissyType.titleRow,
+                    modifier = Modifier.missySharedBounds(
+                        key = "deal-short:${deal.dealId}",
+                        tag = "shared-deal-short:${deal.dealId}",
+                    ),
+                )
+                Meta(
+                    when {
+                        next != null -> "下一步：${next.text}"
+                        deal.data == DealDataState.READY -> "還沒有下一步"
+                        deal.data == DealDataState.LOADING -> "正在讀取下一步…"
+                        else -> "還沒讀到下一步"
+                    },
+                )
+            }
+            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+        }
+    }
 }
 
 /** 客戶希望的旗標：24dp 網格、1.8 線寬，沿用示意稿的旗幟形狀（Material 核心沒有旗標）。 */
@@ -993,14 +923,26 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                    verticalAlignment = Alignment.CenterVertically,
+                    // DESIGN.md §2：字標對齊名稱首行頂端；名稱換行時不跟著置中。
+                    verticalAlignment = Alignment.Top,
                 ) {
                     BrandMonogram(brandName.ifBlank { deal.shortName }.take(1), 40)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (brandName.isNotBlank()) {
                             T1Text(brandName, MissyType.label, MissyColors.textSecondary)
                         }
-                        T1Text(deal.shortName, MissyType.titleEntity)
+                        Row(
+                            Modifier
+                                .heightIn(min = MissySizes.minTouch)
+                                .clip(RoundedCornerShape(MissyRadii.row))
+                                .clickable(role = Role.Button, onClickLabel = "改商機名稱", onClick = actions::openRenameDeal)
+                                .testTag("deal-title"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        ) {
+                            T1Text(deal.shortName, MissyType.titleEntity, modifier = Modifier.weight(1f, fill = false))
+                            Icon(Icons.Rounded.Edit, contentDescription = "改商機名稱", tint = MissyColors.textPrimary)
+                        }
                     }
                 }
                 T1Text(
@@ -1084,6 +1026,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                             .semantics { stateDescription = "主要動作" },
                     )
                 }
+                CustomerEmailCard(deal.dealId, ui, actions)
                 ui.brandPage?.let { page ->
                     ContactsSection(
                         contacts = page.contacts,
@@ -1097,6 +1040,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
     }
+    ui.dealNamePanel?.let { DealNameSheet(it, actions) }
 }
 
 @Composable

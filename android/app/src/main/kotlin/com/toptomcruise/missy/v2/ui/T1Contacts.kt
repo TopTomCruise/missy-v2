@@ -104,7 +104,7 @@ fun ContactsSection(
         ) {
             T1Text("聯絡人", MissyType.label, MissyColors.textSecondary, Modifier.weight(1f))
             if (onAdd != null) {
-                SmallPillButton("加聯絡人", onClick = onAdd, modifier = Modifier.testTag("contact-add"))
+                SmallPillButton("＋ 加聯絡人", onClick = onAdd, modifier = Modifier.testTag("contact-add"))
             }
         }
         val shape = RoundedCornerShape(MissyRadii.card)

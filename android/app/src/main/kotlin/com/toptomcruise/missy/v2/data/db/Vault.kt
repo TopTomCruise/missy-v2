@@ -1614,6 +1614,19 @@ class Vault(
             sort_order = order,
             pending = if (pending) 1L else 0L,
         )
+        if (existing != null && existing.short_name != deal.shortName && deal.shortName.isNotBlank()) {
+            renameDealInDrafts(deal.dealId, deal.shortName)
+        }
+    }
+
+    /** 草稿頁的商機名稱是草稿裡快取的那一份：雲端改名（含資料升級）不會推進草稿版號，這裡跟著換（票 #367）。 */
+    private fun renameDealInDrafts(dealId: String, name: String) {
+        for (row in allDrafts()) {
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+            if (draft.dealId != dealId || draft.dealShortName == name) continue
+            val renamed = draft.toBuilder().setDealShortName(name).build()
+            q.updateDraftRevision(revision = row.revision, payload_json = ProtoJson.write(renamed), draft_id = row.draft_id)
+        }
     }
 
     private fun DealRow.toDeal(): Deal = Deal.newBuilder()

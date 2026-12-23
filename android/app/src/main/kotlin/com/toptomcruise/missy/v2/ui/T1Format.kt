@@ -1,8 +1,10 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -132,4 +134,21 @@ object T1Format {
     }
 
     fun range(startMs: Long, endMs: Long): String = "${timecode(startMs)}–${timecode(endMs)}"
+}
+
+internal fun dueLabelOf(dueDate: String?): String {
+    if (dueDate.isNullOrBlank()) return "期限待確認"
+    val datePart = dueDate.substringBefore('T')
+    val date = runCatching { LocalDate.parse(datePart) }.getOrNull() ?: return dueDate
+    val timePart = dueDate.substringAfter('T', "").take(5)
+    return if (timePart.isBlank()) T1Format.date(date) else "${T1Format.date(date)} $timePart"
+}
+
+internal fun toRejection(rejection: MutationRejection): MutationRejectionUi = when (rejection) {
+    MutationRejection.VERSION_CONFLICT -> MutationRejectionUi.VERSION_CONFLICT
+    MutationRejection.INVALID_INPUT -> MutationRejectionUi.INVALID_INPUT
+    MutationRejection.NOT_FOUND -> MutationRejectionUi.NOT_FOUND
+    MutationRejection.FORBIDDEN -> MutationRejectionUi.FORBIDDEN
+    MutationRejection.QUOTA -> MutationRejectionUi.QUOTA
+    else -> MutationRejectionUi.OTHER
 }

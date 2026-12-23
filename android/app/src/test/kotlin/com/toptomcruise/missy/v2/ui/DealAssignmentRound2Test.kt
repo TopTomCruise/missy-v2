@@ -232,15 +232,22 @@ class DealAssignmentRound2Test {
 
         presenter.openBrand(brandId)
         awaitPresenter { vault.dealSnapshot(dealA)?.factsList?.any { it.text == answer } == true }
-        waitForTag("deal-card:$dealA")
-        settleUi()
-        val shown = normalizedTexts("deal-card:$dealA")
+        openDealFromBrand(dealA)
+        val shown = normalizedTexts("missy-screen:Deal")
         val projected = DealProjection.brandPage(vault, brandId, clock.nowMs(), taipei)
             .deals.first { it.dealId == dealA }.facts
         assertTrue(
             "雲端快照已含〈$answer〉，品牌頁卻看不到。投影 facts=$projected 畫面=${shown.replace("\n", "｜")}",
             shown.contains(answer),
         )
+    }
+
+    /** 票 #367：事實在商機頁，品牌頁只列名稱與下一步。 */
+    private fun openDealFromBrand(dealId: String) {
+        waitForTag("deal-open-card:$dealId")
+        clickTag("deal-open-card:$dealId")
+        waitForTag("missy-screen:Deal")
+        settleUi()
     }
 
     @Test
@@ -275,9 +282,8 @@ class DealAssignmentRound2Test {
 
         presenter.openBrand(brandId)
         awaitPresenter { vault.dealSnapshot(dealA)?.factsList?.any { it.text == answer } == true }
-        waitForTag("deal-card:$dealA")
-        settleUi()
-        val shown = normalizedTexts("deal-card:$dealA")
+        openDealFromBrand(dealA)
+        val shown = normalizedTexts("missy-screen:Deal")
         assertTrue(
             "雲端快照已是〈$answer〉，品牌頁畫面=${shown.replace("\n", "｜")}",
             shown.contains(answer) && !shown.contains(old),

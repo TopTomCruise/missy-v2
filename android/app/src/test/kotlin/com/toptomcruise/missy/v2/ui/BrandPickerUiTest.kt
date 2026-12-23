@@ -529,7 +529,7 @@ class BrandPickerUiTest {
         presenter.openBrand(newBrandId)
         awaitText("開店專案")
         assertTrue("品牌頁標題是新品牌", textExists("新光茶飲"))
-        assertTrue("品牌頁的新案看得到原待辦", textExists("整理 POS 欄位對照表"))
+        assertTrue("品牌頁的新案看得到原待辦", textExists("下一步：整理 POS 欄位對照表"))
         assertTrue("雲端的新案屬於新品牌", api.serverDeals.values.any { it.brandId == newBrandId && it.shortName == "開店專案" })
     }
 

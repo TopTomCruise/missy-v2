@@ -309,6 +309,19 @@ class CapabilityMatrixTest {
             // #368 要把它們移進 brand.create／brand.rename 的 sources。
             "android:T1Actions.submitBrandName",
             "android:BrandNameController.submit",
+            // DealNameController：面板狀態（票 #367）
+            "android:T1Actions.openNewDeal",
+            "android:T1Actions.openRenameDeal",
+            "android:T1Actions.dismissDealName",
+            "android:DealNameController.reset",
+            "android:DealNameController.panelView",
+            "android:DealNameController.openNew",
+            "android:DealNameController.openRename",
+            "android:DealNameController.close",
+            // 下面兩個會建立／改名商機，不是「不改資料」：contract 的對照表本票不能動，
+            // #368 要把它們移進 deal.create／deal.rename 的 sources。
+            "android:T1Actions.submitDealName",
+            "android:DealNameController.submit",
         )
     }
 }

@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 interface Migration {
   readonly version: number;
@@ -384,6 +384,13 @@ const V17: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS contact_active_email ON contact (email_norm) WHERE state = 1 AND email_norm <> ''`,
 ];
 
+/** v7 建預設案時把品牌代碼填成名稱；只改還等於代碼的那幾筆（改過名的不動），版本加一讓手機拿到。 */
+const V18: readonly string[] = [
+  `UPDATE deal SET short_name = '未命名商機', revision = revision + 1,
+     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+   WHERE short_name = brand_id`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -402,6 +409,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 15, statements: V15 },
   { version: 16, statements: V16 },
   { version: 17, statements: V17 },
+  { version: 18, statements: V18 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

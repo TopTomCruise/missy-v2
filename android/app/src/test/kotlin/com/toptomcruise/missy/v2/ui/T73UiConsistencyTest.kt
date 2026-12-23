@@ -172,51 +172,6 @@ class T73UiConsistencyTest {
     }
 
     @Test
-    fun reducedMotionBrandCardCollapseDoesNotExceedEndpoints() {
-        compose.setContent {
-            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
-                MissyTheme { BrandScreen(catalogUi(T1StateId.S4), NoActions) }
-            }
-        }
-        compose.waitForIdle()
-        val tag = "deal-card:deal_wudian"
-        val start = measureHeight(tag)
-
-        compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
-        val heights = recordHeights(tag)
-        compose.mainClock.autoAdvance = true
-
-        val end = heights.last()
-        assertTrue("品牌頁案卡收合後應變矮：start=$start end=$end", end < start - 20f)
-        assertPeakWithinEndpoints("移除動畫收合品牌頁案卡", start, heights)
-    }
-
-    @Test
-    fun reducedMotionBrandCardExpandDoesNotExceedEndpoints() {
-        compose.setContent {
-            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
-                MissyTheme { BrandScreen(catalogUi(T1StateId.S4), NoActions) }
-            }
-        }
-        compose.waitForIdle()
-        val tag = "deal-card:deal_wudian"
-        // 品牌頁一開始全部展開，先收起作為展開測試的起點。
-        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
-        compose.waitForIdle()
-        val start = measureHeight(tag)
-
-        compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
-        val heights = recordHeights(tag)
-        compose.mainClock.autoAdvance = true
-
-        val end = heights.last()
-        assertTrue("品牌頁案卡展開後應變高：start=$start end=$end", end > start + 20f)
-        assertPeakWithinEndpoints("移除動畫展開品牌頁案卡", start, heights)
-    }
-
-    @Test
     fun reducedMotionDealCardCollapseDoesNotExceedEndpoints() {
         compose.setContent {
             CompositionLocalProvider(LocalMissyReducedMotion provides true) {
