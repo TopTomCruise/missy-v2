@@ -43,6 +43,11 @@ describe("checkRules 擋新的直接解析（票 #405）", () => {
     },
   );
 
+  it("把 DO 回傳值轉出去不算，直接轉本文（raw）照算", () => {
+    expect(parseProblems("src/newRoute.ts", "return jsonResponse(JSON.parse(result), 200);")).toEqual([]);
+    expect(parseProblems("src/newRoute.ts", "return jsonResponse(JSON.parse(raw), 200);")).toHaveLength(1);
+  });
+
   it("既有檔案只准到現在的數量：多一處就失敗", () => {
     const allowed = PARSE_BUDGET["src/workspace-do.ts"]!;
     expect(parseProblems("src/workspace-do.ts", "JSON.parse(row);".repeat(allowed))).toEqual([]);
