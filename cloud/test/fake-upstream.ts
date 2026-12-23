@@ -109,3 +109,25 @@ export function fakeUpstream(handler: (request: RecordedRequest, index: number) 
   };
   return { fetch: fake as typeof fetch, requests };
 }
+
+/** 測試用的固定核對碼：client 用 `random: () => TEST_CODE` 注入同一值。 */
+export const TEST_CODE = "c0de0398";
+
+/** 假模型有讀到使用者訊息：回的 JSON 物件照抄固定核對碼（票 #398）；不是 JSON 物件的原樣回。 */
+export function echoed(content: string): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    return content;
+  }
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? JSON.stringify({ ...value, ack: TEST_CODE })
+    : content;
+}
+
+/** 這次請求放在使用者訊息最後一行的核對碼。 */
+export function checkCodeOf(request: RecordedRequest): string {
+  const { messages } = JSON.parse(request.body ?? "{}") as { messages: { content: string }[] };
+  return (messages[1]?.content.split("\n").at(-1) ?? "").replace("核對碼：", "");
+}
