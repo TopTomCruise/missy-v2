@@ -75,16 +75,16 @@ import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
 internal const val MISSY_IDLE_LINE = "想讓 Missy 做什麼，直接說"
 
 @Composable
-internal fun MissyChatSheet(chat: ChatView, actions: T1Actions) {
+internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
     MissyChatContainer(onDismissRequest = actions::closeMissy) {
-        MissyReveal { MissyChatPanel(chat, actions) }
+        MissyReveal { MissyChatPanel(chat, actions, notice) }
     }
     chat.renaming?.let { BrandNameSheet(it, actions) }
     chat.renamingDeal?.let { DealNameSheet(it, actions) }
 }
 
 @Composable
-private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
+private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit) {
     var text by rememberSaveable(chat.draftSeq) { mutableStateOf(chat.draft) }
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.95f).testTag("chat-panel")) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,9 +115,11 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
         ) {
             if (chat.waiting) item(key = "waiting") { ChatLoadingSkeleton() }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
-            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, actions) }
+            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
             if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
+        // 完成、移除、改字的「復原」。
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { notice() }
         val note = if (!chat.online) "沒有網路，連上後再試" else chat.notice
         MissyComposer(
             text = text,
@@ -133,7 +135,7 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
 }
 
 @Composable
-private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
+private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actions: T1Actions) {
     val retry: (@Composable () -> Unit)? = item.retryLabel?.let { label ->
         {
             SmallPillButton(
@@ -152,6 +154,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
             item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
             item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
             item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
+            item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
             retry?.invoke()
         }
     }
@@ -205,6 +208,19 @@ private fun ChatDealCard(entryId: String, card: ChatDealCardView, canAct: Boolea
             }
         }
         ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions)
+    }
+}
+
+/** 待辦就是商機頁那一列（[DealTodoRow]）：點文字改、右滑完成、左滑稍後都是原本的。 */
+@Composable
+private fun ChatTodoCard(entryId: String, card: ChatTodoCardView, canAct: Boolean, online: Boolean, actions: T1Actions) {
+    Column(Modifier.fillMaxWidth().testTag("chat-todo:${card.todoId}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        card.deal?.let { deal -> ChatDealCard(entryId, deal, canAct, actions) }
+        if (card.row != null) {
+            if (card.deal == null) Meta("商機：${card.dealName}", modifier = Modifier.padding(horizontal = 4.dp))
+            DealTodoRow(card.row, actions, online)
+        }
+        if (card.note != null || card.canUndo) BrandCard { ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions) }
     }
 }
 

@@ -2549,7 +2549,7 @@ class MissyRepository(
      * 回覆不同：按下就開始等（期限還沒改），且被拒時要留原文、再送一次與放棄，
      * 所以回覆不畫成只有一顆重試圖示的連網狀態列。
      */
-    private fun todoSync(todoId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(todoId)): MutationSyncUi {
+    internal fun todoSync(todoId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(todoId)): MutationSyncUi {
         val online = editor.onlineTodoAction(todoId)
         if (online != null) {
             val reply = online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
@@ -2781,8 +2781,8 @@ class MissyRepository(
     fun brandList(): List<BrandListEntry> = brandListRows(vault, brandCatalog, clock.nowMs(), zone())
 
     /** 品牌頁手動新增商機（票 #367）：只走連網。 */
-    suspend fun createDeal(brandId: String, name: String, clientMutationId: String): DealWriteResult =
-        deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId)
+    suspend fun createDeal(brandId: String, name: String, clientMutationId: String, reuseUnnamed: Boolean = false): DealWriteResult =
+        deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId, reuseUnnamed)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
     suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =

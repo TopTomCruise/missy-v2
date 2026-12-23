@@ -13,7 +13,7 @@ data class MissyView(
 
 /** 按下 Missy 打開的東西只畫在這裡；每一頁的入口都只呼叫 [T1Actions.openMissy]。 */
 @Composable
-internal fun MissySheet(missy: MissyView, actions: T1Actions) {
+internal fun MissySheet(missy: MissyView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
     if (missy.picking) {
         BrandPickerSheet(
             brands = missy.brands,
@@ -28,6 +28,6 @@ internal fun MissySheet(missy: MissyView, actions: T1Actions) {
             allowAdd = false,
         )
     } else {
-        MissyChatSheet(missy.chat, actions)
+        MissyChatSheet(missy.chat, actions, notice)
     }
 }

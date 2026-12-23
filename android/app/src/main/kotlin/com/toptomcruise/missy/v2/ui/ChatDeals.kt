@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
+import com.toptomcruise.missy.v2.data.chat.ChatRename
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -53,10 +54,19 @@ internal class ChatDeals(
             }
         }
         markSending(data, at, name, checked)
-        val result = names.createFromChat(at.brandId, name, "cm_deal_${at.userId}_${at.index}")
+        // 「另外開一個」是他明講的；沒講就先改順手開的那個「未命名商機」的名字。
+        val result = names.createFromChat(at.brandId, name, "cm_deal_${at.userId}_${at.index}", reuseUnnamed = !wanted.separate)
         if (repository() !== data) return
         if (result is DealWriteResult.Saved) {
-            put(data, at.slot, ChatKind.CARD, createdText(data, at), ChatState.DEAL_CREATED, result.deal.dealId)
+            val deal = result.deal
+            // 版本不是第一版＝雲端改了原本那一個的名字。
+            if (deal.revision > 1) {
+                val before = ChatRename(deal.dealId, UNNAMED_DEAL_NAME, name, deal.revision - 1).write()
+                val text = "把「$UNNAMED_DEAL_NAME」改名成「$name」了。"
+                put(data, at.slot, ChatKind.CARD, text, ChatState.DEAL_RENAMED_UNNAMED, deal.dealId, before)
+            } else {
+                put(data, at.slot, ChatKind.CARD, createdText(data, at), ChatState.DEAL_CREATED, deal.dealId)
+            }
             settle(data, at, name)
         } else {
             notMade(data, at, name, (result as? DealWriteResult.Failed)?.message ?: DealWriteResult.CREATE_FAILED, checked)
@@ -74,14 +84,38 @@ internal class ChatDeals(
             note = when (entry.state) {
                 ChatState.DEAL_KEPT -> "你改過「${seen.shortName}」了，留著沒收回。"
                 ChatState.DEAL_USED -> "「${seen.shortName}」已經用過了，留著沒收回。"
+                ChatState.DEAL_RENAME_UNDONE -> "已復原"
                 else -> null
             },
-            canUndo = entry.state == ChatState.DEAL_CREATED,
+            canUndo = canUndo(entry),
         )
+    }
+
+    fun canUndo(entry: ChatEntry): Boolean =
+        entry.state == ChatState.DEAL_CREATED || entry.state == ChatState.DEAL_RENAMED_UNNAMED
+
+    /** 改了順手開那一個的名字：改回去；之後有人動過就留著。 */
+    private suspend fun undoRename(data: MissyRepository, entry: ChatEntry): String? {
+        val record = ChatRename.parse(entry.actions) ?: return null
+        val dealId = record.brandId
+        val seen = names.seen(dealId, clock())
+        if (seen == null || seen.revision != record.base + 1) {
+            data.chat.log.update(entry.copy(state = ChatState.DEAL_KEPT))
+            return null
+        }
+        val result = names.renameFromChat(dealId, record.from, record.base + 1, "cm_undo_${entry.id.replace(':', '_')}")
+        if (repository() !== data) return null
+        when (result) {
+            is DealWriteResult.Saved -> data.chat.log.update(entry.copy(state = ChatState.DEAL_RENAME_UNDONE))
+            is DealWriteResult.Conflict -> data.chat.log.update(entry.copy(state = ChatState.DEAL_KEPT))
+            is DealWriteResult.Failed -> return result.message
+        }
+        return null
     }
 
     /** 「復原」：建立之後沒人改過、底下沒東西才收回。回傳要跟使用者說的話。 */
     suspend fun undo(data: MissyRepository, entry: ChatEntry): String? {
+        if (entry.state == ChatState.DEAL_RENAMED_UNNAMED) return undoRename(data, entry)
         val id = entry.card?.id ?: return null
         val seen = names.seen(id, clock())
         // 改名、改階段都會讓版本往上。

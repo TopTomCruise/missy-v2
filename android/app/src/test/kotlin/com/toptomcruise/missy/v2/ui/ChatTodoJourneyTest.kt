@@ -1,0 +1,718 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatBrandCreate
+import com.toptomcruise.missy.v2.ChatContactCreate
+import com.toptomcruise.missy.v2.ChatDealCreate
+import com.toptomcruise.missy.v2.ChatTodoAdd
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealStage
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.ChatTurnResponse
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 票 #375 第 3 個 PR：跟 Missy 說一句就加好待辦。走真的資料層（Vault／MissyRepository／T1Presenter），
+ * 雲端只用案子替身 [DealFakeCloud]；模型「聽懂什麼」由每一條測試自己決定。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class ChatTodoJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val clock = FixedClock(1_766_000_000_000L)
+    private val api = DealFakeCloud()
+    private val dir = TestDatabaseDirs.newDir("chat-todo-")
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var vault: Vault
+    private lateinit var auth: AuthRepository
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: MutableState<T1Presenter>
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        vault = testVault(clock)
+        auth = AuthRepository(api, FakeSession(), { _, _ -> "id-token" }, "client-id")
+        repository = buildRepository(vault, WORKSPACE)
+    }
+
+    @After
+    fun tearDown() {
+        presenterScope.cancel()
+        repositoryScope.cancel()
+        dir.deleteRecursively()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 掛哪個商機
+
+    @Test
+    fun 只有一個進行中商機_直接掛上去_卡片是原本的待辦列() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand, due = "2025-12-24")) }
+        show()
+        openChat()
+
+        say("山霧美業下週三前要給他報價")
+        val todoId = createdTodo()
+
+        assertEquals(listOf(DealFakeCloud.TodoCreateCall(deal, api.todoCreateCalls.single().clientMutationId, "給他報價", "2025-12-24")), api.todoCreateCalls)
+        assertSays("加好了。")
+        assertSays("商機：週年慶")
+        compose.onNodeWithTag("todo-row:$todoId").assertExists()
+        compose.onNodeWithTag("todo-action:REMOVE:$todoId").assertExists()
+        assertSays("12月24日")
+        assertEquals(deal, vault.todo(todoId)?.dealId)
+        assertEquals(1, api.serverDeals.size)
+    }
+
+    @Test
+    fun 一句建品牌聯絡人待辦_三段依序_沒有商機就先開一個() {
+        api.fallback.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0), todoInNewBrand("給他報價", 0, "2025-12-24")) }
+        show()
+        openChat()
+
+        say("新增山霧美業，窗口林經理，下週三前要給他報價")
+        val todoId = createdTodo()
+
+        val brandId = api.brands.values.single().brandId
+        val deal = api.serverDeals.values.single()
+        assertEquals("未命名商機", deal.shortName)
+        assertEquals(brandId, deal.brandId)
+        assertSays("先開了一個「未命名商機」")
+        val items = ui().missy!!.chat.items
+        val brandAt = items.indexOfFirst { it.card?.brandId == brandId }
+        val contactAt = items.indexOfFirst { it.contact != null }
+        val todoAt = items.indexOfFirst { it.todo?.todoId == todoId }
+        assertTrue("品牌、聯絡人、待辦依序：$brandAt $contactAt $todoAt", brandAt in 0 until contactAt && contactAt < todoAt)
+        compose.onNodeWithTag("chat-deal:${deal.dealId}").assertExists()
+    }
+
+    @Test
+    fun 多個進行中商機_列出來讓他點_點了才建() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+        assertEquals(0, api.todoCreateCalls.size)
+        assertSays("掛在「週年慶」")
+
+        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        createdTodo()
+
+        assertEquals(second, api.todoCreateCalls.single().dealId)
+        compose.waitForIdle()
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        assertEquals(2, api.serverDeals.size)
+        assertTrue(api.todosOf(first).isEmpty())
+    }
+
+    @Test
+    fun 只有成交和未成交的舊商機_列出來並可以開新的_不自動開() {
+        val (brand, won) = brandWithDeal("舊案", DealStage.DEAL_STAGE_WON)
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+        assertSays("掛在「舊案」")
+        assertEquals(1, api.serverDeals.size)
+
+        compose.onNode(button("開新的")).performScrollTo().performClick()
+        createdTodo()
+
+        assertEquals(2, api.serverDeals.size)
+        val opened = api.serverDeals.keys.single { it != won }
+        assertEquals("未命名商機", api.serverDeals.getValue(opened).shortName)
+        assertEquals(opened, api.todoCreateCalls.single().dealId)
+    }
+
+    @Test
+    fun 指名商機_就掛那一個() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val wanted = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("寄樣品", brand, dealName = "中秋禮盒")) }
+        show()
+        openChat()
+
+        say("山霧美業中秋禮盒那案要寄樣品")
+        createdTodo()
+
+        assertEquals(wanted, api.todoCreateCalls.single().dealId)
+    }
+
+    @Test
+    fun 同一句開商機又記待辦_掛在那一個_不另開() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(deal("週年慶", brand), todo("給報價", brand, dealIndex = 0)) }
+        show()
+        openChat()
+
+        say("山霧美業開商機週年慶，要給報價")
+        createdTodo()
+
+        val opened = api.serverDeals.values.single()
+        assertEquals("週年慶", opened.shortName)
+        assertEquals(opened.dealId, api.todoCreateCalls.single().dealId)
+    }
+
+    // ---------------------------------------------------------------- 沒做成、重送
+
+    @Test
+    fun 待辦沒建成_照實說_再試一次只有一件_順手開的商機只有一個() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        api.todoCreateGate = CompletableDeferred<Unit>().apply { completeExceptionally(ApiException("upstream_unavailable", 503, "暫時連不上")) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("「給他報價」還沒加：") > 0 }
+
+        api.todoCreateGate = null
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        val todoId = createdTodo()
+
+        assertEquals(1, api.serverDeals.size)
+        assertEquals(1, api.todoCreateCalls.map { it.clientMutationId }.distinct().size)
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("已復原") > 0 }
+        assertTrue("順手開的商機跟著收掉", api.serverDeals.isEmpty())
+    }
+
+    @Test
+    fun 回應遺失_再試_只有一件() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        api.dropNextTodoResponse = true
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("「給他報價」還沒加：") > 0 }
+
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        createdTodo()
+
+        assertEquals(1, api.todosOf(deal).size)
+    }
+
+    @Test
+    fun 送出中被關掉_重開再送只有一件_順手開的商機仍然認得() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        api.todoCreateGate = CompletableDeferred()
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { api.todoCreateCalls.size == 1 }
+        api.todoCreateGate = null
+
+        rebuildPresenter()
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        val todoId = createdTodo()
+
+        assertEquals(1, api.serverDeals.size)
+        assertEquals(1, api.todosOf(api.serverDeals.keys.single()).size)
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("已復原") > 0 }
+        assertTrue(api.serverDeals.isEmpty())
+    }
+
+    @Test
+    fun 加待辦途中換帳號_不寫進新帳號() {
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        val gate = CompletableDeferred<Unit>()
+        api.todoCreateGate = gate
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { api.todoCreateCalls.size == 1 }
+
+        val otherVault = testVault(clock)
+        val other = buildRepository(otherVault, "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        api.todoCreateGate = null
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertEquals(emptyList<Any>(), otherVault.allTodos())
+        assertNull(ui().notice)
+    }
+
+    // ---------------------------------------------------------------- 原本的待辦列
+
+    @Test
+    fun 在對話裡點文字改_商機頁一起變_右滑完成卡片照實寫() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+
+        compose.onNodeWithTag("todo-open:$todoId").performScrollTo().performClick()
+        settle { exists("todo-edit-done:$todoId") }
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-edit:$todoId"))).performTextReplacement("給他新版報價")
+        compose.onNodeWithTag("todo-edit-done:$todoId").performScrollTo().performClick()
+        settle { count("給他新版報價") > 0 }
+        // 4 秒復原窗過了才真的送出。
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        settle { vault.todo(todoId)?.text == "給他新版報價" }
+
+        closeChat()
+        compose.runOnUiThread { presenter.value.openDealOf(brand, deal) }
+        settle { exists("deal-title") }
+        assertSays("給他新版報價")
+
+        openChat()
+        // 商機頁還在底下，滑的是對話裡那一張。
+        compose.onNode(hasTestTag("todo-action-swipe:$todoId") and hasAnyAncestor(hasTestTag("chat-todo:$todoId")))
+            .performScrollTo().performTouchInput { swipeRight() }
+        settle { count("「給他新版報價」已完成。") > 0 }
+    }
+
+    @Test
+    fun 重開App_待辦卡還在() {
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+
+        rebuildPresenter()
+        openChat()
+
+        compose.onNodeWithTag("chat-todo:$todoId").assertExists()
+    }
+
+    @Test
+    fun 在對話裡滑完成_面板裡看得到復原_按了就回來() {
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+
+        compose.onNodeWithTag("todo-action-swipe:$todoId").performScrollTo().performTouchInput { swipeRight() }
+        settle { count("「給他報價」已完成。") > 0 }
+        // 提示列裡那一顆（排版用的不斷行字元不算）。
+        val undo = SemanticsMatcher("復原") { it.text() == "復原" }
+        compose.onNode(undo and hasAnyAncestor(hasTestTag("chat-panel"))).performClick()
+        settle { exists("todo-row:$todoId") && count("「給他報價」已完成。") == 0 }
+
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
+    }
+
+    // ---------------------------------------------------------------- 復原
+
+    @Test
+    fun 復原只收回那一件_原本的商機留著() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("已復原") > 0 }
+
+        assertEquals(listOf(todoId to false), api.todoUndoCalls)
+        assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(todoId)?.state)
+        assertTrue(deal in api.serverDeals)
+        assertEquals(1, vault.allDeals().size)
+    }
+
+    @Test
+    fun 改過內容的待辦按復原_不收回並寫明() {
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+        compose.onNodeWithTag("todo-open:$todoId").performScrollTo().performClick()
+        settle { exists("todo-edit-done:$todoId") }
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-edit:$todoId"))).performTextReplacement("給他新版報價")
+        compose.onNodeWithTag("todo-edit-done:$todoId").performScrollTo().performClick()
+        settle { count("給他新版報價") > 0 }
+
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("你改過「給他新版報價」了，留著沒收回。") > 0 }
+
+        assertTrue(api.todoUndoCalls.isEmpty())
+    }
+
+    @Test
+    fun 順手開的商機改過名再復原_只收待辦_寫明商機留著() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+        val dealId = api.serverDeals.keys.single()
+        compose.onNodeWithTag("chat-deal-name:$dealId", useUnmergedTree = true).performScrollTo().performClick()
+        settle { exists("deal-name-input") }
+        renameTo("週年慶")
+        settle { api.serverDeals.getValue(dealId).shortName == "週年慶" && !exists("deal-name-input") }
+
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("待辦收回了；「週年慶」還留著。") > 0 }
+
+        assertEquals(1, api.serverDeals.size)
+        assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(todoId)?.state)
+    }
+
+    @Test
+    fun 斷網按復原_說沒有復原_連上再按才收回() {
+        val (brand, _) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        val todoId = createdTodo()
+        api.offline = true
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("沒有復原，請連上網路後再按一次。") > 0 }
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
+
+        api.offline = false
+        compose.onNode(undoFor(todoId)).performScrollTo().performClick()
+        settle { count("已復原") > 0 }
+    }
+
+    @Test
+    fun 一句兩件_沒有商機只開一個_兩件都復原後一起收掉() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand), todo("寄樣品", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價，還要寄樣品")
+        settle { api.serverDeals.keys.singleOrNull()?.let { api.todosOf(it).size == 2 } == true && !ui().missy!!.chat.busy }
+        val dealId = api.serverDeals.keys.single()
+        val (first, second) = api.todosOf(dealId).map { it.todoId }
+
+        compose.onNode(undoFor(first)).performScrollTo().performClick()
+        settle { count("待辦收回了；「未命名商機」還留著。") > 0 }
+        compose.onNode(undoFor(second)).performScrollTo().performClick()
+        settle { api.serverDeals.isEmpty() }
+    }
+
+    // ---------------------------------------------------------------- 之後再開商機
+
+    @Test
+    fun 之後說新增商機_改順手開的那一個的名字_復原改回去() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        createdTodo()
+        val dealId = api.serverDeals.keys.single()
+
+        api.fallback.chatModel = { plan(deal("週年慶", brand)) }
+        say("山霧美業新增一個商機：週年慶")
+        settle { count("把「未命名商機」改名成「週年慶」了。") > 0 }
+        assertEquals(setOf(dealId), api.serverDeals.keys)
+
+        val renamed = ui().missy!!.chat.items.last { it.deal != null }.id
+        compose.onNodeWithTag("chat-undo:$renamed").performScrollTo().performClick()
+        settle { api.serverDeals.getValue(dealId).shortName == "未命名商機" }
+        assertEquals(1, api.serverDeals.size)
+    }
+
+    @Test
+    fun 說另外開一個_就是兩個() {
+        val brand = knownBrand("山霧美業")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        createdTodo()
+
+        api.fallback.chatModel = { plan(deal("週年慶", brand, separate = true)) }
+        say("山霧美業另外開一個商機：週年慶")
+        settle { api.serverDeals.size == 2 }
+
+        assertEquals(setOf("未命名商機", "週年慶"), api.serverDeals.values.map { it.shortName }.toSet())
+    }
+
+    // ---------------------------------------------------------------- 小工具
+
+    /** 列出可掛的案子那幾顆鈕（排版用的不斷行字元不算）。 */
+    private fun button(label: String) = SemanticsMatcher("chat-retry 寫著 $label") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("chat-retry:") && node.text().contains(label)
+    }
+
+    private fun undoFor(todoId: String) = hasTag("chat-undo:") and hasAnyAncestor(hasTestTag("chat-todo:$todoId"))
+
+    /** 等到雲端建好、待辦卡畫出來。 */
+    private fun createdTodo(): String {
+        fun made() = api.serverDeals.keys.flatMap(api::todosOf).firstOrNull()?.todoId
+        settle { made()?.let { exists("chat-todo:$it") } == true }
+        return checkNotNull(made())
+    }
+
+    private fun brandWithDeal(name: String, stage: DealStage = DealStage.DEAL_STAGE_PROSPECT): Pair<String, String> {
+        val brand = knownBrand("山霧美業")
+        return brand to seedDeal(brand, name, stage)
+    }
+
+    private fun seedDeal(brandId: String, name: String, stage: DealStage = DealStage.DEAL_STAGE_PROSPECT): String {
+        val dealId = "deal_seed_${api.serverDeals.size + 1}"
+        api.seedDeal(
+            Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId(dealId).setBrandId(brandId)
+                .setShortName(name).setStage(stage).setRevision(1).build(),
+        )
+        return dealId
+    }
+
+    private fun todo(text: String, brandId: String, due: String = "", dealName: String = "", dealIndex: Int? = null): ChatAction {
+        val fields = ChatTodoAdd.newBuilder().setText(text).setBrandId(brandId).setDueDate(due).setDealName(dealName)
+        if (dealIndex != null) fields.dealActionIndex = dealIndex
+        return ChatAction.newBuilder().setAction("todo.add").setTodoAdd(fields).build()
+    }
+
+    private fun todoInNewBrand(text: String, index: Int, due: String): ChatAction = ChatAction.newBuilder()
+        .setAction("todo.add")
+        .setTodoAdd(ChatTodoAdd.newBuilder().setText(text).setBrandActionIndex(index).setDueDate(due))
+        .build()
+
+    private fun contactInNewBrand(name: String, index: Int): ChatAction = ChatAction.newBuilder()
+        .setAction("contact.create")
+        .setContactCreate(ChatContactCreate.newBuilder().setName(name).setBrandActionIndex(index))
+        .build()
+
+    private fun knownBrand(name: String): String = runBlocking {
+        val brandId = api.createBrand("seed_$name", name).brandId
+        repository.refreshBrandCatalog()
+        brandId
+    }
+
+    private fun renameTo(name: String) {
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("deal-name-input"))).performTextReplacement(name)
+        compose.waitForIdle()
+        compose.onNodeWithTag("deal-name-submit").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun plan(vararg actions: ChatAction): ChatTurnResponse =
+        ChatTurnResponse.newBuilder().addAllActions(actions.asList()).build()
+
+    private fun create(name: String): ChatAction = ChatAction.newBuilder()
+        .setAction("brand.create")
+        .setBrandCreate(ChatBrandCreate.newBuilder().setDisplayName(name))
+        .build()
+
+    private fun deal(name: String, brandId: String, separate: Boolean = false): ChatAction = ChatAction.newBuilder()
+        .setAction("deal.create")
+        .setDealCreate(ChatDealCreate.newBuilder().setShortName(name).setBrandId(brandId).setSeparate(separate))
+        .build()
+
+    private fun show() {
+        presenter = mutableStateOf(newPresenter())
+        compose.setContent {
+            MissyTheme { androidx.compose.runtime.key(presenter.value) { T1App(presenter.value) } }
+        }
+        compose.waitForIdle()
+    }
+
+    /** App 被關掉再開：同一份本機資料，換一個全新的畫面狀態。 */
+    private fun rebuildPresenter() {
+        val next = newPresenter()
+        compose.runOnUiThread { presenter.value = next }
+        compose.waitForIdle()
+    }
+
+    private fun ui() = presenter.value.ui.value
+
+    private fun settle(predicate: () -> Boolean) {
+        runCatching {
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                predicate()
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("沒等到：screen=${ui().screen} chat=${ui().missy?.chat} notice=${ui().notice?.message}", predicate())
+    }
+
+    private fun openChat() {
+        compose.runOnUiThread { presenter.value.openMissy() }
+        settle { exists("chat-panel") }
+    }
+
+    private fun closeChat() {
+        compose.onNodeWithTag("chat-close").performClick()
+        settle { !exists("chat-panel") }
+    }
+
+    private fun say(text: String) {
+        compose.onNodeWithTag("chat-input").performTextInput(text)
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun exists(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun hasTag(prefix: String) = SemanticsMatcher("testTag 開頭 $prefix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+
+    private fun retryEndingWith(suffix: String) = SemanticsMatcher("chat-retry 結尾 $suffix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-retry:") && it.endsWith(suffix) } == true
+    }
+
+    private fun undoEndingWith(suffix: String) = SemanticsMatcher("chat-undo 結尾 $suffix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-undo:") && it.endsWith(suffix) } == true
+    }
+
+    private fun androidx.compose.ui.semantics.SemanticsNode.text(): String =
+        config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text }.replace("\u2060", "")
+
+    /** 畫面上（含輸入框）看得到幾處這段字；排版用的不斷行字元不算。 */
+    private fun count(text: String): Int = compose.onAllNodes(
+        SemanticsMatcher("含 $text") { node ->
+            val shown = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            shown.any { it.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
+    private fun assertSays(text: String) = assertTrue("畫面沒有：$text", count(text) > 0)
+
+    private fun assertNever(text: String) = assertFalse("不該出現：$text", count(text) > 0)
+
+    private fun buildRepository(target: Vault, workspaceId: String) = MissyRepository(
+        vault = target,
+        editor = DraftEditor(target, api, clock, schedule = {}),
+        processor = ProcessingCoordinator(
+            vault = target,
+            api = api,
+            uploader = SegmentUploader(api) { emptyList() },
+            clock = clock,
+            timezone = { "Asia/Taipei" },
+            onDraftReady = {},
+        ),
+        clock = clock,
+        appContext = context,
+        connectivity = FakeNetwork(),
+        workspaceId = workspaceId,
+        deviceId = { "dev_test" },
+        auth = auth,
+        recovery = RecordingRecovery(dir, target),
+        scope = repositoryScope,
+        zone = { java.time.ZoneId.of("Asia/Taipei") },
+        storageAvailableBytes = { Long.MAX_VALUE / 4 },
+        cloudApi = api,
+        deals = DealCoordinator(vault = target, api = api, clock = clock),
+    )
+
+    private fun newPresenter(): T1Presenter {
+        presenterScope.cancel()
+        presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        return T1Presenter(repository, auth, context, presenterScope, clock = clock)
+    }
+
+    private class FakeSession : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", WORKSPACE)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+    }
+
+    private companion object {
+        /** 案子替身回的商機都寫這個帳號。 */
+        const val WORKSPACE = "ws_test"
+    }
+}

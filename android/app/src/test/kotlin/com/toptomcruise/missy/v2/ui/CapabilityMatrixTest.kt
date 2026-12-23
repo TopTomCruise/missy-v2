@@ -376,6 +376,9 @@ class CapabilityMatrixTest {
             "android:DealNameController.chatPanelView",
             "android:DealNameController.seen",
             "android:DealNameController.close",
+            // DealTodoController：讀取（票 #375）；新增與收回是對話的待辦卡用的
+            "android:DealTodoController.dealName",
+            "android:DealTodoController.seen",
             // DealStageController：階段紀錄面板狀態（票 #395）
             "android:T1Actions.openDealStage",
             "android:T1Actions.dismissDealStage",

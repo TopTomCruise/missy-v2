@@ -1,6 +1,10 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.TodoAction
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.AssignDraftBrand
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
@@ -176,7 +180,7 @@ class DealFakeCloud(
         dealCreateCalls += DealWriteCall(brandId, clientId, body.shortName)
         if (offline) throw ApiException.network(IOException("offline"))
         dealCreateGate?.await()
-        val result = dealWriteReceipts[clientId] ?: run {
+        val result = dealWriteReceipts[clientId] ?: takeUnnamed(brandId, clientId, body) ?: run {
             val deal = Deal.newBuilder()
                 .setWorkspaceId("ws_test")
                 .setDealId("deal_manual_${++manualDealCounter}")
@@ -215,6 +219,120 @@ class DealFakeCloud(
         }
         dealWriteReceipts[clientId] = result
         return result
+    }
+
+    /** 同雲端：名字沒人動過的「未命名商機」改名給新的這一個用。 */
+    private fun takeUnnamed(brandId: String, clientId: String, body: com.toptomcruise.missy.v2.CreateDeal): DealMutationResult? {
+        if (!body.reuseUnnamed) return null
+        val deal = serverDeals.values.firstOrNull {
+            it.brandId == brandId && it.shortName == "未命名商機" && it.revision == 1L + it.stageHistoryCount
+        } ?: return null
+        val renamed = deal.toBuilder().setShortName(body.shortName).setRevision(deal.revision + 1).build()
+        serverDeals[deal.dealId] = renamed
+        return dealWriteResult(clientId, brandId, ReceiptStatus.RECEIPT_STATUS_APPLIED, renamed).also { dealWriteReceipts[clientId] = it }
+    }
+
+    // ---- 票 #375：對話加待辦與收回 ----
+
+    data class TodoCreateCall(val dealId: String, val clientMutationId: String, val text: String, val dueDate: String)
+
+    val todoCreateCalls = mutableListOf<TodoCreateCall>()
+    val todoUndoCalls = mutableListOf<Pair<String, Boolean>>()
+    private val todoReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.TodoMutationResult>()
+    private val todoUndoReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.UndoCreateTodoResult>()
+    private var chatTodoCounter = 0
+    var dropNextTodoResponse = false
+    var todoCreateGate: CompletableDeferred<Unit>? = null
+
+    fun todosOf(dealId: String): List<TodoCard> = dealTodos[dealId].orEmpty()
+
+    fun replaceTodo(todo: TodoCard) {
+        val list = dealTodos.getValue(todo.dealId)
+        list[list.indexOfFirst { it.todoId == todo.todoId }] = todo
+    }
+
+    /** 對話建的待辦也收得到後續動作（完成、改字…）；其他的照舊交給草稿替身。 */
+    override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+        val todo = dealTodos.values.flatten().firstOrNull { it.todoId == mutation.entityId }
+        if (mutation.route != MutationRoute.TODO_ACTION || todo == null) return fallback.sendMutation(mutation)
+        if (offline) throw ApiException.network(IOException("offline"))
+        val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+        val next = todo.toBuilder().setRevision(todo.revision + 1)
+        when (action.kind) {
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE -> next.state = TodoState.TODO_STATE_DONE
+            TodoActionKind.TODO_ACTION_KIND_REMOVE -> next.state = TodoState.TODO_STATE_DISMISSED
+            TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT -> next.text = action.text
+            else -> Unit
+        }
+        replaceTodo(next.build())
+        return Receipt.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setMutation(action.mutation)
+            .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+            .setRevision(next.revision)
+            .build()
+    }
+
+    override suspend fun createTodo(dealId: String, bodyJson: String): com.toptomcruise.missy.v2.TodoMutationResult {
+        val body = com.toptomcruise.missy.v2.CreateTodoRequest.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        todoCreateCalls += TodoCreateCall(dealId, clientId, body.text, body.dueDate)
+        if (offline) throw ApiException.network(IOException("offline"))
+        todoCreateGate?.await()
+        val result = todoReceipts[clientId] ?: run {
+            if (dealId !in serverDeals) throw ApiException("not_found", 404, "找不到這個商機")
+            val todo = todoCard {
+                workspaceId = "ws_test"
+                todoId = "todo_chat_${++chatTodoCounter}"
+                text = body.text
+                state = TodoState.TODO_STATE_ADDED
+                revision = 1
+                this.dealId = dealId
+                acceptsInput = true
+                due = todoDue {
+                    state = if (body.dueDate.isEmpty()) TodoDueState.TODO_DUE_STATE_PENDING else TodoDueState.TODO_DUE_STATE_FIXED
+                    source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                    dueDate = body.dueDate
+                }
+            }
+            dealTodos.getOrPut(dealId) { mutableListOf() }.add(todo)
+            com.toptomcruise.missy.v2.TodoMutationResult.newBuilder()
+                .setReceipt(
+                    Receipt.newBuilder().setMutation(body.mutation).setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED).setRevision(1),
+                )
+                .setTodo(todo)
+                .build()
+                .also { todoReceipts[clientId] = it }
+        }
+        if (dropNextTodoResponse) {
+            dropNextTodoResponse = false
+            throw ApiException.network(IOException("lost"))
+        }
+        return result
+    }
+
+    override suspend fun undoCreateTodo(todoId: String, bodyJson: String): com.toptomcruise.missy.v2.UndoCreateTodoResult {
+        val body = com.toptomcruise.missy.v2.UndoCreateTodoRequest.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        todoUndoCalls += todoId to body.removeDeal
+        if (offline) throw ApiException.network(IOException("offline"))
+        todoUndoReceipts[todoId]?.let { return it }
+        val todo = dealTodos.values.flatten().firstOrNull { it.todoId == todoId }
+            ?: throw ApiException("not_found", 404, "找不到這張待辦")
+        if (todo.revision != 1L || todo.state != TodoState.TODO_STATE_ADDED) {
+            throw ApiException("conflict", 409, "這件待辦已經動過，不能復原")
+        }
+        val dismissed = todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).setRevision(2).build()
+        replaceTodo(dismissed)
+        val deal = serverDeals[todo.dealId]
+        val removeDeal = body.removeDeal && deal != null && deal.revision == 1L && deal.notesRevision == 0L &&
+            dealFacts[todo.dealId].orEmpty().isEmpty() && dealTodos[todo.dealId].orEmpty().none { it.todoId != todoId && it.todoId !in todoUndoReceipts } &&
+            serverDrafts.values.none { it.dealId == todo.dealId }
+        if (removeDeal) serverDeals.remove(todo.dealId)
+        return com.toptomcruise.missy.v2.UndoCreateTodoResult.newBuilder()
+            .setTodo(dismissed)
+            .setRemovedDealId(if (removeDeal) todo.dealId else "")
+            .build()
+            .also { todoUndoReceipts[todoId] = it }
     }
 
     // ---- 票 #375：收回剛建的商機 ----

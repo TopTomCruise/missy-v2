@@ -1,0 +1,38 @@
+package com.toptomcruise.missy.v2.data.state
+
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.net.ApiException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+
+/** 票 #375：對話裡的待辦讀寫。卡片讀的就是商機頁那一份。 */
+fun MissyRepository.localTodo(todoId: String): TodoCard? = vault.todo(todoId) ?: vault.snapshotTodo(todoId)
+
+/** 對話裡的待辦卡要跟著重畫的訊號：卡片寫回、4 秒復原窗開始與結束。 */
+fun MissyRepository.todoChanges(): Flow<Unit> = merge(vault.allTodosFlow().map { }, editor.onlineRevision.map { })
+
+/** 商機頁上的那一列；完成、稍後中、移除的不在裡面。 */
+fun MissyRepository.dealTodoRow(brandId: String, dealId: String, todoId: String, nowMs: Long): DealTodoUi? =
+    DealProjection.summaries(
+        vault,
+        brandId,
+        nowMs,
+        displayTodo = editor::displayTodo,
+        todoActions = ::todoActions,
+        todoSync = { id -> todoSync(id).takeIf { it != MutationSyncUi.Synced } },
+    ).firstOrNull { it.dealId == dealId }?.todos?.firstOrNull { it.todoId == todoId }
+
+/** 畫面上這張現在的樣子（含 4 秒復原窗裡還沒送出的動作）。 */
+fun MissyRepository.shownTodo(todoId: String): TodoCard? = localTodo(todoId)?.let(editor::displayTodo)
+
+suspend fun MissyRepository.createDealTodo(dealId: String, text: String, dueDate: String, mutationId: String): TodoCard {
+    val coordinator = deals?.takeIf { connectivity.isOnlineNow() } ?: throw ApiException("network_unavailable", 0, "沒有網路")
+    return coordinator.createTodo(workspaceId, dealId, text, dueDate, mutationId)
+}
+
+suspend fun MissyRepository.undoCreateTodo(todoId: String, removeDeal: Boolean) {
+    val coordinator = deals?.takeIf { connectivity.isOnlineNow() } ?: throw ApiException("network_unavailable", 0, "沒有網路")
+    coordinator.undoCreateTodo(todoId, removeDeal)
+}

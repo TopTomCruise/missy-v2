@@ -1004,8 +1004,9 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
     ui.updateRecord?.let { UpdateRecordSheet(it, actions) }
 }
 
+/** 商機頁的待辦列；對話卡片用的是同一個（票 #375）。 */
 @Composable
-private fun DealTodoRow(
+internal fun DealTodoRow(
     todo: DealTodoView,
     actions: T1Actions,
     online: Boolean,
