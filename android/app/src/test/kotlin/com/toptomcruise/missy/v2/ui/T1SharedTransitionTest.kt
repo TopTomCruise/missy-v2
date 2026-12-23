@@ -167,13 +167,13 @@ class T1SharedTransitionTest {
         compose.onNodeWithTag("deal-open-brand").performClick()
         advanceFrames(12)
         assertEquals("過場中途品牌字標只能有一個", 1, count(monoTag))
-        assertEquals("過場中途案子短名稱只能有一個", 1, count(dealTag))
+        assertEquals("過場中途商機短名稱只能有一個", 1, count(dealTag))
         val midMono = bounds(monoTag)
         val midDeal = bounds(dealTag)
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
         assertEquals("過場結束品牌字標只能有一個", 1, count(monoTag))
-        assertEquals("過場結束案子短名稱只能有一個", 1, count(dealTag))
+        assertEquals("過場結束商機短名稱只能有一個", 1, count(dealTag))
         val endMono = bounds(monoTag)
         val endDeal = bounds(dealTag)
         assertTrue(
@@ -182,9 +182,9 @@ class T1SharedTransitionTest {
                 abs(endMono.center.y - startMono.center.y) > 4f ||
                 abs(endMono.width - startMono.width) > 4f,
         )
-        assertTrue("案子短名稱應移動：start=$startDeal end=$endDeal", abs(endDeal.center.x - startDeal.center.x) > 4f || abs(endDeal.center.y - startDeal.center.y) > 4f)
+        assertTrue("商機短名稱應移動：start=$startDeal end=$endDeal", abs(endDeal.center.x - startDeal.center.x) > 4f || abs(endDeal.center.y - startDeal.center.y) > 4f)
         assertBetween("草稿→品牌品牌字標", midMono, startMono, endMono)
-        assertBetween("草稿→品牌案子短名稱", midDeal, startDeal, endDeal)
+        assertBetween("草稿→品牌商機短名稱", midDeal, startDeal, endDeal)
         compose.mainClock.autoAdvance = true
     }
 
@@ -238,7 +238,7 @@ class T1SharedTransitionTest {
         assertEquals("移除動畫中途品牌畫面還在淡換", 1, screenCount("Brand"))
         assertEquals("移除動畫中途畫面不位移", 0f, bounds("missy-screen:Brand").left, 1f)
         assertEquals("移除動畫中途品牌字標只能有一個", 1, count(monoTag))
-        assertEquals("移除動畫中途案子短名稱只能有一個", 1, count(dealTag))
+        assertEquals("移除動畫中途商機短名稱只能有一個", 1, count(dealTag))
         val midMono = bounds(monoTag)
         val midDeal = bounds(dealTag)
         assertTrue("移除動畫時字標不應移動：start=$startMono mid=$midMono", midMono.center != startMono.center)

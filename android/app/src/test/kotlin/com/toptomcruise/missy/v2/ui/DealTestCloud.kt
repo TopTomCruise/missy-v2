@@ -204,7 +204,7 @@ class DealFakeCloud(
         dealRenameCalls += DealWriteCall(dealId, clientId, body.shortName)
         if (offline) throw ApiException.network(IOException("offline"))
         dealWriteReceipts[clientId]?.let { return it }
-        val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
+        val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
         val result = if (body.mutation.baseRevision != deal.revision) {
             dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, deal)
         } else {
@@ -223,7 +223,7 @@ class DealFakeCloud(
             .build()
 
     fun snapshot(dealId: String): DealSnapshot {
-        val deal = serverDeals[dealId] ?: error("沒有這個案子 $dealId")
+        val deal = serverDeals[dealId] ?: error("沒有這個商機 $dealId")
         val draftIds = serverDrafts.values.filter { draft ->
             draft.dealId == dealId && draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
         }.map { it.draftId }
@@ -343,8 +343,8 @@ class DealFakeCloud(
         val brandId = draft.brandId.ifBlank { throw ApiException("bad_request", 400, "草稿沒有品牌") }
         val targetDeal: Deal = when (body.target) {
             DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL -> {
-                val found = serverDeals[body.dealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
-                if (found.brandId != brandId) throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
+                val found = serverDeals[body.dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
+                if (found.brandId != brandId) throw ApiException("bad_request", 400, "這個商機不屬於這個品牌")
                 found
             }
             DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL -> {
@@ -368,7 +368,7 @@ class DealFakeCloud(
                         dealTodos[id] = mutableListOf()
                     }
             }
-            else -> throw ApiException("bad_request", 400, "未知的歸案方式")
+            else -> throw ApiException("bad_request", 400, "未知的歸入商機方式")
         }
         val nextRevision = draft.revision + 1
         serverDrafts[draftId] = draft.toBuilder()
@@ -424,7 +424,7 @@ class DealFakeCloud(
             throw ApiException("bad_request", 400, "未知的改選品牌方式")
         }
         if (isNewBrand && body.restoreDealId.isNotBlank()) {
-            throw ApiException("bad_request", 400, "新品牌沒有案子可以還原")
+            throw ApiException("bad_request", 400, "新品牌沒有商機可以還原")
         }
         if (baseRevision != draft.revision) {
             val result = BrandAssignmentResult.newBuilder()
@@ -457,10 +457,10 @@ class DealFakeCloud(
         val targetDeal = if (isNewBrand || body.restoreDealId.isBlank()) {
             null
         } else {
-            serverDeals[body.restoreDealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
+            serverDeals[body.restoreDealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
         }
         if (targetDeal != null && targetDeal.brandId != body.brandId) {
-            throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
+            throw ApiException("bad_request", 400, "這個商機不屬於這個品牌")
         }
         val newBrand = if (isNewBrand) {
             val name = normalizedBrandName(body.displayName)

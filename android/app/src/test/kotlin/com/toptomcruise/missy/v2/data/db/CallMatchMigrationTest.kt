@@ -43,7 +43,7 @@ class CallMatchMigrationTest {
         vault.createContact(ContactDraft(name = "林玉芬", brandIds = listOf("brand_keep"), phone = "0912-345-678"))
         vault.saveDeal(
             Deal.newBuilder().setWorkspaceId("ws_test").setDealId("deal_keep").setBrandId("brand_keep")
-                .setBrandDisplayName("山霧設計").setShortName("升級前的案子").setRevision(4).build(),
+                .setBrandDisplayName("山霧設計").setShortName("升級前的商機").setRevision(4).build(),
         )
 
         // 回到目前 main 的第 11 版形狀（brand_cache 已在）：contact_origin 與 local_call_match 都還不存在。

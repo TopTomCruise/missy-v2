@@ -349,7 +349,7 @@ class T15DealJourneyTest {
         show()
         openDraft("draft_s")
         waitForTag("deal-unassigned")
-        waitForText("這場是哪個案子？")
+        waitForText("這場是哪個商機？")
         compose.onAllNodes(hasExactText("這場是")).assertCountEquals(0)
 
         compose.openNewDealPanel()
@@ -375,14 +375,14 @@ class T15DealJourneyTest {
         show()
         openDraft("draft_u")
         waitForTag("deal-unassigned")
-        waitForText("這場是哪個案子？")
+        waitForText("這場是哪個商機？")
         compose.onAllNodes(hasExactText("這場是")).assertCountEquals(0)
         assertFalse(normalizedTexts("deal-unassigned").contains("五店擴點"))
 
         clickTag("deal-pick")
         // 同品牌那一列就是歸案卡的「改選」入口，沒網路時跟按鈕同一個答案。
         waitForTag("deal-action:PICK:$dealA")
-        waitForText("選品牌或案子")
+        waitForText("選品牌或商機")
         waitForText("五店擴點")
         clickTag("deal-action:PICK:$dealA")
         waitForText("已歸到")

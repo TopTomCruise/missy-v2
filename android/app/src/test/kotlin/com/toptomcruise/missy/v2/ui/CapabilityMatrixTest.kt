@@ -26,6 +26,7 @@ class CapabilityMatrixTest {
         val ticket: String?,
         val evidence: String?,
         val sources: List<String>,
+        val noPhoneEntry: String? = null,
     )
 
     private fun rows(): List<Row> {
@@ -41,6 +42,7 @@ class CapabilityMatrixTest {
                 ticket = item.optString("ticket").takeIf { item.has("ticket") && it.isNotBlank() },
                 evidence = item.optString("evidence").takeIf { item.has("evidence") && it.isNotBlank() },
                 sources = item.optJSONArray("sources").orEmptyStrings(),
+                noPhoneEntry = item.optString("noPhoneEntry").takeIf { item.has("noPhoneEntry") && it.isNotBlank() },
             )
         }
     }
@@ -125,6 +127,31 @@ class CapabilityMatrixTest {
                 )
             }
         }
+    }
+
+    /** 票 #368：雲端做得到、手機沒入口的列；寫了 noPhoneEntry 原因的才放行。 */
+    private fun withoutPhoneEntry(rows: List<Row>): List<String> = rows
+        .filter { row -> row.noPhoneEntry == null && row.sources.none { it.startsWith("android:T1Actions.") } }
+        .map { it.action }
+
+    @Test
+    fun `每個使用者動作都有手機入口_沒有的要在同一列寫原因`() {
+        val missing = withoutPhoneEntry(rows())
+        assertEquals(emptyList<String>(), missing, "這些動作手機沒有入口（補 android:T1Actions.*，或寫 noPhoneEntry 原因）：$missing")
+        // 寫了「不需要手機入口」又列了入口，原因就是過期的。
+        val stale = rows().filter { it.noPhoneEntry != null && it.sources.any { source -> source.startsWith("android:T1Actions.") } }
+        assertEquals(emptyList<String>(), stale.map { it.action }, "noPhoneEntry 與手機入口互相矛盾")
+    }
+
+    @Test
+    fun `只有雲端路由的列會紅_寫了原因才放行`() {
+        fun row(sources: List<String>, reason: String? = null) =
+            Row("demo.create", "supported", null, null, "x", sources, reason)
+        val cloudOnly = row(listOf("cloud:POST /v1/demo"))
+        val controllerOnly = row(listOf("android:DemoController.submit", "cloud:POST /v1/demo"))
+        assertEquals(listOf("demo.create", "demo.create"), withoutPhoneEntry(listOf(cloudOnly, controllerOnly)))
+        assertEquals(emptyList<String>(), withoutPhoneEntry(listOf(row(listOf("cloud:POST /v1/demo"), "只由排程執行"))))
+        assertEquals(emptyList<String>(), withoutPhoneEntry(listOf(row(listOf("android:T1Actions.demo")))))
     }
 
     @Test
@@ -305,10 +332,6 @@ class CapabilityMatrixTest {
             "android:BrandNameController.openRename",
             "android:BrandNameController.dismiss",
             "android:BrandNameController.close",
-            // 下面兩個會建立／改名品牌，不是「不改資料」：contract 的對照表本票不能動，
-            // #368 要把它們移進 brand.create／brand.rename 的 sources。
-            "android:T1Actions.submitBrandName",
-            "android:BrandNameController.submit",
             // DealNameController：面板狀態（票 #367）
             "android:T1Actions.openNewDeal",
             "android:T1Actions.openRenameDeal",
@@ -318,10 +341,6 @@ class CapabilityMatrixTest {
             "android:DealNameController.openNew",
             "android:DealNameController.openRename",
             "android:DealNameController.close",
-            // 下面兩個會建立／改名商機，不是「不改資料」：contract 的對照表本票不能動，
-            // #368 要把它們移進 deal.create／deal.rename 的 sources。
-            "android:T1Actions.submitDealName",
-            "android:DealNameController.submit",
         )
     }
 }

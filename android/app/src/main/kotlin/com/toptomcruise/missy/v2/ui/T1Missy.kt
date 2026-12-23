@@ -28,7 +28,7 @@ internal fun MissySheet(missy: MissyMenuView, actions: T1Actions) {
             onPickBrand = {},
             onPickDeal = actions::missyPickDeal,
             onDismiss = actions::closeMissy,
-            title = "選案子",
+            title = "選商機",
             allowAdd = false,
         )
     } else {

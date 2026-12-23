@@ -312,7 +312,7 @@ class LeaveAppActivityTest : AccountSwitchTestBase() {
         seedDeal(app)
         launchActivity()
         onScreen { openBrand(BRAND) }
-        await({ "品牌頁沒有案子" }) { presenter().ui.value.brandPage?.deals?.any { it.dealId == DEAL } == true }
+        await({ "品牌頁沒有商機" }) { presenter().ui.value.brandPage?.deals?.any { it.dealId == DEAL } == true }
         onScreen { openDeal(DEAL) }
         waitTag("missy-screen:Deal")
         return app

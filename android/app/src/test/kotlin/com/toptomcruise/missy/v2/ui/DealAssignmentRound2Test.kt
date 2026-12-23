@@ -172,11 +172,11 @@ class DealAssignmentRound2Test {
 
         val saved = vault.draft("draft_a")
         assertEquals(
-            "在開新案輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.legacyWrites().size} notice=${presenter.ui.value.notice?.message}",
+            "在新增商機輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.legacyWrites().size} notice=${presenter.ui.value.notice?.message}",
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             saved.assignmentStatus,
         )
-        assertNothingSent("draft_a", "在開新案輸入框右滑")
+        assertNothingSent("draft_a", "在新增商機輸入框右滑")
     }
 
     @Test
@@ -304,7 +304,7 @@ class DealAssignmentRound2Test {
         compose.waitForIdle()
         val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
-            "25 字短名稱時建立新案按鈕仍可按",
+            "25 字短名稱時建立商機按鈕仍可按",
             button.config.contains(SemanticsProperties.Disabled),
         )
         val input = compose.onNode(hasSetText()).fetchSemanticsNode()
@@ -411,7 +411,7 @@ class DealAssignmentRound2Test {
         compose.waitForIdle()
         val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
-            "24 字短名稱時建立新案按鈕應可按",
+            "24 字短名稱時建立商機按鈕應可按",
             !button.config.contains(SemanticsProperties.Disabled),
         )
         val input = compose.onNode(hasSetText()).fetchSemanticsNode()
@@ -435,19 +435,19 @@ class DealAssignmentRound2Test {
 
     @Test
     fun 案子很多時_手指落在案子列上往上滑_選案面板要能捲動() {
-        for (i in 1..30) seedDeal("deal_$i", "案子編號$i")
+        for (i in 1..30) seedDeal("deal_$i", "商機編號$i")
         seedDraft(draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED))
         show()
         openDraft("draft_a")
         clickTag("deal-pick")
         settleUi()
         val rows = compose.onAllNodes(
-            SemanticsMatcher("案子列") {
+            SemanticsMatcher("商機列") {
                 it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("deal-pick-row:") || tag.startsWith("deal-action:PICK:") } == true
             },
         )
         val all = rows.fetchSemanticsNodes()
-        assertTrue("要有案子列：${all.size}", all.size >= 10)
+        assertTrue("要有商機列：${all.size}", all.size >= 10)
         val body = compose.onNode(
             SemanticsMatcher("面板內容捲動區") { n ->
                 // 票 #94：案子列改成依品牌分組（組是案子列的父層），往下找一層以上都算。
@@ -467,12 +467,12 @@ class DealAssignmentRound2Test {
         settleUi()
         assertNothingSent(
             "draft_a",
-            "在案子列上往上滑",
+            "在商機列上往上滑",
             card = DealAssignmentStateUi.UNASSIGNED,
             saved = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
         )
         assertTrue(
-            "手指落在案子列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
+            "手指落在商機列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
             range.value() > 0f,
         )
     }
@@ -480,7 +480,7 @@ class DealAssignmentRound2Test {
     @Test
     fun 改選面板_手指落在案子列上往上滑_面板要能捲動() {
         seedDeal(dealA, "五店擴點")
-        for (i in 1..12) seedDeal("deal_$i", "案子編號$i")
+        for (i in 1..12) seedDeal("deal_$i", "商機編號$i")
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")

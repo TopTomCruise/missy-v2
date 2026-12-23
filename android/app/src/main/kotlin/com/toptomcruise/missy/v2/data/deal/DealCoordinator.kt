@@ -649,7 +649,7 @@ class DealCoordinator(
         }
         val draft = currentDraft(draftId) ?: return NewBrandStart.Failed("找不到這份草稿")
         if (assignments.current(draftId) != null) {
-            return NewBrandStart.Failed("這份草稿的歸案還在進行，等一下再試")
+            return NewBrandStart.Failed("這份草稿正在歸入商機，等一下再試")
         }
         val now = clock.nowMs()
         val workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() }
@@ -882,7 +882,7 @@ class DealCoordinator(
         if (action.phase != CrossBrandPhase.FAILED) return CrossBrandRetry.GONE
         if (isCrossBrandStale(action)) {
             forgetCross(action)
-            onNotice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
+            onNotice("這次跨品牌歸入商機已被較新的改動取代，草稿維持現在的商機")
             return CrossBrandRetry.STALE
         }
         if (!markCrossSending(clientMutationId, retried = true)) return CrossBrandRetry.GONE
@@ -1266,7 +1266,7 @@ class DealCoordinator(
         } catch (error: ApiException) {
             if (!error.retryable) {
                 vault.transaction { rollbackPendingAssignmentsLocked(draftId, mutation.clientMutationId) }
-                onNotice("這次歸案沒有成功，請再試一次")
+                onNotice("這次歸入商機沒有成功，請再試一次")
             }
             return
         } catch (_: Exception) {
@@ -1362,7 +1362,7 @@ class DealCoordinator(
         } else {
             vault.transaction { rollbackPendingAssignmentsLocked(draftId, mutation.clientMutationId) }
         }
-        onNotice("這次歸案沒有成功，請再試一次")
+        onNotice("這次歸入商機沒有成功，請再試一次")
     }
 
     /** 新案回執把本機 local_ id 換成雲端 deal id 時，所有事件裡的舊 id 一起換掉，不留 local_ 殘影。 */

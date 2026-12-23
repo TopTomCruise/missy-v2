@@ -193,7 +193,7 @@ class T73UiConsistencyTest {
         compose.mainClock.autoAdvance = true
 
         val end = heights.last()
-        assertTrue("收起開新案後高度應改變：start=$start end=$end", abs(end - start) > 20f)
+        assertTrue("收起新增商機後高度應改變：start=$start end=$end", abs(end - start) > 20f)
         assertPeakWithinEndpoints("移除動畫收起歸案卡面板", start, heights)
     }
 }

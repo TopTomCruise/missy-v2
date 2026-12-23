@@ -63,7 +63,7 @@ class T15DealLayoutTest {
 
         compose.openNewDealPanel()
         waitTag("deal-new-panel")
-        assertNoOverflow("S1 開新案展開")
+        assertNoOverflow("S1 新增商機展開")
         assertInsideWidth("deal-new-panel", "deal-suggest", "deal-new-input", "deal-new-close", "deal-action:NEW:draft_1")
 
         state.value = T1StateId.S3
@@ -71,14 +71,14 @@ class T15DealLayoutTest {
         waitTag("deal-unassigned")
         compose.openNewDealPanel()
         waitTag("deal-new-panel")
-        assertNoOverflow("S3 開新案展開")
+        assertNoOverflow("S3 新增商機展開")
         assertInsideWidth("deal-unassigned", "deal-new-panel", "deal-suggest", "deal-new-input", "deal-action:NEW:draft_1")
 
         state.value = T1StateId.S2
         compose.waitForIdle()
         waitTag("deal-confirmed")
         waitTag("deal-previous")
-        assertNoOverflow("S2 已歸到與原本猜的案子")
+        assertNoOverflow("S2 已歸到與原本猜的商機")
         assertInsideWidth("deal-confirmed", "deal-open-brand", "deal-previous")
 
         state.value = T1StateId.S4

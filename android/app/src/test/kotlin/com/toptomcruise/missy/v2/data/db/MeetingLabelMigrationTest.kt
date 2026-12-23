@@ -79,7 +79,7 @@ class MeetingLabelMigrationTest {
                 .setDealId("deal_keep")
                 .setBrandId("brand_keep")
                 .setBrandDisplayName("山霧設計")
-                .setShortName("升級前的案子")
+                .setShortName("升級前的商機")
                 .setRevision(4)
                 .setCreatedAt(timestampFromEpochMillis(1))
                 .setUpdatedAt(timestampFromEpochMillis(2))
@@ -106,7 +106,7 @@ class MeetingLabelMigrationTest {
         assertEquals("升級前就有的草稿", upgraded.draft("draft_keep").summary.conclusion)
         assertEquals("升級前就有的待辦", upgraded.todo("todo_keep")?.text)
         assertEquals("brand_keep", upgraded.deal("deal_keep")?.brandId)
-        assertEquals("升級前的案子", upgraded.deal("deal_keep")?.shortName)
+        assertEquals("升級前的商機", upgraded.deal("deal_keep")?.shortName)
         assertNull(upgraded.meetingLabel("rec_keep"), "升級前沒有行程標籤表，不會無中生有")
 
         upgraded.insertMeetingLabelIfAbsent("rec_keep", "升級後新增的標題", 1_000, 2_000)

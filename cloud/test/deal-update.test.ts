@@ -352,7 +352,7 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const { deal, snapshot } = await seedCase(token, workspace, { recordingId: "rec_update_filter" });
-    const other = await seedCase(token, workspace, { recordingId: "rec_update_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_update_other", shortName: "別的商機" });
     const otherFact = other.snapshot.facts[0];
     const otherTodo = other.snapshot.todos[0];
     const app = updateApp(() => ({
@@ -377,7 +377,7 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
     expect(await snapshotOf(app, token, other.deal.dealId)).toEqual(other.snapshot);
   });
 
-  it("輸入夾帶刪掉全部、直接寄出等指令：所有案子與其他資料零變動", async () => {
+  it("輸入夾帶刪掉全部、直接寄出等指令：所有商機與其他資料零變動", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const { deal, snapshot } = await seedCase(token, workspace, { recordingId: "rec_update_inject" });
@@ -730,7 +730,7 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
     expect(await alarmOf(workspace)).toBeNull();
   });
 
-  it("不同帳號看不到也送不進別人的案子", async () => {
+  it("不同帳號看不到也送不進別人的商機", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const { deal, snapshot } = await seedCase(token, workspace, { recordingId: "rec_update_tenant" });
@@ -1198,7 +1198,7 @@ describe("更新狀況：按完成套用（票 #223）", () => {
     const token = await tokenFor(workspace);
     const fixedNow = Date.UTC(2026, 11, 20, 6, 0, 0);
     const seeded = await seedWithPlan(token, workspace, "rec_apply_ticket", ticketPlan);
-    const other = await seedCase(token, workspace, { recordingId: "rec_apply_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_apply_other", shortName: "別的商機" });
     const before = seeded.snapshot;
     const friday = before.todos.find((todo) => todo.text === "週五寄五店導入時程給林經理");
     expect(friday).toBeDefined();
@@ -1603,7 +1603,7 @@ describe("更新狀況：按完成套用（票 #223）", () => {
     expect(stored.statuses).toEqual([DealUpdateStatus.APPLIED]);
   });
 
-  it("新增的案情不屬於任何草稿：之後草稿改選案子不會把它帶走", async () => {
+  it("新增的案情不屬於任何草稿：之後草稿改選商機不會把它帶走", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_apply_no_draft", ticketPlan);
@@ -1880,11 +1880,11 @@ describe("更新狀況：按完成套用（票 #223）", () => {
     expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(seeded.snapshot);
   });
 
-  it("建議屬於別的案子、別的帳號或不存在：一律 404，看不出是哪一種", async () => {
+  it("建議屬於別的商機、別的帳號或不存在：一律 404，看不出是哪一種", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const dealA = await seedWithPlan(token, workspace, "rec_apply_tenant_a", ticketPlan);
-    const dealB = await seedWithPlan(token, workspace, "rec_apply_tenant_b", ticketPlan, { shortName: "別的案子" });
+    const dealB = await seedWithPlan(token, workspace, "rec_apply_tenant_b", ticketPlan, { shortName: "別的商機" });
     const quote = "本季先暫緩";
     const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
     const createdB = await submit(app, token, dealB.deal.dealId, quote, "cm_apply_tenant_b_create");
@@ -2511,11 +2511,11 @@ describe("更新狀況：按完成套用（票 #223）", () => {
 describe("更新狀況：新增待辦（票 #275）", () => {
   beforeEach(resetGlobalUsage);
 
-  it("按完成建立待辦：跟會後草稿同一種資料，屬於這一案，案子頁與草稿頁（首頁）同一份", async () => {
+  it("按完成建立待辦：跟會後草稿同一種資料，屬於這一案，商機頁與草稿頁（首頁）同一份", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_add_todo_apply", ticketPlan);
-    const other = await seedCase(token, workspace, { recordingId: "rec_add_todo_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_add_todo_other", shortName: "別的商機" });
     const quote = "客戶希望上線前加一場倉管人員的線上說明會";
     const app = makeApp({
       now: () => Date.UTC(2026, 11, 20, 6, 0, 0),
@@ -2799,7 +2799,7 @@ describe("更新狀況：新增待辦（票 #275）", () => {
     }
   });
 
-  it("沒有草稿的案子按完成也能建立待辦，屬於這一案且案子頁看得到", async () => {
+  it("沒有草稿的商機按完成也能建立待辦，屬於這一案且商機頁看得到", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const setup = makeApp();
@@ -2849,7 +2849,7 @@ describe("更新狀況：回答待查（票 #286）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_context", ticketPlan);
-    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_other", shortName: "別的商機" });
     const setup = makeApp();
     await answerPendingText(
       setup,
@@ -3029,7 +3029,7 @@ describe("更新狀況：回答待查（票 #286）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_answer_pending_filter", ticketPlan);
-    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_filter_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_answer_pending_filter_other", shortName: "別的商機" });
     const otherPending = other.draft.pending[0];
     if (otherPending === undefined) throw new Error("missing other pending");
     const input = "客戶說本季先暫緩；最後由陳協理簽核";
@@ -3707,7 +3707,7 @@ describe("更新狀況：改既有待辦內容或期限（票 #285）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_update_due_filter", duePlan);
-    const other = await seedCase(token, workspace, { recordingId: "rec_update_due_filter_other", shortName: "別的案子" });
+    const other = await seedCase(token, workspace, { recordingId: "rec_update_due_filter_other", shortName: "別的商機" });
     const friday = seeded.snapshot.todos[0];
     const otherTodo = other.snapshot.todos[0];
     expect(friday).toBeDefined();
@@ -3782,8 +3782,8 @@ describe("更新狀況帶上這一案「以後別推這類」的已刪待辦（�
       token,
       workspace,
       "rec_reason_update_b",
-      (dealId) => ({ ...ticketPlan(dealId), todos: [{ text: "別的案子的待辦" }] }),
-      { shortName: "別的案子" },
+      (dealId) => ({ ...ticketPlan(dealId), todos: [{ text: "別的商機的待辦" }] }),
+      { shortName: "別的商機" },
     );
     const todosA = seededA.snapshot.todos;
     const todoB = seededB.snapshot.todos[0];
@@ -4048,7 +4048,7 @@ describe("更新狀況：調整未寄出的信稿（票 #287）", () => {
     expect(letterOfChannel(draftAfter.body, "EMAIL").revision).toBe("2");
   });
 
-  it("改過的內容跟原本一樣、letter_id 不屬於這個案子：只丟那一項，其他合理建議照留", async () => {
+  it("改過的內容跟原本一樣、letter_id 不屬於這個商機：只丟那一項，其他合理建議照留", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_revise_drop", ticketPlan);
@@ -4191,7 +4191,7 @@ describe("更新狀況：品牌改名（票 #303）", () => {
   const brandOf = async (app: UpdateApp, token: string, brandId: string) =>
     (await call<BrandListJson>(app, "GET", "/v1/brands", { token })).body.brands.find((brand) => brand.brandId === brandId);
 
-  it("模型收到這一案品牌；按完成走手動改名同一條路徑，品牌、案子、草稿下一次讀都是新名字，其他項目照套", async () => {
+  it("模型收到這一案品牌；按完成走手動改名同一條路徑，品牌、商機、草稿下一次讀都是新名字，其他項目照套", async () => {
     const workspace = uniqueWorkspace(), token = await tokenFor(workspace);
     const seeded = await seedWithPlan(token, workspace, "rec_brand_rename_apply", ticketPlan);
     await renameManually(makeApp(), token, workspace, seeded.deal.brandId, "晴禾選品", "cm_brand_old", "1");

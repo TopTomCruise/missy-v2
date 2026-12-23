@@ -330,7 +330,7 @@ describe("確認、改選與復原", () => {
     expect(after.facts.map((fact) => fact.text)).toEqual(before.facts.map((fact) => fact.text));
   });
 
-  it("改選：草稿、待辦、事實一起搬到另一個品牌，原品牌沒有殘影，案子退回未歸", async () => {
+  it("改選：草稿、待辦、事實一起搬到另一個品牌，原品牌沒有殘影，商機退回未歸", async () => {
     const { workspace, token, app, brandA, brandB, dealA, draft, before } = await twoBrands();
     const moved = await assignBrand(app, token, workspace, draft.draftId, "cm_brand_move", "1", {
       target: "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
@@ -389,7 +389,7 @@ describe("確認、改選與復原", () => {
     expect(afterA.facts.map((fact) => fact.brandFactId).sort()).toEqual(before.facts.map((fact) => fact.brandFactId).sort());
   });
 
-  it("改選到不存在或別人帳號的品牌、還原的案子不屬於目標品牌：全部不動", async () => {
+  it("改選到不存在或別人帳號的品牌、還原的商機不屬於目標品牌：全部不動", async () => {
     const { workspace, token, app, brandA, brandB, draft, before } = await twoBrands();
     const other = uniqueWorkspace("ws_other");
     const tokenOther = await tokenFor(other);
@@ -499,7 +499,7 @@ describe("確認、改選與復原", () => {
 });
 
 describe("品牌名稱", () => {
-  it("改名：品牌、案子與草稿下一次讀就是新名字，舊版本拿 CONFLICT", async () => {
+  it("改名：品牌、商機與草稿下一次讀就是新名字，舊版本拿 CONFLICT", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -548,8 +548,8 @@ describe("品牌名稱", () => {
   });
 });
 
-describe("案子接在品牌之後", () => {
-  it("品牌確定後才在該品牌裡猜案子：同一品牌寫入，不同品牌不寫入", async () => {
+describe("商機接在品牌之後", () => {
+  it("品牌確定後才在該品牌裡猜商機：同一品牌寫入，不同品牌不寫入", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const setup = makeApp();
@@ -578,7 +578,7 @@ describe("案子接在品牌之後", () => {
     expect(dealBAfter.draftIds ?? []).toEqual([]);
   });
 
-  it("品牌還沒確定時，模型猜的案子不寫入", async () => {
+  it("品牌還沒確定時，模型猜的商機不寫入", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const setup = makeApp();
@@ -647,7 +647,7 @@ describe("品牌 id 一定要是真的品牌", () => {
     expect(brandsA).not.toContain("brand_phone_req_b");
   });
 
-  it("在沒建立過的品牌底下開案：404，不寫案子也不建品牌", async () => {
+  it("在沒建立過的品牌底下開案：404，不寫商機也不建品牌", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -704,7 +704,7 @@ describe("品牌 id 一定要是真的品牌", () => {
     expect(stored.brandFacts.map((fact) => fact.brandId)).toEqual([fallbackId]);
   });
 
-  it("未歸草稿先開新案：案子掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
+  it("未歸草稿先新增商機：商機掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = appWithGuess({ brandName: "山霧設計" });
@@ -739,7 +739,7 @@ describe("品牌 id 一定要是真的品牌", () => {
     expect(snapshot.deal.brandDisplayName).toBe("未命名品牌");
   });
 
-  it("不變量：所有草稿、案子與事實引用的品牌，都在品牌表裡（草稿一建立就建列）", async () => {
+  it("不變量：所有草稿、商機與事實引用的品牌，都在品牌表裡（草稿一建立就建列）", async () => {
     const { env, runInDurableObject } = await import("cloudflare:test");
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);

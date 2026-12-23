@@ -76,7 +76,7 @@ class CallJudgementMigrationTest {
                 .setDealId("deal_keep")
                 .setBrandId("brand_keep")
                 .setBrandDisplayName("山霧設計")
-                .setShortName("升級前的案子")
+                .setShortName("升級前的商機")
                 .setRevision(4)
                 .build(),
         )

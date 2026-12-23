@@ -563,21 +563,21 @@ export async function createDeal(
     json: createDealBody(workspace, brandId, clientMutationId, shortName),
   });
   if (result.status !== 201 || result.body.receipt.status !== "RECEIPT_STATUS_APPLIED") {
-    throw new Error(`建立案子失敗：${result.status} ${JSON.stringify(result.body)}`);
+    throw new Error(`建立商機失敗：${result.status} ${JSON.stringify(result.body)}`);
   }
   return result.body.deal;
 }
 
 export async function listDeals(app: TestApp, token: string, brandId: string = BRAND_QINGHE): Promise<DealListJson> {
   const result = await call<DealListJson>(app, "GET", `/v1/brands/${brandId}/deals`, { token });
-  if (result.status !== 200) throw new Error(`讀案子清單失敗：${result.status}`);
+  if (result.status !== 200) throw new Error(`讀商機清單失敗：${result.status}`);
   return result.body;
 }
 
 /** 這個帳號所有品牌的案子：歸案清單依品牌分組前先拿這一份。 */
 export async function listAllDeals(app: TestApp, token: string): Promise<WorkspaceDealsJson> {
   const result = await call<WorkspaceDealsJson>(app, "GET", `/v1/deals`, { token });
-  if (result.status !== 200) throw new Error(`讀所有案子的清單失敗：${result.status}`);
+  if (result.status !== 200) throw new Error(`讀所有商機的清單失敗：${result.status}`);
   return result.body;
 }
 

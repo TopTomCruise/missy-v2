@@ -275,9 +275,9 @@ function brandDisplayName(raw: string): string {
 
 /** 短名稱不合法就 400；是哪一種問題由 deals.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
 const SHORT_NAME_REASON: Record<Exclude<AssignmentProblem, "unknown_deal" | "other_brand" | "new_deal_brand_mismatch">, string> = {
-  empty: "案子的短名稱不可空白",
-  too_long: `案子的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`,
-  control_chars: "案子的短名稱不可含換行或其他控制字元",
+  empty: "商機的短名稱不可空白",
+  too_long: `商機的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`,
+  control_chars: "商機的短名稱不可含換行或其他控制字元",
 };
 
 function dealShortName(raw: string): string {
@@ -1103,7 +1103,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     if (!isSafeIdPart(clientMutationId)) throw ApiError.badRequest("client_mutation_id 格式不正確");
     const deal = this.loadDeal(dealId);
-    if (deal === null) throw ApiError.notFound("找不到這個案子");
+    if (deal === null) throw ApiError.notFound("找不到這個商機");
     // 到期但 alarm 還沒跑時也在這裡先清掉內容；結果與 alarm 跑過一樣。
     this.expireDealUpdateSuggestions(nowMs);
 
@@ -1176,7 +1176,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
-    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個案子");
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
     this.expireDealUpdateSuggestions(nowMs);
     const nowIso = new Date(nowMs).toISOString();
     const rows = this.sql()
@@ -1342,7 +1342,7 @@ export class WorkspaceDO extends DurableObject<Env> {
                 change.factId,
                 dealId,
               );
-              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這一案");
+              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這個商機");
               break;
             }
             case "close_todo": {
@@ -1355,7 +1355,7 @@ export class WorkspaceDO extends DurableObject<Env> {
                 change.todoId,
                 dealId,
               );
-              if (updated.rowsWritten !== 1) throw new Error("收掉待辦時目標已不在這一案");
+              if (updated.rowsWritten !== 1) throw new Error("收掉待辦時目標已不在這個商機");
               break;
             }
             case "add_todo": {
@@ -1412,7 +1412,7 @@ export class WorkspaceDO extends DurableObject<Env> {
                   change.revision,
                   dealId,
                 );
-                if (updatedDue !== 1) throw new Error("改待辦期限時目標已不在這一案");
+                if (updatedDue !== 1) throw new Error("改待辦期限時目標已不在這個商機");
               }
               break;
             }
@@ -3021,7 +3021,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
     const selection = this.brandSelection(request.target, request.brandId, request.displayName);
     if (request.restoreDealId.length > 0 && selection.target === "new") {
-      throw ApiError.badRequest("新品牌沒有案子可以還原");
+      throw ApiError.badRequest("新品牌沒有商機可以還原");
     }
     const replayed = this.replayReceipt("draft_brand_assign", mutation);
     if (replayed !== null) return replayed;
@@ -3310,7 +3310,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     const deal = this.loadDeal(dealId);
-    if (deal === null) throw ApiError.notFound("找不到這個案子");
+    if (deal === null) throw ApiError.notFound("找不到這個商機");
     const facts = this.sql().exec("SELECT * FROM brand_fact WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
     const todos = this.sql().exec("SELECT * FROM todo WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
     const drafts = this.sql().exec("SELECT draft_id FROM draft WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
@@ -3360,7 +3360,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const replayed = this.replayReceipt("deal_rename", mutation);
     if (replayed !== null) return replayed;
     const deal = this.loadDeal(dealId);
-    if (deal === null) throw ApiError.notFound("找不到這個案子");
+    if (deal === null) throw ApiError.notFound("找不到這個商機");
     const updated: DealRow = {
       ...deal,
       shortName: dealShortName(request.shortName),
@@ -3413,7 +3413,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         : request.target === DraftAssignmentTarget.NEW_DEAL
           ? { target: "new", brandId: request.brandId, shortName: request.shortName }
           : (() => {
-              throw ApiError.badRequest("未知的歸案方式");
+              throw ApiError.badRequest("未知的歸入商機方式");
             })();
     let targetDeal: DealRow | null = null;
     if (assignment.target === "existing") {
@@ -3423,7 +3423,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const resolved = resolveAssignment(brandId, targetDeal === null ? null : { dealId: targetDeal.dealId, brandId: targetDeal.brandId }, assignment);
     if (!resolved.ok) throw this.assignmentError(resolved.problem);
     // 不變量：草稿的品牌一定有列（草稿建立與 v9 升級都建列）。真的有洞就別在假品牌下建案。
-    if (this.loadBrand(brandId) === null) throw ApiError.badRequest("這個品牌還沒建立，先確認品牌再歸案");
+    if (this.loadBrand(brandId) === null) throw ApiError.badRequest("這個品牌還沒建立，先確認品牌再歸入商機");
 
     return this.ctx.storage.transactionSync(() => {
       let deal: DealRow;
@@ -3433,7 +3433,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         deal = targetDeal;
       } else {
         // resolveAssignment 只有在 targetDeal 存在時才會回 dealId；走到這裡代表決策與資料不一致。
-        throw new Error("歸案決策與目標案子不一致");
+        throw new Error("歸入商機的決定與目標商機不一致");
       }
       const nextRevision = revision + 1;
       this.sql().exec(
@@ -3454,11 +3454,11 @@ export class WorkspaceDO extends DurableObject<Env> {
   private assignmentError(problem: AssignmentProblem): ApiError {
     switch (problem) {
       case "unknown_deal":
-        return ApiError.notFound("找不到這個案子");
+        return ApiError.notFound("找不到這個商機");
       case "other_brand":
-        return ApiError.badRequest("這個案子不屬於這份草稿的品牌");
+        return ApiError.badRequest("這個商機不屬於這份草稿的品牌");
       case "new_deal_brand_mismatch":
-        return ApiError.badRequest("新案子必須是這份草稿的品牌");
+        return ApiError.badRequest("新商機必須是這份草稿的品牌");
       default:
         return ApiError.badRequest(SHORT_NAME_REASON[problem]);
     }

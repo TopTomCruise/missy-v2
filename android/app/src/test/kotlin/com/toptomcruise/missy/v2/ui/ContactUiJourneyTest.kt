@@ -202,7 +202,7 @@ class ContactUiJourneyTest {
         awaitTag("brand-empty")
         assertTrue("要說明還沒有品牌", textExists("還沒有品牌"))
         assertFalse("空狀態不畫載入骨架", textExists("正在讀取品牌"))
-        assertFalse("不能只跳一句就留在首頁", textExists("還沒有案子可以看"))
+        assertFalse("不能只跳一句就留在首頁", textExists("還沒有商機可以看"))
         assertTrue("空狀態只放一顆新增品牌", compose.onAllNodesWithTag("brand-add").fetchSemanticsNodes().isEmpty())
 
         clickTag("brand-empty-add")
@@ -240,7 +240,7 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.screen == T1Screen.BrandList }
         awaitTag("brand-empty")
         awaitTag("brand-empty-add")
-        assertFalse("舊草稿沒品牌不能只剩一句提示", textExists("還沒有案子可以看"))
+        assertFalse("舊草稿沒品牌不能只剩一句提示", textExists("還沒有商機可以看"))
         clickTag("nav-next")
         awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
         assertTrue("回首頁後舊草稿還在", presenter.ui.value.home.drafts.any { it.draftId == "draft_legacy_unassigned" })
@@ -275,7 +275,7 @@ class ContactUiJourneyTest {
         openDeal()
         awaitTag("contact-add")
         awaitTag("contact-card:${chen.id}")
-        assertFalse("個案頁不能露出電話全碼", textExists("0922-111-222"))
+        assertFalse("商機頁不能露出電話全碼", textExists("0922-111-222"))
 
         clickTag("contact-card:${chen.id}")
         awaitText("編輯聯絡人")
@@ -555,7 +555,7 @@ class ContactUiJourneyTest {
 
         presenter.openBrand("brand_new")
         awaitPresenter { presenter.ui.value.brandPage?.brandId == "brand_new" }
-        assertTrue("這個品牌沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
+        assertTrue("這個品牌沒有商機", presenter.ui.value.brandPage!!.deals.isEmpty())
         awaitTag("contact-add")
 
         clickTag("contact-card:${only.id}")
@@ -1622,7 +1622,7 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.recording != null }
         RecordingRuntime.end("rec_auto_1")
         awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
-        assertEquals("問之前底頁還在個案頁", T1Screen.Deal, presenter.ui.value.screen)
+        assertEquals("問之前底頁還在商機頁", T1Screen.Deal, presenter.ui.value.screen)
         clickTag("contact-leave-continue")
         compose.waitForIdle()
         assertEquals("繼續編輯不換頁", T1Screen.Deal, presenter.ui.value.screen)
@@ -2372,14 +2372,14 @@ class ContactUiJourneyTest {
         val saved = vault.allContacts().single()
         assertEquals("林彥廷", saved.name)
         assertEquals("聯絡人同時屬於原本品牌與新品牌", setOf(brandId, created.brandId), saved.brandIds.toSet())
-        assertTrue("新品牌沒有任何會議或案子", vault.allDeals().none { it.brandId == created.brandId } && vault.allDrafts().isEmpty())
+        assertTrue("新品牌沒有任何會議或商機", vault.allDeals().none { it.brandId == created.brandId } && vault.allDrafts().isEmpty())
 
         // 品牌分頁先是清單，沒有會議的新品牌也列在裡面。
         pressBrandTab()
         openFromList(created.brandId)
         awaitText("新光茶飲")
         awaitText("林彥廷")
-        assertTrue("新品牌底下沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
+        assertTrue("新品牌底下沒有商機", presenter.ui.value.brandPage!!.deals.isEmpty())
 
         // 選品牌面板：再開一次新增聯絡人，共用面板從快取列得出這個新品牌。
         presenter.openBrand(brandId)

@@ -84,7 +84,7 @@ class ContactMigrationTest {
                 .setDealId("deal_keep")
                 .setBrandId("brand_keep")
                 .setBrandDisplayName("山霧設計")
-                .setShortName("升級前的案子")
+                .setShortName("升級前的商機")
                 .setRevision(4)
                 .setCreatedAt(timestampFromEpochMillis(1))
                 .setUpdatedAt(timestampFromEpochMillis(2))
@@ -113,7 +113,7 @@ class ContactMigrationTest {
         assertEquals("2026-12-20", upgraded.todo("todo_keep")?.due?.dueDate)
         assertEquals("brand_keep", upgraded.deal("deal_keep")?.brandId)
         assertEquals("山霧設計", upgraded.deal("deal_keep")?.brandDisplayName)
-        assertEquals("升級前的案子", upgraded.deal("deal_keep")?.shortName)
+        assertEquals("升級前的商機", upgraded.deal("deal_keep")?.shortName)
         assertEquals(4, upgraded.deal("deal_keep")?.revision)
 
         val created = upgraded.createContact(

@@ -542,7 +542,7 @@ describe("contract/vectors 在雲端重放", () => {
     expect(backTo.body.facts ?? []).toEqual([]);
   });
 
-  it("brand-identity：改選品牌把整場搬到新品牌、案子退回未歸，反向動作帶回原本那一案，落後版本拿 CONFLICT", async () => {
+  it("brand-identity：改選品牌把整場搬到新品牌、商機退回未歸，反向動作帶回原本那一案，落後版本拿 CONFLICT", async () => {
     const data = vector("brand-identity.json");
     const expectation = data["expect"] as Record<string, string | boolean>;
     const workspace = uniqueWorkspace();

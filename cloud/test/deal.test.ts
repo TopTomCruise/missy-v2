@@ -19,8 +19,8 @@ import {
 } from "./support";
 
 
-describe("案子", () => {
-  it("同品牌可以有多個案子，各自帶自己的短名稱", async () => {
+describe("商機", () => {
+  it("同品牌可以有多個商機，各自帶自己的短名稱", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -39,7 +39,7 @@ describe("案子", () => {
     expect((list.deals ?? []).map((deal) => deal.shortName)).toEqual(["五店擴點", "品牌官網改版"]);
   });
 
-  it("同一個 client_mutation_id 重送只建一個案子，回同一張回執", async () => {
+  it("同一個 client_mutation_id 重送只建一個商機，回同一張回執", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -55,7 +55,7 @@ describe("案子", () => {
     expect((list.deals ?? []).map((deal) => deal.dealId)).toEqual([first.body.deal.dealId]);
   });
 
-  it("短名稱空白、太長或含換行都會被拒絕，且不會建出案子", async () => {
+  it("短名稱空白、太長或含換行都會被拒絕，且不會建出商機", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -71,7 +71,7 @@ describe("案子", () => {
     expect((await listDeals(app, token)).deals ?? []).toEqual([]);
   });
 
-  it("改名只改名字，重送回同一張回執，案子裡的事實與待辦不動", async () => {
+  it("改名只改名字，重送回同一張回執，商機裡的事實與待辦不動", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -174,7 +174,7 @@ describe("案子", () => {
     expect(retried.body.deal.revision).toBe("2");
   });
 
-  it("同一個 client_mutation_id 換端點或換案子重用要回 409，不會回別人的回執", async () => {
+  it("同一個 client_mutation_id 換端點或換商機重用要回 409，不會回別人的回執", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -230,7 +230,7 @@ describe("案子", () => {
     expect(untouched.body.deal.revision).toBe("1");
   });
 
-  it("別的帳號看不到也改不到這個案子", async () => {
+  it("別的帳號看不到也改不到這個商機", async () => {
     const workspaceA = uniqueWorkspace("ws_qinghe");
     const workspaceB = uniqueWorkspace("ws_other");
     const tokenA = await tokenFor(workspaceA);
