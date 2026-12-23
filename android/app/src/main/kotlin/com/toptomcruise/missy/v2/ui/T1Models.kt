@@ -519,6 +519,7 @@ data class DealSummaryView(
     val shortName: String,
     val facts: List<DealFactView>,
     val todos: List<DealTodoView>,
+    val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
 )
 
 data class DealChoiceView(
@@ -585,6 +586,8 @@ data class BrandPageView(
     val contacts: List<ContactCardView> = emptyList(),
     /** 票 #333：「換品牌」面板列的全部品牌（含沒有案子的）。 */
     val allBrands: List<BrandPickerBrand> = emptyList(),
+    /** 票 #337：案子清單讀到了沒。 */
+    val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
 )
 
 /** 票 #230：聯絡人卡片只放遮罩後的電話；全碼只在 [ContactEditorView] 的輸入欄。 */
