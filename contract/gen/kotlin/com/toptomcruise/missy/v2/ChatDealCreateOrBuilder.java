@@ -68,5 +68,15 @@ public interface ChatDealCreateOrBuilder extends
    */
   boolean getAllowDuplicate();
 
+  /**
+   * <pre>
+   * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+   * </pre>
+   *
+   * <code>bool separate = 5 [json_name = "separate"];</code>
+   * @return The separate.
+   */
+  boolean getSeparate();
+
   com.toptomcruise.missy.v2.ChatDealCreate.BrandCase getBrandCase();
 }

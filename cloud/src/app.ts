@@ -27,7 +27,7 @@ import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from ".
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
-import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
@@ -349,8 +349,26 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
       return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
     case "dealUpdate.submit":
       return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
+    case "todo.add": {
+      const { brand, text, dueDate, dealName } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "todoAdd",
+          value: {
+            text,
+            dueDate,
+            dealName,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
     case "deal.create": {
-      const { brand, shortName, allowDuplicate } = planned;
+      const { brand, shortName, allowDuplicate, separate } = planned;
       return create(ChatActionSchema, {
         action,
         fields: {
@@ -358,6 +376,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
           value: {
             shortName,
             allowDuplicate,
+            separate,
             brand:
               "brandId" in brand
                 ? { case: "brandId", value: brand.brandId }
@@ -1335,6 +1354,18 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/undo-create", name: "deal_undo_create" }, async (c) => {
     const result = await durableObject(c).undoCreateDeal(workspace(c), c.req.param("dealId"));
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/todos", name: "todo_create" }, async (c) => {
+    const raw = await checkedBody(c, CreateTodoRequestSchema);
+    const result = await durableObject(c).createDealTodo(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/todos/:todoId/undo-create", name: "todo_undo_create" }, async (c) => {
+    const raw = await checkedBody(c, UndoCreateTodoRequestSchema);
+    const result = await durableObject(c).undoCreateTodo(workspace(c), c.req.param("todoId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
