@@ -117,6 +117,15 @@ abstract class AccountSwitchTestBase {
     /** 雲端收到的每一段錄音：帶著誰的身分、哪一場的第幾段。 */
     protected data class Upload(val workspaceId: String, val token: String?, val recordingId: String, val index: Int)
 
+    /** 票 #415：雲端收到的每一次「刪掉這場私人通話」。 */
+    protected data class Deletion(
+        val token: String,
+        val recordingId: String,
+        val deletionId: String,
+        val workspaceId: String,
+        val entityId: String,
+    )
+
     /** 票 #233：雲端判斷端點收到的第一段音檔與帳號憑證。 */
     protected data class CloudJudgement(val recordingId: String, val token: String, val audio: ByteArray)
 
@@ -130,7 +139,21 @@ abstract class AccountSwitchTestBase {
         val uploads: MutableList<Upload> = mutableListOf(),
         val drafts: MutableList<Received> = mutableListOf(),
         val judgements: MutableList<CloudJudgement> = mutableListOf(),
+        val deletions: MutableList<Deletion> = mutableListOf(),
+        /** 每一次整理草稿帶的「撤銷哪一次刪除」（票 #415）；沒帶是空字串。 */
+        val revocations: MutableList<String> = mutableListOf(),
     ) : CloudApi by reference {
+        /** 下一次刪私人通話要丟的錯（雲端還沒部署、回應不見了）。 */
+        var deletionFailure: ApiException? = null
+
+        override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt = request { token ->
+            val mutation = com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()
+                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build().mutation
+            deletions += Deletion(token, recordingId, mutation.clientMutationId, mutation.workspaceId, mutation.entityId)
+            deletionFailure?.let { throw it }
+            Receipt.newBuilder().setWorkspaceId(mutation.workspaceId).setMutation(mutation).build()
+        }
+
         /** 雲端真的套用了變更的 id（待查、信稿、待辦都算）；同一個 id 兩次就是套用兩次。 */
         val applied: List<String> get() = reference.appliedIds
 
@@ -217,8 +240,10 @@ abstract class AccountSwitchTestBase {
             segmentCount: Int,
             missingRanges: List<com.toptomcruise.missy.v2.TimeRange>,
             rememberedTerms: List<String>,
+            revokePrivateDeletionId: String,
         ): com.toptomcruise.missy.v2.Draft = request { token ->
             drafts += Received(workspaceId, token, recordingId)
+            revocations += revokePrivateDeletionId
             beforeDraft?.invoke()
             draftFailure?.let { throw it }
             draftGate?.await()
@@ -345,6 +370,8 @@ abstract class AccountSwitchTestBase {
                 uploads = previous?.uploads ?: mutableListOf(),
                 drafts = previous?.drafts ?: mutableListOf(),
                 judgements = previous?.judgements ?: mutableListOf(),
+                deletions = previous?.deletions ?: mutableListOf(),
+                revocations = previous?.revocations ?: mutableListOf(),
             ).also { clouds[workspaceId] = it }
         },
         openDatabase = ::openedDatabase,

@@ -8,6 +8,7 @@ export const PARSE_BUDGET = {
   "src/dealUpdateApply.ts": 1,
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
+  "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,

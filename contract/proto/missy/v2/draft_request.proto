@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
 import "missy/v2/transcript.proto";
 import "missy/v2/transcription.proto";
 
@@ -35,4 +36,14 @@ message CreateDraftRequest {
   // 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）。
   // 只在這次請求給模型參考、解析時濾掉重複建議；雲端不存清單、不印日誌。
   repeated string remembered_terms = 9;
+  // 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+  // 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+  string revoke_private_deletion_id = 10;
+}
+
+// 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+// POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
+// mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
+message DeletePrivateDraft {
+  MutationRef mutation = 1;
 }

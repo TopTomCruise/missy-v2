@@ -233,6 +233,8 @@ class MissyRepository(
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
     /** 票 #246：品牌目錄端點（GET/POST /v1/brands）；舊測試沒接時只讀本機快取與推導清單。 */
     cloudApi: CloudApi? = gmailApi,
+    /** 票 #415：標成私人後，排背景工作去刪雲端那一份。 */
+    private val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
     private val calendarPermission: () -> Boolean = {
@@ -250,6 +252,10 @@ class MissyRepository(
     internal val brandCatalog = BrandCatalog(vault, cloudApi)
     val timeline = TimelineWrites(vault, cloudApi, brandCatalog, workspaceId, connectivity::isOnlineNow)
     val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog)
+    /** 票 #415：私人通話在雲端那一份的刪除。 */
+    val privateDeletionSync = PrivateDeletionSync(vault, cloudApi, workspaceId, connectivity) {
+        auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId
+    }
     /** 票 #291／#292 聯絡人上雲：Pull、新增、修改、刪除。 */
     val contactCloud = ContactCloud(
         vault = vault,
@@ -423,11 +429,14 @@ class MissyRepository(
         val token = synchronized(privateUndoLock) { "${PRIVATE_CALL_UNDO_PREFIX}${++privateUndoCounter}" }
         val expiresAt = now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS
         if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt, alwaysSkip)) return null
+        // 先排好：4 秒內被滑掉、斷網或程序被收掉，之後仍會刪到雲端那一份。
+        schedulePrivateDeletion(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
         val job = scope.launch(Dispatchers.Default) {
             try {
                 delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
                 vault.forceExpirePrivateDeletion(token)
                 homeRevision.bumpRevision()
+                privateDeletionSync.run()
             } finally {
                 synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
             }
