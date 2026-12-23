@@ -18,10 +18,13 @@ enum class ChatKind { USER, MISSY, CARD }
  * CARD：CREATED（沒被用過時可復原）、EXISTING（本來就有）、UNDONE、USED（雲端說已經用過）。
  * 改名的 CARD（票 #380，內容在 [ChatRename]）：RENAME_PICK（對到多家，等他點）、RENAME_SAME（同名，等他決定）、
  * RENAMING、RENAMED（名稱沒再變時可復原）、RENAME_FAILED、RENAME_CONFLICT、RENAME_UNDONE。
+ * 聯絡人（票 #375）：CONTACT_CREATED（人沒改過時可復原）、CONTACT_EXISTING（本來就有）、CONTACT_SAME（同名，等他決定）、
+ * CONTACT_PICK（品牌同名，等他點要加到哪一家）、CONTACT_FAILED（沒加成，可再試）、CONTACT_UNDONE、CONTACT_KEPT（人改過，不收回）。
  */
 enum class ChatState {
     SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED,
     RENAME_PICK, RENAME_SAME, RENAMING, RENAMED, RENAME_FAILED, RENAME_CONFLICT, RENAME_UNDONE,
+    CONTACT_CREATED, CONTACT_EXISTING, CONTACT_SAME, CONTACT_PICK, CONTACT_FAILED, CONTACT_UNDONE, CONTACT_KEPT,
 }
 
 /** 對話裡一次改名：改哪一家、原名（復原用）、新名稱、改之前的版本。 */
@@ -40,6 +43,7 @@ data class ChatRename(val brandId: String, val from: String, val to: String, val
 data class ChatCard(val kind: String, val id: String) {
     companion object {
         const val BRAND = "brand"
+        const val CONTACT = "contact"
     }
 }
 

@@ -237,7 +237,7 @@
       "ai": "human-only",
       "reason": "收回剛剛建立的品牌由使用者在品牌卡上按「復原」；AI 不代按。",
       "sources": [
-        "android:T1Actions.undoChatBrand",
+        "android:T1Actions.undoChatCard",
         "android:ChatController.undo",
         "cloud:POST /v1/brands/:brandId/undo-create"
       ]
@@ -333,6 +333,9 @@
         "android:T1Actions.saveCallContactName",
         "android:T1Actions.storeBackContactEmail",
         "android:ContactEditorController.save",
+        "android:ContactCardActions.save",
+        "android:ContactCardActions.leave",
+        "android:ContactCardActions.setBrands",
         "cloud:POST /v1/contacts/:contactId/edits"
       ]
     },
@@ -344,6 +347,7 @@
         "android:T1Actions.deleteContact",
         "android:T1Actions.retryContactDelete",
         "android:T1Actions.dismissContactDelete",
+        "android:T1Actions.undoChatCard",
         "android:ContactEditorController.delete",
         "android:ContactEditorController.undoDelete",
         "cloud:POST /v1/contacts/:contactId/delete"

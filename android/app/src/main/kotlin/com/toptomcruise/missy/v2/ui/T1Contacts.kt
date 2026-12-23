@@ -229,6 +229,8 @@ private fun ContactCardRow(
 fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
     val ed = ui.contactEditor ?: return
     val scan = ed.scan
+    // 既有聯絡人在卡片上點字就改（票 #375）；整頁表單只剩新增和名片核對。
+    if (ed.contactId != null && (scan == null || scan.phase == CardScanPhase.SOURCE)) return ContactCardPage(ui, ed, actions)
     val reviewing = scan?.phase == CardScanPhase.REVIEW
     val recognizing = scan?.phase == CardScanPhase.RECOGNIZING
     var pickerOpen by remember(ed.contactId) { mutableStateOf(false) }
@@ -648,7 +650,7 @@ private fun FictionalCardArt(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CardScanSourceSheet(ed: ContactEditorView, actions: T1Actions) {
+internal fun CardScanSourceSheet(ed: ContactEditorView, actions: T1Actions) {
     MissyBottomSheet(title = "加聯絡人", onDismissRequest = actions::dismissContactCardScanSource) {
         Column(Modifier.fillMaxWidth().testTag("card-scan-source"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             if (ed.contextBrandName.isNotBlank()) {
@@ -776,7 +778,7 @@ internal fun ContactCloudBox(tag: String, cloud: ContactCloudNoticeView) {
 }
 
 @Composable
-private fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.compactMin)
     Column(
         Modifier

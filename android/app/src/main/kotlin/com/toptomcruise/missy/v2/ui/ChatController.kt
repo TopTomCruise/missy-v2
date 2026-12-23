@@ -29,6 +29,9 @@ import kotlinx.coroutines.Job
 internal class ChatController(
     private val repository: () -> MissyRepository?,
     private val brandNames: BrandNameController,
+    private val contacts: ChatContacts,
+    /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
+    private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
     private val startRecording: () -> Boolean,
     /** 回 false＝還沒有任何商機可以更新。 */
@@ -76,17 +79,19 @@ internal class ChatController(
                     entry.id,
                     mine = false,
                     text = entry.text,
-                    retryLabel = "再試一次".takeIf { entry.state == ChatState.CREATE_FAILED && entry.id !in working },
+                    retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: contacts.label(entry))
+                        ?.takeIf { entry.id !in working },
                 )
                 ChatKind.CARD -> ChatItemView(
                     entry.id,
                     mine = false,
                     text = entry.text,
                     // 「改到一半」要沒有任何事在做，才是真的卡住。
-                    retryLabel = renameLabel(entry)?.takeIf {
+                    retryLabel = (renameLabel(entry) ?: contacts.label(entry))?.takeIf {
                         entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
                     },
                     card = card(data, entry, rows, brands.ready),
+                    contact = contacts.card(entry),
                 )
             }
         }
@@ -178,15 +183,25 @@ internal class ChatController(
             work(data, entry.id) { createAgain(data, entry) }
         } else if (renameLabel(entry) != null) {
             work(data, entry.id) { applyRename(data, entry) }
+        } else if (contacts.label(entry) != null) {
+            work(data, entry.id) {
+                contacts.failedBrandStep(data, entry)?.let { createAgain(data, it) }
+                if (repository() === data) contacts.retry(data, entry)
+            }
         }
     }
 
     fun undo(entryId: String) {
         val data = repository() ?: return
         val entry = data.chat.log.entry(entryId) ?: return
-        val brandId = entry.card?.id ?: return
+        val card = entry.card ?: return
+        val brandId = card.id
         if (working.isNotEmpty()) return
         notice = null
+        if (card.kind == ChatCard.CONTACT) {
+            if (entry.state == ChatState.CONTACT_CREATED) work(data, entry.id) { notice = contacts.undo(data, entry) }
+            return
+        }
         if (entry.state == ChatState.RENAMED) {
             work(data, entry.id) { undoRename(data, entry) }
             return
@@ -262,7 +277,11 @@ internal class ChatController(
                 .setText(mask.mask(it.text).take(ChatLimits.MAX_MESSAGE_CHARS))
                 .build()
         }
-        return ChatTurnRequest.newBuilder().setRequestId(entry.id).addAllMessages(messages).build()
+        return ChatTurnRequest.newBuilder()
+            .setRequestId(entry.id)
+            .addAllMessages(messages)
+            .setCurrentBrandId(currentBrandId().orEmpty())
+            .build()
     }
 
     private fun unmask(response: ChatTurnResponse, mask: PhoneMask): ChatTurnResponse {
@@ -275,6 +294,18 @@ internal class ChatController(
             if (action.hasBrandRename()) {
                 val name = mask.unmask(action.brandRename.displayName)
                 plan.setActions(index, action.toBuilder().setBrandRename(action.brandRename.toBuilder().setDisplayName(name)))
+            }
+            if (action.hasContactCreate()) {
+                val said = action.contactCreate
+                val restored = said.toBuilder()
+                    .setName(mask.unmask(said.name))
+                    .setEmail(mask.unmask(said.email))
+                    .setTitle(mask.unmask(said.title))
+                    .setLineName(mask.unmask(said.lineName))
+                    .setCompany(mask.unmask(said.company))
+                    .clearPhones()
+                    .addAllPhones(said.phonesList.map(mask::unmask))
+                plan.setActions(index, action.toBuilder().setContactCreate(restored))
             }
         }
         return plan.build()
@@ -299,6 +330,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.BRAND_RENAME -> {
                     rename(data, entry.id, index, action)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.CONTACT_CREATE -> {
+                    contacts.create(data, entry.id, index, action.contactCreate)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
@@ -522,8 +557,6 @@ internal class ChatController(
     private companion object {
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
-        /** 只有動作真的成功才寫這句。 */
-        const val CREATED_TEXT = "加好了。"
     }
 }
 
@@ -548,6 +581,7 @@ data class ChatItemView(
     val failure: String? = null,
     val retryLabel: String? = null,
     val card: ChatBrandCardView? = null,
+    val contact: ChatContactCardView? = null,
 )
 
 /** [row] 是 null＝那一列不能點，只寫 [note]。 */

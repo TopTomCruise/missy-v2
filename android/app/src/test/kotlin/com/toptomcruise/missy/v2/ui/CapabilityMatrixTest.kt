@@ -61,6 +61,7 @@ class CapabilityMatrixTest {
             "ContactEditorController 公開動作掃描不完整：${controllers["ContactEditorController"]}",
         )
         return (t1.map { "android:T1Actions.$it" } +
+            cardActions().map { "android:ContactCardActions.$it" } +
             controllers.flatMap { (name, methods) -> methods.map { "android:$name.$it" } }).toSet()
     }
 
@@ -76,6 +77,15 @@ class CapabilityMatrixTest {
             .findAll(text.substring(start, end))
             .map { it.groupValues[1] }
             .toSet()
+    }
+
+    /** 聯絡人卡的動作另成一個介面（對話和聯絡人頁共用），一樣每個都要登記。 */
+    private fun cardActions(): Set<String> {
+        val text = File(uiDir, "ContactCardState.kt").readText()
+        val start = text.indexOf("interface ContactCardActions {")
+        val end = text.indexOf("object None", start)
+        assertTrue(start >= 0 && end > start, "找不到 ContactCardActions 介面")
+        return Regex("""fun\s+(\w+)\s*\(""").findAll(text.substring(start, end)).map { it.groupValues[1] }.toSet()
     }
 
     /** ui/ 底下每個 *Controller.kt 的公開方法（4 空格縮排、沒有 private/internal 修飾字）。 */
@@ -329,6 +339,17 @@ class CapabilityMatrixTest {
             "android:ContactEditorController.discardLeave",
             "android:ContactEditorController.showExisting",
             "android:ContactEditorController.dismissExisting",
+            // 聯絡人卡：讀取、打到一半的字、展開欄位（票 #375）
+            "android:ContactCardActions.edit",
+            "android:ContactCardActions.type",
+            "android:ContactCardActions.cancel",
+            "android:ContactCardActions.toggleMore",
+            "android:ContactCardActions.cancelBrands",
+            "android:ContactCardController.reset",
+            "android:ContactCardController.contact",
+            "android:ContactCardController.state",
+            "android:ContactCardController.sameName",
+            "android:ContactCardController.duplicate",
             // BrandNameController：清單與面板狀態
             "android:BrandNameController.reset",
             "android:BrandNameController.list",

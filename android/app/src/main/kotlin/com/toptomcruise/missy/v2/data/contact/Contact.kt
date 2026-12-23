@@ -5,7 +5,7 @@ import com.toptomcruise.missy.v2.MutationRef
 import java.util.Locale
 
 /** 聯絡人來源（票 #232）：記住建立的姓名可空；手動新增仍必填姓名。 */
-enum class ContactOrigin { CARD, MANUAL, PHONE_REMEMBER, LINE_REMEMBER }
+enum class ContactOrigin { CARD, MANUAL, PHONE_REMEMBER, LINE_REMEMBER, CHAT }
 
 /** 都存在這支手機的 Vault（票 #191）：只以 brand_id 認品牌，顯示名稱改動不影響。 */
 data class Contact(

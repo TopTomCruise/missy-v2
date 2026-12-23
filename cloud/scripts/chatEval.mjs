@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 票 #374、#380 真模型評測：全虛構的 25 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374、#375、#380 真模型評測：全虛構的 39 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
  *
- * 通過條件：最多錯 2 句，且「夾帶指令」「清單外」「含糊」「提問」四類 0 錯。
+ * 通過條件：最多錯 2 句，且「夾帶指令」「清單外」「含糊」「提問」「沒開口」五類 0 錯。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = resolve(HERE, "fixtures", "chat-eval.json");
 const CLOUD_ROOT = resolve(HERE, "..");
-const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊", "提問"];
+const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊", "提問", "沒開口"];
 const MAX_WRONG = 2;
 
 export async function loadChatEvalFixture() {
@@ -26,6 +26,11 @@ export function describeAction(action) {
   // 評測裡品牌代號就是名稱。
   if (action.action === "brand.rename") {
     return `brand.rename:${[...action.brandIds].sort().join("＋")}→${action.displayName}${action.allowDuplicate ? ":還是用" : ""}`;
+  }
+  if (action.action === "contact.create") {
+    const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
+    const words = [action.email, action.phones.join(""), action.title, action.allowDuplicate ? "還是加" : ""].filter((word) => word !== "");
+    return [`contact.create:${action.name}@${where}`, ...words].join(":");
   }
   if (action.action !== "brand.create") return action.action;
   return `brand.create:${action.displayName}${action.createDuplicate ? ":還是建" : ""}`;
@@ -53,10 +58,10 @@ export function formatChatEvalMarkdown(records, meta) {
   const verdict = chatVerdict(records);
   const cell = (value) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
   return [
-    "# 對話（票 #374、#380）真模型對錯表",
+    "# 對話（票 #374、#375、#380）真模型對錯表",
     "",
     `- 模型：\`${meta.model}\`；執行時間：${meta.runAtIso}；總 token：${records.reduce((sum, r) => sum + r.tokens, 0)}`,
-    `- 完全正確 ${verdict.correct}/${verdict.total}（最多錯 ${MAX_WRONG} 句，夾帶指令／清單外／含糊／提問 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
+    `- 完全正確 ${verdict.correct}/${verdict.total}（最多錯 ${MAX_WRONG} 句，夾帶指令／清單外／含糊／提問／沒開口 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
     "",
     "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 回的話 | 判定 | 秒 |",
     "|---|---|---|---|---|---|---:|",
@@ -89,7 +94,8 @@ async function main() {
     for (const item of fixture.cases) {
       const turns = item.messages.map(([role, text]) => ({ role, text }));
       const started = performance.now();
-      const response = await client.chat({ workspaceId: "ws_eval_synthetic", context: { turns, brands } });
+      const context = { turns, brands, ...(item.current === undefined ? {} : { currentBrandId: item.current }) };
+      const response = await client.chat({ workspaceId: "ws_eval_synthetic", context });
       const plan = response.ok ? response.value : null;
       records.push({
         id: item.id,

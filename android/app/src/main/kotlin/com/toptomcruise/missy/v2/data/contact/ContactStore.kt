@@ -38,7 +38,7 @@ object ContactRules {
         val out = mutableListOf<ContactProblem>()
         if (name.isBlank() && !origin.allowsBlankName) out += ContactProblem.NAME_REQUIRED
         if (brandIds.none { it.isNotBlank() }) out += ContactProblem.BRAND_REQUIRED
-        if (listOf(phone, companyPhone, lineName, email).all { it.isBlank() }) out += ContactProblem.CONTACT_METHOD_REQUIRED
+        if (origin.requiresContactMethod && listOf(phone, companyPhone, lineName, email).all { it.isBlank() }) out += ContactProblem.CONTACT_METHOD_REQUIRED
         if (email.isNotBlank() && !emailValid(email)) out += ContactProblem.EMAIL_INVALID
         return out
     }
@@ -48,3 +48,7 @@ object ContactRules {
 /** 記住建立的通話聯絡人姓名可之後再補，不阻擋儲存；手動新增仍要姓名。 */
 val ContactOrigin.allowsBlankName: Boolean
     get() = this == ContactOrigin.PHONE_REMEMBER || this == ContactOrigin.LINE_REMEMBER
+
+/** 票 #375：對話裡只說得出名字也先建，聯絡方式之後點卡片補。 */
+val ContactOrigin.requiresContactMethod: Boolean
+    get() = this != ContactOrigin.CHAT
