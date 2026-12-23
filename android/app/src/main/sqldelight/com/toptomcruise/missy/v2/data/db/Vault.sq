@@ -337,6 +337,9 @@ CREATE TABLE deal_snapshot (
 insertDealSnapshot:
 INSERT OR REPLACE INTO deal_snapshot(deal_id, workspace_id, payload_json, fetched_at) VALUES (?, ?, ?, ?);
 
+deleteDealSnapshot:
+DELETE FROM deal_snapshot WHERE deal_id = ?;
+
 updateDealSnapshotPayload:
 UPDATE deal_snapshot SET payload_json = ? WHERE deal_id = ?;
 

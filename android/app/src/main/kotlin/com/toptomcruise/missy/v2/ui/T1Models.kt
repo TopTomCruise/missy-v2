@@ -1382,7 +1382,10 @@ interface T1Actions {
     fun openBrands() = Unit
     /** 票 #367：品牌頁新增商機、商機頁點名稱改名；[status] 是新增時順手寫的現況。 */
     fun openNewDeal() = Unit
-    fun openRenameDeal() = Unit
+    /** [fromChat]＝對話卡片上點名稱的那一案；null＝商機頁正在看的這一案。 */
+    fun openRenameDeal(fromChat: String? = null) = Unit
+    /** 從品牌頁以外直接打開某一家的某一案。 */
+    fun openDealOf(brandId: String, dealId: String) = Unit
     /** 票 #395：商機頁點進度條開「階段紀錄」，在面板裡改階段。 */
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
@@ -1609,6 +1612,8 @@ data class DealNamePanelView(
     val busy: Boolean = false,
     val error: String? = null,
     val conflictName: String? = null,
+    /** 對話卡片打開的：畫在對話裡，不跟著頁面走。 */
+    val fromChat: Boolean = false,
 )
 
 /** 一筆階段紀錄；[atMs] 是雲端記下的時間。 */

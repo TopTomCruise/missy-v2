@@ -68,7 +68,7 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
         private const val REPOSITORY = "${DATA}state.MissyRepository"
 
         /** Cards shown both in the conversation and on their own page: they draw and report taps, nothing else. */
-        private val SHARED_COMPONENTS = setOf("ContactCard.kt")
+        private val SHARED_COMPONENTS = setOf("ContactCard.kt", "DealRow.kt")
 
         /** Types that carry or check values only. */
         private val VALUE_TYPES = listOf(
@@ -83,6 +83,9 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}contact.ContactDraft",
             "${DATA}contact.ContactOrigin",
             "${DATA}contact.ContactRules",
+            "${DATA}deal.DealPhase",
+            "${DATA}deal.DealWriteResult",
+            "${DATA}state.DealDataState",
         )
         private val REPOSITORY_READS = setOf("getChat", "chat")
 

@@ -362,6 +362,7 @@ class T1Presenter(
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
+        deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
@@ -2800,7 +2801,10 @@ class T1Presenter(
     override fun dismissBrandName() = brandNames.close()
     override fun submitBrandName(name: String) = brandNames.submit(name)
     override fun openNewDeal() = dealNames.openNew()
-    override fun openRenameDeal() = dealNames.openRename()
+    override fun openRenameDeal(fromChat: String?) = dealNames.openRename(fromChat)
+    override fun openDealOf(brandId: String, dealId: String) {
+        if (brandId.isNotBlank() && dealId.isNotBlank()) contactEditor.runAfterGuard { turnToDeal(dealId, brandId) }
+    }
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
     override fun openDealStage() = dealStages.open()

@@ -148,6 +148,15 @@ class DealCoordinator(
         return unsupported?.let { DealWriteResult.Failed(it) } ?: result
     }
 
+    /** 收回剛建立的商機（票 #375）；雲端說用過了會丟 409，本機一筆都不動。 */
+    suspend fun undoCreateDeal(dealId: String) {
+        api.undoCreateDeal(dealId)
+        vault.transaction {
+            vault.deleteDeal(dealId)
+            vault.deleteDealSnapshot(dealId)
+        }
+    }
+
     private fun dealMutation(workspaceId: String, clientMutationId: String, entityId: String, baseRevision: Long): MutationRef =
         MutationRef.newBuilder()
             .setWorkspaceId(workspaceId)

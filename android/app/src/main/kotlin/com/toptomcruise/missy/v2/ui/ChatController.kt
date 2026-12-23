@@ -30,6 +30,7 @@ internal class ChatController(
     private val repository: () -> MissyRepository?,
     private val brandNames: BrandNameController,
     private val contacts: ChatContacts,
+    private val deals: ChatDeals,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -61,8 +62,8 @@ internal class ChatController(
         val data = repository() ?: return ChatView(online = online())
         val brands = brandNames.list()
         val rows = brands.rows.associateBy { it.brandId }
-        // 送出中的聯絡人那一筆只是記號，不畫。
-        val entries = data.chat.log.entries().filterNot { it.state == ChatState.CONTACT_SENDING }
+        // 送出中的聯絡人、商機那一筆只是記號，不畫。
+        val entries = data.chat.log.entries().filterNot { it.state == ChatState.CONTACT_SENDING || it.state == ChatState.DEAL_SENDING }
         val items = entries.map { entry ->
             when (entry.kind) {
                 ChatKind.USER -> {
@@ -80,7 +81,7 @@ internal class ChatController(
                     entry.id,
                     mine = false,
                     text = entry.text,
-                    retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: contacts.label(entry))
+                    retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
                         ?.takeIf { entry.id !in working },
                 )
                 ChatKind.CARD -> ChatItemView(
@@ -88,11 +89,12 @@ internal class ChatController(
                     mine = false,
                     text = entry.text,
                     // 「改到一半」要沒有任何事在做，才是真的卡住。
-                    retryLabel = (renameLabel(entry) ?: contacts.label(entry))?.takeIf {
+                    retryLabel = (renameLabel(entry) ?: childLabel(entry))?.takeIf {
                         entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
                     },
                     card = card(data, entry, rows, brands.ready),
                     contact = contacts.card(entry),
+                    deal = deals.card(entry),
                 )
             }
         }
@@ -105,8 +107,11 @@ internal class ChatController(
             busy = working.isNotEmpty(),
             notice = notice,
             renaming = brandNames.chatPanelView(),
+            renamingDeal = deals.renaming(),
         )
     }
+
+    private fun childLabel(entry: ChatEntry): String? = contacts.label(entry) ?: deals.label(entry)
 
     /** 改名卡下面那顆鈕；null＝沒有要他做的事。 */
     private fun renameLabel(entry: ChatEntry): String? = when (entry.state) {
@@ -185,11 +190,16 @@ internal class ChatController(
         } else if (renameLabel(entry) != null) {
             work(data, entry.id) { applyRename(data, entry) }
         } else if (contacts.label(entry) != null) {
-            work(data, entry.id) {
-                contacts.failedBrandStep(data, entry)?.let { createAgain(data, it) }
-                if (repository() === data) contacts.retry(data, entry)
-            }
+            work(data, entry.id) { again(data, entry, contacts) }
+        } else if (deals.label(entry) != null) {
+            work(data, entry.id) { again(data, entry, deals) }
         }
+    }
+
+    /** 要先建的品牌沒建成就先重試那一步，再做這一件。 */
+    private suspend fun again(data: MissyRepository, entry: ChatEntry, child: ChatBrandChild<*>) {
+        child.failedBrandStep(data, entry)?.let { createAgain(data, it) }
+        if (repository() === data) child.retry(data, entry)
     }
 
     fun undo(entryId: String) {
@@ -201,6 +211,10 @@ internal class ChatController(
         notice = null
         if (card.kind == ChatCard.CONTACT) {
             if (entry.state == ChatState.CONTACT_CREATED) work(data, entry.id) { notice = contacts.undo(data, entry) }
+            return
+        }
+        if (card.kind == ChatCard.DEAL) {
+            if (entry.state == ChatState.DEAL_CREATED) work(data, entry.id) { notice = deals.undo(data, entry) }
             return
         }
         if (entry.state == ChatState.RENAMED) {
@@ -296,6 +310,10 @@ internal class ChatController(
                 val name = mask.unmask(action.brandRename.displayName)
                 plan.setActions(index, action.toBuilder().setBrandRename(action.brandRename.toBuilder().setDisplayName(name)))
             }
+            if (action.hasDealCreate()) {
+                val name = mask.unmask(action.dealCreate.shortName)
+                plan.setActions(index, action.toBuilder().setDealCreate(action.dealCreate.toBuilder().setShortName(name)))
+            }
             if (action.hasContactCreate()) {
                 val said = action.contactCreate
                 val restored = said.toBuilder()
@@ -335,6 +353,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.CONTACT_CREATE -> {
                     contacts.create(data, entry.id, index, action.contactCreate)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.DEAL_CREATE -> {
+                    deals.create(data, entry.id, index, action.dealCreate)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
@@ -573,6 +595,7 @@ data class ChatView(
     val notice: String? = null,
     /** 卡片上點名稱打開的改名面板。 */
     val renaming: BrandNamePanelView? = null,
+    val renamingDeal: DealNamePanelView? = null,
 )
 
 data class ChatItemView(
@@ -583,6 +606,7 @@ data class ChatItemView(
     val retryLabel: String? = null,
     val card: ChatBrandCardView? = null,
     val contact: ChatContactCardView? = null,
+    val deal: ChatDealCardView? = null,
 )
 
 /** [row] 是 null＝那一列不能點，只寫 [note]。 */
