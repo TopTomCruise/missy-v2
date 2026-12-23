@@ -481,6 +481,7 @@ class DealUpdateJourneyTest {
         clickTag("status-pager-complete")
         waitText("甲事實")
         waitTag("deal-update-card:sugg_2")
+        compose.onNodeWithTag("deal-update-open:sugg_2").performScrollTo()
         clickTag("deal-update-open:sugg_2")
         waitTag("status-pager")
         clickTag("status-pager-seg:1")
