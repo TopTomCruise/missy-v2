@@ -85,7 +85,7 @@ class VerifiedCallerPhoneTest {
             ownership = HandoffFixtures.Ownership(),
         ).accept(
             handoffOf(verifiedPayload),
-            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(3_200)) },
+            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)) },
             verifiedCallerName = "林小雨",
             verifiedPhoneNumber = "+886 912-345-678",
         ) as CallHandoffResult.Stored

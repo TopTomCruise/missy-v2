@@ -119,7 +119,7 @@ class CallJudgementTest {
         return result as CallHandoffResult.Stored
     }
 
-    private fun wav(dataBytes: Int = 32_000, marker: Byte = 0): ByteArray =
+    private fun wav(dataBytes: Int = HandoffFixtures.LONG_CALL_BYTES, marker: Byte = 0): ByteArray =
         HandoffFixtures.wavBytes(dataBytes).also { if (it.size > 44) it[44] = marker }
 
     private fun prepareUpload(recordingId: String) {
@@ -201,6 +201,30 @@ class CallJudgementTest {
         assertEquals(clock.now, row?.judgedAtMs)
         assertEquals(2, api.uploads.size)
         assertNotNull(vault.draftForRecording(stored.recordingId))
+    }
+
+    @Test
+    fun `第一段超過三分鐘只送開頭 180 秒，標頭長度正確、原檔不動，判成私人後沒有別的段送出`() = runBlocking {
+        val original = wav(dataBytes = 200 * 32_000).also {
+            it[44] = 1
+            it[44 + 180 * 32_000 - 1] = 2
+            it[44 + 180 * 32_000] = 3
+        }
+        val stored = accept(segments = 2, bytesBySequence = mapOf(1 to original, 2 to wav()))
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        prepareUpload(stored.recordingId)
+
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(stored.recordingId))
+
+        val sent = api.judgementCalls.single().audio
+        assertEquals(44 + 5_760_000, sent.size)
+        val header = ByteBuffer.wrap(sent).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(36 + 5_760_000, header.getInt(4), "RIFF 大小")
+        assertEquals(5_760_000, header.getInt(40), "data 大小")
+        assertTrue(sent.copyOfRange(44, sent.size).contentEquals(original.copyOfRange(44, sent.size)), "就是開頭那一段")
+        assertTrue(api.uploads.isEmpty(), "除了那 3 分鐘沒有任何一段送出手機")
+        val first = vault.segments(stored.recordingId).first { it.idx == 0L }
+        assertTrue(File(first.file_path).readBytes().contentEquals(original), "原檔不能動")
     }
 
     @Test

@@ -10,6 +10,9 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.db.Handoff_receipt
+import com.toptomcruise.missy.v2.data.db.Recording_segment
+import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
@@ -76,6 +79,10 @@ class CallSkipTest {
         appName: String? = null,
         segments: Int = 2,
         occurredAtMs: Long = HandoffFixtures.OCCURRED,
+        /** 每一段實際音檔的 data 長度；預設夠長，不會被當短通話。 */
+        dataBytes: Int = HandoffFixtures.LONG_CALL_BYTES,
+        /** 助手在交接裡報的整通時長。 */
+        reportedMs: Long = segments * 1_000L,
     ): String {
         val store = CallHandoffStore(
             vault = vault,
@@ -87,9 +94,13 @@ class CallSkipTest {
             ownership = HandoffFixtures.Ownership(),
         )
         val result = store.accept(
-            handoff = HandoffFixtures.handoff(handoffId = handoffId, source = source, segments = segments)
-                .copy(occurredAtMs = occurredAtMs),
-            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(32_000)) },
+            handoff = HandoffFixtures.handoff(
+                handoffId = handoffId,
+                source = source,
+                segments = segments,
+                segmentMs = reportedMs / segments,
+            ).copy(occurredAtMs = occurredAtMs, durationMs = reportedMs),
+            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(dataBytes)) },
             verifiedCallerName = verifiedName,
             verifiedPhoneNumber = verifiedPhone,
             verifiedLineName = verifiedLine,
@@ -471,7 +482,181 @@ class CallSkipTest {
         assertTrue(other.callSkips.rules().isEmpty())
     }
 
+    // ---------------------------------------------------------------- 票 #385：65 秒以內不進整理
+
+    @Test
+    fun `65 秒整的通話略過：一段都不送，清單看得到而且能救回`() = runBlocking {
+        val recordingId = accept(segments = 1, dataBytes = 65 * BYTES_PER_SECOND)
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS)
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+
+        assertTrue(api.judgementCalls.isEmpty() && api.uploads.isEmpty(), "短通話沒有任何一段送出手機")
+        val list = skippedCalls(vault, clock.now, TAIPEI, online = true)
+        assertEquals(listOf(recordingId), list.calls.map { it.recordingId })
+        assertEquals(1, list.rescuableCount)
+    }
+
+    @Test
+    fun `65點1 秒不算短通話，照常問模型並整理`() = assertProcessedNormally(
+        accept = { accept(segments = 1, dataBytes = 65 * BYTES_PER_SECOND + BYTES_PER_SECOND / 10) },
+        uploads = 1,
+    ) { judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS) }
+
+    @Test
+    fun `已存聯絡人的短通話也略過`() = runBlocking {
+        vault.createContact(ContactDraft(name = "林玉芬", brandIds = listOf("brand_a"), phone = "0912-345-678"))
+        val recordingId = accept(segments = 1, dataBytes = 30 * BYTES_PER_SECOND, verifiedPhone = "0912-345-678")
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+    }
+
+    @Test
+    fun `LINE 已存聯絡人的短通話也略過`() = runBlocking {
+        vault.createContact(ContactDraft(name = "王淑芬", brandIds = listOf("brand_a"), lineName = "王淑芬"))
+        val recordingId = accept(
+            source = HandoffSource.LINE_CALL, verifiedLine = "王淑芬", segments = 1, dataBytes = 30 * BYTES_PER_SECOND,
+        )
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+    }
+
+    @Test
+    fun `分段的通話長度看全部加總：兩段各 30 秒要略過`() = runBlocking {
+        val recordingId = accept(segments = 2, dataBytes = 30 * BYTES_PER_SECOND)
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+    }
+
+    @Test
+    fun `分段的通話長度看全部加總：兩段各 40 秒照常整理`() = assertProcessedNormally(
+        accept = { accept(segments = 2, dataBytes = 40 * BYTES_PER_SECOND) },
+    ) { judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS) }
+
+    @Test
+    fun `助手報得比較長，實際音檔只有 50 秒還是略過`() = runBlocking {
+        val recordingId = accept(segments = 1, dataBytes = 50 * BYTES_PER_SECOND, reportedMs = 100_000)
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+    }
+
+    @Test
+    fun `助手報得很短，實際音檔 70 秒照常整理`() = assertProcessedNormally(
+        accept = { accept(segments = 1, reportedMs = 5_000) },
+        uploads = 1,
+    ) { judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS) }
+
+    @Test
+    fun `長度讀不到不算短通話，繼續往下判斷`() = assertProcessedNormally(
+        accept = { storedWithoutLength() },
+        uploads = 1,
+    ) { judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS) }
+
+    @Test
+    fun `短通話重送或重開 App：結果不變，只有一筆略過`() = runBlocking {
+        val recordingId = accept(segments = 1, dataBytes = 30 * BYTES_PER_SECOND)
+        cloudWorks(recordingId)
+
+        assertSkippedWithoutSending(recordingId)
+        assertEquals(recordingId, accept(segments = 1, dataBytes = 30 * BYTES_PER_SECOND))
+        coordinator = coordinator()
+        assertSkippedWithoutSending(recordingId)
+
+        assertEquals(1, vault.callSkips.allSkipped().size)
+    }
+
+    @Test
+    fun `更新前已經收進來的短通話不回頭略過`() = assertProcessedNormally(
+        accept = { storedByOlderVersion() },
+        uploads = 1,
+    ) { judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS) }
+
+    @Test
+    fun `短通話救回後整理、不再判斷，之後又重送維持已救回`() = runBlocking {
+        val recordingId = accept(segments = 1, dataBytes = 30 * BYTES_PER_SECOND)
+        cloudWorks(recordingId)
+        assertSkippedWithoutSending(recordingId)
+
+        assertTrue(vault.requestCallRescue(recordingId, clock.now))
+        assertTrue(coordinator.process(recordingId) is ProcessOutcome.Ready)
+        accept(segments = 1, dataBytes = 30 * BYTES_PER_SECOND)
+        coordinator.process(recordingId)
+
+        assertTrue(api.judgementCalls.isEmpty(), "救回後不再判斷")
+        assertEquals(1, api.uploads.size)
+        assertEquals(CallJudgementOutcome.RESCUED, vault.callJudgement(recordingId)?.result)
+        assertNull(vault.callSkips.skipped(recordingId))
+    }
+
     // ---------------------------------------------------------------- 支撐
+
+    /** 舊版收下的樣子：場次、段、收據與本機識別都在，但還沒有任何判斷。 */
+    private fun storedByOlderVersion(): String {
+        val (session, segment, receipt) = storedRows(durationMs = 30_000)
+        vault.saveSession(session)
+        vault.saveSegment(segment)
+        vault.saveHandoffReceipt(receipt)
+        vault.callSkips.saveIdentityIfAbsent(
+            CallIdentity(session.recording_id, CallSourceKind.PHONE, phoneNorm = "0912345678", name = null),
+        )
+        return session.recording_id
+    }
+
+    /** 照收件那一個交易寫入，但場次上沒有可用的長度。 */
+    private fun storedWithoutLength(): String {
+        val (session, segment, receipt) = storedRows(durationMs = 0)
+        vault.storeCallHandoff(session, listOf(segment), receipt)
+        return session.recording_id
+    }
+
+    private fun storedRows(durationMs: Long): Triple<Recording_session, Recording_segment, Handoff_receipt> {
+        val recordingId = "rec_stored_directly"
+        val file = File(filesDir, "$recordingId.wav").apply {
+            writeBytes(HandoffFixtures.wavBytes(30 * BYTES_PER_SECOND))
+        }
+        return Triple(
+            Recording_session(
+                recording_id = recordingId,
+                workspace_id = HandoffFixtures.WORKSPACE,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = HandoffFixtures.OCCURRED,
+                ended_at = HandoffFixtures.OCCURRED + durationMs,
+                duration_ms = durationMs,
+                segment_count = 1,
+                consent_version = 0,
+                audio_expires_at = Retention.audioExpiresAt(HandoffFixtures.OCCURRED),
+                transcript_expires_at = Retention.transcriptExpiresAt(HandoffFixtures.OCCURRED),
+                interrupted_at = null,
+            ),
+            Recording_segment(
+                recording_id = recordingId,
+                idx = 0,
+                start_ms = 0,
+                end_ms = durationMs,
+                file_path = file.absolutePath,
+                local_digest = "sha256:stored",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+            Handoff_receipt(
+                handoff_id = "hnd_stored_directly",
+                received_at = HandoffFixtures.OCCURRED,
+                status = CallHandoffStore.STATUS_STORED,
+                recording_id = recordingId,
+                reason = null,
+            ),
+        )
+    }
 
     private fun failJudgement(error: ApiException) {
         api.judgementResponse = { throw error }
@@ -480,6 +665,8 @@ class CallSkipTest {
     private fun assertProcessedNormally(
         coordinator: () -> ProcessingCoordinator = { this.coordinator },
         prepare: (String) -> Unit = {},
+        accept: () -> String = { this.accept() },
+        uploads: Int = 2,
         judgement: () -> Unit,
     ) = runBlocking {
         val recordingId = accept()
@@ -489,7 +676,7 @@ class CallSkipTest {
 
         assertTrue(coordinator().process(recordingId) is ProcessOutcome.Ready)
 
-        assertEquals(2, api.uploads.size)
+        assertEquals(uploads, api.uploads.size)
         assertNotNull(vault.draftForRecording(recordingId))
         assertNull(vault.callSkips.skipped(recordingId))
     }
@@ -542,6 +729,7 @@ class CallSkipTest {
 
     private companion object {
         val TAIPEI: ZoneId = ZoneId.of("Asia/Taipei")
+        const val BYTES_PER_SECOND = 32_000
     }
 
     @Test

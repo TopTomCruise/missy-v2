@@ -100,7 +100,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         fun receive(handoffId: String): String {
             val stored = account.repository.acceptCallHandoff(
                 handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 2),
-                open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = "陳怡君",
                 verifiedPhoneNumber = "0912-345-678",
             ) as CallHandoffResult.Stored
@@ -177,7 +177,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         val account = app.currentAccount()
         account.repository.acceptCallHandoff(
             handoff = HandoffFixtures.handoff(handoffId = "hnd_339_waiting", segments = 2),
-            open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = "陳怡君",
         )
 
@@ -248,7 +248,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
             val stored = account.repository.acceptCallHandoff(
                 handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 1)
                     .copy(occurredAtMs = clock.nowMs() - 60_000),
-                open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = null,
                 verifiedPhoneNumber = phone,
             ) as CallHandoffResult.Stored
