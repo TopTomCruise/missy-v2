@@ -308,7 +308,7 @@ describe("資料升級（v20）", () => {
       expect(JSON.stringify([[oldDeal], [oldBrand]])).toBe(before);
       expect(sql.exec("SELECT COUNT(*) AS n FROM deal_note").toArray()[0]).toEqual({ n: 0 });
       expect((sql.exec("SELECT name FROM pragma_table_info('draft')").toArray() as { name: string }[]).map((c) => c.name)).toContain("started_at");
-      expect(SCHEMA_VERSION).toBe(20);
+      expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(20);
     });
   });
 });

@@ -24,6 +24,7 @@ export type RouteName =
   | "transcription_get"
   | "draft_create"
   | "draft_get"
+  | "private_deletion"
   | "deal_create"
   | "deal_list"
   | "deal_list_all"

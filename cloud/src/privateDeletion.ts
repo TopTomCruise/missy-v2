@@ -1,0 +1,199 @@
+import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
+import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { parseStoredApplyOutcomes } from "./dealUpdateApply";
+import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+import type { SqlExecutor } from "./migrations";
+
+/**
+ * 通話標成私人時（票 #415），帶 `draft_id` 欄位的每一張表刪或留。
+ * 新表沒在這裡做決定，`private-deletion.test.ts` 會紅。
+ */
+export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
+  draft: "delete", // 這場本身
+  summary: "delete", // 整理出的結論
+  summary_point: "delete", // 重點與原話摘錄
+  pending: "delete", // 待查題目
+  todo: "delete", // 待辦（含已完成、改過的）；更新狀況另外新增的先搬走，見下面
+  letter: "delete", // 信稿（寄出紀錄不在雲端，收不回）
+  evidence: "delete", // MEDDIC 依據
+  brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
+};
+
+type Row = Record<string, string | number | null>;
+
+function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | null)[]): Row[] {
+  return sql.exec(query, ...bindings).toArray() as Row[];
+}
+
+/**
+ * 刪掉這場錄音的草稿與從它整理出的內容。呼叫端包在單一交易裡。
+ * 品牌、商機、手動加的東西、別場的內容都不動。
+ */
+export function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
+  // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
+  sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
+  const draft = rows(sql, "SELECT draft_id, brand_id, deal_id FROM draft WHERE recording_id = ?", recordingId)[0];
+  if (draft === undefined) return;
+  const draftId = String(draft["draft_id"]);
+  const brandId = String(draft["brand_id"]);
+
+  // 更新狀況新增的待辦只是掛在最新草稿下，內容是業務自己打的：脫鉤保留。
+  const generatedPrefix = `todo_${draftId.slice("draft_".length)}_`;
+  for (const row of rows(sql, "SELECT todo_id FROM todo WHERE draft_id = ?", draftId)) {
+    const todoId = String(row["todo_id"]);
+    if (todoId.startsWith(generatedPrefix) && /^\d+$/.test(todoId.slice(generatedPrefix.length))) continue;
+    sql.exec("UPDATE todo SET draft_id = '' WHERE todo_id = ?", todoId);
+  }
+
+  const column = (table: string, name: string): string[] =>
+    rows(sql, `SELECT ${name} AS id FROM ${table} WHERE draft_id = ?`, draftId).map((row) => String(row["id"]));
+  const letterIds = column("letter", "letter_id");
+  const todoIds = column("todo", "todo_id");
+  const factIds = column("brand_fact", "brand_fact_id");
+  const pendingIds = column("pending", "pending_id");
+  const deletedIds = new Set([draftId, ...letterIds, ...todoIds, ...factIds, ...pendingIds, ...column("evidence", "evidence_id")]);
+  const dealIds = new Set(
+    [
+      draft["deal_id"],
+      ...rows(sql, "SELECT deal_id FROM todo WHERE draft_id = ?", draftId).map((row) => row["deal_id"]),
+      ...rows(sql, "SELECT deal_id FROM brand_fact WHERE draft_id = ?", draftId).map((row) => row["deal_id"]),
+    ].filter((id): id is string => typeof id === "string" && id.length > 0),
+  );
+
+  // 「別再問」的題目字樣是模型從這場取的；別場也按過同一題就留著。
+  sql.exec(
+    `DELETE FROM suppression WHERE brand_id = ?1 AND question_key IN (
+       SELECT question_key FROM pending WHERE draft_id = ?2 AND status = ?3
+     ) AND question_key NOT IN (
+       SELECT p.question_key FROM pending p JOIN draft d ON d.draft_id = p.draft_id
+        WHERE d.brand_id = ?1 AND p.draft_id <> ?2 AND p.status = ?3
+     )`,
+    brandId,
+    draftId,
+    PendingStatus.NEVER_ASK_AGAIN,
+  );
+  for (const todoId of todoIds) sql.exec("DELETE FROM suppression WHERE question_key = ?", `projection:todo:${todoId}`);
+  for (const letterId of letterIds) sql.exec("DELETE FROM suggestion WHERE letter_id = ?", letterId);
+
+  for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
+    if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
+  }
+
+  pruneDealUpdates(sql, deletedIds);
+
+  const mentionsDeleted = (json: string): boolean => [...deletedIds].some((id) => json.includes(JSON.stringify(id)));
+  // 回執與處理記號裡存的整包回應也是副本；純回執沒有內容，不用動。
+  for (const row of rows(
+    sql,
+    "SELECT client_mutation_id, receipt_json FROM receipt WHERE operation IN ('brand_fact_action', 'deal_update_apply')",
+  )) {
+    if (mentionsDeleted(String(row["receipt_json"]))) {
+      sql.exec("DELETE FROM receipt WHERE client_mutation_id = ?", row["client_mutation_id"] as string);
+    }
+  }
+  for (const row of rows(sql, "SELECT claim_key, result_json FROM mutation_claim WHERE result_json IS NOT NULL")) {
+    if (mentionsDeleted(String(row["result_json"]))) {
+      sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", row["claim_key"] as string);
+    }
+  }
+  // 模型還在跑、手上拿著刪掉內容的請求（更新狀況、改寫、待辦回覆）：拿掉記號，結果就寫不進去。
+  for (const entityId of [...dealIds, ...letterIds, ...todoIds]) {
+    sql.exec("DELETE FROM mutation_claim WHERE entity_id = ? AND result_json IS NULL", entityId);
+  }
+}
+
+/** 更新建議裡指到刪掉內容的項目拿掉；套用結果的序號跟著重排。 */
+function pruneDealUpdates(sql: SqlExecutor, deletedIds: ReadonlySet<string>): void {
+  for (const row of rows(sql, "SELECT suggestion_id, status, items_json, apply_result_json FROM deal_update_suggestion")) {
+    const items = JSON.parse(String(row["items_json"])) as DealUpdatePlanItem[];
+    const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => !deletedIds.has(targetOf(item)));
+    if (kept.length === items.length) continue;
+    const stored = parseStoredApplyOutcomes(row["apply_result_json"] === null ? null : String(row["apply_result_json"]));
+    const outcomes =
+      stored === null
+        ? null
+        : kept.flatMap(({ index }, next) => {
+            const outcome = stored.find((candidate) => candidate.index === index);
+            return outcome === undefined ? [] : [{ ...outcome, index: next }];
+          });
+    const status = Number(row["status"]);
+    sql.exec(
+      "UPDATE deal_update_suggestion SET items_json = ?, apply_result_json = ?, status = ? WHERE suggestion_id = ?",
+      JSON.stringify(kept.map(({ item }) => item)),
+      outcomes === null ? null : JSON.stringify(outcomes),
+      kept.length === 0 && status === DealUpdateStatus.PENDING ? DealUpdateStatus.NO_SUGGESTION : status,
+      row["suggestion_id"] as string,
+    );
+  }
+}
+
+/** 這一項改的是哪一筆既有資料；新增類與改品牌名沒有會被刪掉的目標。 */
+function targetOf(item: DealUpdatePlanItem): string {
+  switch (item.kind) {
+    case "replace_fact":
+      return item.factId;
+    case "close_todo":
+    case "update_todo":
+      return item.todoId;
+    case "answer_pending":
+      return item.pendingId;
+    case "revise_letter":
+      return item.letterId;
+    case "add_fact":
+    case "add_todo":
+    case "rename_brand":
+      return "";
+  }
+}
+
+// ------------------------------------------------------------------ 刪除記號（不含任何內容）
+
+/**
+ * 記下「這一次刪除」並回傳要不要動手。`false`：這個編號已經做過，或在送達前就被撤銷。
+ */
+export function markDeleted(sql: SqlExecutor, deletionId: string, recordingId: string, at: string): boolean {
+  if (rows(sql, "SELECT 1 FROM private_deletion WHERE deletion_id = ?", deletionId).length > 0) return false;
+  sql.exec("INSERT INTO private_deletion (deletion_id, recording_id, deleted_at) VALUES (?, ?, ?)", deletionId, recordingId, at);
+  return true;
+}
+
+/**
+ * 手機按「其實是工作」：只撤銷帶上來的那一次。那次刪除還沒送到也先記下來，晚到時不執行。
+ */
+export function revokeDeletion(sql: SqlExecutor, deletionId: string, recordingId: string, at: string): void {
+  sql.exec(
+    `INSERT INTO private_deletion (deletion_id, recording_id, revoked_at) VALUES (?, ?, ?)
+     ON CONFLICT (deletion_id) DO UPDATE SET revoked_at = excluded.revoked_at
+      WHERE private_deletion.recording_id = excluded.recording_id`,
+    deletionId,
+    recordingId,
+    at,
+  );
+}
+
+/** 這場錄音還有沒撤銷的刪除：任何整理結果都不准寫回去。 */
+export function isPrivatelyDeleted(sql: SqlExecutor, recordingId: string): boolean {
+  return (
+    rows(
+      sql,
+      "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
+      recordingId,
+    ).length > 0
+  );
+}
+
+/** 這個帳號看過這場錄音沒有；沒看過（例如別人的）一律 404。 */
+export function knowsRecording(sql: SqlExecutor, recordingId: string): boolean {
+  return (
+    rows(
+      sql,
+      `SELECT 1 FROM draft WHERE recording_id = ?1
+       UNION ALL SELECT 1 FROM segment WHERE recording_id = ?1
+       UNION ALL SELECT 1 FROM transcription_job WHERE recording_id = ?1
+       UNION ALL SELECT 1 FROM private_deletion WHERE recording_id = ?1
+       UNION ALL SELECT 1 FROM mutation_claim WHERE claim_key = 'recording:' || ?1
+       LIMIT 1`,
+      recordingId,
+    ).length > 0
+  );
+}

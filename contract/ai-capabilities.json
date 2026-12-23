@@ -115,9 +115,10 @@
     {
       "action": "recording.markPrivate",
       "ai": "human-only",
-      "reason": "刪除本機草稿與逐字稿只能由使用者確認；AI 只判斷通話類型。",
+      "reason": "刪除本機與雲端的草稿與逐字稿只能由使用者確認；AI 只判斷通話類型。",
       "sources": [
-        "android:T1Actions.markCallPrivate"
+        "android:T1Actions.markCallPrivate",
+        "cloud:POST /v1/recordings/:recordingId/private-deletion"
       ]
     },
     {

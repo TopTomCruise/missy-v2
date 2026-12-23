@@ -350,6 +350,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     },
   },
   "POST /v1/recordings/:recordingId/draft": { body: JSON.stringify(draftRequestJson()) },
+  "POST /v1/recordings/:recordingId/private-deletion": {
+    body: JSON.stringify({ mutation: mutationBody("cm_slow_private", "rec_auth_first") }),
+  },
   "POST /v1/contacts": {
     body: JSON.stringify({
       mutation: mutationBody("cm_slow_contact", "ws_slow_body"),
