@@ -102,7 +102,7 @@ describe("更新狀況 model protocol", () => {
         items: [
           { kind: "add_fact", text: "有效", quote: "三店改五店" },
           { kind: "add_fact", text: "原句不在裡面", quote: "客戶說要打八折" },
-          { kind: "replace_fact", factId: "bfact_other", text: "別的案子", quote: "三店改五店" },
+          { kind: "replace_fact", factId: "bfact_other", text: "別的商機", quote: "三店改五店" },
           { kind: "replace_fact", factId: "bfact_1", text: "模型自己確認", quote: "三店改五店", state: "confirmed" },
           { kind: "close_todo", todoId: "todo_1", text: "多餘欄位", quote: "本季先暫緩", confirmed: true },
           { kind: "close_todo", todoId: "todo_other", quote: "三店改五店" },

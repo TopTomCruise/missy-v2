@@ -506,7 +506,7 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
     expect(upstream.requests[0]?.body).not.toContain(derived);
   });
 
-  it("這個帳號的品牌與案子（id 與名稱）進 prompt，別的品牌不會混進來", async () => {
+  it("這個帳號的品牌與商機（id 與名稱）進 prompt，別的品牌不會混進來", async () => {
     const upstream = fakeUpstream(() => sseReply(modelPlanJson()));
     const input = {
       ...draftInput(),

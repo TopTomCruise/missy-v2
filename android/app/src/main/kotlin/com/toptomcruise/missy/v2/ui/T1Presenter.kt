@@ -1861,7 +1861,7 @@ class T1Presenter(
         val label = if (brand.isBlank() || short.isBlank()) short else "$brand・$short"
         // 票 #111：確認是連網送出。按鈕能不能按由資料層那一個答案決定，這裡只收下與回報。
         val id = data.confirmDraftDealOnline(draftId) ?: run {
-            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再按")
+            notice(if (_ui.value.sync.online) "這個商機現在不能歸入" else "現在連不上，等一下再按")
             return
         }
         noticeWithUndo("已歸到〈$label〉", id)
@@ -1876,7 +1876,7 @@ class T1Presenter(
         val brand = deal?.brandDisplayName.orEmpty()
         val label = if (brand.isBlank()) short else "$brand・$short"
         val id = data.assignDraftToDealOnline(draftId, dealId) ?: run {
-            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
+            notice(if (_ui.value.sync.online) "這個商機現在不能歸入" else "現在連不上，等一下再選")
             return
         }
         noticeWithUndo("已移到〈$label〉", id)
@@ -1919,7 +1919,7 @@ class T1Presenter(
         }
         val id = data.assignDraftToDealAcrossBrands(draftId, brandId, dealId)
         if (id == null) {
-            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
+            notice(if (_ui.value.sync.online) "這個商機現在不能歸入" else "現在連不上，等一下再選")
             return
         }
         noticeWithUndo("已歸到〈$label〉", id)
@@ -2052,7 +2052,7 @@ class T1Presenter(
                 CrossBrandRetry.REJECTED -> if (newBrandName != null) {
                     notice("新增品牌沒有成功：${data.newBrandDraftError(draftId).orEmpty().ifBlank { "請再試一次" }}")
                 } else {
-                    notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的案子")
+                    notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的商機")
                 }
                 CrossBrandRetry.STALE -> notice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
                 CrossBrandRetry.GONE -> Unit
@@ -2066,7 +2066,7 @@ class T1Presenter(
     override fun discardCrossBrand(clientMutationId: String): Boolean {
         val data = repository ?: return false
         if (!data.dismissCrossBrand(clientMutationId)) return false
-        notice("已經放棄這次歸案，草稿回到原本的案子")
+        notice("已經放棄這次歸案，草稿回到原本的商機")
         rebuild()
         return true
     }
@@ -2109,7 +2109,7 @@ class T1Presenter(
                 DealAssignmentRetry.APPLIED ->
                     if (label.isBlank()) notice("已歸到") else notice("已歸到〈$label〉")
                 DealAssignmentRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
-                DealAssignmentRetry.REJECTED -> notice("雲端不收這次歸案，這一筆已經收掉；草稿回到原本的案子")
+                DealAssignmentRetry.REJECTED -> notice("雲端不收這次歸案，這一筆已經收掉；草稿回到原本的商機")
                 DealAssignmentRetry.GONE -> Unit
             }
             rebuild()
@@ -2121,7 +2121,7 @@ class T1Presenter(
     override fun discardDealAssignment(clientMutationId: String): Boolean {
         val data = repository ?: return false
         if (!data.dismissDealAssignment(clientMutationId)) return false
-        notice("已經放棄這次歸案，草稿回到原本的案子")
+        notice("已經放棄這次歸案，草稿回到原本的商機")
         rebuild()
         return true
     }
@@ -2503,7 +2503,7 @@ class T1Presenter(
                 val todo = deal?.todos?.firstOrNull { it.todoId == item.closeTodo.todoId }
                 DealUpdateItemView(
                     DealUpdateItemKindUi.CLOSE_TODO,
-                    todo?.text ?: "這張待辦已不在這個案子",
+                    todo?.text ?: "這張待辦已不在這個商機",
                     item.closeTodo.quote,
                     dueLabel = todo?.dueLabel,
                 )
@@ -2651,7 +2651,7 @@ class T1Presenter(
                         "已經在別處改過，這次沒有套用"
                     }
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
-                    "已經不在這個案子，這次沒有套用"
+                    "已經不在這個商機，這次沒有套用"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
                     "這個待查已經回答過了"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->

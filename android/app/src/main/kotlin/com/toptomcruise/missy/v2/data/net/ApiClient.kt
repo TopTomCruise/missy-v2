@@ -145,10 +145,10 @@ interface CloudApi {
         throw ApiException("unsupported_action", 400, "這個版本還不能刪除聯絡人")
 
     suspend fun dealSnapshot(dealId: String): DealSnapshot =
-        throw ApiException("not_found", 404, "找不到這個案子")
+        throw ApiException("not_found", 404, "找不到這個商機")
 
     suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
-        throw ApiException("unsupported_action", 400, "這個版本還不能歸案")
+        throw ApiException("unsupported_action", 400, "這個版本還不能歸入商機")
 
     /** `POST /v1/brands/:brandId/deals`：品牌頁手動新增商機；同一個 client_mutation_id 重送拿回同一案。 */
     suspend fun createDeal(brandId: String, bodyJson: String): DealMutationResult =
@@ -163,7 +163,7 @@ interface CloudApi {
 
     /** `POST /v1/drafts/{draftId}/brand-assignments`：跨品牌選案與復原都走這一條。 */
     suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult =
-        throw ApiException("unsupported_action", 400, "這個版本還不能跨品牌歸案")
+        throw ApiException("unsupported_action", 400, "這個版本還不能跨品牌歸入商機")
 
     /** `POST /v1/facts/{brandFactId}/actions`：改成已確認、稍後；回執帶更新後的那一筆事實。 */
     suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult =
@@ -511,7 +511,7 @@ class ApiClient(
             MutationRoute.PENDING_ANSWER -> "/v1/pending/${mutation.entityId}/answers"
             MutationRoute.TODO_ACTION -> "/v1/todos/${mutation.entityId}/actions"
             MutationRoute.SUGGESTION_DECISION -> "/v1/suggestions/${mutation.entityId}/decisions"
-            MutationRoute.DRAFT_ASSIGN -> throw ApiException("unsupported_action", 400, "歸案走指派端點")
+            MutationRoute.DRAFT_ASSIGN -> throw ApiException("unsupported_action", 400, "歸入商機走指派端點")
         }
         val response = execute(request(path).post(mutation.bodyJson.toRequestBody(jsonMedia)))
         Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()

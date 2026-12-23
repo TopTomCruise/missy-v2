@@ -216,7 +216,7 @@ describe("第二場會議接續同一案（票 #59）", () => {
     expect(JSON.stringify(await snapshotOf(app, token, dealB.dealId))).toBe(beforeB);
   });
 
-  it("同一場草稿請求重送：回同一份草稿，只叫一次模型，案子事實不增加", async () => {
+  it("同一場草稿請求重送：回同一份草稿，只叫一次模型，商機事實不增加", async () => {
     const { workspace, token, dealA } = await secondMeetingSetup();
     const seen: DraftRequest[] = [];
     const app = appWithPlan(secondMeetingPlan(dealA.dealId), seen);
@@ -313,7 +313,7 @@ describe("第二場會議接續同一案（票 #59）", () => {
     ]);
   });
 
-  it("猜不到案子就停在未歸案：不把事實掛到別案", async () => {
+  it("猜不到商機就停在未歸案：不把事實掛到別案", async () => {
     const { token, app, dealA, dealB, beforeB } = await secondMeetingSetup();
     const beforeA = JSON.stringify(await snapshotOf(app, token, dealA.dealId));
     const lost = appWithPlan({
@@ -359,7 +359,7 @@ describe("第二場會議接續同一案（票 #59）", () => {
     expect(JSON.stringify(await snapshotOf(mine, otherToken, foreignDeal.dealId))).toBe(foreignBefore);
   });
 
-  it("手機沒帶品牌：全部案子連同各自事實都在，仍只寫這一案", async () => {
+  it("手機沒帶品牌：全部商機連同各自事實都在，仍只寫這一案", async () => {
     const { token, dealA, dealB } = await secondMeetingSetup();
     const seen: DraftRequest[] = [];
     const app = appWithPlan({ ...FIXED_DRAFT_PLAN, brandId: BRAND_QINGHE, dealId: dealA.dealId, customerHopes: [] }, seen);

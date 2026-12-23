@@ -274,7 +274,7 @@ class DealAssignmentLifecyclePropertyTest {
             )
             assertTrue(base.assignCalls.none { it.bodyJson.contains("local_") }, "假雲端收到 local_ id")
             assertTrue(base.serverDrafts.values.none { it.dealId.startsWith("local_") }, "雲端草稿指向 local_ id")
-            assertTrue(base.serverDeals.keys.none { it.startsWith("local_") }, "雲端案子有 local_ id")
+            assertTrue(base.serverDeals.keys.none { it.startsWith("local_") }, "雲端商機有 local_ id")
 
             for ((id, cloudDraft) in base.serverDrafts) {
                 val local = vault.draft(id)
@@ -332,7 +332,7 @@ class DealAssignmentLifecyclePropertyTest {
             val fault = nextAssignFault
             nextAssignFault = null
             return when (fault) {
-                AssignFault.NOT_FOUND -> throw ApiException("not_found", 404, "找不到這個案子")
+                AssignFault.NOT_FOUND -> throw ApiException("not_found", 404, "找不到這個商機")
                 AssignFault.CONFLICT_409 -> throw ApiException("conflict", 409, "這個 client_mutation_id 已用於其他操作")
                 AssignFault.TIMEOUT_BEFORE -> throw ApiException.network(IOException("timeout before commit"))
                 AssignFault.SERVER_500 -> throw ApiException("internal", 500, "internal error")

@@ -435,19 +435,19 @@ class DealAssignmentRound2Test {
 
     @Test
     fun 案子很多時_手指落在案子列上往上滑_選案面板要能捲動() {
-        for (i in 1..30) seedDeal("deal_$i", "案子編號$i")
+        for (i in 1..30) seedDeal("deal_$i", "商機編號$i")
         seedDraft(draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED))
         show()
         openDraft("draft_a")
         clickTag("deal-pick")
         settleUi()
         val rows = compose.onAllNodes(
-            SemanticsMatcher("案子列") {
+            SemanticsMatcher("商機列") {
                 it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("deal-pick-row:") || tag.startsWith("deal-action:PICK:") } == true
             },
         )
         val all = rows.fetchSemanticsNodes()
-        assertTrue("要有案子列：${all.size}", all.size >= 10)
+        assertTrue("要有商機列：${all.size}", all.size >= 10)
         val body = compose.onNode(
             SemanticsMatcher("面板內容捲動區") { n ->
                 // 票 #94：案子列改成依品牌分組（組是案子列的父層），往下找一層以上都算。
@@ -467,12 +467,12 @@ class DealAssignmentRound2Test {
         settleUi()
         assertNothingSent(
             "draft_a",
-            "在案子列上往上滑",
+            "在商機列上往上滑",
             card = DealAssignmentStateUi.UNASSIGNED,
             saved = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
         )
         assertTrue(
-            "手指落在案子列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
+            "手指落在商機列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
             range.value() > 0f,
         )
     }
@@ -480,7 +480,7 @@ class DealAssignmentRound2Test {
     @Test
     fun 改選面板_手指落在案子列上往上滑_面板要能捲動() {
         seedDeal(dealA, "五店擴點")
-        for (i in 1..12) seedDeal("deal_$i", "案子編號$i")
+        for (i in 1..12) seedDeal("deal_$i", "商機編號$i")
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")

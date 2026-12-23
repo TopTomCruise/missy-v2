@@ -62,7 +62,7 @@ fun BrandPickerSheet(
     onCreateBrand: ((String) -> NewBrandStart)? = null,
     onDismiss: () -> Unit,
     seed: BrandPickerSeed? = null,
-    title: String = "選品牌或案子",
+    title: String = "選品牌或商機",
     /** 票 #246：多選模式（聯絡人所屬品牌）；點既有品牌只切換選取、不收起面板。 */
     selectedBrandIds: Set<String> = emptySet(),
     onToggleBrand: ((String) -> Unit)? = null,
@@ -213,7 +213,7 @@ fun BrandPickerSheet(
         if (brands.isEmpty()) {
             Meta("還沒有品牌，可以直接新增。")
         } else if (otherBrands.isEmpty() && sameNameBrands.isEmpty()) {
-            Meta(if (query.isNotBlank()) "沒有符合的品牌" else "還沒有其他案子，可以直接開新案。")
+            Meta(if (query.isNotBlank()) "沒有符合的品牌" else "還沒有其他商機，可以直接開新案。")
         }
         otherBrands.forEach { group ->
             val otherBrand = group.brandId != currentBrandId

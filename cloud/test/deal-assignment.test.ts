@@ -64,7 +64,7 @@ function assignBody(workspace: string, draftId: string, clientMutationId: string
 }
 
 describe("歸案", () => {
-  it("模型從既有案子猜，草稿標成系統猜的，待辦跟著那一案", async () => {
+  it("模型從既有商機猜，草稿標成系統猜的，待辦跟著那一案", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const deal = await createDeal(makeApp(), token, workspace, "cm_deal_guess", "五店擴點");
@@ -96,7 +96,7 @@ describe("歸案", () => {
     expect(stored.todos.every((todo) => (todo.dealId ?? "") === "")).toBe(true);
   });
 
-  it("模型挑到別的品牌的案子時退回未歸案，資料不會掛到那個案上", async () => {
+  it("模型挑到別的品牌的商機時退回未歸案，資料不會掛到那個案上", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const otherBrandDeal = await createDeal(makeApp(), token, workspace, "cm_deal_other_brand", "別的品牌的案", BRAND_OTHER);
@@ -127,7 +127,7 @@ describe("確認、改選與復原", () => {
     return { workspace, token, app, dealA, dealB, draft, before };
   }
 
-  it("確認：系統猜的那一案變成已確認，資料留在同一個案子", async () => {
+  it("確認：系統猜的那一案變成已確認，資料留在同一個商機", async () => {
     const { workspace, token, app, dealA, draft, before } = await twoDeals();
     const confirmed = await call<DealMutationResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
       token,
@@ -267,7 +267,7 @@ describe("確認、改選與復原", () => {
     expect((await snapshot(app, token, dealA.dealId)).todos ?? []).toEqual([]);
   });
 
-  it("改選到別的品牌的案子會被拒絕，資料一件都不動", async () => {
+  it("改選到別的品牌的商機會被拒絕，資料一件都不動", async () => {
     const { workspace, token, app, dealA, draft, before } = await twoDeals();
     const otherBrandDeal = await createDeal(app, token, workspace, "cm_deal_other_brand", "別的案", "brand_other");
     const rejected = await call(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {

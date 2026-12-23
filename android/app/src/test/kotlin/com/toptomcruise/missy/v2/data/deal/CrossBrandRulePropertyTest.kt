@@ -61,8 +61,8 @@ class CrossBrandRulePropertyTest {
     private val dealB = "deal_rule_b"
 
     init {
-        vault.saveDeal(deal("deal_rule_a", brandA, "這個品牌的案子"))
-        vault.saveDeal(deal(dealB, brandB, "別的品牌的案子"))
+        vault.saveDeal(deal("deal_rule_a", brandA, "這個品牌的商機"))
+        vault.saveDeal(deal(dealB, brandB, "別的品牌的商機"))
     }
 
     @Property(tries = 60, seed = "20261217")
@@ -167,7 +167,7 @@ class CrossBrandRulePropertyTest {
         brandId = brandA
         brandDisplayName = brandA
         dealId = "deal_rule_a"
-        dealShortName = "這個品牌的案子"
+        dealShortName = "這個品牌的商機"
         assignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
     }
 

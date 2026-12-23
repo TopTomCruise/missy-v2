@@ -91,7 +91,7 @@ class Pr79ReviewDataReproTest {
         vault.saveDeal(makeDeal("deal_a", "五店擴點"))
         cloud.seedDeal(makeDeal("deal_a", "五店擴點"))
         // 本機快取有 deal_deleted，但雲端沒有（模擬 404）
-        vault.saveDeal(makeDeal("deal_deleted", "已不存在的案子"))
+        vault.saveDeal(makeDeal("deal_deleted", "已不存在的商機"))
 
         assertNotNull(deals.assignExisting("draft_a", "deal_deleted"))
         clock.now += 4_000

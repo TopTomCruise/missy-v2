@@ -429,10 +429,10 @@ class DealActionEntryPointRuleTest {
         compose.onNodeWithTag("deal-change").performClick()
         compose.waitForIdle()
         val rows = compose.onAllNodes(tagPrefix("${ENTRY_PREFIX}PICK:")).fetchSemanticsNodes()
-        assertTrue("$label：改選面板要列得出案子", rows.isNotEmpty())
+        assertTrue("$label：改選面板要列得出商機", rows.isNotEmpty())
         val allowed = repository.dealActions(draftId).allows(DealAssignKind.PICK, typedName())
         rows.forEach { row ->
-            assertEquals("$label：面板案子列可按要跟資料層同一個答案", allowed, !row.config.contains(SemanticsProperties.Disabled))
+            assertEquals("$label：面板商機列可按要跟資料層同一個答案", allowed, !row.config.contains(SemanticsProperties.Disabled))
         }
         compose.onNodeWithTag("brand-picker-dismiss").performClick()
         compose.waitForIdle()

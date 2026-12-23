@@ -151,7 +151,7 @@ class CrossBrandDealDataTest {
         api.dealOrder = listOf(otherDeal, thirdDeal, dealA)
         seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
 
-        assertTrue("補拉所有品牌的案子要成功", runBlocking { repository.refreshAllDeals() })
+        assertTrue("補拉所有品牌的商機要成功", runBlocking { repository.refreshAllDeals() })
 
         val groups = awaitDeal().brandGroups
         assertEquals(
@@ -172,7 +172,7 @@ class CrossBrandDealDataTest {
         seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
 
         val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)
-        assertNotNull("別的品牌的案子要能選", id)
+        assertNotNull("別的品牌的商機要能選", id)
         // 立刻看到搬到新品牌新案（本機資料還沒改，只是畫面跟著使用者的動作）。
         val moved = awaitDeal()
         assertEquals(otherBrand, moved.brandId)
@@ -236,7 +236,7 @@ class CrossBrandDealDataTest {
         val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(call.bodyJson, it) }.build()
         assertEquals(BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND, body.target)
         assertEquals(otherBrand, body.brandId)
-        assertEquals("選定的案子帶在 restore_deal_id（這次一併歸到的案子）", otherDeal, body.restoreDealId)
+        assertEquals("選定的商機帶在 restore_deal_id（這次一併歸到的商機）", otherDeal, body.restoreDealId)
 
         val draft = vault.draft("draft_u")
         assertEquals(otherBrand, draft.brandId)
@@ -466,7 +466,7 @@ class CrossBrandDealDataTest {
             server.assignmentStatus,
         )
         assertEquals("本機要等於雲端回執的狀態", server.assignmentStatus, local.assignmentStatus)
-        assertEquals("未歸案就沒有案子", "", local.dealId)
+        assertEquals("未歸案就沒有商機", "", local.dealId)
         assertEquals("", local.dealShortName)
         assertEquals(brandId, local.brandId)
         assertEquals(brandName, local.brandDisplayName)
@@ -503,7 +503,7 @@ class CrossBrandDealDataTest {
         network.setOnline(false)
 
         assertNull(
-            "沒網路時點別的品牌的案子不排隊、不假裝成功",
+            "沒網路時點別的品牌的商機不排隊、不假裝成功",
             repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal),
         )
         assertEquals(brandId, awaitDeal().brandId)

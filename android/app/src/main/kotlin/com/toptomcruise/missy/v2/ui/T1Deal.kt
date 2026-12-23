@@ -292,7 +292,7 @@ fun DealAssignmentCard(
                 }
                 if (deal.brandId.isNotBlank()) {
                     val total = (deal.choices.size + 1).coerceAtLeast(1)
-                    val rowText = if (total == 2) "看這兩個案子" else "看所有案子"
+                    val rowText = if (total == 2) "看這兩個商機" else "看所有商機"
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -311,7 +311,7 @@ fun DealAssignmentCard(
                 }
                 deal.previousDeal?.let { previous ->
                     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                        T1Text("原本猜的案子", MissyType.label, MissyColors.textSecondary)
+                        T1Text("原本猜的商機", MissyType.label, MissyColors.textSecondary)
                         Column(
                             Modifier
                                 .fillMaxWidth()
@@ -377,7 +377,7 @@ fun DealAssignmentCard(
                         } else {
                             T1Text("第一次看到這個品牌", MissyType.label, MissyColors.textSecondary)
                         }
-                        T1Text("這場是哪個案子？", MissyType.titleCard)
+                        T1Text("這場是哪個商機？", MissyType.titleCard)
                     }
                 }
                 FlowRow(
@@ -386,7 +386,7 @@ fun DealAssignmentCard(
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     SmallPillButton(
-                        "選品牌或案子",
+                        "選品牌或商機",
                         onClick = {
                             pickerOpen = true
                             actions.loadAllDeals()
@@ -625,9 +625,9 @@ private fun DealNewPanel(
 @Composable
 private fun DealDataNotice(data: DealDataState) {
     if (data == DealDataState.LOADING) {
-        MissySkeletonCard(contentDescription = "案子資料載入中", modifier = Modifier.testTag("deal-data-loading"))
+        MissySkeletonCard(contentDescription = "商機資料載入中", modifier = Modifier.testTag("deal-data-loading"))
     } else {
-        Meta("還沒讀到案子資料")
+        Meta("還沒讀到商機資料")
     }
 }
 
@@ -908,7 +908,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
-                title = "個案",
+                title = "商機",
                 recording = ui.home.recording != null,
                 onBack = actions::backToBrand,
                 onSettings = actions::openSettings,

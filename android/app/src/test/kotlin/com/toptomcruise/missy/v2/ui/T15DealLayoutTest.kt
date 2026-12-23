@@ -78,7 +78,7 @@ class T15DealLayoutTest {
         compose.waitForIdle()
         waitTag("deal-confirmed")
         waitTag("deal-previous")
-        assertNoOverflow("S2 已歸到與原本猜的案子")
+        assertNoOverflow("S2 已歸到與原本猜的商機")
         assertInsideWidth("deal-confirmed", "deal-open-brand", "deal-previous")
 
         state.value = T1StateId.S4

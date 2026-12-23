@@ -1858,7 +1858,7 @@ class DealUpdateJourneyTest {
             while (next == initial) next = emissions.receive()
             next
         }
-        assertNotNull("送出開始要讓案子頁資料流重畫", sending)
+        assertNotNull("送出開始要讓商機頁資料流重畫", sending)
         gate.complete(Unit)
         flush.await()
         api.updateApplyGate = null
@@ -1867,7 +1867,7 @@ class DealUpdateJourneyTest {
             while (next == sending) next = emissions.receive()
             next
         }
-        assertNotNull("套用結果回來要讓案子頁資料流重畫", settled)
+        assertNotNull("套用結果回來要讓商機頁資料流重畫", settled)
         collector.cancel()
         assertEquals(1, repository.statusUpdateSkipped(dealId).size)
     }

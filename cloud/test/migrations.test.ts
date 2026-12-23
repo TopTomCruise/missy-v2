@@ -287,7 +287,7 @@ describe("WorkspaceDO 結構遷移", () => {
  * 案子是 v7 新增。升級要讓舊資料自己找到家：每個已有資料的品牌一個預設案子，
  * 舊事實、待辦、草稿全部歸進去並標「已確認」，舊版手機讀到的欄位一個都沒少。
  */
-describe("案子升級（v6 → v7）", () => {
+describe("商機升級（v6 → v7）", () => {
   const frameworkJson = (workspace: string): string =>
     JSON.stringify(
       toJson(
@@ -440,7 +440,7 @@ describe("案子升級（v6 → v7）", () => {
     expect(snapshot.body.draftIds).toEqual(["draft_long_b"]);
   });
 
-  it("每個已有資料的品牌自動建一個預設案子，舊事實、待辦、草稿都歸進去並標已確認", async () => {
+  it("每個已有資料的品牌自動建一個預設商機，舊事實、待辦、草稿都歸進去並標已確認", async () => {
     const workspace = uniqueWorkspace();
     await seedPreviousVersion(workspace);
     const token = await tokenFor(workspace);
@@ -485,7 +485,7 @@ describe("案子升級（v6 → v7）", () => {
     expect(otherSnapshot.body.draftIds).toEqual(["draft_other"]);
   });
 
-  it("升級後舊版手機照常補答待查，新事實落在同一個案子裡", async () => {
+  it("升級後舊版手機照常補答待查，新事實落在同一個商機裡", async () => {
     const workspace = uniqueWorkspace();
     await seedPreviousVersion(workspace);
     const token = await tokenFor(workspace);
@@ -555,7 +555,7 @@ describe("品牌升級（v8 → v9）", () => {
       // 只出現在案子上的品牌（v7 建的預設案）：升級也要給它一個品牌。
       sql.exec(
         `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
-         VALUES ('deal_orphan', 'brand_orphan', '只有案子的品牌', 1, '2026-12-11T06:00:00.000Z', '2026-12-11T06:00:00.000Z')`,
+         VALUES ('deal_orphan', 'brand_orphan', '只有商機的品牌', 1, '2026-12-11T06:00:00.000Z', '2026-12-11T06:00:00.000Z')`,
       );
 
       const atLatest = migrate(sql);
@@ -696,7 +696,7 @@ describe("事實確認層級升級（v10 → v11）", () => {
  * 事實、待辦與回執一列都不動；中斷後重跑遷移也只會收斂，不會重建資料。
  */
 describe("更新狀況建議表升級（v11 → v12）", () => {
-  it("只補建議表，舊的案子、事實、待辦與回執原封不動", async () => {
+  it("只補建議表，舊的商機、事實、待辦與回執原封不動", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
 
