@@ -10,7 +10,8 @@ import java.io.File
  * 所以掃整個 src/main 去掉註解後的內容；程式名稱是英文，剩下的中文只會在字串裡。
  */
 class DealWordingTest {
-    private val banned = listOf("個案", "案子", "新案", "歸案")
+    /** 「案情」是另一個詞：「更新案情」裡的「新案」不算。 */
+    private val banned = Regex("個案|案子|新案(?!情)|歸案")
 
     /** 去掉 `//` 與 `/* */` 註解；字串裡的 `//`（網址）不算註解。行號不變。 */
     private fun withoutComments(source: String): String {
@@ -44,7 +45,7 @@ class DealWordingTest {
 
     private fun offenders(name: String, text: String): List<String> = text.lineSequence()
         .mapIndexedNotNull { index, line ->
-            if (banned.any(line::contains)) "$name:${index + 1} ${line.trim()}" else null
+            if (banned.containsMatchIn(line)) "$name:${index + 1} ${line.trim()}" else null
         }
         .toList()
 
@@ -54,8 +55,13 @@ class DealWordingTest {
             // 案子：註解
             /* 個案 */ val a = "https://x // 案子"
             val b = "商機" // 個案
+            val c = "已更新案情"
+            val d = "開新案"
         """.trimIndent()
-        assertEquals(listOf("s:2 val a = \"https://x // 案子\""), offenders("s", withoutComments(source)))
+        assertEquals(
+            listOf("s:2 val a = \"https://x // 案子\"", "s:5 val d = \"開新案\""),
+            offenders("s", withoutComments(source)),
+        )
     }
 
     @Test

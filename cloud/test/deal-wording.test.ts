@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
  */
 const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 
-const BANNED = ["個案", "案子", "新案", "歸案"] as const;
+/** 「案情」是另一個詞：「更新案情」裡的「新案」不算。 */
+const BANNED = /個案|案子|新案(?!情)|歸案/;
 
 /** 去掉 `//` 與 `/* *\/` 註解；字串裡的 `//`（網址）不算註解。行號不變。 */
 function withoutComments(source: string): string {
@@ -40,14 +41,14 @@ function withoutComments(source: string): string {
 function offenders(name: string, text: string): string[] {
   return text
     .split("\n")
-    .map((line, index) => (BANNED.some((word) => line.includes(word)) ? `${name}:${index + 1} ${line.trim()}` : ""))
+    .map((line, index) => (BANNED.test(line) ? `${name}:${index + 1} ${line.trim()}` : ""))
     .filter((line) => line !== "");
 }
 
 describe("用詞（#368）", () => {
   it("掃描器認得註解與字串", () => {
-    const source = ['// 案子：註解', '/* 個案 */ const a = "https://x // 案子";', 'const b = "商機"; // 個案'].join("\n");
-    expect(offenders("s", withoutComments(source))).toEqual(['s:2 const a = "https://x // 案子";']);
+    const source = ['// 案子：註解', '/* 個案 */ const a = "https://x // 案子";', 'const b = "商機"; // 個案', 'const c = "已更新案情";', 'const d = "開新案";'].join("\n");
+    expect(offenders("s", withoutComments(source))).toEqual(['s:2 const a = "https://x // 案子";', 's:5 const d = "開新案";']);
   });
 
   it("雲端字串不再把商機叫成案", () => {
