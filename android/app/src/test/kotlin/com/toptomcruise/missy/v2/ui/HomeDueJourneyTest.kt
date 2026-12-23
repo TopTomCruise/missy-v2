@@ -283,7 +283,8 @@ class HomeDueJourneyTest {
         show()
         awaitRow("todo_a")
 
-        compose.onNode(textContains("今天有 2 件到期。")).assertExists()
+        // 資料分好幾筆寫進已經開著的首頁：看到列不代表那一版已經讀到草稿，要等那一句本身。
+        waitForText("今天有 2 件到期。")
     }
 
     @Test

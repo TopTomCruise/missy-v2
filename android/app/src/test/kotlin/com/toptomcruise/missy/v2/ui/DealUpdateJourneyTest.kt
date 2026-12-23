@@ -1059,11 +1059,22 @@ class DealUpdateJourneyTest {
 
         // 使用者在手動案頁把剛新增的待辦按完成，4 秒後回執落地不可復活回未完成清單。
         compose.swipeCard(todoCard("todo_1_update_0"), right = true)
-        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_1_update_0")
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
-        awaitPresenter { vault.todo("todo_1_update_0")?.state == TodoState.TODO_STATE_DONE }
-        compose.waitForIdle()
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_1_update_0")?.state)
+        // 「收掉了」在送出前後長得一樣：送出後在同一頁多放一筆案情，等它上畫面，看到的才是回執落地後算的那一版。
+        val afterReceipt = BrandFact.newBuilder()
+            .setWorkspaceId(workspace)
+            .setBrandId(brandId)
+            .setDealId(dealId)
+            .setBrandFactId("bfact_after_receipt")
+            .setText("回執落地後的新案情")
+            .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+            .setRevision(1)
+            .build()
+        vault.saveDealSnapshot(requireNotNull(vault.dealSnapshot(dealId)).toBuilder().addFacts(afterReceipt).build())
+        waitTag("fact-card:bfact_after_receipt")
         assertFalse("手動案已完成的新增待辦不可在回執落地後復活", existsTag("todo-row:todo_1_update_0"))
     }
 
