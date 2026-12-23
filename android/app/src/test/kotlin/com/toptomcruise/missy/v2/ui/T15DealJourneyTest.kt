@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsEnabled
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.DealStage
 import android.app.Application
@@ -61,6 +62,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.assertIsDisplayed
+import org.robolectric.shadows.ShadowDialog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1690,6 +1693,185 @@ class T15DealJourneyTest {
 
         compose.onAllNodes(hasExactText("確定")).assertCountEquals(0)
         assertTrue(normalizedTexts("note-date"), normalizedTexts("note-date").contains("12月14日"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_品牌改名不寫成新名改成新名() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setRenameBrand(
+                com.toptomcruise.missy.v2.DealUpdateRenameBrand.newBuilder().setBrandId(brandId).setNewName("晴禾選品"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("改品牌名稱") && texts.contains("晴禾選品"))
+        assertFalse(texts, texts.contains("晴禾選品 → 晴禾選品"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_只改待辦期限要看得到改成哪一天() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("改待辦") && texts.contains("整理 POS 欄位對照表"))
+        assertTrue(texts, texts.contains("12月18日"))
+    }
+
+    @Test
+    fun 備註打到一半關掉面板_先問要不要放棄() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+
+        compose.onNode(SemanticsMatcher("關閉") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "關閉" }
+        }).performClick()
+
+        waitForText("繼續編輯")
+    }
+
+    @Test
+    fun 更新狀況紀錄_新增待辦要看得到期限() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setAddTodo(
+                com.toptomcruise.missy.v2.DealUpdateAddTodo.newBuilder().setText("寄樣品").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("新增待辦") && texts.contains("寄樣品") && texts.contains("12月18日"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_改待辦內容只寫一次() {
+        seedTwoDeals()
+        // 套用之後，那張待辦現在的文字就是新內容。
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setText("整理 POS 欄位對照表"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertEquals(texts, 1, texts.split("整理 POS 欄位對照表").size - 1)
+    }
+
+    @Test
+    fun 更新狀況紀錄_改信稿寫出改了什麼() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setReviseLetter(
+                com.toptomcruise.missy.v2.DealUpdateReviseLetter.newBuilder()
+                    .setLetterId("letter_x").setSubject("新版報價與時程").setBody("改成 12 月 18 日寄樣品。"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("主旨改成") && texts.contains("新版報價與時程"))
+        assertTrue(texts, texts.contains("內文改成") && texts.contains("改成 12 月 18 日寄樣品。"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_待辦後來做完了還看得到是哪一件() {
+        seedTwoDeals()
+        api.seedDeal(
+            api.serverDeals.getValue(dealA),
+            todos = listOf(
+                dealTodo("${dealA}_todo_0", "own_$dealA", "整理 POS 欄位對照表")
+                    .toBuilder().setState(TodoState.TODO_STATE_DONE).build(),
+            ),
+        )
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("整理 POS 欄位對照表"))
+    }
+
+    @Test
+    fun 備註放棄確認_繼續編輯字還在_放棄才關_沒改直接關() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+        clickClose()
+        clickText("繼續編輯")
+        assertTrue(normalizedTexts("brand-note-input"), "付款走月結 60 天" in normalizedTexts("brand-note-input"))
+
+        clickClose()
+        clickText("放棄變更")
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+
+        clickTag("brand-note-add")
+        waitForTag("brand-note-input")
+        clickClose()
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+        assertTrue(api.noteWrites.isEmpty())
+    }
+
+    @Test
+    fun 備註打到一半按返回鍵_面板留著先問_字還在() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+
+        // 面板是自己的視窗，返回鍵送到它身上。
+        compose.runOnUiThread {
+            (ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+
+        clickText("繼續編輯")
+        compose.onNodeWithTag("brand-note-input").assertIsDisplayed()
+        assertTrue(normalizedTexts("brand-note-input"), "付款走月結 60 天" in normalizedTexts("brand-note-input"))
+    }
+
+    private fun clickClose() {
+        compose.onNode(SemanticsMatcher("關閉") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "關閉" }
+        }).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun clickText(text: String) {
+        waitForText(text)
+        compose.onNode(hasExactText(text) and hasClickable()).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun seedAppliedUpdate(item: com.toptomcruise.missy.v2.DealUpdateItem.Builder) {
+        api.appliedUpdates[dealA] = mutableListOf(
+            com.toptomcruise.missy.v2.DealUpdateSuggestion.newBuilder()
+                .setSuggestionId("upd_1").setDealId(dealA)
+                .setCreatedAt(timestampOf("2026-12-12T02:00:00Z"))
+                .addItems(item)
+                .build(),
+        )
+    }
+
+    private fun openAppliedUpdate(): String {
+        openDealPage(dealA)
+        clickScrolled("timeline:upd_1")
+        waitForTag("update-record")
+        return normalizedTexts("update-record")
     }
 
     private fun openNewNote() {

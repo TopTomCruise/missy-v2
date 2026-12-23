@@ -137,6 +137,49 @@ internal fun dealUpdateItemView(
         else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
     }
 
+/**
+ * 往來上的更新紀錄（票 #396）：只寫項目自己帶的內容。現在的資料已經是套用後的樣子，不能當「改之前」；
+ * 待辦與信稿只拿來認是哪一件，做完或稍後的待辦也認得出來。
+ */
+internal fun updateRecordItemView(
+    item: com.toptomcruise.missy.v2.DealUpdateItem,
+    dealId: String,
+    repository: MissyRepository?,
+): UpdateRecordItemView {
+    fun view(kind: DealUpdateItemKindUi, vararg lines: String?) =
+        UpdateRecordItemView(kind, lines.filterNotNull().filter { it.isNotBlank() })
+    fun todoText(todoId: String) = repository?.recordedTodoText(dealId, todoId) ?: "這件待辦已經不在了"
+    fun dueLine(prefix: String, date: String) = date.takeIf { it.isNotBlank() }?.let { "$prefix ${dueLabelOf(it)}" }
+    return when {
+        item.hasAddFact() -> view(DealUpdateItemKindUi.ADD_FACT, item.addFact.text)
+        item.hasReplaceFact() -> view(DealUpdateItemKindUi.REPLACE_FACT, item.replaceFact.text)
+        item.hasCloseTodo() -> view(DealUpdateItemKindUi.CLOSE_TODO, todoText(item.closeTodo.todoId))
+        item.hasAddTodo() -> view(DealUpdateItemKindUi.ADD_TODO, item.addTodo.text, dueLine("期限", item.addTodo.dueDate))
+        item.hasAnswerPending() -> view(DealUpdateItemKindUi.ANSWER_PENDING, item.answerPending.answer)
+        item.hasUpdateTodo() -> view(
+            DealUpdateItemKindUi.UPDATE_TODO,
+            item.updateTodo.text.ifBlank { todoText(item.updateTodo.todoId) },
+            dueLine("期限改成", item.updateTodo.dueDate),
+        )
+        item.hasReviseLetter() -> {
+            val revise = item.reviseLetter
+            val letter = repository?.letterForDealUpdate(revise.letterId)
+            // 主旨這次改了就不在名稱後面再寫一次。
+            val label = letter?.let {
+                statusLetterLabel(if (revise.subject.isBlank()) it else it.toBuilder().clearSubject().build())
+            }
+            view(
+                DealUpdateItemKindUi.REVISE_LETTER,
+                label ?: "一封信稿",
+                revise.subject.takeIf { it.isNotBlank() }?.let { "主旨改成：$it" },
+                revise.body.takeIf { it.isNotBlank() }?.let { "內文改成：\n$it" },
+            )
+        }
+        item.hasRenameBrand() -> view(DealUpdateItemKindUi.RENAME_BRAND, item.renameBrand.newName)
+        else -> view(DealUpdateItemKindUi.ADD_FACT)
+    }
+}
+
 internal fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
     val channel = when (letter.channel) {
         LetterChannel.LETTER_CHANNEL_EMAIL -> "Email 信稿"

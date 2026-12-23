@@ -1661,4 +1661,7 @@ data class BrandNotePanelView(
 )
 
 /** 票 #396：往來上「更新狀況」點開看到的內容（唯讀）。 */
-data class UpdateRecordView(val timeLabel: String, val items: List<DealUpdateItemView>)
+data class UpdateRecordView(val timeLabel: String, val items: List<UpdateRecordItemView>)
+
+/** 套用過的一項：種類與它改成了什麼。 */
+data class UpdateRecordItemView(val kind: DealUpdateItemKindUi, val lines: List<String>)

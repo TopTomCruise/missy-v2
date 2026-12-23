@@ -187,8 +187,7 @@ internal fun UpdateRecordSheet(record: UpdateRecordView, actions: T1Actions) {
             record.items.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
                     T1Text(item.kind.recordLabel(), MissyType.label, MissyColors.textSecondary)
-                    Body(item.title)
-                    item.newText?.takeIf { it.isNotBlank() }?.let { Body(it) }
+                    item.lines.forEach { Body(it) }
                 }
             }
         }
@@ -322,16 +321,12 @@ internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorVi
         )
     }
     if (showDiscard) {
-        MissyAlertDialog(
-            title = "要放棄變更嗎？",
-            text = "還沒儲存，離開後不會保留。",
-            confirmLabel = "放棄變更",
-            onConfirm = {
+        DiscardChangesDialog(
+            onDiscard = {
                 showDiscard = false
                 actions.closeNote()
             },
-            dismissLabel = "繼續編輯",
-            onDismissRequest = { showDiscard = false },
+            onKeep = { showDiscard = false },
         )
     }
 }
@@ -394,9 +389,11 @@ internal fun BrandNoteEntry(note: String, actions: T1Actions) {
 internal fun BrandNoteSheet(panel: BrandNotePanelView, actions: T1Actions) {
     var text by rememberSaveable(panel.token) { mutableStateOf(panel.initial) }
     val tooLong = text.trim().let { it.codePointCount(0, it.length) > NOTE_MAX_CHARS }
+    var showDiscard by rememberSaveable(panel.token) { mutableStateOf(false) }
     MissyBottomSheet(
         title = if (panel.initial.isBlank()) "加備註" else "品牌備註",
         onDismissRequest = actions::dismissBrandNote,
+        onBlockedDismiss = if (text.trim() != panel.initial) ({ showDiscard = true }) else null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             T1Input(
@@ -427,4 +424,25 @@ internal fun BrandNoteSheet(panel: BrandNotePanelView, actions: T1Actions) {
             )
         }
     }
+    if (showDiscard) {
+        DiscardChangesDialog(
+            onDiscard = {
+                showDiscard = false
+                actions.dismissBrandNote()
+            },
+            onKeep = { showDiscard = false },
+        )
+    }
+}
+
+@Composable
+private fun DiscardChangesDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    MissyAlertDialog(
+        title = "要放棄變更嗎？",
+        text = "還沒儲存，離開後不會保留。",
+        confirmLabel = "放棄變更",
+        onConfirm = onDiscard,
+        dismissLabel = "繼續編輯",
+        onDismissRequest = onKeep,
+    )
 }

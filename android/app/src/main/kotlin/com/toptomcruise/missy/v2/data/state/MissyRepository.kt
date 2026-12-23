@@ -715,6 +715,11 @@ class MissyRepository(
     fun pendingQuestion(pendingId: String): String? =
         vault.pendingCard(pendingId)?.question?.reason?.takeIf { it.isNotBlank() }
 
+    /** 更新紀錄認是哪一件待辦（票 #396）：不分做完、稍後，本機沒有就看商機快照。 */
+    fun recordedTodoText(dealId: String, todoId: String): String? =
+        (vault.todo(todoId) ?: vault.dealSnapshot(dealId)?.todosList?.firstOrNull { it.todoId == todoId })
+            ?.text?.takeIf { it.isNotBlank() }
+
     suspend fun flushStatusUpdateApplies(): Long? = deals?.flushOnlineStatusApplies()?.earliestDueInMs
 
     // ---------------------------------------------------------------- 案情事實（票 #58）

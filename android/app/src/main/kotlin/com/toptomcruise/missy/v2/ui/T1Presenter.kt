@@ -2533,7 +2533,7 @@ class T1Presenter(
             ?.firstOrNull { it.suggestionId == suggestionId } ?: return null
         return UpdateRecordView(
             timeLabel = T1Format.dateTime(record.createdAt.seconds * 1_000, zone),
-            items = record.itemsList.map { dealUpdateItemView(it, deal, repository) },
+            items = record.itemsList.map { updateRecordItemView(it, dealId, repository) },
         )
     }
 
