@@ -307,7 +307,7 @@ data class HomeView(
     /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
     val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
-    /** 票 #339：略過中、還救得回來的私人通話數。 */
+    /** 票 #339：略過中、還救得回來的通話數。 */
     val skippedCount: Int = 0,
 )
 

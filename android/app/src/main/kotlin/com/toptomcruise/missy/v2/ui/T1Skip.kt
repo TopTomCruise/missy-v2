@@ -59,7 +59,7 @@ internal fun SavedContactChip() {
 /** 首頁最下面那一列；沒有略過中的通話時呼叫端整列不畫。 */
 @Composable
 internal fun SkipEntryRow(count: Int, onClick: () -> Unit) {
-    val label = "略過 ${numberWithUnit(count, "通")}私人通話"
+    val label = "略過 ${numberWithUnit(count, "通")}通話"
     Row(
         Modifier
             .fillMaxWidth()
@@ -82,7 +82,7 @@ fun SkippedCallsScreen(ui: T1Ui, actions: T1Actions) {
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
-                title = "略過的私人通話",
+                title = "略過的通話",
                 recording = ui.home.recording != null,
                 onBack = actions::closeSkippedCalls,
                 sub = true,
@@ -96,7 +96,7 @@ fun SkippedCallsScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
             ) {
-                if (view.calls.isEmpty()) SkipEmptyCard("目前沒有略過的私人通話")
+                if (view.calls.isEmpty()) SkipEmptyCard("目前沒有略過的通話")
                 view.calls.forEach { call -> SkippedCallCard(call, view.online, actions) }
                 Row(
                     Modifier.fillMaxWidth().padding(top = MissySpacing.x16),
