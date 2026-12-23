@@ -1466,6 +1466,36 @@ class ChatJourneyTest {
     }
 
     @Test
+    fun 改欄位時別台先改了_先讓他看到_再按一次才蓋過去() {
+        val id = addedContact()
+        val cloudId = savedContacts().single().cloudContactId!!
+        api.editContactElsewhere(cloudId) { setTitle("別台的職稱") }
+
+        type(id, ContactField.TITLE, "採購主任")
+        compose.onNodeWithTag("contact-field-done:$id:TITLE").performScrollTo().performClick()
+        settle { count("剛在別處改成「別台的職稱」") > 0 }
+        assertEquals("別台的字還沒被蓋掉", "別台的職稱", api.contacts.getValue(cloudId).title)
+
+        compose.onNodeWithTag("contact-field-done:$id:TITLE").performScrollTo().performClick()
+        settle { api.contacts.getValue(cloudId).title == "採購主任" }
+        settle { savedContacts().single().title == "採購主任" }
+    }
+
+    @Test
+    fun 改欄位時別台把人刪了_卡片照實說已刪除() {
+        val id = addedContact()
+        val cloudId = savedContacts().single().cloudContactId!!
+        api.editContactElsewhere(cloudId) { setState(com.toptomcruise.missy.v2.ContactState.CONTACT_STATE_DELETED) }
+
+        type(id, ContactField.NAME, "林副理")
+        compose.onNodeWithTag("contact-field-done:$id:NAME").performScrollTo().performClick()
+        settle { savedContacts().isEmpty() }
+
+        assertSays("已刪除")
+        compose.onAllNodes(hasTestTag("contact-input:$id:NAME")).assertCountEquals(0)
+    }
+
+    @Test
     fun 欄位改到一半App被關掉_重開那一欄還開著字還在() {
         val id = addedContact()
         type(id, ContactField.TITLE, "採購主")

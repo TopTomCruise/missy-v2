@@ -339,7 +339,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
-        contactCard = contactEditorFixture(id)?.takeUnless { it.goneElsewhere }?.let(::catalogContactCard),
+        contactCard = contactEditorFixture(id)?.let(::catalogContactCard),
         mailContacts = mailContactsFixture(id),
         callNameSave = when (id) {
             T1StateId.CALL_C7 -> draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") }
@@ -984,11 +984,12 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, noFieldsRecognized = true, placeholder = CardPreviewPlaceholder.BLANK_PAPER),
         )
         T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
-        T1StateId.K28 -> filled.copy(
+        // 別台改過／刪掉的提示只剩「既有聯絡人掃名片後核對」這條表單路會出現（票 #375 起平常是點字就改）。
+        T1StateId.K28 -> reviewed.copy(
             contactId = "contact_lin",
             cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
         )
-        T1StateId.K29 -> filled.copy(contactId = "contact_lin", goneElsewhere = true)
+        T1StateId.K29 -> reviewed.copy(contactId = "contact_lin", goneElsewhere = true)
         T1StateId.K31 -> filled.copy(contactId = "contact_lin", failed = true, failedTitle = "沒有刪除", saveError = "沒有網路，連上後再試")
         else -> null
     }
