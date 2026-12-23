@@ -346,6 +346,13 @@ class CapabilityMatrixTest {
             "android:DealNameController.openNew",
             "android:DealNameController.openRename",
             "android:DealNameController.close",
+            // DealStageController：階段紀錄面板狀態（票 #395）
+            "android:T1Actions.openDealStage",
+            "android:T1Actions.dismissDealStage",
+            "android:DealStageController.reset",
+            "android:DealStageController.panelView",
+            "android:DealStageController.open",
+            "android:DealStageController.close",
         )
     }
 }

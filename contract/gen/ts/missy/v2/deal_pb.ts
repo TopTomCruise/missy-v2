@@ -18,7 +18,41 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal.proto.
  */
 export const file_missy_v2_deal: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiLhAQoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCSJRCghEZWFsTGlzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEAoIYnJhbmRfaWQYAiABKAkSHQoFZGVhbHMYAyADKAsyDi5taXNzeS52Mi5EZWFsIkUKDldvcmtzcGFjZURlYWxzEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIdCgVkZWFscxgCIAMoCzIOLm1pc3N5LnYyLkRlYWwinAEKDERlYWxTbmFwc2hvdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSHAoEZGVhbBgCIAEoCzIOLm1pc3N5LnYyLkRlYWwSIgoFZmFjdHMYAyADKAsyEy5taXNzeS52Mi5CcmFuZEZhY3QSIQoFdG9kb3MYBCADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIRCglkcmFmdF9pZHMYBSADKAkiWwoKQ3JlYXRlRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhAKCGJyYW5kX2lkGAIgASgJEhIKCnNob3J0X25hbWUYAyABKAkiSQoKUmVuYW1lRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhIKCnNob3J0X25hbWUYAiABKAkingEKC0Fzc2lnbkRyYWZ0EicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSLwoGdGFyZ2V0GAIgASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50VGFyZ2V0Eg8KB2RlYWxfaWQYAyABKAkSEAoIYnJhbmRfaWQYBCABKAkSEgoKc2hvcnRfbmFtZRgFIAEoCSJWChJEZWFsTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHAoEZGVhbBgCIAEoCzIOLm1pc3N5LnYyLkRlYWwqtgEKFURyYWZ0QXNzaWdubWVudFN0YXR1cxInCiNEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1NVR0dFU1RFRBABEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX0NPTkZJUk1FRBACEiYKIkRSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1VOQVNTSUdORUQQAyqGAQoVRHJhZnRBc3NpZ25tZW50U291cmNlEicKI0RSQUZUX0FTU0lHTk1FTlRfU09VUkNFX1VOU1BFQ0lGSUVEEAASIQodRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfTU9ERUwQARIhCh1EUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9IVU1BThACKpEBChVEcmFmdEFzc2lnbm1lbnRUYXJnZXQSJwojRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfVU5TUEVDSUZJRUQQABIpCiVEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9FWElTVElOR19ERUFMEAESJAogRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfTkVXX0RFQUwQAkJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglEZWFsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
+  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiK6AQoPRGVhbFN0YWdlQ2hhbmdlEicKCmZyb21fc3RhZ2UYASABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USJQoIdG9fc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USLgoKY2hhbmdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoFYWN0b3IYBCABKA4yGC5taXNzeS52Mi5EZWFsU3RhZ2VBY3RvciK3AgoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCRIiCgVzdGFnZRgJIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIwCg1zdGFnZV9oaXN0b3J5GAogAygLMhkubWlzc3kudjIuRGVhbFN0YWdlQ2hhbmdlIlEKCERlYWxMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIdCgVkZWFscxgDIAMoCzIOLm1pc3N5LnYyLkRlYWwiRQoOV29ya3NwYWNlRGVhbHMSFAoMd29ya3NwYWNlX2lkGAEgASgJEh0KBWRlYWxzGAIgAygLMg4ubWlzc3kudjIuRGVhbCKcAQoMRGVhbFNuYXBzaG90EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbBIiCgVmYWN0cxgDIAMoCzITLm1pc3N5LnYyLkJyYW5kRmFjdBIhCgV0b2RvcxgEIAMoCzISLm1pc3N5LnYyLlRvZG9DYXJkEhEKCWRyYWZ0X2lkcxgFIAMoCSJbCgpDcmVhdGVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEAoIYnJhbmRfaWQYAiABKAkSEgoKc2hvcnRfbmFtZRgDIAEoCSJJCgpSZW5hbWVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKc2hvcnRfbmFtZRgCIAEoCSJeCg9DaGFuZ2VEZWFsU3RhZ2USJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZSKeAQoLQXNzaWduRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIvCgZ0YXJnZXQYAiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRUYXJnZXQSDwoHZGVhbF9pZBgDIAEoCRIQCghicmFuZF9pZBgEIAEoCRISCgpzaG9ydF9uYW1lGAUgASgJIlYKEkRlYWxNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbCqeAQoJRGVhbFN0YWdlEhoKFkRFQUxfU1RBR0VfVU5TUEVDSUZJRUQQABIXChNERUFMX1NUQUdFX1BST1NQRUNUEAESFwoTREVBTF9TVEFHRV9QUk9QT1NBTBACEhoKFkRFQUxfU1RBR0VfTkVHT1RJQVRJT04QAxISCg5ERUFMX1NUQUdFX1dPThAEEhMKD0RFQUxfU1RBR0VfTE9TVBAFKk4KDkRlYWxTdGFnZUFjdG9yEiAKHERFQUxfU1RBR0VfQUNUT1JfVU5TUEVDSUZJRUQQABIaChZERUFMX1NUQUdFX0FDVE9SX0hVTUFOEAEqtgEKFURyYWZ0QXNzaWdubWVudFN0YXR1cxInCiNEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1NVR0dFU1RFRBABEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX0NPTkZJUk1FRBACEiYKIkRSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1VOQVNTSUdORUQQAyqGAQoVRHJhZnRBc3NpZ25tZW50U291cmNlEicKI0RSQUZUX0FTU0lHTk1FTlRfU09VUkNFX1VOU1BFQ0lGSUVEEAASIQodRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfTU9ERUwQARIhCh1EUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9IVU1BThACKpEBChVEcmFmdEFzc2lnbm1lbnRUYXJnZXQSJwojRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfVU5TUEVDSUZJRUQQABIpCiVEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9FWElTVElOR19ERUFMEAESJAogRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfTkVXX0RFQUwQAkJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglEZWFsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
+
+/**
+ * 一筆階段紀錄：只增不改。
+ *
+ * @generated from message missy.v2.DealStageChange
+ */
+export type DealStageChange = Message<"missy.v2.DealStageChange"> & {
+  /**
+   * @generated from field: missy.v2.DealStage from_stage = 1;
+   */
+  fromStage: DealStage;
+
+  /**
+   * @generated from field: missy.v2.DealStage to_stage = 2;
+   */
+  toStage: DealStage;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp changed_at = 3;
+   */
+  changedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: missy.v2.DealStageActor actor = 4;
+   */
+  actor: DealStageActor;
+};
+
+/**
+ * Describes the message missy.v2.DealStageChange.
+ * Use `create(DealStageChangeSchema)` to create a new message.
+ */
+export const DealStageChangeSchema: GenMessage<DealStageChange> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 0);
 
 /**
  * 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
@@ -49,7 +83,7 @@ export type Deal = Message<"missy.v2.Deal"> & {
   shortName: string;
 
   /**
-   * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+   * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
    * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
    *
    * @generated from field: int64 revision = 5;
@@ -72,6 +106,18 @@ export type Deal = Message<"missy.v2.Deal"> & {
    * @generated from field: string brand_display_name = 8;
    */
   brandDisplayName: string;
+
+  /**
+   * @generated from field: missy.v2.DealStage stage = 9;
+   */
+  stage: DealStage;
+
+  /**
+   * 舊到新
+   *
+   * @generated from field: repeated missy.v2.DealStageChange stage_history = 10;
+   */
+  stageHistory: DealStageChange[];
 };
 
 /**
@@ -79,7 +125,7 @@ export type Deal = Message<"missy.v2.Deal"> & {
  * Use `create(DealSchema)` to create a new message.
  */
 export const DealSchema: GenMessage<Deal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 0);
+  messageDesc(file_missy_v2_deal, 1);
 
 /**
  * @generated from message missy.v2.DealList
@@ -108,7 +154,7 @@ export type DealList = Message<"missy.v2.DealList"> & {
  * Use `create(DealListSchema)` to create a new message.
  */
 export const DealListSchema: GenMessage<DealList> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 1);
+  messageDesc(file_missy_v2_deal, 2);
 
 /**
  * 這個帳號所有品牌的案子：歸案清單要能挑別的品牌的案子，手機才會知道除了這場的品牌以外還有什麼。
@@ -133,7 +179,7 @@ export type WorkspaceDeals = Message<"missy.v2.WorkspaceDeals"> & {
  * Use `create(WorkspaceDealsSchema)` to create a new message.
  */
 export const WorkspaceDealsSchema: GenMessage<WorkspaceDeals> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 2);
+  messageDesc(file_missy_v2_deal, 3);
 
 /**
  * 查一個案子時只回自己的事實與待辦；同品牌另一個案子的內容不會混進來。
@@ -172,7 +218,7 @@ export type DealSnapshot = Message<"missy.v2.DealSnapshot"> & {
  * Use `create(DealSnapshotSchema)` to create a new message.
  */
 export const DealSnapshotSchema: GenMessage<DealSnapshot> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 3);
+  messageDesc(file_missy_v2_deal, 4);
 
 /**
  * 開一個新案子。沒有草稿的案子（品牌頁手動開案）也走這裡。
@@ -204,7 +250,7 @@ export type CreateDeal = Message<"missy.v2.CreateDeal"> & {
  * Use `create(CreateDealSchema)` to create a new message.
  */
 export const CreateDealSchema: GenMessage<CreateDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 4);
+  messageDesc(file_missy_v2_deal, 5);
 
 /**
  * 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。
@@ -228,7 +274,31 @@ export type RenameDeal = Message<"missy.v2.RenameDeal"> & {
  * Use `create(RenameDealSchema)` to create a new message.
  */
 export const RenameDealSchema: GenMessage<RenameDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 5);
+  messageDesc(file_missy_v2_deal, 6);
+
+/**
+ * 只改階段。entity_id 是 deal_id；改成一樣的階段回 APPLIED、不多記一筆。
+ *
+ * @generated from message missy.v2.ChangeDealStage
+ */
+export type ChangeDealStage = Message<"missy.v2.ChangeDealStage"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: missy.v2.DealStage stage = 2;
+   */
+  stage: DealStage;
+};
+
+/**
+ * Describes the message missy.v2.ChangeDealStage.
+ * Use `create(ChangeDealStageSchema)` to create a new message.
+ */
+export const ChangeDealStageSchema: GenMessage<ChangeDealStage> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 7);
 
 /**
  * 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。
@@ -276,7 +346,7 @@ export type AssignDraft = Message<"missy.v2.AssignDraft"> & {
  * Use `create(AssignDraftSchema)` to create a new message.
  */
 export const AssignDraftSchema: GenMessage<AssignDraft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 6);
+  messageDesc(file_missy_v2_deal, 8);
 
 /**
  * 會改案子的回執：除了版本對帳用的 Receipt，還帶這次用到或新開的那一案，
@@ -301,7 +371,73 @@ export type DealMutationResult = Message<"missy.v2.DealMutationResult"> & {
  * Use `create(DealMutationResultSchema)` to create a new message.
  */
 export const DealMutationResultSchema: GenMessage<DealMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 7);
+  messageDesc(file_missy_v2_deal, 9);
+
+/**
+ * 商機走到哪一階（票 #395）。舊雲端不回這一欄（UNSPECIFIED），手機當潛在。
+ *
+ * @generated from enum missy.v2.DealStage
+ */
+export enum DealStage {
+  /**
+   * @generated from enum value: DEAL_STAGE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_PROSPECT = 1;
+   */
+  PROSPECT = 1,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_PROPOSAL = 2;
+   */
+  PROPOSAL = 2,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_NEGOTIATION = 3;
+   */
+  NEGOTIATION = 3,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_WON = 4;
+   */
+  WON = 4,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_LOST = 5;
+   */
+  LOST = 5,
+}
+
+/**
+ * Describes the enum missy.v2.DealStage.
+ */
+export const DealStageSchema: GenEnum<DealStage> = /*@__PURE__*/
+  enumDesc(file_missy_v2_deal, 0);
+
+/**
+ * 誰改的階段。目前只有人；Missy 建議改階段是之後的票。
+ *
+ * @generated from enum missy.v2.DealStageActor
+ */
+export enum DealStageActor {
+  /**
+   * @generated from enum value: DEAL_STAGE_ACTOR_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DEAL_STAGE_ACTOR_HUMAN = 1;
+   */
+  HUMAN = 1,
+}
+
+/**
+ * Describes the enum missy.v2.DealStageActor.
+ */
+export const DealStageActorSchema: GenEnum<DealStageActor> = /*@__PURE__*/
+  enumDesc(file_missy_v2_deal, 1);
 
 /**
  * 草稿的歸案狀態。產生草稿的模型只從該品牌現有的案子裡挑一個或說不知道，
@@ -341,7 +477,7 @@ export enum DraftAssignmentStatus {
  * Describes the enum missy.v2.DraftAssignmentStatus.
  */
 export const DraftAssignmentStatusSchema: GenEnum<DraftAssignmentStatus> = /*@__PURE__*/
-  enumDesc(file_missy_v2_deal, 0);
+  enumDesc(file_missy_v2_deal, 2);
 
 /**
  * @generated from enum missy.v2.DraftAssignmentSource
@@ -371,7 +507,7 @@ export enum DraftAssignmentSource {
  * Describes the enum missy.v2.DraftAssignmentSource.
  */
 export const DraftAssignmentSourceSchema: GenEnum<DraftAssignmentSource> = /*@__PURE__*/
-  enumDesc(file_missy_v2_deal, 1);
+  enumDesc(file_missy_v2_deal, 3);
 
 /**
  * @generated from enum missy.v2.DraftAssignmentTarget
@@ -401,5 +537,5 @@ export enum DraftAssignmentTarget {
  * Describes the enum missy.v2.DraftAssignmentTarget.
  */
 export const DraftAssignmentTargetSchema: GenEnum<DraftAssignmentTarget> = /*@__PURE__*/
-  enumDesc(file_missy_v2_deal, 2);
+  enumDesc(file_missy_v2_deal, 4);
 

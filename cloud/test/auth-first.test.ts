@@ -374,6 +374,7 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/brands/:brandId/deals": { body: JSON.stringify(mutationBody("cm_slow_deal", "brand_auth_first")) },
   "POST /v1/deals/:dealId/renames": { body: JSON.stringify(mutationBody("cm_slow_deal_rename", "deal_auth_first")) },
+  "POST /v1/deals/:dealId/stage": { body: JSON.stringify(mutationBody("cm_slow_deal_stage", "deal_auth_first")) },
   "POST /v1/deals/:dealId/update-suggestions": {
     body: JSON.stringify({ text: "林經理說本季先暫緩", clientMutationId: "cm_slow_update" }),
   },

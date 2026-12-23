@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatLog
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
@@ -31,6 +32,7 @@ class ChatMigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
         driver.execute(null, "DROP TABLE chat_entry", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 14", 0)
         MissyDatabase.Schema.migrate(driver, 14, MissyDatabase.Schema.version).value
         val vault = Vault(MissyDatabase(driver), clock, { ZoneId.of("Asia/Taipei") })

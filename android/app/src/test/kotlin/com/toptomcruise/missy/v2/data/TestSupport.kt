@@ -105,6 +105,12 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
     execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
 }
 
+/** 商機表 15.sqm 才加的兩欄：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
+fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
+    execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
+    execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
+}
+
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
 private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, app.cash.sqldelight.db.SqlDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())

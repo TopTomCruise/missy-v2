@@ -277,6 +277,9 @@ data class DealSummaryUi(
     /** 更新狀況上次沒套用的項目；跟 [facts] 是同一次投影，不可另外從記憶體讀（票 #328）。 */
     val updateSkipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> = emptyList(),
     val data: DealDataState = DealDataState.READY,
+    /** 票 #395：目前階段與紀錄（舊到新）。 */
+    val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
+    val stageHistory: List<com.toptomcruise.missy.v2.DealStageChange> = emptyList(),
 )
 
 /**

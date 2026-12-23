@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
@@ -89,6 +90,7 @@ class MeetingLabelMigrationTest {
         // 回到目前 main 第 7 版形狀：只少 meeting_label。
         assertTrue(hasTable(driver, "meeting_label"))
         driver.execute(null, "DROP TABLE meeting_label", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 7", 0)
         assertFalse(hasTable(driver, "meeting_label"))
 

@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsEnabled
+import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.DealStage
 import android.app.Application
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.semantics.SemanticsNode
@@ -907,6 +911,8 @@ class T15DealJourneyTest {
             zone = { taipei },
             deals = deals,
             dealNoticesFlow = notices,
+            // 品牌清單要真的向雲端讀，沒有商機的品牌才會出現。
+            cloudApi = api,
         )
     }
 
@@ -1117,6 +1123,329 @@ class T15DealJourneyTest {
         openDraft("draft_old")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "未命名商機" }
         assertFalse(presenter.ui.value.draft!!.deal!!.fullLabel.contains("brand_qinghe"))
+    }
+
+    // ------------------------------------------------------------ 票 #395 商機階段
+
+    @Test
+    fun 商機頁進度條點開階段紀錄_改成提案報價_下方看得到何時從哪一階改到哪一階() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        assertEquals("階段：潛在", ladder())
+
+        openStageSheet()
+        compose.onNodeWithTag("stage-submit").assertIsNotEnabled()
+        clickTag("stage-choice:PROPOSAL")
+        clickTag("stage-submit")
+
+        awaitPresenter { presenter.ui.value.dealStagePanel == null }
+        awaitPresenter { ladderOrNull() == "階段：提案／報價" }
+        assertEquals(DealStage.DEAL_STAGE_PROPOSAL, api.serverDeals[dealA]!!.stage)
+        assertEquals(listOf(1L), api.dealStageCalls.map { it.baseRevision })
+        openStageSheet()
+        waitForTag("stage-history")
+        assertTrue(normalizedTexts("stage-history").contains("潛在 → 提案／報價"))
+        assertTrue(normalizedTexts("stage-history").contains("從潛在改為提案／報價"))
+    }
+
+    @Test
+    fun 從成交改回前面可以_紀錄留著_新的在上面() {
+        seedTwoDeals()
+        api.serverDeals[dealA] = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_WON)
+        openDealPage(dealA)
+        awaitPresenter { ladderOrNull() == "階段：成交" }
+
+        changeStageTo("NEGOTIATION")
+
+        awaitPresenter { presenter.ui.value.dealStagePanel == null && ladderOrNull() == "階段：議價" }
+        openStageSheet()
+        waitForTag("stage-history")
+        val texts = normalizedTexts("stage-history")
+        assertTrue(texts, texts.indexOf("成交 → 議價") >= 0 && texts.indexOf("成交 → 議價") < texts.indexOf("潛在 → 成交"))
+    }
+
+    @Test
+    fun 未成交在進度條下面寫未成交() {
+        seedTwoDeals()
+        openDealPage(dealA)
+
+        changeStageTo("LOST")
+
+        awaitPresenter { ladderOrNull() == "階段：未成交" }
+    }
+
+    @Test
+    fun 沒有網路_階段不能改_看得到離線提示_什麼都沒送() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+        openStageSheet()
+
+        clickTag("stage-choice:PROPOSAL")
+
+        waitForTag("stage-offline")
+        compose.onNodeWithTag("stage-submit").assertIsNotEnabled()
+        assertEquals(0, api.dealStageCalls.size)
+    }
+
+    @Test
+    fun 手機更新了但雲端還沒部署_看得到潛在_改階段說這個版本還不能() {
+        seedTwoDeals()
+        api.dealStageUnsupported = true
+        openDealPage(dealA)
+        assertEquals("階段：潛在", ladder())
+
+        changeStageTo("PROPOSAL")
+
+        waitForTag("stage-error")
+        assertTrue(normalizedTexts("stage-error").contains("這個版本的雲端還不能改階段"))
+        assertEquals("階段：潛在", ladder())
+    }
+
+    @Test
+    fun 兩台同時改_後到的不蓋掉_先顯示最新的_再按一次才改() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openStageSheet()
+        api.serverDeals[dealA] = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_WON)
+
+        clickTag("stage-choice:LOST")
+        clickTag("stage-submit")
+
+        waitForTag("stage-conflict")
+        assertTrue(normalizedTexts("stage-conflict").contains("成交"))
+        assertEquals(DealStage.DEAL_STAGE_WON, api.serverDeals[dealA]!!.stage)
+        awaitPresenter { ladderOrNull() == "階段：成交" }
+        // 看過最新的之後，使用者自己決定要不要再改。
+        compose.onNodeWithTag("stage-submit").assertIsEnabled()
+        clickTag("stage-submit")
+        awaitPresenter { presenter.ui.value.dealStagePanel == null && ladderOrNull() == "階段：未成交" }
+        assertEquals(DealStage.DEAL_STAGE_LOST, api.serverDeals[dealA]!!.stage)
+    }
+
+    @Test
+    fun 面板開著時背景刷新到別台改的階段_送出不蓋掉() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openStageSheet()
+        val other = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_WON)
+        api.serverDeals[dealA] = other
+        vault.saveDeal(other)
+        awaitPresenter { ladderOrNull() == "階段：成交" }
+
+        clickTag("stage-choice:LOST")
+        clickTag("stage-submit")
+
+        waitForTag("stage-conflict")
+        assertEquals(DealStage.DEAL_STAGE_WON, api.serverDeals[dealA]!!.stage)
+    }
+
+    @Test
+    fun 送出中關掉面板換到別的商機_晚到的結果只寫回原本那個() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.dealStageGate = gate
+        changeStageTo("NEGOTIATION")
+        awaitPresenter { api.dealStageCalls.size == 1 }
+
+        presenter.dismissDealStage()
+        presenter.backToBrand()
+        clickTag("deal-open-card:$dealB")
+        waitForTag("stage-ladder")
+        gate.complete(Unit)
+
+        awaitPresenter { vault.deal(dealA)?.stage == DealStage.DEAL_STAGE_NEGOTIATION }
+        compose.waitForIdle()
+        assertEquals("階段：潛在", ladder())
+        assertNull(presenter.ui.value.dealStagePanel)
+        assertNull("成功了不用打擾", presenter.ui.value.notice)
+    }
+
+    @Test
+    fun 送出中關掉面板_結果沒改成要講一聲() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.dealStageGate = gate
+        api.dropNextDealStageResponse = true
+        changeStageTo("NEGOTIATION")
+        awaitPresenter { api.dealStageCalls.size == 1 }
+
+        presenter.dismissDealStage()
+        gate.complete(Unit)
+
+        awaitPresenter { presenter.ui.value.notice?.message == "階段沒有改成" }
+    }
+
+    @Test
+    fun 改階段回應遺失_再按沿用同一個編號_只記一筆() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        api.dropNextDealStageResponse = true
+
+        changeStageTo("PROPOSAL")
+        waitForTag("stage-error")
+        clickTag("stage-submit")
+
+        awaitPresenter { presenter.ui.value.dealStagePanel == null && ladderOrNull() == "階段：提案／報價" }
+        assertEquals(1, api.dealStageCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals(1, api.serverDeals[dealA]!!.stageHistoryCount)
+    }
+
+    @Test
+    fun 品牌清單分進行中與潛在_已結束收合_長條與列尾照走得最前面的商機() {
+        seedStageBrands()
+        openBrandList()
+
+        assertEquals("潛在 2 家", bar("PROSPECT"))
+        assertEquals("提案／報價 1 家", bar("PROPOSAL"))
+        assertEquals("議價 0 家", bar("NEGOTIATION"))
+        assertEquals("成交 1 家", bar("WON"))
+        assertEquals("未成交 0 家", bar("LOST"))
+        assertTrue(top("brand-section:ACTIVE") < top("brand-row:$brandId"))
+        assertTrue(top("brand-row:$brandId") < top("brand-section:PROSPECT"))
+        assertTrue(top("brand-section:PROSPECT") < top("brand-row:brand_shanlan"))
+        assertTrue(normalizedTexts("brand-row:$brandId").contains("提案／報價"))
+        assertTrue(normalizedTexts("brand-row:brand_shanlan").contains("潛在"))
+        // 還沒有商機：算潛在，但不畫進度點也不寫階段名。
+        compose.onNodeWithTag("brand-stage-dots:brand_empty", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("brand-stage-dots:brand_shanlan", useUnmergedTree = true).assertExists()
+
+        compose.onNodeWithTag("brand-row:brand_xingsen").assertDoesNotExist()
+        assertTrue(normalizedTexts("brand-section:ENDED").contains("已結束 · 1 家"))
+        clickScrolled("brand-section:ENDED")
+        waitForTag("brand-row:brand_xingsen")
+        assertTrue(normalizedTexts("brand-row:brand_xingsen").contains("成交"))
+    }
+
+    @Test
+    fun 點一條只看那個階段_再點一次看全部_晶片也能清掉() {
+        seedStageBrands()
+        openBrandList()
+
+        clickTag("stage-bar:WON")
+        waitForTag("brand-row:brand_xingsen")
+        compose.onNodeWithTag("brand-row:$brandId").assertDoesNotExist()
+        assertTrue(normalizedTexts("stage-filter-chip").contains("成交 · 1 家"))
+        clickTag("stage-bar:WON")
+        waitForTag("brand-row:$brandId")
+        compose.onNodeWithTag("stage-filter-chip").assertDoesNotExist()
+
+        clickTag("stage-bar:LOST")
+        waitForText("這個階段沒有品牌")
+        clickTag("stage-filter-chip")
+        waitForTag("brand-row:$brandId")
+    }
+
+    @Test
+    fun 搜尋與長條同時用_兩個條件都要符合() {
+        seedStageBrands()
+        openBrandList()
+
+        clickTag("stage-bar:PROSPECT")
+        typeInto("brand-search", "山嵐")
+
+        waitForTag("brand-row:brand_shanlan")
+        compose.onNodeWithTag("brand-row:brand_empty").assertDoesNotExist()
+        compose.onNodeWithTag("brand-row:$brandId").assertDoesNotExist()
+        typeInto("brand-search", "晴禾")
+        // 晴禾在提案、不在潛在：照 V0，篩選中寫這個階段沒有。
+        waitForText("這個階段沒有品牌")
+        compose.onNodeWithTag("brand-row:$brandId").assertDoesNotExist()
+    }
+
+    @Test
+    fun 搜尋到已結束的品牌直接看得到() {
+        seedStageBrands()
+        openBrandList()
+
+        typeInto("brand-search", "星森")
+
+        waitForTag("brand-row:brand_xingsen")
+    }
+
+    @Test
+    fun 改了商機階段_回清單長條與分區跟著變() {
+        seedStageBrands()
+        openBrandList()
+        clickScrolled("brand-row:brand_shanlan")
+        clickTag("deal-open-card:deal_shanlan")
+        waitForTag("stage-ladder")
+
+        changeStageTo("NEGOTIATION")
+        awaitPresenter { presenter.ui.value.dealStagePanel == null }
+        presenter.openBrands()
+
+        waitForTag("stage-bar:NEGOTIATION")
+        awaitPresenter { presenter.ui.value.brandList?.rows?.any { it.stage == DealPhase.NEGOTIATION } == true }
+        compose.waitForIdle()
+        assertEquals("議價 1 家", bar("NEGOTIATION"))
+        assertEquals("潛在 1 家", bar("PROSPECT"))
+        assertTrue(top("brand-row:brand_shanlan") < top("brand-section:PROSPECT"))
+    }
+
+    private fun openDealPage(dealId: String) {
+        openBrandPage()
+        clickTag("deal-open-card:$dealId")
+        waitForTag("stage-ladder")
+    }
+
+    private fun ladderOrNull(): String? = compose.onAllNodes(tagMatcher("stage-ladder"))
+        .fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()?.let(::normalize)
+
+    private fun ladder(): String = requireNotNull(ladderOrNull())
+
+    private fun openStageSheet() {
+        clickTag("stage-ladder")
+        waitForTag("stage-submit")
+    }
+
+    private fun changeStageTo(stage: String) {
+        openStageSheet()
+        clickTag("stage-choice:$stage")
+        clickTag("stage-submit")
+    }
+
+    private fun bar(stage: String): String = compose.onNodeWithTag("stage-bar:$stage")
+        .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString().let(::normalize)
+
+    private fun top(tag: String): Float {
+        waitForTag(tag)
+        return compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+    }
+
+    private fun clickScrolled(tag: String) {
+        waitForTag(tag)
+        compose.onNodeWithTag(tag).performScrollTo()
+        clickTag(tag)
+    }
+
+    private fun openBrandList() {
+        show()
+        presenter.openBrands()
+        waitForTag("stage-bar:PROSPECT")
+        awaitPresenter { presenter.ui.value.brandList?.rows?.size == 4 }
+        compose.waitForIdle()
+    }
+
+    /** 晴禾＝進行中（提案＋潛在）、山嵐＝潛在、星森＝已結束（成交）、空白品牌＝還沒有商機。 */
+    private fun seedStageBrands() {
+        seedDeal(dealA, "五店擴點")
+        seedDeal(dealB, "品牌官網改版")
+        api.serverDeals[dealA] = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_PROPOSAL)
+        seedDeal("deal_shanlan", "門市導入", brandId = "brand_shanlan", brandDisplayName = "山嵐茶屋")
+        seedDeal("deal_xingsen", "年度合作", brandId = "brand_xingsen", brandDisplayName = "星森書店")
+        api.serverDeals["deal_xingsen"] = api.changedStage(api.serverDeals["deal_xingsen"]!!, DealStage.DEAL_STAGE_WON)
+        api.brands["brand_empty"] = com.toptomcruise.missy.v2.brand {
+            brandId = "brand_empty"
+            displayName = "空白品牌"
+            revision = 1
+            createdAt = timestampFromEpochMillis(1)
+            updatedAt = timestampFromEpochMillis(1)
+        }
     }
 
     private fun openBrandPage() {

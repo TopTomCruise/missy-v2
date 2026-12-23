@@ -104,7 +104,7 @@ public object DealKt {
 
     /**
      * ```
-     * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+     * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
      * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
      * ```
      *
@@ -119,7 +119,7 @@ public object DealKt {
       }
     /**
      * ```
-     * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+     * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
      * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
      * ```
      *
@@ -206,6 +206,129 @@ public object DealKt {
      */
     public fun clearBrandDisplayName() {
       _builder.clearBrandDisplayName()
+    }
+
+    /**
+     * `.missy.v2.DealStage stage = 9 [json_name = "stage"];`
+     */
+    public var stage: com.toptomcruise.missy.v2.DealStage
+      @kotlin.jvm.JvmName("getStage")
+        get() = _builder.stage
+      @kotlin.jvm.JvmName("setStage")
+        set(value) {
+        _builder.stage = value
+      }
+    public var stageValue: kotlin.Int
+      @kotlin.jvm.JvmName("getStageValue")
+        get() = _builder.stageValue
+      @kotlin.jvm.JvmName("setStageValue")
+        set(value) {
+        _builder.stageValue = value
+      }
+    /**
+     * `.missy.v2.DealStage stage = 9 [json_name = "stage"];`
+     */
+    public fun clearStage() {
+      _builder.clearStage()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class StageHistoryProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     */
+     public val stageHistory: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.stageHistoryList
+      )
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     * @param value The stageHistory to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addStageHistory")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.add(value: com.toptomcruise.missy.v2.DealStageChange) {
+      _builder.addStageHistory(value)
+    }
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     * @param value The stageHistory to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignStageHistory")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.plusAssign(value: com.toptomcruise.missy.v2.DealStageChange) {
+      add(value)
+    }
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     * @param values The stageHistory to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllStageHistory")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealStageChange>) {
+      _builder.addAllStageHistory(values)
+    }
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     * @param values The stageHistory to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllStageHistory")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealStageChange>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     * @param index The index to set the value at.
+     * @param value The stageHistory to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setStageHistory")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DealStageChange) {
+      _builder.setStageHistory(index, value)
+    }
+    /**
+     * ```
+     * 舊到新
+     * ```
+     *
+     * `repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearStageHistory")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.clear() {
+      _builder.clearStageHistory()
     }
   }
 }

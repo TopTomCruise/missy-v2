@@ -200,6 +200,8 @@ enum class T1StateId(val group: String, val label: String) {
     K30("K", "品牌頁・刪除沒有送出"),
     K31("K", "聯絡人・沒網路不能刪除"),
     K32("K", "信稿・存回時其他裝置改過"),
+    K33("K", "品牌清單・階段長條與分區"),
+    S34("S", "商機・階段紀錄"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
@@ -519,6 +521,9 @@ data class DealSummaryView(
     val facts: List<DealFactView>,
     val todos: List<DealTodoView>,
     val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
+    /** 票 #395：目前階段與紀錄（新到舊，畫面照這個順序）。 */
+    val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
+    val stageHistory: List<DealStageChangeView> = emptyList(),
 )
 
 data class DealChoiceView(
@@ -1370,6 +1375,10 @@ interface T1Actions {
     /** 票 #367：品牌頁新增商機、商機頁點名稱改名；[status] 是新增時順手寫的現況。 */
     fun openNewDeal() = Unit
     fun openRenameDeal() = Unit
+    /** 票 #395：商機頁點進度條開「階段紀錄」，在面板裡改階段。 */
+    fun openDealStage() = Unit
+    fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
+    fun dismissDealStage() = Unit
     fun submitDealName(name: String, status: String) = Unit
     fun dismissDealName() = Unit
     /** 從品牌頁的個案卡進去看案情（S9）。 */
@@ -1488,6 +1497,8 @@ data class T1Ui(
     val brandNamePanel: BrandNamePanelView? = null,
     /** 票 #367：新增商機／改名稱的面板；null＝沒開。 */
     val dealNamePanel: DealNamePanelView? = null,
+    /** 票 #395：「階段紀錄」面板；null＝沒開。 */
+    val dealStagePanel: DealStagePanelView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
     /** 票 #224：更新狀況的全螢幕輸入、送出中與待處理建議卡。 */
@@ -1527,7 +1538,14 @@ data class T1Ui(
 )
 
 /** 票 #366：清單一列。[dealCount] 是 null＝商機清單還沒讀到，不寫數字也不寫「還沒有」。 */
-data class BrandRowView(val brandId: String, val name: String, val dealCount: Int?)
+data class BrandRowView(
+    val brandId: String,
+    val name: String,
+    val dealCount: Int?,
+    /** 票 #395：長條與列尾的階段、分區；沒有商機的品牌算潛在。 */
+    val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
+    val section: com.toptomcruise.missy.v2.data.deal.BrandSection = com.toptomcruise.missy.v2.data.deal.BrandSection.PROSPECT,
+)
 
 /** [ready]＝品牌清單讀到過；false 時不寫「還沒有品牌」。[loading]＝正在讀。 */
 data class BrandListView(val rows: List<BrandRowView>, val ready: Boolean, val loading: Boolean)
@@ -1559,4 +1577,25 @@ data class DealNamePanelView(
     val busy: Boolean = false,
     val error: String? = null,
     val conflictName: String? = null,
+)
+
+/** 一筆階段紀錄；[atMs] 是雲端記下的時間。 */
+data class DealStageChangeView(
+    val from: com.toptomcruise.missy.v2.data.deal.DealPhase,
+    val to: com.toptomcruise.missy.v2.data.deal.DealPhase,
+    val atMs: Long,
+)
+
+/**
+ * 票 #395：「階段紀錄」面板。[current] 是打開時（或別處改過後）看到的階段；
+ * [conflict]＝送出時發現別處剛改成的階段。
+ */
+data class DealStagePanelView(
+    val token: Int,
+    val dealId: String,
+    val current: com.toptomcruise.missy.v2.data.deal.DealPhase,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflict: com.toptomcruise.missy.v2.data.deal.DealPhase? = null,
 )

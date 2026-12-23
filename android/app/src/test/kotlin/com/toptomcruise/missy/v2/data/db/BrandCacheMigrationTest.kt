@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Brand
@@ -75,6 +76,7 @@ class BrandCacheMigrationTest {
         // 回到目前 main 的第 10 版形狀：其他表都一樣，只少 brand_cache。
         assertTrue(hasTable(driver, "brand_cache"))
         driver.execute(null, "DROP TABLE brand_cache", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 10", 0)
         assertFalse(hasTable(driver, "brand_cache"))
         assertEquals(10L, userVersion(driver))

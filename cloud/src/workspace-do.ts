@@ -61,6 +61,11 @@ import {
   DraftAssignmentStatus,
   DraftAssignmentTarget,
   RenameDealSchema,
+  ChangeDealStageSchema,
+  DealStage,
+  DealStageActor,
+  DealStageChangeSchema,
+  type DealStageChange,
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -228,6 +233,7 @@ interface DealRow {
   dealId: DealId;
   brandId: BrandId;
   shortName: string;
+  stage: DealStage;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -586,6 +592,7 @@ type ReceiptOperation =
   | "letter_attachment_edit"
   | "deal_create"
   | "deal_rename"
+  | "deal_stage"
   | "draft_assign"
   | "brand_rename"
   | "brand_create"
@@ -603,6 +610,7 @@ type ReceiptOperation =
 const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
+  "deal_stage",
   "draft_assign",
   "brand_rename",
   "brand_create",
@@ -3336,7 +3344,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const rows = this.sql()
       .exec(
         `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
-                deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
+                deal.stage AS stage, deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
            FROM deal JOIN brand ON brand.brand_id = deal.brand_id
           ORDER BY brand.rowid, deal.rowid`,
       )
@@ -3427,6 +3435,50 @@ export class WorkspaceDO extends DurableObject<Env> {
         dealId,
       );
       return this.saveReceipt("deal_rename", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
+  /**
+   * 改階段（票 #395）：版本對不上回目前最新的；改成一樣的不多記；
+   * 階段、紀錄與回執同一個交易。
+   */
+  async changeDealStage(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof ChangeDealStageSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(ChangeDealStageSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const stage = request.stage;
+    if (stage === DealStage.UNSPECIFIED || !(stage in DealStage)) throw ApiError.badRequest("要指定改到哪一個階段");
+    const replayed = this.replayReceipt("deal_stage", mutation);
+    if (replayed !== null) return replayed;
+    const deal = this.loadDeal(dealId);
+    if (deal === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(deal.revision)) {
+        return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.staleReceipt(mutation, "stage", deal.revision), deal));
+      }
+      if (deal.stage === stage) {
+        return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
+      }
+      const updated: DealRow = { ...deal, stage, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
+      this.sql().exec(
+        "UPDATE deal SET stage = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
+        updated.stage,
+        updated.revision,
+        updated.updatedAt,
+        dealId,
+      );
+      this.sql().exec(
+        "INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor) VALUES (?, ?, ?, ?, ?)",
+        dealId,
+        deal.stage,
+        updated.stage,
+        updated.updatedAt,
+        DealStageActor.HUMAN,
+      );
+      return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
   }
 
@@ -3947,10 +3999,26 @@ export class WorkspaceDO extends DurableObject<Env> {
       dealId: DealId.trust(text(row, "deal_id")),
       brandId: BrandId.trust(text(row, "brand_id")),
       shortName: text(row, "short_name"),
+      stage: num(row, "stage"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
     };
+  }
+
+  /** 階段紀錄，舊到新。 */
+  private dealStageHistory(dealId: DealId): DealStageChange[] {
+    return this.sql()
+      .exec("SELECT from_stage, to_stage, changed_at, actor FROM deal_stage_change WHERE deal_id = ? ORDER BY rowid", dealId)
+      .toArray()
+      .map((row) =>
+        create(DealStageChangeSchema, {
+          fromStage: num(row, "from_stage"),
+          toStage: num(row, "to_stage"),
+          changedAt: timestampFromDate(new Date(text(row, "changed_at"))),
+          actor: num(row, "actor"),
+        }),
+      );
   }
 
   private dealMessage(deal: DealRow): Deal {
@@ -3964,17 +4032,28 @@ export class WorkspaceDO extends DurableObject<Env> {
       updatedAt: timestampFromDate(new Date(deal.updatedAt)),
       // 讀品牌表：改名後下一次讀就是新名字，不必同步寫回每一案。
       brandDisplayName: this.brandDisplayNameOf(deal.brandId),
+      stage: deal.stage,
+      stageHistory: this.dealStageHistory(deal.dealId),
     });
   }
 
   private insertDeal(brandId: BrandId, shortName: string): DealRow {
     const now = new Date().toISOString();
-    const deal: DealRow = { dealId: mintDealId(), brandId, shortName, revision: 1, createdAt: now, updatedAt: now };
+    const deal: DealRow = {
+      dealId: mintDealId(),
+      brandId,
+      shortName,
+      stage: DealStage.PROSPECT,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
     this.sql().exec(
-      `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       deal.dealId,
       deal.brandId,
       deal.shortName,
+      deal.stage,
       deal.revision,
       deal.createdAt,
       deal.updatedAt,

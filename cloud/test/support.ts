@@ -243,6 +243,9 @@ export interface DealJson {
   updatedAt?: string;
   /** 品牌顯示名稱（#83）；品牌還沒有資料時缺欄位。 */
   brandDisplayName?: string;
+  /** 商機階段與紀錄（#395）。 */
+  stage?: string;
+  stageHistory?: { fromStage?: string; toStage?: string; changedAt?: string; actor?: string }[];
 }
 
 export interface DealListJson {

@@ -308,6 +308,8 @@ object DealProjection {
         // 先讀案子快照再讀本機表：套用交易提交後才讀到新快照時，後面本機列一定也已是新版，
         // 不會出現「新快照＋舊本機列」的混搭畫面（票 #297）。
         val snapshot = vault.dealSnapshot(dealId)
+        // 階段只認商機清單那一份：改階段的回執先寫那裡，快照可能還是舊的。
+        val stored = vault.deal(dealId)
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
         val factsOfDraft: Map<String, String> = buildMap {
@@ -481,6 +483,8 @@ object DealProjection {
             todos = todos.values.toList(),
             updateSkipped = overlay?.skipped.orEmpty(),
             data = data,
+            stage = stored?.stage?.toPhase() ?: DealPhase.PROSPECT,
+            stageHistory = stored?.stageHistoryList.orEmpty(),
         )
     }
 
