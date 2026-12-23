@@ -361,21 +361,23 @@ internal fun TodoTextEditor(
             maxLines = 5,
             error = tooLong,
             modifier = Modifier.fillMaxWidth(),
+            below = {
+                if (tooLong) {
+                    Meta(
+                        "待辦內容最多 120 字，請縮短再送。",
+                        modifier = Modifier.testTag("todo-edit-hint:$todoId"),
+                        color = MissyColors.highlighterText,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    PrimaryPillButton(
+                        "完成",
+                        onClick = onDone,
+                        enabled = doneEnabled,
+                        modifier = Modifier.testTag("todo-edit-done:$todoId"),
+                    )
+                }
+            },
         )
-        if (tooLong) {
-            Meta(
-                "待辦內容最多 120 字，請縮短再送。",
-                modifier = Modifier.testTag("todo-edit-hint:$todoId"),
-                color = MissyColors.highlighterText,
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PrimaryPillButton(
-                "完成",
-                onClick = onDone,
-                enabled = doneEnabled,
-                modifier = Modifier.testTag("todo-edit-done:$todoId"),
-            )
-        }
     }
 }
