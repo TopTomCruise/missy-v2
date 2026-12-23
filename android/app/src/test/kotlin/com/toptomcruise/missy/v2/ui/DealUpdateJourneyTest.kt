@@ -197,7 +197,7 @@ class DealUpdateJourneyTest {
         waitTag("status-pager-slide-0")
         waitText(note)
         waitText("你補充的")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         waitTag("status-pager-slide-1")
         waitText("建議新增")
@@ -283,14 +283,14 @@ class DealUpdateJourneyTest {
         compose.waitForIdle()
         waitText("第 2／2 件")
 
-        // 點左側 5% 回上一件；再點右側 85% 下一件；上一件膠囊也回得去。
+        // 點左側 5% 回上一件；再點右側 85% 下一件；點進度條也回得去。
         compose.onNodeWithTag("status-pager-card-1").performTouchInput { click(Offset(width * 0.05f, height * 0.10f)) }
         compose.waitForIdle()
         waitText("第 1／2 件")
         compose.onNodeWithTag("status-pager-card-0").performTouchInput { click(Offset(width * 0.85f, height * 0.10f)) }
         compose.waitForIdle()
         waitText("第 2／2 件")
-        clickTag("status-pager-prev")
+        clickTag("status-pager-seg:0")
         waitText("第 1／2 件")
         assertEquals(beforeFacts, vault.dealSnapshot(dealId)?.factsCount)
         assertEquals(beforeTodo, vault.todo("todo_fri")?.state)
@@ -313,7 +313,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
 
         compose.mainClock.autoAdvance = false
@@ -352,7 +352,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
 
         network.setOnline(false)
@@ -426,7 +426,7 @@ class DealUpdateJourneyTest {
 
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -476,13 +476,13 @@ class DealUpdateJourneyTest {
 
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("甲事實")
         waitTag("deal-update-card:sugg_2")
         clickTag("deal-update-open:sugg_2")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("乙事實")
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
@@ -534,7 +534,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         assertTag("status-add-todo:0")
         waitText("新增待辦")
@@ -588,7 +588,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-add-todo:0")
         clickTag("status-pager-complete")
         waitText("已更新案情")
@@ -638,7 +638,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-add-todo:0")
         assertTag("status-suggest-close:todo_fri")
         waitText("新增待辦")
@@ -691,7 +691,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         assertTag("status-update-todo:0")
         waitText("改內容")
@@ -725,7 +725,7 @@ class DealUpdateJourneyTest {
         // 再按一次完成並等 4 秒：只改內容，期限與狀態不動。
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -764,7 +764,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         assertTag("status-update-todo:0")
         waitText("改期限")
@@ -818,7 +818,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-update-todo:0")
         clickTag("status-pager-complete")
         waitText("已更新案情")
@@ -885,7 +885,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-update-todo:0")
         assertTag("status-add-todo:0")
         waitText("改內容與期限")
@@ -943,7 +943,7 @@ class DealUpdateJourneyTest {
             .build()
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-update-todo:0")
         clickTag("status-pager-complete")
         waitText("已更新案情")
@@ -992,7 +992,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
 
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("status-pager-complete").performClick()
@@ -1049,7 +1049,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         clock.now += 4_000
         runBlocking { repository.flushStatusUpdateApplies() }
@@ -1058,7 +1058,7 @@ class DealUpdateJourneyTest {
         waitTag("todo-row:todo_1_update_0")
 
         // 使用者在手動案頁把剛新增的待辦按完成，4 秒後回執落地不可復活回未完成清單。
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_1_update_0:check").performScrollTo().performClick()
+        compose.swipeCard(todoCard("todo_1_update_0"), right = true)
         waitGoneTag("todo-row:todo_1_update_0")
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
@@ -1097,7 +1097,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -1244,7 +1244,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -1290,7 +1290,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         assertTag("status-answer-pending:0")
         waitText("回答待查")
@@ -1347,7 +1347,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-answer-pending:0")
         clickTag("status-pager-complete")
         waitText("已更新案情")
@@ -1415,7 +1415,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-answer-pending:0")
         assertTag("status-suggest-fact:0")
         clickTag("status-pager-complete")
@@ -1473,7 +1473,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-suggest-close:todo_fri")
         assertTag("status-answer-pending:0")
         clickTag("status-pager-complete")
@@ -1520,7 +1520,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -1568,7 +1568,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         waitText("第 2／2 件")
         assertTag("status-revise-letter:0")
         waitText("調整信稿")
@@ -1634,7 +1634,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         assertTag("status-suggest-fact:0")
         assertTag("status-revise-letter:0")
         clickTag("status-pager-complete")
@@ -1699,7 +1699,7 @@ class DealUpdateJourneyTest {
 
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -1742,7 +1742,7 @@ class DealUpdateJourneyTest {
 
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
         clickTag("status-pager-complete")
         waitText("已更新案情")
         clock.now += 4_000
@@ -1764,7 +1764,7 @@ class DealUpdateJourneyTest {
         api.updateModel = { _, _ -> listOf(brandRenameItem(newName, quote)) }
         showDealPage()
         awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾選品" && presenter.ui.value.brandPage?.contacts?.firstOrNull()?.brandNames == listOf("晴禾選品") }
-        openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1")
         assertTag("status-rename-brand:0"); waitText("品牌改名"); waitText("晴禾選品 → $newName"); waitText(quote)
         assertEquals("晴禾選品", vault.deal(dealId)?.brandDisplayName); assertEquals("晴禾選品", vault.draft(draftId)?.brandDisplayName); assertTrue(api.updateApplyCalls.isEmpty())
         clickTag("status-pager-complete"); waitText("已更新案情"); compose.onNode(textMatcher("復原") and hasClickAction()).performClick(); compose.waitForIdle(); waitTag("status-pager"); waitText("已復原"); clickTag("status-pager-close"); waitGoneTag("status-pager")
@@ -1778,7 +1778,7 @@ class DealUpdateJourneyTest {
         assertTrue(repository.createContact(ContactDraft(name = "林經理", brandIds = listOf(brandId), phone = "0912000111")) is ContactWriteResult.Saved)
         val newName = "Z9Q_SECRET_BRAND_NEW_8f2a"; val quote = "Z9Q_SECRET_BRAND_QUOTE_5a4f"
         api.updateModel = { _, _ -> listOf(brandRenameItem(newName, quote), addFactItem("品牌已更新", quote)) }
-        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1")
         assertTag("status-rename-brand:0"); assertTag("status-suggest-fact:0"); clickTag("status-pager-complete"); waitText("已更新案情")
         assertEquals("四秒窗內本機還沒改", "晴禾選品", vault.deal(dealId)?.brandDisplayName); assertTrue("四秒窗內不送套用", api.updateApplyCalls.isEmpty())
         clock.now += 4_000; ShadowLog.clear(); api.dropNextUpdateApplyResponse = true; runBlocking { repository.flushStatusUpdateApplies() }; compose.waitForIdle(); waitTag("status-apply-retry:sugg_1")
@@ -1802,7 +1802,7 @@ class DealUpdateJourneyTest {
     fun 品牌改名與另一個既有品牌同名_這項不套用收據說已經有同名的品牌_其他項目照套() {
         seedDeal(); api.seedBrand(brandId, "晴禾選品"); api.seedBrand("brand_other", "晴禾生活選品"); vault.upsertBrandCache(api.brands.getValue(brandId))
         val quote = "品牌改名為晴禾生活選品"; api.updateModel = { _, _ -> listOf(brandRenameItem("晴禾生活選品", quote), addFactItem("品牌改名了", quote)) }
-        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next")
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1"); clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1")
         clickTag("status-pager-complete"); waitText("已更新案情"); clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }
         awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 1 && vault.dealSnapshot(dealId)?.factsCount == 4 }; compose.waitForIdle()
         waitText("沒套用：晴禾選品"); waitText("已經有同名的品牌"); waitText("品牌改名了")
@@ -1815,7 +1815,7 @@ class DealUpdateJourneyTest {
         val quote = "品牌改名為晴禾生活選品"; api.updateModel = { _, _ -> listOf(brandRenameItem("晴禾生活選品", quote), addFactItem("品牌改名了", quote)) }
         showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1")
         val tomName = "Tom 自己改的品牌名稱"; api.renameBrandOnServer(brandId, tomName); vault.applyBrandRenameLocally(brandId, tomName)
-        clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-next"); clickTag("status-pager-complete"); waitText("已更新案情")
+        clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1"); clickTag("status-pager-complete"); waitText("已更新案情")
         clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }
         awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 1 && vault.dealSnapshot(dealId)?.factsCount == 4 }; compose.waitForIdle()
         waitText("沒套用：$tomName"); waitText("你已經改過，以你的版本為準，這次沒有套用"); waitText("品牌改名了")
@@ -2016,7 +2016,7 @@ class DealUpdateJourneyTest {
         waitTag("deal-update-card:sugg_1")
         clickTag("deal-update-open:sugg_1")
         waitTag("status-pager")
-        clickTag("status-pager-next")
+        clickTag("status-pager-seg:1")
     }
 
     /** 按完成：其他項目照常先顯示，回答章從頭到尾不出現，送出後看得到沒套用。 */

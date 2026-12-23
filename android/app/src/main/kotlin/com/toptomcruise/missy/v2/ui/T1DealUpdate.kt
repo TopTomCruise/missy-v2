@@ -51,7 +51,6 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
-import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 
@@ -385,37 +384,16 @@ internal fun StatusUpdatePagerScreen(ui: T1Ui, actions: T1Actions, pager: Status
             ) { page, _ ->
                 if (page == 0) StatusNoteSlide(pager) else StatusSuggestionSlide(pager)
             }
-            Column(
-                Modifier.fillMaxWidth().background(MissyColors.canvas)
-                    .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x12),
-            ) {
-                if (pager.index == 0) {
-                    PrimaryPillButton(
-                        "下一件：更新案情",
-                        onClick = { actions.openStatusPagerAt(1) },
-                        fill = true,
-                        modifier = Modifier.fillMaxWidth().testTag("status-pager-next"),
-                    )
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SecondaryPillButton(
-                            "上一件",
-                            onClick = { actions.openStatusPagerAt(0) },
-                            fill = true,
-                            modifier = Modifier.weight(1f).testTag("status-pager-prev"),
-                        )
-                        PrimaryPillButton(
-                            "完成",
-                            onClick = { actions.completeStatusUpdate(pager.dealId, pager.suggestionId) },
-                            fill = true,
-                            modifier = Modifier.weight(1f).testTag("status-pager-complete"),
-                        )
-                    }
-                }
+            // 翻頁只靠左右滑、點兩側與進度條（票 #372）；「完成」是送出，不是翻頁。
+            if (pager.index == 1) {
+                PrimaryPillButton(
+                    "完成",
+                    onClick = { actions.completeStatusUpdate(pager.dealId, pager.suggestionId) },
+                    fill = true,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x12)
+                        .testTag("status-pager-complete"),
+                )
             }
         }
     }

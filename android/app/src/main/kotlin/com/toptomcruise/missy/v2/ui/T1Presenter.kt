@@ -1787,13 +1787,6 @@ class T1Presenter(
         noticeWithUndo(privateMarkedMessage(prompt, alwaysSkip), token)
     }
 
-    override fun snoozeDraftWithUndo(draftId: String) {
-        val data = repository ?: return
-        data.snoozeDraft(draftId)
-        val wakeLabel = _ui.value.home.nextSnoozeLabel
-        noticeWithUndo(draftSnoozedMessage(wakeLabel), "$DRAFT_SNOOZE_UNDO_PREFIX$draftId")
-    }
-
     override fun restoreDraft(draftId: String) {
         repository?.restoreDraft(draftId)
     }
@@ -2052,9 +2045,9 @@ class T1Presenter(
                 CrossBrandRetry.REJECTED -> if (newBrandName != null) {
                     notice("新增品牌沒有成功：${data.newBrandDraftError(draftId).orEmpty().ifBlank { "請再試一次" }}")
                 } else {
-                    notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的商機")
+                    notice("雲端不收這次歸入商機，這一筆已經收掉；草稿回到原本的商機")
                 }
-                CrossBrandRetry.STALE -> notice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
+                CrossBrandRetry.STALE -> notice("這次跨品牌歸入商機已被較新的改動取代，草稿維持現在的商機")
                 CrossBrandRetry.GONE -> Unit
             }
             rebuild()
@@ -2066,7 +2059,7 @@ class T1Presenter(
     override fun discardCrossBrand(clientMutationId: String): Boolean {
         val data = repository ?: return false
         if (!data.dismissCrossBrand(clientMutationId)) return false
-        notice("已經放棄這次歸案，草稿回到原本的商機")
+        notice("已經放棄這次歸入商機，草稿回到原本的商機")
         rebuild()
         return true
     }
@@ -2079,7 +2072,7 @@ class T1Presenter(
         val label = if (brand.isBlank()) name else "$brand・$name"
         // 票 #111：開新案是連網送出；打的名字留在本機，成功建立後才清掉。
         val id = data.createDealForDraftOnline(draftId, name) ?: run {
-            notice(if (_ui.value.sync.online) "這個名字現在不能建立新案" else "現在連不上，等一下再按")
+            notice(if (_ui.value.sync.online) "這個名字現在不能建立商機" else "現在連不上，等一下再按")
             return
         }
         noticeWithUndo("已建立並歸到〈$label〉", id)
@@ -2109,7 +2102,7 @@ class T1Presenter(
                 DealAssignmentRetry.APPLIED ->
                     if (label.isBlank()) notice("已歸到") else notice("已歸到〈$label〉")
                 DealAssignmentRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
-                DealAssignmentRetry.REJECTED -> notice("雲端不收這次歸案，這一筆已經收掉；草稿回到原本的商機")
+                DealAssignmentRetry.REJECTED -> notice("雲端不收這次歸入商機，這一筆已經收掉；草稿回到原本的商機")
                 DealAssignmentRetry.GONE -> Unit
             }
             rebuild()
@@ -2121,7 +2114,7 @@ class T1Presenter(
     override fun discardDealAssignment(clientMutationId: String): Boolean {
         val data = repository ?: return false
         if (!data.dismissDealAssignment(clientMutationId)) return false
-        notice("已經放棄這次歸案，草稿回到原本的商機")
+        notice("已經放棄這次歸入商機，草稿回到原本的商機")
         rebuild()
         return true
     }
@@ -2848,16 +2841,6 @@ class T1Presenter(
     override fun openRenameDeal() = dealNames.openRename()
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
-
-    override fun expandHomeDraftCard(draftId: String) {
-        _ui.value = _ui.value.copy(homeExpandDraftId = draftId)
-    }
-
-    override fun consumeHomeDraftCardExpand() {
-        if (_ui.value.homeExpandDraftId != null) {
-            _ui.value = _ui.value.copy(homeExpandDraftId = null)
-        }
-    }
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)

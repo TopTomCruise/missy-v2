@@ -170,14 +170,14 @@ class T1KeyboardTest {
     /** 內容很短的面板：不拉滿、貼齊底部，最後一列不被導覽列蓋住，把手上方只讓一次狀態列。 */
     @Test
     fun shortSheetKeepsItsHeightAndClearsTheNavigationBar() {
-        openSheet(T1StateId.D5M)
+        openSheet(T1StateId.D2M)
         dispatchInsets(ime = 0.dp)
         settle()
 
         val screen = screenHeight()
         val sheet = sheetBounds()
         val handleTop = handleBounds().top
-        val lastRow = nodeInSheet(hasTextPart("看原話")).boundsInRoot
+        val lastRow = nodeInSheet(hasTextPart("這是私人通話")).boundsInRoot
         println("KB 更多動作 sheet=$sheet handleTop=$handleTop lastRow=$lastRow 導覽列線=${screen - px(NAV_BAR)}")
 
         assertClose("短面板要貼齊底部", screen, sheet.bottom)

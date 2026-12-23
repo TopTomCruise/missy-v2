@@ -224,7 +224,7 @@ class AssignmentOnlineTest {
 
         assertFalse("沒網路時確認不亮", repository.dealActions("draft_a").confirm)
         assertFalse("沒網路時改選不亮", repository.dealActions("draft_a").pick)
-        assertFalse("沒網路時開新案不亮", repository.dealActions("draft_a").allows(DealAssignKind.NEW, "通路聯名"))
+        assertFalse("沒網路時新增商機不亮", repository.dealActions("draft_a").allows(DealAssignKind.NEW, "通路聯名"))
         assertNull(repository.confirmDraftDealOnline("draft_a"))
         assertNull(repository.assignDraftToDealOnline("draft_a", dealB))
         assertNull(repository.createDealForDraftOnline("draft_a", "通路聯名"))

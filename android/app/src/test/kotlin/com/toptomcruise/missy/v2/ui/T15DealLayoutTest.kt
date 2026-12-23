@@ -53,7 +53,7 @@ class T15DealLayoutTest {
         compose.waitForIdle()
         waitTag("deal-card")
         assertNoOverflow("S1 歸案卡")
-        assertInsideWidth("deal-card", "deal-later", "deal-change", "deal-new", "deal-action:CONFIRM:draft_1")
+        assertInsideWidth("deal-card", "deal-change")
 
         clickTag("deal-change")
         waitTag("brand-picker-search")
@@ -61,17 +61,17 @@ class T15DealLayoutTest {
         assertInsideWidth("deal-pick-group:brand_qinghe", "deal-action:PICK:deal_wudian", "deal-action:PICK:deal_web")
         clickTag("brand-picker-dismiss")
 
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitTag("deal-new-panel")
-        assertNoOverflow("S1 開新案展開")
+        assertNoOverflow("S1 新增商機展開")
         assertInsideWidth("deal-new-panel", "deal-suggest", "deal-new-input", "deal-new-close", "deal-action:NEW:draft_1")
 
         state.value = T1StateId.S3
         compose.waitForIdle()
         waitTag("deal-unassigned")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitTag("deal-new-panel")
-        assertNoOverflow("S3 開新案展開")
+        assertNoOverflow("S3 新增商機展開")
         assertInsideWidth("deal-unassigned", "deal-new-panel", "deal-suggest", "deal-new-input", "deal-action:NEW:draft_1")
 
         state.value = T1StateId.S2

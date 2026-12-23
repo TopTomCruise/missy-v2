@@ -53,7 +53,6 @@ enum class T1StateId(val group: String, val label: String) {
     D0("D", "手機通知：草稿好了"),
     D1("D", "首頁草稿卡（合併卡）"),
     D1B("D", "首頁通話草稿・可能是私人"),
-    D1X("D", "首頁草稿卡原地展開"),
     D1P("D", "逐項處理（全螢幕逐件翻）"),
     D2("D", "會後草稿・摘要"),
     D2B("D", "通話草稿・可能是私人"),
@@ -73,7 +72,6 @@ enum class T1StateId(val group: String, val label: String) {
     D5Q("T", "快捷回覆送出後"),
     D5R("T", "待辦回覆被拒絕"),
     D5A("T", "加入待辦被拒絕"),
-    D5M("T", "更多動作面板"),
     D5X("T", "雲端收卡：「已收掉」章"),
     D6("T", "移除後 4\u00A0秒內可復原"),
     D12("T", "都處理好了"),
@@ -115,15 +113,15 @@ enum class T1StateId(val group: String, val label: String) {
     F7("F", "甲・上一場中斷＋一張草稿"),
     FP("F", "甲・逐項處理一張草稿"),
 
-    S1("S", "會後歸案・系統先猜"),
-    S2("S", "改選後・原案無殘影"),
+    S1("S", "會後歸入商機・系統先猜"),
+    S2("S", "改選後・原商機無殘影"),
     S3("S", "猜不出來・第一次見的品牌"),
     S3Q("S", "選品牌・搜尋中"),
     S3A("S", "選品牌・新增列"),
     S3N("S", "選品牌・已有同名"),
     S3I("S", "選品牌・名稱不合格"),
     S3O("S", "選品牌・沒網路"),
-    S4("S", "同品牌兩案・短名稱分開"),
+    S4("S", "同品牌兩個商機・短名稱分開"),
     S9("S", "確認與希望"),
     S9C("S", "改成已確認後"),
     S9L("S", "稍後中"),
@@ -259,7 +257,6 @@ enum class SheetKind { Storage, StopConfirm, Partial, More, Vocab, Speaker, Spea
 data class SheetState(
     val kind: SheetKind,
     val moreKind: String? = null,
-    val moreId: String? = null,
     val speakerLine: Int? = null,
     val source: SourceView? = null,
     /** 空間不足面板屬於哪一筆待開始的錄音請求；回呼只認這一筆。 */
@@ -1183,11 +1180,11 @@ fun removalReasonLabel(reason: SuppressionReason): String = TODO_REMOVAL_REASON_
 fun suppressionReasonOfLabel(label: String): SuppressionReason? =
     TODO_REMOVAL_REASON_LABELS_BY_REASON.entries.firstOrNull { it.value == label }?.key
 
-/** 首頁「稍後」與逐項處理 ⋯「稍後」共用同一句快訊文案。 */
+/** 草稿卡稍後的快訊文案。 */
 internal fun draftSnoozedMessage(wakeLabel: String): String =
     "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
 
-/** 首次輕推全 App 只播一次：所有卡片共用同一個本機設定 key（不再綁草稿或待辦 id）。 */
+/** 建議待辦卡首次輕推的本機設定 key（不綁草稿或待辦 id）；每種卡各一個。 */
 internal const val TODO_NUDGE_KEY = "first"
 
 /** 待辦文字編輯的本機稿：一起記打開編輯時看到的原文與版號，送出才不會拿沒看過的新版號蓋掉雲端。 */
@@ -1236,10 +1233,11 @@ interface T1Actions {
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit
-    /** 指定回首頁時只展開那一張草稿卡（一次性；首頁消費後清掉）。 */
+    // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
+    // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit
-    /** 首頁已消費一次性的草稿卡展開指示。 */
     fun consumeHomeDraftCardExpand() = Unit
+    fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun dismissNotification() = Unit
     fun openPager() = Unit
     /** 知道是哪一份草稿時，逐項處理只翻那一份。 */
@@ -1256,8 +1254,6 @@ interface T1Actions {
     /** 「這是業務通話」：開始整理，這一通不再判斷。 */
     fun rescueSkippedCall(recordingId: String) = Unit
     fun removeSkipRule(ruleId: String) = Unit
-    /** 從逐項處理 ⋯ 整場稍後：同一動作並給 4 秒復原快訊。 */
-    fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun restoreDraft(draftId: String) = Unit
     /** 全 App 首次輕推是否已播過（單一本機設定 key，跨重啟記住）。 */
     fun todoNudgeSeen(key: String): Boolean = false
@@ -1521,8 +1517,6 @@ data class T1Ui(
     val sendStage: SendStage? = null,
     val pagerIndex: Int? = null,
     val notificationVisible: Boolean = false,
-    /** 回首頁時要展開的那一張草稿卡 id；只有一次，首頁用過即清。 */
-    val homeExpandDraftId: String? = null,
     val busy: Boolean = false,
     val stateId: T1StateId? = null,
 )

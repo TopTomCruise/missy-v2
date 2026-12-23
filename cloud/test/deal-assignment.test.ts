@@ -244,7 +244,7 @@ describe("確認、改選與復原", () => {
     expect(stored.revision).toBe("2");
   });
 
-  it("重送改選只生效一次，回同一張回執；開新案重送不會多第二個案", async () => {
+  it("重送改選只生效一次，回同一張回執；新增商機重送不會多第二個案", async () => {
     const { workspace, token, app, dealA, draft } = await twoDeals();
     const body = assignBody(workspace, draft.draftId, "cm_new_deal_once", "1", {
       target: "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL",
@@ -288,7 +288,7 @@ describe("確認、改選與復原", () => {
     expect(afterA.facts.length).toBe(before.facts.length);
   });
 
-  it("開新案的短名稱不合法時全部不動，也不會多出半個案", async () => {
+  it("新增商機的短名稱不合法時全部不動，也不會多出半個案", async () => {
     const { workspace, token, app, dealA, draft, before } = await twoDeals();
     const rejected = await call(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
       token,

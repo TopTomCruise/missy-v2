@@ -11,7 +11,7 @@ import java.io.File
  */
 class DealWordingTest {
     /** 「案情」是另一個詞：「更新案情」裡的「新案」不算。 */
-    private val banned = Regex("個案|案子|新案(?!情)|歸案")
+    private val banned = Regex("個案|案子|新案(?!情)|歸案|開新商機")
 
     /** 去掉 `//` 與 `/* */` 註解；字串裡的 `//`（網址）不算註解。行號不變。 */
     private fun withoutComments(source: String): String {

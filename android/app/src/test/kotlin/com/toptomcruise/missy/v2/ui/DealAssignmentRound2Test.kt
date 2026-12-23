@@ -162,7 +162,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
         compose.waitForIdle()
@@ -172,11 +172,11 @@ class DealAssignmentRound2Test {
 
         val saved = vault.draft("draft_a")
         assertEquals(
-            "在開新案輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.legacyWrites().size} notice=${presenter.ui.value.notice?.message}",
+            "在新增商機輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.legacyWrites().size} notice=${presenter.ui.value.notice?.message}",
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             saved.assignmentStatus,
         )
-        assertNothingSent("draft_a", "在開新案輸入框右滑")
+        assertNothingSent("draft_a", "在新增商機輸入框右滑")
     }
 
     @Test
@@ -296,7 +296,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         val name = "晴禾選品二零二七年全台門市導入與會員系統整合第二期"
         assertEquals(25, name.codePointCount(0, name.length))
@@ -304,7 +304,7 @@ class DealAssignmentRound2Test {
         compose.waitForIdle()
         val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
-            "25 字短名稱時建立新案按鈕仍可按",
+            "25 字短名稱時建立商機按鈕仍可按",
             button.config.contains(SemanticsProperties.Disabled),
         )
         val input = compose.onNode(hasSetText()).fetchSemanticsNode()
@@ -403,7 +403,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         val name24 = "晴禾選品二零二七年全台門市導入與會員系統整合第二"
         assertEquals(24, name24.codePointCount(0, name24.length))
@@ -411,7 +411,7 @@ class DealAssignmentRound2Test {
         compose.waitForIdle()
         val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
-            "24 字短名稱時建立新案按鈕應可按",
+            "24 字短名稱時建立商機按鈕應可按",
             !button.config.contains(SemanticsProperties.Disabled),
         )
         val input = compose.onNode(hasSetText()).fetchSemanticsNode()

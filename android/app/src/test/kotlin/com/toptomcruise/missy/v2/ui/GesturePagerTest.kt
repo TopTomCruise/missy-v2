@@ -210,17 +210,4 @@ class GesturePagerTest {
         assertTrue("送出要真的回答待查：${driver.calls}", driver.calls.any { it.startsWith("answerPending:") })
     }
 
-    @Test
-    fun previousPillAppearsFromSecondItemAndGoesBack() {
-        val state = mutableStateOf(catalogUi(T1StateId.FP).copy(pagerIndex = 2))
-        val driver = Driver(state)
-        compose.setContent { T1CatalogScreen(state.value, actions = driver) }
-        compose.waitForIdle()
-        val prev = compose.onNodeWithTag("pager-prev-text")
-        assertTrue("上一件膠囊熱區至少 48dp", prev.fetchSemanticsNode().size.height >= 96)
-        prev.performClick()
-        compose.waitForIdle()
-        assertEquals(1, state.value.pagerIndex)
-        assertTrue("按上一件要翻回第 2 件：${driver.calls}", driver.calls.contains("openPagerAt:1"))
-    }
 }

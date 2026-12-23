@@ -107,7 +107,6 @@ class T1CatalogRenderTest {
         T1StateId.D0 -> "會後草稿好了"
         T1StateId.D1 -> "會後草稿好了"
         T1StateId.D1B -> "可能是私人"
-        T1StateId.D1X -> "看全文"
         T1StateId.D1P -> "逐項處理"
         T1StateId.D2 -> "待查"
         T1StateId.D2B -> "可能是私人"
@@ -149,7 +148,6 @@ class T1CatalogRenderTest {
         T1StateId.D5Q -> "已依你的回覆改期限"
         T1StateId.D5R -> "這裡在別處改過"
         T1StateId.D5A -> "再送一次會用你的內容"
-        T1StateId.D5M -> "移除這張待辦卡"
         T1StateId.D5X -> "已收掉"
         T1StateId.D6 -> "已移除這張待辦卡"
         T1StateId.D12 -> "這場都處理好了"
@@ -385,9 +383,6 @@ class T1CatalogRenderTest {
     fun d1b() = render(T1StateId.D1B)
 
     @Test
-    fun d1x() = render(T1StateId.D1X)
-
-    @Test
     fun d1p() = render(T1StateId.D1P)
 
     @Test
@@ -512,9 +507,6 @@ class T1CatalogRenderTest {
 
     @Test
     fun d5a() = render(T1StateId.D5A)
-
-    @Test
-    fun d5m() = render(T1StateId.D5M)
 
     @Test
     fun d5x() = render(T1StateId.D5X)

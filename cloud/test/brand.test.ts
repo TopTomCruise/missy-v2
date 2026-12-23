@@ -704,7 +704,7 @@ describe("品牌 id 一定要是真的品牌", () => {
     expect(stored.brandFacts.map((fact) => fact.brandId)).toEqual([fallbackId]);
   });
 
-  it("未歸草稿先開新案：商機掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
+  it("未歸草稿先新增商機：商機掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = appWithGuess({ brandName: "山霧設計" });

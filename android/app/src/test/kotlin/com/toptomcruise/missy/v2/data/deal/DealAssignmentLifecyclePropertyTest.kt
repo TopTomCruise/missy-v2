@@ -178,7 +178,7 @@ class DealAssignmentLifecyclePropertyTest {
             var hookAction: UndoAction? = null
             cloud.onGetDraftBeforeReturn = {
                 if (rng.nextBoolean()) {
-                    val newName = "補拉中開新案_${steps.size}_$draftId"
+                    val newName = "補拉中新增商機_${steps.size}_$draftId"
                     hookAction = when (rng.nextInt(3)) {
                         0 -> deals.confirm(draftId)?.let { UndoAction(it, clock.nowMs(), "refresh_hook") }
                         1 -> deals.assignExisting(draftId, pickDealId())?.let { UndoAction(it, clock.nowMs(), "refresh_hook") }
@@ -211,7 +211,7 @@ class DealAssignmentLifecyclePropertyTest {
                     4 -> {
                         val name = "新案_${sequence}_${step}_$draftId"
                         val id = doCreateNew(draftId, name)
-                        steps += "開新案 $draftId「$name」-> $id"
+                        steps += "新增商機 $draftId「$name」-> $id"
                     }
                     5 -> {
                         val ok = doUndo()
@@ -284,7 +284,7 @@ class DealAssignmentLifecyclePropertyTest {
             }
             assertTrue(
                 undoneNewDealNames.none { name -> base.serverDeals.values.any { it.shortName == name } },
-                "被復原掉的開新案在雲端留下幽靈案：${undoneNewDealNames.filter { name -> base.serverDeals.values.any { it.shortName == name } }}",
+                "被復原掉的新增商機在雲端留下幽靈案：${undoneNewDealNames.filter { name -> base.serverDeals.values.any { it.shortName == name } }}",
             )
             return base.assignCalls.size
         } catch (error: Throwable) {

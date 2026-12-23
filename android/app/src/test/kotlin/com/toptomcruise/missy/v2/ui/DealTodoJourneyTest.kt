@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -372,9 +371,9 @@ class DealTodoJourneyTest {
             ),
         )
         showDealPage()
-        waitTag("todo-action:COMPLETE:todo_a:check")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
-        compose.onNodeWithTag("todo-action:SNOOZE:todo_a").assertIsEnabled()
+        waitTag(todoCard("todo_a"))
+        assertTrue("完成" in compose.cardActions(todoCard("todo_a")))
+        assertTrue("稍後" in compose.cardActions(todoCard("todo_a")))
         // 方框與手勢已經能做完成，畫面不再重複放「完成」膠囊。
         assertEquals(
             "不該有重複的完成膠囊",
@@ -382,14 +381,14 @@ class DealTodoJourneyTest {
             compose.onAllNodes(hasTestTag("todo-action:COMPLETE:todo_a")).fetchSemanticsNodes().size,
         )
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = true)
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         waitText("已完成")
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
         waitTag("todo-row:todo_a")
 
-        compose.onNodeWithTag("todo-action:SNOOZE:todo_a").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = false)
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         waitText("已移到稍後")
@@ -400,7 +399,7 @@ class DealTodoJourneyTest {
         assertTrue("另一件不受影響", compose.onAllNodes(hasTestTag("todo-row:todo_b")).fetchSemanticsNodes().isNotEmpty())
 
         // 方框走同一套完成：4 秒後送出一次。
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = true)
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         clock.now += 4_000
@@ -506,9 +505,9 @@ class DealTodoJourneyTest {
         waitTag("todo-action-swipe:todo_a")
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
-        compose.awaitDisabled("todo-action:COMPLETE:todo_a:check")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsNotEnabled()
-        compose.onNodeWithTag("todo-action:SNOOZE:todo_a").assertIsNotEnabled()
+        compose.awaitCardAction(todoCard("todo_a"), "完成", available = false)
+        compose.assertCardActionUnavailable(todoCard("todo_a"), "完成")
+        compose.assertCardActionUnavailable(todoCard("todo_a"), "稍後")
 
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
         compose.waitForIdle()
@@ -524,8 +523,8 @@ class DealTodoJourneyTest {
 
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
-        compose.awaitEnabled("todo-action:COMPLETE:todo_a:check")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
+        compose.awaitCardAction(todoCard("todo_a"), "完成", available = true)
+        assertTrue("完成" in compose.cardActions(todoCard("todo_a")))
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
@@ -660,19 +659,19 @@ class DealTodoJourneyTest {
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
         waitTag("todo-row:todo_a")
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
+        assertTrue("完成" in compose.cardActions(todoCard("todo_a")))
         assertEquals(
             "草稿頁已加入列也不該有重複的完成膠囊",
             0,
             compose.onAllNodes(hasTestTag("todo-action:COMPLETE:todo_a")).fetchSemanticsNodes().size,
         )
-        compose.onNodeWithTag("todo-action:SNOOZE:todo_a").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = false)
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
         waitTag("todo-row:todo_a")
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = true)
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         assertTrue("都還沒送出", api.sentMutations.isEmpty())
@@ -723,7 +722,7 @@ class DealTodoJourneyTest {
         awaitPresenter { presenter.ui.value.screen == T1Screen.Draft && presenter.ui.value.draft?.draftId == draftId }
         waitTag("todo-row:todo_a")
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = true)
         compose.waitForIdle()
 
         assertEquals("已完成「整理 POS 欄位對照表寄給林經理」", presenter.ui.value.notice?.message)
@@ -734,9 +733,9 @@ class DealTodoJourneyTest {
         val long = "週五下班前把五家門市的導入時程表、商品主檔欄位對照與遠端協助匯入的排程一起寄給林經理"
         seedDeal(todos = listOf(todo("todo_a", long, "2026-12-14")))
         showDealPage()
-        waitTag("todo-action:COMPLETE:todo_a:check")
+        waitTag(todoCard("todo_a"))
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.swipeCard(todoCard("todo_a"), right = true)
         compose.waitForIdle()
 
         assertEquals("已完成「週五下班前把五家門市的導入時程表、商品主檔欄…」", presenter.ui.value.notice?.message)
@@ -803,7 +802,7 @@ class DealTodoJourneyTest {
         clock.now = expectedWake
         repository.refreshHome()
         compose.waitUntilAtLeastOneExists(hasTestTag("todo-row:todo_a"), 10_000)
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
+        assertTrue("完成" in compose.cardActions(todoCard("todo_a")))
 
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
         compose.waitForIdle()
@@ -1088,7 +1087,7 @@ class DealTodoJourneyTest {
     }
 
     @Test
-    fun 草稿頁待辦點箭頭展開原話點文字改成編輯_DRAFT_CARD() {
+    fun 草稿頁待辦點文字改成編輯並看得到原話_DRAFT_CARD() {
         seedDeal(
             todos = listOf(
                 todo("todo_a", "整理 POS 欄位對照表", "2026-12-14", state = TodoState.TODO_STATE_SUGGESTED, quote = "週一我請資訊部整理欄位範例。"),
@@ -1100,16 +1099,10 @@ class DealTodoJourneyTest {
         awaitPresenter { presenter.ui.value.screen == T1Screen.Draft && presenter.ui.value.draft?.draftId == draftId }
         waitTag("todo-open:todo_a")
 
-        // 點箭頭才展開原話，不會開輸入框。
-        compose.onNodeWithTag("todo-quote-toggle:todo_a").performClick()
-        waitTag("todo-quote")
-        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
-        val arrow = compose.onNodeWithTag("todo-quote-toggle:todo_a").getUnclippedBoundsInRoot()
-        assertTrue("箭頭可點範圍至少 48dp", arrow.right - arrow.left >= 48.dp && arrow.bottom - arrow.top >= 48.dp)
-
-        // 點文字開 T1Input，按完成送 UPDATE_TEXT。
+        // 點文字開 T1Input，原話就在編輯區裡；按完成送 UPDATE_TEXT。
         compose.onNodeWithTag("todo-open:todo_a").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        waitTag("todo-quote")
         compose.onNode(hasSetTextAction()).performTextReplacement("草稿頁改好的內容")
         compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
         waitText("草稿頁改好的內容")
@@ -1358,6 +1351,29 @@ class DealTodoJourneyTest {
     }
 
     // ---------------------------------------------------------------- 駕駛
+
+    @Test
+    fun 案子頁已加入的待辦按移除_可復原_到時只送一次() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表寄給林經理", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-action:REMOVE:todo_a")
+        compose.onNodeWithTag("todo-action:REMOVE:todo_a").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+        waitText("已移除")
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        waitTag("todo-row:todo_a")
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        assertTrue(api.sentMutations.isEmpty())
+
+        compose.onNodeWithTag("todo-action:REMOVE:todo_a").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_DISMISSED }
+        assertEquals(1, api.sentMutations.size)
+    }
 
     private fun showDealPage() {
         compose.setContent {

@@ -196,7 +196,7 @@ class DealActionEntryPointRuleTest {
         network.setOnline(true)
         seed()
         openDraft()
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.openNewDealPanel()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 10_000)
         for (name in listOf("通路聯名", "晴禾選品二零二七年全台門市導入與會員系統整合第二期")) {
             compose.onNode(hasSetTextAction()).performTextReplacement(name)
@@ -340,7 +340,8 @@ class DealActionEntryPointRuleTest {
                         enabled,
                     )
                 }
-                tag == "deal-action-swipe:$draftId" -> {
+                // 卡片標題是讀屏停得到的那一個節點，帶的是同一組滑動動作。
+                tag == "deal-action-swipe:$draftId" || tag == "deal-label" -> {
                     checked++
                     val labels = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
                     assertEquals(
@@ -396,11 +397,9 @@ class DealActionEntryPointRuleTest {
         }
     }
 
-    /** 卡片裡不歸連網送出管的控制項：本機動作（稍後、展開面板）與輸入框。 */
+    /** 卡片裡不歸連網送出管的控制項：本機動作（展開面板）與輸入框。 */
     private val LOCAL_TAGS = setOf(
-        "deal-later",
         "deal-change",
-        "deal-new",
         "deal-new-close",
         "deal-new-input",
         "deal-suggest",

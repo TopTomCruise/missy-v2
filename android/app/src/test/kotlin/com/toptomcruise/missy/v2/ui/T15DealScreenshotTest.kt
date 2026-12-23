@@ -61,8 +61,7 @@ class T15DealScreenshotTest {
                 generation.intValue++
                 compose.waitForIdle()
                 if (id == T1StateId.S3) {
-                    waitTag("deal-new")
-                    compose.onNodeWithTag("deal-new").performClick()
+                    compose.openNewDealPanel()
                     waitTag("deal-new-panel")
                 }
                 if (id == T1StateId.S4) waitTag("deal-card:deal_wudian")

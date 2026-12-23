@@ -156,11 +156,11 @@ class TodoOnlineUiTest {
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("todo-action:COMPLETE:due")
-        compose.awaitDisabled("todo-action:SNOOZE:due")
+        compose.awaitCardAction(DUE_CARD, "完成", available = false)
+        compose.awaitCardAction(DUE_CARD, "稍後", available = false)
         compose.awaitDisabled("todo-action:REMOVE:due")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
-        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+        compose.assertCardActionUnavailable(DUE_CARD, "完成")
+        compose.assertCardActionUnavailable(DUE_CARD, "稍後")
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         // 改期限仍可開，只有這三個要連網的動作變灰。
         compose.onNodeWithTag("due-change").assertIsEnabled()
@@ -183,8 +183,8 @@ class TodoOnlineUiTest {
         // 連回來按鈕就恢復。
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
-        compose.awaitEnabled("todo-action:COMPLETE:due")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsEnabled()
+        compose.awaitCardAction(DUE_CARD, "完成", available = true)
+        assertTrue("完成" in compose.cardActions(DUE_CARD))
     }
 
     @Test
@@ -202,7 +202,7 @@ class TodoOnlineUiTest {
         showDue()
         api.conflictEveryThing = true
 
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         compose.waitUntilAtLeastOneExists(hasText("已完成"), 5_000)
         clock.now += 4_000
         val flush = async(Dispatchers.IO) { repository.flushOnlineTodoActions() }
@@ -237,7 +237,7 @@ class TodoOnlineUiTest {
         showDue()
         // 被雲端拒一次（版本衝突），卡片回到原狀只留重試。
         api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
         awaitPresenter { presenter.ui.value.due?.sync?.retryEnabled == true }
@@ -260,7 +260,7 @@ class TodoOnlineUiTest {
     fun 剛按稍後收成稍後卡_之後再打開仍是能完成的待辦() {
         seed()
         showDue()
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         compose.waitUntilAtLeastOneExists(hasTestTag("due-card-snoozed"), 5_000)
 
         clock.now += 4_000
@@ -272,8 +272,8 @@ class TodoOnlineUiTest {
         // 點提醒通知走的就是這個入口。
         compose.runOnUiThread { presenter.openTodoById(todoId) }
         compose.waitUntilAtLeastOneExists(hasTestTag("due-card-open"), 5_000)
-        compose.awaitEnabled("todo-action:COMPLETE:due")
-        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+        compose.awaitCardAction(DUE_CARD, "完成", available = true)
+        compose.assertCardActionUnavailable(DUE_CARD, "稍後")
     }
 
     /** 票 #329：07:30 響過、沒點通知，從首頁進去按稍後，那一則要收掉；復原不重跳，同一天不再響。 */
@@ -288,7 +288,7 @@ class TodoOnlineUiTest {
         assertEquals(1, postedNotifications())
 
         showDue()
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         compose.waitUntilAtLeastOneExists(hasTestTag("due-card-snoozed"), 5_000)
         assertEquals("按下去就收掉，不等雲端", 0, postedNotifications())
 
@@ -297,7 +297,7 @@ class TodoOnlineUiTest {
         ring.run()
         assertEquals("復原不重新跳出通知", 0, postedNotifications())
 
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
         ring.run()

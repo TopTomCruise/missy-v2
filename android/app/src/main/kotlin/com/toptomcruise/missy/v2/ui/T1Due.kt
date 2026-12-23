@@ -13,14 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -28,25 +23,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoState
-import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
-import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -65,7 +55,6 @@ import java.time.LocalDate
 @Composable
 fun DueScreen(ui: T1Ui, actions: T1Actions) {
     val due = ui.due ?: return
-    var expanded by rememberSaveable(due.todoId) { mutableStateOf(false) }
     var source by remember(due.todoId) { mutableStateOf<SourceView?>(null) }
     // 收合動畫期間還要用最後一次看到的內容，不然一收起就整塊變空白。
     var lastEdit by remember(due.todoId) { mutableStateOf(ui.dueEdit) }
@@ -87,8 +76,6 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
                     due = due,
                     actions = actions,
                     online = ui.sync.online,
-                    expanded = expanded,
-                    onToggleQuote = { expanded = !expanded },
                     onSource = { source = it },
                     edit = ui.dueEdit,
                     shown = lastEdit,
@@ -106,8 +93,6 @@ private fun DueStageSwap(
     due: DueView,
     actions: T1Actions,
     online: Boolean,
-    expanded: Boolean,
-    onToggleQuote: () -> Unit,
     onSource: (SourceView) -> Unit,
     edit: DueEditView?,
     shown: DueEditView?,
@@ -120,7 +105,7 @@ private fun DueStageSwap(
     }
     MissyInPlaceSwap(target = stage, modifier = Modifier.fillMaxWidth()) { target ->
         when (target) {
-            DueStage.Open -> DueOpenCard(due, actions, online, expanded, onToggleQuote, onSource, edit, shown)
+            DueStage.Open -> DueOpenCard(due, actions, online, onSource, edit, shown)
             DueStage.Done -> Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
                 DueDoneCard(due, actions, online)
                 if (due.nextTodoId != null) DueNextRow(due, actions)
@@ -137,8 +122,6 @@ private fun DueOpenCard(
     due: DueView,
     actions: T1Actions,
     online: Boolean,
-    expanded: Boolean,
-    onToggleQuote: () -> Unit,
     onSource: (SourceView) -> Unit,
     edit: DueEditView?,
     shown: DueEditView?,
@@ -163,16 +146,11 @@ private fun DueOpenCard(
             offlineFlash = false
         }
     }
-    // 沒有原話就沒有東西可展開；只有時間碼時點標題不該長出一塊空白。
-    val canExpand = due.quote.isNotBlank()
-    val reduced = LocalMissyReducedMotion.current
-    val quoteChevron by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (reduced) snap() else tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
-        label = "dueQuoteChevron",
-    )
     // 完成的滑動只問資料層那個答案；離線時留著手勢是為了顯示「拉不動」的離線提示。
     val completeSwipe = canSwipe && !stopped && (due.actions.complete || !online)
+    // 左滑是「稍後」（跟每張卡一樣）；離線時留著手勢，拉不動並閃離線圖示。
+    val snoozeSwipe = canSwipe && !stopped && (due.actions.snooze || !online)
+    val canEditDue = canSwipe && !stopped
     SwipeCard(
         rightLabel = if (completeSwipe) "完成" else null,
         onRight = if (completeSwipe) {
@@ -182,8 +160,18 @@ private fun DueOpenCard(
         },
         rightBlocked = completeSwipe && !due.actions.complete,
         onGestureBlocked = { if (!online) offlineFlash = true },
-        leftLabel = if (canSwipe && !stopped) "改期限" else null,
-        onLeft = if (canSwipe && !stopped) actions::openDueEdit else null,
+        onLeft = if (snoozeSwipe) {
+            { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine()) }
+        } else {
+            null
+        },
+        leftBlocked = snoozeSwipe && !due.actions.snooze,
+        extraActions = if (canEditDue) {
+            listOf(CustomAccessibilityAction("改期限") { actions.openDueEdit(); true })
+        } else {
+            emptyList()
+        },
+        nudge = actions.swipeNudge("due"),
         corner = MissyRadii.card,
         modifier = Modifier.testTag("due-swipe"),
         swipeEnabled = canSwipe,
@@ -202,7 +190,7 @@ private fun DueOpenCard(
                 BrandMonogram("會", 28)
                 Meta("這場會議")
             }
-            DueChipRow(due, edit)
+            DueChipRow(due, edit, onClick = if (canEditDue) actions::openDueEdit else null)
             Row(verticalAlignment = Alignment.Top) {
                 if (textEdit.active) {
                     TodoTextEditor(
@@ -213,45 +201,26 @@ private fun DueOpenCard(
                         doneEnabled = textEdit.doneEnabled(due.actions.editText),
                         tooLong = textEdit.tooLong,
                         modifier = Modifier.weight(1f),
+                        quote = if (due.quote.isNotBlank()) ({ TodoQuote(due.quote) }) else null,
                     )
                 } else {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
-                        T1Text(
-                            due.text,
-                            MissyType.titleCard,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = MissySizes.minTouch)
-                                .then(
-                                    if (canOpenEdit) {
-                                        Modifier.clickable(role = Role.Button, onClick = textEdit::start)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .testTag("todo-open:${due.todoId}")
-                                .padding(vertical = MissySpacing.x8),
-                        )
-                        if (canExpand) {
-                            Box(
-                                Modifier
-                                    .size(MissySizes.minTouch)
-                                    .testTag("todo-quote-toggle:${due.todoId}")
-                                    .semantics { contentDescription = if (expanded) "收合原話" else "展開原話" }
-                                    .clickable(role = Role.Button, onClick = onToggleQuote),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MissyColors.iconMuted,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer { rotationZ = quoteChevron },
-                                )
-                            }
-                        }
-                    }
+                    T1Text(
+                        due.text,
+                        MissyType.titleCard,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = MissySizes.minTouch)
+                            .then(
+                                if (canOpenEdit) {
+                                    Modifier.clickable(role = Role.Button, onClick = textEdit::start)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .swipeCardActions()
+                            .testTag("todo-open:${due.todoId}")
+                            .padding(vertical = MissySpacing.x8),
+                    )
                 }
             }
             if (due.timecode != null) {
@@ -277,23 +246,6 @@ private fun DueOpenCard(
                     )
                 }
             }
-            MissyFoldContainer(expanded = expanded && canExpand) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("due-quote")
-                        .padding(top = MissySpacing.x4)
-                        .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
-                        // sunken 底禁放 pen 藍字（DESIGN §3）；原話用 penTint 底。
-                        .background(MissyColors.penTint)
-                        .padding(MissySpacing.x12),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                ) {
-                    if (due.quote.isNotBlank()) {
-                        T1Text("「${due.quote}」", MissyType.body, MissyColors.pen)
-                    }
-                }
-            }
             DueEditArea(due, actions, online, edit, shown, phase, stopped, textEditing = textEdit.active)
             // 沒網路時試著滑或按：只閃一下圖示，不加說明文字。
             androidx.compose.animation.AnimatedVisibility(
@@ -310,7 +262,7 @@ private fun DueOpenCard(
 
 /** 期限 chip：一般顯示原本期限，讀懂後換成「已改好」與新日期；換的時候原地淡入。 */
 @Composable
-private fun DueChipRow(due: DueView, edit: DueEditView?) {
+private fun DueChipRow(due: DueView, edit: DueEditView?, onClick: (() -> Unit)?) {
     val done = edit?.phase == DueEditPhase.Done
     // 換成「已改好」時，淡出的那一張仍要顯示換之前看到的期限，不能先跳成新日期再淡出。
     var lastChip by remember(due.todoId) { mutableStateOf(due.dueChip) }
@@ -319,7 +271,19 @@ private fun DueChipRow(due: DueView, edit: DueEditView?) {
         lastChip = due.dueChip
         lastDate = due.dueDateLabel
     }
-    MissyInPlaceSwap(target = done, modifier = Modifier.fillMaxWidth()) { changed ->
+    // 點日期改期限（票 #372）：整列可點、列尾 ›（DESIGN §1.1 的動作入口樣式）。
+    val row = if (onClick == null) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .clickable(role = Role.Button, onClickLabel = "改期限", onClick = onClick)
+            .testTag("due-change")
+    }
+    Row(row, verticalAlignment = Alignment.CenterVertically) {
+    MissyInPlaceSwap(target = done, modifier = Modifier.weight(1f)) { changed ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             if (changed) {
                 Chip("已改好", MissyColors.doneTint, MissyColors.done)
@@ -329,6 +293,10 @@ private fun DueChipRow(due: DueView, edit: DueEditView?) {
                 lastDate?.let { Meta(it) }
             }
         }
+    }
+    if (onClick != null) {
+        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    }
     }
 }
 
@@ -507,27 +475,11 @@ private fun DueActions(due: DueView, actions: T1Actions) {
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
     ) {
-        SmallPillButton("改期限", onClick = actions::openDueEdit, modifier = Modifier.testTag("due-change"))
-        SmallPillButton(
-            "稍後",
-            onClick = {
-                actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
-            },
-            modifier = Modifier.testTag("todo-action:SNOOZE:due"),
-            enabled = due.actions.snooze,
-        )
         SmallPillButton(
             "移除",
             onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
             modifier = Modifier.testTag("todo-action:REMOVE:due"),
             enabled = due.actions.remove,
-        )
-        SmallPillButton(
-            "完成",
-            onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
-            modifier = Modifier.testTag("todo-action:COMPLETE:due"),
-            filled = true,
-            enabled = due.actions.complete,
         )
     }
 }

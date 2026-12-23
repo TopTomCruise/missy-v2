@@ -191,7 +191,7 @@ class NewBrandDataTest {
 
         // 接著沿用現有歸案流程開新案：新案要落在新品牌底下，草稿、待辦與案情跟著出現。
         val startedDeal = repository.createDealForDraftOnline("draft_u", "開店專案")
-        assertNotNull("新品牌下可以開新案", startedDeal)
+        assertNotNull("新品牌下可以新增商機", startedDeal)
         clock.now += 4_000
         runBlocking { repository.flushOnlineAssignments() }
 
