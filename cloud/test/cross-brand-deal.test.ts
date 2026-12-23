@@ -144,8 +144,8 @@ async function twoBrandsWithDeals() {
   return { workspace, token, app, brandB, dealA, dealB, draft, before };
 }
 
-describe("歸案清單：所有品牌的案子", () => {
-  it("列出這個帳號所有品牌的案子，依品牌建立順序、同一品牌內依案子建立順序", async () => {
+describe("歸案清單：所有品牌的商機", () => {
+  it("列出這個帳號所有品牌的商機，依品牌建立順序、同一品牌內依商機建立順序", async () => {
     const { token, app, brandB, dealA, dealB } = await twoBrandsWithDeals();
 
     const listed = await listAllDeals(app, token);
@@ -159,7 +159,7 @@ describe("歸案清單：所有品牌的案子", () => {
     expect(listed.deals.map((deal) => deal.brandDisplayName)).toEqual(["晴禾選品", "山霧設計"]);
   });
 
-  it("別的帳號的案子不會出現在我的清單上", async () => {
+  it("別的帳號的商機不會出現在我的清單上", async () => {
     const { token, app, dealA, dealB } = await twoBrandsWithDeals();
     const otherWorkspace = uniqueWorkspace("ws_other");
     const otherToken = await tokenFor(otherWorkspace);
@@ -174,8 +174,8 @@ describe("歸案清單：所有品牌的案子", () => {
   });
 });
 
-describe("點別的品牌的案子：這一場跟著搬過去", () => {
-  it("品牌、案子、這一場的待辦與事實一起搬過去，回執帶舊品牌與舊案", async () => {
+describe("點別的品牌的商機：這一場跟著搬過去", () => {
+  it("品牌、商機、這一場的待辦與事實一起搬過去，回執帶舊品牌與舊案", async () => {
     const { workspace, token, app, brandB, dealA, dealB, draft, before } = await twoBrandsWithDeals();
 
     const moved = await assignBrand(app, token, workspace, draft.draftId, "cm_cross_move_1", draft.revision, {
@@ -266,7 +266,7 @@ describe("點別的品牌的案子：這一場跟著搬過去", () => {
     expect((await snapshotOf(app, token, dealB.dealId)).draftIds).toEqual([draft.draftId]);
   });
 
-  it("兩台手機同時改選：較晚的拿 CONFLICT，資料留在先成功的那一個品牌與案子", async () => {
+  it("兩台手機同時改選：較晚的拿 CONFLICT，資料留在先成功的那一個品牌與商機", async () => {
     const { workspace, token, app, brandB, dealA, dealB, draft } = await twoBrandsWithDeals();
 
     const first = await assignBrand(app, token, workspace, draft.draftId, "cm_cross_race_a", draft.revision, {
@@ -299,7 +299,7 @@ describe("點別的品牌的案子：這一場跟著搬過去", () => {
     expect(stored.revision).toBe("2");
   });
 
-  it("別的帳號的品牌或案子搬不過去，資料一件都不動", async () => {
+  it("別的帳號的品牌或商機搬不過去，資料一件都不動", async () => {
     const { workspace, token, app, dealA, dealB, draft, before } = await twoBrandsWithDeals();
     const otherWorkspace = uniqueWorkspace("ws_other");
     const otherToken = await tokenFor(otherWorkspace);

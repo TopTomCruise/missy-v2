@@ -91,7 +91,7 @@ class Pr79ReviewDataReproTest {
         vault.saveDeal(makeDeal("deal_a", "五店擴點"))
         cloud.seedDeal(makeDeal("deal_a", "五店擴點"))
         // 本機快取有 deal_deleted，但雲端沒有（模擬 404）
-        vault.saveDeal(makeDeal("deal_deleted", "已不存在的案子"))
+        vault.saveDeal(makeDeal("deal_deleted", "已不存在的商機"))
 
         assertNotNull(deals.assignExisting("draft_a", "deal_deleted"))
         clock.now += 4_000
@@ -301,7 +301,7 @@ class Pr79ReviewDataReproTest {
 
         assertTrue(
             cloud.serverDeals.values.none { it.shortName == "誤開的新案" },
-            "四秒內復原尚未送出的開新案，上線後竟然在雲端建出幽靈案：${cloud.serverDeals.values.map { it.shortName }}",
+            "四秒內復原尚未送出的新增商機，上線後竟然在雲端建出幽靈案：${cloud.serverDeals.values.map { it.shortName }}",
         )
         assertEquals("deal_a", vault.draft("draft_a").dealId)
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
@@ -338,7 +338,7 @@ class Pr79ReviewDataReproTest {
         vault.saveDraft(unassigned)
         baseCloud.seedDraft(unassigned)
 
-        val id = requireNotNull(deals.createNew("draft_u", "通路聯名")) { "開新案要收下" }
+        val id = requireNotNull(deals.createNew("draft_u", "通路聯名")) { "新增商機要收下" }
         // 連網入口不先建本機暫存案，也不留「挑選過的案子」記號：送的當下才問雲端要 id。
         assertTrue(vault.pendingDealIds().isEmpty(), "連網模型不建 local_ 暫存案：${vault.pendingDealIds()}")
         assertTrue(vault.allDeals().none { it.shortName == "通路聯名" })

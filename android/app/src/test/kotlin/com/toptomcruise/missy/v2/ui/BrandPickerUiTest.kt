@@ -112,7 +112,7 @@ class BrandPickerUiTest {
 
         input("brand-picker-search", "晴禾")
         settle()
-        assertTrue("打的字即時篩選：晴禾選品的案子留著", row("deal-pick-row:deal_wudian"))
+        assertTrue("打的字即時篩選：晴禾選品的商機留著", row("deal-pick-row:deal_wudian"))
         assertTrue("沒對到的品牌不列", !row("deal-action:PICK:deal_shanwu_old"))
         assertTrue("最後一列是＋新增打的字", textExists("＋ 新增『晴禾』"))
 
@@ -540,8 +540,8 @@ class BrandPickerUiTest {
         val brand = (created as com.toptomcruise.missy.v2.data.brand.BrandCreateResult.Created).brand
         openPicker()
         awaitCondition { row("brand-pick-brand:${brand.brandId}") }
-        assertTrue("沒有會議或案子的雲端品牌也列在選品牌面板：${visibleTexts()}", textExists("新光茶飲"))
-        assertTrue("它底下沒有案子，不是從草稿或案子推出來的", row("brand-pick-brand:${brand.brandId}"))
+        assertTrue("沒有會議或商機的雲端品牌也列在選品牌面板：${visibleTexts()}", textExists("新光茶飲"))
+        assertTrue("它底下沒有商機，不是從草稿或商機推出來的", row("brand-pick-brand:${brand.brandId}"))
     }
 
     // ---------------------------------------------------------------- 底座

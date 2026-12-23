@@ -599,7 +599,7 @@ class CallMatchRepositoryTest {
         api.draft = Draft.newBuilder()
             .setWorkspaceId(HandoffFixtures.WORKSPACE).setDraftId(draftId)
             .setRecordingId(recordingIdFor("hnd_sugg_deal")).setRevision(1).setState(DraftState.DRAFT_STATE_READY)
-            .setSummary(summary { conclusion = "建議品牌與案子" })
+            .setSummary(summary { conclusion = "建議品牌與商機" })
             .setBrandId(brandA).setBrandDisplayName("晴禾選品")
             .setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
             .setDealId("deal_remote_uncached").setDealShortName("五店擴點")
@@ -619,7 +619,7 @@ class CallMatchRepositoryTest {
         val stored = acceptPhone("hnd_sugg_deal", "0900-000-777")
         runBlocking { processing.process(stored.recordingId) }
         val mutationId = repository.confirmSuggestedCallBrand(draftId)
-        assertNotNull("雲端已給內容建議品牌與建議案子時，按確認不應因本機未快取該案而失敗", mutationId)
+        assertNotNull("雲端已給內容建議品牌與建議商機時，按確認不應因本機未快取該案而失敗", mutationId)
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
         val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(api.brandAssignCalls.last().bodyJson, it) }.build()

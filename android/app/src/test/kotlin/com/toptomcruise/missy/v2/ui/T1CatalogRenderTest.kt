@@ -190,7 +190,7 @@ class T1CatalogRenderTest {
         T1StateId.FP -> "逐項處理"
         T1StateId.S1 -> "這場是"
         T1StateId.S2 -> "已移到"
-        T1StateId.S3 -> "這場是哪個案子"
+        T1StateId.S3 -> "這場是哪個商機"
         T1StateId.S3Q -> "晴禾生活"
         T1StateId.S3A -> "＋ 新增『山霧設計』"
         T1StateId.S3N -> "已有同名"

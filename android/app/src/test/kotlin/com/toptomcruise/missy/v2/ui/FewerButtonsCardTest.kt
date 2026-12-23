@@ -194,7 +194,7 @@ class FewerButtonsCardTest {
 
         assertEquals("「稍後」按鈕拿掉", 0, count("deal-later"))
         assertEquals("「確認」按鈕拿掉", 0, count("deal-action:CONFIRM:$draftId"))
-        assertEquals("「開新案」按鈕拿掉", 0, count("deal-new"))
+        assertEquals("「新增商機」按鈕拿掉", 0, count("deal-new"))
         compose.onNodeWithTag("deal-action-swipe:$draftId").performScrollTo().swipe(right = true)
         compose.onNodeWithTag("deal-action-swipe:$draftId").swipe(right = false)
         assertEquals(listOf("confirmDeal", "snoozeDeal"), actions.calls)
@@ -218,7 +218,7 @@ class FewerButtonsCardTest {
         )
         show(ui.copy(draft = draft.copy(deal = deal)))
 
-        assertEquals("「開新案」按鈕拿掉", 0, count("deal-new"))
+        assertEquals("「新增商機」按鈕拿掉", 0, count("deal-new"))
         compose.onNodeWithTag("deal-pick").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("brand-picker-new-deal").assertIsDisplayed().performClick()

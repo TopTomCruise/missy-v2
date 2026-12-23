@@ -56,7 +56,7 @@ class ArmedVaultUpgradeTest {
         )
         vault.saveDeal(
             Deal.newBuilder().setWorkspaceId("ws_test").setDealId("deal_keep").setBrandId("brand_keep")
-                .setBrandDisplayName("山霧設計").setShortName("升級前的案子").setRevision(4)
+                .setBrandDisplayName("山霧設計").setShortName("升級前的商機").setRevision(4)
                 .setCreatedAt(timestampFromEpochMillis(1)).setUpdatedAt(timestampFromEpochMillis(2)).build(),
         )
         val event = CalendarEvent("work", "ev1", 0, "升級前的行程", started + 1_000, started + 2_000, false)
@@ -78,7 +78,7 @@ class ArmedVaultUpgradeTest {
         assertEquals("林玉芬", vault.callLabel("rec_keep")?.counterpart_name)
         assertEquals("林玉芬", vault.contact(contactId)?.name)
         assertEquals("升級前的草稿", vault.draft("draft_keep").summary.conclusion)
-        assertEquals("升級前的案子", vault.deal("deal_keep")?.shortName)
+        assertEquals("升級前的商機", vault.deal("deal_keep")?.shortName)
         val stored = CalendarStore(vault).load()
         assertEquals(listOf("升級前的行程"), stored.events.map { it.title })
         assertTrue(stored.selected.containsKey("work"))

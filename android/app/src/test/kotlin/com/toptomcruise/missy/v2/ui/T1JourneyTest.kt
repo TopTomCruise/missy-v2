@@ -3924,7 +3924,7 @@ class T1JourneyTest {
         assertEquals(T1Screen.Deal, currentScreen())
         pressSystemBack()
         pressSystemBack()
-        assertEquals("沒有多疊一頁案子", T1Screen.Brand, currentScreen())
+        assertEquals("沒有多疊一頁商機", T1Screen.Brand, currentScreen())
     }
 
     /** 按下 Missy，面板有「開始錄音」就按；回傳後使用者一定要看得到結果。 */

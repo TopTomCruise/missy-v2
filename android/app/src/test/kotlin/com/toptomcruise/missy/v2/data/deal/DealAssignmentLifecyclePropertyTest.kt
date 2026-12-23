@@ -178,7 +178,7 @@ class DealAssignmentLifecyclePropertyTest {
             var hookAction: UndoAction? = null
             cloud.onGetDraftBeforeReturn = {
                 if (rng.nextBoolean()) {
-                    val newName = "補拉中開新案_${steps.size}_$draftId"
+                    val newName = "補拉中新增商機_${steps.size}_$draftId"
                     hookAction = when (rng.nextInt(3)) {
                         0 -> deals.confirm(draftId)?.let { UndoAction(it, clock.nowMs(), "refresh_hook") }
                         1 -> deals.assignExisting(draftId, pickDealId())?.let { UndoAction(it, clock.nowMs(), "refresh_hook") }
@@ -211,7 +211,7 @@ class DealAssignmentLifecyclePropertyTest {
                     4 -> {
                         val name = "新案_${sequence}_${step}_$draftId"
                         val id = doCreateNew(draftId, name)
-                        steps += "開新案 $draftId「$name」-> $id"
+                        steps += "新增商機 $draftId「$name」-> $id"
                     }
                     5 -> {
                         val ok = doUndo()
@@ -274,7 +274,7 @@ class DealAssignmentLifecyclePropertyTest {
             )
             assertTrue(base.assignCalls.none { it.bodyJson.contains("local_") }, "假雲端收到 local_ id")
             assertTrue(base.serverDrafts.values.none { it.dealId.startsWith("local_") }, "雲端草稿指向 local_ id")
-            assertTrue(base.serverDeals.keys.none { it.startsWith("local_") }, "雲端案子有 local_ id")
+            assertTrue(base.serverDeals.keys.none { it.startsWith("local_") }, "雲端商機有 local_ id")
 
             for ((id, cloudDraft) in base.serverDrafts) {
                 val local = vault.draft(id)
@@ -284,7 +284,7 @@ class DealAssignmentLifecyclePropertyTest {
             }
             assertTrue(
                 undoneNewDealNames.none { name -> base.serverDeals.values.any { it.shortName == name } },
-                "被復原掉的開新案在雲端留下幽靈案：${undoneNewDealNames.filter { name -> base.serverDeals.values.any { it.shortName == name } }}",
+                "被復原掉的新增商機在雲端留下幽靈案：${undoneNewDealNames.filter { name -> base.serverDeals.values.any { it.shortName == name } }}",
             )
             return base.assignCalls.size
         } catch (error: Throwable) {
@@ -332,7 +332,7 @@ class DealAssignmentLifecyclePropertyTest {
             val fault = nextAssignFault
             nextAssignFault = null
             return when (fault) {
-                AssignFault.NOT_FOUND -> throw ApiException("not_found", 404, "找不到這個案子")
+                AssignFault.NOT_FOUND -> throw ApiException("not_found", 404, "找不到這個商機")
                 AssignFault.CONFLICT_409 -> throw ApiException("conflict", 409, "這個 client_mutation_id 已用於其他操作")
                 AssignFault.TIMEOUT_BEFORE -> throw ApiException.network(IOException("timeout before commit"))
                 AssignFault.SERVER_500 -> throw ApiException("internal", 500, "internal error")

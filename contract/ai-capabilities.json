@@ -214,6 +214,8 @@
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 可建議新品牌名（brandName）；POST /v1/brands 建立品牌目錄項目。",
       "sources": [
+        "android:T1Actions.submitBrandName",
+        "android:BrandNameController.submit",
         "cloud:POST /v1/brands"
       ]
     },
@@ -223,6 +225,8 @@
       "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 rename_brand 建議只在訊息明確顯示品牌正式名稱、改名或錯字時提出（暱稱與簡稱不建議）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用，走與 POST /v1/brands/:brandId/renames 相同的手動改名路徑；新名稱跟另一個既有品牌同名或業務已改過時不套用。",
       "sources": [
         "android:T1Actions.completeStatusUpdate",
+        "android:T1Actions.submitBrandName",
+        "android:BrandNameController.submit",
         "cloud:POST /v1/brands/:brandId/renames",
         "cloud:POST /v1/deals/:dealId/update-suggestions",
         "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"
@@ -233,6 +237,8 @@
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 可給新案短名（shortName）；POST /v1/brands/:brandId/deals 建立案子。",
       "sources": [
+        "android:T1Actions.submitDealName",
+        "android:DealNameController.submit",
         "cloud:POST /v1/brands/:brandId/deals"
       ]
     },
@@ -241,6 +247,8 @@
       "ai": "human-only",
       "reason": "案子改名目前沒有 AI 入口，只有使用者能改。",
       "sources": [
+        "android:T1Actions.submitDealName",
+        "android:DealNameController.submit",
         "cloud:POST /v1/deals/:dealId/renames"
       ]
     },

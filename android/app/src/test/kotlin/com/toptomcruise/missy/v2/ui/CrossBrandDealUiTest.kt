@@ -92,7 +92,7 @@ class CrossBrandDealUiTest {
         compose.waitForIdle()
         val groups = groupOrder()
         assertEquals(
-            "猜到的品牌（這場的品牌）排第一組，其餘照雲端給的案子順序",
+            "猜到的品牌（這場的品牌）排第一組，其餘照雲端給的商機順序",
             listOf("brand_shanwu", "brand_qinghe"),
             groups,
         )
@@ -197,7 +197,7 @@ class CrossBrandDealUiTest {
         settle()
         assertTrue("放棄後不能再亮著重試", !row("deal-cross-retry"))
         assertTrue("放棄後也不該留著放棄", !row("deal-cross-discard"))
-        assertEquals("放棄後回到原本的案子", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
+        assertEquals("放棄後回到原本的商機", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
         assertEquals(DealAssignmentStateUi.UNASSIGNED, presenter.ui.value.draft?.deal?.status)
         assertTrue(
             "放棄之後要有交代（notice=${presenter.ui.value.notice?.message}）",
@@ -235,9 +235,9 @@ class CrossBrandDealUiTest {
             DealAssignmentStateUi.UNASSIGNED,
             deal?.status,
         )
-        assertEquals("未歸案就沒有案子", "", deal?.dealId)
+        assertEquals("未歸案就沒有商機", "", deal?.dealId)
         assertEquals("品牌回到原本那一個", "brand_shanwu", deal?.brandId)
-        assertTrue("草稿頁要回到「這場是哪個案子？」", row("deal-pick"))
+        assertTrue("草稿頁要回到「這場是哪個商機？」", row("deal-pick"))
         assertTrue("要走未歸案那一張卡（不是已歸到）", row("deal-unassigned"))
     }
 
