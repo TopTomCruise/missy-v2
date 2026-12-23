@@ -366,7 +366,8 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
       expect(result.value.pending.map((item) => item.questionKey)).toEqual(
         FIXED_DRAFT_PLAN.pending.map((item) => item.questionKey),
       );
-      expect(result.usage?.totalTokens).toBe(11_000);
+      // 同時送的兩份都回報了用量，兩份都算（票 #401）。
+      expect(result.usage?.totalTokens).toBe(22_000);
     }
 
     const body = JSON.parse(upstream.requests[0]?.body ?? "{}") as {
@@ -433,7 +434,7 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
     const upstream = fakeUpstream(() => ({ sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: '{"summary"' } }] })}\n\n`], stall: true }));
     const result = await llmClient(upstream.fetch, { attempts: 2, idleTimeoutMs: 20 }).draft(draftInput());
 
-    expect(upstream.requests.length).toBe(2);
+    expect(upstream.requests.length).toBe(3);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });
@@ -446,7 +447,8 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
       idleTimeoutMs: 1_000,
     }).draft(draftInput());
 
-    expect(upstream.requests.length).toBe(1);
+    // 只有同時送的那兩份，沒有重打。
+    expect(upstream.requests.length).toBe(2);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });
@@ -468,7 +470,7 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
 
     const dead = fakeUpstream(() => ({ status: 524, json: { error: "timeout" } }));
     const failed = await llmClient(dead.fetch, { attempts: 2 }).draft(draftInput());
-    expect(dead.requests.length).toBe(2);
+    expect(dead.requests.length).toBe(3);
     expect(failed.ok).toBe(false);
     if (!failed.ok) expect(failed.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });
@@ -476,13 +478,13 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
   it("400 不重試；壞掉的 JSON 重試兩次後回 502（不是 400）", async () => {
     const rejected = fakeUpstream(() => ({ status: 400, json: { error: "bad request" } }));
     const rejectedResult = await llmClient(rejected.fetch).draft(draftInput());
-    expect(rejected.requests.length).toBe(1);
+    expect(rejected.requests.length).toBe(2);
     expect(rejectedResult.ok).toBe(false);
     if (!rejectedResult.ok) expect(rejectedResult.failure).toBe(SummarizeFailure.INPUT_REJECTED);
 
     const malformed = fakeUpstream(() => sseReply("{ not json"));
     const malformedResult = await llmClient(malformed.fetch).draft(draftInput());
-    expect(malformed.requests.length).toBe(3);
+    expect(malformed.requests.length).toBe(4);
     expect(malformedResult.ok).toBe(false);
     if (!malformedResult.ok) expect(malformedResult.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });

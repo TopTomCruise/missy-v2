@@ -74,7 +74,7 @@ import {
   type TraceId,
 } from "./ids";
 import type { ClaimHandover } from "./workspace-do";
-import { logRequest, type EventJudgementLog, type RouteName } from "./log";
+import { logDraft, logRequest, type EventJudgementLog, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
 import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
@@ -1112,6 +1112,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
+      const draftingAt = deps.now();
       const drafted = await providers.llm.draft({
         workspaceId: ctx.workspaceId,
         brandId: requestedBrandId ?? fallbackBrandId,
@@ -1124,6 +1125,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         contacts,
         rememberedTerms,
       });
+      if (drafted.run !== undefined) {
+        logDraft({
+          evt: "draft",
+          traceId: c.get("traceId"),
+          workspaceId: ctx.workspaceId,
+          durationMs: Math.max(0, deps.now() - draftingAt),
+          ...drafted.run,
+        });
+      }
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
       actualTokens = drafted.usage?.totalTokens ?? null;
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);

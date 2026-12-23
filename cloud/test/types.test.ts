@@ -5,7 +5,7 @@ import type { WorkspaceContext } from "../src/auth";
 import type { ContactCandidate, ContactWriteInput } from "../src/contacts";
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
-import { logRequest, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
+import { logRequest, type DraftLogEvent, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
 import type { SttClient } from "../src/providers/stt";
 import type { DraftIngest, SegmentIngest } from "../src/workspace-do";
 
@@ -47,6 +47,10 @@ type _LogHasNoContactPii = AssertFalse<
 // 行程判斷日誌只能有筆數與結果類別，不能有標題、occurrence key 或例子。
 type _LogEventJudgementsHasNoTitles = AssertFalse<
   NoKey<NonNullable<NonNullable<Parameters<typeof logRequest>[0]["eventJudgements"]>>, "titles" | "title" | "occurrenceKey" | "examples">
+>;
+// 草稿紀錄只有數字與固定代碼（票 #401）：內容、品牌、檔名與核對碼都沒有欄位可放。
+type _DraftLogHasNoContent = AssertFalse<
+  NoKey<DraftLogEvent, "transcript" | "draft" | "brandId" | "brandName" | "recordingId" | "fileName" | "ack" | "code" | "details">
 >;
 // 上游刪除事件只能有資源、次數、狀態碼；內容與金鑰在型別上就進不來。
 type _CleanupEventHasNoContent = AssertFalse<NoKey<UpstreamCleanupEvent, "transcript" | "text" | "apiKey" | "terms">>;
