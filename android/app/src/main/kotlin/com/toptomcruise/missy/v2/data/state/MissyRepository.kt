@@ -5,6 +5,7 @@ import android.os.StatFs
 import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterAttachment
@@ -2763,7 +2764,10 @@ class MissyRepository(
         }
     }
 
-    /** 最近有更新的在前：取品牌、商機、事實三者雲端時間的最大值；同時間依名稱。 */
+    /**
+     * 最近有更新的在前：取品牌、商機、事實與會議時間的最大值；同時間依名稱。
+     * 會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
+     */
     fun brandList(): List<BrandListEntry> {
         val updated = HashMap<String, Long>()
         fun touch(brandId: String, atMs: Long) {
@@ -2772,10 +2776,15 @@ class MissyRepository(
         brandCatalog.cached().forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
         val deals = vault.allDeals().filter { it.dealId.isNotBlank() }
         deals.forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
-        vault.allDealSnapshots().forEach { snapshot ->
-            snapshot.factsList.forEach { fact ->
-                touch(snapshot.deal.brandId, maxOf(fact.createdAt.toEpochMs(), fact.confirmedAt.toEpochMs()))
-            }
+        fun touchFacts(brandId: String, facts: List<BrandFact>) =
+            facts.forEach { touch(brandId, maxOf(it.createdAt.toEpochMs(), it.confirmedAt.toEpochMs())) }
+        vault.allDealSnapshots().forEach { touchFacts(it.deal.brandId, it.factsList) }
+        val sessions = vault.allSessions().associateBy { it.recording_id }
+        vault.allDrafts().forEach { row ->
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return@forEach
+            touch(draft.brandId, draft.transcript.completedAt.toEpochMs())
+            sessions[draft.recordingId]?.let { touch(draft.brandId, it.ended_at ?: it.started_at) }
+            touchFacts(draft.brandId, draft.brandFactsList)
         }
         val counts = deals.groupingBy { it.brandId }.eachCount()
         return vault.selectableBrandNames()

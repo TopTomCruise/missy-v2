@@ -2876,6 +2876,61 @@ class ContactUiJourneyTest {
     }
 
     @Test
+    fun 剛歸案的會議有新事實_那個品牌排到清單最前面() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrandAt(brandId, "晴禾選品", 1_000)
+        seedBrandAt(brandHong, "泓宇餐飲", 5_000)
+        val fact = dealFact("fact_new", brandId, "五店年底前全部上線").toBuilder()
+            .setCreatedAt(timestampFromEpochMillis(9_000))
+            .build()
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = draftId,
+                dealId = dealId,
+                dealShortName = "五店擴點",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                factList = listOf(fact),
+                brandId = brandId,
+                brandDisplayName = "晴禾選品",
+            ),
+        )
+
+        pressBrandTab()
+        awaitTag("brand-row:$brandHong")
+        assertEquals(listOf(brandId, brandHong), listedBrands(brandId, brandHong))
+    }
+
+    @Test
+    fun 剛開完的會議歸到既有商機_沒有新事實_那個品牌也排到最前面() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrandAt(brandId, "晴禾選品", 1_000)
+        seedBrandAt(brandHong, "泓宇餐飲", 5_000)
+        val started = clock.nowMs() - 60_000
+        vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = "rec_$draftId", workspace_id = workspace, device_id = "device_test", meeting_id = "",
+                brand_id = brandId, started_at = started, ended_at = clock.nowMs(), duration_ms = 60_000,
+                segment_count = 1, consent_version = 3, audio_expires_at = started + 604_800_000,
+                transcript_expires_at = started + 2_592_000_000, interrupted_at = null,
+            ),
+        )
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = draftId,
+                dealId = dealId,
+                dealShortName = "五店擴點",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                brandId = brandId,
+                brandDisplayName = "晴禾選品",
+            ),
+        )
+
+        pressBrandTab()
+        awaitTag("brand-row:$brandHong")
+        assertEquals(listOf(brandId, brandHong), listedBrands(brandId, brandHong))
+    }
+
+    @Test
     fun 只有一個品牌也先到清單() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
 
