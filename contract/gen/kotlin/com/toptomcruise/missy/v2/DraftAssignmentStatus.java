@@ -144,7 +144,7 @@ public enum DraftAssignmentStatus
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.DealProto.getDescriptor().getEnumTypes().get(0);
+    return com.toptomcruise.missy.v2.DealProto.getDescriptor().getEnumTypes().get(2);
   }
 
   private static final DraftAssignmentStatus[] VALUES = values();

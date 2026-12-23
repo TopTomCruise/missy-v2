@@ -122,7 +122,7 @@ public enum DraftAssignmentTarget
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.DealProto.getDescriptor().getEnumTypes().get(2);
+    return com.toptomcruise.missy.v2.DealProto.getDescriptor().getEnumTypes().get(4);
   }
 
   private static final DraftAssignmentTarget[] VALUES = values();

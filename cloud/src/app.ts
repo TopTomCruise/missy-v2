@@ -1288,6 +1288,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/stage", name: "deal_stage" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).changeDealStage(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
   /** 更新狀況：一段文字產生案情更新建議（票 #222）；只寫建議，不動案情與待辦。 */
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/update-suggestions", name: "deal_update_create" }, async (c) => {
     const ctx = workspace(c);

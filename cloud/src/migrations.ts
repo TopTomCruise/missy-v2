@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 interface Migration {
   readonly version: number;
@@ -393,6 +393,20 @@ const V18: readonly string[] = [
    WHERE short_name = brand_id`,
 ];
 
+// v19：商機階段與只增不改的階段紀錄（票 #395）。舊商機變潛在（欄位預設值），不補假紀錄，
+// 也不動 revision 與 updated_at：品牌清單照最近更新排序，資料升級不算有更新。
+const V19: readonly MigrationStep[] = [
+  ...addColumn("deal", "stage", "ALTER TABLE deal ADD COLUMN stage INTEGER NOT NULL DEFAULT 1"),
+  `CREATE TABLE IF NOT EXISTS deal_stage_change (
+     deal_id TEXT NOT NULL,
+     from_stage INTEGER NOT NULL,
+     to_stage INTEGER NOT NULL,
+     changed_at TEXT NOT NULL,
+     actor INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS deal_stage_change_deal ON deal_stage_change (deal_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -412,6 +426,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 16, statements: V16 },
   { version: 17, statements: V17 },
   { version: 18, statements: V18 },
+  { version: 19, statements: V19 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

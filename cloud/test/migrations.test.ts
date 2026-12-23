@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -727,11 +727,13 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       );
       const factColumns =
         "brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json";
+      // v19 多了 stage 欄（票 #395）；這裡比的是舊欄位原封不動。
+      const dealColumns = "deal_id, brand_id, short_name, revision, created_at, updated_at";
       const todoColumns =
         "todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id";
       const before = {
         brand: sql.exec("SELECT brand_id, display_name, revision, created_at, updated_at FROM brand").toArray(),
-        deal: sql.exec("SELECT * FROM deal").toArray(),
+        deal: sql.exec(`SELECT ${dealColumns} FROM deal`).toArray(),
         fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
         todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
         receipt: sql.exec("SELECT * FROM receipt").toArray(),
@@ -743,7 +745,7 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       const rerun = migrate(sql);
       const after = {
         brand: sql.exec("SELECT brand_id, display_name, revision, created_at, updated_at FROM brand").toArray(),
-        deal: sql.exec("SELECT * FROM deal").toArray(),
+        deal: sql.exec(`SELECT ${dealColumns} FROM deal`).toArray(),
         fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
         todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
         receipt: sql.exec("SELECT * FROM receipt").toArray(),
@@ -952,7 +954,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
   });
 });
 
@@ -1003,7 +1005,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
   });
 });
 
@@ -1046,8 +1048,8 @@ describe("代碼商機名稱升級（v17 → v18）", () => {
     });
 
     expect(result.atV17).toBe(17);
-    expect(result.atLatest).toBe(18);
-    expect(result.rerun).toBe(18);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.upgraded.map(({ deal_id, short_name, revision }) => ({ deal_id, short_name, revision }))).toEqual([
       { deal_id: "deal_code", short_name: "未命名商機", revision: 2 },
       { deal_id: "deal_other", short_name: "brand_3a71", revision: 2 },
