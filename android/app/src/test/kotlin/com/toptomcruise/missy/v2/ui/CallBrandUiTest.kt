@@ -413,7 +413,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         val step = HandoffIntake.of(payload) as HandoffIntake.Step.Accept
         val result = account.repository.acceptCallHandoff(
             step.handoff,
-            HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             VerifiedCallerName.read(payload, step.handoff),
             VerifiedCallerName.readPhone(payload, step.handoff),
             VerifiedCallerName.readLineName(payload, step.handoff),

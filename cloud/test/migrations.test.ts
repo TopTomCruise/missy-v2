@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -469,7 +469,7 @@ describe("案子升級（v6 → v7）", () => {
     );
     expect(deals.status).toBe(200);
     expect(deals.body.deals).toEqual([
-      expect.objectContaining({ dealId: "deal_qinghe", brandId: "brand_qinghe", shortName: "brand_qinghe", revision: "1" }),
+      expect.objectContaining({ dealId: "deal_qinghe", brandId: "brand_qinghe", shortName: "未命名商機", revision: "2" }),
     ]);
 
     // 查一個案子只看到自己的：另一個品牌的舊資料不會混進來。
@@ -924,7 +924,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
         .exec("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'contact_active_email'")
         .toArray() as { sql: string }[];
       // 模擬中斷重跑：表已存在但版本號沒落帳，再跑一次仍收斂且不動舊資料。
-      sql.exec("DELETE FROM schema_migration WHERE version = 17");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 17");
       const rerun = migrate(sql);
       const draftAgain = sql
         .exec("SELECT draft_id, recording_id, brand_id, revision, state, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v15'")
@@ -936,8 +936,8 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     });
 
     expect(result.atV15).toBe(15);
-    expect(result.atLatest).toBe(17);
-    expect(result.rerun).toBe(17);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.draft).toEqual({
       draft_id: "draft_v15",
       recording_id: "rec_v15",
@@ -952,7 +952,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }]);
   });
 });
 
@@ -982,7 +982,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
         .one() as Record<string, unknown>;
       const contactTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact'").toArray();
       // 模擬中斷重跑：表已存在但版本號沒落帳，再跑一次仍收斂且不動舊資料。
-      sql.exec("DELETE FROM schema_migration WHERE version = 17");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 17");
       const rerun = migrate(sql);
       const draftAgain = sql
         .exec("SELECT draft_id, revision, terminology_suggestions_json FROM draft WHERE draft_id = 'draft_v16'")
@@ -994,8 +994,8 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
 
     expect(result.atV16).toBe(16);
-    expect(result.atLatest).toBe(17);
-    expect(result.rerun).toBe(17);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.draft).toEqual({
       draft_id: "draft_v16",
       revision: 3,
@@ -1003,6 +1003,58 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }]);
+  });
+});
+
+describe("代碼商機名稱升級（v17 → v18）", () => {
+  it("只把名稱等於自己品牌代碼的商機改成「未命名商機」並加版號，改過名的不動，重跑結果一樣", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV17 = migrate(sql, 17);
+      const insert = (dealId: string, brandId: string, shortName: string, revision: number) =>
+        sql.exec(
+          `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+          dealId,
+          brandId,
+          shortName,
+          revision,
+        );
+      insert("deal_code", "brand_3a71", "brand_3a71", 1);
+      insert("deal_renamed", "brand_qinghe", "會員系統", 4);
+      // 名稱是「別的」品牌代碼：不是系統自己填的那一種，不動。
+      insert("deal_other", "brand_shanlan", "brand_3a71", 2);
+      const read = () =>
+        sql.exec("SELECT deal_id, short_name, revision, updated_at FROM deal ORDER BY deal_id").toArray() as {
+          deal_id: string;
+          short_name: string;
+          revision: number;
+          updated_at: string;
+        }[];
+
+      const atLatest = migrate(sql);
+      const upgraded = read();
+      sql.exec("DELETE FROM schema_migration WHERE version = 18");
+      const rerun = migrate(sql);
+      return { atV17, atLatest, upgraded, rerun, again: read() };
+    });
+
+    expect(result.atV17).toBe(17);
+    expect(result.atLatest).toBe(18);
+    expect(result.rerun).toBe(18);
+    expect(result.upgraded.map(({ deal_id, short_name, revision }) => ({ deal_id, short_name, revision }))).toEqual([
+      { deal_id: "deal_code", short_name: "未命名商機", revision: 2 },
+      { deal_id: "deal_other", short_name: "brand_3a71", revision: 2 },
+      { deal_id: "deal_renamed", short_name: "會員系統", revision: 4 },
+    ]);
+    // 資料升級不算「有更新」：品牌清單照最近更新排序，動了時間這些品牌會整批跳到最前面。
+    expect(result.upgraded.map((row) => row.updated_at)).toEqual(Array(3).fill("2026-12-01T00:00:00.000Z"));
+    expect(result.again).toEqual(result.upgraded);
   });
 });

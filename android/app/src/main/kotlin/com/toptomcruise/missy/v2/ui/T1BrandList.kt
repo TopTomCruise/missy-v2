@@ -137,7 +137,7 @@ private fun EmptyBrands(onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BrandCard(content: @Composable () -> Unit) {
+internal fun BrandCard(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.card)
     Column(
         Modifier

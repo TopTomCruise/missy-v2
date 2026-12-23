@@ -304,7 +304,7 @@ data class HomeView(
     /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
     val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
-    /** 票 #339：略過中、還救得回來的私人通話數。 */
+    /** 票 #339：略過中、還救得回來的通話數。 */
     val skippedCount: Int = 0,
 )
 
@@ -413,6 +413,8 @@ data class DealTodoView(
     val sync: MutationSyncView? = null,
     /** 按過稍後、喚回時間還在。 */
     val hasWakeTime: Boolean = false,
+    /** 原始期限（排「下一步」用）；沒有期限是 null。 */
+    val dueDate: String? = null,
 )
 
 /** 案情事實的確認層級（票 #58）：已確認＝白底墨色勾；客戶希望＝黃底旗標。 */
@@ -1360,6 +1362,11 @@ interface T1Actions {
     fun submitBrandName(name: String) = Unit
     fun dismissBrandName() = Unit
     fun openBrands() = Unit
+    /** 票 #367：品牌頁新增商機、商機頁點名稱改名；[status] 是新增時順手寫的現況。 */
+    fun openNewDeal() = Unit
+    fun openRenameDeal() = Unit
+    fun submitDealName(name: String, status: String) = Unit
+    fun dismissDealName() = Unit
     /** 從品牌頁的個案卡進去看案情（S9）。 */
     fun openDeal(dealId: String) = Unit
     /** 案情頁返回品牌頁。 */
@@ -1474,6 +1481,8 @@ data class T1Ui(
     val brandList: BrandListView? = null,
     /** 票 #366：新增品牌／改名稱的面板；null＝沒開。 */
     val brandNamePanel: BrandNamePanelView? = null,
+    /** 票 #367：新增商機／改名稱的面板；null＝沒開。 */
+    val dealNamePanel: DealNamePanelView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
     /** 票 #224：更新狀況的全螢幕輸入、送出中與待處理建議卡。 */
@@ -1527,6 +1536,20 @@ data class BrandNamePanelView(
     val brandId: String?,
     val initialName: String,
     val others: List<BrandRowView>,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflictName: String? = null,
+)
+
+/** 票 #367：[dealId] 為 null＝新增；[others] 是同一品牌的其他商機（拿來比同名）。 */
+data class DealNamePanelView(
+    val token: Int,
+    val brandId: String,
+    val brandName: String,
+    val dealId: String?,
+    val initialName: String,
+    val others: List<DealOptionView>,
     val online: Boolean,
     val busy: Boolean = false,
     val error: String? = null,

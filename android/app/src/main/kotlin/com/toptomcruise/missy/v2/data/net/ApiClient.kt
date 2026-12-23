@@ -150,6 +150,14 @@ interface CloudApi {
     suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能歸案")
 
+    /** `POST /v1/brands/:brandId/deals`：品牌頁手動新增商機；同一個 client_mutation_id 重送拿回同一案。 */
+    suspend fun createDeal(brandId: String, bodyJson: String): DealMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端不能建立商機")
+
+    /** `POST /v1/deals/:dealId/renames`：只改短名稱；版本對不上回 CONFLICT 與目前的商機。 */
+    suspend fun renameDeal(dealId: String, bodyJson: String): DealMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端不能改商機名稱")
+
     /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
     suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
 
@@ -262,7 +270,7 @@ class ApiClient(
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
-        // 只帶第一段原始音檔與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
+        // 只帶第一段開頭的音檔（票 #385：最多 3 分鐘）與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
         val response = executeJudgement(
             request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
         )
@@ -360,6 +368,16 @@ class ApiClient(
     override suspend fun listDeals(brandId: String): DealList = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/deals").get())
         DealList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun createDeal(brandId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/brands/$brandId/deals").post(bodyJson.toRequestBody(jsonMedia)))
+        DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun renameDeal(dealId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/deals/$dealId/renames").post(bodyJson.toRequestBody(jsonMedia)))
+        DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun listBrands(): BrandList = withContext(Dispatchers.IO) {

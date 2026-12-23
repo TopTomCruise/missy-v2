@@ -26,7 +26,7 @@ class HandoffContactMatchTest {
     private fun accept(handoffId: String, phone: String?): CallHandoffResult.Stored {
         val result = store().accept(
             handoff = HandoffFixtures.handoff(handoffId = handoffId),
-            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(32_000)) },
+            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)) },
             verifiedCallerName = null,
             verifiedPhoneNumber = phone,
         )
@@ -74,14 +74,14 @@ class HandoffContactMatchTest {
         val handoff = HandoffFixtures.handoff(handoffId = "hnd_contact_dup")
         val first = store().accept(
             handoff,
-            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(32_000)) },
+            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)) },
             verifiedCallerName = null,
             verifiedPhoneNumber = "0912-345-678",
         ) as CallHandoffResult.Stored
         clock.now += 5_000
         val second = store().accept(
             handoff,
-            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(32_000)) },
+            open = { ByteArrayInputStream(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)) },
             verifiedCallerName = null,
             verifiedPhoneNumber = "0912-345-678",
         ) as CallHandoffResult.Stored

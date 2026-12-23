@@ -100,7 +100,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         fun receive(handoffId: String): String {
             val stored = account.repository.acceptCallHandoff(
                 handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 2),
-                open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = "陳怡君",
                 verifiedPhoneNumber = "0912-345-678",
             ) as CallHandoffResult.Stored
@@ -121,16 +121,16 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
         compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
-        compose.waitUntilAtLeastOneExists(hasText("略過 1 通私人通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("略過 1 通通話"), 10_000)
 
         click(hasTestTag("skipped-entry"), scroll = true)
-        compose.waitUntilAtLeastOneExists(hasText("略過的私人通話"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("略過的通話"), 5_000)
         compose.waitUntilAtLeastOneExists(hasText("陳怡君"), 5_000)
         click(hasText("這是業務通話") and hasClickAction())
         awaitIdle { account.vault.callSkips.isRescuing(first) }
         process(app, first)
         awaitIdle { account.vault.draftRow("draft_hnd_339_first") != null }
-        compose.waitUntilAtLeastOneExists(hasText("目前沒有略過的私人通話"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("目前沒有略過的通話"), 5_000)
         assertEquals("同一通不再判斷", 1, cloud.judgements.size)
 
         // 草稿頁 → 這是私人通話 → 勾以後都略過 → 4 秒內復原：草稿回來、規則撤掉。
@@ -161,7 +161,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         assertEquals("以後都略過的直接略過，不問模型", judged, cloud.judgements.size)
         assertTrue(account.vault.callSkips.isHeld(second))
 
-        compose.waitUntilAtLeastOneExists(hasText("略過 2 通私人通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("略過 2 通通話"), 10_000)
         click(hasTestTag("skipped-entry"), scroll = true)
         compose.waitUntilAtLeastOneExists(hasText("取消略過"), 5_000)
         click(hasText("取消略過") and hasClickAction(), scroll = true)
@@ -177,7 +177,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         val account = app.currentAccount()
         account.repository.acceptCallHandoff(
             handoff = HandoffFixtures.handoff(handoffId = "hnd_339_waiting", segments = 2),
-            open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = "陳怡君",
         )
 
@@ -248,7 +248,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
             val stored = account.repository.acceptCallHandoff(
                 handoff = HandoffFixtures.handoff(handoffId = handoffId, segments = 1)
                     .copy(occurredAtMs = clock.nowMs() - 60_000),
-                open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+                open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = null,
                 verifiedPhoneNumber = phone,
             ) as CallHandoffResult.Stored

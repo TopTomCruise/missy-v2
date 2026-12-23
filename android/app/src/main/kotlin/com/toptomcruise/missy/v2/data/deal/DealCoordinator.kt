@@ -10,8 +10,10 @@ import com.toptomcruise.missy.v2.BrandFactAction
 import com.toptomcruise.missy.v2.BrandFactActionKind
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.BrandFactState
+import com.toptomcruise.missy.v2.CreateDeal
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
@@ -19,6 +21,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.RenameDeal
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -52,6 +55,20 @@ import kotlinx.coroutines.flow.update
 import java.time.ZoneId
 import java.util.UUID
 
+/** 票 #367：品牌頁手動新增與改名商機的結果。 */
+sealed interface DealWriteResult {
+    data class Saved(val deal: Deal) : DealWriteResult
+    /** 版本對不上：[latest] 是雲端現在的樣子（已寫進本機）。 */
+    data class Conflict(val latest: Deal) : DealWriteResult
+    data class Failed(val message: String) : DealWriteResult
+
+    companion object {
+        const val OFFLINE = "沒有網路，連上後再試"
+        const val CREATE_FAILED = "沒有建立成功，請再試一次"
+        const val RENAME_FAILED = "改名沒有成功，請再試一次"
+    }
+}
+
 /**
  * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
  * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
@@ -75,6 +92,65 @@ class DealCoordinator(
     private fun scheduleSend(delayMs: Long) {
         scheduleFlush(delayMs)
         onScheduled(delayMs)
+    }
+
+    // ---------------------------------------------------------------- 品牌頁新增與改名（票 #367）
+
+    /** 只走連網；同一個 [clientMutationId] 重送拿回同一案，不會多建。 */
+    suspend fun createDeal(workspaceId: String, brandId: String, name: String, clientMutationId: String): DealWriteResult {
+        val body = CreateDeal.newBuilder()
+            .setMutation(dealMutation(workspaceId, clientMutationId, brandId, 0))
+            .setBrandId(brandId)
+            .setShortName(name)
+            .build()
+        return writeDeal(workspaceId, DealWriteResult.CREATE_FAILED) { api.createDeal(brandId, ProtoJson.write(body)) }
+    }
+
+    /** 版本對不上時雲端不改，回它現在的樣子。 */
+    suspend fun renameDeal(
+        workspaceId: String,
+        dealId: String,
+        name: String,
+        baseRevision: Long,
+        clientMutationId: String,
+    ): DealWriteResult {
+        val body = RenameDeal.newBuilder()
+            .setMutation(dealMutation(workspaceId, clientMutationId, dealId, baseRevision))
+            .setShortName(name)
+            .build()
+        return writeDeal(workspaceId, DealWriteResult.RENAME_FAILED) { api.renameDeal(dealId, ProtoJson.write(body)) }
+    }
+
+    private fun dealMutation(workspaceId: String, clientMutationId: String, entityId: String, baseRevision: Long): MutationRef =
+        MutationRef.newBuilder()
+            .setWorkspaceId(workspaceId)
+            .setClientMutationId(clientMutationId)
+            .setEntityId(entityId)
+            .setBaseRevision(baseRevision)
+            .build()
+
+    private suspend fun writeDeal(workspaceId: String, failed: String, send: suspend () -> DealMutationResult): DealWriteResult {
+        val result = try {
+            send()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return DealWriteResult.Failed(failed)
+        }
+        val status = result.receipt.status
+        val applied = status == ReceiptStatus.RECEIPT_STATUS_APPLIED
+        if (result.deal.dealId.isBlank() || !applied && status != ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
+            return DealWriteResult.Failed(failed)
+        }
+        val deal = result.deal.toBuilder().setWorkspaceId(result.deal.workspaceId.ifBlank { workspaceId }).build()
+        vault.transaction {
+            vault.saveDeal(deal)
+            // 剛建好的商機沒有事實與待辦：存一份空快照，商機頁才不會一直寫「還沒讀到」。
+            if (deal.revision == 1L && vault.dealSnapshot(deal.dealId) == null) {
+                vault.saveDealSnapshot(DealSnapshot.newBuilder().setWorkspaceId(deal.workspaceId).setDeal(deal).build())
+            }
+        }
+        return if (applied) DealWriteResult.Saved(deal) else DealWriteResult.Conflict(deal)
     }
 
     // ---------------------------------------------------------------- 更新狀況（票 #224）
