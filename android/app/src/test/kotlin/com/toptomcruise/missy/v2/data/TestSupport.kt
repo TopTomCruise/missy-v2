@@ -418,6 +418,37 @@ class FakeCloudApi : CloudApi {
         return brand
     }
 
+    // ---------------------------------------------------------------- 票 #374 和 Missy 對話（假雲端）
+    val chatCalls = mutableListOf<com.toptomcruise.missy.v2.ChatTurnRequest>()
+    /** 模型回什麼由測試決定；預設什麼都不做。 */
+    var chatModel: (com.toptomcruise.missy.v2.ChatTurnRequest) -> com.toptomcruise.missy.v2.ChatTurnResponse =
+        { com.toptomcruise.missy.v2.ChatTurnResponse.getDefaultInstance() }
+    var chatFailure: ApiException? = null
+    var chatGate: CompletableDeferred<Unit>? = null
+    val undoBrandCalls = mutableListOf<String>()
+    var undoBrandFailure: ApiException? = null
+
+    override suspend fun chatTurn(request: com.toptomcruise.missy.v2.ChatTurnRequest): com.toptomcruise.missy.v2.ChatTurnResponse {
+        failIfExpired()
+        chatCalls += request
+        chatGate?.await()
+        chatFailure?.let { failure ->
+            chatFailure = null
+            throw failure
+        }
+        return chatModel(request).toBuilder().setRequestId(request.requestId).build()
+    }
+
+    override suspend fun undoCreateBrand(brandId: String) {
+        failIfExpired()
+        undoBrandCalls += brandId
+        undoBrandFailure?.let { failure ->
+            undoBrandFailure = null
+            throw failure
+        }
+        brands.remove(brandId)
+    }
+
     /** 清單讀取：延遲或失敗（品牌目錄與全部商機各自可控）。 */
     var listBrandsGate: CompletableDeferred<Unit>? = null
     var workspaceDealsGate: CompletableDeferred<Unit>? = null

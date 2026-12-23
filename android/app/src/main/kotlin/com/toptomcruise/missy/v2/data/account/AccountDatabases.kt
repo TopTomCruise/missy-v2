@@ -48,6 +48,7 @@ internal val WORKSPACE_TABLES = listOf(
     "pending_question",
     "deal",
     "deal_snapshot",
+    "chat_entry",
 )
 
 /**

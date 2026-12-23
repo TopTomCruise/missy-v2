@@ -96,6 +96,8 @@ object MissyMotion {
     const val PUSH_MILLIS = 240
     /** 詳情返回。 */
     const val POP_MILLIS = 200
+    /** 票 #374：對話從底部中間的 Missy 圓圈展開；沿用 V0 `MISSY_OPEN_MS`。 */
+    const val MISSY_OPEN_MS = 520
     /** 共享品牌字標／水平軸。 */
     const val SHARED_MILLIS = 340
     /** 卡片飛出。 */

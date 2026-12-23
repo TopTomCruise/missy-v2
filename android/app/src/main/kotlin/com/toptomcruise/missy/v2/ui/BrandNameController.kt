@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
+import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
@@ -119,6 +120,21 @@ internal class BrandNameController(
             rename(data, open.token, open.brandId, normalized)
         }
     }
+
+    /** 票 #374：對話先看有沒有同名；先重讀一次清單（別處剛建的也算），讀不到就看手機現有的。 */
+    suspend fun sameNameAs(name: String): List<BrandRowView> {
+        val data = repository() ?: return emptyList()
+        data.refreshBrandCatalog()
+        return rows(dealsReady = false).filter { BrandNameRules.sameName(it.name, name) }
+    }
+
+    /** 票 #374：對話建立品牌走這裡；編號由那則訊息算出來，重送不會多建。 */
+    suspend fun createFromChat(requestId: String, rawName: String): BrandCreateResult =
+        repository()?.createBrand(requestId, rawName) ?: BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+
+    /** 票 #374：品牌卡上的「復原」。 */
+    suspend fun undoFromChat(brandId: String): BrandUndoResult =
+        repository()?.undoCreateBrand(brandId) ?: BrandUndoResult.Failed(BrandUndoResult.UNAVAILABLE)
 
     private fun rows(dealsReady: Boolean): List<BrandRowView> =
         repository()?.brandList().orEmpty().map { entry ->
