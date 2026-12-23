@@ -21,12 +21,15 @@ enum class ChatKind { USER, MISSY, CARD }
  * 聯絡人（票 #375）：CONTACT_CREATED（人沒改過時可復原）、CONTACT_EXISTING（本來就有）、CONTACT_SAME（同名，等他決定）、
  * CONTACT_PICK（品牌同名，等他點要加到哪一家）、CONTACT_FAILED（沒送出，可再試）、CONTACT_UNDONE、CONTACT_KEPT（人改過，不收回）、
  * CONTACT_SENDING（整則訊息送出中的記號，不顯示）、CONTACT_UNCONFIRMED（送過、沒確認成功；再試用同一個編號、不再比對本機重複）。
+ * 商機（DEAL_*）：同聯絡人那一組，多一個 DEAL_USED（雲端說已經用過，不收回）。
  */
 enum class ChatState {
     SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED,
     RENAME_PICK, RENAME_SAME, RENAMING, RENAMED, RENAME_FAILED, RENAME_CONFLICT, RENAME_UNDONE,
     CONTACT_CREATED, CONTACT_EXISTING, CONTACT_SAME, CONTACT_PICK, CONTACT_FAILED, CONTACT_UNDONE, CONTACT_KEPT,
     CONTACT_SENDING, CONTACT_UNCONFIRMED,
+    DEAL_CREATED, DEAL_EXISTING, DEAL_SAME, DEAL_PICK, DEAL_FAILED, DEAL_UNDONE, DEAL_KEPT, DEAL_USED,
+    DEAL_SENDING, DEAL_UNCONFIRMED,
 }
 
 /** 對話裡一次改名：改哪一家、原名（復原用）、新名稱、改之前的版本。 */
@@ -46,6 +49,7 @@ data class ChatCard(val kind: String, val id: String) {
     companion object {
         const val BRAND = "brand"
         const val CONTACT = "contact"
+        const val DEAL = "deal"
     }
 }
 

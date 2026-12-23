@@ -57,6 +57,7 @@ import {
   DealMutationResultSchema,
   DealSchema,
   DealSnapshotSchema,
+  UndoCreateDealResultSchema,
   AssignDraftSchema,
   DraftAssignmentSource,
   DraftAssignmentStatus,
@@ -141,6 +142,7 @@ import {
 import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
+import { brandInUse, dealInUse, undoOnce } from "./undoCreate";
 import {
   CONTACT_STATE_ACTIVE,
   MAX_CONTACT_BRANDS,
@@ -2987,48 +2989,20 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  /**
-   * 票 #374：收回剛剛那次建立。重放鍵由伺服器組（含 `/`，客戶端的 id 撞不到），
-   * 回應遺失後重送拿得回同一份結果。
-   */
+  /** 票 #374：收回剛剛那次建立。 */
   async undoCreateBrand(ctx: WorkspaceContext, brandIdRaw: string): Promise<string> {
     this.authorize(ctx);
     const brandId = BrandId.parse(brandIdRaw);
     if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
-    const key = `undo-create/${brandId}`;
-    return this.ctx.storage.transactionSync(() => {
-      const done = this.sql().exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", key).toArray()[0];
-      if (done !== undefined) return text(done, "receipt_json");
-      // 別的帳號的品牌不在這個 DO 裡：讀不到就是 404。
-      const brand = this.loadBrand(brandId);
-      if (brand === null) throw ApiError.notFound("找不到這個品牌");
-      if (brand.revision !== 1 || this.brandInUse(brandId)) throw ApiError.conflict("這個品牌已經用過，不能復原");
-      this.sql().exec("DELETE FROM brand WHERE brand_id = ?", brandId);
-      const result = JSON.stringify(toJson(UndoCreateBrandResultSchema, create(UndoCreateBrandResultSchema, { brandId })));
-      this.sql().exec(
-        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES (?, 'brand_undo_create', ?)",
-        key,
-        result,
-      );
-      return result;
-    });
-  }
-
-  /** 底下有沒有東西：商機、聯絡人、草稿、事實任一個。 */
-  private brandInUse(brandId: BrandId): boolean {
-    return (
-      this.sql()
-        .exec(
-          `SELECT 1 FROM deal WHERE brand_id = ?1
-           UNION ALL SELECT 1 FROM draft WHERE brand_id = ?1
-           UNION ALL SELECT 1 FROM brand_fact WHERE brand_id = ?1
-           UNION ALL SELECT 1 FROM contact_brand cb JOIN contact c ON c.contact_id = cb.contact_id
-                     WHERE cb.brand_id = ?1 AND c.state = ?2
-           LIMIT 1`,
-          brandId,
-          ContactState.ACTIVE,
-        )
-        .toArray().length > 0
+    return this.ctx.storage.transactionSync(() =>
+      undoOnce(this.sql(), `undo-create/${brandId}`, "brand_undo_create", () => {
+        // 別的帳號的品牌不在這個 DO 裡：讀不到就是 404。
+        const brand = this.loadBrand(brandId);
+        if (brand === null) throw ApiError.notFound("找不到這個品牌");
+        if (brand.revision !== 1 || brandInUse(this.sql(), brandId)) throw ApiError.conflict("這個品牌已經用過，不能復原");
+        this.sql().exec("DELETE FROM brand WHERE brand_id = ?", brandId);
+        return JSON.stringify(toJson(UndoCreateBrandResultSchema, create(UndoCreateBrandResultSchema, { brandId })));
+      }),
     );
   }
 
@@ -3490,6 +3464,22 @@ export class WorkspaceDO extends DurableObject<Env> {
       const deal = this.insertDeal(brandId, shortName);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
+  }
+
+  /** 票 #375：收回剛剛那次建立（同 [undoCreateBrand] 的規則）：版本仍是 1、底下什麼都沒掛才刪。 */
+  async undoCreateDeal(ctx: WorkspaceContext, dealIdRaw: string): Promise<string> {
+    this.authorize(ctx);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    return this.ctx.storage.transactionSync(() =>
+      undoOnce(this.sql(), `undo-create/${dealId}`, "deal_undo_create", () => {
+        const deal = this.loadDeal(dealId);
+        if (deal === null) throw ApiError.notFound("找不到這個商機");
+        if (deal.revision !== 1 || dealInUse(this.sql(), dealId)) throw ApiError.conflict("這個商機已經用過，不能復原");
+        this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
+        return JSON.stringify(toJson(UndoCreateDealResultSchema, create(UndoCreateDealResultSchema, { dealId })));
+      }),
+    );
   }
 
   /** 只改短名稱；案子裡的事實、待辦、草稿一概不動。 */

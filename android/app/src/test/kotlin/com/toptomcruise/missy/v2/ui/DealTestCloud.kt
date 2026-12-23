@@ -217,6 +217,23 @@ class DealFakeCloud(
         return result
     }
 
+    // ---- 票 #375：收回剛建的商機 ----
+
+    val dealUndoCalls = mutableListOf<String>()
+    private val undoneDeals = mutableSetOf<String>()
+
+    override suspend fun undoCreateDeal(dealId: String) {
+        dealUndoCalls += dealId
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (dealId in undoneDeals) return
+        val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
+        val used = deal.revision != 1L || dealFacts[dealId].orEmpty().isNotEmpty() || dealTodos[dealId].orEmpty().isNotEmpty() ||
+            serverDrafts.values.any { it.dealId == dealId } || deal.notesRevision > 0
+        if (used) throw ApiException("conflict", 409, "這個商機已經用過，不能復原")
+        serverDeals.remove(dealId)
+        undoneDeals += dealId
+    }
+
     // ---- 票 #395：改商機階段 ----
 
     data class DealStageCall(val dealId: String, val clientMutationId: String, val baseRevision: Long, val stage: DealStage)

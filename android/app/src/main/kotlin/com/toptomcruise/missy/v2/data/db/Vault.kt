@@ -1705,6 +1705,10 @@ class Vault(
         q.deleteDeal(dealId)
     }
 
+    fun deleteDealSnapshot(dealId: String) {
+        q.deleteDealSnapshot(dealId)
+    }
+
     fun dealSnapshotRow(dealId: String): DealSnapshotRow? = q.selectDealSnapshot(dealId).executeAsOneOrNull()
 
     fun dealSnapshot(dealId: String): DealSnapshot? = dealSnapshotRow(dealId)?.let { row ->

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
+import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.data.state.DealDataState
@@ -805,38 +806,15 @@ private fun BrandDeals(page: BrandPageView, actions: T1Actions) {
 
 @Composable
 private fun BrandDealRow(deal: DealSummaryView, actions: T1Actions) {
-    val next = deal.todos.filter { !it.done && !it.closedByUpdate }.minByOrNull { it.dueDate ?: "9999" }
     Box(Modifier.fillMaxWidth().testTag("deal-card:${deal.dealId}")) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MissySizes.rowMinHeight)
-                .clickable(role = Role.Button) { actions.openDeal(deal.dealId) }
-                .testTag("deal-open-card:${deal.dealId}")
-                .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                T1Text(
-                    deal.shortName,
-                    MissyType.titleRow,
-                    modifier = Modifier.missySharedBounds(
-                        key = "deal-short:${deal.dealId}",
-                        tag = "shared-deal-short:${deal.dealId}",
-                    ),
-                )
-                Meta(
-                    when {
-                        next != null -> "下一步：${next.text}"
-                        deal.data == DealDataState.READY -> "還沒有下一步"
-                        deal.data == DealDataState.LOADING -> "正在讀取下一步…"
-                        else -> "還沒讀到下一步"
-                    },
-                )
-            }
-            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-        }
+        DealRow(
+            deal,
+            tag = "deal-open-card:${deal.dealId}",
+            nameModifier = Modifier.missySharedBounds(
+                key = "deal-short:${deal.dealId}",
+                tag = "shared-deal-short:${deal.dealId}",
+            ),
+        ) { actions.openDeal(deal.dealId) }
     }
 }
 
