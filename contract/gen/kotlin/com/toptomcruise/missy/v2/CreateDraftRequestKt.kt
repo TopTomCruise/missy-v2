@@ -433,7 +433,34 @@ public object CreateDraftRequestKt {
 @kotlin.jvm.JvmName("setRememberedTerms")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, RememberedTermsProxy>.clear() {
       _builder.clearRememberedTerms()
-    }}
+    }
+    /**
+     * ```
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * ```
+     *
+     * `string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];`
+     */
+    public var revokePrivateDeletionId: kotlin.String
+      @kotlin.jvm.JvmName("getRevokePrivateDeletionId")
+        get() = _builder.revokePrivateDeletionId
+      @kotlin.jvm.JvmName("setRevokePrivateDeletionId")
+        set(value) {
+        _builder.revokePrivateDeletionId = value
+      }
+    /**
+     * ```
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * ```
+     *
+     * `string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];`
+     */
+    public fun clearRevokePrivateDeletionId() {
+      _builder.clearRevokePrivateDeletionId()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.CreateDraftRequest.copy(block: `com.toptomcruise.missy.v2`.CreateDraftRequestKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.CreateDraftRequest =

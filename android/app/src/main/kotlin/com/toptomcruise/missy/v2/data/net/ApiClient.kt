@@ -109,7 +109,12 @@ interface CloudApi {
         missingRanges: List<TimeRange>,
         /** 手機目前已記住的詞（只帶正確寫法，最近記住的先，最多 200 個）；只在這次請求使用。 */
         rememberedTerms: List<String> = emptyList(),
+        /** 票 #415：救回已標私人的通話時，撤銷的是哪一次雲端刪除；沒有就空字串。 */
+        revokePrivateDeletionId: String = "",
     ): Draft
+    /** 票 #415：刪掉雲端這場錄音的草稿與整理出的內容；同一個編號重送結果一樣。 */
+    suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能刪私人通話")
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
     /**
@@ -374,6 +379,7 @@ class ApiClient(
         segmentCount: Int,
         missingRanges: List<TimeRange>,
         rememberedTerms: List<String>,
+        revokePrivateDeletionId: String,
     ): Draft = withContext(Dispatchers.IO) {
         val ranges = JSONArray()
         for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
@@ -400,11 +406,17 @@ class ApiClient(
             for (term in rememberedTerms) terms.put(term)
             body.put("rememberedTerms", terms)
         }
+        if (revokePrivateDeletionId.isNotEmpty()) body.put("revokePrivateDeletionId", revokePrivateDeletionId)
         val response = execute(
             request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,
         )
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt = withContext(Dispatchers.IO) {
+        val response = postNew("/v1/recordings/$recordingId/private-deletion", bodyJson, "這個版本的雲端還不能刪私人通話")
+        Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun getDraft(draftId: String): Draft = withContext(Dispatchers.IO) {

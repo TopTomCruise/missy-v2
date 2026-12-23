@@ -31,6 +31,11 @@ public final class DraftRequestProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_CreateDraftRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DeletePrivateDraft_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DeletePrivateDraft_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -41,31 +46,36 @@ public final class DraftRequestProto {
   static {
     java.lang.String[] descriptorData = {
       "\n\034missy/v2/draft_request.proto\022\010missy.v2" +
-      "\032\037google/protobuf/timestamp.proto\032\031missy" +
-      "/v2/transcript.proto\032\034missy/v2/transcrip" +
-      "tion.proto\"\237\003\n\022CreateDraftRequest\022\031\n\010bra" +
-      "nd_id\030\001 \001(\tR\007brandId\022;\n\ntranscript\030\002 \003(\013" +
-      "2\033.missy.v2.TranscriptSegmentR\ntranscrip" +
-      "t\0229\n\nstarted_at\030\003 \001(\0132\032.google.protobuf." +
-      "TimestampR\tstartedAt\022\032\n\010timezone\030\004 \001(\tR\010" +
-      "timezone\022\037\n\013duration_ms\030\005 \001(\003R\ndurationM" +
-      "s\022#\n\rsegment_count\030\006 \001(\rR\014segmentCount\022:" +
-      "\n\016missing_ranges\030\007 \003(\0132\023.missy.v2.TimeRa" +
-      "ngeR\rmissingRanges\022-\n\006source\030\010 \001(\0162\025.mis" +
-      "sy.v2.DraftSourceR\006source\022)\n\020remembered_" +
-      "terms\030\t \003(\tR\017rememberedTerms*\237\001\n\013DraftSo" +
-      "urce\022\034\n\030DRAFT_SOURCE_UNSPECIFIED\020\000\022\030\n\024DR" +
-      "AFT_SOURCE_MEETING\020\001\022\033\n\027DRAFT_SOURCE_PHO" +
-      "NE_CALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_CALL\020\003\022\037\n" +
-      "\033DRAFT_SOURCE_IMPORTED_AUDIO\020\004Bo\n\031com.to" +
-      "ptomcruise.missy.v2B\021DraftRequestProtoP\001" +
-      "\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\" +
-      "GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "\032\037google/protobuf/timestamp.proto\032\027missy" +
+      "/v2/mutation.proto\032\031missy/v2/transcript." +
+      "proto\032\034missy/v2/transcription.proto\"\334\003\n\022" +
+      "CreateDraftRequest\022\031\n\010brand_id\030\001 \001(\tR\007br" +
+      "andId\022;\n\ntranscript\030\002 \003(\0132\033.missy.v2.Tra" +
+      "nscriptSegmentR\ntranscript\0229\n\nstarted_at" +
+      "\030\003 \001(\0132\032.google.protobuf.TimestampR\tstar" +
+      "tedAt\022\032\n\010timezone\030\004 \001(\tR\010timezone\022\037\n\013dur" +
+      "ation_ms\030\005 \001(\003R\ndurationMs\022#\n\rsegment_co" +
+      "unt\030\006 \001(\rR\014segmentCount\022:\n\016missing_range" +
+      "s\030\007 \003(\0132\023.missy.v2.TimeRangeR\rmissingRan" +
+      "ges\022-\n\006source\030\010 \001(\0162\025.missy.v2.DraftSour" +
+      "ceR\006source\022)\n\020remembered_terms\030\t \003(\tR\017re" +
+      "memberedTerms\022;\n\032revoke_private_deletion" +
+      "_id\030\n \001(\tR\027revokePrivateDeletionId\"G\n\022De" +
+      "letePrivateDraft\0221\n\010mutation\030\001 \001(\0132\025.mis" +
+      "sy.v2.MutationRefR\010mutation*\237\001\n\013DraftSou" +
+      "rce\022\034\n\030DRAFT_SOURCE_UNSPECIFIED\020\000\022\030\n\024DRA" +
+      "FT_SOURCE_MEETING\020\001\022\033\n\027DRAFT_SOURCE_PHON" +
+      "E_CALL\020\002\022\032\n\026DRAFT_SOURCE_LINE_CALL\020\003\022\037\n\033" +
+      "DRAFT_SOURCE_IMPORTED_AUDIO\020\004Bo\n\031com.top" +
+      "tomcruise.missy.v2B\021DraftRequestProtoP\001\242" +
+      "\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\G" +
+      "PBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.google.protobuf.TimestampProto.getDescriptor(),
+          com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
           com.toptomcruise.missy.v2.TranscriptProto.getDescriptor(),
           com.toptomcruise.missy.v2.TranscriptionProto.getDescriptor(),
         });
@@ -74,9 +84,16 @@ public final class DraftRequestProto {
     internal_static_missy_v2_CreateDraftRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDraftRequest_descriptor,
-        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", "RememberedTerms", });
+        new java.lang.String[] { "BrandId", "Transcript", "StartedAt", "Timezone", "DurationMs", "SegmentCount", "MissingRanges", "Source", "RememberedTerms", "RevokePrivateDeletionId", });
+    internal_static_missy_v2_DeletePrivateDraft_descriptor =
+      getDescriptor().getMessageTypes().get(1);
+    internal_static_missy_v2_DeletePrivateDraft_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DeletePrivateDraft_descriptor,
+        new java.lang.String[] { "Mutation", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
+    com.toptomcruise.missy.v2.MutationProto.getDescriptor();
     com.toptomcruise.missy.v2.TranscriptProto.getDescriptor();
     com.toptomcruise.missy.v2.TranscriptionProto.getDescriptor();
   }

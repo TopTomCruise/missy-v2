@@ -41,6 +41,7 @@ private static final long serialVersionUID = 0L;
     source_ = 0;
     rememberedTerms_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    revokePrivateDeletionId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -374,6 +375,55 @@ private static final long serialVersionUID = 0L;
     return rememberedTerms_.getByteString(index);
   }
 
+  public static final int REVOKE_PRIVATE_DELETION_ID_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object revokePrivateDeletionId_ = "";
+  /**
+   * <pre>
+   * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+   * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+   * </pre>
+   *
+   * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+   * @return The revokePrivateDeletionId.
+   */
+  @java.lang.Override
+  public java.lang.String getRevokePrivateDeletionId() {
+    java.lang.Object ref = revokePrivateDeletionId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      revokePrivateDeletionId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+   * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+   * </pre>
+   *
+   * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+   * @return The bytes for revokePrivateDeletionId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRevokePrivateDeletionIdBytes() {
+    java.lang.Object ref = revokePrivateDeletionId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      revokePrivateDeletionId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -414,6 +464,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < rememberedTerms_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 9, rememberedTerms_.getRaw(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokePrivateDeletionId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 10, revokePrivateDeletionId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -462,6 +515,9 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getRememberedTermsList().size();
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokePrivateDeletionId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(10, revokePrivateDeletionId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -497,6 +553,8 @@ private static final long serialVersionUID = 0L;
     if (source_ != other.source_) return false;
     if (!getRememberedTermsList()
         .equals(other.getRememberedTermsList())) return false;
+    if (!getRevokePrivateDeletionId()
+        .equals(other.getRevokePrivateDeletionId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -535,6 +593,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + REMEMBERED_TERMS_FIELD_NUMBER;
       hash = (53 * hash) + getRememberedTermsList().hashCode();
     }
+    hash = (37 * hash) + REVOKE_PRIVATE_DELETION_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getRevokePrivateDeletionId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -706,6 +766,7 @@ private static final long serialVersionUID = 0L;
       source_ = 0;
       rememberedTerms_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      revokePrivateDeletionId_ = "";
       return this;
     }
 
@@ -786,6 +847,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000100) != 0)) {
         rememberedTerms_.makeImmutable();
         result.rememberedTerms_ = rememberedTerms_;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.revokePrivateDeletionId_ = revokePrivateDeletionId_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -886,6 +950,11 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
+      if (!other.getRevokePrivateDeletionId().isEmpty()) {
+        revokePrivateDeletionId_ = other.revokePrivateDeletionId_;
+        bitField0_ |= 0x00000200;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -976,6 +1045,11 @@ private static final long serialVersionUID = 0L;
               rememberedTerms_.add(s);
               break;
             } // case 74
+            case 82: {
+              revokePrivateDeletionId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2096,6 +2170,103 @@ private static final long serialVersionUID = 0L;
       ensureRememberedTermsIsMutable();
       rememberedTerms_.add(value);
       bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object revokePrivateDeletionId_ = "";
+    /**
+     * <pre>
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * </pre>
+     *
+     * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+     * @return The revokePrivateDeletionId.
+     */
+    public java.lang.String getRevokePrivateDeletionId() {
+      java.lang.Object ref = revokePrivateDeletionId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        revokePrivateDeletionId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * </pre>
+     *
+     * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+     * @return The bytes for revokePrivateDeletionId.
+     */
+    public com.google.protobuf.ByteString
+        getRevokePrivateDeletionIdBytes() {
+      java.lang.Object ref = revokePrivateDeletionId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        revokePrivateDeletionId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * </pre>
+     *
+     * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+     * @param value The revokePrivateDeletionId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRevokePrivateDeletionId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      revokePrivateDeletionId_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * </pre>
+     *
+     * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRevokePrivateDeletionId() {
+      revokePrivateDeletionId_ = getDefaultInstance().getRevokePrivateDeletionId();
+      bitField0_ = (bitField0_ & ~0x00000200);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+     * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+     * </pre>
+     *
+     * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+     * @param value The bytes for revokePrivateDeletionId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRevokePrivateDeletionIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      revokePrivateDeletionId_ = value;
+      bitField0_ |= 0x00000200;
       onChanged();
       return this;
     }

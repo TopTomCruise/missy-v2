@@ -198,4 +198,26 @@ public interface CreateDraftRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getRememberedTermsBytes(int index);
+
+  /**
+   * <pre>
+   * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+   * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+   * </pre>
+   *
+   * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+   * @return The revokePrivateDeletionId.
+   */
+  java.lang.String getRevokePrivateDeletionId();
+  /**
+   * <pre>
+   * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+   * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+   * </pre>
+   *
+   * <code>string revoke_private_deletion_id = 10 [json_name = "revokePrivateDeletionId"];</code>
+   * @return The bytes for revokePrivateDeletionId.
+   */
+  com.google.protobuf.ByteString
+      getRevokePrivateDeletionIdBytes();
 }

@@ -1,0 +1,2 @@
+-- 票 #415：雲端那份草稿刪到哪一步。以前就標成私人的記號預設「還沒送出」，升級後連網就刪。
+ALTER TABLE deleted_draft ADD COLUMN cloud_state INTEGER NOT NULL DEFAULT 0;

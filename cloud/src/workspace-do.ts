@@ -192,6 +192,8 @@ import {
 } from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
+import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
+import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
@@ -623,7 +625,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply";
+  | "deal_update_apply" | "private_deletion";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -645,7 +647,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply",
+  "deal_update_apply", "private_deletion",
 ]);
 
 /**
@@ -1855,6 +1857,16 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(current === null ? earliest : Math.min(earliest, current));
   }
 
+  /** 票 #415：刪掉私人通話那一場。刪除與回執同一個交易，同一個編號重送回同一張回執。 */
+  async deletePrivateDraft(ctx: WorkspaceContext, recordingId: string, raw: CheckedBody<typeof DeletePrivateDraftSchema>): Promise<string> {
+    this.authorize(ctx);
+    const mutation = this.mutationOf(openBody(DeletePrivateDraftSchema, raw).mutation);
+    return this.replayReceipt("private_deletion", mutation) ?? this.ctx.storage.transactionSync(() => {
+      applyPrivateDeletion(this.sql(), this.recording(recordingId), mutation);
+      return this.saveReceipt("private_deletion", mutation, this.appliedReceipt(mutation, 0));
+    });
+  }
+
   // ---------------------------------------------------------------- 會後草稿
 
   async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
@@ -1864,6 +1876,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const planned = await Promise.all(
       input.plan.pending.map(async (pending) => ({ ...pending, pendingId: await pendingIdFor(draftId, pending.questionKey) })),
     );
+    rejectIfPrivatelyDeleted(this.sql(), input.recordingId); // 整理到一半被標成私人：晚回來的結果不寫
     const existing = this.sql().exec("SELECT draft_id FROM draft WHERE recording_id = ?", input.recordingId).toArray()[0];
     if (existing !== undefined) {
       return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
@@ -2099,8 +2112,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 重試前先看有沒有草稿：有的話直接回，不再呼叫 LLM、不重複扣 token。 */
-  async peekDraft(ctx: WorkspaceContext, recordingId: string): Promise<string | null> {
+  async peekDraft(ctx: WorkspaceContext, recordingId: string, revokeDeletionId = ""): Promise<string | null> {
     this.authorize(ctx);
+    admitRecording(this.sql(), this.recording(recordingId), revokeDeletionId); // 私人通話沒撤銷就不叫模型
     const row = this.sql()
       .exec("SELECT draft_id FROM draft WHERE recording_id = ?", this.recording(recordingId))
       .toArray()[0];
