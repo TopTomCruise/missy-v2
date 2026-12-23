@@ -620,10 +620,39 @@ function sleep(ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** OpenKodo 呼叫：參數與正式雲端 client 相同（reasoning high、temperature 0、JSON、最多 2 次、共 240 秒）。 */
+/** 讀 SSE：回整段內容與用量；太久沒有新位元組就中止（由呼叫端的 AbortController）。 */
+async function readStream(response, armIdle, usage) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  const consume = (line) => {
+    if (!line.startsWith("data:")) return;
+    const payload = line.slice(5).trim();
+    if (payload === "" || payload === "[DONE]") return;
+    const chunk = JSON.parse(payload);
+    if (chunk.usage) {
+      usage.promptTokens += chunk.usage.prompt_tokens ?? 0;
+      usage.completionTokens += chunk.usage.completion_tokens ?? 0;
+    }
+    if (chunk.error !== undefined) throw new Error("上游串流回報錯誤");
+    content += chunk.choices?.[0]?.delta?.content ?? "";
+  };
+  for await (const bytes of response.body) {
+    armIdle();
+    buffer += decoder.decode(bytes, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    lines.forEach(consume);
+  }
+  consume(buffer);
+  return content;
+}
+
+/** OpenKodo 呼叫：與正式雲端 client 相同（串流、reasoning high、temperature 0、JSON、閒置 30 秒、最多 2 次、共 240 秒）。 */
 export function createClient(options) {
   const fetchImpl = options.fetch ?? fetch;
   const totalTimeoutMs = options.totalTimeoutMs ?? 240_000;
+  const idleTimeoutMs = options.idleTimeoutMs ?? 30_000;
   return {
     async call(request) {
       const started = Date.now();
@@ -633,7 +662,13 @@ export function createClient(options) {
       while (attempts < 2 && Date.now() - started < totalTimeoutMs) {
         attempts += 1;
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), Math.max(1, totalTimeoutMs - (Date.now() - started)));
+        const total = setTimeout(() => controller.abort(), Math.max(1, totalTimeoutMs - (Date.now() - started)));
+        let idle;
+        const armIdle = () => {
+          clearTimeout(idle);
+          idle = setTimeout(() => controller.abort(), idleTimeoutMs);
+        };
+        armIdle();
         try {
           const response = await fetchImpl(`${OPENKODO_ENDPOINT}/chat/completions`, {
             method: "POST",
@@ -647,7 +682,7 @@ export function createClient(options) {
               temperature: 0,
               reasoning_effort: "high",
               response_format: { type: "json_object" },
-              stream: false,
+              stream: true,
             }),
             redirect: "manual",
             signal: controller.signal,
@@ -659,12 +694,10 @@ export function createClient(options) {
             await sleep(options.retryDelayMs ?? 1000);
             continue;
           }
-          const body = JSON.parse(await response.text());
-          usage.promptTokens += body?.usage?.prompt_tokens ?? 0;
-          usage.completionTokens += body?.usage?.completion_tokens ?? 0;
+          const content = await readStream(response, armIdle, usage);
           let parsed;
           try {
-            parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? "");
+            parsed = JSON.parse(content);
           } catch {
             failure = "invalid_json";
             continue;
@@ -675,7 +708,8 @@ export function createClient(options) {
         } catch {
           failure = controller.signal.aborted ? "timeout" : "network_error";
         } finally {
-          clearTimeout(timer);
+          clearTimeout(total);
+          clearTimeout(idle);
         }
       }
       return { ok: false, failure, usage, latencyMs: Date.now() - started, attempts };
