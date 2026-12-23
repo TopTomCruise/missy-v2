@@ -2,26 +2,31 @@ package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
 import android.Manifest
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
@@ -144,7 +149,7 @@ class HomeDueJourneyTest {
 
         openRow("todo_a")
         waitForText("整理 POS 欄位對照表")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
@@ -164,7 +169,7 @@ class HomeDueJourneyTest {
         waitForText("完成沒送出")
 
         api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         clock.now += 4_000
         runBlocking {
@@ -195,8 +200,8 @@ class HomeDueJourneyTest {
         compose.waitUntil(5_000) { !presenter.ui.value.sync.online }
 
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("todo-action:COMPLETE:due")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
+        compose.awaitCardAction(DUE_CARD, "完成", available = false)
+        compose.assertCardActionUnavailable(DUE_CARD, "完成")
         compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
@@ -228,7 +233,7 @@ class HomeDueJourneyTest {
 
         openRow("todo_first")
         waitForText("第一件")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("還有 1 件今天到期")
     }
 
@@ -324,7 +329,7 @@ class HomeDueJourneyTest {
     }
 
     @Test
-    fun 單件待辦頁點標題開編輯送出UPDATE_TEXT點箭頭才展開原話_DUE_EDIT() {
+    fun 單件待辦頁點標題開編輯看得到原話並送出UPDATE_TEXT_DUE_EDIT() {
         seedDueDraft(
             "draft_a",
             todo("todo_a", "整理 POS 欄位對照表", quote = "週一我請資訊部整理欄位範例。", startMs = 60_000),
@@ -334,16 +339,11 @@ class HomeDueJourneyTest {
         openRow("todo_a")
         waitForText("整理 POS 欄位對照表")
 
-        // 點箭頭才展開原話，而且箭頭可點範圍至少 48dp。
-        compose.onNodeWithTag("todo-quote-toggle:todo_a").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
-        val arrow = compose.onNodeWithTag("todo-quote-toggle:todo_a").getUnclippedBoundsInRoot()
-        assertTrue("箭頭可點範圍至少 48dp", arrow.right - arrow.left >= 48.dp && arrow.bottom - arrow.top >= 48.dp)
         assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
-
-        // 點標題開 T1Input，按完成送出 UPDATE_TEXT。
+        // 點標題開 T1Input，原話就在編輯區裡；按完成送出 UPDATE_TEXT。
         compose.onNodeWithTag("todo-open:todo_a").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-quote"), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("單件頁改好的內容")
         compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
         waitForText("單件頁改好的內容")
@@ -359,6 +359,52 @@ class HomeDueJourneyTest {
         assertEquals(com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, action.kind)
         assertEquals("單件頁改好的內容", action.text)
         assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
+    }
+
+    @Test
+    fun 單件頁改待辦_打字換行後完成仍整顆在鍵盤上方() {
+        seedDueDraft("draft_a", todo("todo_a", "整理欄位表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理欄位表")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        val keyboardPx = (430 * compose.activity.resources.displayMetrics.density).toInt()
+        showKeyboard(keyboardPx)
+        fun settle() = repeat(8) {
+            compose.mainClock.advanceTimeBy(100)
+            compose.waitForIdle()
+        }
+        settle()
+
+        "，另外附上五家門市的導入時程與商品主檔欄位對照表，再跟林經理確認首週遠端協助匯入的時間".repeat(2).chunked(16).forEach {
+            compose.onNode(hasSetTextAction()).performTextInput(it)
+            settle()
+        }
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val done = compose.onNodeWithTag("todo-edit-done:todo_a").fetchSemanticsNode()
+        val visible = done.boundsInRoot
+        assertTrue(
+            "打字換行後「完成」整顆要在鍵盤上方：可見 $visible，整顆高 ${done.size.height}，鍵盤上緣 ${screen - keyboardPx}",
+            visible.height >= done.size.height - 1 && visible.bottom <= screen - keyboardPx,
+        )
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        assertEquals("按得到：送出後收起編輯", 0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+    }
+
+    private fun showKeyboard(bottomPx: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottomPx))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
+            .build()
+        fun dispatch(view: View) {
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+            if (view is ViewGroup) (0 until view.childCount).forEach { dispatch(view.getChildAt(it)) }
+        }
+        compose.runOnUiThread { dispatch(compose.activity.window.decorView) }
     }
 
     @Test
@@ -421,7 +467,7 @@ class HomeDueJourneyTest {
         openRow("todo_a")
         waitForText("整理 POS 欄位對照表")
 
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         // 快訊「已完成「…」」按下就出現，卡片要等資料層的快照回來才換：要等完成卡本身，不能等那三個字。
         compose.waitUntilAtLeastOneExists(hasTestTag("due-card-done"), 10_000)
         assertEquals(0, compose.onAllNodes(hasTestTag("todo-open:todo_a")).fetchSemanticsNodes().size)

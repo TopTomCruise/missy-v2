@@ -1058,7 +1058,7 @@ class DealUpdateJourneyTest {
         waitTag("todo-row:todo_1_update_0")
 
         // 使用者在手動案頁把剛新增的待辦按完成，4 秒後回執落地不可復活回未完成清單。
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_1_update_0:check").performScrollTo().performClick()
+        compose.swipeCard(todoCard("todo_1_update_0"), right = true)
         compose.waitForIdle()
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }

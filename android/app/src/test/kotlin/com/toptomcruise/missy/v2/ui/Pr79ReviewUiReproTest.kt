@@ -18,7 +18,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -266,9 +265,6 @@ class Pr79ReviewUiReproTest {
                 T1CatalogApp(T1StateId.D1)
             }
         }
-        compose.waitForIdle()
-        // 展開首頁草稿卡明細（對應 T1JourneyTest.homeItemCountsUseEmailLettersAndMatchThePager）
-        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         val pagerBtn = compose.onNode(hasText("逐項處理", substring = true) and hasClickAction())
             .performScrollTo()

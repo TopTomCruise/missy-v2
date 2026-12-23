@@ -68,7 +68,7 @@ class T73ScreenshotTest {
             waitTag("brand-picker-search")
             compose.waitForIdle()
             compose.onNodeWithTag("brand-picker-dismiss").performClick()
-            compose.onNodeWithTag("deal-new").performClick()
+            compose.openNewDealPanel()
             waitTag("deal-new-panel")
             compose.waitForIdle()
             capture(out, "expanded-card-$percent")

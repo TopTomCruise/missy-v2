@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,12 +22,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 票 #78 守門測試（通則，掃所有 T1StateId 的真畫面）：
- * 1. 每個掛了滑動手勢（semantics customActions）的節點，都有一個同一動作的可見可按按鈕；
- *    示意稿未涵蓋的 MEDDIC 面向卡明確列白名單並寫原因，且仍要求卡片上的 ⋯ 可見。
- * 2. 任何節點都不能有「長按＝更多動作」：沒有 OnLongClick、沒有自訂動作「更多動作」。
- * 3. 核心畫面的 ⋯ 圖示鈕要真的在畫面上：草稿卡（草稿卡更多動作）、逐項處理、待辦卡（更多動作）。
- * 之後排序清單加入 T1StateId catalog，會自動被這一條掃到（列身不拖、把手本身就是意符）。
+ * 票 #372 守門測試（取代票 #78「每個手勢都要有等效可見按鈕」）：掃所有 T1StateId 的真畫面。
+ * 一步做得到的事只留一個入口：
+ * 1. 有滑動的卡，卡上可點的文字不可以和自己的左右滑動作相同；也沒有 ⋯。
+ * 2. 滑動動作只有白名單那幾個，左滑一律是「稍後」。
+ * 3. TalkBack 停得到的節點（合併語意、有文字）帶著同一組自訂動作。
+ * 4. 逐項處理沒有翻件按鈕與 ⋯。
+ * 5. 沒有任何長按功能。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
@@ -40,14 +42,7 @@ class GestureSignifierGuardTest {
     private val tag = mutableStateOf("t1:A0")
     private val generation = mutableIntStateOf(0)
 
-    private data class Scan(
-        val id: String,
-        val gestureNodes: Int,
-        val actionCount: Int,
-        val clickableLabels: List<String>,
-        val failures: List<String>,
-        val whitelisted: List<String>,
-    )
+    private data class Scan(val failures: List<String>, val swipeLabels: Set<String>)
 
     private fun normalize(raw: String) = raw.replace("\u2060", "").replace("\u00A0", " ").trim()
 
@@ -57,117 +52,91 @@ class GestureSignifierGuardTest {
         return texts + descriptions
     }
 
-    /** 手勢自訂動作 → 同一動作在卡上可見按鈕的文字（多個同義入口都算）。 */
-    private fun equivalents(label: String): List<String> = when (label) {
-        "確認歸入" -> listOf("確認")
-        "下一件" -> listOf("下一件", "跳過這件", "加入待辦")
-        else -> listOf(label)
-    }
+    private fun actionLabels(node: SemanticsNode): List<String> =
+        node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { normalize(it.label) }
 
-    /** 唯一白名單：MEDDIC 面向卡不在手勢示意稿四種畫面內；同一動作由卡片上的 ⋯ 面板與點開待查提供。 */
-    private fun whitelisted(id: T1StateId, label: String): Boolean =
-        label in setOf("確認無誤", "補答") && (id.name.startsWith("D") || id == T1StateId.FP || id == T1StateId.D13)
+    private fun subtree(node: SemanticsNode): List<SemanticsNode> = node.children.flatMap { listOf(it) + subtree(it) }
 
-    private fun scan(renderId: T1StateId, stateId: T1StateId, uiValue: T1Ui = catalogUi(stateId)): Scan {
+    /** 同一個動作：字一樣，或一邊是另一邊的開頭（「確認」之於「確認歸入」）。 */
+    private fun sameAction(button: String, swipe: String): Boolean =
+        button == swipe || (button.length >= 2 && (swipe.startsWith(button) || button.startsWith(swipe)))
+
+    private fun scan(id: T1StateId, uiValue: T1Ui = catalogUi(id)): Scan {
         ui.value = uiValue
-        tag.value = "t1:${stateId.name}"
+        tag.value = "t1:${id.name}"
         generation.intValue++
-        compose.waitUntilAtLeastOneExists(hasTestTag("t1:${stateId.name}"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("t1:${id.name}"), 5_000)
         compose.waitForIdle()
         val nodes = compose.onAllNodes(SemanticsMatcher("所有節點") { true }).fetchSemanticsNodes()
         val failures = mutableListOf<String>()
-        val whitelisted = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
 
-        // 文字輸入框的長按是系統選取文字（SetText/EditableText），不是「長按＝更多動作」。
+        // 文字輸入框的長按是系統選取文字（SetText/EditableText），不是功能長按。
         nodes.filter { node ->
             node.config.getOrNull(SemanticsActions.OnLongClick) != null &&
                 node.config.getOrNull(SemanticsActions.SetText) == null &&
                 node.config.getOrNull(SemanticsProperties.EditableText) == null
-        }.forEach { node ->
-            failures += "${renderId.name}｜節點掛了 OnLongClick（長按）：${labels(node).joinToString("／")}"
+        }.forEach { failures += "${id.name}｜節點掛了 OnLongClick（長按）：${labels(it).joinToString("／")}" }
+
+        val pager = id == T1StateId.D1P || id == T1StateId.FP
+        if (pager) {
+            nodes.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                .flatMap(::labels)
+                .filter { it == "上一件" || it == "下一件" || it == "跳過這件" || it.contains("更多動作") }
+                .forEach { failures += "${id.name}｜逐項處理不該再有「$it」" }
         }
-        // 隱藏在卡片底下的滑動動作區（swipe-tray）不算「看得見的同義按鈕」；卡上按鈕即使是捲動內容也算。
-        // 灰掉的按鈕仍是看得見的入口；只排除隱藏在卡片底下的滑動動作區。
-        val clickables = nodes.filter { node ->
-            node.config.getOrNull(SemanticsActions.OnClick) != null &&
-                node.size.width > 0 && node.size.height > 0 &&
-                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("swipe-tray") != true
+
+        // 卡片本體（帶自訂動作、且不是逐項處理的翻件節點）。
+        val cards = nodes.filter { node ->
+            val actions = actionLabels(node)
+            actions.isNotEmpty() && actions.none { it in PAGE_ACTIONS } && !node.config.isMergingSemanticsOfDescendants
         }
-        val clickableLabels = clickables.flatMap(::labels)
-        val gestureNodes = nodes.filter { it.config.getOrNull(SemanticsActions.CustomActions)?.isNotEmpty() == true }
-        var actions = 0
-        gestureNodes.forEach { node ->
-            node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().forEach { action ->
-                actions++
-                val label = normalize(action.label)
-                if (label == "更多動作") {
-                    failures += "${renderId.name}｜不得有自訂動作「更多動作」（長按＝更多動作）"
-                    return@forEach
-                }
-                val wanted = equivalents(label)
-                val found = clickables.any { candidate ->
-                    candidate.id != node.id && labels(candidate).any { it in wanted }
-                }
-                if (!found) {
-                    if (whitelisted(stateId, label) && clickableLabels.any { it.contains("更多動作") }) {
-                        whitelisted += "${renderId.name}:$label"
-                    } else if (whitelisted(stateId, label)) {
-                        failures += "${renderId.name}｜白名單動作「$label」仍需要看得到 ⋯ 更多動作 按鈕"
-                    } else {
-                        failures += "${renderId.name}｜自訂動作「$label」找不到同一動作的可見按鈕"
-                    }
+        cards.forEach { card ->
+            val swipes = actionLabels(card).filter { it !in EXTRA_ACTIONS }
+            seen += swipes
+            swipes.filter { it !in RIGHT_LABELS && it != LEFT_LABEL }
+                .forEach { failures += "${id.name}｜滑動動作「$it」不是同意／完成，左滑也只能是「稍後」" }
+            val inside = subtree(card)
+            inside.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }.forEach { button ->
+                labels(button).forEach { label ->
+                    swipes.filter { sameAction(label, it) }
+                        .forEach { failures += "${id.name}｜卡上按鈕「$label」和滑動「$it」是同一個動作" }
+                    if (label.contains("更多動作")) failures += "${id.name}｜有滑動的卡不放 ⋯：$label（${swipes.joinToString()}）"
                 }
             }
+            val reachable = (inside + card).any { node ->
+                node.config.isMergingSemanticsOfDescendants &&
+                    labels(node).isNotEmpty() &&
+                    actionLabels(node).containsAll(actionLabels(card))
+            }
+            if (!reachable) failures += "${id.name}｜TalkBack 停不到帶「${actionLabels(card).joinToString()}」的節點"
         }
-        return Scan(renderId.name, gestureNodes.size, actions, clickableLabels, failures, whitelisted)
+        return Scan(failures, seen)
     }
 
     @Test
-    fun everySwipeGestureHasVisibleEquivalentAndNoLongPressMoreAction() {
+    fun swipeCardsKeepOneEntryPerActionAndLeftIsAlwaysSnooze() {
         compose.setContent {
             key(generation.intValue) { T1CatalogScreen(ui.value, testTag = tag.value) }
         }
-        val scans = T1StateId.entries.map { id -> scan(id, id) }
-        // 逐項處理第 3 件：前後兩方向都要有等效入口（範例 Todo 卡：跳過這件／加入待辦、上一件）。
-        val pagerThird = catalogUi(T1StateId.FP).copy(pagerIndex = 2)
-        val pagerScan = scan(T1StateId.FP, T1StateId.FP, pagerThird)
-
-        val failures = (scans + pagerScan).flatMap { it.failures }.toMutableList()
-        // 拿掉 ⋯ 按鈕就要紅：逐一數代表畫面的 ⋯ 與卡上同義按鈕。
-        val byId = scans.associateBy { it.id }
-        fun require(id: T1StateId, label: String, minimum: Int = 1) {
-            val count = byId[id.name]?.clickableLabels?.count { it == label } ?: 0
-            if (count < minimum) failures += "${id.name}｜缺少可見按鈕「$label」×$minimum（實際 $count）"
-        }
-        require(T1StateId.D1, "草稿卡更多動作")
-        require(T1StateId.D1, "稍後")
-        require(T1StateId.D1P, "更多動作")
-        require(T1StateId.D1P, "關閉")
-        // 待辦清單 D5：三張待辦卡，每張都有自己的 ⋯、稍後與加入待辦。
-        require(T1StateId.D5, "更多動作", 3)
-        require(T1StateId.D5, "稍後", 3)
-        require(T1StateId.D5, "加入待辦", 3)
-        require(T1StateId.D7, "更多動作")
-
-        val totalGestureNodes = scans.sumOf { it.gestureNodes } + pagerScan.gestureNodes
-        val totalActions = scans.sumOf { it.actionCount } + pagerScan.actionCount
-        assertTrue("掃描應真的找到手勢節點（實際 $totalGestureNodes）", totalGestureNodes >= 6)
-        assertTrue("掃描應真的檢查到滑動動作（實際 $totalActions）", totalActions >= 8)
-
-        val report = java.io.File("build/reports/ui78-gesture-guard.txt").apply {
+        val scans = T1StateId.entries.map { scan(it) } +
+            scan(T1StateId.FP, catalogUi(T1StateId.FP).copy(pagerIndex = 2))
+        val failures = scans.flatMap { it.failures }.distinct()
+        val report = java.io.File("build/reports/ui372-gesture-guard.txt").apply {
             parentFile?.mkdirs()
-            writeText(
-                buildString {
-                    appendLine("gestureNodes=$totalGestureNodes actions=$totalActions")
-                    appendLine("whitelist=" + (scans + pagerScan).flatMap { it.whitelisted }.joinToString(","))
-                    failures.forEach { appendLine(it) }
-                },
-                Charsets.UTF_8,
-            )
+            writeText(failures.joinToString("\n"), Charsets.UTF_8)
         }
-        assertTrue(
-            "手勢守門失敗（詳見 ${report.absolutePath}）：\n${failures.joinToString("\n")}",
-            failures.isEmpty(),
-        )
+        assertTrue("守門失敗（詳見 ${report.absolutePath}）：\n${failures.joinToString("\n")}", failures.isEmpty())
+        // 掃描要真的走到每一種滑動：歸屬、客戶希望、待查、建議待辦、已加入／到期，以及只有左滑的草稿卡。
+        assertEquals("掃到的滑動動作", RIGHT_LABELS + LEFT_LABEL, scans.flatMap { it.swipeLabels }.toSet())
+    }
+
+    private companion object {
+        const val LEFT_LABEL = "稍後"
+        val RIGHT_LABELS = setOf("確認歸入", "改成已確認", "確認無誤", "加入待辦", "完成")
+
+        /** 不是滑動、只給 TalkBack 的同卡動作。 */
+        val EXTRA_ACTIONS = setOf("補答", "改期限")
+        val PAGE_ACTIONS = setOf("上一件", "下一件")
     }
 }

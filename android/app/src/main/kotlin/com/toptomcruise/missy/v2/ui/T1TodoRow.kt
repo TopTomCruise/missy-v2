@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -29,9 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -43,6 +39,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import kotlinx.coroutines.delay
 
 /**
@@ -92,7 +89,6 @@ internal fun TodoSwipeRow(
 
     SwipeCard(
         rightLabel = if (canSwipe) "完成" else null,
-        leftLabel = if (canSwipe) "稍後" else null,
         onRight = if (canSwipe) {
             { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) }
         } else {
@@ -114,7 +110,8 @@ internal fun TodoSwipeRow(
         settleHalfOnRelease = false,
         initialHalf = initialHalf,
         initialHalfRight = initialHalfRight,
-        description = "待辦，可右滑完成、左滑稍後；也可用下方按鈕",
+        description = "待辦，可右滑完成、左滑稍後",
+        nudge = actions.swipeNudge("added"),
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxWidth().testTag("todo-row:$todoId")) {
@@ -138,26 +135,6 @@ internal fun TodoSwipeRow(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    // 左側方框本身就是「完成」，外層保留 48dp 觸控區。
-                    Box(
-                        modifier = Modifier
-                            .size(MissySizes.minTouch)
-                            .clickable(
-                                enabled = canSwipe && availability.complete,
-                                role = Role.Button,
-                                onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
-                            )
-                            .semantics { contentDescription = "完成" }
-                            .testTag("todo-action:COMPLETE:$todoId:check"),
-                        contentAlignment = Alignment.TopStart,
-                    ) {
-                        Box(
-                            Modifier
-                                .padding(top = 4.dp)
-                                .size(20.dp)
-                                .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(6.dp)),
-                        )
-                    }
                     Column(
                         Modifier.weight(1f).padding(top = MissySpacing.x4),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -184,6 +161,7 @@ internal fun TodoSwipeRow(
                                             Modifier
                                         },
                                     )
+                                    .swipeCardActions()
                                     .testTag("todo-open:$todoId"),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
@@ -207,14 +185,12 @@ internal fun TodoSwipeRow(
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // 完成只留左側方框（點了＝完成）與手勢／TalkBack 自訂動作；畫面不放重複的「完成」膠囊。
+                        // 完成與稍後只靠滑動（票 #372）；「移除」要看得見。
                         SmallPillButton(
-                            "稍後",
-                            onClick = {
-                                actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
-                            },
-                            enabled = availability.snooze,
-                            modifier = Modifier.testTag("todo-action:SNOOZE:$todoId"),
+                            "移除",
+                            onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+                            enabled = availability.remove,
+                            modifier = Modifier.testTag("todo-action:REMOVE:$todoId"),
                         )
                     }
                 }
@@ -335,6 +311,23 @@ internal fun rememberTodoTextEditor(
     return state
 }
 
+/** 編輯區裡的原話：penTint 底（sunken 底禁放 pen 藍字，DESIGN §3）；[timecode] 可點就開原音。 */
+@Composable
+internal fun TodoQuote(quote: String, timecode: String? = null, onSource: (() -> Unit)? = null) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("todo-quote")
+            .clip(RoundedCornerShape(concentricRadius(MissyRadii.row, MissySpacing.x12)))
+            .background(MissyColors.penTint)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        if (timecode != null && onSource != null) TimecodeChip(timecode, onSource)
+        if (quote.isNotBlank()) T1Text("「$quote」", MissyType.body, MissyColors.pen)
+    }
+}
+
 /**
  * 待辦文字原地編輯：沿用信稿欄位的 T1Input 與「完成」鈕（票 #295）。
  * 按完成才送出；清空或沒改由呼叫端直接收起、不送。
@@ -348,11 +341,14 @@ internal fun TodoTextEditor(
     doneEnabled: Boolean,
     modifier: Modifier = Modifier,
     tooLong: Boolean = false,
+    /** 這件待辦的客戶原話：打開編輯就看得到（票 #372），放在欄位上方。 */
+    quote: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxWidth().testTag("todo-edit:$todoId"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
+        quote?.invoke()
         T1Input(
             value = value,
             onValueChange = onValueChange,

@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -54,7 +53,7 @@ class GestureLongPressTest {
     fun longPressOnDraftCardDoesNotOpenMoreSheet() {
         compose.setContent { T1CatalogScreen(catalogUi(T1StateId.D1), actions = driver) }
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("展開明細")).performTouchInput { longClick() }
+        compose.onNodeWithTag("draft-card:draft_1").performTouchInput { longClick() }
         compose.mainClock.advanceTimeBy(800)
         compose.waitForIdle()
         compose.onAllNodes(hasText("更多動作")).assertCountEquals(0)

@@ -176,7 +176,7 @@ class T15DealJourneyTest {
         waitForText("這場是")
         waitForText("五店擴點")
 
-        clickTag("deal-action:CONFIRM:draft_a")
+        compose.confirmDealBySwipe("draft_a")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
         // 連網送出：按下去只改記憶體，4 秒內本機草稿還是原狀。
@@ -229,14 +229,14 @@ class T15DealJourneyTest {
     }
 
     @Test
-    fun 稍後按鈕和左滑一樣留下稍後狀態並可復原() {
+    fun 左滑稍後留下稍後狀態並可復原() {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-later")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "稍後", available = true)
 
-        clickTag("deal-later")
+        compose.swipeCard("deal-action-swipe:draft_a", right = false)
         waitForTag("deal-snoozed")
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
@@ -306,9 +306,8 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A, suggested = "門市導入", movedTodo = "安排首週遠端協助匯入")
         show()
         openDraft("draft_a")
-        waitForTag("deal-new")
 
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-panel")
         waitForText("Missy 建議")
         clickTag("deal-suggest")
@@ -343,7 +342,7 @@ class T15DealJourneyTest {
         waitForText("這場是哪個案子？")
         compose.onAllNodes(hasExactText("這場是")).assertCountEquals(0)
 
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-panel")
         waitForText("品牌合作")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
@@ -499,8 +498,7 @@ class T15DealJourneyTest {
 
         // 在品牌頁按 Missy 錄音，處理完直接開草稿：品牌頁的訂閱一直都在。
         openDraft("draft_a")
-        waitForTag("deal-new")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-panel")
         clickTag("deal-suggest")
         waitForTag("deal-new-input")
@@ -596,7 +594,7 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.draft?.deal?.brandId == cloudBrandId }
         assertEquals(cloudBrandName, presenter.ui.value.draft?.deal?.brandDisplayName)
 
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-panel")
         compose.onNode(hasSetText()).performTextReplacement("雲端新案")
         clickTag("deal-action:NEW:draft_cloud")
@@ -627,13 +625,13 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-action:CONFIRM:draft_a")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "確認歸入", available = true)
         network.setOnline(false)
         api.offline = true
         awaitPresenter { presenter.ui.value.draft?.deal?.actions?.confirm == false }
 
-        // 五個入口同一個答案：按鈕不亮。
-        compose.onNodeWithTag("deal-action:CONFIRM:draft_a").assertIsNotEnabled()
+        // 每個入口同一個答案：確認拉不動。
+        compose.assertCardActionUnavailable("deal-action-swipe:draft_a", "確認歸入")
 
         // 滑：彈回原狀，只閃一下離線圖示。
         compose.onNodeWithTag("deal-card").performTouchInput { swipeRight() }
@@ -645,7 +643,7 @@ class T15DealJourneyTest {
         waitForTag("deal-action:PICK:$dealB")
         compose.onNodeWithTag("deal-action:PICK:$dealB").assertIsNotEnabled()
         clickTag("brand-picker-dismiss")
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.openNewDealPanel()
         waitForTag("deal-new-panel")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
         compose.onNodeWithTag("deal-action:NEW:draft_a").assertIsNotEnabled()
@@ -666,7 +664,7 @@ class T15DealJourneyTest {
         api.offline = false
         awaitPresenter { presenter.ui.value.draft?.deal?.actions?.confirm == true }
         compose.onNodeWithTag("deal-new-close").performClick()
-        clickTag("deal-action:CONFIRM:draft_a")
+        compose.confirmDealBySwipe("draft_a")
         flushDeals()
         awaitPresenter {
             vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
@@ -691,11 +689,11 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-action:CONFIRM:draft_a")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "確認歸入", available = true)
 
         // 另一台先改選了：伺服器版號 2、歸到第四季回顧。
         api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
-        clickTag("deal-action:CONFIRM:draft_a")
+        compose.confirmDealBySwipe("draft_a")
         waitForText("已歸到")
         flushDeals()
 
@@ -728,7 +726,7 @@ class T15DealJourneyTest {
         )
         show()
         openDraft("draft_a")
-        waitForTag("deal-action:CONFIRM:draft_a")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "確認歸入", available = true)
 
         // 快速連按兩次：資料層在同一幀內就要擋下第二次。
         presenter.confirmDeal("draft_a")
@@ -756,8 +754,8 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-action:CONFIRM:draft_a")
-        clickTag("deal-action:CONFIRM:draft_a")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "確認歸入", available = true)
+        compose.confirmDealBySwipe("draft_a")
         waitForText("已歸到〈晴禾選品・五店擴點〉")
         waitForText("復原")
         compose.onNode(hasText("復原") and hasClickable()).performClick()
@@ -823,7 +821,7 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-action:CONFIRM:draft_a")
+        compose.awaitCardAction("deal-action-swipe:draft_a", "確認歸入", available = true)
         api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
         // 先讓甲帳號的確認排進佇列，再讓雲端把回應卡住。
         presenter.confirmDeal("draft_a")

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.swipeRight
@@ -393,9 +394,7 @@ class T1JourneyTest {
         // 回到首頁：完成的那一場要變成草稿卡，而不是永遠停在「正在整理」。
         presenter.backHome()
         waitForText("會後草稿好了")
-        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
-        waitForText("看全文")
-        compose.onNode(hasText("看全文") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithTag("draft-card:${journey.draft.draftId}").performScrollTo().performClick()
         waitForText("客戶痛點明確")
     }
 
@@ -525,8 +524,6 @@ class T1JourneyTest {
         val counted = journey.seedCountedDraft()
         showJourney()
         waitForText("逐項處理（6 項）")
-        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
-        waitForText("信稿 1 封")
 
         compose.onNode(hasText("逐項處理（6 項）") and hasClickAction()).performScrollTo().performClick()
         waitForText("逐項處理")
@@ -543,32 +540,24 @@ class T1JourneyTest {
     }
 
     @Test
-    fun pagerSnoozeShowsFourSecondUndoSnackbarAndUndoRestoresWholeDraft() {
+    fun homeSwipeSnoozeShowsFourSecondUndoSnackbarAndUndoRestoresWholeDraft() {
         journey.seedReadyDraft()
         val draftId = journey.draft.draftId
         showJourney()
         waitForText("今天的草稿（1）")
-        presenterState.value.openPagerById(draftId)
-        waitForText("逐項處理")
-
-        compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performClick()
-        compose.waitForIdle()
-        waitForText("更多動作")
-        compose.onNode(hasText("稍後（") and hasClickAction()).performClick()
-        compose.waitForIdle()
-
+        compose.swipeCard("draft-swipe:$draftId", right = false)
         // 整場稍後並回首頁，出 4 秒可復原 MissySnackbar（有倒數條與「復原」按鈕）。
         waitForText("已稍後")
         waitForText("稍後 · 1 場")
         compose.waitUntil(5_000) { journey.vault.setting(HomeDraftRules.snoozeKey(draftId)) != null }
         assertEquals("可復原快訊要顯示倒數條", 1, compose.onAllNodes(hasTestTag(SNACKBAR_TIMER_TAG)).fetchSemanticsNodes().size)
-        compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("draft-card:$draftId")).assertCountEquals(0)
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         compose.waitForIdle()
         compose.waitUntil(5_000) { journey.vault.setting(HomeDraftRules.snoozeKey(draftId)) == null }
         compose.waitUntil(5_000) {
-            compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag("draft-card:$draftId")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodes(hasText("已稍後")).assertCountEquals(0)
     }
@@ -819,7 +808,7 @@ class T1JourneyTest {
         waitForText(todo.text)
 
         journey.api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         waitForText("已移到稍後")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -1179,16 +1168,16 @@ class T1JourneyTest {
     }
 
     @Test
-    fun todoMoreOriginalQuoteOpensSourcePanel() {
+    fun todoEditorQuoteTimecodeOpensSourcePanel() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Todo)
         val first = journey.draft.todosList[0]
         waitForText(first.text)
 
-        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("更多動作")
-        compose.onNode(hasText("看原話") and hasClickAction()).performClick()
+        compose.onNodeWithTag("todo-open:${first.todoId}").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-quote"), 5_000)
+        compose.onNode(hasAnyAncestor(hasTestTag("todo-quote")) and hasClickAction()).performScrollTo().performClick()
         waitForText("播放")
         waitForText("這句是 講者")
     }
@@ -1350,7 +1339,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun meddicMoreConfirmSendsTheSentenceOnScreen() {
+    fun meddicFingerSwipeConfirmSendsTheSentenceOnScreen() {
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
         val statement = statementFor(pending.pendingId)
         journey.seedReadyDraft()
@@ -1359,11 +1348,7 @@ class T1JourneyTest {
         openSeededDraft(DraftTab.Meddic)
         waitForText("12 間門市、8 萬會員")
 
-        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("更多動作")
-        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
-        }
+        compose.swipeCard("pending-action-swipe:${pending.pendingId}", right = true)
         waitForText("正在送出")
 
         journey.flushMutations()
@@ -1528,8 +1513,7 @@ class T1JourneyTest {
         assertTrue("連網送出不寫本機", journey.vault.legacyWritesForEntity(first.todoId).isEmpty())
         assertEquals("只有原本那一次送出", 1, journey.sentTodoReplies().size)
 
-        compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0]
-            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.onAllNodes(hasCustomAction("稍後"))[0].performCustomAccessibilityActionWithLabel("稍後")
         compose.waitUntilAtLeastOneExists(hasText("已移到稍後"), 5_000)
         assertTrue("稍後要真的記在資料層", journey.repository.hasPendingOnlineTodo(first.todoId))
         assertEquals("被拒的回覆還在，但不該多送一筆", 1, journey.sentTodoReplies().size)
@@ -1545,7 +1529,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun rejectedTodoReplyDoesNotBlockRemoveFromTheMoreSheet() {
+    fun rejectedTodoReplyDoesNotBlockRemoveOnTheCard() {
         journey.seedReadyDraft()
         val first = journey.draft.todosList[0]
         journey.api.replyReject = ApiException("bad_request", 400, "看不出回覆裡的期限")
@@ -1560,14 +1544,10 @@ class T1JourneyTest {
         waitForText(first.text)
         waitForText("沒有送出")
 
-        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0]
-            .performScrollTo()
-            .performClick()
-        waitForText("移除這張待辦卡")
-        compose.onNode(hasText("移除這張待辦卡") and hasClickAction()).performClick()
+        compose.onAllNodes(hasTextExact("移除") and hasClickAction())[0].performScrollTo().performClick()
         waitForText("已移除這張待辦卡")
         assertTrue(
-            "更多選單說已移除，資料層就要真的有這一筆",
+            "畫面說已移除，資料層就要真的有這一筆",
             journey.repository.hasPendingOnlineTodo(first.todoId),
         )
         assertTrue("連網送出不寫本機", journey.vault.legacyWritesForEntity(first.todoId).isEmpty())
@@ -1583,7 +1563,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun moreRemoveWithoutNetworkDoesNotClaimRemoved() {
+    fun removeWithoutNetworkDoesNotClaimRemoved() {
         journey.seedReadyDraft()
         val first = journey.draft.todosList[0]
         showJourney()
@@ -1592,11 +1572,7 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
-        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0]
-            .performScrollTo()
-            .performClick()
-        waitForText("移除這張待辦卡")
-        compose.onNode(hasText("移除這張待辦卡") and hasClickAction()).performClick()
+        compose.onAllNodes(hasTextExact("移除") and hasClickAction())[0].performScrollTo().assertIsNotEnabled().performClick()
         compose.waitForIdle()
 
         compose.onAllNodes(hasText("已移除這張待辦卡")).assertCountEquals(0)
@@ -1620,12 +1596,10 @@ class T1JourneyTest {
         waitForText("正在送出")
 
         // 第一張卡就是有回覆在等的那張：稍後／移除變灰，加入待辦照常。
-        compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0].assertIsNotEnabled()
+        compose.assertCardActionUnavailable(todoCard(first.todoId), "稍後")
         compose.onAllNodes(hasTextExact("移除") and hasClickAction())[0].assertIsNotEnabled()
-        assertTrue(
-            "加入待辦照舊可按",
-            compose.onAllNodes(hasText("加入待辦") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(),
-        )
+        val second = journey.draft.todosList[1]
+        assertTrue("別張卡的加入待辦照舊做得到", "加入待辦" in compose.cardActions(todoCard(second.todoId)))
         assertTrue(journey.sentTodoActions().isEmpty())
     }
 
@@ -1682,8 +1656,13 @@ class T1JourneyTest {
     }
 
     private fun pressCardStateAction(label: String, toast: String) {
-        compose.onAllNodes(hasTextExact(label) and hasClickAction())[0]
-            .performSemanticsAction(SemanticsActions.OnClick)
+        // 「稍後」是左滑（票 #372）；「移除」仍是按鈕。
+        if (label == "稍後") {
+            compose.onAllNodes(hasCustomAction(label))[0].performCustomAccessibilityActionWithLabel(label)
+        } else {
+            compose.onAllNodes(hasTextExact(label) and hasClickAction())[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+        }
         waitForText(toast)
     }
 
@@ -1889,7 +1868,7 @@ class T1JourneyTest {
         waitForText("今天到期")
         waitForText("原話")
 
-        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
+        compose.onNodeWithTag("todo-open:${first.todoId}").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasText(first.sourceRef.excerpt), 5_000)
         compose.onNode(hasText(T1Format.timecode(first.sourceRef.startMs)) and hasClickAction()).performClick()
         waitForText("播放")
@@ -1923,7 +1902,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         waitForDueScreen()
 
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         waitForText("這件不會再提醒。")
         // 票 #87：4 秒窗內只動畫面；本機卡片、佇列與雲端都還是原樣。
@@ -1972,7 +1951,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         waitForDueScreen()
 
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -1996,13 +1975,13 @@ class T1JourneyTest {
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("todo-action:COMPLETE:due")
-        compose.awaitDisabled("todo-action:SNOOZE:due")
+        compose.awaitCardAction(DUE_CARD, "完成", available = false)
+        compose.awaitCardAction(DUE_CARD, "稍後", available = false)
         compose.awaitDisabled("todo-action:REMOVE:due")
 
         // 沒網路：按鈕變灰、手勢沒有動作、也沒有任何說明文字，只有連線後才做得了。
-        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
-        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+        compose.assertCardActionUnavailable(DUE_CARD, "完成")
+        compose.assertCardActionUnavailable(DUE_CARD, "稍後")
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
@@ -2012,8 +1991,8 @@ class T1JourneyTest {
 
         journey.network.setOnline(true)
         compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
-        compose.awaitEnabled("todo-action:COMPLETE:due")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.awaitCardAction(DUE_CARD, "完成", available = true)
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -2031,7 +2010,7 @@ class T1JourneyTest {
         waitForDueScreen()
 
         journey.api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -2191,7 +2170,7 @@ class T1JourneyTest {
         waitForDueScreen()
         waitForText(first.text)
 
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("還有 1 件今天到期")
         compose.onNodeWithTag("due-next").performClick()
         waitForText(second.text)
@@ -2227,7 +2206,7 @@ class T1JourneyTest {
         waitForDueScreen()
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         // 等資料層送來新狀態；畫面一出現就停在過場的第一幀，才看得到兩張卡同時在。
         assertTrue("等不到已完成的卡", waitForDueFrame("due-card-done"))
         compose.mainClock.advanceTimeBy(80)
@@ -2358,7 +2337,6 @@ class T1JourneyTest {
         // 雲端讀懂前不改本機期限。
         assertEquals(journey.today().toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
         // 一張卡同一時間只讓一筆改動在路上：等待時看不到完成、改期限，也滑不了。
-        compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
@@ -2377,7 +2355,7 @@ class T1JourneyTest {
         showJourney()
         openDueFor(todo)
         journey.api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -2388,7 +2366,6 @@ class T1JourneyTest {
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
         // 完成被拒絕時只處理那一筆：不能另外打開改期限，左右滑也收起。
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
-        compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         presenterState.value.openDueEdit()
@@ -2480,7 +2457,7 @@ class T1JourneyTest {
 
         waitForText("Missy 讀成 ${T1Format.date(target)}")
         waitForText("${T1Format.monthDay(target)}早上再提醒你一次。")
-        assertTrue("按鈕列回來，可以再改一次", hasTag("due-change") && hasTag("todo-action:COMPLETE:due"))
+        assertTrue("按鈕列回來，可以再改一次", hasTag("due-change") && hasTag("todo-action:REMOVE:due"))
         assertEquals(target.toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
 
         // 已改好後按改期限，是同一個位置重新打開編輯區。
@@ -2606,14 +2583,13 @@ class T1JourneyTest {
         waitForText("稍後")
         waitForText("移除")
 
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         waitForText("已移到稍後")
         // 畫面立刻變；4 秒內本機卡片、佇列與雲端都還是原樣。
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertTrue("票 #87 不再寫離線佇列", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
         waitForNoNode(hasTestTag("due-card-open"))
-        compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
@@ -2642,7 +2618,6 @@ class T1JourneyTest {
         assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
         waitForNoNode(hasTestTag("due-card-open"))
-        compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
@@ -2822,7 +2797,7 @@ class T1JourneyTest {
         waitForDueScreen()
         waitForText(todo.text)
 
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         waitForText("已移到稍後")
         assertBusyCardOnlyShowsUndo(todo.todoId)
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
@@ -2836,9 +2811,8 @@ class T1JourneyTest {
 
     /** 送出前 4 秒：卡上只剩復原，其他動作與滑動都收起，而且沒有寫任何佇列。 */
     private fun assertBusyCardOnlyShowsUndo(todoId: String) {
-        waitForNoNode(hasTestTag("todo-action:COMPLETE:due"))
         waitForNoNode(hasTestTag("due-change"))
-        waitForNoNode(hasTestTag("todo-action:SNOOZE:due"))
+        waitForNoNode(hasCustomAction("稍後"))
         waitForNoNode(hasTestTag("todo-action:REMOVE:due"))
         waitForNoNode(hasCustomAction("完成"))
         waitForNoNode(hasCustomAction("改期限"))
@@ -2852,9 +2826,8 @@ class T1JourneyTest {
 
     /** 被拒：卡片回到原本那張，只剩重試圖示；本機與佇列都沒被動過。 */
     private fun assertBusyCardOnlyOffersRetry(todoId: String) {
-        waitForNoNode(hasTestTag("todo-action:COMPLETE:due"))
         waitForNoNode(hasTestTag("due-change"))
-        waitForNoNode(hasTestTag("todo-action:SNOOZE:due"))
+        waitForNoNode(hasCustomAction("稍後"))
         waitForNoNode(hasTestTag("todo-action:REMOVE:due"))
         waitForNoNode(hasCustomAction("完成"))
         waitForNoNode(hasCustomAction("改期限"))
@@ -2867,9 +2840,8 @@ class T1JourneyTest {
     }
 
     private fun assertBusyCardOnlyHasQueuedAction(todoId: String) {
-        waitForNoNode(hasTestTag("todo-action:COMPLETE:due"))
         waitForNoNode(hasTestTag("due-change"))
-        waitForNoNode(hasTestTag("todo-action:SNOOZE:due"))
+        waitForNoNode(hasCustomAction("稍後"))
         waitForNoNode(hasTestTag("todo-action:REMOVE:due"))
         waitForNoNode(hasCustomAction("完成"))
         waitForNoNode(hasCustomAction("改期限"))
@@ -2947,19 +2919,18 @@ class T1JourneyTest {
     }
 
     @Test
-    fun dueScreenShowsRemoveNextToSnooze() {
+    fun dueScreenShowsRemoveAsTheOnlyStateButton() {
         val seeded = journey.seedDueTodos(count = 1)
         val todo = seeded.todosList[0]
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForDueScreen()
         waitForText(todo.text)
-        val snooze = compose.onNodeWithTag("todo-action:SNOOZE:due").fetchSemanticsNode().boundsInRoot
         val remove = compose.onNodeWithTag("todo-action:REMOVE:due").fetchSemanticsNode().boundsInRoot
-        val complete = compose.onNodeWithTag("todo-action:COMPLETE:due").fetchSemanticsNode().boundsInRoot
         assertTrue("移除要是看得到的按鈕", remove.width > 0f && remove.height >= 96f)
-        assertTrue("移除放在稍後旁邊、同一列", remove.left >= snooze.right - 1f && kotlin.math.abs(remove.top - snooze.top) < 2f)
-        assertTrue("移除在完成左邊", complete.left >= remove.right - 1f)
+        compose.onAllNodes(hasTestTag("todo-action:SNOOZE:due")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
+        assertTrue(compose.cardActions(DUE_CARD).containsAll(setOf("完成", "稍後", "改期限")))
     }
 
     @Test
@@ -2992,9 +2963,9 @@ class T1JourneyTest {
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("todo-action:SNOOZE:due")
+        compose.awaitCardAction(DUE_CARD, "稍後", available = false)
         compose.awaitDisabled("todo-action:REMOVE:due")
-        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+        compose.assertCardActionUnavailable(DUE_CARD, "稍後")
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
@@ -3047,7 +3018,7 @@ class T1JourneyTest {
         waitForDueScreen()
         waitForText(todo.text)
         journey.api.conflictEveryThing = true
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         waitForText("已移到稍後")
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -3127,21 +3098,24 @@ class T1JourneyTest {
             capture(out, "01-due-card-${(fontScale * 100).toInt()}")
         }
 
-        // 展開原話（點標題旁的下箭頭）
+        // 原話在改文字的編輯區裡（點標題打開）
         scale.floatValue = 1f
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
+        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-quote"), 5_000)
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale
             compose.waitForIdle()
             capture(out, "02-due-quote-${(fontScale * 100).toInt()}")
         }
-
+        scale.floatValue = 1f
+        compose.waitForIdle()
+        compose.onNodeWithTag("todo-edit-done:${first.todoId}").performScrollTo().performClick()
+        compose.waitForIdle()
         // 已完成＋4 秒復原（同一天還有另一件，但這一張先看復原）
         scale.floatValue = 1f
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = true)
         waitForText("已完成")
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale
@@ -3166,8 +3140,8 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("todo-action:COMPLETE:due")
-        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
+        compose.awaitCardAction(DUE_CARD, "完成", available = false)
+        compose.assertCardActionUnavailable(DUE_CARD, "完成")
         compose.onAllNodes(hasText("還沒送出")).assertCountEquals(0)
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale
@@ -3301,7 +3275,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         shots("00-open")
 
-        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.swipeCard(DUE_CARD, right = false)
         waitForText("已移到稍後")
         shots("01-after-snooze")
 
@@ -3374,7 +3348,8 @@ class T1JourneyTest {
     private fun cardActionMatcher(cardText: String, label: String): SemanticsMatcher {
         val card = compose.onAllNodes(hasText(cardText)).fetchSemanticsNodes().first().boundsInRoot
         return SemanticsMatcher("$label at $cardText") { node ->
-            node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true &&
+            !node.config.isMergingSemanticsOfDescendants &&
+                node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true &&
                 node.boundsInRoot.top <= card.center.y &&
                 node.boundsInRoot.bottom >= card.center.y
         }
@@ -3488,18 +3463,16 @@ class T1JourneyTest {
     fun backClosesTheOpenSheetBeforeLeavingThePage() {
         journey.seedReadyDraft()
         showJourney()
-        presenterState.value.openPagerById(journey.draft.draftId)
-        compose.waitForIdle()
-        compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performClick()
-        waitForText("關閉逐項處理")
-
+        openSeededDraft(DraftTab.Mail)
+        waitForText("Email")
+        compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performScrollTo().performClick()
+        waitForText("複製全文")
         compose.runOnUiThread {
             (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog)
                 .onBackPressedDispatcher.onBackPressed()
         }
-
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText("關閉逐項處理")).fetchSemanticsNodes().isEmpty() }
-        assertEquals("頁面不動", T1Screen.Pager, currentScreen())
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("複製全文")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("頁面不動", T1Screen.Draft, currentScreen())
     }
 
     @Test
@@ -3659,22 +3632,6 @@ class T1JourneyTest {
     }
 
     @Test
-    fun backToHomeKeepsTheExpandedDraftCard() {
-        journey.seedReadyDraft()
-        showJourney()
-        compose.waitUntilAtLeastOneExists(hasContentDescription("展開明細") and hasClickAction(), 10_000)
-        compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction())[0].performScrollTo().performClick()
-        compose.waitForIdle()
-
-        openSeededDraft()
-        compose.waitForIdle()
-        pressSystemBack()
-
-        assertEquals(T1Screen.Home, currentScreen())
-        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists("剛才展開的草稿卡還開著")
-    }
-
-    @Test
     fun backToBrandKeepsTheCollapsedDeal() {
         seedDealPage()
         journey.vault.saveDeal(
@@ -3702,44 +3659,6 @@ class T1JourneyTest {
         assertEquals(T1Screen.Brand, currentScreen())
         compose.onNodeWithTag("deal-open-card:${BACK_DEAL}_2").assertExists()
         compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertDoesNotExist()
-    }
-
-    @Test
-    fun backToDraftKeepsTheOpenedQuote() {
-        journey.seedReadyDraft()
-        showJourney()
-        openSeededDraft(DraftTab.Todo)
-        compose.waitUntilAtLeastOneExists(hasContentDescription("展開原話") and hasClickAction(), 10_000)
-        compose.onAllNodes(hasContentDescription("展開原話") and hasClickAction())[0].performScrollTo().performClick()
-        compose.waitForIdle()
-
-        presenterState.value.openPagerById(journey.draft.draftId)
-        compose.waitForIdle()
-        pressSystemBack()
-
-        assertEquals(T1Screen.Draft, currentScreen())
-        compose.onNode(hasContentDescription("收合原話") and hasClickAction()).assertExists("剛才展開的原話還開著")
-    }
-
-    @Test
-    fun backToDueKeepsTheOpenedQuote() {
-        journey.seedReadyDraft()
-        val first = journey.draft.todosList.first()
-        val quoted = first.toBuilder().setSourceRef(first.sourceRef.toBuilder().setStartMs(1_000).setExcerpt("總部只看匯出格式")).build()
-        journey.saveDraft(journey.draft.toBuilder().setTodos(0, quoted).build())
-        showJourney()
-        presenterState.value.openTodoById(first.todoId)
-        waitForDueScreen()
-        compose.waitUntilAtLeastOneExists(hasContentDescription("展開原話") and hasClickAction(), 10_000)
-        compose.onNode(hasContentDescription("展開原話") and hasClickAction()).performScrollTo().performClick()
-        compose.waitForIdle()
-
-        presenterState.value.openSettings()
-        compose.waitForIdle()
-        pressSystemBack()
-
-        assertEquals(T1Screen.Due, currentScreen())
-        compose.onNode(hasContentDescription("收合原話") and hasClickAction()).assertExists("剛才展開的原話還開著")
     }
 
     /** 列舉所有頁面：新增一個 T1Screen 沒寫怎麼進去就編不過，進去後按返回不可以離開 App。 */
@@ -4356,7 +4275,8 @@ class T1JourneyTest {
 
     private fun hasCustomAction(label: String): SemanticsMatcher =
         SemanticsMatcher("有自訂動作 $label") { node ->
-            node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
+            !node.config.isMergingSemanticsOfDescendants &&
+                node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
         }
 
     /** 等 presenter 的畫面狀態跟上（背景快照是另一條協程，不能只看 compose idle）。 */

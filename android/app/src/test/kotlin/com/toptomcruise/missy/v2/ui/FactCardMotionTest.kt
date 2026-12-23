@@ -9,7 +9,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
@@ -76,12 +76,13 @@ class FactCardMotionTest {
         }
         compose.setContent { T1CatalogScreen(ui.value, actions = actions) }
         compose.waitForIdle()
-        waitTag("fact-action:PROMOTE:$hopeId")
+        waitTag("fact-swipe:$hopeId")
         waitTag("fact-slot:$hopeId")
         val start = height("fact-slot:$hopeId")
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("fact-action:PROMOTE:$hopeId").performClick()
+        compose.onNodeWithTag("fact-swipe:$hopeId").performCustomAccessibilityActionWithLabel("改成已確認")
+        compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(100)
         val mid = height("fact-slot:$hopeId")
@@ -90,7 +91,7 @@ class FactCardMotionTest {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = true
 
-        assertTrue("已確認比希望矮（原句與按鈕拿掉）：start=$start end=$end", start > end + 20f)
+        assertTrue("已確認比希望矮（原句拿掉）：start=$start end=$end", start > end + 20f)
         assertTrue(
             "200ms 過場中途高度要介於起訖之間：start=$start mid=$mid end=$end",
             mid > end + 1f && mid < start - 1f,

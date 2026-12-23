@@ -126,15 +126,16 @@ class GestureNudgeTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test
-    fun reducedMotionDoesNotPlayNudge() {
+    /** 往左推出螢幕的部分會被 boundsInRoot 裁掉，左右兩邊都要量時用不裁切的座標。 */
+    private fun rawLeftOf(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.x
+
+    /** 在固定時間點量卡片位置；一張卡兩邊各露一次（票 #372）。回傳相對靜止位置的 dp。 */
+    private fun sampleNudge(reduced: Boolean, ui: T1Ui, actions: NudgeActions, left: () -> Float): List<Float> {
         val show = mutableStateOf(false)
-        val ui = todoUi("nudge_reduced")
-        val actions = NudgeActions()
         compose.setContent {
-            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+            CompositionLocalProvider(LocalMissyReducedMotion provides reduced) {
                 MissyTheme {
-                    if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
+                    if (show.value) T1CatalogScreen(ui, actions = actions) else Box(Modifier.size(1.dp))
                 }
             }
         }
@@ -144,13 +145,49 @@ class GestureNudgeTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        val rest = leftOf("nudge_reduced")
-        compose.mainClock.advanceTimeBy(600)
-        val mid = leftOf("nudge_reduced")
-        assertTrue("移除動畫時不該輕推：rest=$rest mid=$mid", abs(mid - rest) < 1f)
-        compose.mainClock.advanceTimeBy(1_300)
-        assertTrue("移除動畫時全程停在原位", abs(leftOf("nudge_reduced") - rest) < 1f)
-        assertTrue("移除動畫時不該記成已播過：${actions.seen}", actions.seen.isEmpty())
+        val rest = left()
+        var at = 0L
+        val samples = listOf(625L, 1_075L, 1_800L).map { time ->
+            compose.mainClock.advanceTimeBy(time - at)
+            at = time
+            (left() - rest) / 2f
+        }
         compose.mainClock.autoAdvance = true
+        return samples
+    }
+
+    @Test
+    fun 第一次輕推左右兩邊都露出來() {
+        val actions = NudgeActions()
+        val (right, leftSide, end) = sampleNudge(false, todoUi("nudge_both"), actions) { rawLeftOf("todo-open:nudge_both") }
+        assertTrue("先往右露出加入：$right", right > 30f && right <= 44.5f)
+        assertTrue("再往左露出稍後：$leftSide", leftSide < -30f && leftSide >= -44.5f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
+    }
+
+    @Test
+    fun 移除動畫時靜態露出左右各一次() {
+        val actions = NudgeActions()
+        val (right, leftSide, end) = sampleNudge(true, todoUi("nudge_reduced"), actions) { rawLeftOf("todo-open:nudge_reduced") }
+        assertTrue("停在右側露出 44dp：$right", abs(right - 44f) < 1f)
+        assertTrue("停在左側露出 44dp：$leftSide", abs(leftSide + 44f) < 1f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
+    }
+
+    @Test
+    fun 只有左滑的草稿卡也輕推一次_自己一個key() {
+        val actions = NudgeActions()
+        val base = catalogUi(T1StateId.D1)
+        val draft = base.home.drafts.first()
+        val ui = base.copy(home = base.home.copy(drafts = listOf(draft)))
+        val (right, leftSide, end) = sampleNudge(false, ui, actions) {
+            rawLeftOf("draft-card:${draft.draftId}")
+        }
+        assertTrue("沒有右滑就不往右：$right", abs(right) < 1f)
+        assertTrue("往左露出稍後：$leftSide", leftSide < -30f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf("draft"), actions.seen)
     }
 }

@@ -10,9 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -122,7 +120,6 @@ class HomeDraftStackUiTest {
 
         actions.calls.clear()
         compose.onNode(textContains("第二場結論") and hasClickAction()).performScrollTo().performClick()
-        compose.onNode(textContains("看全文") and hasClickAction()).performScrollTo().performClick()
         assertEquals(listOf("openDraftById:b"), actions.calls)
     }
 
@@ -161,34 +158,10 @@ class HomeDraftStackUiTest {
     }
 
     @Test
-    fun draftCardShowsArrowAndPreviewAndCardFaceExpands() {
-        render(HomeView(drafts = listOf(card("a", "第一場結論"))))
-        // 示意稿「稍後｜逐項處理」一列＋右下箭頭；收合時露細項預覽。
-        compose.onNode(hasTestTag("draft-expand-arrow")).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasTestTag("draft-peek")).assertExists()
-        compose.onNode(textContains("第一場結論") and hasClickAction() and hasContentDescription("展開明細"))
-            .performScrollTo()
-            .assertIsDisplayed()
-        compose.onNode(textContains("第一場結論") and hasClickAction()).performClick()
-        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists()
-        compose.onNode(textContains("看全文") and hasClickAction()).performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun moreMenuIsARealMenuAndTargetsTheSameDraft() {
+    fun tappingTheDraftCardOpensThatDraftInFull() {
         render(HomeView(drafts = listOf(card("a", "第一場結論"), card("b", "第二場結論"))))
-        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[1].performScrollTo().performClick()
-        compose.onNode(textContains("看全文") and hasClickAction()).performClick()
+        compose.onNode(textContains("第二場結論") and hasClickAction()).performScrollTo().performClick()
         assertEquals(listOf("openDraftById:b"), actions.calls)
-    }
-
-    @Test
-    fun moreMenuCanExpandTheCard() {
-        render(HomeView(drafts = listOf(card("a", "第一場結論"))))
-        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[0].performScrollTo().performClick()
-        compose.onNode(textContains("展開明細") and hasClickAction()).performClick()
-        compose.onNode(textContains("看全文") and hasClickAction()).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists()
     }
 
     @Test
@@ -245,10 +218,12 @@ class HomeDraftStackUiTest {
     }
 
     @Test
-    fun snoozeFromMoreMenuCanBeRestoredWithinFourSeconds() {
+    fun snoozeByLeftSwipeCanBeRestoredWithinFourSeconds() {
         render(HomeView(drafts = listOf(card("a", "第一場結論"))))
-        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[0].performScrollTo().performClick()
-        compose.onNode(textContains("今天 17:00 再回來") and hasClickAction()).performClick()
+        compose.onNode(textContains("第一場結論") and hasClickAction())
+            .performScrollTo()
+            .performTouchInput { swipeLeft() }
+        compose.waitForIdle()
         assertEquals(listOf("snoozeDraft:a"), actions.calls)
 
         compose.waitUntilAtLeastOneExists(textContains("復原") and hasClickAction(), 5_000)
@@ -279,23 +254,6 @@ class HomeDraftStackUiTest {
         compose.onRoot().performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(listOf("snoozeDraft:a"), actions.calls)
-    }
-
-    @Test
-    fun moreMenuKeepsTargetWhenAnotherDraftIsInserted() {
-        val a = card("a", "第一場結論")
-        val b = card("b", "第二場結論")
-        val rows = androidx.compose.runtime.mutableStateOf(listOf(a))
-        compose.setContent { HomeScreen(T1Ui(home = HomeView(drafts = rows.value)), actions) }
-        compose.onNode(textContains("第一場結論") and hasClickAction())
-            .performScrollTo()
-            .performTouchInput { click() }
-        compose.waitForIdle()
-        compose.runOnIdle { rows.value = listOf(b, a) }
-        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[0].performScrollTo().performClick()
-        compose.waitForIdle()
-        compose.onNode(textContains("再回來") and hasClickAction()).performClick()
-        assertEquals(listOf("snoozeDraft:b"), actions.calls)
     }
 
     @Test

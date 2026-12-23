@@ -219,8 +219,8 @@ class FactCardUiTest {
                 existsTag("fact-icon-hope:$hopeId", unmerged = true),
         )
         assertTrue(
-            "希望卡要有取消/稍後與改成已確認兩顆同義按鈕",
-            existsTag("fact-action:SNOOZE:$hopeId") && existsTag("fact-action:PROMOTE:$hopeId"),
+            "希望卡要能稍後與改成已確認",
+            compose.cardActions("fact-swipe:$hopeId").containsAll(setOf("稍後", "改成已確認")),
         )
     }
 
@@ -249,9 +249,9 @@ class FactCardUiTest {
         )
         show()
         openDeal()
-        waitForTag("fact-action:PROMOTE:$hopeId")
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = true)
 
-        clickTag("fact-action:PROMOTE:$hopeId")
+        compose.swipeCard("fact-swipe:$hopeId", right = true)
         waitForText("已改成已確認")
         waitForText("復原")
         awaitPresenter {
@@ -298,7 +298,7 @@ class FactCardUiTest {
         val labels = swipeNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }.toSet()
         assertEquals("兩個方向的 TalkBack 自訂動作都要有", setOf("改成已確認", "稍後"), labels)
         assertEquals(
-            "客戶希望卡，可右滑改成已確認、左滑稍後；也可用下方按鈕",
+            "客戶希望卡，可右滑改成已確認、左滑稍後",
             swipeNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
@@ -327,8 +327,8 @@ class FactCardUiTest {
         )
         show()
         openDeal()
-        waitForTag("fact-action:PROMOTE:bfact_hope_a")
-        waitForTag("fact-action:PROMOTE:bfact_hope_b")
+        compose.awaitCardAction("fact-swipe:bfact_hope_a", "改成已確認", available = true)
+        compose.awaitCardAction("fact-swipe:bfact_hope_b", "改成已確認", available = true)
 
         val primaryNodes = compose.onAllNodes(
             SemanticsMatcher("實心主鈕") { node ->
@@ -342,12 +342,8 @@ class FactCardUiTest {
             "唯一實心主鈕要是更新狀況",
             compose.onAllNodes(hasTestTag("status-update-open")).fetchSemanticsNodes().isNotEmpty(),
         )
-        for (tag in listOf("fact-action:PROMOTE:bfact_hope_a", "fact-action:PROMOTE:bfact_hope_b")) {
-            assertEquals(
-                "希望卡動作應是次要膠囊：$tag",
-                null,
-                compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-            )
+        for (id in listOf("bfact_hope_a", "bfact_hope_b")) {
+            assertFalse("希望卡上沒有按鈕", existsTag("fact-action:PROMOTE:$id"))
         }
     }
 
@@ -369,8 +365,8 @@ class FactCardUiTest {
         }
         waitForTag("fact-hope:bfact_hope_now")
         waitForTag("fact-snoozed:bfact_hope_later")
-        assertTrue("待決的希望卡要能按", existsTag("fact-action:PROMOTE:bfact_hope_now"))
-        assertFalse("稍後中的卡不顯示按鈕", existsTag("fact-action:PROMOTE:bfact_hope_later"))
+        assertTrue("待決的希望卡要能按", "改成已確認" in compose.cardActions("fact-swipe:bfact_hope_now"))
+        assertFalse("稍後中的卡不給動作", "改成已確認" in compose.cardActions("fact-swipe:bfact_hope_later"))
     }
 
     // ---------------------------------------------------------------- 3. 稍後與到期
@@ -380,10 +376,10 @@ class FactCardUiTest {
         seedFacts(listOf(confirmedFact(confirmedId, "五店：第一階段展店範圍"), hopeFact(hopeId, "五店同月上線", "希望五店同月上線", 12_000)))
         show()
         openDeal()
-        waitForTag("fact-action:SNOOZE:$hopeId")
+        compose.awaitCardAction("fact-swipe:$hopeId", "稍後", available = true)
         val tomorrowNine = Instant.parse("2026-12-15T01:00:00Z").toEpochMilli() // 台北 12月15日 09:00
 
-        clickTag("fact-action:SNOOZE:$hopeId")
+        compose.swipeCard("fact-swipe:$hopeId", right = false)
         waitForText("已稍後，明天 09:00 再問你")
         awaitPresenter {
             val fact = presenter.ui.value.dealPage?.facts?.firstOrNull { it.factId == hopeId }
@@ -391,8 +387,8 @@ class FactCardUiTest {
         }
         waitForTag("fact-snoozed:$hopeId")
         compose.waitUntil(5_000) { !existsTag("fact-hope:$hopeId") }
-        assertFalse("稍後中不顯示改成已確認", existsTag("fact-action:PROMOTE:$hopeId"))
-        assertFalse("稍後中不顯示稍後", existsTag("fact-action:SNOOZE:$hopeId"))
+        assertFalse("稍後中不給改成已確認", "改成已確認" in compose.cardActions("fact-swipe:$hopeId"))
+        assertFalse("稍後中不給稍後", "稍後" in compose.cardActions("fact-swipe:$hopeId"))
         val snoozedTexts = textsUnder("fact-card:$hopeId")
         assertTrue("稍後中仍是希望的樣子：$snoozedTexts", snoozedTexts.contains("客戶希望"))
         assertTrue("稍後中仍看得到原句：$snoozedTexts", snoozedTexts.contains("「希望五店同月上線」"))
@@ -418,8 +414,8 @@ class FactCardUiTest {
             fact?.asksNow == true && fact.actions.promote && fact.actions.snooze
         }
         waitForTag("fact-hope:$hopeId")
-        waitForTag("fact-action:PROMOTE:$hopeId")
-        waitForTag("fact-action:SNOOZE:$hopeId")
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = true)
+        compose.awaitCardAction("fact-swipe:$hopeId", "稍後", available = true)
     }
 
     @Test
@@ -436,7 +432,7 @@ class FactCardUiTest {
             fact?.state == DealFactStateUi.CUSTOMER_HOPE && !fact.asksNow
         }
         waitForTag("fact-snoozed:$hopeId")
-        compose.waitUntil(5_000) { !existsTag("fact-action:PROMOTE:$hopeId") }
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = false)
 
         clickUndo()
         awaitPresenter {
@@ -444,8 +440,8 @@ class FactCardUiTest {
             fact?.asksNow == true && fact.actions.promote && fact.actions.snooze
         }
         waitForTag("fact-hope:$hopeId")
-        waitForTag("fact-action:PROMOTE:$hopeId")
-        waitForTag("fact-action:SNOOZE:$hopeId")
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = true)
+        compose.awaitCardAction("fact-swipe:$hopeId", "稍後", available = true)
         clock.now += 4_000
         runBlocking { repository.flushOnlineFactActions() }
         assertTrue("復原後不可再送稍後", api.factCalls.isEmpty())
@@ -458,8 +454,8 @@ class FactCardUiTest {
         seedFacts(listOf(confirmedFact(confirmedId, "五店：第一階段展店範圍"), hopeFact(hopeId, "五店同月上線", "希望五店同月上線", 12_000)))
         show()
         openDeal()
-        waitForTag("fact-action:PROMOTE:$hopeId")
-        clickTag("fact-action:PROMOTE:$hopeId")
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = true)
+        compose.swipeCard("fact-swipe:$hopeId", right = true)
         waitForText("已改成已確認")
         clock.now += 4_000
         api.offline = true
@@ -475,7 +471,7 @@ class FactCardUiTest {
         assertTrue("失敗要回到希望的樣子：$failedTexts", failedTexts.contains("客戶希望"))
         assertTrue("失敗後原句還在：$failedTexts", failedTexts.contains("「希望五店同月上線」"))
         assertTrue("失敗後來源還在：$failedTexts", failedTexts.contains("會議 00:12"))
-        assertFalse("失敗時不顯示改成已確認", existsTag("fact-action:PROMOTE:$hopeId"))
+        assertFalse("失敗時不給改成已確認", "改成已確認" in compose.cardActions("fact-swipe:$hopeId"))
         assertTrue("失敗要顯示重試", existsTag("fact-retry:$hopeId"))
         assertTrue("失敗要顯示放棄", existsTag("fact-discard:$hopeId"))
         assertTrue(
@@ -490,8 +486,8 @@ class FactCardUiTest {
             fact?.state == DealFactStateUi.CUSTOMER_HOPE && fact.asksNow && fact.sync == null
         }
         waitForTag("fact-hope:$hopeId")
-        waitForTag("fact-action:PROMOTE:$hopeId")
-        waitForTag("fact-action:SNOOZE:$hopeId")
+        // 還沒連回來：拉不動。
+        compose.assertCardActionUnavailable("fact-swipe:$hopeId", "改成已確認")
         assertTrue("放棄不送任何東西", api.appliedFacts.isEmpty())
         // 連回來按鈕恢復可按（亮著 ⇔ 資料層收得下）。
         network.setOnline(true)
@@ -499,6 +495,8 @@ class FactCardUiTest {
             val fact = presenter.ui.value.dealPage?.facts?.firstOrNull { it.factId == hopeId }
             fact?.actions?.promote == true && fact.actions.snooze
         }
+        compose.awaitCardAction("fact-swipe:$hopeId", "改成已確認", available = true)
+        compose.awaitCardAction("fact-swipe:$hopeId", "稍後", available = true)
     }
 
     @Test
@@ -506,7 +504,7 @@ class FactCardUiTest {
         seedFacts(listOf(confirmedFact(confirmedId, "五店：第一階段展店範圍"), hopeFact(hopeId, "五店同月上線", "希望五店同月上線", 12_000)))
         show()
         openDeal()
-        clickTag("fact-action:PROMOTE:$hopeId")
+        compose.swipeCard("fact-swipe:$hopeId", right = true)
         waitForText("已改成已確認")
         clock.now += 4_000
         api.offline = true

@@ -55,17 +55,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -121,13 +120,12 @@ data class TermEditState(
 class DraftSession(
     private val ui: T1Ui,
     /** 展開中的原話由畫面持有並保存：離開草稿頁再返回要還在（票 #340）。 */
-    todoExpandedState: MutableState<Set<String>> = mutableStateOf(emptySet()),
 ) {
     val state = ui.stateId
     var tab by mutableStateOf(
         when {
             ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
-            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
+            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
             ui.stateId in setOf(T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
             else -> ui.tab
@@ -161,7 +159,6 @@ class DraftSession(
     var sheet by mutableStateOf<SheetKind?>(
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
-            T1StateId.D5M -> SheetKind.More
             T1StateId.D2M -> SheetKind.More
             T1StateId.D11V, T1StateId.D11F, T1StateId.D11E -> SheetKind.Vocab
             T1StateId.D11S, T1StateId.D11N -> SheetKind.Speaker
@@ -171,12 +168,10 @@ class DraftSession(
     )
     var moreKind by mutableStateOf(
         when (ui.stateId) {
-            T1StateId.D5M -> "todo"
             T1StateId.D2M -> "draft"
             else -> null
         },
     )
-    var moreId by mutableStateOf(if (ui.stateId == T1StateId.D5M) ui.draft?.todos?.firstOrNull()?.id else null)
     var sendStage by mutableStateOf(ui.sendStage)
     var mailMode by mutableStateOf(if (ui.stateId == T1StateId.D7L) MailMode.Line else ui.mailMode)
     val editor = LetterEditor(
@@ -293,7 +288,6 @@ class DraftSession(
     )
     /** 待辦回覆送出後先留著原文；被拒絕時放回輸入框，資料層有 replyText 就以它為準。 */
     var replyDraft by mutableStateOf<Map<String, String>>(emptyMap())
-    var todoExpanded by todoExpandedState
     var meetingStarted by mutableStateOf(false)
 }
 
@@ -301,8 +295,7 @@ class DraftSession(
 fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? = null) {
     val draft = ui.draft ?: return
     val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
-    val todoExpanded = rememberSaveable(draft.draftId) { mutableStateOf(emptySet<String>()) }
-    val session = remember(ui.stateId, draft.draftId) { DraftSession(ui, todoExpanded) }
+    val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
     session.editor.letters = draft.letters
     SaveLetterEditsOnLeave(session.editor, actions) { session.pickingFile }
     val callMatch = draft.callMatch
@@ -984,33 +977,33 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
         val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
         // 能不能確認只問資料層那一個答案：亮著就不能是「滑了沒反應」。
         val confirm = pendingId?.let { draft.pendingActions[it] } ?: PendingAnswerAvailability.None
-        val rightLabel = when {
-            statement != null -> "確認無誤"
-            pendingId != null && canAnswer -> "補答"
-            else -> null
-        }
-        val onRight: (() -> Unit)? = when {
-            statement != null && pendingId != null -> {
-                {
-                    actions.confirmPending(pendingId)
-                    session.fillOpen = null
-                }
+        // 右滑只給「確認無誤」（票 #372：右滑是同意）；「補答」要打字，點待查列，讀屏另有自訂動作。
+        val onRight: (() -> Unit)? = if (statement != null && pendingId != null) {
+            {
+                actions.confirmPending(pendingId)
+                session.fillOpen = null
             }
-            pendingId != null && canAnswer -> {
-                {
+        } else {
+            null
+        }
+        val answer: List<CustomAccessibilityAction> = if (pendingId != null && canAnswer) {
+            listOf(
+                CustomAccessibilityAction("補答") {
                     session.tab = DraftTab.Meddic
                     session.fillOpen = pendingId
-                }
-            }
-            else -> null
+                    true
+                },
+            )
+        } else {
+            emptyList()
         }
         Box {
             SwipeCard(
-                rightLabel = rightLabel,
-                leftLabel = null,
+                rightLabel = if (onRight != null) "確認無誤" else null,
                 onRight = onRight,
-                onLeft = null,
-                // 確認無誤是連網送出：不行的時候手勢拉不動、鬆手回彈（補答只是開輸入框，不受影響）。
+                extraActions = answer,
+                nudge = actions.swipeNudge("facet"),
+                // 確認無誤是連網送出：不行的時候手勢拉不動、鬆手回彈。
                 rightBlocked = statement != null && !confirm.confirm,
                 onGestureBlocked = { offlineFlash = true },
                 // 手勢與 TalkBack 自訂動作是同一個入口：同一個標記列舉，按得到就要跟資料層同一個答案。
@@ -1031,15 +1024,10 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                         T1Text(facet.key.take(1), MissyType.titleCard, MissyColors.textPrimary)
-                        T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f))
+                        T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f).swipeCardActions())
                         if (facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED) {
                             Chip("已確認", MissyColors.sunken, MissyColors.textPrimary)
                         }
-                        T1MoreIcon(onClick = {
-                            session.moreKind = "facet"
-                            session.moreId = facet.key + ":" + index
-                            session.sheet = SheetKind.More
-                        })
                     }
                     if (facet.point.isNotBlank()) Body(facet.point)
                     if (!draft.remoteOnly) {
@@ -1055,7 +1043,7 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     }
                     if (pendingId != null) {
                         val pending = draft.pending.firstOrNull { it.id == pendingId }
-                        if (pending != null) PendingBlock(pending, facet.point, ui, session, actions)
+                        if (pending != null) PendingBlock(pending, facet.point, ui, session, actions, confirmBySwipe = statement != null)
                     }
                 }
             }
@@ -1089,6 +1077,8 @@ fun PendingBlock(
     showClose: Boolean = true,
     sourceEnabled: Boolean = true,
     corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
+    /** 這張卡可以右滑確認無誤：輸入框裡就不再放同一個動作的按鈕（票 #372）。 */
+    confirmBySwipe: Boolean = false,
 ) {
     val sync = ui.draft?.pendingSync?.get(pending.id) ?: MutationSyncView.Synced
     val statement = ui.draft?.confirmableStatements?.get(pending.id)
@@ -1114,6 +1104,7 @@ fun PendingBlock(
                 sourceEnabled,
                 corner,
                 hideTimecode = ui.draft?.remoteOnly == true,
+                confirmBySwipe = confirmBySwipe,
             )
             1 -> AnsweredPendingBlock(pending, statement, sync, online, session, actions, corner)
             else -> OpenPendingBlock(pending, sync, online, session, actions, corner)
@@ -1143,6 +1134,7 @@ private fun OpenPendingBlock(
                 }
             }
             .testTag("pending-open:${pending.id}")
+            .heightIn(min = MissySizes.minTouch)
             .background(MissyColors.highlighterTint)
             .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -1235,6 +1227,7 @@ private fun PendingFillBox(
     sourceEnabled: Boolean = true,
     corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
     hideTimecode: Boolean = false,
+    confirmBySwipe: Boolean = false,
 ) {
     val innerCorner = concentricRadius(corner, MissySpacing.x12)
     Column(
@@ -1289,7 +1282,7 @@ private fun PendingFillBox(
         val availability = draft?.pendingActions?.get(pending.id) ?: PendingAnswerAvailability.None
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             val options = buildList {
-                if (statement != null) add("確認無誤" to PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM)
+                if (statement != null && !confirmBySwipe) add("確認無誤" to PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM)
                 add("這場沒談到" to PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED)
                 add("不用再問" to PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN)
             }
@@ -1401,60 +1394,12 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     actions.askCallPrivate(draft.draftId)
                 }
             }
-            "todo" -> {
-                val todo = draft.todos.firstOrNull { it.id == session.moreId } ?: draft.todos.firstOrNull()
-                if (todo != null) {
-                    MoreRow("移除這張待辦卡", enabled = todo.actions.remove) {
-                        session.sheet = null
-                        val id = actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE)
-                        // 資料層沒收下（沒網路、這張卡還有別筆在路上）就不能說已移除。
-                        if (id != null) {
-                            session.notice = NoticeView(
-                                "已移除這張待辦卡",
-                                UndoView(id, "已移除這張待辦卡"),
-                                reasons = TODO_REMOVAL_REASON_LABELS,
-                            )
-                        }
-                    }
-                    if (!draft.remoteOnly) {
-                        MoreRow("看原話") {
-                            session.sheet = null
-                            val timecode = todo.timecode
-                            if (timecode != null) {
-                                openSource(todo.sourceRef, timecode, todo.quote, draft, session, actions)
-                            } else {
-                                session.todoExpanded = session.todoExpanded + todo.id
-                            }
-                        }
-                    }
-                }
-            }
             "mail" -> {
                 MoreRow("複製全文") {
                     session.sheet = null
                     val email = draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
                     actions.copyToClipboard(email?.let { fullLetterText(session.editor.shown(it)) }.orEmpty())
                     actions.notice("已複製信稿全文")
-                }
-            }
-            "facet" -> {
-                val index = session.moreId?.substringAfterLast(":")?.toIntOrNull() ?: 0
-                val facet = draft.framework.facets.getOrNull(index)
-                val pendingId = facet?.pendingId
-                val canAnswer = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id }?.status == PendingStatus.PENDING_STATUS_OPEN } == true
-                val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
-                if (statement != null) ConfirmSentenceBlock(statement)
-                val confirm = pendingId?.let { draft.pendingActions[it] } ?: PendingAnswerAvailability.None
-                if (statement != null && pendingId != null) {
-                    MoreRow("確認無誤", enabled = confirm.confirm) {
-                        session.sheet = null
-                        actions.confirmPending(pendingId)
-                    }
-                } else if (pendingId != null) {
-                    MoreRow("補答") {
-                        session.sheet = null
-                        session.fillOpen = pendingId
-                    }
                 }
             }
         }

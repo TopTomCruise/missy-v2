@@ -122,7 +122,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             T1MoreIcon(
                 onClick = {
                     session.moreKind = "mail"
-                    session.moreId = email.id
                     session.sheet = SheetKind.More
                 },
                 modifier = Modifier.testTag("letter-more:${email.id}"),

@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,20 +54,21 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * DESIGN §5.4：拖過卡寬 40% 或快甩才執行；不到門檻停在 128dp 動作區；手勢都有按鈕入口。
- * 收起的卡片不會被手勢誤觸；所有動作也可以從卡上的按鈕或 TalkBack 自訂動作執行。
- * 長按不做任何事：更多動作一律走卡上看得見的 ⋯ 圖示鈕。
+ * DESIGN §5.4：拖過卡寬 40% 或快甩才執行；不到門檻停在 128dp 動作區，區內可直接點。
+ * 一步做得到的事只留一個入口：卡上不放和滑動相同的按鈕；讀屏走 TalkBack 自訂動作。
+ * 左滑一律「稍後」、右滑是同意／完成。長按不做任何事。
  */
 @Composable
 fun SwipeCard(
     rightLabel: String? = null,
-    leftLabel: String? = null,
     onRight: (() -> Unit)? = null,
+    /** 左滑在每張卡都是「稍後」（票 #372），所以呼叫端只給動作、不給字。 */
     onLeft: (() -> Unit)? = null,
     /** 票 #87：手勢還在，但沒網路時拉不動（回彈），鬆手叫 [onGestureBlocked] 閃一下離線圖示。 */
     rightBlocked: Boolean = false,
@@ -85,18 +88,16 @@ fun SwipeCard(
     initialHalf: Boolean = false,
     /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
     swipeEnabled: Boolean = true,
-    /** 非 null 且本機設定尚未播過時，自動向右輕推 44dp 一次（全 App 共用單一 key；移除動畫就不播）。 */
-    nudgeKey: String? = null,
-    /** 查本機設定：這個 key 是否已播過（跨重啟記住）。 */
-    nudgeSeen: () -> Boolean = { false },
-    /** 開始播時寫入本機設定（已播過就不再播）。 */
-    onNudgePlayed: () -> Unit = {},
+    /** 非 null 且本機設定尚未播過時，左右各露出 44dp 一次（每種卡一個 key；移除動畫改成靜態露出）。 */
+    nudge: SwipeNudge? = null,
+    /** 不是滑動、只給 TalkBack 的同卡動作（卡上原本在按鈕或 ⋯ 裡的那些）。 */
+    extraActions: List<CustomAccessibilityAction> = emptyList(),
     /** TalkBack 的狀態說明（例如「客戶希望卡，可右滑改成已確認、左滑稍後」）。 */
     description: String? = null,
     content: @Composable () -> Unit,
 ) {
     val rightReady = rightLabel != null && onRight != null
-    val leftReady = leftLabel != null && onLeft != null
+    val leftReady = onLeft != null
     val rightEnabled = swipeEnabled && rightReady && !rightBlocked
     val leftEnabled = swipeEnabled && leftReady && !leftBlocked
     val canGesture = swipeEnabled && (rightReady || leftReady)
@@ -121,31 +122,46 @@ fun SwipeCard(
     var dragging by remember { mutableStateOf(false) }
     // 這一下拖到的是被擋住的方向：鬆手回彈並叫呼叫端閃離線圖示，卡片一秒都不跟著手指走。
     var blockedAttempt by remember { mutableStateOf(false) }
-    val nudge = remember { Animatable(0f) }
+    val nudgeOffset = remember { Animatable(0f) }
     var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
     val nudgePx = with(density) { MissyMotion.NUDGE_TRAVEL.toPx() }
     val nudgePeakAt = MissyMotion.NUDGE_DELAY_MILLIS + (MissyMotion.NUDGE_MILLIS * 0.4f).roundToInt()
     val nudgeEndAt = MissyMotion.NUDGE_DELAY_MILLIS + MissyMotion.NUDGE_MILLIS
 
-    // 首次輕推：延遲 400ms 後 900ms 內 0→44dp→0（EmphasizedEasing），整段用 frame clock 驅動。
-    LaunchedEffect(nudgeKey, reduced, rightEnabled) {
-        nudgeKey ?: return@LaunchedEffect
-        if (reduced || !rightEnabled) return@LaunchedEffect
-        if (nudgeSeen()) return@LaunchedEffect
-        onNudgePlayed()
+    // 首次輕推：延遲 400ms 後 900ms 內 0→右 44dp→0→左 44dp→0；沒有那一側就停在原位。
+    LaunchedEffect(nudge?.key, reduced, rightEnabled, leftEnabled) {
+        val spec = nudge ?: return@LaunchedEffect
+        if (!rightEnabled && !leftEnabled) return@LaunchedEffect
+        if (spec.seen()) return@LaunchedEffect
+        spec.onPlayed()
+        val right = if (rightEnabled) nudgePx else 0f
+        val left = if (leftEnabled) -nudgePx else 0f
         nudgeAnimation = launch {
             try {
-                nudge.animateTo(
-                    targetValue = 0f,
-                    animationSpec = keyframes {
-                        durationMillis = nudgeEndAt
-                        0f at MissyMotion.NUDGE_DELAY_MILLIS
-                        nudgePx at nudgePeakAt using MissyMotion.Emphasized
-                        0f at nudgeEndAt
-                    },
-                )
+                if (reduced) {
+                    // 移除動畫：不滑，直接停在露出的位置，左右各一次。
+                    delay(MissyMotion.NUDGE_DELAY_MILLIS.toLong())
+                    nudgeOffset.snapTo(right)
+                    delay(MissyMotion.NUDGE_MILLIS / 2L)
+                    nudgeOffset.snapTo(left)
+                    delay(MissyMotion.NUDGE_MILLIS / 2L)
+                } else {
+                    val start = MissyMotion.NUDGE_DELAY_MILLIS
+                    val quarter = MissyMotion.NUDGE_MILLIS / 4
+                    nudgeOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = keyframes {
+                            durationMillis = start + MissyMotion.NUDGE_MILLIS
+                            0f at start
+                            right at start + quarter using MissyMotion.Emphasized
+                            0f at start + quarter * 2
+                            left at start + quarter * 3 using MissyMotion.Emphasized
+                            0f at start + MissyMotion.NUDGE_MILLIS
+                        },
+                    )
+                }
             } finally {
-                nudge.snapTo(0f)
+                nudgeOffset.snapTo(0f)
             }
         }
     }
@@ -180,6 +196,12 @@ fun SwipeCard(
             }
             action()
         }
+    }
+
+    val talkBackActions = buildList {
+        if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
+        if (leftEnabled) add(CustomAccessibilityAction(SWIPE_LEFT_LABEL) { onLeft?.invoke(); true })
+        addAll(extraActions)
     }
 
     // 動作層只有真的被拖開（offsetX 拉開該側）才可點；靜止、首次輕推的位移都只是意符，不攔截點擊。
@@ -219,7 +241,7 @@ fun SwipeCard(
                 Box(Modifier.weight(1f))
                 if (leftEnabled) {
                     TrayAction(
-                        label = leftLabel.orEmpty(),
+                        label = SWIPE_LEFT_LABEL,
                         icon = leftIcon,
                         background = MissyColors.sunken,
                         ink = MissyColors.textPrimary,
@@ -234,7 +256,7 @@ fun SwipeCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset((offsetX + nudge.value).roundToInt(), 0) }
+                .offset { IntOffset((offsetX + nudgeOffset.value).roundToInt(), 0) }
                 .onSizeChanged { widthPx = it.width }
                 .then(
                     if (canGesture) {
@@ -254,7 +276,7 @@ fun SwipeCard(
                                 animation?.cancel()
                                 nudgeAnimation?.cancel()
                                 nudgeAnimation = null
-                                scope.launch { nudge.snapTo(0f) }
+                                scope.launch { nudgeOffset.snapTo(0f) }
                                 dragging = true
                             },
                             onDragStopped = { velocity ->
@@ -282,13 +304,30 @@ fun SwipeCard(
                 .then(if (tag == null) Modifier else Modifier.testTag(tag))
                 .semantics {
                     if (description != null) stateDescription = description
-                    customActions = buildList {
-                        if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
-                        if (leftEnabled) add(CustomAccessibilityAction(leftLabel.orEmpty()) { onLeft?.invoke(); true })
-                    }
+                    customActions = talkBackActions
                 },
-        ) { content() }
+        ) { CompositionLocalProvider(LocalSwipeActions provides talkBackActions) { content() } }
     }
+}
+
+internal const val SWIPE_LEFT_LABEL = "稍後"
+
+/** 首次輕推要問的本機設定。 */
+class SwipeNudge(val key: String, val seen: () -> Boolean, val onPlayed: () -> Unit)
+
+fun T1Actions.swipeNudge(key: String): SwipeNudge =
+    SwipeNudge(key, seen = { todoNudgeSeen(key) }, onPlayed = { markTodoNudgeSeen(key) })
+
+private val LocalSwipeActions = compositionLocalOf { emptyList<CustomAccessibilityAction>() }
+
+/**
+ * TalkBack 停得到的那一個節點（卡片標題）也帶著整張卡的滑動動作：
+ * 卡上不再放同義按鈕，外層容器本身讀屏停不到。
+ */
+@Composable
+fun Modifier.swipeCardActions(): Modifier {
+    val actions = LocalSwipeActions.current
+    return if (actions.isEmpty()) this else semantics(mergeDescendants = true) { customActions = actions }
 }
 
 @Composable
