@@ -1096,7 +1096,7 @@ private val catalogTimeline = timelineSpine(
 
 private fun brandLifeFixture(): BrandPageView = BrandPageView(
     brandId = "brand_qinghe_life",
-    note = "付款走月結 60 天",
+    note = "付款走月結 60\u00A0天",
     brandDisplayName = "晴禾生活",
     deals = listOf(
         DealSummaryView(
