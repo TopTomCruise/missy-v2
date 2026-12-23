@@ -26,6 +26,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.noOrphan
 
 /** 票 #367：新增商機只要名稱，現在的狀況選填；改名同一張面板。同名先列出來，仍可照用。 */
 @Composable
@@ -82,7 +83,7 @@ internal fun DealNameSheet(panel: DealNamePanelView, actions: T1Actions) {
                 T1Input(
                     value = status,
                     onValueChange = { status = it },
-                    placeholder = "例如：剛通完電話，週五前要給報價",
+                    placeholder = noOrphan("例如：剛通完電話，週五前要給報價"),
                     maxLines = 4,
                     readOnly = panel.busy,
                     modifier = Modifier.fillMaxWidth().testTag("deal-status-input"),
