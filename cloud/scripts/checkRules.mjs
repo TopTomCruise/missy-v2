@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchWhitelistProblems } from "./fetchWhitelist.mjs";
+import { parseProblems } from "./parseRules.mjs";
 import { checkRouteLogMarkers } from "./routeLogMarkers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,6 +46,9 @@ for (const file of files) {
 
   // 4. 對外 fetch 只能出現在白名單 client 與 Google 憑證；其他檔案一律用假供應商或 DO。
   for (const problem of fetchWhitelistProblems(rel, source)) failures.push(problem);
+
+  // 4c. 請求本文只在 body.ts 讀與解析（票 #405）。
+  for (const problem of parseProblems(rel, source)) failures.push(problem);
 
   // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
   if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts") {

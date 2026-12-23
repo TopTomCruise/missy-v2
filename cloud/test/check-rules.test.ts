@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FETCH_ALLOWED, fetchWhitelistProblems } from "../scripts/fetchWhitelist.mjs";
+import { PARSE_BUDGET, parseProblems } from "../scripts/parseRules.mjs";
 
 describe("checkRules 的對外 fetch 白名單", () => {
   it("callJudgement.ts 不在白名單：直接 fetch 時檢查要失敗，錯誤訊息也不再放行它", () => {
@@ -22,5 +23,29 @@ describe("checkRules 的對外 fetch 白名單", () => {
     expect(fetchWhitelistProblems("src/providers/http.ts", "fetch(url);")).toEqual([]);
     expect(fetchWhitelistProblems("src/callJudgement.ts", 'await fetch("x");')).toHaveLength(1);
     expect(fetchWhitelistProblems("src/providers/zdr.ts", 'await fetchImpl("x");')).toHaveLength(1);
+  });
+});
+
+describe("checkRules 擋新的直接解析（票 #405）", () => {
+  it.each([
+    'const body = await c.req.json();',
+    'const raw = await c.req.text();',
+    'const raw = await c.req.raw.text();',
+  ])("body.ts 以外不可以直接讀本文：%s", (source) => {
+    expect(parseProblems("src/newRoute.ts", source)).toHaveLength(1);
+    expect(parseProblems("src/body.ts", source)).toEqual([]);
+  });
+
+  it.each(["JSON.parse(raw)", "fromJson(Schema, value)", "fromJsonString(Schema, raw)"])(
+    "新檔案直接呼叫 %s 會失敗",
+    (source) => {
+      expect(parseProblems("src/newRoute.ts", source)[0]).toContain("src/body.ts");
+    },
+  );
+
+  it("既有檔案只准到現在的數量：多一處就失敗", () => {
+    const allowed = PARSE_BUDGET["src/workspace-do.ts"]!;
+    expect(parseProblems("src/workspace-do.ts", "JSON.parse(row);".repeat(allowed))).toEqual([]);
+    expect(parseProblems("src/workspace-do.ts", "JSON.parse(row);".repeat(allowed + 1))).toHaveLength(1);
   });
 });

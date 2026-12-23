@@ -1,0 +1,30 @@
+// 票 #405：請求本文只在 src/body.ts 讀與解析。解析器的例外訊息帶本文內容，丟出去會進紀錄。
+//
+// 各檔目前還有的直接解析都是「資料庫欄位、DO 的回傳值、上游回應、token」，不是請求本文。
+// 數量只准少不准多：要解析請求本文就走 body.ts；真的是別的資料，改這張表並在 PR 說明寫是什麼。
+export const PARSE_BUDGET = {
+  "src/app.ts": 36,
+  "src/auth.ts": 1,
+  "src/dealUpdateApply.ts": 1,
+  "src/google.ts": 1,
+  "src/providers/callJudgement.ts": 2,
+  "src/providers/openkodo.ts": 2,
+  "src/workspace-do.ts": 37,
+};
+
+const DIRECT_PARSE = /\b(?:JSON\.parse|fromJson|fromJsonString)\s*\(/g;
+const DIRECT_READ = /\breq(?:\.raw)?\.(?:json|text|formData|blob)\s*\(/;
+
+export function parseProblems(rel, source) {
+  if (rel === "src/body.ts") return [];
+  const problems = [];
+  if (DIRECT_READ.test(source)) {
+    problems.push(`${rel}: 直接讀請求本文；請用 src/body.ts 的 readText 與 parse／check 函式`);
+  }
+  const count = source.match(DIRECT_PARSE)?.length ?? 0;
+  const allowed = PARSE_BUDGET[rel] ?? 0;
+  if (count > allowed) {
+    problems.push(`${rel}: 直接呼叫 JSON.parse／fromJson ${count} 處，超過 ${allowed}；請求本文請走 src/body.ts`);
+  }
+  return problems;
+}
