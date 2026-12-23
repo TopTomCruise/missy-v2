@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.judgement
 
+import java.io.DataInputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -7,11 +8,13 @@ import java.nio.ByteOrder
 /**
  * 判斷端點只收手機自己寫出的 WAV 形狀（PR #249）：PCM、16 kHz、單聲道、16-bit，
  * 檔長剛好等於 44-byte 標頭加 data，RIFF 與 data 大小都與實際長度一致，最多 10 分鐘。
- * 判斷送的就是第一段的實際檔案位元組，不在手機上另轉檔；不符合的整段不送。
+ * 不在手機上另轉檔；不符合的整段不送。
+ * 票 #385：只送第一段的開頭 [SEND_MS]，超過的部分裁掉並重寫兩個大小欄位；原檔不動。
  */
 object CallJudgementAudio {
     const val MAX_BYTES = 25L * 1024 * 1024
     const val MAX_MS = 600_000L
+    const val SEND_MS = 180_000L
     private const val HEADER_BYTES = 44
     private const val BYTE_RATE = 32_000L
 
@@ -51,8 +54,14 @@ object CallJudgementAudio {
         if (u32(4) != length - 8) return null
         val durationMs = dataBytes * 1000 / BYTE_RATE
         if (durationMs <= 0 || durationMs > MAX_MS) return null
+        val sendBytes = minOf(dataBytes, SEND_MS * BYTE_RATE / 1000).toInt()
         return try {
-            file.readBytes()
+            val audio = ByteArray(HEADER_BYTES + sendBytes)
+            file.inputStream().use { DataInputStream(it).readFully(audio) }
+            ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(4, HEADER_BYTES - 8 + sendBytes)
+                .putInt(40, sendBytes)
+            audio
         } catch (_: Exception) {
             null
         }

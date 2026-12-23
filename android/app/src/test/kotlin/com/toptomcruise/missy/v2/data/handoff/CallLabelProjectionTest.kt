@@ -36,7 +36,7 @@ class CallLabelProjectionTest : AccountSwitchTestBase() {
         val app = launchApp()
         app.signIn(WORKSPACE)
         val account = app.currentAccount()
-        val stored = stored(account.repository.acceptCallHandoff(handoff(source = HandoffSource.PHONE_INCOMING), open()))
+        val stored = stored(account.repository.acceptCallHandoff(handoff(source = HandoffSource.PHONE_INCOMING), open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
         val recordingId = stored.recordingId
 
         val home = runBlocking { withTimeout(10_000) { account.repository.home().first { it.processings.any { p -> p.recordingId == recordingId } } } }
@@ -46,7 +46,7 @@ class CallLabelProjectionTest : AccountSwitchTestBase() {
 
         val processing = runBlocking { withTimeout(10_000) { account.repository.processing(recordingId).first() } }
         assertEquals(CallDirection.INCOMING, processing.callLabel?.direction)
-        assertEquals(2_000L, processing.durationMs)
+        assertEquals(140_000L, processing.durationMs)
 
         val draft = draft("draft_call", recordingId, WORKSPACE)
         account.vault.saveDraft(draft)
@@ -122,7 +122,7 @@ class CallLabelProjectionTest : AccountSwitchTestBase() {
         val step = HandoffIntake.of(VerifiedCallerNameTest.VERIFIED_PAYLOAD) as HandoffIntake.Step.Accept
         val verifiedName = VerifiedCallerName.read(VerifiedCallerNameTest.VERIFIED_PAYLOAD, step.handoff)
         assertEquals("林小雨", verifiedName)
-        val stored = stored(account.repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(), verifiedCallerName = verifiedName))
+        val stored = stored(account.repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)), verifiedCallerName = verifiedName))
         val recordingId = stored.recordingId
 
         val home = runBlocking { withTimeout(10_000) { account.repository.home().first { it.processings.any { p -> p.recordingId == recordingId } } } }
@@ -134,7 +134,7 @@ class CallLabelProjectionTest : AccountSwitchTestBase() {
         val resend = stored(
             account.repository.acceptCallHandoff(
                 changedStep.handoff,
-                HandoffFixtures.open(),
+                HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = VerifiedCallerName.read(changed, changedStep.handoff),
             ),
         )
