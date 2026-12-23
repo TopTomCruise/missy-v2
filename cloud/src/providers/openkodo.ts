@@ -362,7 +362,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     while (calls < maxCalls && remaining() > 0) {
       const width = calls === 0 ? Math.min(copies, maxCalls) : 1;
       const cancel = new AbortController();
-      const round: { winner?: { readonly call: number; readonly value: T }; rejected?: LlmFailure } = {};
+      const round: {
+        winner?: { readonly call: number; readonly value: T };
+        rejected?: { readonly failure: LlmFailure; readonly code: DraftCallFailure };
+      } = {};
       await Promise.all(
         Array.from({ length: width }, async () => {
           const call = ++calls;
@@ -376,12 +379,16 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
           }
           lastFailure = outcome.code;
           const rejected = finalFailure(outcome.code);
-          if (rejected !== null) round.rejected ??= rejected;
+          if (rejected !== null) round.rejected ??= { failure: rejected, code: outcome.code };
         }),
       );
       // 成功也是同一條出口：回的是所有呼叫的累計，不是只有勝出那一次。
       if (round.winner !== undefined) return settled({ ok: true, value: round.winner.value }, round.winner.call);
-      if (round.rejected !== undefined) return settled({ ok: false, failure: round.rejected }, null);
+      if (round.rejected !== undefined) {
+        // 紀錄要跟回給使用者的是同一件事：另一份後來的 500 不可以蓋掉明確拒絕（票 #405）。
+        lastFailure = round.rejected.code;
+        return settled({ ok: false, failure: round.rejected.failure }, null);
+      }
       if (calls < maxCalls && remaining() > 0) await sleep(Math.min(retryDelayMs * calls, remaining()));
     }
     return settled({ ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE }, null);

@@ -274,6 +274,20 @@ describe("草稿 HTTP 入口：兩份只存一份、用量算一次、紀錄只�
     expect(draftLogs[0]).toMatchObject({ calls: 4, winner: null, thinkingTokens: 32, outputTokens: 48, failure: "no_ack" });
   });
 
+  it.each([
+    ["拒絕先回來", 0, 1_000],
+    ["拒絕後回來", 1_000, 0],
+  ] as const)("一份被拒絕、一份 500（%s）：使用者拿到拒絕，紀錄也記拒絕（票 #405）", async (_order, rejectedMs, brokenMs) => {
+    const upstream = fakeUpstream((_request, index) =>
+      index === 0 ? { status: 400, json: {}, afterMs: rejectedMs } : { status: 500, json: {}, afterMs: brokenMs },
+    );
+
+    const { response, draftLogs } = await post(upstream);
+
+    expect(response.status).toBe(400);
+    expect(draftLogs[0]).toMatchObject({ calls: 2, winner: null, failure: "input_rejected" });
+  });
+
   const CODES: readonly [string, FakeReply][] = [
     ["http_error", { status: 500, json: {} }],
     ["truncated", { sse: ['data: {"choices":[{"delta":{"content":"{\\"conc"}}]}\n\n'] }],
