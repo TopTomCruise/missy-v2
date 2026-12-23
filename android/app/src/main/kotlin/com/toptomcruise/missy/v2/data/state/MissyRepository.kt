@@ -37,7 +37,9 @@ import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
 import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.brand.BrandListEntry
+import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.brand.BrandListRead
+import com.toptomcruise.missy.v2.data.brand.brandListEntries
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
@@ -2788,10 +2790,7 @@ class MissyRepository(
             sessions[draft.recordingId]?.let { touch(draft.brandId, it.ended_at ?: it.started_at) }
             touchFacts(draft.brandId, draft.brandFactsList)
         }
-        val counts = deals.groupingBy { it.brandId }.eachCount()
-        return vault.selectableBrandNames()
-            .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L) }
-            .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
+        return brandListEntries(vault.selectableBrandNames(), deals, updated)
     }
 
     /** 品牌頁手動新增商機（票 #367）：只走連網。 */
@@ -2801,6 +2800,10 @@ class MissyRepository(
 
     suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =
         deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
+            ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
+
+    suspend fun changeDealStage(dealId: String, stage: DealPhase, baseRevision: Long, clientMutationId: String) =
+        deals?.takeIf { connectivity.isOnlineNow() }?.changeDealStage(workspaceId, dealId, stage, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
     /** 商機改名要帶的版本；本機沒有這一案（或還沒回執）回 null。 */

@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -313,6 +314,11 @@ class T1Presenter(
         keepStatusText = { dealId, text -> statusDrafts.getOrPut(dealId) { StatusDraft(text) } },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
     )
+    private val dealStages = DealStageController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        openedDealId = { openedDealId }, online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val brandNames = BrandNameController(
         repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
         currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
@@ -388,6 +394,7 @@ class T1Presenter(
         brandId.value = null
         brandNames.reset()
         dealNames.reset()
+        dealStages.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -650,6 +657,7 @@ class T1Presenter(
             brandList = if (_ui.value.screen == T1Screen.BrandList) brandNames.list() else null,
             brandNamePanel = brandNames.panelView(),
             dealNamePanel = dealNames.panelView(),
+            dealStagePanel = dealStages.panelView(),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -2841,6 +2849,9 @@ class T1Presenter(
     override fun openRenameDeal() = dealNames.openRename()
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
+    override fun openDealStage() = dealStages.open()
+    override fun dismissDealStage() = dealStages.close()
+    override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)
@@ -4276,6 +4287,14 @@ class T1Presenter(
             dealId = summary.dealId,
             shortName = summary.shortName,
             data = summary.data,
+            stage = summary.stage,
+            stageHistory = summary.stageHistory.asReversed().map { change ->
+                DealStageChangeView(
+                    from = change.fromStage.toPhase(),
+                    to = change.toStage.toPhase(),
+                    atMs = change.changedAt.seconds * 1_000,
+                )
+            },
             facts = ordered,
             todos = summary.todos.map { todo ->
                 DealTodoView(

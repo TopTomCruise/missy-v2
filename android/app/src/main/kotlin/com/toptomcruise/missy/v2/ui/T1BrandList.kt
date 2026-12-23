@@ -15,7 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -28,12 +30,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
+import com.toptomcruise.missy.v2.data.deal.BrandSection
+import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.deal.brandStageCounts
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -50,16 +58,35 @@ fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
     val rows = list?.rows.orEmpty()
     // 讀到過、而且真的一個都沒有，才畫空狀態。
     val empty = list != null && list.ready && rows.isEmpty()
+    val scroll = rememberScrollState()
+    var stageFilter by rememberSaveable { mutableStateOf<DealPhase?>(null) }
+    var endedOpen by rememberSaveable { mutableStateOf(false) }
+    // 每一列的商機數都讀到了，階段才算得準；沒讀到不畫長條，也不分區。
+    val staged = rows.isNotEmpty() && rows.all { it.dealCount != null }
+    val selected = stageFilter.takeIf { staged }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(title = "品牌", recording = ui.home.recording != null)
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
             ) {
+                if (staged) {
+                    Column {
+                        BrandStageBar(
+                            counts = brandStageCounts(rows.map { it.stage }),
+                            selected = selected,
+                            collapsed = scroll.value > 24,
+                            onSelect = { stageFilter = it },
+                        )
+                        selected?.let { stage ->
+                            BrandStageFilterChip(stage, rows.count { it.stage == stage }) { stageFilter = null }
+                        }
+                    }
+                }
                 if (!empty) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         SmallPillButton("＋ 新增品牌", onClick = actions::openNewBrand, modifier = Modifier.testTag("brand-add"))
@@ -77,18 +104,26 @@ fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
                             modifier = Modifier.fillMaxWidth().testTag("brand-search"),
                         )
                         val needle = query.trim()
-                        val shown = rows.filter { it.name.contains(needle, ignoreCase = true) }
-                        if (shown.isEmpty()) {
-                            Meta("找不到「$needle」")
-                        } else {
-                            BrandCard {
-                                shown.forEachIndexed { index, row ->
-                                    if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
-                                    BrandRow(row, subtitle = brandRowSubtitle(row), tag = "brand-row:${row.brandId}") {
-                                        actions.openBrand(row.brandId)
-                                    }
-                                }
+                        // 長條與搜尋兩個條件都要符合。
+                        val shown = rows.filter {
+                            (selected == null || it.stage == selected) && it.name.contains(needle, ignoreCase = true)
+                        }
+                        when {
+                            shown.isEmpty() && selected != null -> Column {
+                                Body("這個階段沒有品牌")
+                                Meta("切換階段或清除搜尋即可看到其他品牌")
                             }
+                            shown.isEmpty() -> Meta("找不到「$needle」")
+                            // 只看一個階段時是一份清單，不再分區。
+                            selected != null || !staged -> BrandRows(shown, actions)
+                            else -> BrandSections(
+                                shown,
+                                actions,
+                                // 搜尋中直接攤開，找到的品牌不會藏在收合裡。
+                                searching = needle.isNotEmpty(),
+                                endedOpen = endedOpen,
+                                onToggleEnded = { endedOpen = !endedOpen },
+                            )
                         }
                     }
                 }
@@ -104,6 +139,86 @@ fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
         }
         HomeSheets(ui, actions)
         ui.brandNamePanel?.let { BrandNameSheet(it, actions) }
+    }
+}
+
+/** 「進行中」「潛在」兩區，底下是收合的「已結束 · N 家」。 */
+@Composable
+private fun BrandSections(
+    rows: List<BrandRowView>,
+    actions: T1Actions,
+    searching: Boolean,
+    endedOpen: Boolean,
+    onToggleEnded: () -> Unit,
+) {
+    val bySection = rows.groupBy { it.section }
+    val ended = bySection[BrandSection.ENDED]
+    val open = searching || endedOpen
+    Column {
+        listOf(BrandSection.ACTIVE to "進行中", BrandSection.PROSPECT to "潛在").forEach { (section, title) ->
+            bySection[section]?.let {
+                BrandGroupLabel(title, Modifier.testTag("brand-section:${section.name}"))
+                BrandRows(it, actions)
+            }
+        }
+        if (ended == null) return@Column
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MissySizes.rowMinHeight)
+                // 搜尋中一定攤開，這時不給收。
+                .then(
+                    if (searching) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(
+                            onClickLabel = if (open) "收合" else "展開",
+                            role = Role.Button,
+                            onClick = onToggleEnded,
+                        )
+                    },
+                )
+                .testTag("brand-section:${BrandSection.ENDED.name}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T1Text(
+                "已結束 · ${numberWithUnit(ended.size, "家")}",
+                MissyType.label,
+                MissyColors.textSecondary,
+                Modifier.weight(1f),
+            )
+            if (!searching) {
+                Icon(
+                    if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MissyColors.iconMuted,
+                )
+            }
+        }
+        MissyFoldContainer(expanded = open) { BrandRows(ended, actions) }
+    }
+}
+
+/** V0 `BrandGroupLabel`。 */
+@Composable
+private fun BrandGroupLabel(text: String, modifier: Modifier = Modifier) {
+    T1Text(
+        text,
+        MissyType.label,
+        MissyColors.textSecondary,
+        modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+@Composable
+private fun BrandRows(rows: List<BrandRowView>, actions: T1Actions) {
+    BrandCard {
+        rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+            BrandRow(row, subtitle = brandRowSubtitle(row), tag = "brand-row:${row.brandId}", stage = row.stage) {
+                actions.openBrand(row.brandId)
+            }
+        }
     }
 }
 
@@ -148,9 +263,15 @@ internal fun BrandCard(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** 一個品牌一列；[onClick] 是 null 時只列出來、不能點。 */
+/** 一個品牌一列；[onClick] 是 null 時只列出來、不能點。[stage] 有值且有商機時，列尾畫進度點。 */
 @Composable
-private fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onClick: (() -> Unit)?) {
+private fun BrandRow(
+    row: BrandRowView,
+    subtitle: String,
+    tag: String,
+    stage: DealPhase? = null,
+    onClick: (() -> Unit)?,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -165,6 +286,9 @@ private fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onClick: 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             T1Text(row.name, MissyType.titleRow)
             if (subtitle.isNotEmpty()) Meta(subtitle)
+        }
+        if (stage != null && (row.dealCount ?: 0) > 0) {
+            BrandStageDots(stage, Modifier.testTag("brand-stage-dots:${row.brandId}"))
         }
         if (onClick != null) {
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)

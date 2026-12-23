@@ -2,6 +2,10 @@ package com.toptomcruise.missy.v2.data.brand
 
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandMutationResult
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.data.deal.BrandStanding
+import com.toptomcruise.missy.v2.data.deal.brandStandings
+import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -37,7 +41,23 @@ sealed interface BrandRenameResult {
 }
 
 /** 票 #366：品牌清單一列需要的本機資料。 */
-data class BrandListEntry(val brandId: String, val name: String, val dealCount: Int, val updatedAtMs: Long)
+data class BrandListEntry(
+    val brandId: String,
+    val name: String,
+    val dealCount: Int,
+    val updatedAtMs: Long,
+    /** 分在哪一區、長條與列尾寫哪一階（票 #395）。 */
+    val standing: BrandStanding,
+)
+
+/** 清單的每一列：商機數、分區與階段；最近有更新的在前，同時間依名稱。 */
+fun brandListEntries(brands: Map<String, String>, deals: List<Deal>, updated: Map<String, Long>): List<BrandListEntry> {
+    val counts = deals.groupingBy { it.brandId }.eachCount()
+    val standings = brandStandings(brands.keys.toList(), deals.map { it.brandId to it.stage.toPhase() })
+    return brands
+        .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L, standings.getValue(id)) }
+        .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
+}
 
 /** 票 #366：清單讀到過沒有（跨重開保留）、是不是正在讀；沒讀到就不寫「還沒有」。 */
 data class BrandListRead(val brandsReady: Boolean, val dealsReady: Boolean, val loading: Int = 0)
