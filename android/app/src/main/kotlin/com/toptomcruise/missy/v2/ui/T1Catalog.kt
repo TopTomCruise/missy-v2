@@ -339,6 +339,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
+        contactCard = contactEditorFixture(id)?.takeUnless { it.goneElsewhere }?.let(::catalogContactCard),
         mailContacts = mailContactsFixture(id),
         callNameSave = when (id) {
             T1StateId.CALL_C7 -> draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") }
@@ -991,6 +992,27 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
         T1StateId.K31 -> filled.copy(contactId = "contact_lin", failed = true, failedTitle = "沒有刪除", saveError = "沒有網路，連上後再試")
         else -> null
     }
+}
+
+/** 聯絡人頁是同一張卡（票 #375）：已存在的那一位照表單的字畫。 */
+private fun catalogContactCard(ed: ContactEditorView): ContactCardState? = ed.contactId?.let { id ->
+    ContactCardState(
+        contactId = id,
+        values = mapOf(
+            ContactField.NAME to ed.name,
+            ContactField.PHONE to ed.phone,
+            ContactField.LINE_NAME to ed.lineName,
+            ContactField.EMAIL to ed.email,
+            ContactField.COMPANY to ed.company,
+            ContactField.TITLE to ed.title,
+            ContactField.COMPANY_PHONE to ed.companyPhone,
+            ContactField.EXTENSION to ed.phoneExtension,
+            ContactField.TAX_ID to ed.taxId,
+        ),
+        brandIds = ed.selectedBrandIds,
+        knownBrands = ed.knownBrands,
+        expanded = ed.moreExpanded,
+    )
 }
 
 private val catalogLinNoEmail = catalogLin.copy(email = "")

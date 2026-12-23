@@ -271,8 +271,9 @@ internal fun ContactCardPage(ui: T1Ui, ed: ContactEditorView, actions: T1Actions
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    // 先讓出鍵盤再捲：捲動區伸到鍵盤後面的話，系統會以為那一欄看得到、不捲。
                     .missyImeRoom()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = MissySpacing.pageGutter),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
             ) {

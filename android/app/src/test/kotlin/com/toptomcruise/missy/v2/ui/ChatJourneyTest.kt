@@ -5,6 +5,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -1468,16 +1470,12 @@ class ChatJourneyTest {
         val id = addedContact()
         type(id, ContactField.TITLE, "採購主")
 
-        val again = newPresenter()
-        compose.waitForIdle()
+        rebuildPresenter()
+        openChat()
 
-        val card = again.ui.value.missy?.chat
-        compose.runOnUiThread { again.openMissy() }
-        compose.waitForIdle()
-        val edit = again.ui.value.missy?.chat?.items?.firstNotNullOf { it.contact?.card }?.edits?.get(ContactField.TITLE)
-        assertEquals("採購主", edit?.text)
-        assertEquals("", savedContacts().single().title.orEmpty())
-        assertTrue(card == null)
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$id:TITLE")))
+            .assert(hasText("採購主"))
+        assertEquals("還沒離開那一欄，不寫進聯絡人", "", savedContacts().single().title.orEmpty())
     }
 
     @Test
