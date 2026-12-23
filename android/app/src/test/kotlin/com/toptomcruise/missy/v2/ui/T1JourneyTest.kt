@@ -3481,6 +3481,7 @@ class T1JourneyTest {
         showJourney()
         val presenter = presenterState.value
         presenter.openBrands()
+        presenter.openBrand(BACK_BRAND)
         awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
         presenter.openAddContact(BACK_BRAND)
         compose.waitForIdle()
@@ -3501,7 +3502,7 @@ class T1JourneyTest {
         presenter.openSettings()
         presenter.closeSettings()
         presenter.openBrands()
-        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+        awaitPage { currentScreen() == T1Screen.BrandList }
 
         pressSystemBack()
 
@@ -3681,9 +3682,11 @@ class T1JourneyTest {
                 T1Screen.Due -> presenter.openTodoById(journey.draft.todosList.first().todoId)
                 T1Screen.Settings -> presenter.openSettings()
                 T1Screen.Armed -> presenter.openArmedPage()
-                T1Screen.Brand -> presenter.openBrands()
+                T1Screen.BrandList -> presenter.openBrands()
+                T1Screen.Brand -> presenter.openBrand(BACK_BRAND)
                 T1Screen.Deal -> {
                     presenter.openBrands()
+                    presenter.openBrand(BACK_BRAND)
                     awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
                     presenter.openDeal(BACK_DEAL)
                 }
@@ -3779,6 +3782,7 @@ class T1JourneyTest {
         showJourney()
         val presenter = presenterState.value
         presenter.openBrands()
+        presenter.openBrand(BACK_BRAND)
         awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
 
         openMissy()
@@ -3813,6 +3817,7 @@ class T1JourneyTest {
         showJourney()
         val presenter = presenterState.value
         presenter.openBrands()
+        presenter.openBrand(BACK_BRAND)
         awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
 
         openMissy()

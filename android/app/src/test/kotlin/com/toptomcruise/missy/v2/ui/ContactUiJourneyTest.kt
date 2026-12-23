@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -48,10 +49,12 @@ import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -195,30 +198,28 @@ class ContactUiJourneyTest {
         compose.onNode(hasText("現在錄一場") and hasClickAction()).assertExists()
 
         clickTag("nav-brands")
-        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand }
+        awaitPresenter { presenter.ui.value.screen == T1Screen.BrandList }
         awaitTag("brand-empty")
         assertTrue("要說明還沒有品牌", textExists("還沒有品牌"))
         assertFalse("空狀態不畫載入骨架", textExists("正在讀取品牌"))
         assertFalse("不能只跳一句就留在首頁", textExists("還沒有案子可以看"))
+        assertTrue("空狀態只放一顆新增品牌", compose.onAllNodesWithTag("brand-add").fetchSemanticsNodes().isEmpty())
 
-        clickTag("brand-empty-add-contact")
+        clickTag("brand-empty-add")
+        typeBrandName("山霧設計")
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand }
+        clickTag("contact-add")
         awaitTag("contact-editor")
         field(0).performTextReplacement("陳怡君")
         field(1).performTextReplacement("0922-111-222")
-        pickNewBrandThroughSheet("山霧設計")
         clickTag("contact-save")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         awaitText("山霧設計")
         awaitText("陳怡君")
         val created = api.brands.values.single { it.displayName == "山霧設計" }
-        assertEquals("儲存後直接看到剛建立的品牌頁", created.brandId, presenter.ui.value.brandPage?.brandId)
+        assertEquals("儲存後回到剛建立的品牌頁", created.brandId, presenter.ui.value.brandPage?.brandId)
         assertEquals("聯絡人屬於剛建立的品牌", setOf(created.brandId), vault.allContacts().single().brandIds.toSet())
-        clickTag("nav-next")
-        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
-        // 票 #333：從聯絡人進到的品牌頁也算看過，之後多了更新的品牌也回到這個。
-        seedBrand(brandHong, "泓宇科技")
-        pressBrandTab()
-        awaitBrandPage(created.brandId)
     }
 
     @Test
@@ -236,9 +237,9 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.home.loaded && presenter.ui.value.home.drafts.any { it.draftId == "draft_legacy_unassigned" } }
 
         clickTag("nav-brands")
-        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand }
+        awaitPresenter { presenter.ui.value.screen == T1Screen.BrandList }
         awaitTag("brand-empty")
-        awaitTag("brand-empty-add-contact")
+        awaitTag("brand-empty-add")
         assertFalse("舊草稿沒品牌不能只剩一句提示", textExists("還沒有案子可以看"))
         clickTag("nav-next")
         awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
@@ -654,7 +655,7 @@ class ContactUiJourneyTest {
         assertTrue("放棄不寫入", vault.allContacts().isEmpty())
         assertNull("放棄清掉本機草稿", vault.setting("contact_editor_draft"))
 
-        // 換頁（例如換品牌）也要先問，不能直接離開。
+        // 換頁（例如打開另一個品牌）也要先問，不能直接離開。
         clickTag("contact-add")
         awaitTag("contact-editor")
         field(0).performTextReplacement("又被攔住")
@@ -2373,10 +2374,9 @@ class ContactUiJourneyTest {
         assertEquals("聯絡人同時屬於原本品牌與新品牌", setOf(brandId, created.brandId), saved.brandIds.toSet())
         assertTrue("新品牌沒有任何會議或案子", vault.allDeals().none { it.brandId == created.brandId } && vault.allDrafts().isEmpty())
 
-        // 品牌頁：底層「品牌」回到上次看的品牌，沒有會議的新品牌從「換品牌」進去。
+        // 品牌分頁先是清單，沒有會議的新品牌也列在裡面。
         pressBrandTab()
-        awaitBrandPage(brandId)
-        switchBrand(created.brandId)
+        openFromList(created.brandId)
         awaitText("新光茶飲")
         awaitText("林彥廷")
         assertTrue("新品牌底下沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
@@ -2503,8 +2503,7 @@ class ContactUiJourneyTest {
 
         // 品牌頁看得到它也看得到之後的選品牌面板：沒有會議或案子也照列。
         pressBrandTab()
-        awaitBrandPage(brandId)
-        switchBrand(created.brandId)
+        openFromList(created.brandId)
         awaitText("新光茶飲")
         openDeal()
         awaitTag("contact-add")
@@ -2736,8 +2735,7 @@ class ContactUiJourneyTest {
         rebuild()
         compose.waitForIdle()
         pressBrandTab()
-        awaitBrandPage(brandId)
-        switchBrand(created.brandId)
+        openFromList(created.brandId)
         awaitText("新光茶飲")
         assertTrue("重開後打過的聯絡人也在", textExists("跨手機"))
 
@@ -2751,7 +2749,7 @@ class ContactUiJourneyTest {
         presenter.bind(repoB)
         awaitPresenter { repoB.knownBrands().any { it.id == created.brandId && it.name == "新光茶飲" } }
         presenter.openBrands()
-        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        openFromList(created.brandId)
         awaitText("新光茶飲")
         presenter.openAddContact(created.brandId)
         compose.waitForIdle()
@@ -2835,124 +2833,457 @@ class ContactUiJourneyTest {
         assertTrue("品牌名稱不進日誌", logs.none { it.contains("秘密品牌名稱XYZ") })
     }
 
-    // ---------------------------------------------------------------- 票 #333 品牌分頁換品牌
+    // ---------------------------------------------------------------- 票 #366 品牌分頁先列出所有品牌
 
-    @Test
-    fun 有案子的品牌加只有聯絡人的新品牌_按品牌看到有案子那個_可換過去再換回來() {
-        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
-        seedBrand(brandId, "晴禾選品")
-        seedBrand(brandHong, "泓宇科技")
-        saved(vault.createContact(ContactDraft(name = "陳大同", brandIds = listOf(brandHong), email = "datong@hongyu.example")))
-
-        pressBrandTab()
-        awaitBrandPage(brandId)
-
-        clickTag("brand-switch")
-        awaitTag("brand-pick-brand:$brandHong")
-        assertTrue("目前這個有標記", "已選取" in rowTexts("brand-pick-brand:$brandId"))
-        assertFalse("別的品牌沒有標記", "已選取" in rowTexts("brand-pick-brand:$brandHong"))
-        assertTrue("這裡只換頁，沒有新增那一列", compose.onAllNodesWithTag("brand-picker-add").fetchSemanticsNodes().isEmpty())
-        field(0).performTextReplacement("泓宇")
-        compose.waitForIdle()
-        assertTrue("搜尋會濾掉別的品牌", compose.onAllNodesWithTag("brand-pick-brand:$brandId").fetchSemanticsNodes().isEmpty())
-        clickTag("brand-pick-brand:$brandHong")
-        awaitBrandPage(brandHong)
-        awaitText("陳大同")
-        assertTrue("面板關上", compose.onAllNodesWithTag("brand-picker-search").fetchSemanticsNodes().isEmpty())
-
-        // 換頁只讀本機：沒網路也能換回來，列不變灰。
-        network.setOnline(false)
-        awaitPresenter { !presenter.ui.value.sync.online }
-        clickTag("brand-switch")
-        clickTag("brand-pick-brand:$brandId")
-        awaitBrandPage(brandId)
-        awaitText("五店擴點")
-        assertEquals("不改任何案子的歸屬", listOf(brandId), vault.allDeals().map { it.brandId })
-        assertEquals("不改聯絡人的歸屬", listOf(brandHong), vault.allContacts().single().brandIds)
+    private fun seedBrandAt(id: String, name: String, updatedMs: Long) {
+        api.seedBrand(id, name)
+        api.brands[id] = api.brands.getValue(id).toBuilder().setUpdatedAt(timestampFromEpochMillis(updatedMs)).build()
+        vault.upsertBrandCache(api.brands.getValue(id))
     }
 
     @Test
-    fun 沒看過任何品牌_打開最近有案子更新的那個_不是更新建立的空品牌() {
+    fun 按品牌先看到清單_最近有更新的在前_點一列進品牌頁_返回回清單() {
+        rebuild(readsDeals = true)
+        compose.waitForIdle()
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
-        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        seedDeal("deal_pos", brandId, "晴禾選品", "POS 更換")
+        seedBrandAt(brandId, "晴禾選品", 1)
+        seedBrandAt(brandLife, "晴禾生活", 3_000)
+        seedBrandAt(brandHong, "泓宇餐飲", 5_000)
+
+        pressBrandTab()
+        awaitBrandList()
+        awaitTag("brand-row:$brandHong")
+        assertEquals(listOf(brandHong, brandLife, brandId), listedBrands(brandId, brandLife, brandHong))
+        assertTrue("2 個商機" in rowTexts("brand-row:$brandId"))
+        awaitPresenter { "還沒有商機" in rowTexts("brand-row:$brandHong") }
+
+        openFromList(brandId)
+        awaitText("五店擴點")
+        assertTrue("品牌頁沒有換品牌", gone("brand-switch"))
+        compose.onNodeWithContentDescription("返回").performClick()
+        awaitBrandList()
+
+        openFromList(brandHong)
+        pressSystemBack()
+        awaitBrandList()
+        pressSystemBack()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+
+        // 看過哪一家不影響下一次：按「品牌」一律先到清單。
+        pressBrandTab()
+        awaitBrandList()
+    }
+
+    @Test
+    fun 剛歸案的會議有新事實_那個品牌排到清單最前面() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrandAt(brandId, "晴禾選品", 1_000)
+        seedBrandAt(brandHong, "泓宇餐飲", 5_000)
+        val fact = dealFact("fact_new", brandId, "五店年底前全部上線").toBuilder()
+            .setCreatedAt(timestampFromEpochMillis(9_000))
+            .build()
         vault.saveDraft(
             dealLabelDraft(
-                draftId = "draft_life",
-                dealId = "deal_anniv",
-                dealShortName = "週年活動",
+                draftId = draftId,
+                dealId = dealId,
+                dealShortName = "五店擴點",
                 status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
-                brandId = brandLife,
-                brandDisplayName = "晴禾生活",
+                factList = listOf(fact),
+                brandId = brandId,
+                brandDisplayName = "晴禾選品",
             ),
         )
-        seedBrand(brandHong, "泓宇科技")
 
         pressBrandTab()
-        awaitBrandPage(brandLife)
+        awaitTag("brand-row:$brandHong")
+        assertEquals(listOf(brandId, brandHong), listedBrands(brandId, brandHong))
     }
 
     @Test
-    fun 只有沒案子的品牌_打開最新建立的那個() {
-        seedBrand("brand_old", "山霧設計")
-        seedBrand(brandHong, "泓宇科技")
-
-        pressBrandTab()
-        awaitBrandPage(brandHong)
-    }
-
-    @Test
-    fun 上次看的品牌重開App還記得_換帳號互不影響() {
+    fun 剛開完的會議歸到既有商機_沒有新事實_那個品牌也排到最前面() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
-        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
-        pressBrandTab()
-        awaitTag("brand-switch")
-        val first = presenter.ui.value.brandPage!!.brandId
-        val other = if (first == brandId) brandLife else brandId
-        switchBrand(other)
+        seedBrandAt(brandId, "晴禾選品", 1_000)
+        seedBrandAt(brandHong, "泓宇餐飲", 5_000)
+        val started = clock.nowMs() - 60_000
+        vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = "rec_$draftId", workspace_id = workspace, device_id = "device_test", meeting_id = "",
+                brand_id = brandId, started_at = started, ended_at = clock.nowMs(), duration_ms = 60_000,
+                segment_count = 1, consent_version = 3, audio_expires_at = started + 604_800_000,
+                transcript_expires_at = started + 2_592_000_000, interrupted_at = null,
+            ),
+        )
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = draftId,
+                dealId = dealId,
+                dealShortName = "五店擴點",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                brandId = brandId,
+                brandDisplayName = "晴禾選品",
+            ),
+        )
 
-        rebuild()
-        compose.waitForIdle()
         pressBrandTab()
-        awaitBrandPage(other)
+        awaitTag("brand-row:$brandHong")
+        assertEquals(listOf(brandId, brandHong), listedBrands(brandId, brandHong))
+    }
+
+    @Test
+    fun 只有一個品牌也先到清單() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+
+        pressBrandTab()
+        awaitBrandList()
+        awaitTag("brand-row:$brandId")
+        assertTrue("1 個商機" in rowTexts("brand-row:$brandId"))
+    }
+
+    @Test
+    fun 從草稿打開品牌直接進品牌頁_返回回草稿() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrand(brandId, "晴禾選品")
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = draftId,
+                dealId = dealId,
+                dealShortName = "五店擴點",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                brandId = brandId,
+                brandDisplayName = "晴禾選品",
+            ),
+        )
+        presenter.openDraftById(draftId, DraftTab.Summary)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft }
+
+        clickTag("deal-open-brand")
+        awaitBrandPage(brandId)
+        compose.onNodeWithContentDescription("返回").performClick()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft }
+
+        // 分頁本身仍然先到清單。
+        pressBrandTab()
+        awaitBrandList()
+    }
+
+    @Test
+    fun 送出中可以關掉面板_晚到的成功不跳頁_晚到的失敗用快訊說() {
+        seedBrand(brandId, "晴禾選品")
+        val first = CompletableDeferred<Unit>()
+        api.createBrandGate = first
+        pressBrandTab()
+        clickTag("brand-add")
+        typeBrandName("山霧設計")
+        clickTag("brand-name-submit")
+        compose.onNodeWithContentDescription("關閉").performClick()
+        awaitPresenter { presenter.ui.value.brandNamePanel == null }
+        first.complete(Unit)
+        awaitText("山霧設計")
+        assertEquals(T1Screen.BrandList, presenter.ui.value.screen)
+
+        val second = CompletableDeferred<Unit>()
+        api.createBrandGate = second
+        api.createBrandFailure = ApiException("unsupported_action", 400, "雲端拒絕")
+        clickTag("brand-add")
+        typeBrandName("泓宇餐飲")
+        clickTag("brand-name-submit")
+        compose.onNodeWithContentDescription("關閉").performClick()
+        awaitPresenter { presenter.ui.value.brandNamePanel == null }
+        second.complete(Unit)
+        awaitPresenter { presenter.ui.value.notice?.message == "「泓宇餐飲」沒有建立成功" }
+    }
+
+    @Test
+    fun 清單搜尋只留符合的_進去再回來字還在() {
+        seedBrand(brandId, "晴禾選品")
+        seedBrand(brandHong, "泓宇餐飲")
+        pressBrandTab()
+        awaitTag("brand-row:$brandHong")
+
+        inputIn("brand-search").performTextReplacement("泓")
+        compose.waitForIdle()
+        assertTrue(gone("brand-row:$brandId"))
+        openFromList(brandHong)
+        pressSystemBack()
+        awaitTag("brand-row:$brandHong")
+        assertTrue("回到清單搜尋字還在", gone("brand-row:$brandId"))
+
+        inputIn("brand-search").performTextReplacement("沒有這家")
+        compose.waitForIdle()
+        awaitText("找不到「沒有這家」")
+        assertTrue(gone("brand-row:$brandHong"))
+        inputIn("brand-search").performTextReplacement("")
+        awaitTag("brand-row:$brandId")
+    }
+
+    @Test
+    fun 新增品牌只填名稱_按建立才建_建好直接進品牌頁() {
+        seedBrand(brandId, "晴禾選品")
+        pressBrandTab()
+        clickTag("brand-add")
+        awaitTag("brand-name-input")
+        compose.onNodeWithTag("brand-name-submit").assertIsNotEnabled()
+        typeBrandName("山霧設計")
+        assertTrue("還沒按建立不建", api.brandCreateCalls.isEmpty())
+
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "山霧設計" }
+        val created = api.brands.values.single { it.displayName == "山霧設計" }
+        assertEquals(created.brandId, presenter.ui.value.brandPage?.brandId)
+        assertTrue("面板關上", gone("brand-name-input"))
+        pressSystemBack()
+        awaitBrandList()
+        awaitTag("brand-row:${created.brandId}")
+    }
+
+    @Test
+    fun 新增同名先列出來_可以直接打開那一家_按建立才另建() {
+        seedBrand(brandId, "晴禾選品")
+        pressBrandTab()
+        clickTag("brand-add")
+        typeBrandName(" 晴禾選品 ")
+        awaitTag("brand-name-same:$brandId")
+        assertTrue(api.brandCreateCalls.isEmpty())
+
+        clickTag("brand-name-same:$brandId")
+        awaitBrandPage(brandId)
+        assertTrue(api.brandCreateCalls.isEmpty())
+
+        pressSystemBack()
+        clickTag("brand-add")
+        typeBrandName("晴禾選品")
+        awaitTag("brand-name-same:$brandId")
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandId?.startsWith("brand_created_") == true }
+        assertEquals(2, api.brands.values.count { it.displayName == "晴禾選品" })
+    }
+
+    @Test
+    fun 建立回應遺失_字還在_再按沿用同一個_不多建() {
+        api.dropNextCreateBrandResponse = true
+        pressBrandTab()
+        clickTag("brand-empty-add")
+        typeBrandName("山霧設計")
+        clickTag("brand-name-submit")
+        awaitTag("brand-name-error")
+        assertEquals(T1Screen.BrandList, presenter.ui.value.screen)
+        assertTrue("打的字還在", "山霧設計" in editableTexts())
+
+        // 關掉面板重開、打同一個名字再按，仍是同一筆建立。
+        compose.onNodeWithContentDescription("關閉").performClick()
+        awaitPresenter { presenter.ui.value.brandNamePanel == null }
+        clickTag("brand-empty-add")
+        typeBrandName("山霧設計")
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "山霧設計" }
+        assertEquals(1, api.brandCreateCalls.map { it.requestId }.distinct().size)
+        assertEquals(1, api.brands.values.count { it.displayName == "山霧設計" })
+    }
+
+    @Test
+    fun 建立中連按只送一次_換帳號後晚到的結果不動新帳號的畫面() {
+        api.createBrandGate = CompletableDeferred()
+        pressBrandTab()
+        clickTag("brand-empty-add")
+        typeBrandName("山霧設計")
+        clickTag("brand-name-submit")
+        compose.onNodeWithTag("brand-name-submit").assertIsNotEnabled()
+        presenter.submitBrandName("山霧設計")
+        compose.waitForIdle()
+        assertEquals(1, api.brandCreateCalls.size)
 
         val vaultB = Vault(testDatabase(), clock, { taipei })
-        seedDealIn(vaultB, "deal_b", "brand_b", "乙的品牌", "乙的案子")
-        val repoA = repository
         presenter.bind(buildRepository(vaultB, FakeCloudApi(), "ws_other"))
         compose.waitForIdle()
-        pressBrandTab()
-        awaitBrandPage("brand_b")
-        presenter.bind(repoA)
+        assertEquals(null, presenter.ui.value.brandNamePanel)
+        val screenAfterSwitch = presenter.ui.value.screen
+        api.createBrandGate?.complete(Unit)
         compose.waitForIdle()
-        pressBrandTab()
-        awaitBrandPage(other)
+        assertEquals(screenAfterSwitch, presenter.ui.value.screen)
+        assertEquals(null, presenter.ui.value.brandPage?.brandId?.takeIf { it.startsWith("brand_created_") })
+        assertTrue("不寫到別的帳號", vaultB.brandCache().isEmpty())
     }
 
     @Test
-    fun 上次看的品牌已經不存在_當作沒看過() {
+    fun 沒網路_清單照看_新增和改名看得到離線提示不能送() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
-        seedBrand(brandHong, "泓宇科技")
-        presenter.openBrand(brandHong)
-        awaitBrandPage(brandHong)
-        clickTag("nav-next")
-        api.brands.remove(brandHong)
-        vault.replaceBrandCache(api.brands.values.toList())
+        seedBrand(brandId, "晴禾選品")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
 
         pressBrandTab()
-        awaitBrandPage(brandId)
+        awaitTag("brand-row:$brandId")
+        assertTrue("1 個商機" in rowTexts("brand-row:$brandId"))
+        clickTag("brand-add")
+        awaitTag("brand-name-offline")
+        typeBrandName("山霧設計")
+        compose.onNodeWithTag("brand-name-submit").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("關閉").performClick()
+        awaitPresenter { presenter.ui.value.brandNamePanel == null }
+
+        openFromList(brandId)
+        clickTag("brand-title")
+        awaitTag("brand-name-offline")
+        typeBrandName("晴禾生活館")
+        compose.onNodeWithTag("brand-name-submit").assertIsNotEnabled()
+        assertTrue(api.brandCreateCalls.isEmpty())
+        assertTrue(api.brandRenameCalls.isEmpty())
+
+        // 連上後同一個面板、同一串字就能送。
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        compose.waitForIdle()
+        compose.onNodeWithTag("brand-name-submit").assertIsEnabled()
+        assertTrue("晴禾生活館" in editableTexts())
+    }
+
+    /** 換到一個什麼都還沒讀過的帳號。 */
+    private fun bindFreshAccount(configure: FakeCloudApi.() -> Unit = {}): Vault {
+        val target = Vault(testDatabase(), clock, { taipei })
+        presenter.bind(buildRepository(target, FakeCloudApi().apply(configure), "ws_other"))
+        compose.waitForIdle()
+        return target
     }
 
     @Test
-    fun 只有一個品牌沒有換品牌_目錄回來多了品牌不換掉正在看的() {
-        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+    fun 清單還沒讀到不寫還沒有品牌() {
+        val gate = CompletableDeferred<Unit>()
+        bindFreshAccount { listBrandsGate = gate }
         pressBrandTab()
-        awaitBrandPage(brandId)
-        assertTrue("只有一個品牌不顯示", compose.onAllNodesWithTag("brand-switch").fetchSemanticsNodes().isEmpty())
+        awaitBrandList()
+        awaitText("正在讀取品牌…")
+        assertFalse(textExists("還沒有品牌"))
+        assertTrue(gone("brand-empty"))
 
-        api.seedBrand(brandHong, "泓宇科技")
-        kotlinx.coroutines.runBlocking { assertTrue(repository.refreshBrandCatalog()) }
-        awaitTag("brand-switch")
-        assertEquals(brandId, presenter.ui.value.brandPage?.brandId)
+        gate.complete(Unit)
+        awaitTag("brand-empty")
+    }
+
+    @Test
+    fun 沒網路又沒讀過清單_不寫還沒有品牌() {
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        bindFreshAccount()
+
+        pressBrandTab()
+        awaitText("品牌清單讀不到，連上網路後再看。")
+        assertFalse(textExists("還沒有品牌"))
+        assertTrue(gone("brand-empty"))
+
+        // 連上網路後清單自己補讀。
+        network.setOnline(true)
+        awaitTag("brand-empty")
+    }
+
+    @Test
+    fun 商機還沒讀到不寫還沒有商機() {
+        rebuild(readsDeals = true)
+        compose.waitForIdle()
+        seedBrand(brandHong, "泓宇餐飲")
+        api.workspaceDealsGate = CompletableDeferred()
+        pressBrandTab()
+        awaitTag("brand-row:$brandHong")
+        assertFalse("還沒有商機" in rowTexts("brand-row:$brandHong"))
+
+        api.workspaceDealsGate?.complete(Unit)
+        awaitPresenter { "還沒有商機" in rowTexts("brand-row:$brandHong") }
+    }
+
+    @Test
+    fun 未命名品牌在清單寫點進去取名() {
+        rebuild(readsDeals = true)
+        compose.waitForIdle()
+        seedDeal(dealId, brandId, "未命名品牌", "五店擴點")
+        seedBrand(brandId, "未命名品牌")
+        seedBrand(brandHong, "未命名品牌")
+
+        pressBrandTab()
+        awaitTag("brand-row:$brandHong")
+        assertTrue("1 個商機，點進去取名" in rowTexts("brand-row:$brandId"))
+        awaitPresenter { "還沒有商機，點進去取名" in rowTexts("brand-row:$brandHong") }
+    }
+
+    private fun openRename(id: String) {
+        pressBrandTab()
+        openFromList(id)
+        clickTag("brand-title")
+        awaitTag("brand-name-input")
+    }
+
+    @Test
+    fun 點品牌名稱改名_品牌頁和清單都是新名字() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedBrand(brandId, "晴禾選品")
+        openRename(brandId)
+        assertTrue("先帶原本的名字", "晴禾選品" in editableTexts())
+
+        typeBrandName("晴禾生活館")
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾生活館" }
+        awaitPresenter { presenter.ui.value.brandNamePanel == null }
+        assertEquals("晴禾生活館", api.brands.getValue(brandId).displayName)
+        assertEquals(1L, api.brandRenameCalls.single().baseRevision)
+        assertEquals(listOf("晴禾生活館"), vault.allDeals().map { it.brandDisplayName })
+
+        pressSystemBack()
+        awaitTag("brand-row:$brandId")
+        assertTrue("晴禾生活館" in rowTexts("brand-row:$brandId"))
+    }
+
+    @Test
+    fun 改成和別家同名_先列出來_讓使用者決定() {
+        seedBrand(brandId, "晴禾選品")
+        seedBrand(brandHong, "泓宇餐飲")
+        openRename(brandHong)
+        assertTrue("自己現在的名字不算同名", gone("brand-name-same:$brandHong"))
+
+        typeBrandName("晴禾選品")
+        awaitTag("brand-name-same:$brandId")
+        awaitText("還是用這個名稱")
+        assertTrue(api.brandRenameCalls.isEmpty())
+
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾選品" }
+        assertEquals("晴禾選品", api.brands.getValue(brandHong).displayName)
+        assertEquals("別家不動", "晴禾選品", api.brands.getValue(brandId).displayName)
+    }
+
+    @Test
+    fun 改名時別處已改過_顯示最新名稱_再按一次才改() {
+        seedBrand(brandId, "晴禾選品")
+        openRename(brandId)
+        api.brands[brandId] = api.brands.getValue(brandId).toBuilder().setDisplayName("晴禾新名").setRevision(2).build()
+
+        typeBrandName("我要的名字")
+        clickTag("brand-name-submit")
+        awaitTag("brand-name-conflict")
+        awaitText("這個品牌剛在別處改成「晴禾新名」。")
+        assertTrue("打的字還在", "我要的名字" in editableTexts())
+        assertEquals("晴禾新名", api.brands.getValue(brandId).displayName)
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾新名" }
+
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "我要的名字" }
+        assertEquals(listOf(1L, 2L), api.brandRenameCalls.map { it.baseRevision })
+        assertEquals(2, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+    }
+
+    @Test
+    fun 改名回應遺失_字還在_再按沿用同一個改名編號() {
+        seedBrand(brandId, "晴禾選品")
+        openRename(brandId)
+        api.dropNextRenameBrandResponse = true
+
+        typeBrandName("晴禾生活館")
+        clickTag("brand-name-submit")
+        awaitTag("brand-name-error")
+        assertTrue("晴禾生活館" in editableTexts())
+
+        clickTag("brand-name-submit")
+        awaitPresenter { presenter.ui.value.brandPage?.brandDisplayName == "晴禾生活館" }
+        assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals(2L, api.brands.getValue(brandId).revision)
     }
 
     // ---------------------------------------------------------------- 駕駛
@@ -2989,7 +3320,8 @@ class ContactUiJourneyTest {
     private fun createPresenter(store: ContactStore?): T1Presenter =
         T1Presenter(repository, auth, context, scope, clock = clock, zone = taipei, contactStore = store)
 
-    private fun rebuild(store: ContactStore? = null) {
+    /** [readsDeals] 接上正式 App 也有的案子協調者，清單才讀得到「全部商機」。 */
+    private fun rebuild(store: ContactStore? = null, readsDeals: Boolean = false) {
         val dir = TestDatabaseDirs.newDir("contacts-230-")
         cleanup += { dir.deleteRecursively() }
         api = FakeCloudApi()
@@ -3023,13 +3355,22 @@ class ContactUiJourneyTest {
             scope = scope,
             zone = { taipei },
             cloudApi = api,
+            deals = if (readsDeals) dealReader(vault, api) else null,
         )
         presenter = createPresenter(store ?: injectedStore)
         shownPresenter.value = presenter
         generation++
     }
 
-    private fun buildRepository(targetVault: Vault, targetApi: FakeCloudApi, ws: String): MissyRepository {
+    private fun dealReader(target: Vault, source: FakeCloudApi) =
+        DealCoordinator(target, source, clock, { taipei }, scheduleFlush = {})
+
+    private fun buildRepository(
+        targetVault: Vault,
+        targetApi: FakeCloudApi,
+        ws: String,
+        readsDeals: Boolean = false,
+    ): MissyRepository {
         val dir = TestDatabaseDirs.newDir("contacts-230-other-")
         cleanup += { dir.deleteRecursively() }
         val targetEditor = DraftEditor(targetVault, targetApi, clock, schedule = {})
@@ -3055,6 +3396,7 @@ class ContactUiJourneyTest {
             scope = scope,
             zone = { taipei },
             cloudApi = targetApi,
+            deals = if (readsDeals) dealReader(targetVault, targetApi) else null,
         )
     }
 
@@ -3068,17 +3410,44 @@ class ContactUiJourneyTest {
         clickTag("nav-brands")
     }
 
-    private fun switchBrand(id: String) {
-        clickTag("brand-switch")
-        clickTag("brand-pick-brand:$id")
+    /** 在品牌清單點那一列。 */
+    private fun openFromList(id: String) {
+        clickTag("brand-row:$id")
         awaitBrandPage(id)
     }
+
+    private fun awaitBrandList() {
+        awaitPresenter { presenter.ui.value.screen == T1Screen.BrandList }
+        compose.waitForIdle()
+    }
+
+    private fun typeBrandName(name: String) {
+        awaitTag("brand-name-input")
+        inputIn("brand-name-input").performTextReplacement(name)
+        compose.waitForIdle()
+    }
+
+    private fun inputIn(tag: String) = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(tag)))
+
+    private fun gone(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
+
+    private fun pressSystemBack() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    /** 清單上由上到下的品牌編號。 */
+    private fun listedBrands(vararg ids: String): List<String> = ids
+        .map { it to compose.onNodeWithTag("brand-row:$it").fetchSemanticsNode().boundsInRoot.top }
+        .sortedBy { it.second }
+        .map { it.first }
 
     private fun awaitBrandPage(id: String) {
         awaitPresenter { presenter.ui.value.screen == T1Screen.Brand && presenter.ui.value.brandPage?.brandId == id }
     }
 
-    private fun rowTexts(tag: String): List<String> = collectTexts(compose.onAllNodesWithTag(tag)[0].fetchSemanticsNode())
+    private fun rowTexts(tag: String): List<String> =
+        collectTexts(compose.onAllNodesWithTag(tag)[0].fetchSemanticsNode()).map(::normalize)
 
     private fun seedDeal(id: String, brand: String, brandName: String, shortName: String) =
         seedDealIn(vault, id, brand, brandName, shortName)

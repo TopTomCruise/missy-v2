@@ -238,7 +238,7 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording, Skipped }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -581,8 +581,6 @@ data class BrandPageView(
     val deals: List<DealSummaryView>,
     /** 票 #230：案子頁與品牌頁共用同一份聯絡人投影；電話已遮罩。 */
     val contacts: List<ContactCardView> = emptyList(),
-    /** 票 #333：「換品牌」面板列的全部品牌（含沒有案子的）。 */
-    val allBrands: List<BrandPickerBrand> = emptyList(),
     /** 票 #337：案子清單讀到了沒。 */
     val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
 )
@@ -1357,6 +1355,10 @@ interface T1Actions {
     fun snoozeDeal(draftId: String) = Unit
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit
+    fun openNewBrand() = Unit
+    fun openRenameBrand() = Unit
+    fun submitBrandName(name: String) = Unit
+    fun dismissBrandName() = Unit
     fun openBrands() = Unit
     /** 從品牌頁的個案卡進去看案情（S9）。 */
     fun openDeal(dealId: String) = Unit
@@ -1468,6 +1470,10 @@ data class T1Ui(
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
     val brandPage: BrandPageView? = null,
+    /** 票 #366：品牌分頁的清單；只有在清單頁才有。 */
+    val brandList: BrandListView? = null,
+    /** 票 #366：新增品牌／改名稱的面板；null＝沒開。 */
+    val brandNamePanel: BrandNamePanelView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
     /** 票 #224：更新狀況的全螢幕輸入、送出中與待處理建議卡。 */
@@ -1504,4 +1510,25 @@ data class T1Ui(
     val notificationVisible: Boolean = false,
     val busy: Boolean = false,
     val stateId: T1StateId? = null,
+)
+
+/** 票 #366：清單一列。[dealCount] 是 null＝商機清單還沒讀到，不寫數字也不寫「還沒有」。 */
+data class BrandRowView(val brandId: String, val name: String, val dealCount: Int?)
+
+/** [ready]＝品牌清單讀到過；false 時不寫「還沒有品牌」。[loading]＝正在讀。 */
+data class BrandListView(val rows: List<BrandRowView>, val ready: Boolean, val loading: Boolean)
+
+/**
+ * 票 #366：新增品牌（[brandId] 是 null）或改名稱的面板。[token] 認這一次開啟：
+ * 晚到的結果只在同一次面板上作用。[conflictName]＝送出時發現別處剛改成的名稱。
+ */
+data class BrandNamePanelView(
+    val token: Int,
+    val brandId: String?,
+    val initialName: String,
+    val others: List<BrandRowView>,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflictName: String? = null,
 )

@@ -306,6 +306,12 @@ class T1Presenter(
     private val _boundWorkspace = MutableStateFlow<String?>(null)
     /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
     val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
+    private val brandNames = BrandNameController(
+        repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
+        currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
+        openBrand = { openBrand(it) }, launchBound = { block -> boundScope.launch { block() } },
+        rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val contactEditor = ContactEditorController(
         repository = { this.repository },
         store = { contactStore ?: this.repository },
@@ -373,6 +379,7 @@ class T1Presenter(
         recording = null
         brandPage = null
         brandId.value = null
+        brandNames.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -465,7 +472,9 @@ class T1Presenter(
             rebuild()
         }.launchIn(jobs)
         source.sync().onEach {
+            val reconnected = it.online && !sync.online
             sync = it
+            if (reconnected && _ui.value.screen == T1Screen.BrandList) source.refreshBrandList()
             rebuild()
         }.launchIn(jobs)
         // 改期限的回執在資料層落地時就重算一次：畫面不必等下一張快照，也不靠自己記旗標。
@@ -535,16 +544,11 @@ class T1Presenter(
         }.launchIn(jobs)
         source.brandCatalogRevision.onEach {
             contactEditor.syncKnownBrands()
-            // 品牌空狀態開著時，本機或雲端目錄一有品牌就接上，不把使用者留在空畫面。
-            if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
-                source.latestBrandId()?.let { brandId.value = it }
-            }
             rebuild()
         }.launchIn(jobs)
+        source.brandListRead.onEach { rebuild() }.launchIn(jobs)
         source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
         source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
-        // 票 #333：不管從哪裡進到品牌頁都算看過。
-        brandId.onEach { it?.let(source::rememberViewedBrand) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -599,11 +603,6 @@ class T1Presenter(
         }
         val processingView = processing?.let { toProcessing(it) }
         val brandView = brandPage?.let(::toBrandPage)
-        val emptyBrandView = if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
-            BrandPageView(brandId = "", deals = emptyList(), contacts = emptyList())
-        } else {
-            null
-        }
         val dealView = openedDealId?.let { id -> brandView?.deals?.firstOrNull { it.dealId == id } }
         val currentDealId = openedDealId
         val statusComposeView = statusComposeDealId
@@ -639,7 +638,9 @@ class T1Presenter(
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
-            brandPage = emptyBrandView ?: brandView,
+            brandPage = brandView,
+            brandList = if (_ui.value.screen == T1Screen.BrandList) brandNames.list() else null,
+            brandNamePanel = brandNames.panelView(),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -2127,6 +2128,7 @@ class T1Presenter(
             clearMailTransient()
             turnPage {
                 this.brandId.value = brandId
+                brandNames.dismiss()
                 openedDealId = null
                 statusComposeDealId = null
                 statusPager = null
@@ -2270,7 +2272,8 @@ class T1Presenter(
             val screen = _ui.value.screen
             clearMailTransient()
             callHelperSheet = null
-            val page = history.back(::stillThere) ?: here().copy(screen = parentScreen(screen), openedDealId = null)
+            val page = (history.back(::stillThere) ?: here().copy(screen = parentScreen(screen), openedDealId = null))
+                .orBrandList()
             if (page.screen == T1Screen.Home) backHome() else show(page)
         }
     }
@@ -2304,7 +2307,7 @@ class T1Presenter(
     }
 
     private fun stillThere(page: PageRef): Boolean = when (page.screen) {
-        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped -> true
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped -> true
         T1Screen.Recording -> recording != null
         T1Screen.Processing -> page.processingId != null
         T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
@@ -2806,29 +2809,25 @@ class T1Presenter(
                 notice("先登入才能看品牌")
                 return@runAfterGuard
             }
-            val id = data.latestBrandId()
-            if (id != null) {
-                openBrand(id)
-                history.clear() // 分頁是第一層：返回回「下一步」。
-            } else {
-                history.clear()
-                // 還沒有品牌（全新帳號、舊版未歸案資料或目錄還在載入）：進品牌頁空狀態，
-                // 給真的能做的路（新增聯絡人一起建品牌），目錄回來有品牌就自動接上。
+            turnPage {
                 brandId.value = null
                 brandPage = null
+                brandNames.dismiss()
                 openedDealId = null
-                _ui.value = _ui.value.copy(
-                    screen = T1Screen.Brand,
-                    sheet = null,
-                    sendStage = null,
-                    pagerIndex = null,
-                    dealPage = null,
-                )
-                refreshBrandsInBackground(data)
-                rebuild()
+                statusComposeDealId = null
+                statusPager = null
+                _ui.value = _ui.value.copy(screen = T1Screen.BrandList, sheet = null, sendStage = null, pagerIndex = null, dealPage = null)
             }
+            history.clear() // 分頁是第一層：返回回「下一步」。
+            data.refreshBrandList()
+            rebuild()
         }
     }
+
+    override fun openNewBrand() = brandNames.openNew()
+    override fun openRenameBrand() = brandNames.openRename()
+    override fun dismissBrandName() = brandNames.close()
+    override fun submitBrandName(name: String) = brandNames.submit(name)
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)
@@ -4389,7 +4388,6 @@ class T1Presenter(
         data = page.data,
         deals = page.deals.map(::toDealSummary),
         contacts = contactEditor.cardsForBrand(page.brandId, page.brandDisplayName),
-        allBrands = repository?.knownBrands().orEmpty().map { BrandPickerBrand(it.id, it.name) },
     )
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {

@@ -5,15 +5,19 @@ import android.os.StatFs
 import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterAttachment
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.LocalSourceRef
+import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.RenameBrand
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
@@ -32,6 +36,9 @@ import com.toptomcruise.missy.v2.data.armed.ArmedPermissions
 import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
 import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.brand.BrandListEntry
+import com.toptomcruise.missy.v2.data.brand.BrandListRead
+import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
 import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
@@ -254,6 +261,16 @@ class MissyRepository(
 
     /** 品牌目錄快取換過（登入補拉或建立新品牌）就通知畫面重畫；換帳號跟著 Repository 消失。 */
     val brandCatalogRevision: StateFlow<Long> = brandCatalog.revision
+
+    private val _brandListRead by lazy {
+        MutableStateFlow(
+            BrandListRead(
+                brandsReady = vault.setting(KEY_BRANDS_READ) == "1",
+                dealsReady = vault.setting(KEY_DEALS_READ) == "1",
+            ),
+        )
+    }
+    val brandListRead: StateFlow<BrandListRead> get() = _brandListRead
 
     // ------------------------------------------------------------ 票 #185 讀手機行事曆（權限、選取、本機快照）
 
@@ -1048,7 +1065,12 @@ class MissyRepository(
     }
 
     /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
-    suspend fun refreshAllDeals(): Boolean = deals?.refreshAllDeals() == true
+    suspend fun refreshAllDeals(): Boolean {
+        if (deals?.refreshAllDeals() != true) return false
+        vault.setSetting(KEY_DEALS_READ, "1")
+        _brandListRead.update { it.copy(dealsReady = true) }
+        return true
+    }
 
     fun snoozeDeal(draftId: String) {
         if (deals != null) {
@@ -1061,25 +1083,6 @@ class MissyRepository(
     fun restoreDeal(draftId: String) {
         if (deals != null) deals.unsnooze(draftId) else vault.clearSetting("deal_snooze:$draftId")
     }
-
-    /**
-     * 票 #333：按「品牌」要開哪一個。上次看的（已不存在就當沒看過）→ 最近有案子更新的 →
-     * 只有沒案子的品牌時，最新建立的那個。
-     */
-    fun latestBrandId(): String? {
-        vault.setting(KEY_VIEWED_BRAND)
-            ?.takeIf { it in vault.selectableBrandNames() || vault.dealsForBrand(it).isNotEmpty() }
-            ?.let { return it }
-        return deals?.latestBrandId()
-            ?: vault.latestDraft()?.draft_id?.let { draftId ->
-                runCatching { vault.draft(draftId).brandId }.getOrNull()?.takeIf { id -> id.isNotBlank() }
-            }
-            ?: vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
-            ?: brandCatalog.cached().lastOrNull { it.brandId.isNotBlank() }?.brandId
-    }
-
-    /** 票 #333：記住看過的品牌頁；每個帳號自己一份本機庫，互不影響。 */
-    fun rememberViewedBrand(brandId: String) = vault.setSetting(KEY_VIEWED_BRAND, brandId)
 
     /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
     fun canOpenDraft(draftId: String): Boolean = try {
@@ -2736,7 +2739,100 @@ class MissyRepository(
     /** 補拉這個帳號的品牌清單；離線或失敗回 false，本機快取原封不動。 */
     suspend fun refreshBrandCatalog(): Boolean {
         if (!connectivity.isOnlineNow()) return false
-        return brandCatalog.refresh()
+        if (!brandCatalog.refresh()) return false
+        vault.setSetting(KEY_BRANDS_READ, "1")
+        _brandListRead.update { it.copy(brandsReady = true) }
+        return true
+    }
+
+    // ---------------------------------------------------------------- 票 #366 品牌清單與改名
+
+    /** 打開品牌清單時補拉品牌與商機；離線照看本機這一份。 */
+    fun refreshBrandList() {
+        if (!connectivity.isOnlineNow()) return
+        // 先記成讀取中再排背景：畫面不會先閃一下「讀不到」。
+        _brandListRead.update { it.copy(loading = it.loading + 1) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                runCatching {
+                    refreshBrandCatalog()
+                    refreshAllDeals()
+                }
+            } finally {
+                _brandListRead.update { it.copy(loading = it.loading - 1) }
+            }
+        }
+    }
+
+    /**
+     * 最近有更新的在前：取品牌、商機、事實與會議時間的最大值；同時間依名稱。
+     * 會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
+     */
+    fun brandList(): List<BrandListEntry> {
+        val updated = HashMap<String, Long>()
+        fun touch(brandId: String, atMs: Long) {
+            if (atMs > (updated[brandId] ?: 0L)) updated[brandId] = atMs
+        }
+        brandCatalog.cached().forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
+        val deals = vault.allDeals().filter { it.dealId.isNotBlank() }
+        deals.forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
+        fun touchFacts(brandId: String, facts: List<BrandFact>) =
+            facts.forEach { touch(brandId, maxOf(it.createdAt.toEpochMs(), it.confirmedAt.toEpochMs())) }
+        vault.allDealSnapshots().forEach { touchFacts(it.deal.brandId, it.factsList) }
+        val sessions = vault.allSessions().associateBy { it.recording_id }
+        vault.allDrafts().forEach { row ->
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return@forEach
+            touch(draft.brandId, draft.transcript.completedAt.toEpochMs())
+            sessions[draft.recordingId]?.let { touch(draft.brandId, it.ended_at ?: it.started_at) }
+            touchFacts(draft.brandId, draft.brandFactsList)
+        }
+        val counts = deals.groupingBy { it.brandId }.eachCount()
+        return vault.selectableBrandNames()
+            .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L) }
+            .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
+    }
+
+    /** 改名要帶的版本；目錄裡沒有這個品牌回 null。 */
+    fun brandRevision(brandId: String): Long? = brandCatalog.cached().firstOrNull { it.brandId == brandId }?.revision
+
+    /** 改品牌名稱：只走連網；同一個 [clientMutationId] 重送拿回同一張回執。 */
+    suspend fun renameBrand(brandId: String, rawName: String, baseRevision: Long, clientMutationId: String): BrandRenameResult {
+        val name = when (val checked = BrandNameRules.normalize(rawName)) {
+            is BrandNameResult.Ok -> checked.name
+            is BrandNameResult.Invalid -> return BrandRenameResult.Failed(BrandNameRules.errorMessage(checked.problem))
+        }
+        if (!connectivity.isOnlineNow()) return BrandRenameResult.Failed(BrandCreateResult.NO_NETWORK)
+        val body = RenameBrand.newBuilder()
+            .setMutation(
+                MutationRef.newBuilder()
+                    .setWorkspaceId(workspaceId)
+                    .setClientMutationId(clientMutationId)
+                    .setEntityId(brandId)
+                    .setBaseRevision(baseRevision),
+            )
+            .setDisplayName(name)
+            .build()
+        return try {
+            val result = brandCatalog.rename(brandId, ProtoJson.write(body))
+            when {
+                result.brand.brandId != brandId || result.brand.displayName.isBlank() ->
+                    BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
+                result.receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED -> BrandRenameResult.Renamed
+                result.receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT -> BrandRenameResult.Conflict(result.brand)
+                else -> BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            val message = if (error.code == ApiException.CODE_NETWORK || error.isTimeout) {
+                BrandCreateResult.NO_NETWORK
+            } else {
+                error.message.ifBlank { BrandRenameResult.UNAVAILABLE }
+            }
+            BrandRenameResult.Failed(message)
+        } catch (_: Exception) {
+            BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
+        }
     }
 
     /**
@@ -2794,7 +2890,8 @@ class MissyRepository(
         /** 離開 App 時最多再送幾輪（每封信排著的欄位一輪一個）。 */
         const val MAX_LEAVE_ROUNDS = 8
         const val KEY_CONTACT_EDITOR_DRAFT = "contact_editor_draft"
-        const val KEY_VIEWED_BRAND = "last_viewed_brand"
+        const val KEY_BRANDS_READ = "brand_catalog_read"
+        const val KEY_DEALS_READ = "deal_list_read"
         const val SNOOZE_PREFIX = "draft_snooze:"
         const val HOME_TICK_MILLIS = 30_000L
         const val MAX_TERMS = 1_000

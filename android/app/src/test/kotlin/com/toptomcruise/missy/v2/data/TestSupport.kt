@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.BrandMutationResult
+import com.toptomcruise.missy.v2.RenameBrand
+import com.toptomcruise.missy.v2.WorkspaceDeals
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.os.Handler
@@ -415,8 +418,63 @@ class FakeCloudApi : CloudApi {
         return brand
     }
 
+    /** 清單讀取：延遲或失敗（品牌目錄與全部商機各自可控）。 */
+    var listBrandsGate: CompletableDeferred<Unit>? = null
+    var workspaceDealsGate: CompletableDeferred<Unit>? = null
+    var workspaceDealsFailure: ApiException? = null
+
+    override suspend fun workspaceDeals(): WorkspaceDeals {
+        failIfExpired()
+        workspaceDealsGate?.await()
+        workspaceDealsFailure?.let { throw it }
+        return WorkspaceDeals.getDefaultInstance()
+    }
+
+    data class BrandRenameCall(val brandId: String, val clientMutationId: String, val baseRevision: Long, val displayName: String)
+    val brandRenameCalls = mutableListOf<BrandRenameCall>()
+    private val brandRenameReceipts = mutableMapOf<String, BrandMutationResult>()
+    var renameBrandFailure: ApiException? = null
+    /** 雲端已改名，但回應在網路途中掉了：重送同一個 client_mutation_id 拿回同一張回執。 */
+    var dropNextRenameBrandResponse: Boolean = false
+
+    override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult {
+        failIfExpired()
+        val request = RenameBrand.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val mutation = request.mutation
+        brandRenameCalls += BrandRenameCall(brandId, mutation.clientMutationId, mutation.baseRevision, request.displayName)
+        renameBrandFailure?.let { failure ->
+            renameBrandFailure = null
+            throw failure
+        }
+        brandRenameReceipts[mutation.clientMutationId]?.let { return it }
+        val current = brands.getValue(brandId)
+        val applied = mutation.baseRevision == current.revision
+        val next = if (applied) {
+            current.toBuilder().setDisplayName(request.displayName.trim()).setRevision(current.revision + 1).build()
+        } else {
+            current
+        }
+        brands[brandId] = next
+        val result = BrandMutationResult.newBuilder()
+            .setReceipt(
+                Receipt.newBuilder()
+                    .setMutation(mutation)
+                    .setStatus(if (applied) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(next.revision),
+            )
+            .setBrand(next)
+            .build()
+        brandRenameReceipts[mutation.clientMutationId] = result
+        if (dropNextRenameBrandResponse) {
+            dropNextRenameBrandResponse = false
+            throw ApiException.network(java.io.IOException("回應在網路途中遺失"))
+        }
+        return result
+    }
+
     override suspend fun listBrands(): BrandList {
         failIfExpired()
+        listBrandsGate?.await()
         return BrandList.newBuilder().setWorkspaceId("ws_test").addAllBrands(brands.values).build()
     }
 
