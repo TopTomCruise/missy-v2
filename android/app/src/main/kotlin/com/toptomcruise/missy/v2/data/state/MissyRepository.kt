@@ -565,7 +565,7 @@ class MissyRepository(
     fun processing(recordingId: String): Flow<ProcessingUi> = snapshots(
         vault.sessionFlow(recordingId),
         vault.segmentsFlow(recordingId),
-        vault.processingFlow(recordingId),
+        vault.processingFlow(recordingId), clockTick,
         label = "processing",
         entityId = recordingId,
     ) { snapshotProcessing(recordingId) }
@@ -1352,7 +1352,7 @@ class MissyRepository(
         ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
     }
 
-    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
+    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId.also(processor::retryDraft))
 
     // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
 
@@ -2374,6 +2374,7 @@ class MissyRepository(
             draftId = draftId,
             quotaResetsAt = processing?.takeIf { it.phase == ProcessingCoordinator.PHASE_QUOTA }?.detail?.ifEmpty { null },
             detail = processing?.detail.orEmpty(),
+            draftingSlow = processor.draftingSlow(recordingId),
             callLabel = callLabelOf(recordingId),
             meetingTitle = meetingTitleOf(recordingId),
             durationMs = session?.duration_ms ?: 0,

@@ -3997,7 +3997,7 @@ class T1Presenter(
                 subline = "打開就能看這場的摘要、待辦與信稿"
             }
             ui.phase == ProcessingCoordinator.PHASE_DRAFTING -> {
-                headline = if (System.currentTimeMillis() - ui.startedAtMs > 3 * 60_000) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
+                headline = if (ui.draftingSlow) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
                 subline = "可以先離開這頁，好了會通知你"
             }
             !sync.online -> {

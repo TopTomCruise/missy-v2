@@ -38,6 +38,7 @@ class ProcessingCoordinator(
     skipMode: CallSkipMode = CallSkipMode.CURRENT,
 ) {
     private val judgement = CallJudgementRunner(vault, api, clock, online, judgementLog, skipMode)
+    private val draftRounds = DraftRounds(vault, clock)
 
     /** 票 #232：草稿剛落地時通知資料層套用本機通話配對（不擋整理流程）。 */
     var draftReadyObserver: ((Draft) -> Unit)? = null
@@ -48,6 +49,11 @@ class ProcessingCoordinator(
         if (vault.isRecordingDraftDeleted(recordingId)) return ProcessOutcome.NothingToDo
         // 票 #339：略過中的通話一段都不送，除非使用者按了「這是業務通話」。
         if (vault.callSkips.isHeld(recordingId)) return ProcessOutcome.NothingToDo
+        // 票 #402：自動重試用完就停在失敗，等使用者按「再試一次」；背景工作被系統重跑也不再打雲端。
+        val gaveUp = vault.processing(recordingId)?.takeIf { it.phase == PHASE_FAILED && draftRounds.exhausted(recordingId) }
+        if (gaveUp != null && vault.draftForRecording(recordingId) == null) {
+            return ProcessOutcome.Failed(PHASE_FAILED, gaveUp.detail)
+        }
         var rescuing = vault.callSkips.isRescuing(recordingId)
         if (rescuing && !vault.isCallAudioAvailable(recordingId, clock.nowMs())) {
             // 等網路時原音到期了：救不回來，留在略過清單當紀錄。
@@ -153,6 +159,7 @@ class ProcessingCoordinator(
             return ProcessOutcome.Ready(vault.draft(existing.draft_id))
         }
 
+        draftRounds.begin(recordingId)
         vault.putProcessing(recordingId, PHASE_DRAFTING, "")
         val transcript = draftTranscript(recordingId)
         if (transcript.isEmpty()) {
@@ -172,6 +179,7 @@ class ProcessingCoordinator(
                 rememberedTerms = rememberedTermsForDraft(),
             )
             vault.saveDraft(draft)
+            draftRounds.reset(recordingId)
             vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
             onDraftReady(draft)
             runCatching { draftReadyObserver?.invoke(draft) }
@@ -179,11 +187,11 @@ class ProcessingCoordinator(
         } catch (error: ApiException) {
             if (error.isUnauthorized) throw error
             if (error.isQuota) {
+                draftRounds.restartClock(recordingId)
                 vault.putProcessing(recordingId, PHASE_QUOTA, error.resetsAt ?: "")
                 ProcessOutcome.Failed(PHASE_QUOTA, error.resetsAt ?: "")
             } else if (error.retryable) {
-                vault.putProcessing(recordingId, PHASE_DRAFTING, error.code)
-                ProcessOutcome.Retry
+                draftNotReady(recordingId, error)
             } else {
                 vault.putProcessing(recordingId, PHASE_FAILED, error.code)
                 ProcessOutcome.Failed(PHASE_FAILED, error.code)
@@ -191,8 +199,31 @@ class ProcessingCoordinator(
         }
     }
 
+    /** 雲端回覆失敗（5xx）才算一輪；斷網、沒回覆、還在處理照舊等。 */
+    private fun draftNotReady(recordingId: String, error: ApiException): ProcessOutcome = vault.atomically {
+        if (error.status >= 500 && draftRounds.countFailure(recordingId)) {
+            vault.putProcessing(recordingId, PHASE_FAILED, error.code)
+            ProcessOutcome.Failed(PHASE_FAILED, error.code)
+        } else {
+            vault.putProcessing(recordingId, PHASE_DRAFTING, error.code)
+            ProcessOutcome.Retry
+        }
+    }
+
     private fun willRetry(outcome: UploadOutcome, attempts: Int): Boolean =
         outcome is UploadOutcome.Failed && outcome.retryable && UploadRetry.canRetry(attempts)
+
+    /** 「再試一次」：次數歸零；停在失敗的那一場馬上改回整理中，沒網路時背景工作排著等。 */
+    fun retryDraft(recordingId: String) = vault.atomically {
+        draftRounds.reset(recordingId)
+        if (vault.processing(recordingId)?.phase == PHASE_FAILED && vault.draftForRecording(recordingId) == null &&
+            vault.segments(recordingId).none { it.state == PHASE_FAILED }
+        ) {
+            vault.putProcessing(recordingId, PHASE_DRAFTING, "")
+        }
+    }
+
+    fun draftingSlow(recordingId: String): Boolean = draftRounds.slow(recordingId)
 
     fun retrySegment(recordingId: String, index: Int) {
         vault.updateSegment(
