@@ -261,6 +261,38 @@ public object PendingQuestionKt {
     public fun clearConfirmable() {
       _builder.clearConfirmable()
     }
+
+    /**
+     * ```
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * ```
+     *
+     * `.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];`
+     */
+    public var answeredWith: com.toptomcruise.missy.v2.PendingAnswerKind
+      @kotlin.jvm.JvmName("getAnsweredWith")
+        get() = _builder.answeredWith
+      @kotlin.jvm.JvmName("setAnsweredWith")
+        set(value) {
+        _builder.answeredWith = value
+      }
+    public var answeredWithValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAnsweredWithValue")
+        get() = _builder.answeredWithValue
+      @kotlin.jvm.JvmName("setAnsweredWithValue")
+        set(value) {
+        _builder.answeredWithValue = value
+      }
+    /**
+     * ```
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * ```
+     *
+     * `.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];`
+     */
+    public fun clearAnsweredWith() {
+      _builder.clearAnsweredWith()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

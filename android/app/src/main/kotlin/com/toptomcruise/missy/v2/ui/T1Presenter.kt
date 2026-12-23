@@ -4136,6 +4136,7 @@ class T1Presenter(
                 status = p.status,
                 localAnswer = ui.localAnswers[p.pendingId].orEmpty(),
                 sourceRef = p.nearestSourceRef.takeIf { it.startMs > 0 },
+                answeredWith = p.answeredWith,
             )
         }
         val facets = mutableListOf<FacetView>()

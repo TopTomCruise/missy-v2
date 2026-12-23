@@ -900,11 +900,13 @@ class DraftEditor(
         if (action.phase == OnlineActionPhase.FAILED) {
             return if (action.answer.isEmpty()) source else source.withAnswer(action.answer)
         }
+        if (action.kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM ||
+            action.kind == PendingAnswerKind.PENDING_ANSWER_KIND_TEXT
+        ) {
+            return source.answeredBy(action.kind, action.answer)
+        }
         return source.withAnswer(action.answer).withStatus(
             when (action.kind) {
-                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
-                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
-                -> PendingStatus.PENDING_STATUS_ANSWERED
                 PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
                 PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
                 else -> source.status
@@ -1190,9 +1192,8 @@ class DraftEditor(
 
     /** 只把「這一個答案造成的狀態」套上去；卡片其他欄位照已確認內容。 */
     private fun applyPendingTarget(source: PendingCard, action: OnlinePendingAnswer): PendingCard = when (action.kind) {
-        PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer("")
-        PendingAnswerKind.PENDING_ANSWER_KIND_TEXT ->
-            source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer(action.answer)
+        PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> source.answeredBy(action.kind, "")
+        PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> source.answeredBy(action.kind, action.answer)
         PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED ->
             source.withStatus(PendingStatus.PENDING_STATUS_NOT_DISCUSSED).withAnswer("")
         PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN ->
@@ -2638,10 +2639,8 @@ class DraftEditor(
     private fun applyPending(source: PendingCard, row: LegacyWrite): PendingCard {
         val body = PendingAnswer.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
         return when (body.kind) {
-            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM ->
-                source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer("")
-            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT ->
-                source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer(body.text)
+            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> source.answeredBy(body.kind, "")
+            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> source.answeredBy(body.kind, body.text)
             PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED ->
                 source.withStatus(PendingStatus.PENDING_STATUS_NOT_DISCUSSED).withAnswer("")
             PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN ->

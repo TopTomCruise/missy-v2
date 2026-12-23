@@ -152,4 +152,23 @@ public interface PendingQuestionOrBuilder extends
    * @return The confirmable.
    */
   boolean getConfirmable();
+
+  /**
+   * <pre>
+   * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+   * </pre>
+   *
+   * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+   * @return The enum numeric value on the wire for answeredWith.
+   */
+  int getAnsweredWithValue();
+  /**
+   * <pre>
+   * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+   * </pre>
+   *
+   * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+   * @return The answeredWith.
+   */
+  com.toptomcruise.missy.v2.PendingAnswerKind getAnsweredWith();
 }

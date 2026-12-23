@@ -40,6 +40,7 @@ private static final long serialVersionUID = 0L;
     status_ = 0;
     brandFactId_ = "";
     questionKey_ = "";
+    answeredWith_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -389,6 +390,32 @@ private static final long serialVersionUID = 0L;
     return confirmable_;
   }
 
+  public static final int ANSWERED_WITH_FIELD_NUMBER = 11;
+  private int answeredWith_ = 0;
+  /**
+   * <pre>
+   * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+   * </pre>
+   *
+   * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+   * @return The enum numeric value on the wire for answeredWith.
+   */
+  @java.lang.Override public int getAnsweredWithValue() {
+    return answeredWith_;
+  }
+  /**
+   * <pre>
+   * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+   * </pre>
+   *
+   * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+   * @return The answeredWith.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.PendingAnswerKind getAnsweredWith() {
+    com.toptomcruise.missy.v2.PendingAnswerKind result = com.toptomcruise.missy.v2.PendingAnswerKind.forNumber(answeredWith_);
+    return result == null ? com.toptomcruise.missy.v2.PendingAnswerKind.UNRECOGNIZED : result;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -433,6 +460,9 @@ private static final long serialVersionUID = 0L;
     if (confirmable_ != false) {
       output.writeBool(10, confirmable_);
     }
+    if (answeredWith_ != com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_UNSPECIFIED.getNumber()) {
+      output.writeEnum(11, answeredWith_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -476,6 +506,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(10, confirmable_);
     }
+    if (answeredWith_ != com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(11, answeredWith_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -513,6 +547,7 @@ private static final long serialVersionUID = 0L;
         .equals(other.getQuestionKey())) return false;
     if (getConfirmable()
         != other.getConfirmable()) return false;
+    if (answeredWith_ != other.answeredWith_) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -548,6 +583,8 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + CONFIRMABLE_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getConfirmable());
+    hash = (37 * hash) + ANSWERED_WITH_FIELD_NUMBER;
+    hash = (53 * hash) + answeredWith_;
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -704,6 +741,7 @@ private static final long serialVersionUID = 0L;
       revision_ = 0L;
       questionKey_ = "";
       confirmable_ = false;
+      answeredWith_ = 0;
       return this;
     }
 
@@ -771,6 +809,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000200) != 0)) {
         result.confirmable_ = confirmable_;
       }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.answeredWith_ = answeredWith_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -827,6 +868,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getConfirmable() != false) {
         setConfirmable(other.getConfirmable());
+      }
+      if (other.answeredWith_ != 0) {
+        setAnsweredWithValue(other.getAnsweredWithValue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -906,6 +950,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000200;
               break;
             } // case 80
+            case 88: {
+              answeredWith_ = input.readEnum();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 88
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1674,6 +1723,77 @@ private static final long serialVersionUID = 0L;
     public Builder clearConfirmable() {
       bitField0_ = (bitField0_ & ~0x00000200);
       confirmable_ = false;
+      onChanged();
+      return this;
+    }
+
+    private int answeredWith_ = 0;
+    /**
+     * <pre>
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * </pre>
+     *
+     * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+     * @return The enum numeric value on the wire for answeredWith.
+     */
+    @java.lang.Override public int getAnsweredWithValue() {
+      return answeredWith_;
+    }
+    /**
+     * <pre>
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * </pre>
+     *
+     * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+     * @param value The enum numeric value on the wire for answeredWith to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnsweredWithValue(int value) {
+      answeredWith_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * </pre>
+     *
+     * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+     * @return The answeredWith.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.PendingAnswerKind getAnsweredWith() {
+      com.toptomcruise.missy.v2.PendingAnswerKind result = com.toptomcruise.missy.v2.PendingAnswerKind.forNumber(answeredWith_);
+      return result == null ? com.toptomcruise.missy.v2.PendingAnswerKind.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * </pre>
+     *
+     * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+     * @param value The answeredWith to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnsweredWith(com.toptomcruise.missy.v2.PendingAnswerKind value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000400;
+      answeredWith_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+     * </pre>
+     *
+     * <code>.missy.v2.PendingAnswerKind answered_with = 11 [json_name = "answeredWith"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAnsweredWith() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      answeredWith_ = 0;
       onChanged();
       return this;
     }

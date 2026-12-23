@@ -82,6 +82,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 
 /**
  * 票 #57：手機的「這場歸哪個案子」與同品牌兩案，從使用者看得到的畫面走真的資料層與佇列，
@@ -937,6 +938,35 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 草稿上右滑確認待查_草稿和商機頁都寫已確認_另一支手機重抓也是() {
+        seedTwoDeals()
+        seedMeddicDraft(confirmable = true)
+        show()
+        presenter.openDraftById("draft_m", DraftTab.Meddic)
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+        waitForText("指標一年省三成人力")
+
+        compose.onNode(customAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineDecisions() }
+
+        waitForText("已確認")
+        compose.onAllNodes(androidx.compose.ui.test.hasText("你補的")).assertCountEquals(0)
+
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val dealsB = DealCoordinator(vaultB, api, clock, { taipei }, scheduleFlush = {})
+        presenter.bind(buildRepository(vaultB, api, dealsB, MutableSharedFlow(extraBufferCapacity = 8), "ws_test"))
+        presenter.openBrand(brandId)
+        waitForTag("deal-open-card:$dealA")
+        clickTag("deal-open-card:$dealA")
+        awaitPresenter { meddicText().contains("MEDDIC 2／6 有依據") }
+        clickScrolled("deal-meddic")
+        waitForTag("meddic-cell-M")
+        assertTrue(normalizedTexts("meddic-cell-M"), normalizedTexts("meddic-cell-M").contains("已確認"))
+    }
+
+    @Test
     fun 換手機_本機沒有那份草稿_數字一樣_點來源先抓下來再開() {
         seedTwoDeals()
         api.seedDraft(meddicDraft())
@@ -983,11 +1013,16 @@ class T15DealJourneyTest {
         waitForText("還沒有內容")
     }
 
+    private fun customAction(label: String) = androidx.compose.ui.test.SemanticsMatcher("有自訂動作 $label") { node ->
+        !node.config.isMergingSemanticsOfDescendants &&
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions)?.any { it.label == label } == true
+    }
+
     private fun meddicText(): String =
         if (compose.onAllNodes(tagMatcher("deal-meddic")).fetchSemanticsNodes().isEmpty()) "" else normalizedTexts("deal-meddic")
 
     /** 一場歸到五店擴點的會議：決策者有原話、指標還待查。 */
-    private fun meddicDraft(): Draft {
+    private fun meddicDraft(confirmable: Boolean = false): Draft {
         fun evidence(key: String) = com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
             .setEvidenceId("ev_$key")
             .setDraftId("draft_m")
@@ -1013,13 +1048,33 @@ class T15DealJourneyTest {
                     .setPendingId("pending_m")
                     .setDraftId("draft_m")
                     .setStatus(PendingStatus.PENDING_STATUS_OPEN)
+                    .setConfirmable(confirmable)
                     .setRevision(1),
             )
+            .apply {
+                if (confirmable) {
+                    setFramework(
+                        com.toptomcruise.missy.v2.MeddicFramework.newBuilder().addAllFacets(
+                            listOf("M", "E").mapIndexed { index, key ->
+                                com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey(key).setLabel(key).setOrder(index + 1).build()
+                            },
+                        ),
+                    )
+                    setSummary(
+                        summaryBuilder.addPoints(
+                            com.toptomcruise.missy.v2.SummaryPoint.newBuilder()
+                                .setText("指標一年省三成人力")
+                                .setPendingId("pending_m")
+                                .setSourceRef(com.toptomcruise.missy.v2.LocalSourceRef.newBuilder().setExcerpt("可以省三成")),
+                        ),
+                    )
+                }
+            }
             .build()
     }
 
-    private fun seedMeddicDraft() {
-        val draft = meddicDraft()
+    private fun seedMeddicDraft(confirmable: Boolean = false) {
+        val draft = meddicDraft(confirmable)
         vault.saveDraft(draft)
         api.seedDraft(draft)
     }

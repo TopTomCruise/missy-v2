@@ -39,6 +39,8 @@ message PendingQuestion {
   // 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
   // 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
   bool confirmable = 10;
+  // 票 #412：怎麼答的（確認或打字）。0＝沒記錄（升級前答好的），畫面照舊當「你補的」。
+  PendingAnswerKind answered_with = 11;
 }
 
 message PendingAnswer {

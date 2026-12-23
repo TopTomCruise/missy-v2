@@ -42,6 +42,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
+import com.toptomcruise.missy.v2.data.draft.confirmedByUpdate
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
@@ -1721,17 +1722,7 @@ class Vault(
     }.map(cloudDeletions::withoutPrivateCalls)
 
     fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
-        // 比紀錄舊的快照（補拉比新增早出發）不能讓剛寫的紀錄消失（票 #396）。
-        val existing = dealSnapshot(incoming.deal.dealId)
-        val snapshot = if (existing != null && existing.deal.notesRevision > incoming.deal.notesRevision) {
-            incoming.toBuilder()
-                .clearNotes()
-                .addAllNotes(existing.notesList)
-                .setDeal(incoming.deal.toBuilder().setNotesRevision(existing.deal.notesRevision).setLastNoteOn(existing.deal.lastNoteOn))
-                .build()
-        } else {
-            incoming
-        }
+        val snapshot = keepNewerParts(dealSnapshot(incoming.deal.dealId), incoming)
         q.insertDealSnapshot(
             deal_id = snapshot.deal.dealId,
             workspace_id = snapshot.workspaceId,
@@ -1837,7 +1828,7 @@ class Vault(
                     current.question.revision + 1
                 }
                 val nextQuestion = current.question.toBuilder()
-                    .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                    .setStatus(PendingStatus.PENDING_STATUS_ANSWERED).confirmedByUpdate(itemResult.applied)
                     .setRevision(nextRevision)
                     .apply { if (brandFactId.isNotBlank()) setBrandFactId(brandFactId) }
                     .build()

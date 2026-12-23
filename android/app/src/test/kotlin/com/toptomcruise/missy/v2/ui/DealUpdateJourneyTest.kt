@@ -1383,6 +1383,7 @@ class DealUpdateJourneyTest {
         assertEquals(answer, pending.answer)
         assertEquals("bfact_a_budget_owner", pending.question.brandFactId)
         assertEquals(2L, pending.revision)
+        assertEquals("按完成算你確認的（票 #412）", com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, pending.question.answeredWith)
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
         waitTag("fact-card:bfact_a_budget_owner")
         waitText(answer)

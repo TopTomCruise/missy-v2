@@ -45,6 +45,8 @@ import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 
 /**
  * 雲端案子端點的測試替身：版本鎖、同一個 client_mutation_id 冪等回同一包、
@@ -446,12 +448,39 @@ class DealFakeCloud(
     }
 
     /** 跟真雲端一樣：依據照原草稿帶回，加上那一場的錄音、時間與待查現在的樣子。 */
+    private val pendingAnswerTexts = mutableMapOf<String, String>()
+
+    /** 回答待查照雲端那樣改草稿裡那一題（票 #412：記下是確認還是打字），其他動作照舊。 */
+    override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+        if (mutation.route != MutationRoute.PENDING_ANSWER) return fallback.sendMutation(mutation)
+        if (offline) throw ApiException.network(IOException("offline"))
+        val body = com.toptomcruise.missy.v2.PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+        val draft = serverDrafts.values.first { draft -> draft.pendingList.any { it.pendingId == body.pendingId } }
+        val index = draft.pendingList.indexOfFirst { it.pendingId == body.pendingId }
+        val answered = draft.pendingList[index].toBuilder()
+            .setStatus(com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_ANSWERED)
+            .setAnsweredWith(body.kind)
+            .setRevision(draft.pendingList[index].revision + 1)
+        serverDrafts[draft.draftId] = draft.toBuilder().setPending(index, answered).build()
+        pendingAnswerTexts[body.pendingId] = body.text
+        return Receipt.newBuilder()
+            .setMutation(
+                com.toptomcruise.missy.v2.MutationRef.newBuilder()
+                    .setClientMutationId(mutation.clientMutationId)
+                    .setEntityId(mutation.entityId),
+            )
+            .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+            .setRevision(answered.revision)
+            .build()
+    }
+
     private fun meddicOf(draft: Draft): List<com.toptomcruise.missy.v2.DealMeddicEvidence> = draft.evidenceList.map { evidence ->
         val entry = com.toptomcruise.missy.v2.DealMeddicEvidence.newBuilder()
             .setEvidence(evidence)
             .setRecordingId(draft.recordingId)
             .setOccurredAt(draft.occurredAt)
         draft.pendingList.firstOrNull { it.pendingId == evidence.pendingId }?.let(entry::setPending)
+        entry.answer = pendingAnswerTexts[evidence.pendingId].orEmpty()
         entry.build()
     }
 

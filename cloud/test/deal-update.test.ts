@@ -2924,6 +2924,9 @@ describe("更新狀況：回答待查（票 #286）", () => {
     expect(applied.body.items[0]?.applied).toBe(true);
     expect(applied.body.items[0]?.item).toEqual({ answerPending: { pendingId: pending.pendingId, answer, quote } });
     expect(applied.body.items[0]?.reason).toBeUndefined();
+    // 票 #412：按完成算你確認的（Missy 整理的答案）。
+    const answeredDraft = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(answeredDraft.body.pending.find((item) => item.pendingId === pending.pendingId)?.answeredWith).toBe("PENDING_ANSWER_KIND_CONFIRM");
 
     const answeredFactId = `bfact_${pending.pendingId.slice("pending_".length)}`;
     const fact = applied.body.facts.find((item) => item.brandFactId === answeredFactId);

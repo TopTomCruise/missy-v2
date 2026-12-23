@@ -79,7 +79,7 @@ private val MeddicFacets = listOf(
 
 private fun facetOf(key: String): MeddicFacet = MeddicFacets.first { it.key == key }
 
-private fun MeddicState.label(): String = when (this) {
+internal fun MeddicState.label(): String = when (this) {
     MeddicState.GAP -> "缺口"
     MeddicState.NEEDS_REVIEW -> "待確認"
     MeddicState.EVIDENCE -> "有原文"
@@ -293,7 +293,8 @@ private fun MeddicSourceCard(item: MeddicSource, onClick: () -> Unit) {
                 T1Text("「${quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
             }
             if (item.answer.isNotBlank()) {
-                T1Text("你補的", MissyType.micro, MissyColors.textSecondary)
+                val who = if (item.state == MeddicState.CONFIRMED) MeddicState.CONFIRMED else MeddicState.MANUAL
+                T1Text(who.label(), MissyType.micro, MissyColors.textSecondary)
                 T1Text(item.answer, MissyType.body)
             }
         }

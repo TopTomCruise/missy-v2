@@ -945,6 +945,8 @@ data class PendingView(
     val status: PendingStatus,
     val localAnswer: String,
     val sourceRef: LocalSourceRef? = null,
+    /** 答好的那一題是確認還是打字（票 #412）。 */
+    val answeredWith: PendingAnswerKind = PendingAnswerKind.PENDING_ANSWER_KIND_UNSPECIFIED,
 )
 
 data class FrameworkView(

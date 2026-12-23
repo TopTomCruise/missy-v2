@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMeddicEvidence
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidence
@@ -116,6 +117,21 @@ class DealMeddicTest {
 
         assertEquals(MeddicState.MANUAL, cell.state)
         assertEquals("另一支手機打的", cell.items.single().answer)
+    }
+
+    @Test
+    fun 另一支手機右滑確認的_這支照快照寫已確認() {
+        snapshot(
+            cloud("rec_1", "2026-12-10T02:00:00Z", pendingEvidence("rec_1", "M")).toBuilder()
+                .setPending(
+                    pending("rec_1", PendingStatus.PENDING_STATUS_ANSWERED, revision = 2).toBuilder()
+                        .setAnsweredWith(PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM),
+                )
+                .setAnswer("預算由總部決定")
+                .build(),
+        )
+
+        assertEquals(MeddicState.CONFIRMED, cells().getValue("M").state)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.domain
 
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import java.time.LocalDate
 
@@ -27,16 +28,21 @@ data class MeddicSource(
 
 data class MeddicCell(val key: String, val state: MeddicState, val items: List<MeddicSource>)
 
+/** 待查答好後算哪一種（票 #412）：右滑確認＝已確認；打字或沒記錄的舊資料＝你補的。 */
+fun answeredState(answeredWith: PendingAnswerKind?): MeddicState =
+    if (answeredWith == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM) MeddicState.CONFIRMED else MeddicState.MANUAL
+
 /** 一場草稿在一個面向上的狀態：草稿頁與商機頁共用這一套判斷。 */
 fun facetState(
     status: FacetEvidenceStatus,
     hasPending: Boolean,
     pendingStatus: PendingStatus?,
     note: String = "",
+    answeredWith: PendingAnswerKind? = null,
 ): MeddicState {
     if (hasPending) {
         return when (pendingStatus) {
-            PendingStatus.PENDING_STATUS_ANSWERED -> MeddicState.MANUAL
+            PendingStatus.PENDING_STATUS_ANSWERED -> answeredState(answeredWith)
             PendingStatus.PENDING_STATUS_NOT_DISCUSSED, PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN -> MeddicState.GAP
             else -> MeddicState.NEEDS_REVIEW
         }

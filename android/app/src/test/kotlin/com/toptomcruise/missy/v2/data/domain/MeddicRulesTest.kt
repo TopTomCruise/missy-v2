@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
+import com.toptomcruise.missy.v2.PendingAnswerKind
 
 /** 票 #411：同一個商機每一場的 MEDDIC 合成六格。狀況照票上的表寫死，通則用固定種子轟炸。 */
 class MeddicRulesTest {
@@ -42,6 +43,21 @@ class MeddicRulesTest {
         assertEquals(MeddicState.EVIDENCE, cell(cells, "E").state)
         // 新的在前。
         assertEquals(listOf("d2", "d1"), cell(cells, "E").items.map { it.draftId })
+    }
+
+    @Test
+    fun `右滑確認答的待查是已確認_打字答的是你補的_沒記錄的舊資料照舊當你補的`() {
+        fun answered(with: PendingAnswerKind?) = facetState(
+            FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING,
+            hasPending = true,
+            pendingStatus = PendingStatus.PENDING_STATUS_ANSWERED,
+            answeredWith = with,
+        )
+
+        assertEquals(MeddicState.CONFIRMED, answered(PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM))
+        assertEquals(MeddicState.MANUAL, answered(PendingAnswerKind.PENDING_ANSWER_KIND_TEXT))
+        assertEquals(MeddicState.MANUAL, answered(PendingAnswerKind.PENDING_ANSWER_KIND_UNSPECIFIED))
+        assertEquals(MeddicState.MANUAL, answered(null))
     }
 
     @Test

@@ -1378,14 +1378,14 @@ export class WorkspaceDO extends DurableObject<Env> {
               break;
             }
             case "answer_pending": {
-              // 跟人手動回答待查（PendingAnswer TEXT）共用的同一條寫入路徑。
+              // 跟人手動回答待查共用的同一條寫入路徑；答案是 Missy 整理、你按完成的，記成確認。
               const pendingRow = this.sql()
                 .exec("SELECT * FROM pending WHERE pending_id = ?", change.pendingId)
                 .toArray()[0];
               if (pendingRow === undefined || num(pendingRow, "status") !== PendingStatus.OPEN) {
                 throw new Error("回答待查時目標狀態已改變");
               }
-              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt);
+              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt, PendingAnswerKind.CONFIRM);
               break;
             }
             case "update_todo": {
@@ -2222,7 +2222,7 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 人手動回答（PendingAnswer CONFIRM／TEXT）與更新狀況建議回答待查共用的唯一寫入路徑：
    * 存成已確認品牌事實（跟著草稿的案子走），並把待查標成已回答、版號加一。
    */
-  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string): void {
+  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string, answeredWith: PendingAnswerKind): void {
     const pendingId = PendingId.trust(text(row, "pending_id"));
     const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
@@ -2248,9 +2248,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       createdAt,
     );
     this.sql().exec(
-      "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+      "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
       PendingStatus.ANSWERED,
       factId,
+      answeredWith,
       num(row, "revision") + 1,
       pendingId,
     );
@@ -2286,7 +2287,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case PendingAnswerKind.TEXT: {
         if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
         this.ctx.storage.transactionSync(() => {
-          this.applyPendingTextAnswer(row, answer.text, createdAt);
+          this.applyPendingTextAnswer(row, answer.text, createdAt, answer.kind);
         });
         return this.saveReceipt("pending_answer", mutation, this.appliedReceipt(mutation, revision + 1));
       }
