@@ -253,7 +253,7 @@ class CallMatchRepositoryTest {
         val step = HandoffIntake.of(payload) as HandoffIntake.Step.Accept
         val name = VerifiedCallerName.readLineName(payload, step.handoff)
         assertEquals(secretLine, name)
-        val stored = repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)), null, null, name) as CallHandoffResult.Stored
+        val stored = repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)), null, null, name) as CallHandoffResult.Stored
         assertEquals("小周私賴", vault.localCallMatch(stored.recordingId)?.lineNameNorm)
         runBlocking { processing.process(stored.recordingId) }
         val draftId = vault.draftForRecording(stored.recordingId)!!.draft_id
@@ -312,7 +312,7 @@ class CallMatchRepositoryTest {
             .replace("\"callerName\":null", "\"callerName\":null,\"verifiedPhoneNumber\":\"0900-000-321\"")
         val step = HandoffIntake.of(payload) as HandoffIntake.Step.Accept
         val second = repository.acceptCallHandoff(
-            step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             null, "0900-000-321", null,
         ) as CallHandoffResult.Stored
         assertTrue(second.duplicate)
@@ -330,7 +330,7 @@ class CallMatchRepositoryTest {
         assertEquals(1, vault.allContacts().size)
         assertEquals(contact.id, vault.localCallMatch(first.recordingId)?.rememberedContactId)
         // 重送同一份再來一次也不改變任何結果。
-        repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)), null, "0900-000-321", null)
+        repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)), null, "0900-000-321", null)
         assertEquals(1, vault.allLocalCallMatches().size)
         assertEquals(1, vault.allContacts().size)
         assertTrue(vault.localCallMatch(first.recordingId)?.rememberPrompted == true)
@@ -683,7 +683,7 @@ class CallMatchRepositoryTest {
         val verifiedPhone = VerifiedCallerName.readPhone(payload, step.handoff)
         val result = repository.acceptCallHandoff(
             step.handoff,
-            HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             VerifiedCallerName.read(payload, step.handoff),
             verifiedPhone,
             VerifiedCallerName.readLineName(payload, step.handoff),

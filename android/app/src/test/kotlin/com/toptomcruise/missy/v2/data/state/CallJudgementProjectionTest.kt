@@ -423,7 +423,7 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
                 source = HandoffSource.PHONE_INCOMING,
                 segments = 1,
             ),
-            open = HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            open = HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = "林小雨",
             verifiedPhoneNumber = verifiedPhone,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored

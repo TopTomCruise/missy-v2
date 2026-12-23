@@ -2,7 +2,6 @@ package com.toptomcruise.missy.v2.data.handoff
 
 import com.toptomcruise.missy.v2.data.contact.CallMatchRules
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
-import com.toptomcruise.missy.v2.data.db.Call_judgement
 import com.toptomcruise.missy.v2.data.db.Handoff_receipt
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
@@ -11,7 +10,6 @@ import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.judgement.CallIdentity
-import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallSourceKind
 import com.toptomcruise.missy.v2.data.recording.segmentDigest
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -63,7 +61,7 @@ class CallHandoffStore(
      * 票 #182：[verifiedCallerName] 只來自助手 PR #170 的已核實欄位，且只在
      * AUDIO 電話交接時寫進同交易的 call_label；未核實、缺名或非電話一律留空。
      * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只用來比對本機聯絡人；
-     * 命中就在同一個交易記成聯絡人。票 #339：號碼另存本帳號的通話識別（略過清單用），不寫進檔名或日誌。
+     * 命中就在同一個交易記成聯絡人（短通話例外，見 [Vault.storeCallHandoff]）。票 #339：號碼另存本帳號的通話識別（略過清單用），不寫進檔名或日誌。
      * 票 #351：[appCallerName] 是公司電話與 Meet 的通知原文，只拿來顯示；不配聯絡人、不當略過依據。
      */
     fun accept(
@@ -180,25 +178,10 @@ class CallHandoffStore(
                 )
                 else -> null
             }
-            val contactJudgement = if (
-                verifiedPhoneNumber != null &&
-                handoff.kind == HandoffKind.AUDIO &&
-                (handoff.sourceKind == HandoffSource.PHONE_INCOMING || handoff.sourceKind == HandoffSource.PHONE_OUTGOING) &&
-                vault.hasSavedContactPhone(verifiedPhoneNumber)
-            ) {
-                Call_judgement(
-                    recording_id = recordingId,
-                    result = CallJudgementOutcome.CONTACT.name,
-                    judged_at = clock.nowMs(),
-                    manual_private_at = null,
-                )
-            } else {
-                null
-            }
             val callMatch = callMatchRecord(handoff, recordingId, verifiedPhoneNumber, verifiedLineName)
             vault.storeCallHandoff(
                 session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null),
-                callLabel, contactJudgement, callMatch,
+                callLabel, callMatch,
                 identity = callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName, appCallerName),
             )
         } catch (failure: Exception) {

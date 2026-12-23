@@ -57,7 +57,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         val app = launchApp()
         app.signIn(WORKSPACE)
         val account = app.currentAccount()
-        val stored = account.repository.acceptCallHandoff(handoff(source = HandoffSource.PHONE_INCOMING), open()) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        val stored = account.repository.acceptCallHandoff(handoff(source = HandoffSource.PHONE_INCOMING), open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES))) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
         compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
 
@@ -113,7 +113,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         val name = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(payload, step.handoff)
         val stored = account.repository.acceptCallHandoff(
             step.handoff,
-            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = name,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         account.vault.saveDraft(draft {
@@ -158,7 +158,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         // 即使外部把 badName 當成 verifiedCallerName 直接傳進 repository，V2 也要獨立拒用且照收音檔。
         val stored = account.repository.acceptCallHandoff(
             step.handoff,
-            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = badName,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         assertFalse(stored.duplicate)
@@ -170,7 +170,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         val goodStep = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(basePayload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
         val resend = account.repository.acceptCallHandoff(
             goodStep.handoff,
-            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(basePayload, goodStep.handoff),
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         assertTrue(resend.duplicate)
@@ -239,7 +239,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
             )
             val stored = account.repository.acceptCallHandoff(
                 step.handoff,
-                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
                 verifiedCallerName = badName,
             ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
             assertFalse(stored.duplicate)
@@ -266,7 +266,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         val revokedStep = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(revoked) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
         val resend = account.repository.acceptCallHandoff(
             revokedStep.handoff,
-            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = null,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         assertTrue(resend.duplicate)
@@ -382,7 +382,7 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         val step = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(payload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
         val stored = account.repository.acceptCallHandoff(
             step.handoff,
-            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes(com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.LONG_CALL_BYTES)),
             verifiedCallerName = null,
             appCallerName = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.readAppName(payload, step.handoff),
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored

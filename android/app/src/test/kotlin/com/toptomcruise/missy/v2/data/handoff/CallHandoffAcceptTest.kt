@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.data.account.TestWorkApp
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.WORKSPACE
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import java.io.File
@@ -36,7 +37,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         app.signIn(WORKSPACE)
         val account = app.currentAccount()
 
-        val stored = stored(account.repository.acceptCallHandoff(handoff(), open()))
+        val stored = stored(account.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
 
         assertNotNull("本機要有一場錄音", account.vault.session(stored.recordingId))
         val processing = runBlocking {
@@ -67,8 +68,8 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         app.signIn(WORKSPACE)
         val account = app.currentAccount()
 
-        val first = stored(account.repository.acceptCallHandoff(handoff(), open()))
-        val second = stored(account.repository.acceptCallHandoff(handoff(), open()))
+        val first = stored(account.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
+        val second = stored(account.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
 
         assertTrue(second.duplicate)
         assertEquals(first.recordingId, second.recordingId)
@@ -87,7 +88,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         val account = app.currentAccount()
         account.vault.putSetting("consent_version", "3")
 
-        val stored = stored(account.repository.acceptCallHandoff(handoff(), open()))
+        val stored = stored(account.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
 
         val session = account.vault.session(stored.recordingId)
         assertNotNull("舊帳號照常收下通話", session)
@@ -101,7 +102,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         app.signIn(WORKSPACE)
         val account = app.currentAccount()
 
-        account.repository.acceptCallHandoff(handoff(), open())
+        account.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES)))
 
         assertFalse("V2 沒有在錄音", RecorderState.capturing)
         assertNull("畫面上的錄音狀態仍是空的", account.repository.recording.value)
@@ -111,7 +112,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
     fun `換成另一個帳號看不到上一場交接`() {
         val app = launchApp()
         app.signIn(WORKSPACE)
-        val mine = stored(app.currentAccount().repository.acceptCallHandoff(handoff(), open()))
+        val mine = stored(app.currentAccount().repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
 
         app.signIn(HandoffFixtures.OTHER_WORKSPACE)
         val theirs = app.currentAccount()
@@ -131,7 +132,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         val app = launchApp()
         app.signIn(WORKSPACE)
         val accountA = app.currentAccount()
-        val mine = stored(accountA.repository.acceptCallHandoff(handoff(), open()))
+        val mine = stored(accountA.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES))))
         val files = accountA.vault.segments(mine.recordingId).associate {
             it.file_path to File(it.file_path).readBytes().toList()
         }
@@ -139,7 +140,7 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
 
         app.signIn(HandoffFixtures.OTHER_WORKSPACE)
         val accountB = app.currentAccount()
-        val result = accountB.repository.acceptCallHandoff(handoff(), open())
+        val result = accountB.repository.acceptCallHandoff(handoff(), open(wavBytes(HandoffFixtures.LONG_CALL_BYTES)))
 
         assertEquals("同一份交接只屬於第一次收下它的帳號", CallHandoffResult.OtherAccount, result)
         assertTrue("乙不能因為重送多一場", accountB.vault.allSessions().isEmpty())

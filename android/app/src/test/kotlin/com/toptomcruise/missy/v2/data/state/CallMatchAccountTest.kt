@@ -35,7 +35,7 @@ class CallMatchAccountTest : AccountSwitchTestBase() {
             .replace("\"callerName\":null", "\"callerName\":null,\"verifiedPhoneNumber\":\"0912-345-678\"")
         val stepJia = HandoffIntake.of(payloadJia) as HandoffIntake.Step.Accept
         val storedJia = jia.repository.acceptCallHandoff(
-            stepJia.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            stepJia.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             null, VerifiedCallerName.readPhone(payloadJia, stepJia.handoff), null,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
         assertNotNull(jia.vault.localCallMatch(storedJia.recordingId)?.chosenBrandId)
@@ -52,7 +52,7 @@ class CallMatchAccountTest : AccountSwitchTestBase() {
             .replace("\"callerName\":null", "\"callerName\":null,\"verifiedPhoneNumber\":\"0912-345-678\"")
         val stepYi = HandoffIntake.of(payloadYi) as HandoffIntake.Step.Accept
         val storedYi = yi.repository.acceptCallHandoff(
-            stepYi.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(32_000)),
+            stepYi.handoff, HandoffFixtures.open(HandoffFixtures.wavBytes(HandoffFixtures.LONG_CALL_BYTES)),
             null, VerifiedCallerName.readPhone(payloadYi, stepYi.handoff), null,
         ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
 

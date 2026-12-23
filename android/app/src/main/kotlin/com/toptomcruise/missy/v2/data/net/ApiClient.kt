@@ -270,7 +270,7 @@ class ApiClient(
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
-        // 只帶第一段原始音檔與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
+        // 只帶第一段開頭的音檔（票 #385：最多 3 分鐘）與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
         val response = executeJudgement(
             request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
         )

@@ -10,6 +10,9 @@ internal object HandoffFixtures {
     const val HANDOFF_ID = "hnd_20261218_test"
     const val OCCURRED = 1_766_000_000_000L
 
+    /** 一段 70 秒：超過票 #385 的短通話門檻，收件後照常往下判斷。 */
+    const val LONG_CALL_BYTES = 70 * 32_000
+
     fun handoff(
         handoffId: String = HANDOFF_ID,
         kind: HandoffKind = HandoffKind.AUDIO,
