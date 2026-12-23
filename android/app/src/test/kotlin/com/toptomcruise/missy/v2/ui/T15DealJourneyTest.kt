@@ -920,6 +920,9 @@ class T15DealJourneyTest {
         seedDeal(dealC, "年度續約")
         openBrandPage()
 
+        // 下一步要等快照回來；在那之前寫的是「正在讀取下一步…」。
+        waitForText("下一步：整理 POS 欄位對照表")
+        waitForText("還沒有下一步")
         assertTrue(normalizedTexts("deal-card:$dealA").contains("五店擴點"))
         assertTrue(normalizedTexts("deal-card:$dealA").contains("下一步：整理 POS 欄位對照表"))
         assertTrue(normalizedTexts("deal-card:$dealC").contains("還沒有下一步"))
