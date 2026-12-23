@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/deal_update.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
@@ -48,6 +49,21 @@ message Deal {
   string brand_display_name = 8;
   DealStage stage = 9;
   repeated DealStageChange stage_history = 10; // 舊到新
+  // 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+  string last_note_on = 11;
+  // 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+  int64 notes_revision = 12;
+}
+
+// 業務自己補的往來紀錄（票 #396）。occurred_on 是 YYYY-MM-DD，不能晚於今天。
+message DealNote {
+  string note_id = 1;
+  string deal_id = 2;
+  string text = 3; // 1–1000 字
+  string occurred_on = 4;
+  int64 revision = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
 }
 
 message DealList {
@@ -70,6 +86,8 @@ message DealSnapshot {
   repeated BrandFact facts = 3;
   repeated TodoCard todos = 4;
   repeated string draft_ids = 5;
+  repeated DealNote notes = 6; // 票 #396：全部紀錄
+  repeated DealUpdateSuggestion applied_updates = 7; // 按完成套用過的更新狀況，只供唯讀顯示
 }
 
 // 草稿的歸案狀態。產生草稿的模型只從該品牌現有的案子裡挑一個或說不知道，
@@ -115,6 +133,32 @@ message ChangeDealStage {
   DealStage stage = 2;
 }
 
+// 新增紀錄。entity_id 是 deal_id；新紀錄沒有版本可比，base_revision 固定 0。
+message CreateDealNote {
+  MutationRef mutation = 1;
+  string text = 2;
+  string occurred_on = 3;
+}
+
+// 改紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
+message EditDealNote {
+  MutationRef mutation = 1;
+  string text = 2;
+  string occurred_on = 3;
+}
+
+// 刪紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
+message DeleteDealNote {
+  MutationRef mutation = 1;
+}
+
+// 紀錄動作的回執：帶更新後的商機與它現在的全部紀錄，衝突時手機直接拿到最新內容。
+message DealNoteMutationResult {
+  Receipt receipt = 1;
+  Deal deal = 2;
+  repeated DealNote notes = 3;
+}
+
 // 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。
 // 雲端不判斷語意，只驗「這個案子屬於這個帳號與這個品牌」。
 // 4 秒復原由手機送反向的這個指令：entity 還是同一份草稿，base_revision 用回執給的新版。
@@ -135,7 +179,7 @@ message DealMutationResult {
 }
 
 // POST /v1/deals/:dealId/undo-create（票 #375）的回應：只反轉「剛剛那次建立」，沒有請求本文。
-// 版本仍是 1、底下沒有草稿、事實、待辦、更新建議才收掉，否則 409；重送回同一份結果。
+// 版本仍是 1、底下沒有草稿、事實、待辦、更新建議、往來紀錄（含寫過又刪掉的）才收掉，否則 409；重送回同一份結果。
 message UndoCreateDealResult {
   string deal_id = 1;
 }

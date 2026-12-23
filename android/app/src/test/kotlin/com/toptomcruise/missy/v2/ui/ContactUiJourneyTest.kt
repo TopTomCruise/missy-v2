@@ -2849,8 +2849,8 @@ class ContactUiJourneyTest {
         awaitBrandList()
         awaitTag("brand-row:$brandHong")
         assertEquals(listOf(brandHong, brandLife, brandId), listedBrands(brandId, brandLife, brandHong))
-        assertTrue("2 個商機" in rowTexts("brand-row:$brandId"))
-        awaitPresenter { "還沒有商機" in rowTexts("brand-row:$brandHong") }
+        assertTrue("2 個商機，還沒聯絡過" in rowTexts("brand-row:$brandId"))
+        awaitPresenter { "還沒有商機，還沒聯絡過" in rowTexts("brand-row:$brandHong") }
 
         openFromList(brandId)
         awaitText("五店擴點")
@@ -2931,7 +2931,7 @@ class ContactUiJourneyTest {
         pressBrandTab()
         awaitBrandList()
         awaitTag("brand-row:$brandId")
-        assertTrue("1 個商機" in rowTexts("brand-row:$brandId"))
+        assertTrue("1 個商機，還沒聯絡過" in rowTexts("brand-row:$brandId"))
     }
 
     @Test
@@ -3108,7 +3108,7 @@ class ContactUiJourneyTest {
 
         pressBrandTab()
         awaitTag("brand-row:$brandId")
-        assertTrue("1 個商機" in rowTexts("brand-row:$brandId"))
+        assertTrue("1 個商機，還沒聯絡過" in rowTexts("brand-row:$brandId"))
         clickTag("brand-add")
         awaitTag("brand-name-offline")
         typeBrandName("山霧設計")
@@ -3178,10 +3178,10 @@ class ContactUiJourneyTest {
         api.workspaceDealsGate = CompletableDeferred()
         pressBrandTab()
         awaitTag("brand-row:$brandHong")
-        assertFalse("還沒有商機" in rowTexts("brand-row:$brandHong"))
+        assertTrue(rowTexts("brand-row:$brandHong").none { "還沒有商機" in it || "還沒聯絡過" in it })
 
         api.workspaceDealsGate?.complete(Unit)
-        awaitPresenter { "還沒有商機" in rowTexts("brand-row:$brandHong") }
+        awaitPresenter { "還沒有商機，還沒聯絡過" in rowTexts("brand-row:$brandHong") }
     }
 
     @Test
@@ -3194,8 +3194,8 @@ class ContactUiJourneyTest {
 
         pressBrandTab()
         awaitTag("brand-row:$brandHong")
-        assertTrue("1 個商機，點進去取名" in rowTexts("brand-row:$brandId"))
-        awaitPresenter { "還沒有商機，點進去取名" in rowTexts("brand-row:$brandHong") }
+        assertTrue("1 個商機，還沒聯絡過，點進去取名" in rowTexts("brand-row:$brandId"))
+        awaitPresenter { "還沒有商機，還沒聯絡過，點進去取名" in rowTexts("brand-row:$brandHong") }
     }
 
     private fun openRename(id: String) {

@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -954,7 +954,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }]);
   });
 });
 
@@ -1005,7 +1005,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }]);
   });
 });
 

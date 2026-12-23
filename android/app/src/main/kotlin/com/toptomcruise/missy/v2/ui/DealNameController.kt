@@ -147,7 +147,8 @@ internal class DealNameController(
             shortName = saved.shortName,
             revision = saved.revision,
             row = summary?.let { dealSummaryView(it, emptyList()) { MutationSyncView.Synced } },
-            filled = summary != null && (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()),
+            // 寫過往來紀錄（含後來刪掉的）也算。
+            filled = saved.notesRevision > 0 || summary != null && (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()),
         )
     }
 
@@ -238,7 +239,7 @@ internal class DealNameController(
     }
 }
 
-/** [row] 是畫那一列要的資料；[filled]＝底下已經有事實或待辦。 */
+/** [row] 是畫那一列要的資料；[filled]＝底下已經有事實、待辦或往來紀錄。 */
 internal data class SeenDeal(
     val brandId: String,
     val shortName: String,

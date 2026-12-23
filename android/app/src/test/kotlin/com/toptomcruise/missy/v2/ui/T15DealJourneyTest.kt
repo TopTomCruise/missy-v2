@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsEnabled
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.DealStage
 import android.app.Application
@@ -61,6 +62,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.assertIsDisplayed
+import org.robolectric.shadows.ShadowDialog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,7 +158,7 @@ class T15DealJourneyTest {
             clientId = "client-id",
         )
         repository = buildRepository(vault, api, deals, notices, "ws_test")
-        presenter = T1Presenter(repository, auth, context, scope)
+        presenter = T1Presenter(repository, auth, context, scope, clock = clock, zone = taipei)
     }
 
     @After
@@ -1386,6 +1389,497 @@ class T15DealJourneyTest {
         assertEquals("潛在 1 家", bar("PROSPECT"))
         assertTrue(top("brand-row:brand_shanlan") < top("brand-section:PROSPECT"))
     }
+
+    // ------------------------------------------------------------ 票 #396 往來與品牌備註
+
+    @Test
+    fun 按新增紀錄補一筆_日期預設今天_出現在往來_品牌清單寫上次聯絡() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        waitForText("還沒有往來紀錄")
+
+        openNewNote()
+        assertTrue(normalizedTexts("note-date"), normalizedTexts("note-date").contains("12月14日"))
+        compose.onNodeWithTag("note-save").assertIsNotEnabled()
+        typeInto("note-input", "寄了樣品給王經理")
+        clickScrolled("note-save")
+
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        waitForTag("timeline:note_new_1")
+        val texts = normalizedTexts("deal-timeline")
+        assertTrue(texts, texts.contains("寄了樣品給王經理"))
+        assertTrue(texts, texts.contains("人工紀錄"))
+        assertTrue(texts, texts.contains("今天"))
+        presenter.openBrands()
+        waitForTag("brand-row:$brandId")
+        awaitPresenter { presenter.ui.value.brandList?.rows?.singleOrNull()?.lastContact != null }
+        compose.waitForIdle()
+        assertTrue(normalizedTexts("brand-row:$brandId").contains("上次聯絡 12/14"))
+    }
+
+    @Test
+    fun 沒有任何往來的品牌寫還沒聯絡過() {
+        seedTwoDeals()
+        show()
+        presenter.openBrands()
+        waitForTag("brand-row:$brandId")
+        awaitPresenter { presenter.ui.value.brandList?.rows?.singleOrNull()?.dealCount == 2 }
+        compose.waitForIdle()
+
+        assertTrue(normalizedTexts("brand-row:$brandId").contains("還沒聯絡過"))
+    }
+
+    @Test
+    fun 點既有的紀錄可以改_也可以刪_刪除先確認() {
+        seedTwoDeals()
+        api.putNote(api.note("note_1", dealA, "寄了樣品", "2026-12-10"))
+        openDealPage(dealA)
+        clickScrolled("timeline:note_1")
+        waitForTag("note-save")
+        assertEquals("寄了樣品", textOf("note-input"))
+
+        typeInto("note-input", "寄了樣品和報價")
+        clickScrolled("note-save")
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        waitForText("寄了樣品和報價")
+
+        clickScrolled("timeline:note_1")
+        clickScrolled("note-delete")
+        waitForText("刪除這筆紀錄？")
+        assertEquals(1, api.serverNotes.getValue(dealA).size)
+        compose.onNode(hasExactText("刪除") and hasClickable()).performClick()
+
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        waitForText("還沒有往來紀錄")
+        assertEquals(0, api.serverNotes.getValue(dealA).size)
+    }
+
+    @Test
+    fun 改到一半按返回_先問要不要放棄() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openNewNote()
+        typeInto("note-input", "打到一半")
+
+        clickScrolled("note-cancel")
+        waitForText("要放棄變更嗎？")
+        compose.onNode(hasExactText("繼續編輯") and hasClickable()).performClick()
+        assertEquals("打到一半", textOf("note-input"))
+
+        clickScrolled("note-cancel")
+        compose.onNode(hasExactText("放棄變更") and hasClickable()).performClick()
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        assertEquals(0, api.noteWrites.size)
+    }
+
+    @Test
+    fun 沒有網路_紀錄存不了_字還在() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openNewNote()
+        typeInto("note-input", "打到一半")
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+
+        waitForTag("note-offline")
+        compose.onNodeWithTag("note-save").assertIsNotEnabled()
+        assertEquals("打到一半", textOf("note-input"))
+        assertEquals(0, api.noteWrites.size)
+    }
+
+    @Test
+    fun 手機更新了但雲端還沒部署_存紀錄說這個版本還不能_字還在() {
+        seedTwoDeals()
+        api.notesUnsupported = true
+        openDealPage(dealA)
+        openNewNote()
+        typeInto("note-input", "寄了樣品")
+        clickScrolled("note-save")
+
+        waitForTag("note-error")
+        assertTrue(normalizedTexts("note-error").contains("這個版本的雲端還不能記往來"))
+        assertEquals("寄了樣品", textOf("note-input"))
+    }
+
+    @Test
+    fun 存紀錄的回應遺失_再按沿用同一個編號_只有一筆() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openNewNote()
+        typeInto("note-input", "寄了樣品")
+        api.dropNextNoteResponse = true
+
+        clickScrolled("note-save")
+        waitForTag("note-error")
+        clickScrolled("note-save")
+
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        assertEquals(2, api.noteWrites.size)
+        assertEquals(1, api.noteWrites.distinct().size)
+        assertEquals(1, api.serverNotes.getValue(dealA).size)
+    }
+
+    @Test
+    fun 送出中離開紀錄頁換到別的商機_晚到的結果只寫回原本那個_沒存成要講一聲() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.noteGate = gate
+        api.dropNextNoteResponse = true
+        openNewNote()
+        typeInto("note-input", "寄了樣品")
+        clickScrolled("note-save")
+        awaitPresenter { presenter.ui.value.noteEditor?.busy == true }
+
+        presenter.closeNote()
+        presenter.backToBrand()
+        clickTag("deal-open-card:$dealB")
+        waitForTag("stage-ladder")
+        gate.complete(Unit)
+
+        awaitPresenter { presenter.ui.value.notice?.message == "紀錄沒有存成" }
+        assertNull(presenter.ui.value.noteEditor)
+        assertEquals(listOf(dealA), api.serverNotes.keys.toList())
+    }
+
+    @Test
+    fun 別台改過同一筆_不蓋掉_先顯示最新的_打的字還在_再按一次才改() {
+        seedTwoDeals()
+        api.putNote(api.note("note_1", dealA, "寄了樣品", "2026-12-10"))
+        openDealPage(dealA)
+        clickScrolled("timeline:note_1")
+        typeInto("note-input", "我改的內容")
+        api.putNote(api.note("note_1", dealA, "別台改的內容", "2026-12-10", revision = 2))
+
+        clickScrolled("note-save")
+
+        waitForTag("note-conflict")
+        assertTrue(normalizedTexts("note-conflict").contains("別台改的內容"))
+        assertEquals("我改的內容", textOf("note-input"))
+        assertEquals("別台改的內容", api.serverNotes.getValue(dealA).single().text)
+        clickScrolled("note-save")
+        awaitPresenter { presenter.ui.value.noteEditor == null }
+        assertEquals("我改的內容", api.serverNotes.getValue(dealA).single().text)
+    }
+
+    @Test
+    fun 往來上有逐字稿的會議是一個節點_寫相隔幾天_點了開那一場() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A.toBuilder().setOccurredAt(timestampOf("2026-12-11T02:00:00Z")).build())
+        openDealPage(dealA)
+
+        waitForTag("timeline:draft_a")
+        assertTrue(normalizedTexts("timeline:draft_a").contains("12/11"))
+        assertTrue(normalizedTexts("timeline-today").contains("3 天"))
+        clickScrolled("timeline:draft_a")
+
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_a" }
+        waitForTag("missy-screen:Draft")
+    }
+
+    @Test
+    fun 系統猜的歸屬改到別的商機_往來節點跟著移走() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        openDealPage(dealA)
+        waitForTag("timeline:draft_a")
+
+        openDraft("draft_a")
+        clickTag("deal-change")
+        clickTag("deal-action:PICK:$dealB")
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
+        flushDeals()
+        awaitPresenter { vault.draft("draft_a").dealId == dealB }
+
+        presenter.openBrand(brandId)
+        presenter.openDeal(dealA)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA && presenter.ui.value.dealPage?.timeline.isNullOrEmpty() }
+        presenter.openBrand(brandId)
+        presenter.openDeal(dealB)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealB }
+        waitForTag("timeline:draft_a")
+    }
+
+    @Test
+    fun 更新狀況出現在往來_點了看當時套用的項目() {
+        seedTwoDeals()
+        api.appliedUpdates[dealA] = mutableListOf(
+            com.toptomcruise.missy.v2.DealUpdateSuggestion.newBuilder()
+                .setSuggestionId("upd_1")
+                .setDealId(dealA)
+                .setCreatedAt(timestampOf("2026-12-12T02:00:00Z"))
+                .addItems(
+                    com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setAddTodo(
+                        com.toptomcruise.missy.v2.DealUpdateAddTodo.newBuilder().setText("週五前寄合約"),
+                    ),
+                )
+                .build(),
+        )
+        openDealPage(dealA)
+        waitForTag("timeline:upd_1")
+        assertTrue(normalizedTexts("timeline:upd_1").contains("套用了 1 項"))
+
+        clickScrolled("timeline:upd_1")
+
+        waitForTag("update-record")
+        val texts = normalizedTexts("update-record")
+        assertTrue(texts, texts.contains("新增待辦") && texts.contains("週五前寄合約"))
+    }
+
+    @Test
+    fun 沒有備註只留加備註_寫了之後顯示在品牌名稱下() {
+        seedTwoDeals()
+        openBrandPage()
+        waitForTag("brand-note-add")
+        compose.onAllNodes(tagMatcher("brand-note")).assertCountEquals(0)
+
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+        clickTag("brand-note-save")
+
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+        waitForTag("brand-note")
+        assertTrue(normalizedTexts("brand-note").contains("付款走月結 60 天"))
+        compose.onAllNodes(tagMatcher("brand-note-add")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 別台改過備註_不蓋掉_先顯示最新的_再按一次才改() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "我寫的")
+        api.changeBrandNoteExternally(brandId, "別台寫的")
+
+        clickTag("brand-note-save")
+
+        waitForTag("brand-note-conflict")
+        assertTrue(normalizedTexts("brand-note-conflict").contains("別台寫的"))
+        assertEquals("我寫的", textOf("brand-note-input"))
+        assertEquals("別台寫的", api.brands.getValue(brandId).note)
+        clickTag("brand-note-save")
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+        assertEquals("我寫的", api.brands.getValue(brandId).note)
+    }
+
+    @Test
+    fun 手機更新了但雲端還沒部署_寫備註說這個版本還不能() {
+        seedTwoDeals()
+        api.brandNoteUnsupported = true
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結")
+        clickTag("brand-note-save")
+
+        waitForTag("brand-note-error")
+        assertTrue(normalizedTexts("brand-note-error").contains("這個版本的雲端還不能寫備註"))
+        assertEquals("付款走月結", textOf("brand-note-input"))
+    }
+
+    @Test
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    fun 日期點開日期選擇_不能選未來_按確定收起() {
+        val dates = upToToday(java.time.LocalDate.parse("2026-12-14"))
+        assertTrue(dates.isSelectableDate(timestampOf("2026-12-14T00:00:00Z").seconds * 1_000))
+        assertFalse(dates.isSelectableDate(timestampOf("2026-12-15T00:00:00Z").seconds * 1_000))
+        seedTwoDeals()
+        openDealPage(dealA)
+        openNewNote()
+
+        clickScrolled("note-date")
+        waitForText("確定")
+        compose.onNode(hasExactText("確定") and hasClickable()).performClick()
+
+        compose.onAllNodes(hasExactText("確定")).assertCountEquals(0)
+        assertTrue(normalizedTexts("note-date"), normalizedTexts("note-date").contains("12月14日"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_品牌改名不寫成新名改成新名() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setRenameBrand(
+                com.toptomcruise.missy.v2.DealUpdateRenameBrand.newBuilder().setBrandId(brandId).setNewName("晴禾選品"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("改品牌名稱") && texts.contains("晴禾選品"))
+        assertFalse(texts, texts.contains("晴禾選品 → 晴禾選品"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_只改待辦期限要看得到改成哪一天() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("改待辦") && texts.contains("整理 POS 欄位對照表"))
+        assertTrue(texts, texts.contains("12月18日"))
+    }
+
+    @Test
+    fun 備註打到一半關掉面板_先問要不要放棄() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+
+        compose.onNode(SemanticsMatcher("關閉") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "關閉" }
+        }).performClick()
+
+        waitForText("繼續編輯")
+    }
+
+    @Test
+    fun 更新狀況紀錄_新增待辦要看得到期限() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setAddTodo(
+                com.toptomcruise.missy.v2.DealUpdateAddTodo.newBuilder().setText("寄樣品").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("新增待辦") && texts.contains("寄樣品") && texts.contains("12月18日"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_改待辦內容只寫一次() {
+        seedTwoDeals()
+        // 套用之後，那張待辦現在的文字就是新內容。
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setText("整理 POS 欄位對照表"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertEquals(texts, 1, texts.split("整理 POS 欄位對照表").size - 1)
+    }
+
+    @Test
+    fun 更新狀況紀錄_改信稿寫出改了什麼() {
+        seedTwoDeals()
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setReviseLetter(
+                com.toptomcruise.missy.v2.DealUpdateReviseLetter.newBuilder()
+                    .setLetterId("letter_x").setSubject("新版報價與時程").setBody("改成 12 月 18 日寄樣品。"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("主旨改成") && texts.contains("新版報價與時程"))
+        assertTrue(texts, texts.contains("內文改成") && texts.contains("改成 12 月 18 日寄樣品。"))
+    }
+
+    @Test
+    fun 更新狀況紀錄_待辦後來做完了還看得到是哪一件() {
+        seedTwoDeals()
+        api.seedDeal(
+            api.serverDeals.getValue(dealA),
+            todos = listOf(
+                dealTodo("${dealA}_todo_0", "own_$dealA", "整理 POS 欄位對照表")
+                    .toBuilder().setState(TodoState.TODO_STATE_DONE).build(),
+            ),
+        )
+        seedAppliedUpdate(
+            com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setUpdateTodo(
+                com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder().setTodoId("${dealA}_todo_0").setDueDate("2026-12-18"),
+            ),
+        )
+
+        val texts = openAppliedUpdate()
+
+        assertTrue(texts, texts.contains("整理 POS 欄位對照表"))
+    }
+
+    @Test
+    fun 備註放棄確認_繼續編輯字還在_放棄才關_沒改直接關() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+        clickClose()
+        clickText("繼續編輯")
+        assertTrue(normalizedTexts("brand-note-input"), "付款走月結 60 天" in normalizedTexts("brand-note-input"))
+
+        clickClose()
+        clickText("放棄變更")
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+
+        clickTag("brand-note-add")
+        waitForTag("brand-note-input")
+        clickClose()
+        awaitPresenter { presenter.ui.value.brandNotePanel == null }
+        assertTrue(api.noteWrites.isEmpty())
+    }
+
+    @Test
+    fun 備註打到一半按返回鍵_面板留著先問_字還在() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("brand-note-add")
+        typeInto("brand-note-input", "付款走月結 60 天")
+
+        // 面板是自己的視窗，返回鍵送到它身上。
+        compose.runOnUiThread {
+            (ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+
+        clickText("繼續編輯")
+        compose.onNodeWithTag("brand-note-input").assertIsDisplayed()
+        assertTrue(normalizedTexts("brand-note-input"), "付款走月結 60 天" in normalizedTexts("brand-note-input"))
+    }
+
+    private fun clickClose() {
+        compose.onNode(SemanticsMatcher("關閉") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "關閉" }
+        }).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun clickText(text: String) {
+        waitForText(text)
+        compose.onNode(hasExactText(text) and hasClickable()).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun seedAppliedUpdate(item: com.toptomcruise.missy.v2.DealUpdateItem.Builder) {
+        api.appliedUpdates[dealA] = mutableListOf(
+            com.toptomcruise.missy.v2.DealUpdateSuggestion.newBuilder()
+                .setSuggestionId("upd_1").setDealId(dealA)
+                .setCreatedAt(timestampOf("2026-12-12T02:00:00Z"))
+                .addItems(item)
+                .build(),
+        )
+    }
+
+    private fun openAppliedUpdate(): String {
+        openDealPage(dealA)
+        clickScrolled("timeline:upd_1")
+        waitForTag("update-record")
+        return normalizedTexts("update-record")
+    }
+
+    private fun openNewNote() {
+        clickScrolled("note-add")
+        waitForTag("note-save")
+    }
+
+    private fun timestampOf(iso: String) = timestampFromEpochMillis(Instant.parse(iso).toEpochMilli())
 
     private fun openDealPage(dealId: String) {
         openBrandPage()

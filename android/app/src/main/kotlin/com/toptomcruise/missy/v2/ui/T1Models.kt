@@ -525,6 +525,9 @@ data class DealSummaryView(
     /** 票 #395：目前階段與紀錄（新到舊，畫面照這個順序）。 */
     val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
     val stageHistory: List<DealStageChangeView> = emptyList(),
+    /** 票 #396：往來脊與套用過的更新狀況。 */
+    val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
+    val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
 )
 
 data class DealChoiceView(
@@ -591,6 +594,8 @@ data class BrandPageView(
     val contacts: List<ContactCardView> = emptyList(),
     /** 票 #337：案子清單讀到了沒。 */
     val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
+    /** 票 #396：品牌備註；null＝目錄還沒讀到，不給寫。 */
+    val note: String? = null,
 )
 
 /** 票 #230：聯絡人卡片只放遮罩後的電話；全碼只在 [ContactEditorView] 的輸入欄。 */
@@ -1385,6 +1390,17 @@ interface T1Actions {
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     fun dismissDealStage() = Unit
+
+    /** 票 #396：往來紀錄（null＝新增）與品牌備註；都只走連網。 */
+    fun openNote(noteId: String?) = Unit
+    fun closeNote() = Unit
+    fun submitNote(text: String, date: java.time.LocalDate) = Unit
+    fun deleteNote() = Unit
+    fun openUpdateRecord(suggestionId: String) = Unit
+    fun dismissUpdateRecord() = Unit
+    fun openBrandNote() = Unit
+    fun dismissBrandNote() = Unit
+    fun submitBrandNote(text: String) = Unit
     fun submitDealName(name: String, status: String) = Unit
     fun dismissDealName() = Unit
     /** 從品牌頁的個案卡進去看案情（S9）。 */
@@ -1505,6 +1521,9 @@ data class T1Ui(
     val dealNamePanel: DealNamePanelView? = null,
     /** 票 #395：「階段紀錄」面板；null＝沒開。 */
     val dealStagePanel: DealStagePanelView? = null,
+    val noteEditor: NoteEditorView? = null,
+    val brandNotePanel: BrandNotePanelView? = null,
+    val updateRecord: UpdateRecordView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
     /** 票 #224：更新狀況的全螢幕輸入、送出中與待處理建議卡。 */
@@ -1553,6 +1572,8 @@ data class BrandRowView(
     /** 票 #395：長條與列尾的階段、分區；沒有商機的品牌算潛在。 */
     val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
     val section: com.toptomcruise.missy.v2.data.deal.BrandSection = com.toptomcruise.missy.v2.data.deal.BrandSection.PROSPECT,
+    /** 票 #396：最後一次聯絡；null＝本機算不到。 */
+    val lastContact: java.time.LocalDate? = null,
 )
 
 /** [ready]＝品牌清單讀到過；false 時不寫「還沒有品牌」。[loading]＝正在讀。 */
@@ -1615,3 +1636,41 @@ data class DealStagePanelView(
     val error: String? = null,
     val conflict: com.toptomcruise.missy.v2.data.deal.DealPhase? = null,
 )
+
+/**
+ * 票 #396：新增（[noteId] 是 null）或編輯往來紀錄。[token] 認這一次開啟。
+ * [conflict]＝送出時發現別處剛改過；打到一半的字留在畫面上。
+ */
+data class NoteEditorView(
+    val token: Int,
+    val dealId: String,
+    val brandName: String,
+    val noteId: String?,
+    val initialText: String,
+    val initialDate: java.time.LocalDate,
+    val today: java.time.LocalDate,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflict: NoteConflictView? = null,
+)
+
+/** [latest] 是 null＝這筆已經在別處刪掉了。 */
+data class NoteConflictView(val latest: String?)
+
+/** 票 #396：品牌備註面板；[conflict]＝別處剛改成的內容。 */
+data class BrandNotePanelView(
+    val token: Int,
+    val brandId: String,
+    val initial: String,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflict: String? = null,
+)
+
+/** 票 #396：往來上「更新狀況」點開看到的內容（唯讀）。 */
+data class UpdateRecordView(val timeLabel: String, val items: List<UpdateRecordItemView>)
+
+/** 套用過的一項：種類與它改成了什麼。 */
+data class UpdateRecordItemView(val kind: DealUpdateItemKindUi, val lines: List<String>)

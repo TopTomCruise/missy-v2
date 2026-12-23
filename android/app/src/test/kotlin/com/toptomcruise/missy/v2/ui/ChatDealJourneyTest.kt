@@ -364,6 +364,27 @@ class ChatDealJourneyTest {
     }
 
     @Test
+    fun 寫過往來紀錄的商機按復原_不收回並寫明() {
+        val dealId = addedDeal()
+        closeChat()
+        compose.runOnUiThread { presenter.value.openBrand(api.serverDeals.getValue(dealId).brandId) }
+        settle { exists("deal-open-card:$dealId") }
+        compose.onNodeWithTag("deal-open-card:$dealId").performScrollTo().performClick()
+        settle { exists("deal-title") }
+        compose.runOnUiThread { presenter.value.openNote(null) }
+        compose.waitForIdle()
+        compose.runOnUiThread { presenter.value.submitNote("電話裡說下週三看報價", java.time.LocalDate.of(2025, 12, 17)) }
+        settle { vault.deal(dealId)?.notesRevision?.let { it > 0 } == true }
+
+        openChat()
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        settle { count("「週年慶」已經用過了，留著沒收回。") > 0 }
+
+        assertTrue(api.dealUndoCalls.isEmpty())
+        assertEquals(1, api.serverDeals.size)
+    }
+
+    @Test
     fun 斷網按復原_說沒有復原_連上再按才收回() {
         addedDeal()
         api.offline = true

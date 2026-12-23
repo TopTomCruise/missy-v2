@@ -109,4 +109,92 @@ public interface DealSnapshotOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDraftIdsBytes(int index);
+
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DealNote> 
+      getNotesList();
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  com.toptomcruise.missy.v2.DealNote getNotes(int index);
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  int getNotesCount();
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DealNoteOrBuilder> 
+      getNotesOrBuilderList();
+  /**
+   * <pre>
+   * 票 #396：全部紀錄
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealNote notes = 6 [json_name = "notes"];</code>
+   */
+  com.toptomcruise.missy.v2.DealNoteOrBuilder getNotesOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DealUpdateSuggestion> 
+      getAppliedUpdatesList();
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateSuggestion getAppliedUpdates(int index);
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  int getAppliedUpdatesCount();
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder> 
+      getAppliedUpdatesOrBuilderList();
+  /**
+   * <pre>
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealUpdateSuggestion applied_updates = 7 [json_name = "appliedUpdates"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateSuggestionOrBuilder getAppliedUpdatesOrBuilder(
+      int index);
 }

@@ -280,6 +280,9 @@ data class DealSummaryUi(
     /** 票 #395：目前階段與紀錄（舊到新）。 */
     val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
     val stageHistory: List<com.toptomcruise.missy.v2.DealStageChange> = emptyList(),
+    /** 票 #396：往來脊（新到舊，含「今天」）與套用過的更新狀況內容。 */
+    val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
+    val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
 )
 
 /**
@@ -382,6 +385,8 @@ data class BrandPageUi(
     val statusUpdateRevision: Long = 0,
     /** 案子清單讀到了沒（票 #337）：還沒讀到時，沒有案子不代表真的沒有。 */
     val data: DealDataState = DealDataState.READY,
+    /** 票 #396：品牌備註；目錄還沒讀到這個品牌時是 null（不知道有沒有，也改不了）。 */
+    val brandNote: String? = null,
 )
 
 data class CallBrandUi(val brandId: String, val displayName: String)

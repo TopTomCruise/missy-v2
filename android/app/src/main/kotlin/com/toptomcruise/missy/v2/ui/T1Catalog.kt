@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
+import java.time.LocalDate
+import com.toptomcruise.missy.v2.data.timeline.timelineSpine
+import com.toptomcruise.missy.v2.data.timeline.TimelineKind
+import com.toptomcruise.missy.v2.data.timeline.TimelineItem
 import com.toptomcruise.missy.v2.data.deal.BrandSection
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 
@@ -1103,8 +1107,19 @@ private val catalogStagedDeal = DealSummaryView(
     ),
 )
 
+/** 票 #396：往來的三種列（會議、人工紀錄、更新狀況），讓整頁按鈕掃描按得到。 */
+private val catalogTimeline = timelineSpine(
+    listOf(
+        TimelineItem(TimelineKind.MEETING, LocalDate.of(2026, 12, 15), 1, hasTranscript = true, draftId = "draft_catalog"),
+        TimelineItem(TimelineKind.NOTE, LocalDate.of(2026, 12, 18), 2, title = "寄了樣品給王經理", noteId = "note_catalog"),
+        TimelineItem(TimelineKind.UPDATE, LocalDate.of(2026, 12, 19), 3, suggestionId = "upd_catalog", updateCount = 2),
+    ),
+    LocalDate.of(2026, 12, 20),
+)
+
 private fun brandLifeFixture(): BrandPageView = BrandPageView(
     brandId = "brand_qinghe_life",
+    note = "付款走月結 60\u00A0天",
     brandDisplayName = "晴禾生活",
     deals = listOf(
         DealSummaryView(
@@ -1197,6 +1212,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
             actions = FactActionAvailability(promote = true, snooze = true),
         )
         return DealSummaryView(
+        timeline = catalogTimeline,
             dealId = "deal_wudian",
             shortName = "五店擴點",
             facts = listOf(confirmed, hope),

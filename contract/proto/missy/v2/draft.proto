@@ -74,4 +74,6 @@ message Draft {
   string suggested_brand_name = 25;
   // 會後草稿建議記住的詞（最多 3 個）；沒有建議時留空。
   repeated TerminologySuggestion terminology_suggestions = 26;
+  // 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+  google.protobuf.Timestamp occurred_at = 27;
 }

@@ -98,6 +98,28 @@ describe("POST /v1/deals/:dealId/undo-create", () => {
         }),
     ],
     [
+      "寫過往來紀錄",
+      ({ app, workspace, token, deal }) =>
+        call(app, "POST", `/v1/deals/${deal.dealId}/notes`, {
+          token,
+          json: { mutation: mutation(workspace, deal.dealId, "cm_undo_deal_note"), text: "電話裡說下週三看報價", occurred_on: "2026-01-05" },
+        }),
+    ],
+    [
+      "紀錄寫了又刪掉",
+      async ({ app, workspace, token, deal }) => {
+        const added = await call<{ notes: { noteId: string }[] }>(app, "POST", `/v1/deals/${deal.dealId}/notes`, {
+          token,
+          json: { mutation: mutation(workspace, deal.dealId, "cm_undo_deal_note"), text: "記錯了", occurred_on: "2026-01-05" },
+        });
+        const noteId = added.body.notes[0]?.noteId ?? "";
+        return call(app, "POST", `/v1/notes/${noteId}/delete`, {
+          token,
+          json: { mutation: mutation(workspace, noteId, "cm_undo_deal_note_delete") },
+        });
+      },
+    ],
+    [
       "有歸進來的草稿",
       async ({ app, workspace, token, brandId, deal }) => {
         const draft = await createDraft(app, token, "rec_undo_deal_draft", brandId);

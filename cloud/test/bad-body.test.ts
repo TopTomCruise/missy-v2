@@ -38,6 +38,7 @@ const PARAM_VALUES: Record<string, string> = {
   brandId: "brand_bad_body",
   contactId: "contact_bad_body",
   dealId: "deal_bad_body",
+  noteId: "note_bad_body",
   letterId: "letter_bad_body",
   pendingId: "pending_bad_body",
   todoId: "todo_bad_body",

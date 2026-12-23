@@ -94,4 +94,24 @@ public interface BrandOrBuilder extends
    * <code>.google.protobuf.Timestamp updated_at = 6 [json_name = "updatedAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getUpdatedAtOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #396：品牌備註，最多 1000 字，沒有是空字串
+   * </pre>
+   *
+   * <code>string note = 7 [json_name = "note"];</code>
+   * @return The note.
+   */
+  java.lang.String getNote();
+  /**
+   * <pre>
+   * 票 #396：品牌備註，最多 1000 字，沒有是空字串
+   * </pre>
+   *
+   * <code>string note = 7 [json_name = "note"];</code>
+   * @return The bytes for note.
+   */
+  com.google.protobuf.ByteString
+      getNoteBytes();
 }

@@ -8,7 +8,7 @@ package com.toptomcruise.missy.v2;
 /**
  * <pre>
  * POST /v1/deals/:dealId/undo-create（票 #375）的回應：只反轉「剛剛那次建立」，沒有請求本文。
- * 版本仍是 1、底下沒有草稿、事實、待辦、更新建議才收掉，否則 409；重送回同一份結果。
+ * 版本仍是 1、底下沒有草稿、事實、待辦、更新建議、往來紀錄（含寫過又刪掉的）才收掉，否則 409；重送回同一份結果。
  * </pre>
  *
  * Protobuf type {@code missy.v2.UndoCreateDealResult}
@@ -247,7 +247,7 @@ private static final long serialVersionUID = 0L;
   /**
    * <pre>
    * POST /v1/deals/:dealId/undo-create（票 #375）的回應：只反轉「剛剛那次建立」，沒有請求本文。
-   * 版本仍是 1、底下沒有草稿、事實、待辦、更新建議才收掉，否則 409；重送回同一份結果。
+   * 版本仍是 1、底下沒有草稿、事實、待辦、更新建議、往來紀錄（含寫過又刪掉的）才收掉，否則 409；重送回同一份結果。
    * </pre>
    *
    * Protobuf type {@code missy.v2.UndoCreateDealResult}

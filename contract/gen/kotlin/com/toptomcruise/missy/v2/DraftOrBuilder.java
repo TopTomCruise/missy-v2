@@ -508,4 +508,31 @@ public interface DraftOrBuilder extends
    */
   com.toptomcruise.missy.v2.TerminologySuggestionOrBuilder getTerminologySuggestionsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   * @return Whether the occurredAt field is set.
+   */
+  boolean hasOccurredAt();
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   * @return The occurredAt.
+   */
+  com.google.protobuf.Timestamp getOccurredAt();
+  /**
+   * <pre>
+   * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getOccurredAtOrBuilder();
 }

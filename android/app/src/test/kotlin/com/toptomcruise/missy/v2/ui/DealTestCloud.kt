@@ -228,7 +228,7 @@ class DealFakeCloud(
         if (dealId in undoneDeals) return
         val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
         val used = deal.revision != 1L || dealFacts[dealId].orEmpty().isNotEmpty() || dealTodos[dealId].orEmpty().isNotEmpty() ||
-            serverDrafts.values.any { it.dealId == dealId }
+            serverDrafts.values.any { it.dealId == dealId } || deal.notesRevision > 0
         if (used) throw ApiException("conflict", 409, "這個商機已經用過，不能復原")
         serverDeals.remove(dealId)
         undoneDeals += dealId
@@ -282,6 +282,137 @@ class DealFakeCloud(
         )
         .build()
 
+    // ---- 票 #396：往來紀錄與品牌備註 ----
+
+    /** 依商機放紀錄；新到舊的排序照雲端。 */
+    val serverNotes = mutableMapOf<String, MutableList<com.toptomcruise.missy.v2.DealNote>>()
+    /** 套用過的更新狀況，隨商機快照一起回。 */
+    val appliedUpdates = mutableMapOf<String, MutableList<com.toptomcruise.missy.v2.DealUpdateSuggestion>>()
+    /** 四個寫入收到的 client_mutation_id，依送到的順序。 */
+    val noteWrites = mutableListOf<String>()
+    var notesUnsupported = false
+    var dropNextNoteResponse = false
+    var noteGate: CompletableDeferred<Unit>? = null
+    private val noteReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.DealNoteMutationResult>()
+    private var newNoteCounter = 0
+
+    fun note(noteId: String, dealId: String, text: String, occurredOn: String, revision: Long = 1): com.toptomcruise.missy.v2.DealNote =
+        com.toptomcruise.missy.v2.DealNote.newBuilder()
+            .setNoteId(noteId).setDealId(dealId).setText(text).setOccurredOn(occurredOn).setRevision(revision)
+            .setCreatedAt(timestampFromEpochMillis(1_797_206_400_000L))
+            .build()
+
+    /** 種一筆雲端上已經有的紀錄（或另一台手機的改動）。 */
+    fun putNote(note: com.toptomcruise.missy.v2.DealNote) {
+        val list = serverNotes.getOrPut(note.dealId) { mutableListOf() }
+        list.removeAll { it.noteId == note.noteId }
+        list += note
+        touchNotes(note.dealId)
+    }
+
+    private fun sortedNotes(dealId: String) = serverNotes[dealId].orEmpty().sortedByDescending { it.occurredOn }
+
+    private fun touchNotes(dealId: String) {
+        val deal = serverDeals.getValue(dealId)
+        serverDeals[dealId] = deal.toBuilder()
+            .setNotesRevision(deal.notesRevision + 1)
+            .setLastNoteOn(sortedNotes(dealId).firstOrNull()?.occurredOn.orEmpty())
+            .build()
+    }
+
+    private fun noteWrite(
+        clientId: String,
+        entityId: String,
+        change: () -> Pair<String, ReceiptStatus>,
+    ): com.toptomcruise.missy.v2.DealNoteMutationResult {
+        noteWrites += clientId
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (notesUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能記往來")
+        val result = noteReceipts[clientId] ?: run {
+            val (dealId, status) = change()
+            com.toptomcruise.missy.v2.DealNoteMutationResult.newBuilder()
+                .setReceipt(buildReceipt(clientId, entityId, status, 1, 1))
+                .setDeal(serverDeals.getValue(dealId))
+                .addAllNotes(sortedNotes(dealId))
+                .build()
+                .also { noteReceipts[clientId] = it }
+        }
+        if (dropNextNoteResponse) {
+            dropNextNoteResponse = false
+            throw ApiException.network(IOException("lost"))
+        }
+        return result
+    }
+
+    private fun findNote(noteId: String) = serverNotes.values.flatten().firstOrNull { it.noteId == noteId }
+        ?: throw ApiException("not_found", 404, "找不到這筆紀錄")
+
+    override suspend fun createDealNote(dealId: String, bodyJson: String): com.toptomcruise.missy.v2.DealNoteMutationResult {
+        val body = com.toptomcruise.missy.v2.CreateDealNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        noteGate?.await()
+        return noteWrite(body.mutation.clientMutationId, dealId) {
+            putNote(note("note_new_${++newNoteCounter}", dealId, body.text, body.occurredOn))
+            dealId to ReceiptStatus.RECEIPT_STATUS_APPLIED
+        }
+    }
+
+    override suspend fun editDealNote(noteId: String, bodyJson: String): com.toptomcruise.missy.v2.DealNoteMutationResult {
+        val body = com.toptomcruise.missy.v2.EditDealNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        return noteWrite(body.mutation.clientMutationId, noteId) {
+            val current = findNote(noteId)
+            if (body.mutation.baseRevision != current.revision) {
+                current.dealId to ReceiptStatus.RECEIPT_STATUS_CONFLICT
+            } else {
+                putNote(current.toBuilder().setText(body.text).setOccurredOn(body.occurredOn).setRevision(current.revision + 1).build())
+                current.dealId to ReceiptStatus.RECEIPT_STATUS_APPLIED
+            }
+        }
+    }
+
+    override suspend fun deleteDealNote(noteId: String, bodyJson: String): com.toptomcruise.missy.v2.DealNoteMutationResult {
+        val body = com.toptomcruise.missy.v2.DeleteDealNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        return noteWrite(body.mutation.clientMutationId, noteId) {
+            val current = findNote(noteId)
+            if (body.mutation.baseRevision != current.revision) {
+                current.dealId to ReceiptStatus.RECEIPT_STATUS_CONFLICT
+            } else {
+                serverNotes.getValue(current.dealId).removeAll { it.noteId == noteId }
+                touchNotes(current.dealId)
+                current.dealId to ReceiptStatus.RECEIPT_STATUS_APPLIED
+            }
+        }
+    }
+
+    var brandNoteUnsupported = false
+
+    /** 另一台手機改了品牌備註。 */
+    fun changeBrandNoteExternally(brandId: String, note: String) {
+        val brand = brands.getValue(brandId)
+        brands[brandId] = brand.toBuilder().setNote(note).setRevision(brand.revision + 1).build()
+    }
+
+    override suspend fun setBrandNote(brandId: String, bodyJson: String): com.toptomcruise.missy.v2.BrandMutationResult {
+        val body = com.toptomcruise.missy.v2.SetBrandNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (brandNoteUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能寫備註")
+        val brand = brands[brandId] ?: throw ApiException("not_found", 404, "找不到這個品牌")
+        val applied = body.mutation.baseRevision == brand.revision
+        if (applied) changeBrandNoteExternally(brandId, body.note)
+        val latest = brands.getValue(brandId)
+        return com.toptomcruise.missy.v2.BrandMutationResult.newBuilder()
+            .setReceipt(
+                buildReceipt(
+                    body.mutation.clientMutationId,
+                    brandId,
+                    if (applied) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT,
+                    latest.revision,
+                    latest.revision,
+                ),
+            )
+            .setBrand(latest)
+            .build()
+    }
+
     private fun dealWriteResult(clientId: String, entityId: String, status: ReceiptStatus, deal: Deal): DealMutationResult =
         DealMutationResult.newBuilder()
             .setReceipt(buildReceipt(clientId, entityId, status, deal.revision, deal.revision))
@@ -308,6 +439,8 @@ class DealFakeCloud(
             .addAllFacts(facts.values)
             .addAllTodos(todos)
             .addAllDraftIds(draftIds)
+            .addAllNotes(sortedNotes(dealId))
+            .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
             .build()
     }
 
