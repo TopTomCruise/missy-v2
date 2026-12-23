@@ -657,7 +657,7 @@ class MissyRepository(
             }
         }
         // 票 #396：備註放在品牌目錄裡；別台改過，進這一頁就要看得到。
-        scope.launch(Dispatchers.IO) { brandCatalog.refresh() }
+        scope.launch(Dispatchers.IO) { runCatching { refreshBrandCatalog() } }
     }.flowOn(Dispatchers.IO)
 
     /** 這個帳號本機快取裡有案子的品牌（票 #342 的案子清單）。 */
