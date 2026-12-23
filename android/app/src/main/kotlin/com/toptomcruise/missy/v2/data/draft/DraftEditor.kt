@@ -1458,6 +1458,23 @@ class DraftEditor(
      */
     private val queuedLetterEdits = ConcurrentHashMap<Pair<String, LetterField>, QueuedLetterEdit>()
 
+    /** 離開 App 時還排著的那幾欄：輪到它們時不再等 4 秒（票 #364）。之後又改同一欄就照舊等。 */
+    private val queuedForLeave: MutableSet<Pair<String, LetterField>> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * 離開 App（票 #364）：待辦、待查、建議決定與信稿還在復原窗的動作立刻到期，回傳它們的 id。
+     * 排在上一筆後面的改字一併記下，輪到時馬上到期。
+     */
+    fun expireUndoWindows(): List<String> {
+        queuedForLeave.addAll(queuedLetterEdits.keys)
+        return online.expireUndoWindows() +
+            onlinePendingAnswers.expireUndoWindows() +
+            onlineSuggestionDecisions.expireUndoWindows() +
+            onlineLetters.expireUndoWindows()
+    }
+
+    val hasQueuedLetterEdits: Boolean get() = queuedLetterEdits.isNotEmpty()
+
     /** 只在「有網路、只是上一筆還沒送完」時收下；斷網照舊留本機稿，不偷偷排隊。 */
     fun queueLetterEdit(
         letterId: String,
@@ -1468,6 +1485,7 @@ class DraftEditor(
     ): Boolean {
         val field = kind.field ?: return false
         if (!onlineNow || onlineLetters.current(letterId) == null) return false
+        queuedForLeave.remove(letterId to field)
         queuedLetterEdits[letterId to field] = QueuedLetterEdit(letterId, kind, field, text, recipients)
         bumpOnline()
         return true
@@ -1487,6 +1505,7 @@ class DraftEditor(
                 recipients = edit.recipients,
                 onlineNow = onlineNow,
             ) ?: continue
+            if (queuedForLeave.remove(key)) onlineLetters.expireUndoWindows(only = id)
             // 送的同時又打了新字：本機稿已經不是這一版，這一筆成功時不能把它清掉。
             if (!queuedLetterEdits.remove(key, edit)) onlineLetters.byId(id)?.let { releaseLetterDraftClaim(it) }
         }
