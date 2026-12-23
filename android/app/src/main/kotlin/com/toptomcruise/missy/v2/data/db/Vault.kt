@@ -633,8 +633,7 @@ class Vault(
             add(it.suggestion_id)
             add(it.letter_id)
         }
-        q.selectTodoCardsForDraft(draftId).executeAsList()
-            .forEach { if (!addedByStatusUpdate(it.todo_id)) add(it.todo_id) }
+        q.selectTodoCardsForDraft(draftId).executeAsList().forEach { if (!addedByStatusUpdate(it.todo_id)) add(it.todo_id) }
         q.selectPendingQuestionsForDraft(draftId).executeAsList().forEach { add(it.pending_id) }
         q.selectBrandFactsForDraft(draftId).executeAsList().forEach {
             add(it.brand_fact_id)
@@ -797,9 +796,8 @@ class Vault(
     }
 
     /** 同一筆復原只做一次；超過 4 秒就改為完成刪除並回 false。 */
-    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean = synchronized(cloudDeletions.lock) {
-        restoreUnsentDeletion(token, nowMs)
-    }
+    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean =
+        synchronized(cloudDeletions.lock) { restoreUnsentDeletion(token, nowMs) }
 
     private fun restoreUnsentDeletion(token: String, nowMs: Long): Boolean {
         val entry = synchronized(privateDeletionsLock) { privateDeletions.remove(token) } ?: return false
