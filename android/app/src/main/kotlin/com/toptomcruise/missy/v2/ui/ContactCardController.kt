@@ -18,6 +18,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,10 +40,13 @@ internal class ContactCardController(
         var saving = false
         var error: String? = null
         var failed: String? = null
+        var host: String? = null
+        var job: Job? = null
     }
 
     private val edits = LinkedHashMap<Pair<String, ContactField>, Edit>()
     private val brandEdits = HashMap<String, ContactBrandEditView>()
+    private val brandJobs = HashMap<String, Job>()
     private val expanded = mutableSetOf<String>()
     private var focused: Pair<String, ContactField>? = null
     private var restoredFor: MissyRepository? = null
@@ -53,6 +57,7 @@ internal class ContactCardController(
     fun reset() {
         edits.clear()
         brandEdits.clear()
+        brandJobs.clear()
         expanded.clear()
         focused = null
         restoredFor = null
@@ -70,7 +75,7 @@ internal class ContactCardController(
             contactId = contactId,
             values = ContactField.entries.associateWith(contact::value),
             edits = edits.filterKeys { it.first == contactId }.map { (key, edit) ->
-                key.second to ContactFieldEditView(edit.text, edit.saving, edit.error, focused == key)
+                key.second to ContactFieldEditView(edit.text, edit.saving, edit.error, focused == key, edit.host)
             }.toMap(),
             brandIds = contact.brandIds,
             knownBrands = knownBrands().map { KnownBrandView(it.id, it.name) },
@@ -79,12 +84,40 @@ internal class ContactCardController(
         )
     }
 
-    override fun edit(contactId: String, field: ContactField) {
+    /** 有沒有打了還沒存成的字（正在存、存不成也算）。 */
+    fun hasUnsaved(contactId: String): Boolean {
+        restore()
+        return contactId in brandEdits || edits.any { (key, edit) ->
+            key.first == contactId && (edit.saving || edit.text.trim() != edit.before.trim())
+        }
+    }
+
+    /** 試過、沒存成，字也沒再改。 */
+    fun hasFailed(contactId: String): Boolean = brandEdits[contactId]?.error != null ||
+        edits.any { (key, edit) -> key.first == contactId && !edit.saving && edit.failed == edit.text }
+
+    /** 放棄這一位沒存的字。 */
+    fun discard(contactId: String) {
+        edits.entries.removeAll { it.key.first == contactId && !it.value.saving }
+        if (brandEdits[contactId]?.saving != true) brandEdits.remove(contactId)
+        if (focused?.first == contactId) focused = null
+        persist()
+        rebuild()
+    }
+
+    /** 要離開聯絡人頁：把打了的字都送出去，等它們有結果。 */
+    suspend fun flush(contactId: String) {
+        edits.keys.filter { it.first == contactId }.forEach { commit(it, asked = false) }
+        val running = edits.filterKeys { it.first == contactId }.values.mapNotNull { it.job } + listOfNotNull(brandJobs[contactId])
+        running.joinAll()
+    }
+
+    override fun edit(contactId: String, field: ContactField, host: String) {
         val contact = contact(contactId) ?: return
         val key = contactId to field
         // 上一欄還開著：等於離開它。
-        focused?.takeIf { it != key }?.let { leave(it.first, it.second) }
-        edits.getOrPut(key) { contact.value(field).let { Edit(it, it) } }
+        focused?.takeIf { it != key }?.let { commit(it, asked = false) }
+        edits.getOrPut(key) { contact.value(field).let { Edit(it, it) } }.host = host
         focused = key
         rebuild()
     }
@@ -98,7 +131,12 @@ internal class ContactCardController(
         rebuild()
     }
 
-    override fun leave(contactId: String, field: ContactField) = commit(contactId to field, asked = false)
+    override fun leave(contactId: String, field: ContactField, host: String) {
+        val key = contactId to field
+        // 換到同一位的另一張卡上打：原本那張收起來不算離開。
+        if (otherCard(edits[key]?.host, host)) return
+        commit(key, asked = false)
+    }
 
     override fun save(contactId: String, field: ContactField) = commit(contactId to field, asked = true)
 
@@ -131,7 +169,7 @@ internal class ContactCardController(
         edit.saving = true
         edit.error = null
         rebuild()
-        launchBound {
+        edit.job = launchBound {
             val problem = writing.withLock {
                 guarded { write(repo, contacts, key.first, key.second, edit) }
             }
@@ -217,7 +255,7 @@ internal class ContactCardController(
         val wanted = ContactBrandEditView(brandIds, newNames, saving = true)
         brandEdits[contactId] = wanted
         rebuild()
-        launchBound {
+        brandJobs[contactId] = launchBound {
             val problem = writing.withLock { guarded { writeBrands(repo, contacts, contactId, brandIds, newNames) } }
             if (repository() !== repo) return@launchBound
             if (problem == null) brandEdits.remove(contactId) else brandEdits[contactId] = wanted.copy(saving = false, error = problem)
@@ -315,7 +353,7 @@ internal class ContactCardController(
             val item = saved.optJSONObject(index) ?: continue
             val field = ContactField.entries.firstOrNull { it.name == item.optString("field") } ?: continue
             val key = item.optString("id") to field
-            edits.getOrPut(key) { Edit(item.optString("before"), item.optString("text")) }
+            edits.getOrPut(key) { Edit(item.optString("before"), item.optString("text")) }.host = item.optString("host").ifEmpty { null }
         }
     }
 
@@ -324,7 +362,7 @@ internal class ContactCardController(
         val typed = edits.entries.filter { it.value.text.trim() != it.value.before.trim() }
         val json = JSONArray()
         typed.forEach { (key, edit) ->
-            json.put(JSONObject().put("id", key.first).put("field", key.second.name).put("before", edit.before).put("text", edit.text))
+            json.put(JSONObject().put("id", key.first).put("field", key.second.name).put("before", edit.before).put("text", edit.text).put("host", edit.host))
         }
         repo.contactCloud.fieldDrafts.write(json.toString().takeIf { typed.isNotEmpty() })
     }

@@ -502,18 +502,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
         }
         if (scan?.phase == CardScanPhase.SOURCE) CardScanSourceSheet(ed, actions)
         ed.existingDetail?.let { ExistingContactSheet(it, actions::dismissExistingContact) }
-        if (ed.leaveConfirm) {
-            MissyBottomSheet(
-                title = if (reviewing) "離開核對？" else "離開編輯？",
-                onDismissRequest = actions::dismissContactLeave,
-                actions = {
-                    SecondaryPillButton("放棄離開", onClick = actions::discardContactLeave, modifier = Modifier.testTag("contact-leave-discard"))
-                    PrimaryPillButton("繼續編輯", onClick = actions::dismissContactLeave, modifier = Modifier.testTag("contact-leave-continue"))
-                },
-            ) {
-                Body(if (reviewing) "還沒儲存的內容會清空，名片照片也會刪除。" else "還沒儲存的內容會清空。")
-            }
-        }
+        if (ed.leaveConfirm) ContactLeaveSheet(reviewing, actions)
     }
 }
 

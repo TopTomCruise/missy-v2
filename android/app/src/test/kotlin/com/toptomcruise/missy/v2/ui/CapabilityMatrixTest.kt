@@ -350,6 +350,9 @@ class CapabilityMatrixTest {
             "android:ContactCardController.state",
             "android:ContactCardController.sameName",
             "android:ContactCardController.duplicate",
+            "android:ContactCardController.hasUnsaved",
+            "android:ContactCardController.hasFailed",
+            "android:ContactCardController.discard",
             // BrandNameController：清單與面板狀態
             "android:BrandNameController.reset",
             "android:BrandNameController.list",

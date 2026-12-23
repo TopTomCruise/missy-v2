@@ -192,7 +192,7 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
 @Composable
 private fun ChatContactCard(entryId: String, contact: ChatContactCardView, canAct: Boolean, actions: T1Actions) {
     BrandCard {
-        contact.card?.let { ContactCardFields(it, actions.contactCards) }
+        contact.card?.let { ContactCardFields(it, actions.contactCards, host = "chat:$entryId") }
         contact.note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
         if (contact.canUndo) {
             HorizontalDivider(color = MissyColors.borderSubtle)

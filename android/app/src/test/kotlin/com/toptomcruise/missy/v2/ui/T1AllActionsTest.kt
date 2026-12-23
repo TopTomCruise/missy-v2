@@ -169,7 +169,7 @@ class T1AllActionsTest {
 
         /** 聯絡人卡的動作（票 #375）是另一個介面，一樣算真的動作。 */
         override val contactCards: ContactCardActions = object : ContactCardActions {
-            override fun edit(contactId: String, field: ContactField) = record("contactCard.edit:${field.name}")
+            override fun edit(contactId: String, field: ContactField, host: String) = record("contactCard.edit:${field.name}")
             override fun toggleMore(contactId: String) = record("contactCard.toggleMore")
             override fun setBrands(contactId: String, brandIds: List<String>, newNames: List<String>) = record("contactCard.setBrands")
         }

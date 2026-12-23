@@ -27,8 +27,11 @@ internal class ChatContacts(
     /** 聽懂之後做第 [index] 個動作。同一則同一個位置只做一次。 */
     suspend fun create(data: MissyRepository, userId: String, index: Int, wanted: ChatContactCreate) {
         val id = "$userId:$index"
-        if (data.chat.log.entry(id) != null || data.chat.log.entry("$id:ok") != null) return
-        attempt(data, userId, index, wanted, slot = id)
+        val known = data.chat.log.entry(id)
+        // 送出中被關掉：同一個編號直接再送，雲端回同一張回執，不把自己剛建的當成別人。
+        val sent = known?.state == ChatState.CONTACT_SENDING
+        if (!sent && (known != null || data.chat.log.entry("$id:ok") != null)) return
+        attempt(data, userId, index, wanted, slot = id, sent = sent)
     }
 
     /** 按「再試一次」「另外加一位」「加到『X』」：照那張卡記的那一件再做一次。 */
@@ -36,7 +39,7 @@ internal class ChatContacts(
         val wanted = pending(entry) ?: return
         val userId = entry.id.substringBefore(':')
         val index = entry.id.split(':').getOrNull(1)?.toIntOrNull() ?: return
-        attempt(data, userId, index, wanted, slot = entry.id)
+        attempt(data, userId, index, wanted, slot = entry.id, sent = entry.state == ChatState.CONTACT_UNCONFIRMED, fromCard = true)
     }
 
     /** 還沒做成的那一件要先建品牌、而那一步失敗了：回傳那一步的紀錄，讓它先重試。 */
@@ -47,7 +50,7 @@ internal class ChatContacts(
     }
 
     fun label(entry: ChatEntry): String? = when (entry.state) {
-        ChatState.CONTACT_FAILED -> "再試一次"
+        ChatState.CONTACT_FAILED, ChatState.CONTACT_UNCONFIRMED -> "再試一次"
         ChatState.CONTACT_SAME -> "另外加一位"
         ChatState.CONTACT_PICK -> brandNames.list().rows.firstOrNull { it.brandId == pending(entry)?.brandId }?.let { "加到「${it.name}」" }
         else -> null
@@ -74,18 +77,29 @@ internal class ChatContacts(
     suspend fun undo(data: MissyRepository, entry: ChatEntry): String? {
         val id = entry.card?.id ?: return null
         val contact = cards.contact(id)
-        if (contact != null && contact.fingerprint() != entry.actions) {
+        // 打了還沒存的字也是「人改過」。
+        if (contact != null && (cards.hasUnsaved(id) || contact.fingerprint() != entry.actions)) {
             data.chat.log.update(entry.copy(state = ChatState.CONTACT_KEPT))
             return null
         }
         val removed = contact == null || cards.remove(id)
         if (repository() !== data) return null
         if (!removed) return "沒有復原，請連上網路後再按一次。"
+        cards.discard(id)
         data.chat.log.update(entry.copy(state = ChatState.CONTACT_UNDONE))
         return null
     }
 
-    private suspend fun attempt(data: MissyRepository, userId: String, index: Int, wanted: ChatContactCreate, slot: String) {
+    /** [sent]＝這個編號送出過、還不知道結果；[fromCard]＝按卡片上的鈕（不是整則訊息再送）。 */
+    private suspend fun attempt(
+        data: MissyRepository,
+        userId: String,
+        index: Int,
+        wanted: ChatContactCreate,
+        slot: String,
+        sent: Boolean,
+        fromCard: Boolean = false,
+    ) {
         val name = wanted.name
         val brandId = if (wanted.hasBrandActionIndex()) madeBrand(data, userId, wanted.brandActionIndex) else wanted.brandId
         if (brandId == null) {
@@ -93,7 +107,7 @@ internal class ChatContacts(
             return
         }
         val action = wanted.toBuilder().setBrandId(brandId)
-        if (!wanted.allowDuplicate) {
+        if (!sent && !wanted.allowDuplicate) {
             val same = cards.sameName(brandId, name)
             if (same.isNotEmpty()) {
                 val again = action.setAllowDuplicate(true).build()
@@ -108,7 +122,7 @@ internal class ChatContacts(
             }
         }
         val phones = splitPhones(wanted.phonesList)
-        cards.duplicate(phones.mobile, wanted.email.ifBlank { null })?.let { (contact, reason) ->
+        cards.duplicate(phones.mobile, wanted.email.ifBlank { null })?.takeUnless { sent }?.let { (contact, reason) ->
             put(data, slot, ChatKind.CARD, "這個${reason}已經有聯絡人了。", ChatState.CONTACT_EXISTING, contact.id)
             return
         }
@@ -127,6 +141,12 @@ internal class ChatContacts(
         )
         // 同名檢查過了才送：送到一半被關掉，重送不會把自己剛建的當成「已經有」。
         val checked = action.setAllowDuplicate(true).build()
+        // 送之前先記下「送過了」。按卡片鈕的那張要一直看得到；整則訊息在送的那張先不顯示。
+        if (fromCard) {
+            put(data, slot, ChatKind.MISSY, "「$name」還沒加好。", ChatState.CONTACT_UNCONFIRMED, null, plan(checked))
+        } else {
+            put(data, slot, ChatKind.MISSY, "", ChatState.CONTACT_SENDING, null, plan(checked))
+        }
         val outcome = cards.create(draft, "cm_contact_${userId}_$index")
         if (repository() !== data) return
         when (outcome) {
@@ -137,12 +157,12 @@ internal class ChatContacts(
                     else -> CREATED_TEXT
                 }
                 put(data, slot, ChatKind.CARD, text, ChatState.CONTACT_CREATED, outcome.contact.id, outcome.contact.fingerprint())
-                settle(data, slot, name)
+                settle(data, "$userId:$index", slot, name, brandId)
             }
             is ContactCreateOutcome.Existing ->
                 put(data, slot, ChatKind.CARD, "已經有這位聯絡人了。", ChatState.CONTACT_EXISTING, outcome.contact.id)
             is ContactCreateOutcome.Failed ->
-                put(data, slot, ChatKind.MISSY, "「$name」還沒加：${outcome.message}", ChatState.CONTACT_FAILED, null, plan(checked))
+                put(data, slot, ChatKind.MISSY, "「$name」還沒加：${outcome.message}", ChatState.CONTACT_UNCONFIRMED, null, plan(checked))
             ContactCreateOutcome.Abandoned -> Unit
         }
     }
@@ -175,11 +195,15 @@ internal class ChatContacts(
         }
     }
 
-    /** 這一位加好了：之前為同一個名字留著的鈕一起收掉。 */
-    private fun settle(data: MissyRepository, done: String, name: String) {
-        val waiting = setOf(ChatState.CONTACT_SAME, ChatState.CONTACT_PICK, ChatState.CONTACT_FAILED)
+    /** 這一位加好了：同一件事的其他鈕、以及之前為同一家同名留著的鈕一起收掉（別家的同名不動）。 */
+    private fun settle(data: MissyRepository, step: String, done: String, name: String, brandId: String) {
+        val waiting = setOf(ChatState.CONTACT_SAME, ChatState.CONTACT_PICK, ChatState.CONTACT_FAILED, ChatState.CONTACT_UNCONFIRMED)
         data.chat.log.entries()
-            .filter { it.id != done && it.id != "$done:ok" && it.state in waiting && pending(it)?.name == name }
+            .filter { it.id != done && it.state in waiting }
+            .filter { entry ->
+                entry.id == step || entry.id.startsWith("$step:") ||
+                    pending(entry).let { it != null && it.name == name && it.brandId == brandId }
+            }
             .forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }
     }
 

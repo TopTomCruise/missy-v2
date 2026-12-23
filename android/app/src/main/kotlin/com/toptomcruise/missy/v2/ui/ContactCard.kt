@@ -37,10 +37,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
+import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
@@ -67,7 +69,7 @@ internal fun contactFieldLabel(field: ContactField): String = when (field) {
 /** 卡片的內容（不含外框）：呼叫端決定外框，對話要在底下多放一顆「復原」。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ContactCardFields(card: ContactCardState, actions: ContactCardActions) {
+internal fun ContactCardFields(card: ContactCardState, actions: ContactCardActions, host: String) {
     val shown = ContactField.entries.filter {
         card.expanded || it in BASIC_FIELDS || card.values[it].orEmpty().isNotBlank() || it in card.edits
     }
@@ -75,7 +77,7 @@ internal fun ContactCardFields(card: ContactCardState, actions: ContactCardActio
         ContactBrandRow(card, actions)
         shown.forEach { field ->
             HorizontalDivider(color = MissyColors.borderSubtle)
-            key(card.contactId, field) { ContactRow(card, field, actions) }
+            key(card.contactId, field) { ContactRow(card, field, actions, host) }
         }
         if (card.expanded || shown.size < ContactField.entries.size) {
             HorizontalDivider(color = MissyColors.borderSubtle)
@@ -100,24 +102,26 @@ internal fun ContactCardBox(modifier: Modifier = Modifier, content: @Composable 
 }
 
 @Composable
-private fun ContactRow(card: ContactCardState, field: ContactField, actions: ContactCardActions) {
+private fun ContactRow(card: ContactCardState, field: ContactField, actions: ContactCardActions, host: String) {
     val id = card.contactId
     val label = contactFieldLabel(field)
     val value = card.values[field].orEmpty()
     val edit = card.edits[field]
     val tag = "contact-value:$id:${field.name}"
-    if (edit == null || edit.saving) {
+    val elsewhere = edit != null && otherCard(edit.host, host)
+    if (edit == null || edit.saving || elsewhere) {
+        val saving = edit?.saving == true
         DisplayRow(
             label = label,
-            value = edit?.text ?: value,
-            note = if (edit?.saving == true) "儲存中…" else null,
+            value = if (saving) edit?.text.orEmpty() else value,
+            note = if (saving) "儲存中…" else null,
             tag = tag,
             emphasized = field == ContactField.NAME,
-            onClick = if (edit == null) ({ actions.edit(id, field) }) else null,
+            onClick = if (saving) null else ({ actions.edit(id, field, host) }),
         )
         return
     }
-    val leave by rememberUpdatedState({ actions.leave(id, field) })
+    val leave by rememberUpdatedState({ actions.leave(id, field, host) })
     // 捲出畫面、收起對話、換頁都算離開這一欄。
     DisposableEffect(Unit) { onDispose { leave() } }
     var had by remember { mutableStateOf(false) }
@@ -140,7 +144,7 @@ private fun ContactRow(card: ContactCardState, field: ContactField, actions: Con
             value = edit.text,
             onValueChange = { actions.type(id, field, it) },
             singleLine = true,
-            autoFocus = edit.focus,
+            autoFocus = edit.focus && (edit.host == null || edit.host == host),
             error = edit.error != null,
             onDone = { actions.save(id, field) },
             modifier = Modifier.fillMaxWidth().testTag("contact-input:$id:${field.name}"),
@@ -289,7 +293,7 @@ internal fun ContactCardPage(ui: T1Ui, ed: ContactEditorView, actions: T1Actions
                 if (card == null) {
                     ContactWarning("contact-gone") { T1Text("這筆聯絡人已經刪掉了", MissyType.titleRow, MissyColors.highlighterText) }
                 } else {
-                    ContactCardBox { ContactCardFields(card, actions.contactCards) }
+                    ContactCardBox { ContactCardFields(card, actions.contactCards, host = "page") }
                     SmallPillButton("掃描名片", onClick = actions::openContactCardScan, modifier = Modifier.testTag("contact-scan-card"))
                     SecondaryPillButton(
                         "刪除聯絡人",
@@ -302,5 +306,21 @@ internal fun ContactCardPage(ui: T1Ui, ed: ContactEditorView, actions: T1Actions
             }
         }
         if (ed.scan?.phase == CardScanPhase.SOURCE) CardScanSourceSheet(ed, actions)
+        if (ed.leaveConfirm) ContactLeaveSheet(reviewing = false, actions)
+    }
+}
+
+/** 有沒存的字要離開時問一次；表單和卡片頁共用。 */
+@Composable
+internal fun ContactLeaveSheet(reviewing: Boolean, actions: T1Actions) {
+    MissyBottomSheet(
+        title = if (reviewing) "離開核對？" else "離開編輯？",
+        onDismissRequest = actions::dismissContactLeave,
+        actions = {
+            SecondaryPillButton("放棄離開", onClick = actions::discardContactLeave, modifier = Modifier.testTag("contact-leave-discard"))
+            PrimaryPillButton("繼續編輯", onClick = actions::dismissContactLeave, modifier = Modifier.testTag("contact-leave-continue"))
+        },
+    ) {
+        Body(if (reviewing) "還沒儲存的內容會清空，名片照片也會刪除。" else "還沒儲存的內容會清空。")
     }
 }

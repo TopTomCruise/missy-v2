@@ -1662,6 +1662,132 @@ class ChatJourneyTest {
         assertEquals(0, api.contactDeleteCalls.size)
     }
 
+    @Test
+    fun 同一位有兩張卡_點第一個節點的名字打得開() = twoCardsStayOpen(0)
+
+    @Test
+    fun 同一位有兩張卡_點第二個節點的名字打得開() = twoCardsStayOpen(1)
+
+    private fun twoCardsStayOpen(which: Int) {
+        val id = addedContact()
+        say("山霧美業的窗口還有林經理")
+        assertSays("已經有「林經理」了。要另外加一位嗎？")
+        val names = compose.onAllNodes(hasTestTag("contact-value:$id:NAME"))
+        names.assertCountEquals(2)
+
+        // 兩張卡不一定同時在畫面裡：先捲到看得到才點。
+        names[which].performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertTrue("點了名字，輸入框要留著讓他打字", exists("contact-input:$id:NAME"))
+    }
+
+    @Test
+    fun 名字改到一半就按復原_不收回那一位() {
+        val id = addedContact()
+        type(id, ContactField.NAME, "林美玉")
+
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals("人改過的不收回", 0, api.contactDeleteCalls.size)
+        assertEquals(1, savedContacts().size)
+    }
+
+    @Test
+    fun 加聯絡人回應遺失_重開自動補拉後再試_電話還在() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"), email = "lin@shanwu.example")) }
+        api.loseNextContactResponse = true
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理，0912-345-678，信箱 lin@shanwu.example")
+        settle { count("「林經理」還沒加") > 0 }
+
+        rebuildPresenter()
+        settle { savedContacts().size == 1 }
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        // 補拉回來的那一位沒有電話；有電話＝再試那一次做完了（在背景執行緒，waitForIdle 等不到）。
+        settle { savedContacts().single().phone != null }
+
+        assertEquals(1, savedContacts().size)
+        assertEquals("0912-345-678", savedContacts().single().phone)
+    }
+
+    @Test
+    fun 送出中被關掉_雲端已收下_重開再送不說已經有() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"))) }
+        api.contactCreateGate = CompletableDeferred()
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理，0912-345-678")
+        settle { api.contactCreateCalls.size == 1 }
+        api.contactCreateGate = null
+        kotlinx.coroutines.runBlocking { api.createContact(api.contactCreateCalls.single().request) }
+
+        rebuildPresenter()
+        settle { savedContacts().size == 1 }
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { savedContacts().single().phone != null }
+
+        assertNever("已經有「林經理」了")
+        assertEquals("0912-345-678", savedContacts().single().phone)
+    }
+
+    @Test
+    fun 在品牌頁打開對話_送出時帶著那一家() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { ChatTurnResponse.getDefaultInstance() }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand("brand_a") }
+        settle { ui().screen == T1Screen.Brand }
+        openChat()
+        say("新增窗口林經理")
+        settle { api.chatCalls.isNotEmpty() }
+        assertEquals("brand_a", api.chatCalls.last().currentBrandId)
+    }
+
+    @Test
+    fun 一句兩家同名窗口_一家失敗_那一家還能再試() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(contact("林經理", "brand_a"), contact("林經理", "brand_b")) }
+        api.contactCreateFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+        say("山霧美業和晴禾選品的窗口都是林經理")
+        settle { savedContacts().size == 1 }
+        compose.onAllNodes(retryEndingWith(":0")).assertCountEquals(1)
+    }
+
+    @Test
+    fun 聯絡人頁斷網改名字就按返回_沒存成要讓他知道() = leavePageUnsaved(offline = true, ContactField.NAME, "林美玉")
+
+    @Test
+    fun 聯絡人頁Email打錯就按返回_沒存成要讓他知道() = leavePageUnsaved(offline = false, ContactField.EMAIL, "lin@")
+
+    private fun leavePageUnsaved(offline: Boolean, field: ContactField, text: String) {
+        val id = addedContact()
+        closeChat()
+        compose.runOnUiThread { presenter.value.openEditContact(id) }
+        settle { exists("contact-editor") }
+        if (offline) network.setOnline(false)
+        type(id, field, text)
+
+        pressSystemBack()
+        compose.waitForIdle()
+
+        assertEquals("林經理", savedContacts().single().name)
+        assertEquals("", savedContacts().single().email.orEmpty())
+        assertTrue(
+            "沒存成卻什麼都沒說：notice=${ui().notice} editor=${ui().contactEditor != null}",
+            ui().notice != null || ui().contactEditor != null,
+        )
+    }
+
     private fun contact(
         name: String,
         brandId: String,

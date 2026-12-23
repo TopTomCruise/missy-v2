@@ -61,7 +61,8 @@ internal class ChatController(
         val data = repository() ?: return ChatView(online = online())
         val brands = brandNames.list()
         val rows = brands.rows.associateBy { it.brandId }
-        val entries = data.chat.log.entries()
+        // 送出中的聯絡人那一筆只是記號，不畫。
+        val entries = data.chat.log.entries().filterNot { it.state == ChatState.CONTACT_SENDING }
         val items = entries.map { entry ->
             when (entry.kind) {
                 ChatKind.USER -> {
