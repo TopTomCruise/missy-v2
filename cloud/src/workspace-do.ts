@@ -184,7 +184,7 @@ import {
 } from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
-import { deleteRecordingDraft, isPrivatelyDeleted, knowsRecording, markDeleted, revokeDeletion } from "./privateDeletion";
+import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
 import {
@@ -616,8 +616,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply"
-  | "private_deletion";
+  | "deal_update_apply" | "private_deletion";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -639,8 +638,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply",
-  "private_deletion",
+  "deal_update_apply", "private_deletion",
 ]);
 
 /**
@@ -1850,41 +1848,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(current === null ? earliest : Math.min(earliest, current));
   }
 
-  // ---------------------------------------------------------------- 私人通話（票 #415）
-
-  /**
-   * 刪掉這場錄音的草稿與從它整理出的內容：記號、刪除與回執同一個交易。
-   * 同一個編號重送回同一張回執；被撤銷過的編號只回成功、不動任何東西。
-   */
-  async deletePrivateDraft(ctx: WorkspaceContext, recordingIdRaw: string, raw: CheckedBody<typeof DeletePrivateDraftSchema>): Promise<string> {
+  /** 票 #415：刪掉私人通話那一場。刪除與回執同一個交易，同一個編號重送回同一張回執。 */
+  async deletePrivateDraft(ctx: WorkspaceContext, recordingId: string, raw: CheckedBody<typeof DeletePrivateDraftSchema>): Promise<string> {
     this.authorize(ctx);
     const mutation = this.mutationOf(openBody(DeletePrivateDraftSchema, raw).mutation);
-    const recordingId = this.recording(recordingIdRaw);
-    if (mutation.entityId !== recordingId) throw ApiError.badRequest("mutation.entity_id 必須等於 recording_id");
-    const replayed = this.replayReceipt("private_deletion", mutation);
-    if (replayed !== null) return replayed;
-    if (!knowsRecording(this.sql(), recordingId)) throw ApiError.notFound("找不到這場錄音");
-    return this.ctx.storage.transactionSync(() => {
-      if (markDeleted(this.sql(), mutation.clientMutationId, recordingId, new Date().toISOString())) {
-        deleteRecordingDraft(this.sql(), recordingId);
-      }
+    return this.replayReceipt("private_deletion", mutation) ?? this.ctx.storage.transactionSync(() => {
+      applyPrivateDeletion(this.sql(), this.recording(recordingId), mutation);
       return this.saveReceipt("private_deletion", mutation, this.appliedReceipt(mutation, 0));
     });
-  }
-
-  /** 建草稿前：先記下手機要撤銷哪一次刪除，仍被刪除記號擋住就不叫模型。 */
-  async admitDraft(ctx: WorkspaceContext, recordingIdRaw: string, revokeDeletionId: string): Promise<void> {
-    this.authorize(ctx);
-    const recordingId = this.recording(recordingIdRaw);
-    if (revokeDeletionId !== "") {
-      if (!isSafeIdPart(revokeDeletionId)) throw ApiError.badRequest("revoke_private_deletion_id 格式不正確");
-      revokeDeletion(this.sql(), revokeDeletionId, recordingId, new Date().toISOString());
-    }
-    this.rejectPrivate(recordingId);
-  }
-
-  private rejectPrivate(recordingId: string): void {
-    if (isPrivatelyDeleted(this.sql(), recordingId)) throw ApiError.conflict("這場通話已標成私人，不再整理");
   }
 
   // ---------------------------------------------------------------- 會後草稿
@@ -1896,8 +1867,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const planned = await Promise.all(
       input.plan.pending.map(async (pending) => ({ ...pending, pendingId: await pendingIdFor(draftId, pending.questionKey) })),
     );
-    // 整理到一半被標成私人：刪除為準，晚回來的結果不寫。
-    this.rejectPrivate(input.recordingId);
+    rejectIfPrivatelyDeleted(this.sql(), input.recordingId); // 整理到一半被標成私人：晚回來的結果不寫
     const existing = this.sql().exec("SELECT draft_id FROM draft WHERE recording_id = ?", input.recordingId).toArray()[0];
     if (existing !== undefined) {
       return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
@@ -2133,8 +2103,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 重試前先看有沒有草稿：有的話直接回，不再呼叫 LLM、不重複扣 token。 */
-  async peekDraft(ctx: WorkspaceContext, recordingId: string): Promise<string | null> {
+  async peekDraft(ctx: WorkspaceContext, recordingId: string, revokeDeletionId = ""): Promise<string | null> {
     this.authorize(ctx);
+    admitRecording(this.sql(), this.recording(recordingId), revokeDeletionId); // 私人通話沒撤銷就不叫模型
     const row = this.sql()
       .exec("SELECT draft_id FROM draft WHERE recording_id = ?", this.recording(recordingId))
       .toArray()[0];

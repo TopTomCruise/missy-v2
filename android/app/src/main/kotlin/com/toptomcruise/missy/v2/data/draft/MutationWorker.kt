@@ -57,7 +57,7 @@ internal suspend fun mutationWork(context: Context, account: AccountData?): List
         // 4 秒窗過了的連網動作（待辦、信稿、歸案…）：跟 App 內計時走同一個入口，還在窗內就排下一次。
         val flushDue = account.repository.flushOnlineActions()
         // 票 #415：私人通話在雲端那一份的刪除，還沒回覆刪好就在這裡重送。
-        val privateDeletion = account.repository.syncPrivateDeletions()
+        val privateDeletion = account.repository.privateDeletionSync.run()
         val onlineDue = listOfNotNull(flushDue, (privateDeletion as? MutationSyncNext.Schedule)?.delayMs).minOrNull()
         // 升級前留在佇列的舊列（票 #112）：照連網方式各送一次，沒有自己的排程。
         val drained = account.legacyDrain.drain()

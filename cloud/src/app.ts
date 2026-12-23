@@ -1110,9 +1110,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }
 
     const stub = durableObject(c);
-    await stub.admitDraft(ctx, recordingId, request.revokePrivateDeletionId);
     // 超時重試：同一場錄音已有草稿就直接回，不再花一次 LLM 額度。
-    const existing = await stub.peekDraft(ctx, recordingId);
+    const existing = await stub.peekDraft(ctx, recordingId, request.revokePrivateDeletionId);
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
     // 票 #164：同樣的請求同時抵達（例如手機等不及又送一次）時只有一個叫得到模型。

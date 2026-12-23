@@ -2,6 +2,8 @@ import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.
 import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+import { ApiError } from "./errors";
+import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
 
 /**
@@ -29,7 +31,7 @@ function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | n
  * 刪掉這場錄音的草稿與從它整理出的內容。呼叫端包在單一交易裡。
  * 品牌、商機、手動加的東西、別場的內容都不動。
  */
-export function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
+function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
   sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id FROM draft WHERE recording_id = ?", recordingId)[0];
@@ -149,41 +151,57 @@ function targetOf(item: DealUpdatePlanItem): string {
 // ------------------------------------------------------------------ 刪除記號（不含任何內容）
 
 /**
- * 記下「這一次刪除」並回傳要不要動手。`false`：這個編號已經做過，或在送達前就被撤銷。
+ * 做一次刪除。呼叫端包在單一交易裡。
+ * 編號已經做過、或在送達前就被撤銷的，什麼都不動。
  */
-export function markDeleted(sql: SqlExecutor, deletionId: string, recordingId: string, at: string): boolean {
-  if (rows(sql, "SELECT 1 FROM private_deletion WHERE deletion_id = ?", deletionId).length > 0) return false;
-  sql.exec("INSERT INTO private_deletion (deletion_id, recording_id, deleted_at) VALUES (?, ?, ?)", deletionId, recordingId, at);
-  return true;
+export function applyPrivateDeletion(
+  sql: SqlExecutor,
+  recordingId: string,
+  mutation: { entityId: string; clientMutationId: string },
+): void {
+  if (mutation.entityId !== recordingId) throw ApiError.badRequest("mutation.entity_id 必須等於 recording_id");
+  if (!knowsRecording(sql, recordingId)) throw ApiError.notFound("找不到這場錄音");
+  if (rows(sql, "SELECT 1 FROM private_deletion WHERE deletion_id = ?", mutation.clientMutationId).length > 0) return;
+  sql.exec(
+    "INSERT INTO private_deletion (deletion_id, recording_id, deleted_at) VALUES (?, ?, ?)",
+    mutation.clientMutationId,
+    recordingId,
+    new Date().toISOString(),
+  );
+  deleteRecordingDraft(sql, recordingId);
 }
 
 /**
- * 手機按「其實是工作」：只撤銷帶上來的那一次。那次刪除還沒送到也先記下來，晚到時不執行。
+ * 整理前：手機按「其實是工作」時只撤銷帶上來的那一次（那次刪除還沒送到也先記下來，晚到時不執行），
+ * 之後仍有沒撤銷的刪除就擋。
  */
-export function revokeDeletion(sql: SqlExecutor, deletionId: string, recordingId: string, at: string): void {
-  sql.exec(
-    `INSERT INTO private_deletion (deletion_id, recording_id, revoked_at) VALUES (?, ?, ?)
-     ON CONFLICT (deletion_id) DO UPDATE SET revoked_at = excluded.revoked_at
-      WHERE private_deletion.recording_id = excluded.recording_id`,
-    deletionId,
-    recordingId,
-    at,
-  );
+export function admitRecording(sql: SqlExecutor, recordingId: string, revokeDeletionId: string): void {
+  if (revokeDeletionId !== "") {
+    if (!isSafeIdPart(revokeDeletionId)) throw ApiError.badRequest("revoke_private_deletion_id 格式不正確");
+    sql.exec(
+      `INSERT INTO private_deletion (deletion_id, recording_id, revoked_at) VALUES (?, ?, ?)
+       ON CONFLICT (deletion_id) DO UPDATE SET revoked_at = excluded.revoked_at
+        WHERE private_deletion.recording_id = excluded.recording_id`,
+      revokeDeletionId,
+      recordingId,
+      new Date().toISOString(),
+    );
+  }
+  rejectIfPrivatelyDeleted(sql, recordingId);
 }
 
 /** 這場錄音還有沒撤銷的刪除：任何整理結果都不准寫回去。 */
-export function isPrivatelyDeleted(sql: SqlExecutor, recordingId: string): boolean {
-  return (
-    rows(
-      sql,
-      "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
-      recordingId,
-    ).length > 0
+export function rejectIfPrivatelyDeleted(sql: SqlExecutor, recordingId: string): void {
+  const blocked = rows(
+    sql,
+    "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
+    recordingId,
   );
+  if (blocked.length > 0) throw ApiError.conflict("這場通話已標成私人，不再整理");
 }
 
 /** 這個帳號看過這場錄音沒有；沒看過（例如別人的）一律 404。 */
-export function knowsRecording(sql: SqlExecutor, recordingId: string): boolean {
+function knowsRecording(sql: SqlExecutor, recordingId: string): boolean {
   return (
     rows(
       sql,

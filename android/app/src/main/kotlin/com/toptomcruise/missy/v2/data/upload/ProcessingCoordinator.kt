@@ -177,7 +177,7 @@ class ProcessingCoordinator(
                 segmentCount = segments.size,
                 missingRanges = missingRanges(recordingId, segments),
                 rememberedTerms = rememberedTermsForDraft(),
-                revokePrivateDeletionId = vault.privateDeletionRevocation(recordingId),
+                revokePrivateDeletionId = vault.cloudDeletions.revocation(recordingId),
             )
             vault.saveDraft(draft)
             draftRounds.reset(recordingId)

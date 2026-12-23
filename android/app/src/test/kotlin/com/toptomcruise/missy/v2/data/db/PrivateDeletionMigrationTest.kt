@@ -28,7 +28,7 @@ class PrivateDeletionMigrationTest {
         MissyDatabase.Schema.migrate(driver, 17, MissyDatabase.Schema.version).value
 
         val upgraded = Vault(MissyDatabase(driver), clock, { ZoneId.of("Asia/Taipei") })
-        val pending = upgraded.pendingCloudDeletions().single()
+        val pending = upgraded.cloudDeletions.pending().single()
         assertEquals("draft_old", pending.draftId)
         assertEquals("rec_old", pending.recordingId)
         assertFalse(pending.sentBefore)
