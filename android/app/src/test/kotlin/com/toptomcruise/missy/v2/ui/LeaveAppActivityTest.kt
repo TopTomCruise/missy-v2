@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -169,6 +170,40 @@ class LeaveAppActivityTest : AccountSwitchTestBase() {
     }
 
     @Test
+    fun 品牌清單重建後停在原頁_搜尋與新增品牌打到一半的字還在() {
+        startDeal()
+        onScreen { openBrands() }
+        waitTag("brand-search")
+        typeIn("brand-search", "晴")
+        compose.onNodeWithTag("brand-add").performClick()
+        waitTag("brand-name-input")
+        typeIn("brand-name-input", "打到一半的品牌")
+
+        recreate()
+
+        waitTag("missy-screen:BrandList")
+        waitTag("brand-name-input")
+        assertEquals("打到一半的品牌", textIn("brand-name-input"))
+        assertEquals("晴", textIn("brand-search"))
+    }
+
+    @Test
+    fun 改品牌名稱打到一半_重建後停在品牌頁_字還在() {
+        startDeal()
+        onScreen { openBrand(BRAND) }
+        waitTag("brand-title")
+        compose.onNodeWithTag("brand-title").performClick()
+        waitTag("brand-name-input")
+        typeIn("brand-name-input", "晴禾選品二")
+
+        recreate()
+
+        waitTag("missy-screen:Brand")
+        waitTag("brand-name-input")
+        assertEquals("晴禾選品二", textIn("brand-name-input"))
+    }
+
+    @Test
     fun 信稿打到一半滑掉App_送出途中畫面收掉_雲端只收到一次() {
         startMail()
         open("letter-open:SUBJECT:letter_ws_jia")
@@ -300,6 +335,22 @@ class LeaveAppActivityTest : AccountSwitchTestBase() {
         compose.onNode(hasSetTextAction()).performTextReplacement(text)
         compose.waitForIdle()
     }
+
+    private fun recreate() {
+        requireNotNull(scenario).recreate()
+        compose.waitForIdle()
+        settle()
+    }
+
+    private fun inputIn(tag: String): SemanticsMatcher = hasSetTextAction() and hasAnyAncestor(hasTestTag(tag))
+
+    private fun typeIn(tag: String, text: String) {
+        compose.onNode(inputIn(tag)).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    private fun textIn(tag: String): String? =
+        compose.onNode(inputIn(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
 
     private fun waitTag(tag: String) {
         compose.waitUntilAtLeastOneExists(hasTestTag(tag), 10_000)
