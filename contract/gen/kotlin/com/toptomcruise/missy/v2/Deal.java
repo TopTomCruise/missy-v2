@@ -6,6 +6,12 @@
 package com.toptomcruise.missy.v2;
 
 /**
+ * <pre>
+ * 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
+ * 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
+ * 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
+ * </pre>
+ *
  * Protobuf type {@code missy.v2.Deal}
  */
 @com.google.protobuf.Generated
@@ -665,6 +671,12 @@ private static final long serialVersionUID = 0L;
     return builder;
   }
   /**
+   * <pre>
+   * 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
+   * 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
+   * 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
+   * </pre>
+   *
    * Protobuf type {@code missy.v2.Deal}
    */
   public static final class Builder extends

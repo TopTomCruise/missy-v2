@@ -66,6 +66,37 @@ class DealStageMigrationTest {
     }
 
     @Test
+    fun `第 15 版升級_對話與商機都還在`() {
+        Class.forName("org.sqlite.JDBC")
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        MissyDatabase.Schema.create(driver).value
+        driver.dropDealStageColumns()
+        driver.execute(null, "INSERT INTO chat_entry VALUES ('c1','ws_test','USER','留著的話',NULL,NULL,'DONE',NULL,1,9999999999999)", 0)
+        driver.execute(
+            null,
+            "INSERT INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending) " +
+                "VALUES ('deal_keep', 'ws_test', 'brand_keep', '霧港設計', '升級前的商機', 4, 1, 2, 3, 0)",
+            0,
+        )
+        driver.execute(null, "PRAGMA user_version = 15", 0)
+
+        MissyDatabase.Schema.migrate(driver, 15, MissyDatabase.Schema.version).value
+
+        val chat = driver.executeQuery(
+            null,
+            "SELECT text FROM chat_entry WHERE entry_id = 'c1'",
+            { cursor -> QueryResult.Value(if (cursor.next().value) cursor.getString(0) else null) },
+            0,
+        ).value
+        assertEquals("留著的話", chat)
+        val row = vault(driver).dealRow("deal_keep")!!
+        assertEquals(
+            listOf("升級前的商機", 4L, 2L, 3L, DealStage.DEAL_STAGE_PROSPECT_VALUE.toLong(), ""),
+            listOf(row.short_name, row.revision, row.updated_at, row.sort_order, row.stage, row.stage_history_json),
+        )
+    }
+
+    @Test
     fun `存進階段與紀錄再讀出來一樣_晚到的舊版本不蓋掉`() {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)

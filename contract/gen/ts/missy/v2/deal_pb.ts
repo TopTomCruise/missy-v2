@@ -55,6 +55,10 @@ export const DealStageChangeSchema: GenMessage<DealStageChange> = /*@__PURE__*/
   messageDesc(file_missy_v2_deal, 0);
 
 /**
+ * 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
+ * 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
+ * 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
+ *
  * @generated from message missy.v2.Deal
  */
 export type Deal = Message<"missy.v2.Deal"> & {
@@ -370,9 +374,6 @@ export const DealMutationResultSchema: GenMessage<DealMutationResult> = /*@__PUR
   messageDesc(file_missy_v2_deal, 9);
 
 /**
- * 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
- * 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
- * 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
  * 商機走到哪一階（票 #395）。舊雲端不回這一欄（UNSPECIFIED），手機當潛在。
  *
  * @generated from enum missy.v2.DealStage

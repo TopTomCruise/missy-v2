@@ -25,7 +25,7 @@ import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
-import { CreateDealSchema, RenameDealSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
@@ -1292,7 +1292,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/stage", name: "deal_stage" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, ChangeDealStageSchema);
     const result = await durableObject(c).changeDealStage(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });

@@ -3442,9 +3442,9 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 改階段（票 #395）：版本對不上回目前最新的；改成一樣的不多記；
    * 階段、紀錄與回執同一個交易。
    */
-  async changeDealStage(ctx: WorkspaceContext, dealIdRaw: string, raw: string): Promise<string> {
+  async changeDealStage(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof ChangeDealStageSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(ChangeDealStageSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(ChangeDealStageSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");

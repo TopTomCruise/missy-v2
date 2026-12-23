@@ -1226,6 +1226,23 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 面板開著時背景刷新到別台改的階段_送出不蓋掉() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openStageSheet()
+        val other = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_WON)
+        api.serverDeals[dealA] = other
+        vault.saveDeal(other)
+        awaitPresenter { ladderOrNull() == "階段：成交" }
+
+        clickTag("stage-choice:LOST")
+        clickTag("stage-submit")
+
+        waitForTag("stage-conflict")
+        assertEquals(DealStage.DEAL_STAGE_WON, api.serverDeals[dealA]!!.stage)
+    }
+
+    @Test
     fun 送出中關掉面板換到別的商機_晚到的結果只寫回原本那個() {
         seedTwoDeals()
         openDealPage(dealA)
