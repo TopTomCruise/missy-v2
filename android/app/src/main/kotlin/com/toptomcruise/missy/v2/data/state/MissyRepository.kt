@@ -1658,6 +1658,9 @@ class MissyRepository(
 
     fun setLetterDraftText(letterId: String, field: LetterField, text: String) = editor.setLetterDraftText(letterId, field, text)
 
+    /** 這一版本機稿按過復原：編輯框當它不存在。 */
+    fun letterDraftUndone(letterId: String, field: LetterField): Boolean = editor.letterDraftUndone(letterId, field)
+
     fun clearLetterDraftText(letterId: String, field: LetterField) = editor.clearLetterDraftText(letterId, field)
 
     fun discardLetterDraftText(letterId: String, field: LetterField) = editor.discardUnchangedLetterDraft(letterId, field)

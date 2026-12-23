@@ -454,6 +454,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         notice.undo?.let { undo ->
                             if (session.localUndo != null) session.localUndo?.invoke() else actions.undo(undo.clientMutationId)
                         }
+                        session.editor.closeIfUndone(actions)
                         session.notice = null
                         session.undoReasons = emptyList()
                     },
