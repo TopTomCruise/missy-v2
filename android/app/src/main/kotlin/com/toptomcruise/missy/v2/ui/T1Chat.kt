@@ -149,6 +149,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
             item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
+            item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
             retry?.invoke()
         }
     }
@@ -178,7 +179,27 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
                 SmallPillButton(
                     "復原",
-                    onClick = { actions.undoChatBrand(entryId) },
+                    onClick = { actions.undoChatCard(entryId) },
+                    enabled = canAct,
+                    modifier = Modifier.testTag("chat-undo:$entryId"),
+                )
+            }
+        }
+    }
+}
+
+/** 聯絡人卡就是聯絡人頁那一張（[ContactCardFields]）；下面多一顆「復原」。 */
+@Composable
+private fun ChatContactCard(entryId: String, contact: ChatContactCardView, canAct: Boolean, actions: T1Actions) {
+    BrandCard {
+        contact.card?.let { ContactCardFields(it, actions.contactCards, host = "chat:$entryId") }
+        contact.note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
+        if (contact.canUndo) {
+            HorizontalDivider(color = MissyColors.borderSubtle)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                SmallPillButton(
+                    "復原",
+                    onClick = { actions.undoChatCard(entryId) },
                     enabled = canAct,
                     modifier = Modifier.testTag("chat-undo:$entryId"),
                 )

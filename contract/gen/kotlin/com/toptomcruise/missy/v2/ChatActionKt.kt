@@ -148,6 +148,30 @@ public object ChatActionKt {
     public fun hasBrandRename(): kotlin.Boolean {
       return _builder.hasBrandRename()
     }
+
+    /**
+     * `.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];`
+     */
+    public var contactCreate: com.toptomcruise.missy.v2.ChatContactCreate
+      @kotlin.jvm.JvmName("getContactCreate")
+        get() = _builder.contactCreate
+      @kotlin.jvm.JvmName("setContactCreate")
+        set(value) {
+        _builder.contactCreate = value
+      }
+    /**
+     * `.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];`
+     */
+    public fun clearContactCreate() {
+      _builder.clearContactCreate()
+    }
+    /**
+     * `.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];`
+     * @return Whether the contactCreate field is set.
+     */
+    public fun hasContactCreate(): kotlin.Boolean {
+      return _builder.hasContactCreate()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -172,4 +196,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.dealUpdateSubmitOrNull:
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.brandRenameOrNull: com.toptomcruise.missy.v2.ChatBrandRename?
   get() = if (hasBrandRename()) getBrandRename() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.contactCreateOrNull: com.toptomcruise.missy.v2.ChatContactCreate?
+  get() = if (hasContactCreate()) getContactCreate() else null
 

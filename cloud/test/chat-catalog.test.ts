@@ -38,8 +38,8 @@ async function send(app: ReturnType<typeof makeApp>, text: string) {
 }
 
 describe("對話的動作清單只有一份", () => {
-  it("對話能做的四個動作，都是 AI 支援的", () => {
-    expect(rows.map((row) => row.action).sort()).toEqual(["brand.create", "brand.rename", "dealUpdate.submit", "recording.start"]);
+  it("對話能做的五個動作，都是 AI 支援的", () => {
+    expect(rows.map((row) => row.action).sort()).toEqual(["brand.create", "brand.rename", "contact.create", "dealUpdate.submit", "recording.start"]);
     expect(rows.every((row) => row.ai === "supported")).toBe(true);
   });
 
@@ -49,8 +49,8 @@ describe("對話的動作清單只有一份", () => {
     expect(oneof?.fields.map((field) => field.localName).sort()).toEqual(rows.map((row) => fieldName(row.action)).sort());
   });
 
-  // 改名要帶代號才收，需要先有品牌：回應欄位由 chat-rename.test.ts 驗。
-  it.each(rows.filter((row) => row.action !== "brand.rename"))("模型回 $action：手機收到同名動作與對應欄位", async ({ action }) => {
+  // 改名與加聯絡人要有品牌才收：回應欄位由 chat-rename.test.ts、chat-contact.test.ts 驗。
+  it.each(rows.filter((row) => row.action !== "brand.rename" && row.action !== "contact.create"))("模型回 $action：手機收到同名動作與對應欄位", async ({ action }) => {
     const { app } = appWithRealClient({ reply: "", actions: [{ action, fields: { displayName: "山霧美業" } }] });
 
     const result = await send(app, "新增山霧美業");

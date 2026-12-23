@@ -324,13 +324,6 @@ class T1Presenter(
         openBrand = { openBrand(it) }, launchBound = { block -> boundScope.launch { block() } },
         rebuild = { rebuild() }, notify = { notice(it) },
     )
-    private val chat = ChatController(
-        repository = { this.repository }, brandNames = brandNames,
-        startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
-        updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
-        attended = { missyStep != null && foreground }, online = { sync.online },
-        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
-    )
     private val contactEditor = ContactEditorController(
         repository = { this.repository },
         store = { contactStore ?: this.repository },
@@ -354,6 +347,16 @@ class T1Presenter(
         clearUndoNotice = { id -> clearUndoNotice(id) },
         context = context,
         recognizeCard = { uri -> cardRecognizer(context, uri) },
+    )
+    override val contactCards: ContactCardActions get() = contactEditor.cards
+    private val chat = ChatController(
+        repository = { this.repository }, brandNames = brandNames,
+        contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
+        currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
+        startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
+        updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
+        attended = { missyStep != null && foreground }, online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
 
     init {
@@ -673,6 +676,7 @@ class T1Presenter(
             dealUpdateSkipped = skippedViews,
             statusApplyActive = applyActive,
             contactEditor = contactEditor.state,
+            contactCard = contactEditor.state?.contactId?.let(contactEditor.cards::state),
             mailContacts = buildMailContacts(draftView),
             due = due?.let(::toDue),
             dueEdit = dueEdit,
@@ -2251,7 +2255,7 @@ class T1Presenter(
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)
-    override fun undoChatBrand(entryId: String) = chat.undo(entryId)
+    override fun undoChatCard(entryId: String) = chat.undo(entryId)
 
     override fun missyRecord() {
         if (missyStep == null) return

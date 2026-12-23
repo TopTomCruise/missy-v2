@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJOCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlIkEKD0NoYXRCcmFuZENyZWF0ZRIUCgxkaXNwbGF5X25hbWUYASABKAkSGAoQY3JlYXRlX2R1cGxpY2F0ZRgCIAEoCCIUChJDaGF0UmVjb3JkaW5nU3RhcnQiFgoUQ2hhdERlYWxVcGRhdGVTdWJtaXQiUwoPQ2hhdEJyYW5kUmVuYW1lEhEKCWJyYW5kX2lkcxgBIAMoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSFwoPYWxsb3dfZHVwbGljYXRlGAMgASgIIoMCCgpDaGF0QWN0aW9uEg4KBmFjdGlvbhgBIAEoCRIxCgxicmFuZF9jcmVhdGUYAiABKAsyGS5taXNzeS52Mi5DaGF0QnJhbmRDcmVhdGVIABI3Cg9yZWNvcmRpbmdfc3RhcnQYAyABKAsyHC5taXNzeS52Mi5DaGF0UmVjb3JkaW5nU3RhcnRIABI8ChJkZWFsX3VwZGF0ZV9zdWJtaXQYBCABKAsyHi5taXNzeS52Mi5DaGF0RGVhbFVwZGF0ZVN1Ym1pdEgAEjEKDGJyYW5kX3JlbmFtZRgFIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZFJlbmFtZUgAQggKBmZpZWxkcyJcChBDaGF0VHVyblJlc3BvbnNlEhIKCnJlcXVlc3RfaWQYASABKAkSDQoFcmVwbHkYAiABKAkSJQoHYWN0aW9ucxgDIAMoCzIULm1pc3N5LnYyLkNoYXRBY3Rpb24qTgoIQ2hhdFJvbGUSGQoVQ0hBVF9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9ST0xFX1VTRVIQARITCg9DSEFUX1JPTEVfTUlTU1kQAkJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglDaGF0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIroCCgpDaGF0QWN0aW9uEg4KBmFjdGlvbhgBIAEoCRIxCgxicmFuZF9jcmVhdGUYAiABKAsyGS5taXNzeS52Mi5DaGF0QnJhbmRDcmVhdGVIABI3Cg9yZWNvcmRpbmdfc3RhcnQYAyABKAsyHC5taXNzeS52Mi5DaGF0UmVjb3JkaW5nU3RhcnRIABI8ChJkZWFsX3VwZGF0ZV9zdWJtaXQYBCABKAsyHi5taXNzeS52Mi5DaGF0RGVhbFVwZGF0ZVN1Ym1pdEgAEjEKDGJyYW5kX3JlbmFtZRgFIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZFJlbmFtZUgAEjUKDmNvbnRhY3RfY3JlYXRlGAYgASgLMhsubWlzc3kudjIuQ2hhdENvbnRhY3RDcmVhdGVIAEIICgZmaWVsZHMiXAoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uKk4KCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESEwoPQ0hBVF9ST0xFX01JU1NZEAJCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -51,6 +51,13 @@ export type ChatTurnRequest = Message<"missy.v2.ChatTurnRequest"> & {
    * @generated from field: repeated missy.v2.ChatMessage messages = 2;
    */
   messages: ChatMessage[];
+
+  /**
+   * 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+   *
+   * @generated from field: string current_brand_id = 3;
+   */
+  currentBrandId: string;
 };
 
 /**
@@ -152,6 +159,84 @@ export const ChatBrandRenameSchema: GenMessage<ChatBrandRename> = /*@__PURE__*/
   messageDesc(file_missy_v2_chat, 5);
 
 /**
+ * 加聯絡人（票 #375）。字都取自使用者打過的話。
+ *
+ * @generated from message missy.v2.ChatContactCreate
+ */
+export type ChatContactCreate = Message<"missy.v2.ChatContactCreate"> & {
+  /**
+   * 姓名或稱呼
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * 照抄；沒打就空
+   *
+   * @generated from field: string email = 2;
+   */
+  email: string;
+
+  /**
+   * 電話代號（〔電話1〕），手機在本機換回號碼
+   *
+   * @generated from field: repeated string phones = 3;
+   */
+  phones: string[];
+
+  /**
+   * @generated from field: string title = 4;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string line_name = 5;
+   */
+  lineName: string;
+
+  /**
+   * @generated from field: string company = 6;
+   */
+  company: string;
+
+  /**
+   * 放在哪一家
+   *
+   * @generated from oneof missy.v2.ChatContactCreate.brand
+   */
+  brand: {
+    /**
+     * @generated from field: string brand_id = 7;
+     */
+    value: string;
+    case: "brandId";
+  } | {
+    /**
+     * 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+     *
+     * @generated from field: uint32 brand_action_index = 8;
+     */
+    value: number;
+    case: "brandActionIndex";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * 使用者看過「已經有同名的聯絡人」之後仍要加
+   *
+   * @generated from field: bool allow_duplicate = 9;
+   */
+  allowDuplicate: boolean;
+};
+
+/**
+ * Describes the message missy.v2.ChatContactCreate.
+ * Use `create(ChatContactCreateSchema)` to create a new message.
+ */
+export const ChatContactCreateSchema: GenMessage<ChatContactCreate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 6);
+
+/**
  * @generated from message missy.v2.ChatAction
  */
 export type ChatAction = Message<"missy.v2.ChatAction"> & {
@@ -189,6 +274,12 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
      */
     value: ChatBrandRename;
     case: "brandRename";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatContactCreate contact_create = 6;
+     */
+    value: ChatContactCreate;
+    case: "contactCreate";
   } | { case: undefined; value?: undefined };
 };
 
@@ -197,7 +288,7 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
  * Use `create(ChatActionSchema)` to create a new message.
  */
 export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 6);
+  messageDesc(file_missy_v2_chat, 7);
 
 /**
  * @generated from message missy.v2.ChatTurnResponse
@@ -228,7 +319,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 7);
+  messageDesc(file_missy_v2_chat, 8);
 
 /**
  * 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。

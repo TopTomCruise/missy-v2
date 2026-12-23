@@ -19,6 +19,8 @@ import org.jetbrains.uast.USimpleNameReferenceExpression
 import org.jetbrains.uast.getContainingUFile
 
 /**
+ * Ticket #375: the components the conversation shows (and the screens share) follow the same rule.
+ *
  * Ticket #374: the conversation with Missy only understands; what it does goes through the same action the screen
  * button uses. In the chat's UI files (`ui` package, name containing `Chat`) the data layer is closed except for the
  * conversation's own `data.chat` (its log and read-only cloud turn), so a new write path is red until someone adds it here on purpose. The brand card is the
@@ -34,7 +36,7 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
 
     override fun createUastHandler(context: JavaContext): UElementHandler? {
         val file: UFile = context.uastFile ?: return null
-        if (file.packageName != UI_PACKAGE || "Chat" !in context.file.name) return null
+        if (file.packageName != UI_PACKAGE || ("Chat" !in context.file.name && context.file.name !in SHARED_COMPONENTS)) return null
         return object : UElementHandler() {
             override fun visitCallExpression(node: UCallExpression) {
                 if (node.methodName == "BrandMonogram") {
@@ -65,6 +67,9 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
         private const val DATA = "com.toptomcruise.missy.v2.data."
         private const val REPOSITORY = "${DATA}state.MissyRepository"
 
+        /** Cards shown both in the conversation and on their own page: they draw and report taps, nothing else. */
+        private val SHARED_COMPONENTS = setOf("ContactCard.kt")
+
         /** Types that carry or check values only. */
         private val VALUE_TYPES = listOf(
             "${DATA}chat.",
@@ -73,6 +78,11 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}brand.BrandCreateResult",
             "${DATA}brand.BrandRenameResult",
             "${DATA}brand.BrandUndoResult",
+            "${DATA}contact.Contact",
+            "${DATA}contact.ContactCreateOutcome",
+            "${DATA}contact.ContactDraft",
+            "${DATA}contact.ContactOrigin",
+            "${DATA}contact.ContactRules",
         )
         private val REPOSITORY_READS = setOf("getChat", "chat")
 
