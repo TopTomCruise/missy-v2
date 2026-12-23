@@ -253,7 +253,8 @@ class GestureNudgeTest {
     @Test
     fun 待查卡第一次出現往右輕推() {
         val actions = NudgeActions()
-        val (right, left) = travelOnScreen(catalogUi(T1StateId.D13), "pending-action-swipe:q1", actions)
+        // 兩張待查卡共用一個 key，播的是排在上面的那一張（q2 在量化指標格）。
+        val (right, left) = travelOnScreen(catalogUi(T1StateId.D13), "pending-action-swipe:q2", actions)
         assertTrue("往右露出確認無誤（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
         assertTrue("沒有左滑就不往左（實測 ${left}dp）", abs(left) < 1f)
         assertTrue("要記成播過：${actions.seen}", "facet" in actions.seen)
