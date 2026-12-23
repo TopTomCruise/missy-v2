@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { MutationRef } from "./mutation_pb.js";
+import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { TimeRange } from "./transcript_pb.js";
 import { file_missy_v2_transcript } from "./transcript_pb.js";
 import type { TranscriptSegment } from "./transcription_pb.js";
@@ -16,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft_request.proto.
  */
 export const file_missy_v2_draft_request: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiKzAgoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlEiUKBnNvdXJjZRgIIAEoDjIVLm1pc3N5LnYyLkRyYWZ0U291cmNlEhgKEHJlbWVtYmVyZWRfdGVybXMYCSADKAkqnwEKC0RyYWZ0U291cmNlEhwKGERSQUZUX1NPVVJDRV9VTlNQRUNJRklFRBAAEhgKFERSQUZUX1NPVVJDRV9NRUVUSU5HEAESGwoXRFJBRlRfU09VUkNFX1BIT05FX0NBTEwQAhIaChZEUkFGVF9TT1VSQ0VfTElORV9DQUxMEAMSHwobRFJBRlRfU09VUkNFX0lNUE9SVEVEX0FVRElPEARCdQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIRRHJhZnRSZXF1ZXN0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_transcript, file_missy_v2_transcription]);
+  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiLXAgoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlEiUKBnNvdXJjZRgIIAEoDjIVLm1pc3N5LnYyLkRyYWZ0U291cmNlEhgKEHJlbWVtYmVyZWRfdGVybXMYCSADKAkSIgoacmV2b2tlX3ByaXZhdGVfZGVsZXRpb25faWQYCiABKAkiPQoSRGVsZXRlUHJpdmF0ZURyYWZ0EicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYqnwEKC0RyYWZ0U291cmNlEhwKGERSQUZUX1NPVVJDRV9VTlNQRUNJRklFRBAAEhgKFERSQUZUX1NPVVJDRV9NRUVUSU5HEAESGwoXRFJBRlRfU09VUkNFX1BIT05FX0NBTEwQAhIaChZEUkFGVF9TT1VSQ0VfTElORV9DQUxMEAMSHwobRFJBRlRfU09VUkNFX0lNUE9SVEVEX0FVRElPEARCdQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIRRHJhZnRSZXF1ZXN0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_transcript, file_missy_v2_transcription]);
 
 /**
  * 建立會後草稿的請求。手機是逐字稿的唯一真相；雲端只在這次請求內使用正文，
@@ -82,6 +84,14 @@ export type CreateDraftRequest = Message<"missy.v2.CreateDraftRequest"> & {
    * @generated from field: repeated string remembered_terms = 9;
    */
   rememberedTerms: string[];
+
+  /**
+   * 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
+   * 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
+   *
+   * @generated from field: string revoke_private_deletion_id = 10;
+   */
+  revokePrivateDeletionId: string;
 };
 
 /**
@@ -90,6 +100,27 @@ export type CreateDraftRequest = Message<"missy.v2.CreateDraftRequest"> & {
  */
 export const CreateDraftRequestSchema: GenMessage<CreateDraftRequest> = /*@__PURE__*/
   messageDesc(file_missy_v2_draft_request, 0);
+
+/**
+ * 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+ * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
+ * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
+ *
+ * @generated from message missy.v2.DeletePrivateDraft
+ */
+export type DeletePrivateDraft = Message<"missy.v2.DeletePrivateDraft"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+};
+
+/**
+ * Describes the message missy.v2.DeletePrivateDraft.
+ * Use `create(DeletePrivateDraftSchema)` to create a new message.
+ */
+export const DeletePrivateDraftSchema: GenMessage<DeletePrivateDraft> = /*@__PURE__*/
+  messageDesc(file_missy_v2_draft_request, 1);
 
 /**
  * 這一場的來源。只換掉 prompt 指涉這一場的那個名詞（會議／通話／錄音），

@@ -105,12 +105,13 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
     execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
 }
 
-/** 商機表 15.sqm 才加的兩欄：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
+/** 後來的 .sqm 才加的欄位（15、16 的商機欄、17 的私人刪除進度）：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
 fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
     execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN notes_revision", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN last_note_on", 0)
+    execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
 }
 
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
@@ -941,6 +942,7 @@ class FakeCloudApi : CloudApi {
         segmentCount: Int,
         missingRanges: List<TimeRange>,
         rememberedTerms: List<String>,
+        revokePrivateDeletionId: String,
     ): Draft {
         failIfExpired()
         draftCalls += DraftCall(

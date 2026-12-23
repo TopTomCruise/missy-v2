@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 interface Migration {
   readonly version: number;
@@ -425,6 +425,18 @@ const V20: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS deal_note_deal ON deal_note (deal_id)`,
 ];
 
+// v21：私人通話的刪除記號（票 #415）。只有編號與時間、沒有任何內容；
+// deleted_at 空＝撤銷先到、刪除不執行。
+const V21: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS private_deletion (
+     deletion_id TEXT PRIMARY KEY,
+     recording_id TEXT NOT NULL,
+     deleted_at TEXT,
+     revoked_at TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS private_deletion_recording ON private_deletion (recording_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -446,6 +458,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 18, statements: V18 },
   { version: 19, statements: V19 },
   { version: 20, statements: V20 },
+  { version: 21, statements: V21 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

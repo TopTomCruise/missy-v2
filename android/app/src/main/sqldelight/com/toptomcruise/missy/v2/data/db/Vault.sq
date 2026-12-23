@@ -755,7 +755,9 @@ CREATE TABLE deleted_draft (
   draft_id TEXT NOT NULL PRIMARY KEY,
   recording_id TEXT NOT NULL,
   deleted_at INTEGER NOT NULL,
-  identifiers TEXT NOT NULL
+  identifiers TEXT NOT NULL,
+  -- 票 #415：雲端那份刪到哪一步。0 還沒送出；1 送出了但結果不明；2 雲端回覆刪好了。
+  cloud_state INTEGER NOT NULL DEFAULT 0
 );
 
 insertDeletedDraft:
@@ -772,6 +774,12 @@ SELECT * FROM deleted_draft WHERE recording_id = ? LIMIT 1;
 
 selectAllDeletedDrafts:
 SELECT * FROM deleted_draft ORDER BY draft_id;
+
+selectUnconfirmedDeletedDrafts:
+SELECT * FROM deleted_draft WHERE cloud_state < 2 ORDER BY deleted_at, draft_id;
+
+setDeletedDraftCloudState:
+UPDATE deleted_draft SET cloud_state = ? WHERE draft_id = ? AND deleted_at = ?;
 
 
 -- 票 #232：通話與 LINE 名稱配對只存在手機、只用於比對，不進雲端草稿。

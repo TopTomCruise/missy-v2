@@ -114,6 +114,9 @@ class Vault(
     /** 票 #339：略過清單、以後都略過與通話本機識別。 */
     val callSkips = CallSkipStore(db.vaultQueries)
 
+    /** 票 #415：私人刪除記號在雲端那一側的進度。 */
+    val cloudDeletions = PrivateCloudDeletions(db.vaultQueries, ::undoableDraftIds)
+
     // ---------------------------------------------------------------- 錄音場次與分段
 
     fun saveSession(session: SessionRow, meetingLabel: Meeting_label? = null) {
@@ -491,7 +494,8 @@ class Vault(
                 .mapNotNull { privateDeletions.remove(it) }
         }
         pending.forEach { finalizePrivateDeletion(it.snapshot) }
-        q.transaction {
+        synchronized(cloudDeletions.lock) { q.transaction {
+            cloudDeletions.rememberRevoked(recordingId)
             q.deleteDeletedDraftsByRecordingId(recordingId)
             q.insertCallJudgementIfAbsent(recordingId, CallJudgementOutcome.RESCUED.name, atMs)
             q.setCallJudgementResult(CallJudgementOutcome.RESCUED.name, atMs, recordingId)
@@ -503,7 +507,7 @@ class Vault(
                 identity.direction?.let { q.insertCallLabelIfAbsent(recordingId, it, identity.name) }
             }
             callSkips.requestRescue(recordingId, atMs)
-        }
+        } }
         return true
     }
 
@@ -567,6 +571,12 @@ class Vault(
         return hasDeletedRecording(recordingId)
     }
 
+    /** 還在 4 秒復原窗裡的那幾份（票 #415：一個字都不能送到雲端）。 */
+    private fun undoableDraftIds(): Set<String> {
+        expirePrivateDeletions(clock.nowMs())
+        return synchronized(privateDeletionsLock) { privateDeletions.values.mapTo(HashSet()) { it.snapshot.draft.draft_id } }
+    }
+
     private fun hasDeletedDraft(draftId: String): Boolean =
         draftId.isNotBlank() && q.selectDeletedDraft(draftId).executeAsOneOrNull() != null
 
@@ -610,7 +620,7 @@ class Vault(
         q.selectDraft(draftId).executeAsOneOrNull()?.let { row ->
             runCatching { parseDraft(row.payload_json) }.getOrNull()?.let { draft ->
                 draft.lettersList.forEach { add(it.letterId) }
-                draft.todosList.forEach { add(it.todoId) }
+                draft.todosList.forEach { if (!addedByStatusUpdate(it.todoId)) add(it.todoId) }
                 draft.pendingList.forEach { add(it.pendingId) }
                 draft.brandFactsList.forEach {
                     add(it.brandFactId)
@@ -623,7 +633,7 @@ class Vault(
             add(it.suggestion_id)
             add(it.letter_id)
         }
-        q.selectTodoCardsForDraft(draftId).executeAsList().forEach { add(it.todo_id) }
+        q.selectTodoCardsForDraft(draftId).executeAsList().forEach { if (!addedByStatusUpdate(it.todo_id)) add(it.todo_id) }
         q.selectPendingQuestionsForDraft(draftId).executeAsList().forEach { add(it.pending_id) }
         q.selectBrandFactsForDraft(draftId).executeAsList().forEach {
             add(it.brand_fact_id)
@@ -656,6 +666,7 @@ class Vault(
         q.selectDueReminders().executeAsList()
             .filter { it.todo_id in identifiers }
             .forEach { q.deleteDueReminderForTodo(it.todo_id) }
+        cloudDeletions.keepStatusUpdateTodos(draftId)
         q.deleteTodoCardsForDraft(draftId)
         val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
         q.deletePendingQuestionsForDraft(draftId)
@@ -785,7 +796,10 @@ class Vault(
     }
 
     /** 同一筆復原只做一次；超過 4 秒就改為完成刪除並回 false。 */
-    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean {
+    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean =
+        synchronized(cloudDeletions.lock) { restoreUnsentDeletion(token, nowMs) }
+
+    private fun restoreUnsentDeletion(token: String, nowMs: Long): Boolean {
         val entry = synchronized(privateDeletionsLock) { privateDeletions.remove(token) } ?: return false
         if (nowMs > entry.expiresAtMs) {
             finalizePrivateDeletion(entry.snapshot)
@@ -1697,14 +1711,14 @@ class Vault(
 
     fun dealSnapshot(dealId: String): DealSnapshot? = dealSnapshotRow(dealId)?.let { row ->
         runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
-    }
+    }?.let(cloudDeletions::withoutPrivateCalls)
 
     fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
         q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
 
     fun allDealSnapshots(): List<DealSnapshot> = q.selectAllDealSnapshots().executeAsList().mapNotNull { row ->
         runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
-    }
+    }.map(cloudDeletions::withoutPrivateCalls)
 
     fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
         // 比紀錄舊的快照（補拉比新增早出發）不能讓剛寫的紀錄消失（票 #396）。

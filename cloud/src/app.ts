@@ -11,7 +11,12 @@ import {
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
 import { ChatActionSchema, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
-import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import {
+  CreateDraftRequestSchema,
+  DeletePrivateDraftSchema,
+  DraftSource,
+  type CreateDraftRequest,
+} from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -1123,7 +1128,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     const stub = durableObject(c);
     // 超時重試：同一場錄音已有草稿就直接回，不再花一次 LLM 額度。
-    const existing = await stub.peekDraft(ctx, recordingId);
+    const existing = await stub.peekDraft(ctx, recordingId, request.revokePrivateDeletionId);
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
     // 票 #164：同樣的請求同時抵達（例如手機等不及又送一次）時只有一個叫得到模型。
@@ -1200,6 +1205,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       throw error;
     }
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/private-deletion", name: "private_deletion" }, async (c) => {
+    const raw = await checkedBody(c, DeletePrivateDraftSchema);
+    const receipt = await durableObject(c).deletePrivateDraft(workspace(c), c.req.param("recordingId"), raw);
+    return jsonResponse(JSON.parse(receipt), 200);
   });
 
   registerRoute(app, { method: "GET", path: "/v1/drafts/:draftId", name: "draft_get" }, async (c) => {
