@@ -10,6 +10,8 @@ export interface RecordedRequest {
   readonly authorization: string | null;
   readonly body: string | null;
   readonly form: FormData | null;
+  /** 這次請求的中止訊號：測試看輸掉的那一份有沒有被收掉。 */
+  readonly signal: AbortSignal | null;
 }
 
 export interface FakeReply {
@@ -19,6 +21,10 @@ export interface FakeReply {
   readonly text?: string;
   /** 不回應，等到 client 的逾時 abort。 */
   readonly hang?: boolean;
+  /** 過這麼久才回應（配假時鐘）；被中止就直接失敗。 */
+  readonly afterMs?: number;
+  /** 每隔這麼久送一行 keepalive、永遠不結束：閒置計時器不會響，只有總時限收得掉。 */
+  readonly trickleMs?: number;
   /** 回應 headers 到了，但讀 body 時連線中斷。 */
   readonly bodyError?: boolean;
   /** 直接回 SSE bytes；可切在多位元字元中間，或用 stall／errorAfterChunks 模擬斷線。 */
@@ -51,9 +57,46 @@ export function fakeUpstream(handler: (request: RecordedRequest, index: number) 
       authorization: headers.get("authorization"),
       body: bodyText,
       form: initBody instanceof FormData ? initBody : null,
+      signal: init?.signal ?? null,
     };
     requests.push(recorded);
     const reply = handler(recorded, requests.length - 1);
+    if (reply.afterMs !== undefined) {
+      const signal = init?.signal;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, reply.afterMs);
+        signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            reject(new DOMException("aborted", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
+    if (reply.trickleMs !== undefined) {
+      const signal = init?.signal;
+      if (!signal) throw new Error("trickle 需要 AbortSignal");
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          timer = setInterval(() => controller.enqueue(new TextEncoder().encode(": keepalive\n\n")), reply.trickleMs);
+          signal.addEventListener(
+            "abort",
+            () => {
+              clearInterval(timer);
+              controller.error(new DOMException("aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        },
+        cancel() {
+          clearInterval(timer);
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }
     if (reply.hang === true) {
       const signal = init?.signal;
       if (!signal) throw new Error("hang 需要 AbortSignal");
