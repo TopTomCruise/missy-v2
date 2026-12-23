@@ -1834,6 +1834,10 @@ export class WorkspaceDO extends DurableObject<Env> {
   async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
     this.authorize(ctx);
     const draftId = draftIdFor(input.recordingId);
+    // 摘要要 await：放在查既有草稿之前，下面的查與寫之間才不會插進同一場的另一個請求。
+    const planned = await Promise.all(
+      input.plan.pending.map(async (pending) => ({ ...pending, pendingId: await pendingIdFor(draftId, pending.questionKey) })),
+    );
     const existing = this.sql().exec("SELECT draft_id FROM draft WHERE recording_id = ?", input.recordingId).toArray()[0];
     if (existing !== undefined) {
       return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
@@ -1847,9 +1851,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         .toArray()
         .map((row) => text(row, "question_key")),
     );
-    const keptPending = input.plan.pending.filter((pending) => !suppressed.has(pending.questionKey));
-    const pendingIds = new Map<string, PendingId>();
-    for (const pending of keptPending) pendingIds.set(pending.questionKey, pendingIdFor(draftId, pending.questionKey));
+    const keptPending = planned.filter((pending) => !suppressed.has(pending.questionKey));
+    const pendingIds = new Map<string, PendingId>(keptPending.map((pending) => [pending.questionKey, pending.pendingId]));
     const pendingRef = (key: string | undefined): string | null =>
       key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
 
@@ -1943,12 +1946,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
       });
       for (const pending of keptPending) {
-        const pendingId = pendingIds.get(pending.questionKey) as PendingId;
         const nearest = sourceRef(pending.nearest, false);
         this.sql().exec(
           `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision, confirmable)
            VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-          pendingId,
+          pending.pendingId,
           draftId,
           pending.questionKey,
           pending.reason,

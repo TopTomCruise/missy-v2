@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { fetchWhitelistProblems } from "./fetchWhitelist.mjs";
 import { parseProblems } from "./parseRules.mjs";
 import { checkRouteLogMarkers } from "./routeLogMarkers.mjs";
+import { pathParamProblems, urlProblems } from "./urlRules.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
@@ -50,6 +51,9 @@ for (const file of files) {
   // 4c. 請求本文只在 body.ts 讀與解析（票 #405）。
   for (const problem of parseProblems(rel, source)) failures.push(problem);
 
+  // 4d. 網址會進紀錄（票 #401）：不從網址參數讀資料。
+  for (const problem of urlProblems(rel, source)) failures.push(problem);
+
   // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
   if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts") {
     failures.push(`${rel}: 出現寫死的 URL；endpoint 只准放在 providers/zdr.ts（Google 憑證端點在 google.ts）`);
@@ -78,6 +82,7 @@ const { routes: markedRoutes, problems: markingProblems } = checkRouteLogMarkers
   logSource: readFileSync(join(SRC, "log.ts"), "utf8"),
 });
 for (const problem of markingProblems) failures.push(problem);
+for (const problem of pathParamProblems(markedRoutes.map((route) => route.path))) failures.push(problem);
 // 一條都解析不到就等於這條規則沒跑；寧可紅燈，也不要安靜地什麼都沒檢查。
 if (markedRoutes.length === 0) {
   failures.push("src/app.ts: 解析不到任何 registerRoute(...)，路由標記檢查等於沒跑");
