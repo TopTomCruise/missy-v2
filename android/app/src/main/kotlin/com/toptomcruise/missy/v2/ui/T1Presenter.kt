@@ -16,7 +16,6 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
-import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -4299,41 +4298,8 @@ class T1Presenter(
         brandError = match.brandError,
     )
 
-    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView {
-        val facts = summary.facts.map(::toDealFact)
-        // 稍後中的希望卡照樣列出來，但不排在待決的位置：只有它被移到其他事實後面；原地改成已確認不換位。
-        val ordered = facts.filterNot { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow } +
-            facts.filter { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow }
-        return DealSummaryView(
-            dealId = summary.dealId,
-            shortName = summary.shortName,
-            data = summary.data,
-            stage = summary.stage,
-            stageHistory = summary.stageHistory.asReversed().map { change ->
-                DealStageChangeView(
-                    from = change.fromStage.toPhase(),
-                    to = change.toStage.toPhase(),
-                    atMs = change.changedAt.seconds * 1_000,
-                )
-            },
-            facts = ordered,
-            todos = summary.todos.map { todo ->
-                DealTodoView(
-                    todoId = todo.todoId,
-                    text = todo.text,
-                    dueLabel = dueLabelOf(todo.dueDate),
-                    dueDate = todo.dueDate,
-                    done = todo.done,
-                    closedByUpdate = todo.closeSource != null,
-                    justClosedByUpdate = todo.justClosedByUpdate,
-                    revision = todo.revision,
-                    actions = todo.actions,
-                    sync = todo.sync?.let(::toSync),
-                    hasWakeTime = todo.hasWakeTime,
-                )
-            },
-        )
-    }
+    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =
+        dealSummaryView(summary, summary.facts.map(::toDealFact), ::toSync)
 
     private fun toDealFact(fact: DealFactUi): DealFactView = DealFactView(
         factId = fact.factId,

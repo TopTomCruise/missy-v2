@@ -198,9 +198,10 @@ class DealTodoJourneyTest {
         waitText("安排首週遠端協助匯入")
         waitText("12月21日（一）")
         assertTrue("標題要在", composeHasText("待辦"))
-        val factsTop = compose.onNode(textMatcher("最新事實")).fetchSemanticsNode().boundsInRoot.top
-        val todosTop = compose.onNodeWithTag("deal-todos").fetchSemanticsNode().boundsInRoot.top
-        val contactsTop = compose.onNodeWithTag("contacts-section").fetchSemanticsNode().boundsInRoot.top
+        // 比整頁上的先後，不看有沒有捲出畫面（boundsInRoot 對畫面外的節點回 0）。
+        val factsTop = compose.onNode(textMatcher("最新事實")).fetchSemanticsNode().positionInRoot.y
+        val todosTop = compose.onNodeWithTag("deal-todos").fetchSemanticsNode().positionInRoot.y
+        val contactsTop = compose.onNodeWithTag("contacts-section").fetchSemanticsNode().positionInRoot.y
         assertTrue("待辦要在最新事實之後：facts=$factsTop todos=$todosTop", todosTop > factsTop)
         assertTrue("待辦要在聯絡人之前：todos=$todosTop contacts=$contactsTop", todosTop < contactsTop)
     }

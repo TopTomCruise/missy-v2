@@ -37,7 +37,6 @@ import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
 import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.brand.BrandListEntry
-import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.brand.BrandListRead
 import com.toptomcruise.missy.v2.data.brand.brandListEntries
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
@@ -2771,8 +2770,7 @@ class MissyRepository(
     }
 
     /**
-     * 最近有更新的在前：取品牌、商機、事實與會議時間的最大值；同時間依名稱。
-     * 會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
+     * 更新時間取品牌、商機、事實與會議的最大值。會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
      */
     fun brandList(): List<BrandListEntry> {
         val updated = HashMap<String, Long>()
@@ -2804,7 +2802,7 @@ class MissyRepository(
         deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
-    suspend fun changeDealStage(dealId: String, stage: DealPhase, baseRevision: Long, clientMutationId: String) =
+    suspend fun changeDealStage(dealId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase, baseRevision: Long, clientMutationId: String) =
         deals?.takeIf { connectivity.isOnlineNow() }?.changeDealStage(workspaceId, dealId, stage, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
