@@ -1226,6 +1226,44 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 送出中關掉面板換到別的商機_晚到的結果只寫回原本那個() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.dealStageGate = gate
+        changeStageTo("NEGOTIATION")
+        awaitPresenter { api.dealStageCalls.size == 1 }
+
+        presenter.dismissDealStage()
+        presenter.backToBrand()
+        clickTag("deal-open-card:$dealB")
+        waitForTag("stage-ladder")
+        gate.complete(Unit)
+
+        awaitPresenter { vault.deal(dealA)?.stage == DealStage.DEAL_STAGE_NEGOTIATION }
+        compose.waitForIdle()
+        assertEquals("階段：潛在", ladder())
+        assertNull(presenter.ui.value.dealStagePanel)
+        assertNull("成功了不用打擾", presenter.ui.value.notice)
+    }
+
+    @Test
+    fun 送出中關掉面板_結果沒改成要講一聲() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.dealStageGate = gate
+        api.dropNextDealStageResponse = true
+        changeStageTo("NEGOTIATION")
+        awaitPresenter { api.dealStageCalls.size == 1 }
+
+        presenter.dismissDealStage()
+        gate.complete(Unit)
+
+        awaitPresenter { presenter.ui.value.notice?.message == "階段沒有改成" }
+    }
+
+    @Test
     fun 改階段回應遺失_再按沿用同一個編號_只記一筆() {
         seedTwoDeals()
         openDealPage(dealA)
