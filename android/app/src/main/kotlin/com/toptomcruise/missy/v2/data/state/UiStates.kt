@@ -263,6 +263,9 @@ data class DealTodoUi(
     val hasWakeTime: Boolean = false,
 )
 
+/** 案子的雲端資料讀到了沒（票 #337）：還沒讀到時，空清單不代表沒有東西。 */
+enum class DealDataState { READY, LOADING, UNREAD }
+
 data class DealSummaryUi(
     val dealId: String,
     val shortName: String,
@@ -271,6 +274,7 @@ data class DealSummaryUi(
     val todos: List<DealTodoUi>,
     /** 更新狀況上次沒套用的項目；跟 [facts] 是同一次投影，不可另外從記憶體讀（票 #328）。 */
     val updateSkipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> = emptyList(),
+    val data: DealDataState = DealDataState.READY,
 )
 
 /**
@@ -371,6 +375,8 @@ data class BrandPageUi(
     val deals: List<DealSummaryUi>,
     /** 更新狀況建議與套用狀態的版號：只變那些狀態時，投影內容不變也要讓案子頁重畫（票 #297）。 */
     val statusUpdateRevision: Long = 0,
+    /** 案子清單讀到了沒（票 #337）：還沒讀到時，沒有案子不代表真的沒有。 */
+    val data: DealDataState = DealDataState.READY,
 )
 
 data class CallBrandUi(val brandId: String, val displayName: String)

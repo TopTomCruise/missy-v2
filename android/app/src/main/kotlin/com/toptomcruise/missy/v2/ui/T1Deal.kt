@@ -59,12 +59,14 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
+import com.toptomcruise.missy.v2.data.state.DealDataState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySkeletonCard
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -619,16 +621,32 @@ private fun DealNewPanel(
     }
 }
 
+/** 載入中放骨架卡；讀過沒讀到就照實說。 */
+@Composable
+private fun DealDataNotice(data: DealDataState) {
+    if (data == DealDataState.LOADING) {
+        MissySkeletonCard(contentDescription = "案子資料載入中", modifier = Modifier.testTag("deal-data-loading"))
+    } else {
+        Meta("還沒讀到案子資料")
+    }
+}
+
 @Composable
 fun DealSummaryRows(summary: DealSummaryView, showFacts: Boolean = true, showTodos: Boolean = true) {
-    if (showFacts) {
+    // 票 #337：雲端資料還沒讀到時，空的那一段不能寫成「還沒有」。
+    val ready = summary.data == DealDataState.READY
+    if (!ready && (!showFacts || summary.facts.isEmpty()) && (!showTodos || summary.todos.isEmpty())) {
+        DealDataNotice(summary.data)
+        return
+    }
+    if (showFacts && (ready || summary.facts.isNotEmpty())) {
         T1Text("最新事實", MissyType.label, MissyColors.textSecondary)
         if (summary.facts.isEmpty()) {
             Meta("還沒有事實")
         }
         summary.facts.forEach { fact -> FactCompactRow(fact) }
     }
-    if (showTodos) {
+    if (showTodos && (ready || summary.todos.isNotEmpty())) {
         T1Text("待辦", MissyType.label, MissyColors.textSecondary)
         if (summary.todos.isEmpty()) {
             Meta("還沒有待辦")
@@ -810,11 +828,14 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                 MissyType.titleEntity,
                                 modifier = Modifier.testTag("brand-title"),
                             )
-                            T1Text(
-                                numberWithUnit(page.deals.size, "個案子"),
-                                MissyType.titleRow,
-                                modifier = Modifier.testTag("brand-count"),
-                            )
+                            // 清單還沒讀到時不數：「0 個案子」跟「沒有案子」是同一句話。
+                            if (page.deals.isNotEmpty() || page.data == DealDataState.READY) {
+                                T1Text(
+                                    numberWithUnit(page.deals.size, "個案子"),
+                                    MissyType.titleRow,
+                                    modifier = Modifier.testTag("brand-count"),
+                                )
+                            }
                         }
                         if (page.allBrands.any { it.brandId != page.brandId }) {
                             SmallPillButton("換品牌", onClick = { switching = true }, modifier = Modifier.testTag("brand-switch"))
@@ -829,7 +850,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                         modifier = Modifier.padding(top = MissySpacing.x8),
                     )
                     if (page.deals.isEmpty()) {
-                        Meta("這個品牌底下還沒有案子。")
+                        if (page.data == DealDataState.READY) Meta("這個品牌底下還沒有案子。") else DealDataNotice(page.data)
                     }
                     page.deals.forEach { deal ->
                         val expanded = deal.dealId in open
@@ -1021,7 +1042,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     Modifier.padding(top = MissySpacing.x8),
                 )
                 if (deal.facts.isEmpty()) {
-                    Meta("還沒有事實")
+                    if (deal.data == DealDataState.READY) Meta("還沒有事實") else DealDataNotice(deal.data)
                 }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
