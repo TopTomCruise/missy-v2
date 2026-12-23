@@ -134,6 +134,8 @@ data class ProcessingUi(
     val meetingTitle: String? = null,
     /** 已結束場次的時長；通話摘要卡顯示用，不從筆數推算。 */
     val durationMs: Long = 0,
+    /** 開始整理超過三分鐘（票 #402）：從開始整理算，不是從開始錄音算。 */
+    val draftingSlow: Boolean = false,
 )
 
 data class DraftCardUi(

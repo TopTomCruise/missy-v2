@@ -385,6 +385,8 @@ class FakeCloudApi : CloudApi {
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
+    /** 整理草稿要丟的錯；設著就每次都丟。 */
+    var draftFailure: ApiException? = null
     var getDraftGate: CompletableDeferred<Unit>? = null
     var getDraftFailure: Boolean = false
     /** 下一次補拉要丟 CancellationException（Worker 被換掉、App 被關）：記號要留著等重開再補。 */
@@ -934,6 +936,7 @@ class FakeCloudApi : CloudApi {
         draftCalls += DraftCall(
             recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
         )
+        draftFailure?.let { throw it }
         return draft ?: error("沒有設定草稿")
     }
 
