@@ -310,3 +310,34 @@ describe("額度與失敗", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("只打一個名字：先問，不直接建", () => {
+  const build = (displayName: string) => ({ reply: "", actions: [{ action: "brand.create", fields: { displayName } }] });
+
+  it.each(["海岸印刷", "海岸印刷。", " 「海岸印刷」 "])("第一句只有名字（%s），模型直接要建：改成問一句", async (text) => {
+    const result = await turn(appSaying(build("海岸印刷")), [user(text)]);
+
+    expect(result.body.actions).toBeUndefined();
+    expect(result.body.reply).toBe("你是要新增品牌「海岸印刷」嗎？");
+  });
+
+  it("Missy 問過名字、使用者只回名字：照建", async () => {
+    const result = await turn(appSaying(build("海岸印刷")), [
+      user("幫我新增一個品牌"),
+      { role: "CHAT_ROLE_MISSY", text: "要新增的品牌叫什麼名字？" },
+      user("海岸印刷"),
+    ]);
+
+    expect(result.body.actions).toHaveLength(1);
+  });
+
+  it("上一句 Missy 不是在問：只打名字仍然先問", async () => {
+    const result = await turn(appSaying(build("海岸印刷")), [
+      user("開始錄音"),
+      { role: "CHAT_ROLE_MISSY", text: "開始錄音了。" },
+      user("海岸印刷"),
+    ]);
+
+    expect(result.body.actions).toBeUndefined();
+  });
+});

@@ -79,3 +79,40 @@ describe("不靠列舉說法：講到動作又不是提問、做不到、邀請�
     expect(body.reply).toBe("寄報價單我做不到。");
   });
 });
+
+/** PR #394 第二輪建議：第一次打開就會問的兩句話，正確的回答不能被換掉。 */
+describe("問「我有哪些品牌」「你會做什麼」：回答照原句", () => {
+  async function replyWithBrands(text: string, reply: string) {
+    const app = makeApp({ providers: createFakeProviders({ llm: { chat: () => ({ reply, actions: [] }) } }) });
+    const token = await tokenFor(uniqueWorkspace());
+    for (const [index, name] of ["晴禾選品", "建國木作"].entries()) {
+      await call(app, "POST", "/v1/brands", { token, json: { request_id: `req_claims_${index}`, display_name: name } });
+    }
+    const result = await call<{ reply?: string }>(app, "POST", "/v1/chat/turns", {
+      token,
+      json: { request_id: "req_chat_claims", messages: [{ role: "CHAT_ROLE_USER", text }] },
+    });
+    return result.body.reply;
+  }
+
+  it.each([
+    ["我有哪些品牌", "你的品牌清單有晴禾選品和建國木作。"],
+    ["我有哪些品牌", "你目前有晴禾選品和建國木作。"],
+    ["我有哪些品牌", "清單上有兩個品牌：晴禾選品、建國木作。"],
+    ["我有哪些品牌", "你的品牌清單目前是空的。"],
+    ["你會做什麼", "我會幫你新增品牌、更新商機狀況、開始錄音。"],
+    ["你會做什麼", "我會開始錄音、新增品牌和更新商機狀況。"],
+  ])("%s → %s", async (question, answer) => {
+    expect(await replyWithBrands(question, answer)).toBe(answer);
+  });
+
+  it.each([
+    "已新增晴禾選品。",
+    "山霧美業現在在你的品牌清單裡。",
+    "你清單裡有山霧美業了。",
+    "我會幫你新增山霧美業。",
+    "我會幫你開始錄音。",
+  ])("放行回答不能連宣稱一起放行（%s）", async (claim) => {
+    expect(await replyWithBrands("新增山霧美業", claim)).toBe("我還沒做任何事。可以再說一次你要什麼嗎？");
+  });
+});
