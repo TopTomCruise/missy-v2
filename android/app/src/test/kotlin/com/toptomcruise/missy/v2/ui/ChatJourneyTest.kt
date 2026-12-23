@@ -640,47 +640,53 @@ class ChatJourneyTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
-    fun 截圖_每個狀態_360寬_100與130字級() {
+    fun 截圖_每個狀態_360寬_100字級() = screenshots(1f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
+    fun 截圖_每個狀態_360寬_130字級() = screenshots(1.3f)
+
+    /** 對話面板是另一個視窗，字級要設在系統上；改字級會重建 Activity，所以先設再畫。 */
+    private fun screenshots(scale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(scale)
         val out = java.io.File("build/reports/chat-374").apply { mkdirs() }
         show()
-        for (scale in listOf(1f, 1.3f)) {
-            org.robolectric.RuntimeEnvironment.setFontScale(scale)
-            val suffix = (scale * 100).toInt()
-            shot(out, "empty-$suffix") {}
-            shot(out, "turn-$suffix") {
-                api.chatModel = { plan(create("山霧美業")) }
-                say("新增山霧美業")
-            }
-            val gate = CompletableDeferred<Unit>()
-            shot(out, "waiting-$suffix") {
-                api.chatGate = gate
-                say("新增山霧美業")
-            }
-            gate.complete(Unit)
-            compose.waitForIdle()
-            shot(out, "failed-$suffix") {
-                api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
-                say("新增山霧美業")
-            }
-            shot(out, "offline-$suffix") {
-                api.chatModel = { plan(create("山霧美業")) }
-                say("新增山霧美業")
-                network.setOnline(false)
-                settle { count("沒有網路，連上後再試") > 0 }
-                compose.onNodeWithTag("chat-input").performTextInput("新增晴禾選品")
-            }
-            shot(out, "same-name-$suffix") {
-                api.seedBrand("brand_old", "山霧美業")
-                api.chatModel = { plan(create("山霧美業")) }
-                say("新增山霧美業")
-            }
-            shot(out, "undone-$suffix") {
-                api.chatModel = { plan(create("山霧美業")) }
-                say("新增山霧美業")
-                compose.onNode(hasTag("chat-undo:")).performClick()
-                settle { count("已復原") > 0 }
-            }
+        val suffix = (scale * 100).toInt()
+        shot(out, "empty-$suffix") {}
+        shot(out, "turn-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
         }
+        val gate = CompletableDeferred<Unit>()
+        shot(out, "waiting-$suffix") {
+            api.chatGate = gate
+            say("新增山霧美業")
+        }
+        gate.complete(Unit)
+        compose.waitForIdle()
+        shot(out, "failed-$suffix") {
+            api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+            say("新增山霧美業")
+        }
+        shot(out, "offline-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+            network.setOnline(false)
+            settle { count("沒有網路，連上後再試") > 0 }
+            compose.onNodeWithTag("chat-input").performTextInput("新增晴禾選品")
+        }
+        shot(out, "same-name-$suffix") {
+            api.seedBrand("brand_old", "山霧美業")
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+        }
+        shot(out, "undone-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+            compose.onNode(hasTag("chat-undo:")).performClick()
+            settle { count("已復原") > 0 }
+        }
+        assertEquals(scale, compose.activity.resources.configuration.fontScale)
     }
 
     /** 每張從乾淨的對話開始。 */
