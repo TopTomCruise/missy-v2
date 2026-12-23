@@ -63,7 +63,9 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.TimeSpineRow
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.missyMillis
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -76,7 +78,7 @@ import kotlinx.coroutines.delay
 /** 念出來與寫在句子裡的階段名。 */
 internal fun DealPhase.label(): String = when (this) {
     DealPhase.PROSPECT -> "潛在"
-    DealPhase.PROPOSAL -> "提案／報價"
+    DealPhase.PROPOSAL -> "提案\u2060／報價"
     DealPhase.NEGOTIATION -> "議價"
     DealPhase.WON -> "成交"
     DealPhase.LOST -> "未成交"
@@ -318,7 +320,7 @@ internal fun BrandStageBar(
                         role = Role.Tab,
                         onClick = { onSelect(if (isSelected) null else stage) },
                     )
-                    .semantics { contentDescription = "${stage.label()} $count 家" }
+                    .semantics { contentDescription = "${stage.label()} ${numberWithUnit(count, "家")}" }
                     .testTag("stage-bar:${stage.name}")
                     .alpha(if (selected != null && !isSelected) 0.55f else 1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -361,13 +363,13 @@ internal fun BrandStageFilterChip(stage: DealPhase, count: Int, onClear: () -> U
             .clip(RoundedCornerShape(24.dp))
             .background(MissyColors.textPrimary)
             .clickable(role = Role.Button, onClick = onClear)
-            .semantics { contentDescription = "清除篩選：${stage.label()} $count 家" }
+            .semantics { contentDescription = "清除篩選：${stage.label()} ${numberWithUnit(count, "家")}" }
             .testTag("stage-filter-chip")
             .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("${formatStageLabel(stage)} · $count 家", style = MissyType.label, color = MissyColors.textInverse)
+        Text(metaLine(listOf(formatStageLabel(stage), numberWithUnit(count, "家"))), style = MissyType.label, color = MissyColors.textInverse)
         Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textInverse, modifier = Modifier.size(20.dp))
     }
 }

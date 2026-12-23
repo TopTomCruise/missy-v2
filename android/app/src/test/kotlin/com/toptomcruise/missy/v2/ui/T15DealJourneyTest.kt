@@ -1377,7 +1377,7 @@ class T15DealJourneyTest {
     }
 
     private fun ladderOrNull(): String? = compose.onAllNodes(tagMatcher("stage-ladder"))
-        .fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+        .fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()?.let(::normalize)
 
     private fun ladder(): String = requireNotNull(ladderOrNull())
 
@@ -1393,7 +1393,7 @@ class T15DealJourneyTest {
     }
 
     private fun bar(stage: String): String = compose.onNodeWithTag("stage-bar:$stage")
-        .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+        .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString().let(::normalize)
 
     private fun top(tag: String): Float {
         waitForTag(tag)

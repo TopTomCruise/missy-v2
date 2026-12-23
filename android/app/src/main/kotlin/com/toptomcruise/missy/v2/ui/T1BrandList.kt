@@ -48,6 +48,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /** 票 #366：按「品牌」先看到所有品牌；點一列進品牌頁，右上直接新增。 */
@@ -182,7 +183,7 @@ private fun BrandSections(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T1Text(
-                "已結束 · ${numberWithUnit(ended.size, "家")}",
+                metaLine(listOf("已結束", numberWithUnit(ended.size, "家"))),
                 MissyType.label,
                 MissyColors.textSecondary,
                 Modifier.weight(1f),

@@ -46,7 +46,7 @@ class BrandStageLadderTest {
 
     @Test
     fun 畫面上的短標籤和念出來的一樣() {
-        DealPhase.entries.forEach { assertEquals(it.label(), formatStageLabel(it).replace("\u2060", "")) }
+        DealPhase.entries.forEach { assertEquals(it.label().replace("\u2060", ""), formatStageLabel(it).replace("\u2060", "")) }
     }
 
     @Test
