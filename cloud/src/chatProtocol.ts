@@ -165,11 +165,18 @@ function fold(text: string): { readonly folded: string; readonly chars: readonly
   return { folded, chars, at };
 }
 
-/** 模型給的名字只用來找位置：回傳的是使用者自己打的那幾個字；沒打過就是 null。 */
+/**
+ * 模型給的名字只用來找位置：回傳的是使用者自己打的那幾個字；沒打過就是 null。
+ * 他打過一模一樣的字就用那個；整段對話都沒有才忽略大小寫、空格、台／臺（不然「acme 改名成 ACME」會抓回舊名）。
+ */
 function typedByUser(name: string, turns: readonly ChatTurn[]): string | null {
-  const needle = fold(toTaiwanTraditional(name)).folded;
+  const traditional = toTaiwanTraditional(name);
+  const needle = fold(traditional).folded;
   const exact = fold(name).folded;
   if (exact.length === 0) return null;
+  const said = turns.filter((turn) => turn.role === "user");
+  const same = [name.trim(), traditional.trim()].find((candidate) => said.some((turn) => turn.text.includes(candidate)));
+  if (same !== undefined) return same;
   for (let index = turns.length - 1; index >= 0; index--) {
     const turn = turns[index];
     if (turn === undefined || turn.role !== "user") continue;
