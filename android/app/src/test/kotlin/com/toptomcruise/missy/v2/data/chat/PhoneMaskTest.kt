@@ -44,7 +44,8 @@ class PhoneMaskTest {
             .`as` { a, b, c, shape -> Phone(shape.format(a, b, c), a + b + c) }
         val extension = Combinators.combine(number(4), number(4), number(3), Arbitraries.of("#", " 分機 ", "分機", " 轉 ", " ext. "))
             .`as` { a, b, x, mark -> Phone("02-$a-$b$mark$x", a + b) }
-        val local = Combinators.combine(Arbitraries.integers().between(2500, 8999), number(4)).`as` { a, b -> Phone("$a-$b", "$a$b") }
+        val local = Combinators.combine(Arbitraries.integers().between(2500, 8999), number(4), Arbitraries.of("-", " "))
+            .`as` { a, b, s -> Phone("$a$s$b", "$a$b") }
         return Arbitraries.oneOf(mobile, landline, international, extension, local)
             .flatMap { phone -> Arbitraries.of(phone, Phone(fullWidth(phone.written), phone.core)) }
     }
@@ -76,9 +77,18 @@ class PhoneMaskTest {
         val untouched = listOf(
             "預算 1,200,000 元", "報價 $500000", "NT$ 3000-5000", "預算 3000-5000 元", "2026-12-23 開會", "2026/12/23",
             "12月23日 14:30", "統編 12345678", "統編 03707901", "在 12 樓之 3", "版本 v1.2.3", "版本 2.10.0",
-            "2024-2025 年度", "1,500-2000 之間", "訂單 10 箱", "第 1024 次", "0.5%", "5000萬",
+            "2024-2025 年度", "2024 2025 年度", "預算 3000 5000", "3000 5000 元", "卡號 4111 1111 1111 1111", "1,500-2000 之間", "訂單 10 箱", "第 1024 次", "0.5%", "5000萬",
         )
         for (text in untouched) assertEquals(text, PhoneMask().mask(text))
+    }
+
+    @Test
+    fun `市話帶空白也不能送出去`() {
+        val leaked = listOf("市話 2712 3456", "他電話是 2712 3456", "電話：２７１２　３４５６", "公司電話 (02) 2712 3456", "電話 2712-3456", "手機 0912 345 678")
+            .map { it to PhoneMask().mask(it) }
+            .filter { (_, masked) -> digits(masked.replace(Regex("〔電話\\d+〕"), "")).isNotEmpty() }
+
+        assertEquals(emptyList<Any>(), leaked)
     }
 
     @Test

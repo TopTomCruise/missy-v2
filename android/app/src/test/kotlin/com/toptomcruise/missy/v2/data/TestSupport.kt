@@ -427,6 +427,7 @@ class FakeCloudApi : CloudApi {
     var chatGate: CompletableDeferred<Unit>? = null
     val undoBrandCalls = mutableListOf<String>()
     var undoBrandFailure: ApiException? = null
+    var undoBrandGate: CompletableDeferred<Unit>? = null
 
     override suspend fun chatTurn(request: com.toptomcruise.missy.v2.ChatTurnRequest): com.toptomcruise.missy.v2.ChatTurnResponse {
         failIfExpired()
@@ -442,6 +443,7 @@ class FakeCloudApi : CloudApi {
     override suspend fun undoCreateBrand(brandId: String) {
         failIfExpired()
         undoBrandCalls += brandId
+        undoBrandGate?.await()
         undoBrandFailure?.let { failure ->
             undoBrandFailure = null
             throw failure

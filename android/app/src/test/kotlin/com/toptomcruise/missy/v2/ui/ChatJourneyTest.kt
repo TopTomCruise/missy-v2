@@ -636,6 +636,170 @@ class ChatJourneyTest {
         assertEquals(T1Screen.Home, ui().screen)
     }
 
+    // ---------------------------------------------------------------- 審查退修（PR #397）
+
+    @Test
+    fun 對話變長後_送出的話與等待與回覆都看得到() {
+        show()
+        openChat()
+        repeat(12) { at ->
+            api.chatModel = { ChatTurnResponse.newBuilder().setReply("回覆$at。").build() }
+            say("前面第${at}句")
+        }
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { ChatTurnResponse.newBuilder().setReply("最新的回覆。").build() }
+
+        say("最新的一句")
+
+        assertSays("最新的一句")
+        compose.onNodeWithTag("chat-waiting").assertExists()
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertSays("最新的回覆。")
+    }
+
+    @Test
+    fun 在商機頁一次說更新狀況和開始錄音_錄音不能被吞掉() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus(), record()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+        settle { ui().dealPage?.dealId == DEAL }
+        openChat()
+
+        say("更新狀況，然後開始錄音")
+
+        assertEquals("說了開始錄音就要開始", 1, startedRecordings())
+    }
+
+    @Test
+    fun 在別頁一次說更新狀況和開始錄音_更新狀況不能無聲消失() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus(), record()) }
+        show()
+        openChat()
+
+        say("更新狀況，然後開始錄音")
+
+        assertEquals(1, startedRecordings())
+        val told = repository.chat.log.entries().any { it.kind != com.toptomcruise.missy.v2.data.chat.ChatKind.USER && it.text.contains("更新狀況") }
+        assertTrue("選商機的面板還在，或對話裡交代一句", exists("deal-pick-row:$DEAL") || told)
+    }
+
+    @Test
+    fun 等待回覆時_復原不是按了沒反應() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.chatGate = CompletableDeferred()
+        say("我有哪些品牌")
+
+        val undo = compose.onNode(hasTag("chat-undo:"))
+        val enabled = !undo.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+        undo.performClick()
+        compose.waitForIdle()
+
+        assertTrue("按得下去就要有動作", !enabled || api.undoBrandCalls.size == 1)
+    }
+
+    @Test
+    fun 雲端已建好但App被關掉_重開再送一次是同一家不是同名() {
+        api.createBrandGate = CompletableDeferred()
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        settle { api.brandCreateCalls.size == 1 }
+        rebuildPresenter()
+        api.createBrandGate = null
+        // 請求其實到了雲端，只是手機沒等到回應。
+        kotlinx.coroutines.runBlocking { api.createBrand(api.brandCreateCalls[0].requestId, "山霧美業") }
+
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals(1, api.brands.size)
+        assertNever("已經有「山霧美業」了")
+    }
+
+    @Test
+    fun 等待回覆時_再送一次與再試一次都不能按() {
+        api.createBrandFailure = ApiException.network(java.io.IOException("offline"))
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        say("新增晴禾選品")
+        api.chatGate = CompletableDeferred()
+
+        say("我有哪些品牌")
+
+        val retries = compose.onAllNodes(hasTag("chat-retry:"))
+        retries.assertCountEquals(2)
+        retries[0].assertIsNotEnabled()
+        retries[1].assertIsNotEnabled()
+    }
+
+    @Test
+    fun 復原還沒做完時_送出鍵不能按_打的字留著() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.undoBrandGate = CompletableDeferred()
+        compose.onNode(hasTag("chat-undo:")).performClick()
+
+        compose.onNodeWithTag("chat-input").performTextInput("新增晴禾選品")
+
+        compose.onNodeWithTag("chat-send").assertIsNotEnabled()
+        assertSays("新增晴禾選品")
+    }
+
+    @Test
+    fun 從首頁說更新狀況_挑商機後返回回首頁() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        openChat()
+
+        say("更新狀況")
+        settle { exists("deal-pick-row:$DEAL") }
+        compose.onNodeWithTag("deal-pick-row:$DEAL").performClick()
+        settle { ui().statusCompose?.dealId == DEAL && ui().dealPage != null }
+
+        pressSystemBack()
+        pressSystemBack()
+        settle { ui().screen == T1Screen.Home }
+    }
+
+    @Test
+    fun 在品牌頁挑別的品牌的商機_返回回原本那個品牌() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        seedDeal("deal_other", "brand_other", "另一個品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        openChat()
+
+        say("更新狀況")
+        settle { exists("deal-pick-row:deal_other") }
+        compose.onNodeWithTag("deal-pick-row:deal_other").performClick()
+        settle { ui().statusCompose?.dealId == "deal_other" && ui().dealPage != null }
+
+        pressSystemBack()
+        pressSystemBack()
+        settle { ui().screen == T1Screen.Brand && ui().brandPage?.brandId == BRAND }
+    }
+
     // ---------------------------------------------------------------- 截圖（不比對像素，給人看）
 
     @Test

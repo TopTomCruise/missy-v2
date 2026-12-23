@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,14 +98,22 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MissyColors.textPrimary)
             }
         }
+        // 有新的一則或開始等回覆就回到最下面（V0 `MissyChat.kt`：最新的是清單第一項）。
+        val listState = rememberLazyListState()
+        val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
+        LaunchedEffect(chat.items.lastOrNull()?.id, chat.waiting) {
+            if (motion) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+        }
         LazyColumn(
+            state = listState,
             reverseLayout = true,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         ) {
             if (chat.waiting) item(key = "waiting") { ChatLoadingSkeleton() }
-            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online, actions) }
+            // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
+            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, actions) }
             if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
         val note = if (!chat.online) "沒有網路，連上後再試" else chat.notice
@@ -115,20 +124,20 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
                 actions.setChatDraft(it)
             },
             note = note,
-            canSend = chat.online && !chat.waiting && text.isNotBlank(),
+            canSend = chat.online && !chat.busy && text.isNotBlank(),
             onSend = { actions.sendChat(text) },
         )
     }
 }
 
 @Composable
-private fun ChatItem(item: ChatItemView, online: Boolean, actions: T1Actions) {
+private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
     val retry: (@Composable () -> Unit)? = item.retryLabel?.let { label ->
         {
             SmallPillButton(
                 label,
                 onClick = { actions.retryChat(item.id) },
-                enabled = online,
+                enabled = canAct,
                 modifier = Modifier.testTag("chat-retry:${item.id}"),
             )
         }
@@ -138,7 +147,7 @@ private fun ChatItem(item: ChatItemView, online: Boolean, actions: T1Actions) {
     } else {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
-            item.card?.let { ChatBrandCard(item.id, it, online, actions) }
+            item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
             retry?.invoke()
         }
     }
@@ -146,7 +155,7 @@ private fun ChatItem(item: ChatItemView, online: Boolean, actions: T1Actions) {
 
 /** 品牌卡就是品牌清單那一列（[BrandRow]）；下面多一顆「復原」。 */
 @Composable
-private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, online: Boolean, actions: T1Actions) {
+private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Boolean, actions: T1Actions) {
     BrandCard {
         val row = card.row
         if (row != null) {
@@ -162,7 +171,7 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, online: Bool
                 SmallPillButton(
                     "復原",
                     onClick = { actions.undoChatBrand(entryId) },
-                    enabled = online && !card.undoing,
+                    enabled = canAct,
                     modifier = Modifier.testTag("chat-undo:$entryId"),
                 )
             }

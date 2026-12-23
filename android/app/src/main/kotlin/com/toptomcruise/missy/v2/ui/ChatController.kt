@@ -84,6 +84,7 @@ internal class ChatController(
             draftSeq = draftSeq,
             online = online(),
             waiting = entries.any { it.kind == ChatKind.USER && it.id in working },
+            busy = working.isNotEmpty(),
             notice = notice,
         )
     }
@@ -106,7 +107,6 @@ internal class ChatController(
                 else -> null
             },
             canUndo = entry.state == ChatState.CREATED && row != null && data.chat.brandUnused(id),
-            undoing = entry.id in working,
         )
     }
 
@@ -360,6 +360,8 @@ data class ChatView(
     val draftSeq: Int = 0,
     val online: Boolean = true,
     val waiting: Boolean = false,
+    /** 有一件事正在做（送、再試、復原）；這時其他鈕按了不會有反應，所以反灰。 */
+    val busy: Boolean = false,
     val notice: String? = null,
 )
 
@@ -378,5 +380,4 @@ data class ChatBrandCardView(
     val row: BrandRowView?,
     val note: String? = null,
     val canUndo: Boolean = false,
-    val undoing: Boolean = false,
 )
