@@ -39,6 +39,7 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.LazyStringArrayList.emptyList();
     notes_ = java.util.Collections.emptyList();
     appliedUpdates_ = java.util.Collections.emptyList();
+    meddic_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -361,6 +362,67 @@ private static final long serialVersionUID = 0L;
     return appliedUpdates_.get(index);
   }
 
+  public static final int MEDDIC_FIELD_NUMBER = 8;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence> meddic_;
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence> getMeddicList() {
+    return meddic_;
+  }
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder> 
+      getMeddicOrBuilderList() {
+    return meddic_;
+  }
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  @java.lang.Override
+  public int getMeddicCount() {
+    return meddic_.size();
+  }
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealMeddicEvidence getMeddic(int index) {
+    return meddic_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder getMeddicOrBuilder(
+      int index) {
+    return meddic_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -395,6 +457,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < appliedUpdates_.size(); i++) {
       output.writeMessage(7, appliedUpdates_.get(i));
+    }
+    for (int i = 0; i < meddic_.size(); i++) {
+      output.writeMessage(8, meddic_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -436,6 +501,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, appliedUpdates_.get(i));
     }
+    for (int i = 0; i < meddic_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(8, meddic_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -468,6 +537,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getNotesList())) return false;
     if (!getAppliedUpdatesList()
         .equals(other.getAppliedUpdatesList())) return false;
+    if (!getMeddicList()
+        .equals(other.getMeddicList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -504,6 +575,10 @@ private static final long serialVersionUID = 0L;
     if (getAppliedUpdatesCount() > 0) {
       hash = (37 * hash) + APPLIED_UPDATES_FIELD_NUMBER;
       hash = (53 * hash) + getAppliedUpdatesList().hashCode();
+    }
+    if (getMeddicCount() > 0) {
+      hash = (37 * hash) + MEDDIC_FIELD_NUMBER;
+      hash = (53 * hash) + getMeddicList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -644,6 +719,7 @@ private static final long serialVersionUID = 0L;
         internalGetTodosFieldBuilder();
         internalGetNotesFieldBuilder();
         internalGetAppliedUpdatesFieldBuilder();
+        internalGetMeddicFieldBuilder();
       }
     }
     @java.lang.Override
@@ -686,6 +762,13 @@ private static final long serialVersionUID = 0L;
         appliedUpdatesBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000040);
+      if (meddicBuilder_ == null) {
+        meddic_ = java.util.Collections.emptyList();
+      } else {
+        meddic_ = null;
+        meddicBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000080);
       return this;
     }
 
@@ -754,6 +837,15 @@ private static final long serialVersionUID = 0L;
         result.appliedUpdates_ = appliedUpdates_;
       } else {
         result.appliedUpdates_ = appliedUpdatesBuilder_.build();
+      }
+      if (meddicBuilder_ == null) {
+        if (((bitField0_ & 0x00000080) != 0)) {
+          meddic_ = java.util.Collections.unmodifiableList(meddic_);
+          bitField0_ = (bitField0_ & ~0x00000080);
+        }
+        result.meddic_ = meddic_;
+      } else {
+        result.meddic_ = meddicBuilder_.build();
       }
     }
 
@@ -910,6 +1002,32 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (meddicBuilder_ == null) {
+        if (!other.meddic_.isEmpty()) {
+          if (meddic_.isEmpty()) {
+            meddic_ = other.meddic_;
+            bitField0_ = (bitField0_ & ~0x00000080);
+          } else {
+            ensureMeddicIsMutable();
+            meddic_.addAll(other.meddic_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.meddic_.isEmpty()) {
+          if (meddicBuilder_.isEmpty()) {
+            meddicBuilder_.dispose();
+            meddicBuilder_ = null;
+            meddic_ = other.meddic_;
+            bitField0_ = (bitField0_ & ~0x00000080);
+            meddicBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetMeddicFieldBuilder() : null;
+          } else {
+            meddicBuilder_.addAllMessages(other.meddic_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1006,6 +1124,19 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 58
+            case 66: {
+              com.toptomcruise.missy.v2.DealMeddicEvidence m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DealMeddicEvidence.parser(),
+                      extensionRegistry);
+              if (meddicBuilder_ == null) {
+                ensureMeddicIsMutable();
+                meddic_.add(m);
+              } else {
+                meddicBuilder_.addMessage(m);
+              }
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2429,6 +2560,318 @@ private static final long serialVersionUID = 0L;
         appliedUpdates_ = null;
       }
       return appliedUpdatesBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence> meddic_ =
+      java.util.Collections.emptyList();
+    private void ensureMeddicIsMutable() {
+      if (!((bitField0_ & 0x00000080) != 0)) {
+        meddic_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DealMeddicEvidence>(meddic_);
+        bitField0_ |= 0x00000080;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealMeddicEvidence, com.toptomcruise.missy.v2.DealMeddicEvidence.Builder, com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder> meddicBuilder_;
+
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence> getMeddicList() {
+      if (meddicBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(meddic_);
+      } else {
+        return meddicBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public int getMeddicCount() {
+      if (meddicBuilder_ == null) {
+        return meddic_.size();
+      } else {
+        return meddicBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealMeddicEvidence getMeddic(int index) {
+      if (meddicBuilder_ == null) {
+        return meddic_.get(index);
+      } else {
+        return meddicBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder setMeddic(
+        int index, com.toptomcruise.missy.v2.DealMeddicEvidence value) {
+      if (meddicBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMeddicIsMutable();
+        meddic_.set(index, value);
+        onChanged();
+      } else {
+        meddicBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder setMeddic(
+        int index, com.toptomcruise.missy.v2.DealMeddicEvidence.Builder builderForValue) {
+      if (meddicBuilder_ == null) {
+        ensureMeddicIsMutable();
+        meddic_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        meddicBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder addMeddic(com.toptomcruise.missy.v2.DealMeddicEvidence value) {
+      if (meddicBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMeddicIsMutable();
+        meddic_.add(value);
+        onChanged();
+      } else {
+        meddicBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder addMeddic(
+        int index, com.toptomcruise.missy.v2.DealMeddicEvidence value) {
+      if (meddicBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMeddicIsMutable();
+        meddic_.add(index, value);
+        onChanged();
+      } else {
+        meddicBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder addMeddic(
+        com.toptomcruise.missy.v2.DealMeddicEvidence.Builder builderForValue) {
+      if (meddicBuilder_ == null) {
+        ensureMeddicIsMutable();
+        meddic_.add(builderForValue.build());
+        onChanged();
+      } else {
+        meddicBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder addMeddic(
+        int index, com.toptomcruise.missy.v2.DealMeddicEvidence.Builder builderForValue) {
+      if (meddicBuilder_ == null) {
+        ensureMeddicIsMutable();
+        meddic_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        meddicBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder addAllMeddic(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DealMeddicEvidence> values) {
+      if (meddicBuilder_ == null) {
+        ensureMeddicIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, meddic_);
+        onChanged();
+      } else {
+        meddicBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder clearMeddic() {
+      if (meddicBuilder_ == null) {
+        meddic_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000080);
+        onChanged();
+      } else {
+        meddicBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public Builder removeMeddic(int index) {
+      if (meddicBuilder_ == null) {
+        ensureMeddicIsMutable();
+        meddic_.remove(index);
+        onChanged();
+      } else {
+        meddicBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealMeddicEvidence.Builder getMeddicBuilder(
+        int index) {
+      return internalGetMeddicFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder getMeddicOrBuilder(
+        int index) {
+      if (meddicBuilder_ == null) {
+        return meddic_.get(index);  } else {
+        return meddicBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder> 
+         getMeddicOrBuilderList() {
+      if (meddicBuilder_ != null) {
+        return meddicBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(meddic_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealMeddicEvidence.Builder addMeddicBuilder() {
+      return internalGetMeddicFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DealMeddicEvidence.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealMeddicEvidence.Builder addMeddicBuilder(
+        int index) {
+      return internalGetMeddicFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DealMeddicEvidence.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #411：這一案各場草稿的 MEDDIC 依據
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealMeddicEvidence meddic = 8 [json_name = "meddic"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealMeddicEvidence.Builder> 
+         getMeddicBuilderList() {
+      return internalGetMeddicFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealMeddicEvidence, com.toptomcruise.missy.v2.DealMeddicEvidence.Builder, com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder> 
+        internalGetMeddicFieldBuilder() {
+      if (meddicBuilder_ == null) {
+        meddicBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DealMeddicEvidence, com.toptomcruise.missy.v2.DealMeddicEvidence.Builder, com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder>(
+                meddic_,
+                ((bitField0_ & 0x00000080) != 0),
+                getParentForChildren(),
+                isClean());
+        meddic_ = null;
+      }
+      return meddicBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealSnapshot)

@@ -191,6 +191,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.cancelLogoutAll",
             "android:T1Actions.openDraft",
             "android:T1Actions.openDraftById",
+            "android:T1Actions.openMeddicSource",
             "android:T1Actions.openTodoById",
             "android:T1Actions.openDueEdit",
             "android:T1Actions.closeDueEdit",

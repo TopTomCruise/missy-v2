@@ -901,6 +901,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         }
                     }
                 }
+                key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
                 key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
                 T1Text(

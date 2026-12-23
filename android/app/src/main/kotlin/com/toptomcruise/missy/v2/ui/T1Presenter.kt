@@ -1617,6 +1617,19 @@ class T1Presenter(
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
     }
 
+    override fun openMeddicSource(draftId: String) {
+        val data = repository ?: return
+        if (data.canOpenDraft(draftId)) return openDraftById(draftId, DraftTab.Meddic)
+        // 換手機：來源在雲端快照裡、整份草稿還沒抓下來。抓到時人已經離開這個商機就不搶畫面。
+        val dealId = _ui.value.dealPage?.dealId
+        boundScope.launch {
+            withContext(Dispatchers.IO) { runCatching { data.refreshDraft(draftId) } }
+            if (_ui.value.screen == T1Screen.Deal && _ui.value.dealPage?.dealId == dealId) {
+                openDraftById(draftId, DraftTab.Meddic)
+            }
+        }
+    }
+
     // 票 #340：從通知直接打開的頁沒有上一頁，返回回「下一步」。
     fun openDraftFromNotification(draftId: String, tab: DraftTab) {
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab, fromNotification = true) }

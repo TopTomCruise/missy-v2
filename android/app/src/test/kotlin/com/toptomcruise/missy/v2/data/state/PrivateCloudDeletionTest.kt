@@ -368,6 +368,33 @@ class PrivateCloudDeletionTest : AccountSwitchTestBase() {
     }
 
     @Test
+    fun `標成私人後手機快取的商機快照讀不到那一場的 MEDDIC 依據，復原回得來`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val vault = account.vault
+        val call = app.privateCall("meddic", dealId = "deal_meddic")
+        fun meddic(fromDraft: String) = com.toptomcruise.missy.v2.DealMeddicEvidence.newBuilder()
+            .setEvidence(com.toptomcruise.missy.v2.FacetEvidence.newBuilder().setDraftId(fromDraft).setFacetKey("E").setPoint("總部決定"))
+            .build()
+        vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(WORKSPACE)
+                .setDeal(Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId("deal_meddic").setBrandId("brand_1").setRevision(1))
+                .addMeddic(meddic(call.draftId))
+                .addMeddic(meddic("draft_elsewhere"))
+                .build(),
+        )
+        fun readable() = vault.dealSnapshot("deal_meddic")!!.meddicList.map { it.evidence.draftId }
+
+        val token = requireNotNull(account.repository.markPrivateCall(call.draftId))
+
+        assertEquals(listOf("draft_elsewhere"), readable())
+
+        assertTrue(account.repository.restorePrivateCall(token))
+        assertEquals(listOf(call.draftId, "draft_elsewhere"), readable())
+    }
+
+    @Test
     fun `更新狀況新增、掛在這場草稿下的待辦不跟著刪`() = runBlocking {
         val app = launchApp().signedInApp()
         val account = app.currentAccount()

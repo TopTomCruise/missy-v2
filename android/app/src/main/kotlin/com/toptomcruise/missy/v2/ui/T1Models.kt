@@ -528,6 +528,9 @@ data class DealSummaryView(
     /** 票 #396：往來脊與套用過的更新狀況。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
+    /** 票 #411：小蛇卡的六格。 */
+    val meddic: List<com.toptomcruise.missy.v2.data.domain.MeddicCell> =
+        com.toptomcruise.missy.v2.data.domain.meddicCells(emptyList()),
 )
 
 data class DealChoiceView(
@@ -1225,6 +1228,8 @@ interface T1Actions {
     fun retryProcessing(recordingId: String) = Unit
     fun openDraft(tab: DraftTab) = Unit
     fun openDraftById(draftId: String, tab: DraftTab = DraftTab.Summary) = Unit
+    /** 票 #411：小蛇卡的來源開那一場的 MEDDIC；本機沒有那份草稿就先向雲端拿。 */
+    fun openMeddicSource(draftId: String) = Unit
     /** 通知帶 todo_id：只開那一件；讀不到就留在原畫面用現有提示。 */
     fun openTodoById(todoId: String) = Unit
     /** 在單件待辦頁原地長出改期限區；不跳頁。 */

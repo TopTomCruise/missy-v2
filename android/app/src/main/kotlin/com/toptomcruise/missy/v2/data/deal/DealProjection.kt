@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.domain.meddicCells
 import com.toptomcruise.missy.v2.data.timeline.dealTimeline
 import com.toptomcruise.missy.v2.data.timeline.timelineSpine
 import com.toptomcruise.missy.v2.BrandFact
@@ -87,7 +88,7 @@ object DealProjection {
         )
     }
 
-    /** 票 #396：往來只有品牌頁與商機頁要看，選案清單不算。 */
+    /** 票 #396、#411：往來與 MEDDIC 只有品牌頁與商機頁要看，選案清單不算。 */
     private fun withTimeline(vault: Vault, summary: DealSummaryUi, nowMs: Long, zone: ZoneId): DealSummaryUi =
         summary.copy(
             timeline = timelineSpine(
@@ -95,6 +96,7 @@ object DealProjection {
                 Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
             ),
             appliedUpdates = vault.dealSnapshot(summary.dealId)?.appliedUpdatesList.orEmpty(),
+            meddic = meddicCells(dealMeddicSources(vault, summary.dealId, zone)),
         )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */

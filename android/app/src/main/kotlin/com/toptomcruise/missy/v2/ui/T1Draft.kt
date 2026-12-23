@@ -78,6 +78,8 @@ import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.domain.MeddicState
+import com.toptomcruise.missy.v2.data.domain.facetState
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
@@ -859,19 +861,14 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
     }
 }
 
-private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone = when {
-    facet.pendingId != null -> {
-        when (draft.pending.firstOrNull { it.id == facet.pendingId }?.status) {
-            PendingStatus.PENDING_STATUS_ANSWERED -> EvidenceTone.Manual
-            // 只是結束這一題，沒有多出依據。
-            PendingStatus.PENDING_STATUS_NOT_DISCUSSED, PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN -> EvidenceTone.Gap
-            else -> EvidenceTone.Pending
-        }
+private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone {
+    val pendingStatus = draft.pending.firstOrNull { it.id == facet.pendingId }?.status
+    return when (facetState(facet.status, facet.pendingId != null, pendingStatus, facet.note)) {
+        MeddicState.CONFIRMED, MeddicState.EVIDENCE -> EvidenceTone.Pen
+        MeddicState.MANUAL -> EvidenceTone.Manual
+        MeddicState.NEEDS_REVIEW -> EvidenceTone.Pending
+        MeddicState.GAP -> EvidenceTone.Gap
     }
-    facet.note.isNotEmpty() || facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_USER -> EvidenceTone.Manual
-    facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING -> EvidenceTone.Pending
-    facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED -> EvidenceTone.Gap
-    else -> EvidenceTone.Pen
 }
 
 /** 摘要與 MEDDIC 共用同一份判斷：進度條畫的 tones 與「N／6 有依據」的 covered 出自同一張清單。 */

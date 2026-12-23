@@ -130,6 +130,7 @@ class PrivateCloudDeletions internal constructor(
             .clearTodos().addAllTodos(todos)
             .clearDraftIds().addAllDraftIds(snapshot.draftIdsList.filterNot { it in draftIds })
             .clearAppliedUpdates().addAllAppliedUpdates(applied)
+            .clearMeddic().addAllMeddic(snapshot.meddicList.filterNot { it.evidence.draftId in draftIds })
             .build()
     }
 

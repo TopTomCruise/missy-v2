@@ -51,6 +51,9 @@ fun concentricRadius(outer: Dp, padding: Dp): Dp = maxOf(outer - padding, 4.dp)
 
 /** DESIGN.md sizes that are not spacing (touch targets, clearances, sheet parts). */
 object MissySizes {
+    /** 商機頁 MEDDIC 卡上的小蛇寬（V0 同值）。 */
+    val brandHeaderSnakeWidth = 78.dp
+
     /** §1.1 / §6: every touch target is at least 48dp. */
     val minTouch = 48.dp
     /** §1.1: whole-row tap targets are at least 56dp tall. */

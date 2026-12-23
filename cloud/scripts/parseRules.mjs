@@ -6,11 +6,13 @@ export const PARSE_BUDGET = {
   "src/app.ts": 2,
   "src/auth.ts": 1,
   "src/dealUpdateApply.ts": 1,
+  "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
   "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,
-  "src/workspace-do.ts": 38,
+  "src/rows.ts": 1,
+  "src/workspace-do.ts": 34,
 };
 
 // 每條路由把 DO 回的 JSON 原樣轉出去的固定寫法，不算（解析的是自己寫出去的東西）。
