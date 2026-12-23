@@ -70,6 +70,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySkeletonCard
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
@@ -1018,6 +1019,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .missyImeRoom()
                     .verticalScroll(rememberScrollState())
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySizes.actionBarClearance),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
