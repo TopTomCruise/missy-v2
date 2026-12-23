@@ -205,8 +205,8 @@ sealed interface DueReplyState {
  * 這裡不直接碰 OkHttp 或 SQL；所有寫入都經過 Vault／DraftEditor（單一資料來源）。
  */
 class MissyRepository(
-    private val vault: Vault,
-    private val editor: DraftEditor,
+    internal val vault: Vault,
+    internal val editor: DraftEditor,
     private val processor: ProcessingCoordinator,
     private val clock: Clock,
     private val appContext: Context,
@@ -227,7 +227,7 @@ class MissyRepository(
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
     /** 歸案佇列與案子快取；舊測試沒接時只有畫面資料，不會送網路。 */
-    private val deals: DealCoordinator? = null,
+    internal val deals: DealCoordinator? = null,
     dealNoticesFlow: SharedFlow<String>? = null,
     /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,

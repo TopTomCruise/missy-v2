@@ -1788,6 +1788,113 @@ class ChatJourneyTest {
         )
     }
 
+    // ---- 票 #409 第二輪複審附的 ----
+
+    private fun pageOf(id: String) {
+        closeChat()
+        compose.runOnUiThread { presenter.value.openEditContact(id) }
+        settle { exists("contact-editor") }
+    }
+
+    @Test
+    fun 頁面改名字按返回_存成就離開() {
+        val id = addedContact()
+        pageOf(id)
+        type(id, ContactField.NAME, "林美玉")
+        pressSystemBack()
+        settle { ui().contactEditor == null }
+        assertEquals("林美玉", savedContacts().single().name)
+        assertEquals("林美玉", api.contacts.values.single().name)
+        assertEquals(1, api.contactUpdateCalls.size)
+    }
+
+    @Test
+    fun 沒存成再按返回問一次_放棄就真的清掉() {
+        val id = addedContact()
+        pageOf(id)
+        type(id, ContactField.EMAIL, "lin@")
+        pressSystemBack()
+        settle { exists("contact-error:$id:EMAIL") }
+        pressSystemBack()
+        settle { exists("contact-leave-discard") }
+        compose.onNodeWithTag("contact-leave-discard").performClick()
+        settle { ui().contactEditor == null }
+        compose.runOnUiThread { presenter.value.openEditContact(id) }
+        settle { exists("contact-editor") }
+        assertFalse(exists("contact-input:$id:EMAIL"))
+        assertEquals("", savedContacts().single().email.orEmpty())
+    }
+
+    @Test
+    fun 沒存成再按返回_繼續編輯字還在() {
+        val id = addedContact()
+        pageOf(id)
+        type(id, ContactField.EMAIL, "lin@")
+        pressSystemBack()
+        settle { exists("contact-error:$id:EMAIL") }
+        pressSystemBack()
+        settle { exists("contact-leave-continue") }
+        compose.onNodeWithTag("contact-leave-continue").performClick()
+        settle { !exists("contact-leave-continue") }
+        assertSays("lin@")
+    }
+
+    @Test
+    fun 兩張卡_打到一半點另一張_字還在_完成只存一次() {
+        val id = addedContact()
+        say("山霧美業的窗口還有林經理")
+        val names = compose.onAllNodes(hasTestTag("contact-value:$id:NAME"))
+        names[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$id:NAME"))).performTextReplacement("林美玉")
+        compose.waitForIdle()
+        compose.onNodeWithTag("contact-value:$id:NAME").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$id:NAME"))).assert(hasText("林美玉"))
+        assertEquals(0, api.contactUpdateCalls.size)
+        compose.onNodeWithTag("contact-field-done:$id:NAME").performScrollTo().performClick()
+        settle { savedContacts().single().name == "林美玉" }
+        assertEquals(1, api.contactUpdateCalls.size)
+    }
+
+    @Test
+    fun 另外加一位回應遺失_重開再試_總共只有兩位() {
+        addedContact()
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"))) }
+        say("山霧美業的窗口還有林經理，0922-000-111")
+        api.loseNextContactResponse = true
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { count("「林經理」還沒加：") > 0 }
+        rebuildPresenter()
+        settle { savedContacts().size == 2 }
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { savedContacts().any { it.phone == "0922-000-111" } }
+        assertEquals(2, savedContacts().size)
+        assertEquals(2, api.contacts.size)
+        compose.waitForIdle()
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 按另外加一位_電話是別人的照樣擋() {
+        addedContact(phones = listOf("〔電話1〕"), said = "山霧美業的窗口是林經理，0912-345-678")
+        say("山霧美業的窗口還有林經理，0912-345-678")
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { count("這個手機已經有聯絡人了。") > 0 }
+        assertEquals(1, savedContacts().size)
+        assertEquals(1, api.contactCreateCalls.size)
+    }
+
+    @Test
+    fun 沒改字的復原照舊收回() {
+        val id = addedContact()
+        tapValue(id, ContactField.NAME)
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        settle { savedContacts().isEmpty() }
+        assertSays("已復原")
+    }
+
     private fun contact(
         name: String,
         brandId: String,

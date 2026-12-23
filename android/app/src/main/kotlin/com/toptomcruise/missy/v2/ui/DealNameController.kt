@@ -1,9 +1,16 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
+import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.dealSummary
+import com.toptomcruise.missy.v2.data.state.localDeal
+import com.toptomcruise.missy.v2.data.state.localDeals
+import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
+import com.toptomcruise.missy.v2.data.state.undoCreateDeal
 import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -41,13 +48,23 @@ internal class DealNameController(
     /** 面板跟著打開它的那一頁；換了頁就收掉，晚到的結果認不到它。 */
     fun panelView(): DealNamePanelView? {
         panel = panel?.takeIf { open ->
-            if (open.dealId == null) {
+            if (open.fromChat) {
+                true
+            } else if (open.dealId == null) {
                 currentScreen() == T1Screen.Brand && currentBrandId() == open.brandId
             } else {
                 currentScreen() == T1Screen.Deal && openedDealId() == open.dealId
             }
         }
-        return panel?.let { open -> open.copy(online = online(), others = others(open.dealId)) }
+        return panel?.takeUnless { it.fromChat }?.let { open -> open.copy(online = online(), others = others(open.dealId)) }
+    }
+
+    /** 對話卡片打開的改名面板。 */
+    fun chatPanelView(): DealNamePanelView? = panel?.takeIf { it.fromChat }?.let { open ->
+        val others = repository()?.localDeals(open.brandId).orEmpty()
+            .filter { it.dealId != open.dealId && it.shortName.isNotBlank() }
+            .map { DealOptionView(it.dealId, it.shortName) }
+        open.copy(online = online(), others = others)
     }
 
     fun openNew() {
@@ -58,21 +75,32 @@ internal class DealNameController(
         rebuild()
     }
 
-    fun openRename() {
+    /** [fromChat]＝對話卡片上點名稱的那一案（面板畫在對話裡）；null＝商機頁正在看的這一案。 */
+    fun openRename(fromChat: String? = null) {
         val data = repository() ?: return
+        if (fromChat != null) {
+            val deal = data.localDeal(fromChat) ?: return
+            open(data, deal.brandId, deal.brandDisplayName, deal.dealId, deal.shortName, fromChat = true)
+            return
+        }
         val brand = page() ?: return
         val deal = brand.deals.firstOrNull { it.dealId == openedDealId() } ?: return
         if (currentScreen() != T1Screen.Deal) return
+        open(data, brand.brandId, brand.brandDisplayName, deal.dealId, deal.shortName, fromChat = false)
+    }
+
+    private fun open(data: MissyRepository, brandId: String, brandName: String, dealId: String, name: String, fromChat: Boolean) {
         // 版本認打開面板當下看到的；之後別處改過就會撞版本，不會蓋掉。
-        panelRevision = data.dealRevision(deal.dealId)
+        panelRevision = data.dealRevision(dealId)
         panel = DealNamePanelView(
             token = ++panelSeq,
-            brandId = brand.brandId,
-            brandName = brand.brandDisplayName,
-            dealId = deal.dealId,
-            initialName = if (deal.shortName == UNNAMED_DEAL_NAME) "" else deal.shortName,
+            brandId = brandId,
+            brandName = brandName,
+            dealId = dealId,
+            initialName = if (name == UNNAMED_DEAL_NAME) "" else name,
             others = emptyList(),
             online = online(),
+            fromChat = fromChat,
         )
         rebuild()
     }
@@ -106,6 +134,36 @@ internal class DealNameController(
             rename(data, open.token, open.dealId, trimmed)
         }
     }
+
+    // ------------------------------------------------------------ 票 #375：對話開商機、復原也走這裡
+
+    /** 對話卡片看到的一案：跟品牌頁同一份本機資料。 */
+    fun seen(dealId: String, nowMs: Long): SeenDeal? {
+        val data = repository() ?: return null
+        val saved = data.localDeal(dealId) ?: return null
+        val summary = data.dealSummary(saved.brandId, dealId, nowMs)
+        return SeenDeal(
+            brandId = saved.brandId,
+            shortName = saved.shortName,
+            revision = saved.revision,
+            row = summary?.let { dealSummaryView(it, emptyList()) { MutationSyncView.Synced } },
+            filled = summary != null && (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()),
+        )
+    }
+
+    /** 同名檢查前先重讀一次（別處剛開的也算）。 */
+    suspend fun sameName(brandId: String, name: String): List<String> {
+        val data = repository() ?: return emptyList()
+        data.refreshBrandDeals(brandId)
+        return data.localDeals(brandId).filter { BrandNameRules.sameName(it.shortName, name) }.map { it.dealId }
+    }
+
+    /** 跟面板的「建立」同一個資料動作；[mutationId] 由那一句話算出，重送不會多建。 */
+    suspend fun createFromChat(brandId: String, name: String, mutationId: String): DealWriteResult =
+        repository()?.createDeal(brandId, name, mutationId) ?: DealWriteResult.Failed(DealWriteResult.CREATE_FAILED)
+
+    suspend fun undoFromChat(dealId: String): BrandUndoResult =
+        repository()?.undoCreateDeal(dealId) ?: BrandUndoResult.Failed(BrandUndoResult.UNAVAILABLE)
 
     private fun others(dealId: String?): List<DealOptionView> = page()?.deals.orEmpty()
         .filter { it.dealId != dealId && it.shortName.isNotBlank() }
@@ -179,3 +237,12 @@ internal class DealNameController(
         }
     }
 }
+
+/** [row] 是畫那一列要的資料；[filled]＝底下已經有事實或待辦。 */
+internal data class SeenDeal(
+    val brandId: String,
+    val shortName: String,
+    val revision: Long,
+    val row: DealSummaryView?,
+    val filled: Boolean,
+)
