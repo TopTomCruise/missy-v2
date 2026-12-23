@@ -55,14 +55,6 @@ import kotlinx.coroutines.flow.update
 import java.time.ZoneId
 import java.util.UUID
 
-/**
- * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
- * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
- *
- * 確認、改選、開新案與復原都走同一個 AssignDraft 佇列列（MutationRoute.DRAFT_ASSIGN）：
- * 先在同一個本機交易寫歸屬、草稿版號與佇列，立刻可看；送出、重試、離線與冪等沿用 MutationSender。
- * 4 秒復原送反向的 AssignDraft（contract/deal.proto），不是把已送出的列從雲端抽掉。
- */
 /** 票 #367：品牌頁手動新增與改名商機的結果。 */
 sealed interface DealWriteResult {
     data class Saved(val deal: Deal) : DealWriteResult
@@ -77,6 +69,14 @@ sealed interface DealWriteResult {
     }
 }
 
+/**
+ * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
+ * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
+ *
+ * 確認、改選、開新案與復原都走同一個 AssignDraft 佇列列（MutationRoute.DRAFT_ASSIGN）：
+ * 先在同一個本機交易寫歸屬、草稿版號與佇列，立刻可看；送出、重試、離線與冪等沿用 MutationSender。
+ * 4 秒復原送反向的 AssignDraft（contract/deal.proto），不是把已送出的列從雲端抽掉。
+ */
 class DealCoordinator(
     private val vault: Vault,
     private val api: CloudApi,

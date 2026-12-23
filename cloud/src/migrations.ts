@@ -384,10 +384,12 @@ const V17: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS contact_active_email ON contact (email_norm) WHERE state = 1 AND email_norm <> ''`,
 ];
 
-/** v7 建預設案時把品牌代碼填成名稱；只改還等於代碼的那幾筆（改過名的不動），版本加一讓手機拿到。 */
+/**
+ * v7 建預設案時把品牌代碼填成名稱；只改還等於代碼的那幾筆（改過名的不動），版本加一讓手機拿到。
+ * 不動 updated_at：品牌清單照最近更新排序，資料升級不算有更新。
+ */
 const V18: readonly string[] = [
-  `UPDATE deal SET short_name = '未命名商機', revision = revision + 1,
-     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+  `UPDATE deal SET short_name = '未命名商機', revision = revision + 1
    WHERE short_name = brand_id`,
 ];
 

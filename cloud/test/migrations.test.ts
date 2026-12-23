@@ -1053,8 +1053,8 @@ describe("代碼商機名稱升級（v17 → v18）", () => {
       { deal_id: "deal_other", short_name: "brand_3a71", revision: 2 },
       { deal_id: "deal_renamed", short_name: "會員系統", revision: 4 },
     ]);
-    expect(result.upgraded[0]?.updated_at).not.toBe("2026-12-01T00:00:00.000Z");
-    expect(result.upgraded[2]?.updated_at).toBe("2026-12-01T00:00:00.000Z");
+    // 資料升級不算「有更新」：品牌清單照最近更新排序，動了時間這些品牌會整批跳到最前面。
+    expect(result.upgraded.map((row) => row.updated_at)).toEqual(Array(3).fill("2026-12-01T00:00:00.000Z"));
     expect(result.again).toEqual(result.upgraded);
   });
 });
