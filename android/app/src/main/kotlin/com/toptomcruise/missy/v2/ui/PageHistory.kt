@@ -66,3 +66,11 @@ internal fun parentScreen(screen: T1Screen): T1Screen = when (screen) {
     T1Screen.Deal -> T1Screen.Brand
     T1Screen.CallRecording -> T1Screen.Settings
 }
+
+/** 沒有品牌可畫的品牌頁、以及清單本身，一律是清單（不帶上一家的資料）。 */
+internal fun PageRef.orBrandList(): PageRef =
+    if (screen == T1Screen.BrandList || (screen == T1Screen.Brand && brandId == null)) {
+        copy(screen = T1Screen.BrandList, brandId = null, brandPage = null)
+    } else {
+        this
+    }

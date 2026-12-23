@@ -16,9 +16,6 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
-import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
-import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
-import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
@@ -33,10 +30,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.maskPhone
-import com.toptomcruise.missy.v2.data.deal.BrandNameResult
-import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.draft.RewriteChoice
-import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -199,12 +193,6 @@ class T1Presenter(
     /** 品牌頁正在看哪一個品牌；換帳號整組清掉。 */
     private val brandId = MutableStateFlow<String?>(null)
     private var brandPage: BrandPageUi? = null
-    /** 票 #366：新增／改名面板；[brandPanelRevision] 是改名要帶的版本。 */
-    private var brandPanel: BrandNamePanelView? = null
-    private var brandPanelSeq = 0
-    private var brandPanelRevision: Long? = null
-    private val newBrandRequestIds = mutableMapOf<String, String>()
-    private val renameMutationIds = mutableMapOf<String, String>()
     /** 個案頁（S9）正在看哪一案；返回品牌或回首頁就清掉。 */
     private var openedDealId: String? = null
 
@@ -317,6 +305,12 @@ class T1Presenter(
     private val _boundWorkspace = MutableStateFlow<String?>(null)
     /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
     val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
+    private val brandNames = BrandNameController(
+        repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
+        currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
+        openBrand = { openBrand(it) }, launchBound = { block -> boundScope.launch { block() } },
+        rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val contactEditor = ContactEditorController(
         repository = { this.repository },
         store = { contactStore ?: this.repository },
@@ -384,9 +378,7 @@ class T1Presenter(
         recording = null
         brandPage = null
         brandId.value = null
-        brandPanel = null
-        newBrandRequestIds.clear()
-        renameMutationIds.clear()
+        brandNames.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -610,21 +602,6 @@ class T1Presenter(
         }
         val processingView = processing?.let { toProcessing(it) }
         val brandView = brandPage?.let(::toBrandPage)
-        // 面板跟著打開它的那一頁；換了頁或換了品牌就收掉，晚到的結果認不到它。
-        brandPanel = brandPanel?.takeIf { panel ->
-            if (panel.brandId == null) {
-                _ui.value.screen == T1Screen.BrandList
-            } else {
-                _ui.value.screen == T1Screen.Brand && brandId.value == panel.brandId
-            }
-        }
-        val brandListView = if (_ui.value.screen == T1Screen.BrandList) toBrandList() else null
-        val brandPanelView = brandPanel?.let { panel ->
-            panel.copy(
-                online = sync.online,
-                others = brandRows(dealsReady = false).filter { it.brandId != panel.brandId },
-            )
-        }
         val dealView = openedDealId?.let { id -> brandView?.deals?.firstOrNull { it.dealId == id } }
         val currentDealId = openedDealId
         val statusComposeView = statusComposeDealId
@@ -661,8 +638,8 @@ class T1Presenter(
             processing = processingView,
             draft = draftView,
             brandPage = brandView,
-            brandList = brandListView,
-            brandNamePanel = brandPanelView,
+            brandList = if (_ui.value.screen == T1Screen.BrandList) brandNames.list() else null,
+            brandNamePanel = brandNames.panelView(),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -2157,7 +2134,7 @@ class T1Presenter(
             clearMailTransient()
             turnPage {
                 this.brandId.value = brandId
-                brandPanel = null
+                brandNames.dismiss()
                 openedDealId = null
                 statusComposeDealId = null
                 statusPager = null
@@ -2301,13 +2278,8 @@ class T1Presenter(
             val screen = _ui.value.screen
             clearMailTransient()
             callHelperSheet = null
-            val previous = history.back(::stillThere) ?: here().copy(screen = parentScreen(screen), openedDealId = null)
-            // 沒有品牌可畫的品牌頁、以及清單本身，一律是清單（不帶上一家的資料）。
-            val page = if (previous.screen == T1Screen.BrandList || (previous.screen == T1Screen.Brand && previous.brandId == null)) {
-                previous.copy(screen = T1Screen.BrandList, brandId = null, brandPage = null)
-            } else {
-                previous
-            }
+            val page = (history.back(::stillThere) ?: here().copy(screen = parentScreen(screen), openedDealId = null))
+                .orBrandList()
             if (page.screen == T1Screen.Home) backHome() else show(page)
         }
     }
@@ -2835,8 +2807,6 @@ class T1Presenter(
         return true
     }
 
-    // ------------------------------------------------------------ 票 #366 品牌清單、新增與改名
-
     override fun openBrands() {
         contactEditor.runAfterGuard {
             clearMailTransient()
@@ -2848,17 +2818,11 @@ class T1Presenter(
             turnPage {
                 brandId.value = null
                 brandPage = null
-                brandPanel = null
+                brandNames.dismiss()
                 openedDealId = null
                 statusComposeDealId = null
                 statusPager = null
-                _ui.value = _ui.value.copy(
-                    screen = T1Screen.BrandList,
-                    sheet = null,
-                    sendStage = null,
-                    pagerIndex = null,
-                    dealPage = null,
-                )
+                _ui.value = _ui.value.copy(screen = T1Screen.BrandList, sheet = null, sendStage = null, pagerIndex = null, dealPage = null)
             }
             history.clear() // 分頁是第一層：返回回「下一步」。
             data.refreshBrandList()
@@ -2866,137 +2830,10 @@ class T1Presenter(
         }
     }
 
-    private fun brandRows(dealsReady: Boolean): List<BrandRowView> =
-        repository?.brandList().orEmpty().map { entry ->
-            // 本機沒有商機不代表沒有：清單讀到過才寫 0。
-            BrandRowView(entry.brandId, entry.name, entry.dealCount.takeIf { it > 0 || dealsReady })
-        }
-
-    private fun toBrandList(): BrandListView {
-        val read = repository?.brandListRead?.value
-        return BrandListView(
-            rows = brandRows(dealsReady = read?.dealsReady == true),
-            ready = read?.brandsReady == true,
-            loading = (read?.loading ?: 0) > 0,
-        )
-    }
-
-    override fun openNewBrand() {
-        if (repository == null || _ui.value.screen != T1Screen.BrandList) return
-        brandPanelRevision = null
-        brandPanel = BrandNamePanelView(++brandPanelSeq, null, "", emptyList(), sync.online)
-        rebuild()
-    }
-
-    override fun openRenameBrand() {
-        val data = repository ?: return
-        val id = brandId.value
-        if (id == null || _ui.value.screen != T1Screen.Brand) return
-        val name = brandPage?.brandDisplayName.orEmpty()
-        // 版本認打開面板當下看到的名字；之後別處改過就會撞版本，不會蓋掉。
-        brandPanelRevision = data.brandRevision(id)
-        brandPanel = BrandNamePanelView(
-            token = ++brandPanelSeq,
-            brandId = id,
-            initialName = if (name == UNNAMED_BRAND_NAME) "" else name,
-            others = emptyList(),
-            online = sync.online,
-        )
-        rebuild()
-    }
-
-    /** 送出中也能關：關掉只是不再跟著跳頁，重送沿用同一個編號，不會多建或重改。 */
-    override fun dismissBrandName() {
-        brandPanel = null
-        rebuild()
-    }
-
-    override fun submitBrandName(name: String) {
-        val data = repository ?: return
-        val panel = brandPanel ?: return
-        if (panel.busy || !sync.online) return
-        val normalized = when (val checked = BrandNameRules.normalize(name)) {
-            is BrandNameResult.Ok -> checked.name
-            is BrandNameResult.Invalid -> {
-                brandPanel = panel.copy(error = BrandNameRules.errorMessage(checked.problem))
-                rebuild()
-                return
-            }
-        }
-        // 沒改名字就只是關掉。
-        if (panel.brandId != null && normalized == (panel.conflictName ?: panel.initialName)) {
-            dismissBrandName()
-            return
-        }
-        brandPanel = panel.copy(busy = true, error = null)
-        rebuild()
-        if (panel.brandId == null) {
-            createNamedBrand(data, panel.token, normalized)
-        } else {
-            renameNamedBrand(data, panel.token, panel.brandId, normalized)
-        }
-    }
-
-    private fun createNamedBrand(data: MissyRepository, token: Int, name: String) {
-        // 同一個名字沿用同一個 request_id：回應遺失、關掉重開再按都不會多建。
-        val requestId = newBrandRequestIds.getOrPut(name) { "brand_req_" + UUID.randomUUID().toString().replace("-", "") }
-        boundScope.launch {
-            val result = data.createBrand(requestId, name)
-            if (repository !== data) return@launch
-            if (result is BrandCreateResult.Created) newBrandRequestIds.remove(name)
-            val panel = brandPanel?.takeIf { it.token == token }
-            if (panel == null) {
-                if (result is BrandCreateResult.Failed) notice("「$name」沒有建立成功")
-                return@launch
-            }
-            when (result) {
-                is BrandCreateResult.Created -> {
-                    brandPanel = null
-                    openBrand(result.brand.brandId)
-                }
-                is BrandCreateResult.Failed -> brandPanel = panel.copy(busy = false, error = result.message)
-            }
-            rebuild()
-        }
-    }
-
-    private fun renameNamedBrand(data: MissyRepository, token: Int, id: String, name: String) {
-        val known = brandPanelRevision
-        boundScope.launch {
-            // 這個品牌還不在目錄快取裡（只從案子或草稿看到）：先補目錄拿版本。
-            val base = known ?: run {
-                data.refreshBrandCatalog()
-                data.brandRevision(id)
-            }
-            if (repository !== data) return@launch
-            if (base == null) {
-                brandPanel = brandPanel?.let {
-                    if (it.token == token) it.copy(busy = false, error = BrandRenameResult.UNAVAILABLE) else it
-                }
-                rebuild()
-                return@launch
-            }
-            val key = "$id|$base|$name"
-            val mutationId = renameMutationIds.getOrPut(key) { "brand_rename_" + UUID.randomUUID().toString().replace("-", "") }
-            val result = data.renameBrand(id, name, base, mutationId)
-            if (repository !== data) return@launch
-            if (result !is BrandRenameResult.Failed) renameMutationIds.remove(key)
-            val panel = brandPanel?.takeIf { it.token == token }
-            if (panel == null) {
-                if (result !is BrandRenameResult.Renamed) notice("「$name」沒有改成")
-                return@launch
-            }
-            brandPanel = when (result) {
-                BrandRenameResult.Renamed -> null
-                is BrandRenameResult.Conflict -> {
-                    brandPanelRevision = result.latest.revision
-                    panel.copy(busy = false, conflictName = result.latest.displayName)
-                }
-                is BrandRenameResult.Failed -> panel.copy(busy = false, error = result.message)
-            }
-            rebuild()
-        }
-    }
+    override fun openNewBrand() = brandNames.openNew()
+    override fun openRenameBrand() = brandNames.openRename()
+    override fun dismissBrandName() = brandNames.close()
+    override fun submitBrandName(name: String) = brandNames.submit(name)
 
     override fun expandHomeDraftCard(draftId: String) {
         _ui.value = _ui.value.copy(homeExpandDraftId = draftId)
