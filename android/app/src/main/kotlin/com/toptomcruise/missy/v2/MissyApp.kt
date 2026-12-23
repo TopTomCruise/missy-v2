@@ -8,8 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class MissyApp : Application() {
-    val container: AppContainer by lazy { AppContainer(this) }
+/** MainActivity 向 Application 拿 [AppContainer] 的入口；測試的 Application 給假雲端那一個。 */
+interface ContainerOwner {
+    val container: AppContainer
+}
+
+class MissyApp : Application(), ContainerOwner {
+    override val container: AppContainer by lazy { AppContainer(this) }
     private val startup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {

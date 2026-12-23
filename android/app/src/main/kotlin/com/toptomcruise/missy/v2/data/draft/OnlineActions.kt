@@ -175,6 +175,24 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         return gone
     }
 
+    /**
+     * 離開 App（票 #364）：還在復原窗的不等了，這一刻就到期、也不能再復原。回傳那幾筆的 id。
+     * 只改到期時刻，送出仍走各自的 flush；已經在送的、等「還在處理」重送的、失敗的都不動。
+     */
+    fun expireUndoWindows(only: String? = null): List<String> {
+        val expired = synchronized(lock) {
+            val now = clock.nowMs()
+            actions.values
+                .filter { it.phase == OnlineActionPhase.WAITING_UNDO && (only == null || it.clientMutationId == only) }
+                .map { current ->
+                    actions[current.entityId] = current.patched(notBefore = now)
+                    current.clientMutationId
+                }
+        }
+        if (expired.isNotEmpty()) changed()
+        return expired
+    }
+
     /** 這一刻該送的那幾筆：復原窗過了，或雲端說「還在處理」等的時間到了。 */
     fun due(nowMs: Long): List<A> = synchronized(lock) {
         actions.values.filter {
