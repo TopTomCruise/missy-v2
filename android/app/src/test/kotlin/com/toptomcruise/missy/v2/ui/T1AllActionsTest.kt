@@ -368,7 +368,7 @@ class T1AllActionsTest {
         override fun openBrand(brandId: String) = record("openBrand")
         override fun openBrands() = record("openBrands")
         override fun openNewBrand() = record("openNewBrand")
-        override fun openRenameBrand() = record("openRenameBrand")
+        override fun openRenameBrand(fromChat: String?) = record("openRenameBrand")
         override fun submitBrandName(name: String) = record("submitBrandName")
         override fun dismissBrandName() = record("dismissBrandName")
         override fun openNewDeal() = record("openNewDeal")

@@ -304,7 +304,7 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
 
   const chatInput = () => ({
     workspaceId: WORKSPACE,
-    context: { turns: [{ role: "user" as const, text: "幫我新增山霧美業" }], brandNames: [] },
+    context: { turns: [{ role: "user" as const, text: "幫我新增山霧美業" }], brands: [] },
   });
 
   const systemOf = (request: RecordedRequest): string =>
