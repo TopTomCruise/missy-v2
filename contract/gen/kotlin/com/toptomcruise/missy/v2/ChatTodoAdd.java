@@ -35,6 +35,7 @@ private static final long serialVersionUID = 0L;
     text_ = "";
     dueDate_ = "";
     dealName_ = "";
+    dealId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -50,6 +51,7 @@ private static final long serialVersionUID = 0L;
             com.toptomcruise.missy.v2.ChatTodoAdd.class, com.toptomcruise.missy.v2.ChatTodoAdd.Builder.class);
   }
 
+  private int bitField0_;
   private int brandCase_ = 0;
   @SuppressWarnings("serial")
   private java.lang.Object brand_;
@@ -306,6 +308,95 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int DEAL_ACTION_INDEX_FIELD_NUMBER = 6;
+  private int dealActionIndex_ = 0;
+  /**
+   * <pre>
+   * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+   * </pre>
+   *
+   * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+   * @return Whether the dealActionIndex field is set.
+   */
+  @java.lang.Override
+  public boolean hasDealActionIndex() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+   * </pre>
+   *
+   * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+   * @return The dealActionIndex.
+   */
+  @java.lang.Override
+  public int getDealActionIndex() {
+    return dealActionIndex_;
+  }
+
+  public static final int DEAL_ID_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealId_ = "";
+  /**
+   * <pre>
+   * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  @java.lang.Override
+  public java.lang.String getDealId() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealIdBytes() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int NEW_DEAL_FIELD_NUMBER = 8;
+  private boolean newDeal_ = false;
+  /**
+   * <pre>
+   * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+   * </pre>
+   *
+   * <code>bool new_deal = 8 [json_name = "newDeal"];</code>
+   * @return The newDeal.
+   */
+  @java.lang.Override
+  public boolean getNewDeal() {
+    return newDeal_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -336,6 +427,15 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 5, dealName_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeUInt32(6, dealActionIndex_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 7, dealId_);
+    }
+    if (newDeal_ != false) {
+      output.writeBool(8, newDeal_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -362,6 +462,17 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(5, dealName_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeUInt32Size(6, dealActionIndex_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(7, dealId_);
+    }
+    if (newDeal_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(8, newDeal_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -383,6 +494,15 @@ private static final long serialVersionUID = 0L;
         .equals(other.getDueDate())) return false;
     if (!getDealName()
         .equals(other.getDealName())) return false;
+    if (hasDealActionIndex() != other.hasDealActionIndex()) return false;
+    if (hasDealActionIndex()) {
+      if (getDealActionIndex()
+          != other.getDealActionIndex()) return false;
+    }
+    if (!getDealId()
+        .equals(other.getDealId())) return false;
+    if (getNewDeal()
+        != other.getNewDeal()) return false;
     if (!getBrandCase().equals(other.getBrandCase())) return false;
     switch (brandCase_) {
       case 3:
@@ -413,6 +533,15 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getDueDate().hashCode();
     hash = (37 * hash) + DEAL_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getDealName().hashCode();
+    if (hasDealActionIndex()) {
+      hash = (37 * hash) + DEAL_ACTION_INDEX_FIELD_NUMBER;
+      hash = (53 * hash) + getDealActionIndex();
+    }
+    hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDealId().hashCode();
+    hash = (37 * hash) + NEW_DEAL_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getNewDeal());
     switch (brandCase_) {
       case 3:
         hash = (37 * hash) + BRAND_ID_FIELD_NUMBER;
@@ -563,6 +692,9 @@ private static final long serialVersionUID = 0L;
       text_ = "";
       dueDate_ = "";
       dealName_ = "";
+      dealActionIndex_ = 0;
+      dealId_ = "";
+      newDeal_ = false;
       brandCase_ = 0;
       brand_ = null;
       return this;
@@ -608,6 +740,18 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.dealName_ = dealName_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.dealActionIndex_ = dealActionIndex_;
+        to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.dealId_ = dealId_;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.newDeal_ = newDeal_;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     private void buildPartialOneofs(com.toptomcruise.missy.v2.ChatTodoAdd result) {
@@ -641,6 +785,17 @@ private static final long serialVersionUID = 0L;
         dealName_ = other.dealName_;
         bitField0_ |= 0x00000010;
         onChanged();
+      }
+      if (other.hasDealActionIndex()) {
+        setDealActionIndex(other.getDealActionIndex());
+      }
+      if (!other.getDealId().isEmpty()) {
+        dealId_ = other.dealId_;
+        bitField0_ |= 0x00000040;
+        onChanged();
+      }
+      if (other.getNewDeal() != false) {
+        setNewDeal(other.getNewDeal());
       }
       switch (other.getBrandCase()) {
         case BRAND_ID: {
@@ -709,6 +864,21 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 42
+            case 48: {
+              dealActionIndex_ = input.readUInt32();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
+            case 58: {
+              dealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 58
+            case 64: {
+              newDeal_ = input.readBool();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1144,6 +1314,198 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       dealName_ = value;
       bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+
+    private int dealActionIndex_ ;
+    /**
+     * <pre>
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * </pre>
+     *
+     * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+     * @return Whether the dealActionIndex field is set.
+     */
+    @java.lang.Override
+    public boolean hasDealActionIndex() {
+      return ((bitField0_ & 0x00000020) != 0);
+    }
+    /**
+     * <pre>
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * </pre>
+     *
+     * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+     * @return The dealActionIndex.
+     */
+    @java.lang.Override
+    public int getDealActionIndex() {
+      return dealActionIndex_;
+    }
+    /**
+     * <pre>
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * </pre>
+     *
+     * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+     * @param value The dealActionIndex to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealActionIndex(int value) {
+
+      dealActionIndex_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * </pre>
+     *
+     * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealActionIndex() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      dealActionIndex_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dealId_ = "";
+    /**
+     * <pre>
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * </pre>
+     *
+     * <code>string deal_id = 7 [json_name = "dealId"];</code>
+     * @return The dealId.
+     */
+    public java.lang.String getDealId() {
+      java.lang.Object ref = dealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * </pre>
+     *
+     * <code>string deal_id = 7 [json_name = "dealId"];</code>
+     * @return The bytes for dealId.
+     */
+    public com.google.protobuf.ByteString
+        getDealIdBytes() {
+      java.lang.Object ref = dealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * </pre>
+     *
+     * <code>string deal_id = 7 [json_name = "dealId"];</code>
+     * @param value The dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealId_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * </pre>
+     *
+     * <code>string deal_id = 7 [json_name = "dealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealId() {
+      dealId_ = getDefaultInstance().getDealId();
+      bitField0_ = (bitField0_ & ~0x00000040);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * </pre>
+     *
+     * <code>string deal_id = 7 [json_name = "dealId"];</code>
+     * @param value The bytes for dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealId_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+
+    private boolean newDeal_ ;
+    /**
+     * <pre>
+     * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+     * </pre>
+     *
+     * <code>bool new_deal = 8 [json_name = "newDeal"];</code>
+     * @return The newDeal.
+     */
+    @java.lang.Override
+    public boolean getNewDeal() {
+      return newDeal_;
+    }
+    /**
+     * <pre>
+     * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+     * </pre>
+     *
+     * <code>bool new_deal = 8 [json_name = "newDeal"];</code>
+     * @param value The newDeal to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNewDeal(boolean value) {
+
+      newDeal_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+     * </pre>
+     *
+     * <code>bool new_deal = 8 [json_name = "newDeal"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNewDeal() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      newDeal_ = false;
       onChanged();
       return this;
     }

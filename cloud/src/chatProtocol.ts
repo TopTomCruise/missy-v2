@@ -77,7 +77,15 @@ export type ChatPlannedAction =
       readonly allowDuplicate: boolean;
       readonly separate: boolean;
     }
-  | { readonly action: "todo.add"; readonly brand: ChatBrandRef; readonly text: string; readonly dueDate: string; readonly dealName: string };
+  | {
+      readonly action: "todo.add";
+      readonly brand: ChatBrandRef;
+      readonly text: string;
+      readonly dueDate: string;
+      readonly dealName: string;
+      /** 這一則同時要開、這件要掛上去的那一個商機。 */
+      readonly dealActionIndex?: number;
+    };
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -492,13 +500,28 @@ function ordered(actions: readonly DraftedAction[]): { readonly actions: Drafted
 
 /** 排好順序之後，「這一則要建的那一家」換成它是第幾個動作；那一家沒排進去就不加。 */
 function placed(actions: readonly DraftedAction[]): ChatPlannedAction[] {
-  return actions.flatMap((action): ChatPlannedAction[] => {
+  const planned = actions.flatMap((action): ChatPlannedAction[] => {
     if (!("brand" in action)) return [action];
     const { brand } = action;
     if ("brandId" in brand) return [{ ...action, brand }];
     const index = actions.findIndex((other) => other.action === "brand.create" && other.displayName === brand.newName);
     return index < 0 ? [] : [{ ...action, brand: { brandActionIndex: index } }];
   });
+  return planned.map((action) => (action.action === "todo.add" ? onNewDeal(action, planned) : action));
+}
+
+/** 同一家這一則剛好只開一個商機（或他指名其中一個）：待辦掛那一個。 */
+function onNewDeal(todo: Extract<ChatPlannedAction, { action: "todo.add" }>, planned: readonly ChatPlannedAction[]): ChatPlannedAction {
+  const where = JSON.stringify(todo.brand);
+  const matches = planned.flatMap((other, index) =>
+    other.action === "deal.create" &&
+    JSON.stringify(other.brand) === where &&
+    (todo.dealName === "" || bare(other.shortName) === bare(todo.dealName))
+      ? [index]
+      : [],
+  );
+  const [only, ...more] = matches;
+  return only === undefined || more.length > 0 ? todo : { ...todo, dealActionIndex: only };
 }
 
 export function materializeChatPlan(raw: unknown, context: ChatContext): ChatPlan | null {

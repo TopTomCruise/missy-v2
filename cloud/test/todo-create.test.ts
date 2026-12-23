@@ -267,3 +267,74 @@ describe("POST /v1/todos/:todoId/undo-create", () => {
     expect((await snapshotTodos(context))[0]?.state).toBe("TODO_STATE_ADDED");
   });
 });
+
+describe("開商機時接手「未命名商機」（reuse_unnamed）", () => {
+  const open = (context: Context, name: string, id: string, reuse = true) =>
+    call<{ deal?: { dealId: string; shortName: string; revision: string } }>(context.app, "POST", `/v1/brands/${context.brandId}/deals`, {
+      token: context.token,
+      json: {
+        mutation: mutation(context.workspace, context.brandId, id),
+        brand_id: context.brandId,
+        short_name: name,
+        reuse_unnamed: reuse,
+      },
+    });
+
+  const names = async ({ app, token, brandId }: Context) =>
+    ((await listDeals(app, token, brandId)).deals ?? []).map((deal) => deal.shortName);
+
+  it("沒人取過名的那一個改成新名字，待辦留在上面", async () => {
+    const context = await setup();
+    await add(context);
+
+    const result = await open(context, "週年慶", "cm_take");
+
+    expect(result.body.deal).toMatchObject({ dealId: context.dealId, shortName: "週年慶", revision: "2" });
+    expect(await names(context)).toEqual(["週年慶"]);
+    expect(await snapshotTodos(context)).toHaveLength(1);
+  });
+
+  it("回應遺失後重送：回同一份，不會再多開一個", async () => {
+    const context = await setup();
+
+    const first = await open(context, "週年慶", "cm_take");
+    const replay = await open(context, "週年慶", "cm_take");
+
+    expect(replay.body).toEqual(first.body);
+    expect(await names(context)).toEqual(["週年慶"]);
+  });
+
+  it("只改過階段、名字沒人動過：一樣接手", async () => {
+    const context = await setup();
+    await call(context.app, "POST", `/v1/deals/${context.dealId}/stage`, {
+      token: context.token,
+      json: { mutation: mutation(context.workspace, context.dealId, "cm_stage", "1"), stage: "DEAL_STAGE_PROPOSAL" },
+    });
+
+    const result = await open(context, "週年慶", "cm_take");
+
+    expect(result.body.deal?.dealId).toBe(context.dealId);
+  });
+
+  it("名字改過（就算改回「未命名商機」）：另開一個", async () => {
+    const context = await setup();
+    for (const [revision, name] of [["1", "先叫這個"], ["2", "未命名商機"]] as const) {
+      await call(context.app, "POST", `/v1/deals/${context.dealId}/renames`, {
+        token: context.token,
+        json: { mutation: mutation(context.workspace, context.dealId, `cm_back_${revision}`, revision), short_name: name },
+      });
+    }
+
+    await open(context, "週年慶", "cm_take");
+
+    expect(await names(context)).toHaveLength(2);
+  });
+
+  it("沒開 reuse_unnamed（他說另外開一個、或畫面上按新增）：另開一個", async () => {
+    const context = await setup();
+
+    await open(context, "週年慶", "cm_take", false);
+
+    expect(await names(context)).toHaveLength(2);
+  });
+});

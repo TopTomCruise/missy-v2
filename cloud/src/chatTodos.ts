@@ -26,6 +26,30 @@ export function todoWords(rawText: string, dueDate: string): { readonly text: st
   return { text, dueDate: dueDate === "" ? undefined : dueDate };
 }
 
+/** 對話替「還沒有商機的品牌」順手開的那一個叫這個（跟舊資料的預設商機同名，不替使用者取名）。 */
+export const UNNAMED_DEAL = "未命名商機";
+
+/**
+ * 開商機時接手沒人取過名的那一個：名字還是 [UNNAMED_DEAL]，版本除了改階段沒動過。
+ * 改成新名字並回傳它的編號；沒有就是 null。
+ */
+export function takeUnnamedDeal(sql: SqlExecutor, brandId: string, shortName: string): string | null {
+  const row = sql
+    .exec(
+      `SELECT deal_id FROM deal
+        WHERE brand_id = ?1 AND short_name = ?2
+          AND revision = 1 + (SELECT COUNT(*) FROM deal_stage_change c WHERE c.deal_id = deal.deal_id)
+        ORDER BY rowid LIMIT 1`,
+      brandId,
+      UNNAMED_DEAL,
+    )
+    .toArray()[0] as Record<string, unknown> | undefined;
+  if (row === undefined) return null;
+  const dealId = String(row["deal_id"]);
+  sql.exec("UPDATE deal SET short_name = ?, revision = revision + 1, updated_at = ? WHERE deal_id = ?", shortName, new Date().toISOString(), dealId);
+  return dealId;
+}
+
 /**
  * 收掉剛建、沒人動過的那一件（跟「移除」同一個結果）；[removeDeal] 時，
  * 順手開的商機版本還是 1（沒改名、沒改階段）且底下沒有別的東西才一起刪。回傳刪掉的商機（沒刪是空字串）。

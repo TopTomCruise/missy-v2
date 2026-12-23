@@ -147,7 +147,7 @@ import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, dealInUse, undoOnce } from "./undoCreate";
-import { todoWords, undoTodo } from "./chatTodos";
+import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import {
   CONTACT_STATE_ACTIVE,
@@ -3415,7 +3415,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 案子只能掛在這個帳號真的有的品牌底下：客戶端說一個沒建立過的 id 不會長出品牌或孤兒案。
     if (this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
     return this.ctx.storage.transactionSync(() => {
-      const deal = this.insertDeal(brandId, shortName);
+      const taken = request.reuseUnnamed ? takeUnnamedDeal(this.sql(), brandId, shortName) : null;
+      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
   }

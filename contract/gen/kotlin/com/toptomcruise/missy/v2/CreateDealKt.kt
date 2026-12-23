@@ -95,6 +95,31 @@ public object CreateDealKt {
     public fun clearShortName() {
       _builder.clearShortName()
     }
+
+    /**
+     * ```
+     * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+     * ```
+     *
+     * `bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];`
+     */
+    public var reuseUnnamed: kotlin.Boolean
+      @kotlin.jvm.JvmName("getReuseUnnamed")
+        get() = _builder.reuseUnnamed
+      @kotlin.jvm.JvmName("setReuseUnnamed")
+        set(value) {
+        _builder.reuseUnnamed = value
+      }
+    /**
+     * ```
+     * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+     * ```
+     *
+     * `bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];`
+     */
+    public fun clearReuseUnnamed() {
+      _builder.clearReuseUnnamed()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

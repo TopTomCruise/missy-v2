@@ -350,7 +350,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
     case "dealUpdate.submit":
       return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
     case "todo.add": {
-      const { brand, text, dueDate, dealName } = planned;
+      const { brand, text, dueDate, dealName, dealActionIndex } = planned;
       return create(ChatActionSchema, {
         action,
         fields: {
@@ -359,6 +359,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
             text,
             dueDate,
             dealName,
+            ...(dealActionIndex === undefined ? {} : { dealActionIndex }),
             brand:
               "brandId" in brand
                 ? { case: "brandId", value: brand.brandId }

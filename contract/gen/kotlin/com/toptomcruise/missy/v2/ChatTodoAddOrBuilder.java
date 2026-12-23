@@ -98,5 +98,54 @@ public interface ChatTodoAddOrBuilder extends
   com.google.protobuf.ByteString
       getDealNameBytes();
 
+  /**
+   * <pre>
+   * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+   * </pre>
+   *
+   * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+   * @return Whether the dealActionIndex field is set.
+   */
+  boolean hasDealActionIndex();
+  /**
+   * <pre>
+   * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+   * </pre>
+   *
+   * <code>optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];</code>
+   * @return The dealActionIndex.
+   */
+  int getDealActionIndex();
+
+  /**
+   * <pre>
+   * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
+
+  /**
+   * <pre>
+   * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+   * </pre>
+   *
+   * <code>bool new_deal = 8 [json_name = "newDeal"];</code>
+   * @return The newDeal.
+   */
+  boolean getNewDeal();
+
   com.toptomcruise.missy.v2.ChatTodoAdd.BrandCase getBrandCase();
 }

@@ -14,6 +14,7 @@ interface TodoJson {
   brandId?: string;
   brandActionIndex?: number;
   dealName?: string;
+  dealActionIndex?: number;
 }
 
 interface ActionJson {
@@ -106,6 +107,39 @@ describe("對話加待辦", () => {
     const result = await send([user("山霧美業開商機週年慶，記得給報價")]);
 
     expect(only(result.body.actions).map((item) => item.action)).toEqual(["deal.create", "todo.add"]);
+  });
+
+  it.each([
+    ["這一則只開一個商機", [], "週年慶"],
+    ["開兩個、他指名其中一個", ["中秋禮盒"], "中秋禮盒"],
+  ])("%s：待辦指到那一個動作", async (_case, more, wanted) => {
+    const opened = ["週年慶", ...more];
+    const { send } = await chatWith(["山霧美業"], () => ({
+      reply: "",
+      actions: [
+        ...opened.map((name) => deal({ name, brandName: "山霧美業" })),
+        todo({ text: "給報價", brandName: "山霧美業", ...(more.length === 0 ? {} : { dealName: wanted }) }),
+      ],
+    }));
+
+    const result = await send([user(`山霧美業開商機${opened.join("和")}，${wanted}要給報價`)]);
+
+    const actions = only(result.body.actions);
+    expect(actions.at(-1)?.todoAdd?.dealActionIndex).toBe(opened.indexOf(wanted));
+  });
+
+  it("開兩個商機、沒指名：不替他挑", async () => {
+    const { send } = await chatWith(["山霧美業"], () => ({
+      reply: "",
+      actions: [deal({ name: "週年慶" }), deal({ name: "中秋禮盒" }), todo({ text: "給報價" })].map((item) => ({
+        ...item,
+        fields: { ...item.fields, brandName: "山霧美業" },
+      })),
+    }));
+
+    const result = await send([user("山霧美業開商機週年慶和中秋禮盒，要給報價")]);
+
+    expect(only(result.body.actions).at(-1)?.todoAdd?.dealActionIndex).toBeUndefined();
   });
 
   it("他指名掛哪個商機：帶著那個名字", async () => {

@@ -119,6 +119,8 @@ message CreateDeal {
   MutationRef mutation = 1;
   string brand_id = 2;
   string short_name = 3;
+  // 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+  bool reuse_unnamed = 4;
 }
 
 // 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。

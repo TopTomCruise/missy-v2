@@ -158,6 +158,92 @@ public object ChatTodoAddKt {
     public fun clearDealName() {
       _builder.clearDealName()
     }
+
+    /**
+     * ```
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * ```
+     *
+     * `optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];`
+     */
+    public var dealActionIndex: kotlin.Int
+      @kotlin.jvm.JvmName("getDealActionIndex")
+        get() = _builder.dealActionIndex
+      @kotlin.jvm.JvmName("setDealActionIndex")
+        set(value) {
+        _builder.dealActionIndex = value
+      }
+    /**
+     * ```
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * ```
+     *
+     * `optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];`
+     */
+    public fun clearDealActionIndex() {
+      _builder.clearDealActionIndex()
+    }
+    /**
+     * ```
+     * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+     * ```
+     *
+     * `optional uint32 deal_action_index = 6 [json_name = "dealActionIndex"];`
+     * @return Whether the dealActionIndex field is set.
+     */
+    public fun hasDealActionIndex(): kotlin.Boolean {
+      return _builder.hasDealActionIndex()
+    }
+
+    /**
+     * ```
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * ```
+     *
+     * `string deal_id = 7 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * ```
+     *
+     * `string deal_id = 7 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
+
+    /**
+     * ```
+     * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+     * ```
+     *
+     * `bool new_deal = 8 [json_name = "newDeal"];`
+     */
+    public var newDeal: kotlin.Boolean
+      @kotlin.jvm.JvmName("getNewDeal")
+        get() = _builder.newDeal
+      @kotlin.jvm.JvmName("setNewDeal")
+        set(value) {
+        _builder.newDeal = value
+      }
+    /**
+     * ```
+     * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+     * ```
+     *
+     * `bool new_deal = 8 [json_name = "newDeal"];`
+     */
+    public fun clearNewDeal() {
+      _builder.clearNewDeal()
+    }
     public val brandCase: com.toptomcruise.missy.v2.ChatTodoAdd.BrandCase
     @kotlin.jvm.JvmName("getBrandCase")
       get() = _builder.getBrandCase()
