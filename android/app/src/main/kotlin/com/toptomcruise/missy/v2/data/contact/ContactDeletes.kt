@@ -89,6 +89,9 @@ class ContactDeletes(
 
     fun undo(clientMutationId: String): Boolean = engine.undo(clientMutationId) != null
 
+    /** 離開 App（票 #364）：還在復原窗的刪除立刻到期；送出走 [flush]。 */
+    fun expireUndoWindows(): List<String> = engine.expireUndoWindows()
+
     /** 等復原或送出中：清單先收起來。 */
     fun hides(contactId: String): Boolean =
         engine.current(contactId)?.let { it.phase != OnlineActionPhase.FAILED } == true

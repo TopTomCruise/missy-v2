@@ -3447,6 +3447,12 @@ class T1Presenter(
         }
     }
 
+    /** App 從前景退到背景（票 #364，重建畫面不算）：復原窗裡的動作現在送，那幾筆的「復原」一起收掉。 */
+    fun leaveApp() {
+        val sent = repository?.leaveApp() ?: return
+        _ui.value.notice?.undo?.clientMutationId?.takeIf { it in sent }?.let(::clearUndoNotice)
+    }
+
     // ------------------------------------------------------------ 票 #230 聯絡人（T1Presenter 只接線）
 
     private fun clearUndoNotice(clientMutationId: String) {

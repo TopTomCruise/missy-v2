@@ -13,6 +13,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
 import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
@@ -24,10 +27,6 @@ import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -35,7 +34,9 @@ import kotlin.coroutines.resume
 
 /** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
 class MainActivity : ComponentActivity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val session: MainSession by viewModels {
+        viewModelFactory { initializer { MainSession((application as ContainerOwner).container, applicationContext) } }
+    }
     private lateinit var container: AppContainer
     private lateinit var presenter: T1Presenter
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -56,14 +57,13 @@ class MainActivity : ComponentActivity() {
     private val armedNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         presenter.finishArmedPermission()
     }
-    /** 票 #192：名片掃描的相機暫存檔與系統相機／選照片結果。 */
-    private var pendingCardCameraFile: File? = null
+    /** 票 #192：名片掃描的系統相機／選照片結果（暫存檔記在 [MainSession]）。 */
     private val cardCameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         presenter.finishCardCameraPermission(granted)
     }
     private val takePictureResult = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val file = pendingCardCameraFile
-        pendingCardCameraFile = null
+        val file = session.pendingCardCameraFile
+        session.pendingCardCameraFile = null
         if (!success) file?.let(CardOcrFiles::delete)
         presenter.finishCardCameraCapture(success, if (success) file?.absolutePath else null)
     }
@@ -71,19 +71,19 @@ class MainActivity : ComponentActivity() {
         presenter.finishCardPhotoPick(uri)
     }
     /** Google 同意畫面（StartIntentSenderForResult）回來；只有這趟等待中的授權收得到。 */
-    private var gmailAuthContinuation: CancellableContinuation<Intent?>? = null
     private val gmailAuthorizationResult = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val continuation = gmailAuthContinuation
-        gmailAuthContinuation = null
+        val continuation = session.gmailAuthContinuation
+        session.gmailAuthContinuation = null
         if (continuation != null && continuation.isActive) continuation.resume(result.data)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        container = (application as MissyApp).container
-        // 沒登入就沒有帳號那一組：畫面只顯示登入卡，presenter 不綁任何人的資料庫。
-        presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope, container.clock)
+        container = (application as ContainerOwner).container
+        // 重建畫面拿到的是同一個 presenter：停在原頁、打到一半的字還在（票 #364）。
+        presenter = session.presenter
+        val scope = session.scope
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         presenter.requestCalendarPermission = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) }
         presenter.requestArmedMicrophone = { armedMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
@@ -116,16 +116,16 @@ class MainActivity : ComponentActivity() {
                     webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
                 ) { pendingIntent ->
                     suspendCancellableCoroutine { continuation ->
-                        gmailAuthContinuation = continuation
+                        session.gmailAuthContinuation = continuation
                         continuation.invokeOnCancellation {
-                            if (gmailAuthContinuation === continuation) gmailAuthContinuation = null
+                            if (session.gmailAuthContinuation === continuation) session.gmailAuthContinuation = null
                         }
                         runCatching {
                             gmailAuthorizationResult.launch(
                                 IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
                             )
                         }.onFailure {
-                            if (gmailAuthContinuation === continuation) gmailAuthContinuation = null
+                            if (session.gmailAuthContinuation === continuation) session.gmailAuthContinuation = null
                             if (continuation.isActive) continuation.resume(null)
                         }
                     }
@@ -191,11 +191,11 @@ class MainActivity : ComponentActivity() {
             presenter.finishCardCameraCapture(false, null)
             return
         }
-        pendingCardCameraFile?.let(CardOcrFiles::delete)
-        pendingCardCameraFile = file
+        session.pendingCardCameraFile?.let(CardOcrFiles::delete)
+        session.pendingCardCameraFile = file
         runCatching { takePictureResult.launch(CardOcrFiles.uriFor(this, file)) }.onFailure {
             CardOcrFiles.delete(file)
-            pendingCardCameraFile = null
+            session.pendingCardCameraFile = null
             presenter.finishCardCameraCapture(false, null)
         }
     }
@@ -221,11 +221,10 @@ class MainActivity : ComponentActivity() {
         presenter.openArmedFromNotification()
     }
 
-    override fun onDestroy() {
-        gmailAuthContinuation?.cancel()
-        gmailAuthContinuation = null
-        scope.cancel()
-        super.onDestroy()
+    override fun onStop() {
+        super.onStop()
+        // 回桌面、鎖螢幕、滑掉才算離開 App；切深淺色等重建畫面不算（票 #364）。
+        if (!isChangingConfigurations) presenter.leaveApp()
     }
 }
 

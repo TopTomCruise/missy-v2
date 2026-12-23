@@ -1519,6 +1519,42 @@ class MissyRepository(
         ).minOrNull()
     }
 
+    /**
+     * App 從前景退到背景（票 #364）：還在 4 秒復原窗的動作不等了，現在送一次。
+     * 回傳那幾筆的 id（畫面把它們的「復原」收掉）。不加背景排程、不寫佇列；
+     * 送不出去照各自的規則回原狀、留重試。只在 App 內試送這條路上做，同一筆由引擎保證只送一次。
+     */
+    fun leaveApp(): Set<String> {
+        val deletes = contactCloud.deletes.expireUndoWindows()
+        val online = editor.expireUndoWindows() + deals?.expireUndoWindows().orEmpty()
+        val signedInHere = { auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId }
+        // 兩條分開：刪聯絡人不必排在其他動作與它們的補拉後面。
+        if (deletes.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) { if (signedInHere()) sendOnLeave { flushContactDeletes() } }
+        }
+        if (online.isNotEmpty() || editor.hasQueuedLetterEdits) {
+            scope.launch(Dispatchers.IO) {
+                if (!signedInHere()) return@launch
+                sendOnLeave {
+                    // 排在上一筆後面的改字要等上一筆送完才排得上，排上當下就到期：再送一輪。
+                    var rounds = 0
+                    while (flushOnlineActions() == 0L && rounds++ < MAX_LEAVE_ROUNDS) Unit
+                }
+            }
+        }
+        return (deletes + online).toSet()
+    }
+
+    private suspend fun sendOnLeave(send: suspend () -> Unit) {
+        try {
+            send()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 登入失效之類：那一筆已由各自的送出路徑停在失敗，這裡不重打。
+        }
+    }
+
     suspend fun flushOnlineTodoActions(): Long? {
         val result = editor.flushOnlineTodoActions()
         // 成功：卡片最後以雲端內容為準（含同一刻別台也改的欄位）。
@@ -2842,6 +2878,8 @@ class MissyRepository(
 
     private companion object {
         const val TAG = "MissyRepository"
+        /** 離開 App 時最多再送幾輪（每封信排著的欄位一輪一個）。 */
+        const val MAX_LEAVE_ROUNDS = 8
         const val KEY_CONTACT_EDITOR_DRAFT = "contact_editor_draft"
         const val KEY_BRANDS_READ = "brand_catalog_read"
         const val KEY_DEALS_READ = "deal_list_read"

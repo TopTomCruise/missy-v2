@@ -288,6 +288,8 @@ internal class DealUpdates(
         return if (left == null) StatusApplyRetry.REJECTED else StatusApplyRetry.STILL_FAILED
     }
 
+    fun expireUndoWindows(): List<String> = applyActions.expireUndoWindows()
+
     suspend fun flushApplies(): StatusApplyFlush {
         val due = applyActions.due(clock.nowMs()).map { it.clientMutationId }
         for (clientMutationId in due) {
