@@ -265,6 +265,8 @@ fun T1Input(
     readOnly: Boolean = false,
     /** 送出鍵、完成鍵這類「跟這個欄位同一件事」的動作；放在同一列，捲動時一起被看見。 */
     action: (@Composable () -> Unit)? = null,
+    /** 同上，但排在欄位下方（待辦改字的提示與「完成」）：鍵盤開著時跟欄位一起捲進可見範圍。 */
+    below: (@Composable () -> Unit)? = null,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     val reveal = androidx.compose.runtime.remember { BringIntoViewRequester() }
@@ -323,7 +325,13 @@ fun T1Input(
         )
     }
     if (action == null) {
-        Box(modifier.bringIntoViewRequester(reveal)) { field() }
+        Column(
+            modifier.bringIntoViewRequester(reveal),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            field()
+            below?.invoke()
+        }
         return
     }
     Row(

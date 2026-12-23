@@ -1,6 +1,13 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.graphics.Insets
+import android.view.ViewGroup
+import android.view.View
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -679,6 +686,71 @@ class DealTodoJourneyTest {
         compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_DONE }
         assertEquals(1, api.sentMutations.size)
         assertEquals("todo_a", api.sentMutations.single().entityId)
+    }
+
+    @Test
+    fun 案子頁改待辦_鍵盤開著時完成看得到也按得到() {
+        val todos = (1..6).map { todo("todo_$it", "第${it}件要寄的資料", "2026-12-14") }
+        seedDeal(todos = todos, facts = listOf("五店第一階段", "商品主檔由我方匯入", "五店同月上線"))
+        showDealPage()
+        waitTag("todo-open:todo_6")
+        compose.onNodeWithTag("todo-open:todo_6").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_6"), 5_000)
+
+        val keyboardPx = (330 * compose.activity.resources.displayMetrics.density).toInt()
+        showKeyboard(keyboardPx)
+        repeat(5) {
+            compose.mainClock.advanceTimeBy(100)
+            compose.waitForIdle()
+        }
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val done = compose.onNodeWithTag("todo-edit-done:todo_6").fetchSemanticsNode()
+        val visible = done.boundsInRoot
+        assertTrue(
+            "「完成」整顆要在鍵盤上方：可見 $visible，整顆高 ${done.size.height}，鍵盤上緣 ${screen - keyboardPx}",
+            visible.height >= done.size.height - 1 && visible.bottom <= screen - keyboardPx,
+        )
+    }
+
+    @Test
+    fun 草稿頁完成已加入的待辦_提示寫出是哪一件() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表寄給林經理", "2026-12-14")))
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        compose.waitForIdle()
+        presenter.openDraftById(draftId, DraftTab.Todo)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft && presenter.ui.value.draft?.draftId == draftId }
+        waitTag("todo-row:todo_a")
+
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.waitForIdle()
+
+        assertEquals("已完成「整理 POS 欄位對照表寄給林經理」", presenter.ui.value.notice?.message)
+    }
+
+    @Test
+    fun 完成內容很長的待辦_提示截斷加刪節號() {
+        val long = "週五下班前把五家門市的導入時程表、商品主檔欄位對照與遠端協助匯入的排程一起寄給林經理"
+        seedDeal(todos = listOf(todo("todo_a", long, "2026-12-14")))
+        showDealPage()
+        waitTag("todo-action:COMPLETE:todo_a:check")
+
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.waitForIdle()
+
+        assertEquals("已完成「週五下班前把五家門市的導入時程表、商品主檔欄…」", presenter.ui.value.notice?.message)
+    }
+
+    private fun showKeyboard(bottomPx: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottomPx))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
+            .build()
+        fun dispatch(view: View) {
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+            if (view is ViewGroup) (0 until view.childCount).forEach { dispatch(view.getChildAt(it)) }
+        }
+        compose.runOnUiThread { dispatch(compose.activity.window.decorView) }
     }
 
     @Test
