@@ -269,11 +269,14 @@ internal class ChatController(
             return
         }
         data.chat.log.update(entry.copy(state = ChatState.DONE, actions = null))
-        leaving.forEachIndexed { index, action ->
-            when {
-                action.hasRecordingStart() -> startRecording()
-                !updateStatus() -> say(data, "${entry.id}:status$index", "還沒有商機可以更新。", ChatState.DONE)
-            }
+        // 兩件都會離開對話時只做錄音（錯過補不回來），另一件留話請他錄完再說。
+        if (leaving.any { it.hasRecordingStart() }) {
+            if (leaving.any { it.hasDealUpdateSubmit() }) say(data, "${entry.id}:later", RECORDING_FIRST, ChatState.DONE)
+            startRecording()
+            return
+        }
+        leaving.indices.forEach { index ->
+            if (!updateStatus()) say(data, "${entry.id}:status$index", "還沒有商機可以更新。", ChatState.DONE)
         }
     }
 
@@ -348,6 +351,7 @@ internal class ChatController(
         data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), createdAtMs = clock()))
 
     private companion object {
+        const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         /** 只有動作真的成功才寫這句。 */
         const val CREATED_TEXT = "加好了。"
     }

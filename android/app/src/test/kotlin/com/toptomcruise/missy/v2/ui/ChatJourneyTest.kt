@@ -729,6 +729,46 @@ class ChatJourneyTest {
         assertNever("已經有「山霧美業」了")
     }
 
+    /** 兩件都會離開對話時只做錄音（錯過補不回來），另一件請他錄完再說；每一頁都一樣。 */
+    @Test
+    fun 一次說更新狀況和開始錄音_每一頁都只開始錄音並留一句() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        show()
+        val both = "更新狀況，然後開始錄音"
+        val later = "先開始錄音了。更新狀況等錄完再跟我說。"
+
+        fun check(page: String, said: String, vararg actions: ChatAction, expected: List<String>, open: () -> Unit = {}) {
+            // 每一頁用全新的畫面狀態：測試裡沒有真的錄音服務回報，上一次的「正在開始」不會自己消掉。
+            rebuildPresenter()
+            open()
+            repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
+            api.chatModel = { plan(*actions) }
+            openChat()
+            say(said)
+
+            assertEquals("$page：錄音要開始", 1, startedRecordings())
+            assertEquals("$page：原本那句和交代都留著", expected, repository.chat.log.entries().map { it.text })
+            assertFalse("$page：不開選商機的面板", exists("deal-pick-row:$DEAL"))
+            assertEquals("$page：不打開更新狀況", null, ui().statusCompose)
+        }
+
+        val brandPage = {
+            compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+            settle { ui().brandPage?.brandId == BRAND }
+        }
+        val dealPage = {
+            brandPage()
+            compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+            settle { ui().dealPage?.dealId == DEAL }
+        }
+
+        check("首頁", both, updateStatus(), record(), expected = listOf(both, later))
+        check("品牌頁", both, updateStatus(), record(), expected = listOf(both, later), open = brandPage)
+        check("商機頁", both, updateStatus(), record(), expected = listOf(both, later), open = dealPage)
+        check("只說錄音", "開始錄音", record(), expected = listOf("開始錄音"))
+    }
+
     @Test
     fun 等待回覆時_再送一次與再試一次都不能按() {
         api.createBrandFailure = ApiException.network(java.io.IOException("offline"))
