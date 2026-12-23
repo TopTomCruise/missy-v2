@@ -139,6 +139,10 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
       },
     },
     llm: {
+      async chat(input) {
+        calls.llm += 1;
+        return base.llm.chat(input);
+      },
       async draft(input) {
         calls.llm += 1;
         return base.llm.draft(input);
@@ -269,6 +273,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/session/logout-all",
     why: "登出所有裝置沒有本文：它只把登入世代 +1，請求不必等本文就完成。",
   },
+  {
+    method: "POST",
+    path: "/v1/brands/:brandId/undo-create",
+    why: "收回剛建立的品牌沒有本文：要收哪一個只看路徑。",
+  },
 ];
 
 /**
@@ -311,6 +320,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/recordings/:recordingId/call-judgement": {
     body: new Uint8Array([1, 2, 3, 4]),
     headers: { "content-type": "application/octet-stream" },
+  },
+  "POST /v1/chat/turns": {
+    body: JSON.stringify({ request_id: "req_slow_chat", messages: [{ role: "CHAT_ROLE_USER", text: "新增山霧美業" }] }),
+    headers: { "content-type": "application/json" },
   },
   "POST /v1/calendar/event-judgements": {
     body: JSON.stringify({

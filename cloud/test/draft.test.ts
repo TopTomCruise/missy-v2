@@ -448,6 +448,7 @@ describe("會後草稿", () => {
           rewrite: providers.llm.rewrite,
           todoReply: providers.llm.todoReply,
           dealUpdate: providers.llm.dealUpdate,
+          chat: providers.llm.chat,
         },
         judgement: providers.judgement,
       },

@@ -1,4 +1,5 @@
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { buildChatUserMessage, chatSystemPrompt, materializeChatPlan } from "../chatProtocol";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -291,6 +292,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   }
 
   return {
+    async chat(request) {
+      return complete(chatSystemPrompt(), buildChatUserMessage(request.context), (raw) => materializeChatPlan(raw, request.context));
+    },
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
       const source = request.source ?? "unspecified";

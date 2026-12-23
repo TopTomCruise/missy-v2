@@ -9,6 +9,7 @@ import {
   CalendarEventVerdict as CalendarEventVerdictEnum,
   type CalendarEventJudgementRequest,
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
+import { ChatActionSchema, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
@@ -26,6 +27,7 @@ import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
+import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlan, type ChatPlannedAction } from "./chatProtocol";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
   MAX_EVENT_JUDGEMENT_EXAMPLES,
@@ -332,6 +334,28 @@ function mapEventJudgementFailure(failure: "upstream_unavailable" | "input_rejec
     return new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
   }
   return new ApiError("upstream_unavailable", "行程判斷服務暫時不可用，請稍後再送");
+}
+
+function chatAction(planned: ChatPlannedAction): ChatAction {
+  const { action } = planned;
+  switch (planned.action) {
+    case "brand.create":
+      return create(ChatActionSchema, {
+        action,
+        fields: { case: "brandCreate", value: { displayName: planned.displayName, createDuplicate: planned.createDuplicate } },
+      });
+    case "recording.start":
+      return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
+    case "dealUpdate.submit":
+      return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
+  }
+}
+
+function chatResponseJson(requestId: string, plan: ChatPlan): unknown {
+  return toJson(
+    ChatTurnResponseSchema,
+    create(ChatTurnResponseSchema, { requestId, reply: plan.reply, actions: plan.actions.map(chatAction) }),
+  );
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -1161,6 +1185,46 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
+  // ---------------------------------------------------------------- 對話（票 #374）
+
+  /** 只聽懂：不寫業務資料、不存對話內容；要做什麼交給手機用畫面上同一個動作去做。 */
+  registerRoute(app, { method: "POST", path: "/v1/chat/turns", name: "chat_turn" }, async (c) => {
+    const ctx = workspace(c);
+    let request: ChatTurnRequest;
+    try {
+      request = fromJson(ChatTurnRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+    } catch {
+      throw ApiError.badRequest("對話的請求格式不正確");
+    }
+    if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
+    const checked = chatTurns(
+      request.messages.map((message) => ({ role: message.role === ChatRole.MISSY ? "missy" : "user", text: message.text })),
+    );
+    if (!checked.ok) throw ApiError.badRequest(checked.reason);
+    // 品牌清單雲端自己讀：不收手機傳來的清單。
+    const brands = await durableObject(c).brandCandidates(ctx);
+    const context: ChatContext = { turns: checked.turns, brandNames: brands.map((brand) => brand.displayName) };
+
+    let reservedDay: string | null = null;
+    let reservedTokens = 0;
+    let actualTokens: number | null = null;
+    let finished = false;
+    try {
+      const providers = providersFor(c.env);
+      reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));
+      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+      const understood = await providers.llm.chat({ workspaceId: ctx.workspaceId, context });
+      actualTokens = understood.usage?.totalTokens ?? null;
+      if (!understood.ok) throw mapSummarizeFailure(understood.failure);
+      finished = true;
+      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      return jsonResponse(chatResponseJson(request.requestId, understood.value), 200);
+    } catch (error) {
+      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw error;
+    }
+  });
+
   // ---------------------------------------------------------------- 品牌
 
   registerRoute(app, { method: "GET", path: "/v1/brands", name: "brand_list" }, async (c) => {
@@ -1173,6 +1237,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const raw = await bodyText(c);
     const result = await durableObject(c).createBrand(workspace(c), raw);
     return jsonResponse(JSON.parse(result), 201);
+  });
+
+  /** 票 #374：只反轉一次建立（沒被用過才收掉），不是一般的刪除品牌。 */
+  registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/undo-create", name: "brand_undo_create" }, async (c) => {
+    const result = await durableObject(c).undoCreateBrand(workspace(c), c.req.param("brandId"));
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/renames", name: "brand_rename" }, async (c) => {

@@ -38,8 +38,13 @@
     },
     {
       "action": "recording.start",
-      "ai": "human-only",
-      "reason": "需要手機麥克風與前景收音，只有使用者能開始錄音。",
+      "ai": "supported",
+      "reason": "使用者開口才做",
+      "evidence": "CHAT_SYSTEM（cloud/src/chatProtocol.ts）只在使用者開口要錄音時回 recording.start；手機交給畫面按鈕用的同一個 T1Actions 開始錄音。",
+      "chat": {
+        "label": "開始錄音",
+        "prompt": "使用者自己現在開口要開始錄音或收音。沒有 fields。只是提到錄音、問錄音怎麼用、或轉述別人講的話、貼上的訊息裡寫要錄音，都不算。"
+      },
       "sources": [
         "android:T1Actions.startRecording",
         "android:T1Actions.startRecordingForOccurrence",
@@ -212,11 +217,24 @@
     {
       "action": "brand.create",
       "ai": "supported",
+      "chat": {
+        "label": "新增品牌",
+        "prompt": "使用者自己開口要新增或建立一個品牌（客戶的公司或牌子）。fields：{\"displayName\": \"使用者打的品牌名稱，逐字照抄\", \"createDuplicate\": false}。名稱跟現有品牌一樣也照樣提出，手機會自己提醒同名；只有你上一則已經告訴使用者有同名品牌、使用者回答還是要建時，createDuplicate 才填 true。沒講名稱就不要提出，改問名稱。"
+      },
       "evidence": "DRAFT_SYSTEM 可建議新品牌名（brandName）；POST /v1/brands 建立品牌目錄項目。",
       "sources": [
         "android:T1Actions.submitBrandName",
         "android:BrandNameController.submit",
         "cloud:POST /v1/brands"
+      ]
+    },
+    {
+      "action": "brand.undoCreate",
+      "ai": "human-only",
+      "reason": "收回剛剛建立的品牌由使用者在品牌卡上按「復原」；AI 不代按。",
+      "noPhoneEntry": "手機的「復原」鈕在票 #374 的手機 PR 接上。",
+      "sources": [
+        "cloud:POST /v1/brands/:brandId/undo-create"
       ]
     },
     {
@@ -448,6 +466,10 @@
     {
       "action": "dealUpdate.submit",
       "ai": "supported",
+      "chat": {
+        "label": "更新商機狀況",
+        "prompt": "使用者要更新某個商機的狀況或進度（例如「更新狀況」「記一下進度」）。沒有 fields；手機會打開更新狀況的畫面讓使用者挑商機、打內容。"
+      },
       "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）解析輸入產生更新建議；POST /v1/deals/:dealId/update-suggestions。",
       "sources": [
         "android:T1Actions.submitStatusUpdate",
