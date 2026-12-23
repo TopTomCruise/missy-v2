@@ -107,7 +107,8 @@ internal abstract class ChatBrandChild<W : Any>(
             waitForBrand(data, userId, checkNotNull(step), wanted, slot)
             return
         }
-        make(data, ChatChildAttempt(userId, index, slot, brandId, sent, fromCard), wanted)
+        // 留在卡片上的那一件要記真的品牌，之後才認得出是同一件、把舊鈕收掉。
+        make(data, ChatChildAttempt(userId, index, slot, brandId, sent, fromCard), withBrand(wanted, brandId))
     }
 
     /** 這一則要建的那一家建好了沒；建好才往下做。 */

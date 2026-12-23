@@ -317,6 +317,44 @@ class ChatDealJourneyTest {
         assertEquals(brand, api.serverDeals.getValue(dealId).brandId)
     }
 
+    /** 品牌建好、商機那一步遇到 503；雲端沒有建。 */
+    private fun newBrandButDealFailed(): String {
+        api.fallback.chatModel = { plan(create("山霧美業"), dealInNewBrand("週年慶", 0)) }
+        api.dealCreateGate = CompletableDeferred<Unit>().apply { completeExceptionally(ApiException("upstream_unavailable", 503, "暫時連不上")) }
+        show()
+        openChat()
+        say("新增山霧美業，開一個週年慶的商機")
+        settle { count("「週年慶」還沒加：") > 0 }
+        api.dealCreateGate = null
+        assertEquals(0, api.serverDeals.size)
+        return api.brands.values.single().brandId
+    }
+
+    @Test
+    fun 新品牌的商機沒建成_改用說的開好後_舊的再試一次要收掉() {
+        val brandId = newBrandButDealFailed()
+        api.fallback.chatModel = { plan(deal("週年慶", brandId)) }
+        say("山霧美業新增一個商機：週年慶")
+        createdDeal()
+
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 新品牌的商機沒建成_改用說的開好後_再按舊的鈕不會變兩個() {
+        val brandId = newBrandButDealFailed()
+        api.fallback.chatModel = { plan(deal("週年慶", brandId)) }
+        say("山霧美業新增一個商機：週年慶")
+        createdDeal()
+
+        if (compose.onAllNodes(hasTag("chat-retry:")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+            compose.waitForIdle()
+            runCatching { compose.waitUntil(3_000) { api.serverDeals.size > 1 } }
+        }
+        assertEquals(1, api.serverDeals.size)
+    }
+
     // ---------------------------------------------------------------- 復原
 
     @Test

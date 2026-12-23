@@ -1895,6 +1895,23 @@ class ChatJourneyTest {
         assertSays("已復原")
     }
 
+    @Test
+    fun 新品牌的聯絡人沒加成_改用說的加好後_舊的再試一次要收掉() {
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        api.contactCreateFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+        say("新增山霧美業，窗口林經理")
+        settle { count("「林經理」還沒加") > 0 }
+
+        val brandId = api.brands.values.single().brandId
+        api.chatModel = { plan(contact("林經理", brandId)) }
+        say("山霧美業的窗口是林經理")
+        settle { savedContacts().size == 1 }
+
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
     private fun contact(
         name: String,
         brandId: String,
