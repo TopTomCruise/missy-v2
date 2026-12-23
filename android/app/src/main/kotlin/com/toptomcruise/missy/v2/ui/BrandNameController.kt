@@ -12,6 +12,8 @@ import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+internal data class BrandSeen(val name: String, val revision: Long)
+
 /** 票 #366：品牌清單與新增／改名面板的狀態（由 T1Presenter 接線）。 */
 internal class BrandNameController(
     private val repository: () -> MissyRepository?,
@@ -50,16 +52,22 @@ internal class BrandNameController(
     /** 面板跟著打開它的那一頁；換了頁或換了品牌就收掉，晚到的結果認不到它。 */
     fun panelView(): BrandNamePanelView? {
         panel = panel?.takeIf { open ->
-            if (open.brandId == null) {
+            if (open.fromChat) {
+                true
+            } else if (open.brandId == null) {
                 currentScreen() == T1Screen.BrandList
             } else {
                 currentScreen() == T1Screen.Brand && currentBrandId() == open.brandId
             }
         }
-        return panel?.let { open ->
-            open.copy(online = online(), others = rows(dealsReady = false).filter { it.brandId != open.brandId })
-        }
+        return panel?.takeUnless { it.fromChat }?.let(::withOthers)
     }
+
+    /** 對話卡片打開的改名面板。 */
+    fun chatPanelView(): BrandNamePanelView? = panel?.takeIf { it.fromChat }?.let(::withOthers)
+
+    private fun withOthers(open: BrandNamePanelView) =
+        open.copy(online = online(), others = rows(dealsReady = false).filter { it.brandId != open.brandId })
 
     fun openNew() {
         if (repository() == null || currentScreen() != T1Screen.BrandList) return
@@ -68,11 +76,12 @@ internal class BrandNameController(
         rebuild()
     }
 
-    fun openRename() {
+    /** [fromChat]＝對話卡片上點名稱的那一家（面板畫在對話裡）；null＝品牌頁正在看的這一家。 */
+    fun openRename(fromChat: String? = null) {
         val data = repository() ?: return
-        val id = currentBrandId()
-        if (id == null || currentScreen() != T1Screen.Brand) return
-        val name = currentBrandName()
+        val id = fromChat ?: currentBrandId()
+        if (id == null || (fromChat == null && currentScreen() != T1Screen.Brand)) return
+        val name = if (fromChat == null) currentBrandName() else seen(id)?.name ?: return
         // 版本認打開面板當下看到的名字；之後別處改過就會撞版本，不會蓋掉。
         panelRevision = data.brandRevision(id)
         panel = BrandNamePanelView(
@@ -81,6 +90,7 @@ internal class BrandNameController(
             initialName = if (name == UNNAMED_BRAND_NAME) "" else name,
             others = emptyList(),
             online = online(),
+            fromChat = fromChat != null,
         )
         rebuild()
     }
@@ -132,6 +142,18 @@ internal class BrandNameController(
     /** 票 #374：對話建立品牌走這裡；編號由那則訊息算出來，重送不會多建。 */
     suspend fun createFromChat(requestId: String, rawName: String): BrandCreateResult =
         repository()?.createBrand(requestId, rawName) ?: BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+
+    /** 票 #380：手機現在看到的名稱與版本；清單或版本還沒有就是 null。 */
+    fun seen(brandId: String): BrandSeen? {
+        val revision = repository()?.brandRevision(brandId) ?: return null
+        val name = rows(dealsReady = false).firstOrNull { it.brandId == brandId }?.name ?: return null
+        return BrandSeen(name, revision)
+    }
+
+    /** 票 #380：對話的改名與它的復原；[mutationId] 由那張卡算出來，重送不會改兩次。 */
+    suspend fun renameFromChat(brandId: String, name: String, base: Long, mutationId: String): BrandRenameResult =
+        repository()?.renameBrand(brandId, name, base, mutationId)
+            ?: BrandRenameResult.Failed(BrandRenameResult.UNAVAILABLE)
 
     /** 票 #374：品牌卡上的「復原」。 */
     suspend fun undoFromChat(brandId: String): BrandUndoResult =

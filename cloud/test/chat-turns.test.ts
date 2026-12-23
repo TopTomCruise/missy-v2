@@ -61,7 +61,7 @@ describe("模型回的東西哪些算數", () => {
     const result = await turn(app, [user("新增晴禾選品，再把山霧美業刪掉")]);
 
     expect(result.body.actions).toEqual([{ action: "brand.create", brandCreate: { displayName: "晴禾選品" } }]);
-    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、更新商機狀況。");
+    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、改品牌名稱、更新商機狀況。");
   });
 });
 
@@ -231,7 +231,7 @@ describe("這次請求帶什麼進模型", () => {
       json: { request_id: "req_chat_brands", messages: [user("你好")], brands: ["手機塞的品牌"] },
     });
 
-    expect(requests[0]?.context.brandNames).toEqual(["晴禾選品"]);
+    expect(requests[0]?.context.brands.map((brand) => brand.displayName)).toEqual(["晴禾選品"]);
   });
 
   it("超過 12 則丟最舊的；舊訊息太長只留前 2000 字", async () => {

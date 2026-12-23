@@ -75,5 +75,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatDealUpdateSubmitOrBuilder getDealUpdateSubmitOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   * @return Whether the brandRename field is set.
+   */
+  boolean hasBrandRename();
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   * @return The brandRename.
+   */
+  com.toptomcruise.missy.v2.ChatBrandRename getBrandRename();
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder getBrandRenameOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

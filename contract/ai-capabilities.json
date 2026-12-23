@@ -245,6 +245,10 @@
     {
       "action": "brand.rename",
       "ai": "supported",
+      "chat": {
+        "label": "改品牌名稱",
+        "prompt": "改一個現有品牌的名稱（是改名，不是新增）。fields: brandCodes（brands 裡那一家的 code；分不出是哪一家就全部列出）、oldName（使用者用來指那一家的字，照他打的）、displayName（新名稱，照他打的字）、allowDuplicate（只有你上一句問過同名、他回答還是要時才是 true）。他沒說要改成什麼就不要放進 actions，reply 問新名稱。"
+      },
       "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 rename_brand 建議只在訊息明確顯示品牌正式名稱、改名或錯字時提出（暱稱與簡稱不建議）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用，走與 POST /v1/brands/:brandId/renames 相同的手動改名路徑；新名稱跟另一個既有品牌同名或業務已改過時不套用。",
       "sources": [
         "android:T1Actions.completeStatusUpdate",

@@ -79,6 +79,7 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions) {
     MissyChatContainer(onDismissRequest = actions::closeMissy) {
         MissyReveal { MissyChatPanel(chat, actions) }
     }
+    chat.renaming?.let { BrandNameSheet(it, actions) }
 }
 
 @Composable
@@ -159,7 +160,13 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
     BrandCard {
         val row = card.row
         if (row != null) {
-            BrandRow(row, subtitle = brandRowSubtitle(row), tag = "chat-brand:${row.brandId}") {
+            BrandRow(
+                row,
+                subtitle = brandRowSubtitle(row),
+                tag = "chat-brand:${row.brandId}",
+                // 點名稱＝改名，其他地方＝進品牌頁。
+                onName = { actions.openRenameBrand(row.brandId) },
+            ) {
                 actions.closeMissy()
                 actions.openBrand(row.brandId)
             }

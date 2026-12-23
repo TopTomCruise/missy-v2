@@ -8,17 +8,24 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatBrandCreate
+import com.toptomcruise.missy.v2.ChatBrandRename
 import com.toptomcruise.missy.v2.ChatDealUpdateSubmit
 import com.toptomcruise.missy.v2.ChatRecordingStart
 import com.toptomcruise.missy.v2.ChatTurnResponse
@@ -28,6 +35,7 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
@@ -842,6 +850,329 @@ class ChatJourneyTest {
 
     // ---------------------------------------------------------------- 截圖（不比對像素，給人看）
 
+    // ---------------------------------------------------------------- 改名（票 #380）
+
+    @Test
+    fun 說改名就改_卡片與品牌頁都是新名稱_附復原() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        show()
+        openChat()
+
+        say("把山霧美業改名成山霧髮藝")
+
+        assertEquals("山霧髮藝", api.brands.getValue("brand_a").displayName)
+        assertEquals("山霧髮藝", cardName("brand_a"))
+        assertSays("改好了。")
+        compose.onNode(hasTag("chat-undo:")).assertIsEnabled()
+        compose.onNodeWithTag("chat-brand:brand_a").performClick()
+        settle { ui().brandPage?.brandId == "brand_a" }
+        assertEquals("山霧髮藝", ui().brandPage?.brandDisplayName)
+    }
+
+    @Test
+    fun 復原用同一個改名動作改回原名_用另一個固定編號() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+
+        compose.onNode(hasTag("chat-undo:")).performClick()
+        settle { count("已復原") > 0 }
+
+        assertEquals("山霧美業", api.brands.getValue("brand_a").displayName)
+        assertEquals("山霧美業", cardName("brand_a"))
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+        assertEquals(2, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+    }
+
+    @Test
+    fun 之後又被改過就不放復原_改回同一個名字也一樣() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+
+        api.renameBrandOnServer("brand_a", "山霧國際")
+        api.renameBrandOnServer("brand_a", "山霧髮藝")
+        kotlinx.coroutines.runBlocking { repository.refreshBrandCatalog() }
+        closeChat()
+        openChat()
+
+        assertEquals("山霧髮藝", cardName("brand_a"))
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 剛新增又改名的品牌不能再復原新增() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val id = api.brands.values.single().brandId
+        api.chatModel = { plan(rename("山霧髮藝", id)) }
+
+        say("改名成山霧髮藝")
+
+        // 剩下的那一顆是改名的復原。
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(1)
+        compose.onNode(hasTag("chat-undo:")).performClick()
+        settle { count("已復原") > 0 }
+        assertEquals("山霧美業", api.brands.getValue(id).displayName)
+        assertTrue(api.undoBrandCalls.isEmpty())
+    }
+
+    @Test
+    fun 卡片上點名稱開同一個改名面板_改完卡片跟著變() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val id = api.brands.values.single().brandId
+
+        compose.onNodeWithTag("chat-brand-name:$id", useUnmergedTree = true)
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        settle { exists("brand-name-input") }
+        brandNameInput().performTextReplacement("山霧髮藝")
+        compose.onNodeWithTag("brand-name-submit").performClick()
+        settle { !exists("brand-name-input") }
+
+        compose.onNodeWithTag("chat-panel").assertExists()
+        assertEquals("山霧髮藝", cardName(id))
+    }
+
+    @Test
+    fun 卡片改名撞到同名_面板照品牌頁先列出那一家() {
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val id = api.brands.values.single { it.displayName == "山霧美業" }.brandId
+
+        compose.onNodeWithTag("chat-brand-name:$id", useUnmergedTree = true).performClick()
+        settle { exists("brand-name-input") }
+        brandNameInput().performTextReplacement("晴禾選品")
+
+        compose.onNodeWithTag("brand-name-same:brand_b").assertExists()
+        assertSays("還是用這個名稱")
+        assertTrue(api.brandRenameCalls.isEmpty())
+    }
+
+    @Test
+    fun 在品牌頁改名_對話裡的卡片跟著變() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val id = api.brands.values.single().brandId
+        compose.onNodeWithTag("chat-brand:$id").performClick()
+        settle { ui().brandPage?.brandId == id }
+
+        compose.runOnUiThread { presenter.value.openRenameBrand() }
+        settle { exists("brand-name-input") }
+        brandNameInput().performTextReplacement("山霧髮藝")
+        compose.onNodeWithTag("brand-name-submit").performClick()
+        settle { !exists("brand-name-input") && ui().brandPage?.brandDisplayName == "山霧髮藝" }
+        openChat()
+
+        assertEquals("山霧髮藝", cardName(id))
+    }
+
+    @Test
+    fun 對到兩家_列出兩張卡_點了才改() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "山霧美學")
+        api.chatModel = { plan(rename("霧光髮藝", "brand_a", "brand_b")) }
+        show()
+        openChat()
+
+        say("把山霧改名成霧光髮藝")
+
+        assertSays("要改哪一個？")
+        assertEquals("山霧美業", cardName("brand_a"))
+        assertEquals("山霧美學", cardName("brand_b"))
+        assertTrue(api.brandRenameCalls.isEmpty())
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(2)
+        assertEquals(2, count("改這一個"))
+
+        // 第二張候選卡的編號結尾是 :1。
+        compose.onNode(
+            SemanticsMatcher("第二張候選的鈕") { it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("chat-retry:") && tag.endsWith(":1") } == true },
+        ).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals("山霧美業", api.brands.getValue("brand_a").displayName)
+        assertEquals("霧光髮藝", api.brands.getValue("brand_b").displayName)
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 改成和別家同名_先列出那一家_按了才改() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(rename("晴禾選品", "brand_a")) }
+        show()
+        openChat()
+
+        say("把山霧美業改名成晴禾選品")
+
+        assertSays("已經有「晴禾選品」了。還是要用這個名稱嗎？")
+        assertEquals("晴禾選品", cardName("brand_b"))
+        assertTrue(api.brandRenameCalls.isEmpty())
+
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals("晴禾選品", api.brands.getValue("brand_a").displayName)
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 兩家裡挑了一家_新名稱撞到第三家_一樣先問() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "山霧美學")
+        knownBrand("brand_c", "晴禾選品")
+        api.chatModel = { plan(rename("晴禾選品", "brand_a", "brand_b")) }
+        show()
+        openChat()
+        say("把山霧改名成晴禾選品")
+
+        compose.onNode(
+            SemanticsMatcher("第一張候選的鈕") { it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("chat-retry:") && tag.endsWith(":0") } == true },
+        ).performClick()
+        settle { count("還是要用這個名稱嗎") > 0 }
+
+        assertTrue(api.brandRenameCalls.isEmpty())
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(1)
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("改好了。") > 0 }
+        assertEquals("晴禾選品", api.brands.getValue("brand_a").displayName)
+        assertEquals("山霧美學", api.brands.getValue("brand_b").displayName)
+    }
+
+    @Test
+    fun 同名時用打字回還是要_也改_先前那顆鈕收掉() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(rename("晴禾選品", "brand_a")) }
+        show()
+        openChat()
+        say("把山霧美業改名成晴禾選品")
+        api.chatModel = { plan(rename("晴禾選品", "brand_a", allowDuplicate = true)) }
+
+        say("還是要")
+
+        assertEquals("晴禾選品", api.brands.getValue("brand_a").displayName)
+        assertEquals(1, api.brandRenameCalls.size)
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 結果晚到不蓋掉打到一半的字() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+        compose.onNodeWithTag("chat-input").performTextInput("下一句打到一半")
+
+        gate.complete(Unit)
+        settle { count("改好了。") > 0 }
+
+        assertSays("下一句打到一半")
+    }
+
+    @Test
+    fun 別處已改過_顯示最新名稱_讓使用者決定_不自動重送() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        show()
+        openChat()
+        // 手機啟動同步完之後，別處才改名。
+        api.renameBrandOnServer("brand_a", "山霧國際")
+
+        say("把山霧美業改名成山霧髮藝")
+
+        assertSays("這個品牌剛在別處改成「山霧國際」。")
+        assertEquals("山霧國際", cardName("brand_a"))
+        assertEquals(1, api.brandRenameCalls.size)
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals("山霧髮藝", api.brands.getValue("brand_a").displayName)
+        assertEquals(2, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+    }
+
+    @Test
+    fun 回應遺失再試一次是同一個編號_不會改兩次() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        api.dropNextRenameBrandResponse = true
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+        assertSays("沒改成「山霧髮藝」")
+        rebuildPresenter()
+        openChat()
+
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals(2L, api.brands.getValue("brand_a").revision)
+    }
+
+    @Test
+    fun 一句話改兩家_各一張卡_各自成功或失敗() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a"), rename("晴禾生活", "brand_b")) }
+        api.renameBrandFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+
+        say("山霧美業改成山霧髮藝，晴禾選品改成晴禾生活")
+
+        assertEquals("山霧美業", cardName("brand_a"))
+        assertEquals("晴禾生活", cardName("brand_b"))
+        assertSays("沒改成「山霧髮藝」")
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(1)
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(1)
+    }
+
+    // ---------------------------------------------------------------- 錄音沒開始（票 #380 順手補）
+
+    @Test
+    fun 沒開麥克風權限時不寫先開始錄音了() = notStarted {}
+
+    @Test
+    fun 空間不足時不寫先開始錄音了() = notStarted {
+        grantMicrophone()
+        storageBytes = 1024 * 1024
+    }
+
+    private fun notStarted(arrange: () -> Unit) {
+        arrange()
+        api.chatModel = { plan(updateStatus(), record()) }
+        show()
+        openChat()
+
+        say("更新狀況，順便開始錄音")
+        settle { repository.chat.log.entries().none { it.state == ChatState.SENDING } }
+
+        val said = repository.chat.log.entries().map { it.text }
+        assertTrue("不該說已經開始：$said", said.none { it.contains("先開始錄音了") })
+        assertTrue("更新狀況那件事要留話：$said", "錄音還沒開始。更新狀況晚點再跟我說。" in said)
+        assertEquals(0, startedRecordings())
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
     fun 截圖_每個狀態_360寬_100字級() = screenshots(1f)
@@ -889,6 +1220,29 @@ class ChatJourneyTest {
             say("新增山霧美業")
             compose.onNode(hasTag("chat-undo:")).performClick()
             settle { count("已復原") > 0 }
+        }
+        shot(out, "renamed-$suffix") {
+            knownBrand("brand_a", "山霧美業")
+            api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+            say("把山霧美業改名成山霧髮藝")
+        }
+        shot(out, "candidates-$suffix") {
+            knownBrand("brand_a", "山霧美業")
+            knownBrand("brand_b", "山霧美學")
+            api.chatModel = { plan(rename("霧光髮藝", "brand_a", "brand_b")) }
+            say("把山霧改名成霧光髮藝")
+        }
+        shot(out, "rename-same-$suffix") {
+            knownBrand("brand_a", "山霧美業")
+            knownBrand("brand_b", "晴禾選品")
+            api.chatModel = { plan(rename("晴禾選品", "brand_a")) }
+            say("把山霧美業改名成晴禾選品")
+        }
+        shot(out, "conflict-$suffix") {
+            knownBrand("brand_a", "山霧美業")
+            api.renameBrandOnServer("brand_a", "山霧國際")
+            api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+            say("把山霧美業改名成山霧髮藝")
         }
         assertEquals(scale, compose.activity.resources.configuration.fontScale)
     }
@@ -1034,6 +1388,26 @@ class ChatJourneyTest {
         .setAction("dealUpdate.submit")
         .setDealUpdateSubmit(ChatDealUpdateSubmit.getDefaultInstance())
         .build()
+
+    private fun rename(name: String, vararg brandIds: String, allowDuplicate: Boolean = false): ChatAction = ChatAction.newBuilder()
+        .setAction("brand.rename")
+        .setBrandRename(
+            ChatBrandRename.newBuilder().addAllBrandIds(brandIds.asList()).setDisplayName(name).setAllowDuplicate(allowDuplicate),
+        )
+        .build()
+
+    /** 這支手機已經知道的品牌（雲端有、本機清單也讀過）。 */
+    private fun knownBrand(brandId: String, name: String) {
+        api.seedBrand(brandId, name)
+        kotlinx.coroutines.runBlocking { repository.refreshBrandCatalog() }
+    }
+
+    /** 對話裡那張卡上寫的名稱（同一家有多張時取最後畫的那一張）。 */
+    private fun cardName(brandId: String): String = compose.onAllNodes(hasTestTag("chat-brand-name:$brandId"), useUnmergedTree = true)
+        .fetchSemanticsNodes().first().config.getOrNull(SemanticsProperties.Text).orEmpty()
+        .joinToString("") { it.text }.replace("\u2060", "")
+
+    private fun brandNameInput() = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("brand-name-input")))
 
     private fun plan(vararg actions: ChatAction, reply: String = ""): ChatTurnResponse =
         ChatTurnResponse.newBuilder().setReply(reply).addAllActions(actions.asList()).build()

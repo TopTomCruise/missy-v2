@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -150,24 +151,43 @@ internal fun BrandCard(content: @Composable () -> Unit) {
 
 /** 一個品牌一列；[onClick] 是 null 時只列出來、不能點。 */
 @Composable
-internal fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onClick: (() -> Unit)?) {
+internal fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onName: (() -> Unit)? = null, onClick: (() -> Unit)?) {
+    // 名稱可點時，上下留白算進名稱的點擊區（48dp），字仍與字標頂端對齊。
+    val inset = if (onName == null) Modifier else Modifier.padding(top = MissySpacing.x12)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .testTag(tag)
-            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+            .padding(
+                start = MissySpacing.x16,
+                end = MissySpacing.x16,
+                top = if (onName == null) MissySpacing.x12 else 0.dp,
+                bottom = if (onName != null && subtitle.isEmpty()) 0.dp else MissySpacing.x12,
+            ),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
         verticalAlignment = Alignment.Top,
     ) {
-        BrandMonogram(if (row.name == UNNAMED_BRAND_NAME) "？" else row.name, 28)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            T1Text(row.name, MissyType.titleRow)
+        BrandMonogram(if (row.name == UNNAMED_BRAND_NAME) "？" else row.name, 28, modifier = inset)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (onName == null) MissySpacing.x4 else 0.dp)) {
+            if (onName == null) {
+                T1Text(row.name, MissyType.titleRow)
+            } else {
+                T1Text(
+                    row.name,
+                    MissyType.titleRow,
+                    modifier = Modifier
+                        .testTag("chat-brand-name:${row.brandId}")
+                        .clickable(role = Role.Button, onClickLabel = "改品牌名稱", onClick = onName)
+                        .widthIn(min = MissySizes.minTouch)
+                        .padding(vertical = MissySpacing.x12),
+                )
+            }
             if (subtitle.isNotEmpty()) Meta(subtitle)
         }
         if (onClick != null) {
-            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted, modifier = inset)
         }
     }
 }

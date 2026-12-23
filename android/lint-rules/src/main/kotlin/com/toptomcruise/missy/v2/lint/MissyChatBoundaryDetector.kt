@@ -71,6 +71,7 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}net.ProtoJson",
             "${DATA}net.ApiException",
             "${DATA}brand.BrandCreateResult",
+            "${DATA}brand.BrandRenameResult",
             "${DATA}brand.BrandUndoResult",
         )
         private val REPOSITORY_READS = setOf("getChat", "chat")

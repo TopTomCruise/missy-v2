@@ -333,6 +333,8 @@ class CapabilityMatrixTest {
             "android:BrandNameController.reset",
             "android:BrandNameController.list",
             "android:BrandNameController.panelView",
+            "android:BrandNameController.chatPanelView",
+            "android:BrandNameController.seen",
             "android:BrandNameController.openNew",
             "android:BrandNameController.openRename",
             "android:BrandNameController.dismiss",

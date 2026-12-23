@@ -23,6 +23,7 @@ import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.handoff.RecorderSourceKind
+import com.toptomcruise.missy.v2.data.state.MissyRepository
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
@@ -1363,7 +1364,7 @@ interface T1Actions {
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit
     fun openNewBrand() = Unit
-    fun openRenameBrand() = Unit
+    fun openRenameBrand(fromChat: String? = null) = Unit
     fun submitBrandName(name: String) = Unit
     fun dismissBrandName() = Unit
     fun openBrands() = Unit
@@ -1545,7 +1546,13 @@ data class BrandNamePanelView(
     val busy: Boolean = false,
     val error: String? = null,
     val conflictName: String? = null,
+    /** 票 #380：從對話卡片打開的，面板畫在對話裡。 */
+    val fromChat: Boolean = false,
 )
+
+/** 票 #380：按開始錄音會不會真的開始（權限與空間兩道關，同 T1Presenter.checkMicrophoneAndContinue）。 */
+internal fun MissyRepository?.canStartRecording(): Boolean =
+    this != null && hasMicrophonePermission() && availableRecordingMinutes() !in 0..29
 
 /** 票 #367：[dealId] 為 null＝新增；[others] 是同一品牌的其他商機（拿來比同名）。 */
 data class DealNamePanelView(
