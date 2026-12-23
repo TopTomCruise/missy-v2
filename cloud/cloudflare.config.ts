@@ -17,6 +17,11 @@ export function workerConfigForMode(
       compatibilityFlags: ["nodejs_compat"],
       workersDev: true,
       previewUrls: false,
+      // 只有 staging 保存紀錄（票 #401，查草稿耗時與失敗原因）。呼叫紀錄關掉：它會帶請求網址與標頭，
+      // 標頭裡有使用者記住的詞；留下來的只有 `src/log.ts` 那幾種固定欄位。
+      ...(mode === "staging"
+        ? { observability: { enabled: true, logs: { enabled: true, invocationLogs: false, persist: true }, traces: { enabled: false } } }
+        : {}),
       env: {
         // staging 的 `ENV` 由這裡決定；其他 mode 一律當 secret 宣告，值只能來自 `.dev.vars`，
         // 沒給值就不是 `local`，維持 fail closed——寫死成 `local` 會讓打錯 mode 的 deploy 打開 dev 登入。

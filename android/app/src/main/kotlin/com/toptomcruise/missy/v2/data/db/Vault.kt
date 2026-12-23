@@ -2370,6 +2370,9 @@ class Vault(
         q.putSetting(key, value)
     }
 
+    /** 幾步寫入要嘛全進、要嘛全不進。 */
+    fun <T> atomically(block: () -> T): T = q.transactionWithResult { block() }
+
     fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
 
     fun settings(): Map<String, String> =

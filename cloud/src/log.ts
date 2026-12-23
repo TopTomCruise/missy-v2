@@ -1,6 +1,7 @@
 import type { CallJudgementOutcome } from "./callJudgement";
 import type { ErrorClass } from "./errors";
 import type { TraceId, WorkspaceId } from "./ids";
+import type { DraftRun } from "./providers/llm";
 
 /**
  * 結構化日誌只接受這組欄位，沒有 `details?: unknown` 這種逃生門。
@@ -76,6 +77,21 @@ export interface EventJudgementLog {
   readonly business: number;
   readonly notBusiness: number;
   readonly uncertain: number;
+}
+
+/**
+ * 一次草稿生成（票 #401）：耗時、上游呼叫次數、第幾次勝出、token 數與失敗代碼。
+ * 只有數字與固定代碼，沒有逐字稿、草稿、品牌、檔名或核對碼。
+ */
+export interface DraftLogEvent extends DraftRun {
+  readonly evt: "draft";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId;
+  readonly durationMs: number;
+}
+
+export function logDraft(event: DraftLogEvent): void {
+  console.log(JSON.stringify(event));
 }
 
 export function logRequest(event: LogEvent): void {
