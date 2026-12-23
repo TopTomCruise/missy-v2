@@ -55,6 +55,7 @@ private static final long serialVersionUID = 0L;
     DEAL_UPDATE_SUBMIT(4),
     BRAND_RENAME(5),
     CONTACT_CREATE(6),
+    DEAL_CREATE(7),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -77,6 +78,7 @@ private static final long serialVersionUID = 0L;
         case 4: return DEAL_UPDATE_SUBMIT;
         case 5: return BRAND_RENAME;
         case 6: return CONTACT_CREATE;
+        case 7: return DEAL_CREATE;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -294,6 +296,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatContactCreate.getDefaultInstance();
   }
 
+  public static final int DEAL_CREATE_FIELD_NUMBER = 7;
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   * @return Whether the dealCreate field is set.
+   */
+  @java.lang.Override
+  public boolean hasDealCreate() {
+    return fieldsCase_ == 7;
+  }
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   * @return The dealCreate.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDealCreate getDealCreate() {
+    if (fieldsCase_ == 7) {
+       return (com.toptomcruise.missy.v2.ChatDealCreate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatDealCreateOrBuilder getDealCreateOrBuilder() {
+    if (fieldsCase_ == 7) {
+       return (com.toptomcruise.missy.v2.ChatDealCreate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -326,6 +359,9 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 6) {
       output.writeMessage(6, (com.toptomcruise.missy.v2.ChatContactCreate) fields_);
     }
+    if (fieldsCase_ == 7) {
+      output.writeMessage(7, (com.toptomcruise.missy.v2.ChatDealCreate) fields_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -357,6 +393,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 6) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(6, (com.toptomcruise.missy.v2.ChatContactCreate) fields_);
+    }
+    if (fieldsCase_ == 7) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, (com.toptomcruise.missy.v2.ChatDealCreate) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -397,6 +437,10 @@ private static final long serialVersionUID = 0L;
         if (!getContactCreate()
             .equals(other.getContactCreate())) return false;
         break;
+      case 7:
+        if (!getDealCreate()
+            .equals(other.getDealCreate())) return false;
+        break;
       case 0:
       default:
     }
@@ -433,6 +477,10 @@ private static final long serialVersionUID = 0L;
       case 6:
         hash = (37 * hash) + CONTACT_CREATE_FIELD_NUMBER;
         hash = (53 * hash) + getContactCreate().hashCode();
+        break;
+      case 7:
+        hash = (37 * hash) + DEAL_CREATE_FIELD_NUMBER;
+        hash = (53 * hash) + getDealCreate().hashCode();
         break;
       case 0:
       default:
@@ -584,6 +632,9 @@ private static final long serialVersionUID = 0L;
       if (contactCreateBuilder_ != null) {
         contactCreateBuilder_.clear();
       }
+      if (dealCreateBuilder_ != null) {
+        dealCreateBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -648,6 +699,10 @@ private static final long serialVersionUID = 0L;
           contactCreateBuilder_ != null) {
         result.fields_ = contactCreateBuilder_.build();
       }
+      if (fieldsCase_ == 7 &&
+          dealCreateBuilder_ != null) {
+        result.fields_ = dealCreateBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -686,6 +741,10 @@ private static final long serialVersionUID = 0L;
         }
         case CONTACT_CREATE: {
           mergeContactCreate(other.getContactCreate());
+          break;
+        }
+        case DEAL_CREATE: {
+          mergeDealCreate(other.getDealCreate());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -758,6 +817,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 6;
               break;
             } // case 50
+            case 58: {
+              input.readMessage(
+                  internalGetDealCreateFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 7;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1590,6 +1656,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 6;
       onChanged();
       return contactCreateBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDealCreate, com.toptomcruise.missy.v2.ChatDealCreate.Builder, com.toptomcruise.missy.v2.ChatDealCreateOrBuilder> dealCreateBuilder_;
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     * @return Whether the dealCreate field is set.
+     */
+    @java.lang.Override
+    public boolean hasDealCreate() {
+      return fieldsCase_ == 7;
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     * @return The dealCreate.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatDealCreate getDealCreate() {
+      if (dealCreateBuilder_ == null) {
+        if (fieldsCase_ == 7) {
+          return (com.toptomcruise.missy.v2.ChatDealCreate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 7) {
+          return dealCreateBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    public Builder setDealCreate(com.toptomcruise.missy.v2.ChatDealCreate value) {
+      if (dealCreateBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        dealCreateBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    public Builder setDealCreate(
+        com.toptomcruise.missy.v2.ChatDealCreate.Builder builderForValue) {
+      if (dealCreateBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        dealCreateBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    public Builder mergeDealCreate(com.toptomcruise.missy.v2.ChatDealCreate value) {
+      if (dealCreateBuilder_ == null) {
+        if (fieldsCase_ == 7 &&
+            fields_ != com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatDealCreate.newBuilder((com.toptomcruise.missy.v2.ChatDealCreate) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 7) {
+          dealCreateBuilder_.mergeFrom(value);
+        } else {
+          dealCreateBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    public Builder clearDealCreate() {
+      if (dealCreateBuilder_ == null) {
+        if (fieldsCase_ == 7) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 7) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        dealCreateBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatDealCreate.Builder getDealCreateBuilder() {
+      return internalGetDealCreateFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatDealCreateOrBuilder getDealCreateOrBuilder() {
+      if ((fieldsCase_ == 7) && (dealCreateBuilder_ != null)) {
+        return dealCreateBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 7) {
+          return (com.toptomcruise.missy.v2.ChatDealCreate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatDealCreate, com.toptomcruise.missy.v2.ChatDealCreate.Builder, com.toptomcruise.missy.v2.ChatDealCreateOrBuilder> 
+        internalGetDealCreateFieldBuilder() {
+      if (dealCreateBuilder_ == null) {
+        if (!(fieldsCase_ == 7)) {
+          fields_ = com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
+        }
+        dealCreateBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatDealCreate, com.toptomcruise.missy.v2.ChatDealCreate.Builder, com.toptomcruise.missy.v2.ChatDealCreateOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatDealCreate) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 7;
+      onChanged();
+      return dealCreateBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

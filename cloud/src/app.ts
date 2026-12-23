@@ -349,6 +349,23 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
       return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
     case "dealUpdate.submit":
       return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
+    case "deal.create": {
+      const { brand, shortName, allowDuplicate } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "dealCreate",
+          value: {
+            shortName,
+            allowDuplicate,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
     case "contact.create": {
       const { brand, name, email, phones, title, lineName, company, allowDuplicate } = planned;
       return create(ChatActionSchema, {
@@ -1308,6 +1325,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const raw = await checkedBody(c, CreateDealSchema);
     const result = await durableObject(c).createDeal(workspace(c), c.req.param("brandId"), raw);
     return jsonResponse(JSON.parse(result), 201);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/undo-create", name: "deal_undo_create" }, async (c) => {
+    const result = await durableObject(c).undoCreateDeal(workspace(c), c.req.param("dealId"));
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   registerRoute(app, { method: "GET", path: "/v1/deals/:dealId", name: "deal_get" }, async (c) => {

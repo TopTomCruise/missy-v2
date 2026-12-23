@@ -278,6 +278,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/brands/:brandId/undo-create",
     why: "收回剛建立的品牌沒有本文：要收哪一個只看路徑。",
   },
+  {
+    method: "POST",
+    path: "/v1/deals/:dealId/undo-create",
+    why: "收回剛建立的商機沒有本文：要收哪一個只看路徑。",
+  },
 ];
 
 /**

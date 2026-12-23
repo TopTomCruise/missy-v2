@@ -56,6 +56,7 @@ import {
   DealMutationResultSchema,
   DealSchema,
   DealSnapshotSchema,
+  UndoCreateDealResultSchema,
   AssignDraftSchema,
   DraftAssignmentSource,
   DraftAssignmentStatus,
@@ -3404,6 +3405,48 @@ export class WorkspaceDO extends DurableObject<Env> {
       const deal = this.insertDeal(brandId, shortName);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
+  }
+
+  /**
+   * 票 #375：收回剛剛那次建立（同 [undoCreateBrand] 的規則）：版本仍是 1、底下什麼都沒掛才刪，
+   * 重放鍵由伺服器組（含 `/`，客戶端的 id 撞不到）。
+   */
+  async undoCreateDeal(ctx: WorkspaceContext, dealIdRaw: string): Promise<string> {
+    this.authorize(ctx);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    const key = `undo-create/${dealId}`;
+    return this.ctx.storage.transactionSync(() => {
+      const done = this.sql().exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", key).toArray()[0];
+      if (done !== undefined) return text(done, "receipt_json");
+      const deal = this.loadDeal(dealId);
+      if (deal === null) throw ApiError.notFound("找不到這個商機");
+      if (deal.revision !== 1 || this.dealInUse(dealId)) throw ApiError.conflict("這個商機已經用過，不能復原");
+      this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
+      const result = JSON.stringify(toJson(UndoCreateDealResultSchema, create(UndoCreateDealResultSchema, { dealId })));
+      this.sql().exec(
+        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES (?, 'deal_undo_create', ?)",
+        key,
+        result,
+      );
+      return result;
+    });
+  }
+
+  /** 底下有沒有東西：草稿、事實、待辦、更新建議任一個（改名與改階段會推版本，另外擋）。 */
+  private dealInUse(dealId: DealId): boolean {
+    return (
+      this.sql()
+        .exec(
+          `SELECT 1 FROM draft WHERE deal_id = ?1
+           UNION ALL SELECT 1 FROM brand_fact WHERE deal_id = ?1
+           UNION ALL SELECT 1 FROM todo WHERE deal_id = ?1
+           UNION ALL SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1
+           LIMIT 1`,
+          dealId,
+        )
+        .toArray().length > 0
+    );
   }
 
   /** 只改短名稱；案子裡的事實、待辦、草稿一概不動。 */

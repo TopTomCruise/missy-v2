@@ -76,6 +76,11 @@ public final class DealProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_DealMutationResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_UndoCreateDealResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_UndoCreateDealResult_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -130,28 +135,29 @@ public final class DealProto {
       "nd_id\030\004 \001(\tR\007brandId\022\035\n\nshort_name\030\005 \001(\t" +
       "R\tshortName\"e\n\022DealMutationResult\022+\n\007rec" +
       "eipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007receipt\022\"" +
-      "\n\004deal\030\002 \001(\0132\016.missy.v2.DealR\004deal*\236\001\n\tD" +
-      "ealStage\022\032\n\026DEAL_STAGE_UNSPECIFIED\020\000\022\027\n\023" +
-      "DEAL_STAGE_PROSPECT\020\001\022\027\n\023DEAL_STAGE_PROP" +
-      "OSAL\020\002\022\032\n\026DEAL_STAGE_NEGOTIATION\020\003\022\022\n\016DE" +
-      "AL_STAGE_WON\020\004\022\023\n\017DEAL_STAGE_LOST\020\005*N\n\016D" +
-      "ealStageActor\022 \n\034DEAL_STAGE_ACTOR_UNSPEC" +
-      "IFIED\020\000\022\032\n\026DEAL_STAGE_ACTOR_HUMAN\020\001*\266\001\n\025" +
-      "DraftAssignmentStatus\022\'\n#DRAFT_ASSIGNMEN" +
-      "T_STATUS_UNSPECIFIED\020\000\022%\n!DRAFT_ASSIGNME" +
-      "NT_STATUS_SUGGESTED\020\001\022%\n!DRAFT_ASSIGNMEN" +
-      "T_STATUS_CONFIRMED\020\002\022&\n\"DRAFT_ASSIGNMENT" +
-      "_STATUS_UNASSIGNED\020\003*\206\001\n\025DraftAssignment" +
-      "Source\022\'\n#DRAFT_ASSIGNMENT_SOURCE_UNSPEC" +
-      "IFIED\020\000\022!\n\035DRAFT_ASSIGNMENT_SOURCE_MODEL" +
-      "\020\001\022!\n\035DRAFT_ASSIGNMENT_SOURCE_HUMAN\020\002*\221\001" +
-      "\n\025DraftAssignmentTarget\022\'\n#DRAFT_ASSIGNM" +
-      "ENT_TARGET_UNSPECIFIED\020\000\022)\n%DRAFT_ASSIGN" +
-      "MENT_TARGET_EXISTING_DEAL\020\001\022$\n DRAFT_ASS" +
-      "IGNMENT_TARGET_NEW_DEAL\020\002Bg\n\031com.toptomc" +
-      "ruise.missy.v2B\tDealProtoP\001\242\002\003MXX\252\002\010Miss" +
-      "y.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002" +
-      "\tMissy::V2b\006proto3"
+      "\n\004deal\030\002 \001(\0132\016.missy.v2.DealR\004deal\"/\n\024Un" +
+      "doCreateDealResult\022\027\n\007deal_id\030\001 \001(\tR\006dea" +
+      "lId*\236\001\n\tDealStage\022\032\n\026DEAL_STAGE_UNSPECIF" +
+      "IED\020\000\022\027\n\023DEAL_STAGE_PROSPECT\020\001\022\027\n\023DEAL_S" +
+      "TAGE_PROPOSAL\020\002\022\032\n\026DEAL_STAGE_NEGOTIATIO" +
+      "N\020\003\022\022\n\016DEAL_STAGE_WON\020\004\022\023\n\017DEAL_STAGE_LO" +
+      "ST\020\005*N\n\016DealStageActor\022 \n\034DEAL_STAGE_ACT" +
+      "OR_UNSPECIFIED\020\000\022\032\n\026DEAL_STAGE_ACTOR_HUM" +
+      "AN\020\001*\266\001\n\025DraftAssignmentStatus\022\'\n#DRAFT_" +
+      "ASSIGNMENT_STATUS_UNSPECIFIED\020\000\022%\n!DRAFT" +
+      "_ASSIGNMENT_STATUS_SUGGESTED\020\001\022%\n!DRAFT_" +
+      "ASSIGNMENT_STATUS_CONFIRMED\020\002\022&\n\"DRAFT_A" +
+      "SSIGNMENT_STATUS_UNASSIGNED\020\003*\206\001\n\025DraftA" +
+      "ssignmentSource\022\'\n#DRAFT_ASSIGNMENT_SOUR" +
+      "CE_UNSPECIFIED\020\000\022!\n\035DRAFT_ASSIGNMENT_SOU" +
+      "RCE_MODEL\020\001\022!\n\035DRAFT_ASSIGNMENT_SOURCE_H" +
+      "UMAN\020\002*\221\001\n\025DraftAssignmentTarget\022\'\n#DRAF" +
+      "T_ASSIGNMENT_TARGET_UNSPECIFIED\020\000\022)\n%DRA" +
+      "FT_ASSIGNMENT_TARGET_EXISTING_DEAL\020\001\022$\n " +
+      "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL\020\002Bg\n\031co" +
+      "m.toptomcruise.missy.v2B\tDealProtoP\001\242\002\003M" +
+      "XX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBM" +
+      "etadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -221,6 +227,12 @@ public final class DealProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealMutationResult_descriptor,
         new java.lang.String[] { "Receipt", "Deal", });
+    internal_static_missy_v2_UndoCreateDealResult_descriptor =
+      getDescriptor().getMessageTypes().get(10);
+    internal_static_missy_v2_UndoCreateDealResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_UndoCreateDealResult_descriptor,
+        new java.lang.String[] { "DealId", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.MutationProto.getDescriptor();

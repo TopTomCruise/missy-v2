@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIroCCgpDaGF0QWN0aW9uEg4KBmFjdGlvbhgBIAEoCRIxCgxicmFuZF9jcmVhdGUYAiABKAsyGS5taXNzeS52Mi5DaGF0QnJhbmRDcmVhdGVIABI3Cg9yZWNvcmRpbmdfc3RhcnQYAyABKAsyHC5taXNzeS52Mi5DaGF0UmVjb3JkaW5nU3RhcnRIABI8ChJkZWFsX3VwZGF0ZV9zdWJtaXQYBCABKAsyHi5taXNzeS52Mi5DaGF0RGVhbFVwZGF0ZVN1Ym1pdEgAEjEKDGJyYW5kX3JlbmFtZRgFIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZFJlbmFtZUgAEjUKDmNvbnRhY3RfY3JlYXRlGAYgASgLMhsubWlzc3kudjIuQ2hhdENvbnRhY3RDcmVhdGVIAEIICgZmaWVsZHMiXAoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uKk4KCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESEwoPQ0hBVF9ST0xFX01JU1NZEAJCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIngKDkNoYXREZWFsQ3JlYXRlEhIKCnNob3J0X25hbWUYASABKAkSEgoIYnJhbmRfaWQYAiABKAlIABIcChJicmFuZF9hY3Rpb25faW5kZXgYAyABKA1IABIXCg9hbGxvd19kdXBsaWNhdGUYBCABKAhCBwoFYnJhbmQi6wIKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIAEIICgZmaWVsZHMiXAoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uKk4KCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESEwoPQ0hBVF9ST0xFX01JU1NZEAJCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -237,6 +237,53 @@ export const ChatContactCreateSchema: GenMessage<ChatContactCreate> = /*@__PURE_
   messageDesc(file_missy_v2_chat, 6);
 
 /**
+ * 新增商機（票 #375）。名稱是使用者打過的字。
+ *
+ * @generated from message missy.v2.ChatDealCreate
+ */
+export type ChatDealCreate = Message<"missy.v2.ChatDealCreate"> & {
+  /**
+   * @generated from field: string short_name = 1;
+   */
+  shortName: string;
+
+  /**
+   * 開在哪一家
+   *
+   * @generated from oneof missy.v2.ChatDealCreate.brand
+   */
+  brand: {
+    /**
+     * @generated from field: string brand_id = 2;
+     */
+    value: string;
+    case: "brandId";
+  } | {
+    /**
+     * 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+     *
+     * @generated from field: uint32 brand_action_index = 3;
+     */
+    value: number;
+    case: "brandActionIndex";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * 使用者看過「已經有同名的商機」之後仍要開
+   *
+   * @generated from field: bool allow_duplicate = 4;
+   */
+  allowDuplicate: boolean;
+};
+
+/**
+ * Describes the message missy.v2.ChatDealCreate.
+ * Use `create(ChatDealCreateSchema)` to create a new message.
+ */
+export const ChatDealCreateSchema: GenMessage<ChatDealCreate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 7);
+
+/**
  * @generated from message missy.v2.ChatAction
  */
 export type ChatAction = Message<"missy.v2.ChatAction"> & {
@@ -280,6 +327,12 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
      */
     value: ChatContactCreate;
     case: "contactCreate";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatDealCreate deal_create = 7;
+     */
+    value: ChatDealCreate;
+    case: "dealCreate";
   } | { case: undefined; value?: undefined };
 };
 
@@ -288,7 +341,7 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
  * Use `create(ChatActionSchema)` to create a new message.
  */
 export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 7);
+  messageDesc(file_missy_v2_chat, 8);
 
 /**
  * @generated from message missy.v2.ChatTurnResponse
@@ -319,7 +372,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 8);
+  messageDesc(file_missy_v2_chat, 9);
 
 /**
  * 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。
