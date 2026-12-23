@@ -179,6 +179,28 @@ class OnlineActionFailureRuleTest {
     }
 
     @Test
+    fun `離開 App 時每一種復原窗內的動作都立刻送一次，之後不再送`() {
+        val problems = mutableListOf<String>()
+        for (action in actions) {
+            val world = World()
+            runCatching {
+                val id = requireNotNull(action.start(world)) { "沒有收下這個動作" }
+                // 時鐘沒動：不是離開的話，復原窗還沒到。
+                check(id in world.repository.leaveApp()) { "沒有算進離開時要送的" }
+                var waited = 0
+                while (world.cloud.sentNow().isEmpty() && waited++ < 300) Thread.sleep(10)
+                check(world.cloud.sentNow() == listOf(id)) { "離開就要送一次：${world.cloud.sentNow()}" }
+                world.repository.leaveApp()
+                clock.now += 60_000
+                world.flush()
+                check(world.cloud.sentNow() == listOf(id)) { "只能送一次：${world.cloud.sentNow()}" }
+            }.onFailure { problems += "${action.record}：${it.message}" }
+            world.close()
+        }
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test
     fun `每一種連網動作都列在上面那張表`() {
         val records = main.walk().filter { it.extension == "kt" }
             .flatMap { file -> Regex("""\)\s*:\s*OnlineActionRecord<(\w+)>""").findAll(file.readText()).map { it.groupValues[1] } }
@@ -357,6 +379,8 @@ class OnlineActionFailureRuleTest {
     private class FailingCloud : CloudApi by FakeCloudApi() {
         val sent = mutableListOf<String>()
         var failure: (() -> Throwable)? = null
+
+        fun sentNow(): List<String> = synchronized(sent) { sent.toList() }
 
         private fun reject(clientMutationId: String): Nothing {
             synchronized(sent) { sent += clientMutationId }
