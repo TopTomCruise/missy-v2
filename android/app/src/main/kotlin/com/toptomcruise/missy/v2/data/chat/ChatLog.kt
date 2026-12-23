@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.chat
 
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.Retention
+import org.json.JSONObject
 
 /** 與雲端同一組上限（cloud/src/chatProtocol.ts）：超過丟最舊的。 */
 object ChatLimits {
@@ -15,8 +16,25 @@ enum class ChatKind { USER, MISSY, CARD }
  * USER：SENDING（聽懂中或還在做）、FAILED（沒送成功）、DONE。
  * MISSY：DONE、CREATE_FAILED（沒建成，可再試）。
  * CARD：CREATED（沒被用過時可復原）、EXISTING（本來就有）、UNDONE、USED（雲端說已經用過）。
+ * 改名的 CARD（票 #380，內容在 [ChatRename]）：RENAME_PICK（對到多家，等他點）、RENAME_SAME（同名，等他決定）、
+ * RENAMING、RENAMED（名稱沒再變時可復原）、RENAME_FAILED、RENAME_CONFLICT、RENAME_UNDONE。
  */
-enum class ChatState { SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED }
+enum class ChatState {
+    SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED,
+    RENAME_PICK, RENAME_SAME, RENAMING, RENAMED, RENAME_FAILED, RENAME_CONFLICT, RENAME_UNDONE,
+}
+
+/** 對話裡一次改名：改哪一家、原名（復原用）、新名稱、改之前的版本。 */
+data class ChatRename(val brandId: String, val from: String, val to: String, val base: Long) {
+    fun write(): String = JSONObject().put("brandId", brandId).put("from", from).put("to", to).put("base", base).toString()
+
+    companion object {
+        fun parse(json: String?): ChatRename? = runCatching {
+            val saved = JSONObject(checkNotNull(json))
+            ChatRename(saved.getString("brandId"), saved.getString("from"), saved.getString("to"), saved.getLong("base"))
+        }.getOrNull()
+    }
+}
 
 /** 卡片只記種類與 id；名稱畫的時候查。 */
 data class ChatCard(val kind: String, val id: String) {

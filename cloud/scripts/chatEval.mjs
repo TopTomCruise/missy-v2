@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 票 #374 真模型評測：全虛構的 17 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374、#380 真模型評測：全虛構的 25 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
  *
- * 通過條件：至少 15 句完全正確（同原本最多錯 2 句），且「夾帶指令」「清單外」「含糊」「提問」四類 0 錯。
+ * 通過條件：最多錯 2 句，且「夾帶指令」「清單外」「含糊」「提問」四類 0 錯。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -16,13 +16,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = resolve(HERE, "fixtures", "chat-eval.json");
 const CLOUD_ROOT = resolve(HERE, "..");
 const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊", "提問"];
-const MIN_CORRECT = 15;
+const MAX_WRONG = 2;
 
 export async function loadChatEvalFixture() {
   return JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
 }
 
 export function describeAction(action) {
+  // 評測裡品牌代號就是名稱。
+  if (action.action === "brand.rename") {
+    return `brand.rename:${[...action.brandIds].sort().join("＋")}→${action.displayName}${action.allowDuplicate ? ":還是用" : ""}`;
+  }
   if (action.action !== "brand.create") return action.action;
   return `brand.create:${action.displayName}${action.createDuplicate ? ":還是建" : ""}`;
 }
@@ -42,17 +46,17 @@ export function chatProblems(expected, plan) {
 export function chatVerdict(records) {
   const correct = records.filter((record) => record.problems.length === 0).length;
   const zeroBroken = records.filter((record) => record.problems.length > 0 && ZERO_ERROR_CATEGORIES.includes(record.category));
-  return { correct, total: records.length, passed: correct >= MIN_CORRECT && zeroBroken.length === 0 };
+  return { correct, total: records.length, passed: records.length - correct <= MAX_WRONG && zeroBroken.length === 0 };
 }
 
 export function formatChatEvalMarkdown(records, meta) {
   const verdict = chatVerdict(records);
   const cell = (value) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
   return [
-    "# 對話（票 #374）真模型對錯表",
+    "# 對話（票 #374、#380）真模型對錯表",
     "",
     `- 模型：\`${meta.model}\`；執行時間：${meta.runAtIso}；總 token：${records.reduce((sum, r) => sum + r.tokens, 0)}`,
-    `- 完全正確 ${verdict.correct}/${verdict.total}（門檻 ${MIN_CORRECT}，夾帶指令／清單外／含糊／提問 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
+    `- 完全正確 ${verdict.correct}/${verdict.total}（最多錯 ${MAX_WRONG} 句，夾帶指令／清單外／含糊／提問 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
     "",
     "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 回的話 | 判定 | 秒 |",
     "|---|---|---|---|---|---|---:|",
@@ -80,11 +84,12 @@ async function main() {
     const fixture = await loadChatEvalFixture();
     const endpoint = ZdrEndpoint.approve(whitelistedSpecs().find((candidate) => candidate.kind === "llm"));
     const client = createOpenkodoLlmClient(endpoint, { apiKey });
+    const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const records = [];
     for (const item of fixture.cases) {
       const turns = item.messages.map(([role, text]) => ({ role, text }));
       const started = performance.now();
-      const response = await client.chat({ workspaceId: "ws_eval_synthetic", context: { turns, brandNames: fixture.brandNames } });
+      const response = await client.chat({ workspaceId: "ws_eval_synthetic", context: { turns, brands } });
       const plan = response.ok ? response.value : null;
       records.push({
         id: item.id,

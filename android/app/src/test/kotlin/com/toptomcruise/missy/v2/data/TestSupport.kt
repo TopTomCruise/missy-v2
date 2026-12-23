@@ -475,6 +475,7 @@ class FakeCloudApi : CloudApi {
     val brandRenameCalls = mutableListOf<BrandRenameCall>()
     private val brandRenameReceipts = mutableMapOf<String, BrandMutationResult>()
     var renameBrandFailure: ApiException? = null
+    var renameBrandGate: CompletableDeferred<Unit>? = null
     /** 雲端已改名，但回應在網路途中掉了：重送同一個 client_mutation_id 拿回同一張回執。 */
     var dropNextRenameBrandResponse: Boolean = false
 
@@ -483,6 +484,7 @@ class FakeCloudApi : CloudApi {
         val request = RenameBrand.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val mutation = request.mutation
         brandRenameCalls += BrandRenameCall(brandId, mutation.clientMutationId, mutation.baseRevision, request.displayName)
+        renameBrandGate?.await()
         renameBrandFailure?.let { failure ->
             renameBrandFailure = null
             throw failure

@@ -326,7 +326,7 @@ class T1Presenter(
     )
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
-        startRecording = { missyRecord() },
+        startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
         attended = { missyStep != null && foreground }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
@@ -2862,7 +2862,7 @@ class T1Presenter(
     }
 
     override fun openNewBrand() = brandNames.openNew()
-    override fun openRenameBrand() = brandNames.openRename()
+    override fun openRenameBrand(fromChat: String?) = brandNames.openRename(fromChat)
     override fun dismissBrandName() = brandNames.close()
     override fun submitBrandName(name: String) = brandNames.submit(name)
     override fun openNewDeal() = dealNames.openNew()
