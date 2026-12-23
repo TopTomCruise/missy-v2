@@ -349,6 +349,28 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
       return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
     case "dealUpdate.submit":
       return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
+    case "contact.create": {
+      const { brand, name, email, phones, title, lineName, company, allowDuplicate } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "contactCreate",
+          value: {
+            name,
+            email,
+            phones: [...phones],
+            title,
+            lineName,
+            company,
+            allowDuplicate,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
   }
 }
 
@@ -1214,7 +1236,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const brands = await durableObject(c).brandCandidates(ctx);
-    const context: ChatContext = { turns: checked.turns, brands };
+    const context: ChatContext = { turns: checked.turns, brands, currentBrandId: request.currentBrandId };
 
     let reservedDay: string | null = null;
     let reservedTokens = 0;

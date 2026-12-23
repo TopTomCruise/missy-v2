@@ -19,6 +19,8 @@ message ChatTurnRequest {
   string request_id = 1;
   // 依時間順序，最後一則是這次使用者打的話。超過上限（12 則）丟最舊的。
   repeated ChatMessage messages = 2;
+  // 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+  string current_brand_id = 3;
 }
 
 message ChatBrandCreate {
@@ -44,6 +46,24 @@ message ChatBrandRename {
   bool allow_duplicate = 3;
 }
 
+// 加聯絡人（票 #375）。字都取自使用者打過的話。
+message ChatContactCreate {
+  string name = 1; // 姓名或稱呼
+  string email = 2; // 照抄；沒打就空
+  // 電話代號（〔電話1〕），手機在本機換回號碼
+  repeated string phones = 3;
+  string title = 4;
+  string line_name = 5;
+  string company = 6;
+  // 放在哪一家
+  oneof brand {
+    string brand_id = 7;
+    uint32 brand_action_index = 8; // 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+  }
+  // 使用者看過「已經有同名的聯絡人」之後仍要加
+  bool allow_duplicate = 9;
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -52,6 +72,7 @@ message ChatAction {
     ChatRecordingStart recording_start = 3;
     ChatDealUpdateSubmit deal_update_submit = 4;
     ChatBrandRename brand_rename = 5;
+    ChatContactCreate contact_create = 6;
   }
 }
 

@@ -143,6 +143,31 @@ public object ChatTurnRequestKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatMessage, MessagesProxy>.clear() {
       _builder.clearMessages()
     }
+
+    /**
+     * ```
+     * 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+     * ```
+     *
+     * `string current_brand_id = 3 [json_name = "currentBrandId"];`
+     */
+    public var currentBrandId: kotlin.String
+      @kotlin.jvm.JvmName("getCurrentBrandId")
+        get() = _builder.currentBrandId
+      @kotlin.jvm.JvmName("setCurrentBrandId")
+        set(value) {
+        _builder.currentBrandId = value
+      }
+    /**
+     * ```
+     * 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+     * ```
+     *
+     * `string current_brand_id = 3 [json_name = "currentBrandId"];`
+     */
+    public fun clearCurrentBrandId() {
+      _builder.clearCurrentBrandId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

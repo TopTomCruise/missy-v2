@@ -65,4 +65,24 @@ public interface ChatTurnRequestOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatMessageOrBuilder getMessagesOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+   * </pre>
+   *
+   * <code>string current_brand_id = 3 [json_name = "currentBrandId"];</code>
+   * @return The currentBrandId.
+   */
+  java.lang.String getCurrentBrandId();
+  /**
+   * <pre>
+   * 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
+   * </pre>
+   *
+   * <code>string current_brand_id = 3 [json_name = "currentBrandId"];</code>
+   * @return The bytes for currentBrandId.
+   */
+  com.google.protobuf.ByteString
+      getCurrentBrandIdBytes();
 }
