@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -35,6 +36,8 @@ class NudgeLabelVisibleTest {
 
     private class NudgeActions : T1Actions {
         private val seen = mutableSetOf<String>()
+        val calls = mutableListOf<String>()
+        override fun promoteFact(factId: String) { calls += "promoteFact:$factId" }
         override fun todoNudgeSeen(key: String): Boolean = key in seen
         override fun markTodoNudgeSeen(key: String) { seen += key }
     }
@@ -158,5 +161,99 @@ class NudgeLabelVisibleTest {
             ui.copy(home = ui.home.copy(drafts = listOf(draft))),
             "draft-card:${draft.draftId}", null, "稍後", 1.3f,
         )
+    }
+
+    private fun startAnimated(ui: T1Ui, actions: NudgeActions = NudgeActions()) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { T1CatalogScreen(ui, actions = actions) }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+    }
+
+    /** 正常動畫下逐格取樣：右端、左端「整個字露出來」各累計幾毫秒。 */
+    private fun fullyShownMillis(ui: T1Ui, card: String, right: String?, left: String?): Pair<Long, Long> {
+        startAnimated(ui)
+        val restLeft = node(card).positionInRoot.x
+        val restRight = restLeft + node(card).size.width
+        var rightMillis = 0L
+        var leftMillis = 0L
+        repeat(250) {
+            compose.mainClock.advanceTimeBy(16)
+            val now = node(card)
+            val offset = now.positionInRoot.x - restLeft
+            val text = if (offset > 1f) right else if (offset < -1f) left else null
+            if (text != null) {
+                val label = trayLabel(text, now.positionInRoot.y, now.positionInRoot.y + now.size.height)
+                val from = label.positionInRoot.x
+                val to = from + label.size.width
+                if (offset > 0 && from >= restLeft - 8f && to <= restLeft + offset) rightMillis += 16
+                if (offset < 0 && from >= restRight + offset && to <= restRight + 8f) leftMillis += 16
+            }
+        }
+        assertEquals("輕推完要回原位", restLeft, node(card).positionInRoot.x, 1f)
+        return rightMillis to leftMillis
+    }
+
+    @Test
+    fun 正常動畫下兩端整個字各停得夠久() {
+        val (right, left) = fullyShownMillis(catalogUi(T1StateId.S23), "fact-swipe:fact_wudian_hope", "改成已確認", "稍後")
+        assertTrue("右端整個字要露出至少 500ms（實測 ${right}ms）", right >= 500)
+        assertTrue("左端整個字要露出至少 500ms（實測 ${left}ms）", left >= 500)
+    }
+
+    @Test
+    fun 只有左滑的卡左端整個字也停得夠久() {
+        val base = catalogUi(T1StateId.D1)
+        val draft = base.home.drafts.first()
+        val ui = base.copy(home = base.home.copy(drafts = listOf(draft)))
+        val (_, left) = fullyShownMillis(ui, "draft-card:${draft.draftId}", null, "稍後")
+        assertTrue("左端整個字要露出至少 500ms（實測 ${left}ms）", left >= 500)
+    }
+
+    @Test
+    fun 移除動畫時每側靜態停至少六百毫秒() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+                T1CatalogScreen(catalogUi(T1StateId.S23), actions = NudgeActions())
+            }
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val card = "fact-swipe:fact_wudian_hope"
+        val rest = node(card).positionInRoot.x
+        var right = 0L
+        var left = 0L
+        repeat(220) {
+            compose.mainClock.advanceTimeBy(16)
+            val offset = node(card).positionInRoot.x - rest
+            if (offset > 1f) right += 16
+            if (offset < -1f) left += 16
+        }
+        assertTrue("右側停 ${right}ms", right >= 584)
+        assertTrue("左側停 ${left}ms", left >= 584)
+    }
+
+    @Test
+    fun 停留中手指一碰卡片就回原位_接著照常滑() {
+        val actions = NudgeActions()
+        startAnimated(catalogUi(T1StateId.S23), actions)
+        val card = "fact-swipe:fact_wudian_hope"
+        val rest = node(card).positionInRoot.x
+        // 400ms 延遲、225ms 滑到右端，900ms 時停在右端。
+        compose.mainClock.advanceTimeBy(900)
+        assertTrue("這時要停在右端：${node(card).positionInRoot.x - rest}", node(card).positionInRoot.x - rest > 88f)
+
+        compose.onNodeWithTag(card).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("一碰就回原位", rest, node(card).positionInRoot.x, 1f)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertEquals("這次輕推就停了，不會再動", rest, node(card).positionInRoot.x, 1f)
+
+        compose.onNodeWithTag(card).performTouchInput {
+            repeat(10) { moveBy(Offset(60f, 0f)) }
+            up()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("promoteFact:fact_wudian_hope"), actions.calls)
     }
 }

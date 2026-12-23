@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * 票 #78：左右滑的待辦卡第一次出現自動輕推一次（延遲 400ms、總長 900ms）；
+ * 票 #78：左右滑的待辦卡第一次出現自動輕推一次（延遲 400ms、移動共 900ms、兩端各停 600ms）；
  * 第二次出現不再播；系統「移除動畫」時不播。用動畫中途卡片位置（不是錄影）驗。
  */
 @RunWith(AndroidJUnit4::class)
@@ -83,8 +83,8 @@ class GestureNudgeTest {
         assertTrue("動畫中途應向右輕推（實測 ${travelDp}dp，rest=$rest mid=$mid）", travelDp > 12f)
         // 露出寬度照動作名稱的字寬算，最多不超過 128dp 動作區。
         assertTrue("輕推不該超出動作區（實測 ${travelDp}dp）", travelDp < 128f)
-        // 動畫結束回到原位。
-        compose.mainClock.advanceTimeBy(1_300)
+        // 動畫結束回到原位（兩端各停 600ms，全程 400＋2100ms）。
+        compose.mainClock.advanceTimeBy(2_500)
         val end = leftOf("nudge_first")
         assertTrue("輕推結束要回原位：rest=$rest end=$end", abs(end - rest) < 1f)
         assertEquals("播過要記在單一本機設定 key：${actions.seen}", setOf(TODO_NUDGE_KEY), actions.seen)
@@ -111,7 +111,7 @@ class GestureNudgeTest {
         compose.mainClock.advanceTimeBy(600)
         val firstMid = leftOf("nudge_first")
         assertTrue("第一張卡出現應播輕推：rest=$firstRest mid=$firstMid", firstMid - firstRest > 20f)
-        compose.mainClock.advanceTimeBy(1_300)
+        compose.mainClock.advanceTimeBy(2_500)
         assertEquals("全 App 只記一次：${actions.seen}", setOf(TODO_NUDGE_KEY), actions.seen)
         // 換另一張全新 id 的卡：共用同一個 key，已播過，不該再播。
         show.value = false
@@ -134,7 +134,13 @@ class GestureNudgeTest {
     private fun rawLeftOf(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.x
 
     /** 在固定時間點量卡片位置；一張卡兩邊各露一次（票 #372）。回傳相對靜止位置的 dp。 */
-    private fun sampleNudge(reduced: Boolean, ui: T1Ui, actions: NudgeActions, left: () -> Float): List<Float> {
+    private fun sampleNudge(
+        reduced: Boolean,
+        ui: T1Ui,
+        actions: NudgeActions,
+        times: List<Long> = listOf(625L, 1_075L, 1_800L),
+        left: () -> Float,
+    ): List<Float> {
         val show = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalMissyReducedMotion provides reduced) {
@@ -151,7 +157,7 @@ class GestureNudgeTest {
         compose.mainClock.advanceTimeByFrame()
         val rest = left()
         var at = 0L
-        val samples = listOf(625L, 1_075L, 1_800L).map { time ->
+        val samples = times.map { time ->
             compose.mainClock.advanceTimeBy(time - at)
             at = time
             (left() - rest) / 2f
@@ -163,7 +169,9 @@ class GestureNudgeTest {
     @Test
     fun 第一次輕推左右兩邊都露出來() {
         val actions = NudgeActions()
-        val (right, leftSide, end) = sampleNudge(false, todoUi("nudge_both"), actions) { rawLeftOf("todo-open:nudge_both") }
+        val (right, leftSide, end) = sampleNudge(false, todoUi("nudge_both"), actions, listOf(625L, 1_800L, 2_700L)) {
+            rawLeftOf("todo-open:nudge_both")
+        }
         assertTrue("先往右露出加入：$right", right > 44f && right < 128f)
         assertTrue("再往左露出稍後：$leftSide", leftSide < -44f && leftSide > -128f)
         assertTrue("最後回原位：$end", abs(end) < 1f)
@@ -186,7 +194,7 @@ class GestureNudgeTest {
         val base = catalogUi(T1StateId.D1)
         val draft = base.home.drafts.first()
         val ui = base.copy(home = base.home.copy(drafts = listOf(draft)))
-        val (right, leftSide, end) = sampleNudge(false, ui, actions) {
+        val (right, leftSide, end) = sampleNudge(false, ui, actions, listOf(625L, 1_400L, 2_100L)) {
             rawLeftOf("draft-card:${draft.draftId}")
         }
         assertTrue("沒有右滑就不往右：$right", abs(right) < 1f)
