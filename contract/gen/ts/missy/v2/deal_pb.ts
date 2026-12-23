@@ -8,9 +8,11 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { DealUpdateSuggestion } from "./deal_update_pb.js";
 import { file_missy_v2_deal_update } from "./deal_update_pb.js";
+import type { FacetEvidence } from "./meddic_pb.js";
+import { file_missy_v2_meddic } from "./meddic_pb.js";
 import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
-import type { BrandFact } from "./pending_pb.js";
+import type { BrandFact, PendingQuestion } from "./pending_pb.js";
 import { file_missy_v2_pending } from "./pending_pb.js";
 import type { TodoCard } from "./todo_pb.js";
 import { file_missy_v2_todo } from "./todo_pb.js";
@@ -20,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal.proto.
  */
 export const file_missy_v2_deal: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiK6AQoPRGVhbFN0YWdlQ2hhbmdlEicKCmZyb21fc3RhZ2UYASABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USJQoIdG9fc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USLgoKY2hhbmdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoFYWN0b3IYBCABKA4yGC5taXNzeS52Mi5EZWFsU3RhZ2VBY3RvciLlAgoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCRIiCgVzdGFnZRgJIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIwCg1zdGFnZV9oaXN0b3J5GAogAygLMhkubWlzc3kudjIuRGVhbFN0YWdlQ2hhbmdlEhQKDGxhc3Rfbm90ZV9vbhgLIAEoCRIWCg5ub3Rlc19yZXZpc2lvbhgMIAEoAyLBAQoIRGVhbE5vdGUSDwoHbm90ZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEgwKBHRleHQYAyABKAkSEwoLb2NjdXJyZWRfb24YBCABKAkSEAoIcmV2aXNpb24YBSABKAMSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiUQoIRGVhbExpc3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEh0KBWRlYWxzGAMgAygLMg4ubWlzc3kudjIuRGVhbCJFCg5Xb3Jrc3BhY2VEZWFscxIUCgx3b3Jrc3BhY2VfaWQYASABKAkSHQoFZGVhbHMYAiADKAsyDi5taXNzeS52Mi5EZWFsIvgBCgxEZWFsU25hcHNob3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhwKBGRlYWwYAiABKAsyDi5taXNzeS52Mi5EZWFsEiIKBWZhY3RzGAMgAygLMhMubWlzc3kudjIuQnJhbmRGYWN0EiEKBXRvZG9zGAQgAygLMhIubWlzc3kudjIuVG9kb0NhcmQSEQoJZHJhZnRfaWRzGAUgAygJEiEKBW5vdGVzGAYgAygLMhIubWlzc3kudjIuRGVhbE5vdGUSNwoPYXBwbGllZF91cGRhdGVzGAcgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24icgoKQ3JlYXRlRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhAKCGJyYW5kX2lkGAIgASgJEhIKCnNob3J0X25hbWUYAyABKAkSFQoNcmV1c2VfdW5uYW1lZBgEIAEoCCJJCgpSZW5hbWVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKc2hvcnRfbmFtZRgCIAEoCSJeCg9DaGFuZ2VEZWFsU3RhZ2USJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZSJcCg5DcmVhdGVEZWFsTm90ZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEgwKBHRleHQYAiABKAkSEwoLb2NjdXJyZWRfb24YAyABKAkiWgoMRWRpdERlYWxOb3RlEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDAoEdGV4dBgCIAEoCRITCgtvY2N1cnJlZF9vbhgDIAEoCSI5Cg5EZWxldGVEZWFsTm90ZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmIn0KFkRlYWxOb3RlTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHAoEZGVhbBgCIAEoCzIOLm1pc3N5LnYyLkRlYWwSIQoFbm90ZXMYAyADKAsyEi5taXNzeS52Mi5EZWFsTm90ZSKeAQoLQXNzaWduRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIvCgZ0YXJnZXQYAiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRUYXJnZXQSDwoHZGVhbF9pZBgDIAEoCRIQCghicmFuZF9pZBgEIAEoCRISCgpzaG9ydF9uYW1lGAUgASgJIlYKEkRlYWxNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbCInChRVbmRvQ3JlYXRlRGVhbFJlc3VsdBIPCgdkZWFsX2lkGAEgASgJKp4BCglEZWFsU3RhZ2USGgoWREVBTF9TVEFHRV9VTlNQRUNJRklFRBAAEhcKE0RFQUxfU1RBR0VfUFJPU1BFQ1QQARIXChNERUFMX1NUQUdFX1BST1BPU0FMEAISGgoWREVBTF9TVEFHRV9ORUdPVElBVElPThADEhIKDkRFQUxfU1RBR0VfV09OEAQSEwoPREVBTF9TVEFHRV9MT1NUEAUqTgoORGVhbFN0YWdlQWN0b3ISIAocREVBTF9TVEFHRV9BQ1RPUl9VTlNQRUNJRklFRBAAEhoKFkRFQUxfU1RBR0VfQUNUT1JfSFVNQU4QASq2AQoVRHJhZnRBc3NpZ25tZW50U3RhdHVzEicKI0RSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASJQohRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfU1VHR0VTVEVEEAESJQohRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfQ09ORklSTUVEEAISJgoiRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfVU5BU1NJR05FRBADKoYBChVEcmFmdEFzc2lnbm1lbnRTb3VyY2USJwojRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIhCh1EUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9NT0RFTBABEiEKHURSQUZUX0FTU0lHTk1FTlRfU09VUkNFX0hVTUFOEAIqkQEKFURyYWZ0QXNzaWdubWVudFRhcmdldBInCiNEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9VTlNQRUNJRklFRBAAEikKJURSQUZUX0FTU0lHTk1FTlRfVEFSR0VUX0VYSVNUSU5HX0RFQUwQARIkCiBEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9ORVdfREVBTBACQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCURlYWxQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_deal_update, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
+  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiK6AQoPRGVhbFN0YWdlQ2hhbmdlEicKCmZyb21fc3RhZ2UYASABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USJQoIdG9fc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USLgoKY2hhbmdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoFYWN0b3IYBCABKA4yGC5taXNzeS52Mi5EZWFsU3RhZ2VBY3RvciLlAgoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCRIiCgVzdGFnZRgJIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIwCg1zdGFnZV9oaXN0b3J5GAogAygLMhkubWlzc3kudjIuRGVhbFN0YWdlQ2hhbmdlEhQKDGxhc3Rfbm90ZV9vbhgLIAEoCRIWCg5ub3Rlc19yZXZpc2lvbhgMIAEoAyLBAQoIRGVhbE5vdGUSDwoHbm90ZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEgwKBHRleHQYAyABKAkSEwoLb2NjdXJyZWRfb24YBCABKAkSEAoIcmV2aXNpb24YBSABKAMSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiUQoIRGVhbExpc3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEh0KBWRlYWxzGAMgAygLMg4ubWlzc3kudjIuRGVhbCJFCg5Xb3Jrc3BhY2VEZWFscxIUCgx3b3Jrc3BhY2VfaWQYASABKAkSHQoFZGVhbHMYAiADKAsyDi5taXNzeS52Mi5EZWFsIqYCCgxEZWFsU25hcHNob3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhwKBGRlYWwYAiABKAsyDi5taXNzeS52Mi5EZWFsEiIKBWZhY3RzGAMgAygLMhMubWlzc3kudjIuQnJhbmRGYWN0EiEKBXRvZG9zGAQgAygLMhIubWlzc3kudjIuVG9kb0NhcmQSEQoJZHJhZnRfaWRzGAUgAygJEiEKBW5vdGVzGAYgAygLMhIubWlzc3kudjIuRGVhbE5vdGUSNwoPYXBwbGllZF91cGRhdGVzGAcgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24SLAoGbWVkZGljGAggAygLMhwubWlzc3kudjIuRGVhbE1lZGRpY0V2aWRlbmNlIsIBChJEZWFsTWVkZGljRXZpZGVuY2USKQoIZXZpZGVuY2UYASABKAsyFy5taXNzeS52Mi5GYWNldEV2aWRlbmNlEhQKDHJlY29yZGluZ19pZBgCIAEoCRIvCgtvY2N1cnJlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoHcGVuZGluZxgEIAEoCzIZLm1pc3N5LnYyLlBlbmRpbmdRdWVzdGlvbhIOCgZhbnN3ZXIYBSABKAkicgoKQ3JlYXRlRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhAKCGJyYW5kX2lkGAIgASgJEhIKCnNob3J0X25hbWUYAyABKAkSFQoNcmV1c2VfdW5uYW1lZBgEIAEoCCJJCgpSZW5hbWVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKc2hvcnRfbmFtZRgCIAEoCSJeCg9DaGFuZ2VEZWFsU3RhZ2USJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZSJcCg5DcmVhdGVEZWFsTm90ZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEgwKBHRleHQYAiABKAkSEwoLb2NjdXJyZWRfb24YAyABKAkiWgoMRWRpdERlYWxOb3RlEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDAoEdGV4dBgCIAEoCRITCgtvY2N1cnJlZF9vbhgDIAEoCSI5Cg5EZWxldGVEZWFsTm90ZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmIn0KFkRlYWxOb3RlTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHAoEZGVhbBgCIAEoCzIOLm1pc3N5LnYyLkRlYWwSIQoFbm90ZXMYAyADKAsyEi5taXNzeS52Mi5EZWFsTm90ZSKeAQoLQXNzaWduRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIvCgZ0YXJnZXQYAiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRUYXJnZXQSDwoHZGVhbF9pZBgDIAEoCRIQCghicmFuZF9pZBgEIAEoCRISCgpzaG9ydF9uYW1lGAUgASgJIlYKEkRlYWxNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbCInChRVbmRvQ3JlYXRlRGVhbFJlc3VsdBIPCgdkZWFsX2lkGAEgASgJKp4BCglEZWFsU3RhZ2USGgoWREVBTF9TVEFHRV9VTlNQRUNJRklFRBAAEhcKE0RFQUxfU1RBR0VfUFJPU1BFQ1QQARIXChNERUFMX1NUQUdFX1BST1BPU0FMEAISGgoWREVBTF9TVEFHRV9ORUdPVElBVElPThADEhIKDkRFQUxfU1RBR0VfV09OEAQSEwoPREVBTF9TVEFHRV9MT1NUEAUqTgoORGVhbFN0YWdlQWN0b3ISIAocREVBTF9TVEFHRV9BQ1RPUl9VTlNQRUNJRklFRBAAEhoKFkRFQUxfU1RBR0VfQUNUT1JfSFVNQU4QASq2AQoVRHJhZnRBc3NpZ25tZW50U3RhdHVzEicKI0RSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASJQohRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfU1VHR0VTVEVEEAESJQohRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfQ09ORklSTUVEEAISJgoiRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfVU5BU1NJR05FRBADKoYBChVEcmFmdEFzc2lnbm1lbnRTb3VyY2USJwojRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIhCh1EUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9NT0RFTBABEiEKHURSQUZUX0FTU0lHTk1FTlRfU09VUkNFX0hVTUFOEAIqkQEKFURyYWZ0QXNzaWdubWVudFRhcmdldBInCiNEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9VTlNQRUNJRklFRBAAEikKJURSQUZUX0FTU0lHTk1FTlRfVEFSR0VUX0VYSVNUSU5HX0RFQUwQARIkCiBEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9ORVdfREVBTBACQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCURlYWxQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_deal_update, file_missy_v2_meddic, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
 
 /**
  * 一筆階段紀錄：只增不改。
@@ -292,6 +294,13 @@ export type DealSnapshot = Message<"missy.v2.DealSnapshot"> & {
    * @generated from field: repeated missy.v2.DealUpdateSuggestion applied_updates = 7;
    */
   appliedUpdates: DealUpdateSuggestion[];
+
+  /**
+   * 票 #411：這一案各場草稿的 MEDDIC 依據
+   *
+   * @generated from field: repeated missy.v2.DealMeddicEvidence meddic = 8;
+   */
+  meddic: DealMeddicEvidence[];
 };
 
 /**
@@ -300,6 +309,51 @@ export type DealSnapshot = Message<"missy.v2.DealSnapshot"> & {
  */
 export const DealSnapshotSchema: GenMessage<DealSnapshot> = /*@__PURE__*/
   messageDesc(file_missy_v2_deal, 5);
+
+/**
+ * 商機頁把同一個商機每一場的 MEDDIC 合起來看。就是各場草稿現有的那一筆，不另存商機版。
+ *
+ * @generated from message missy.v2.DealMeddicEvidence
+ */
+export type DealMeddicEvidence = Message<"missy.v2.DealMeddicEvidence"> & {
+  /**
+   * @generated from field: missy.v2.FacetEvidence evidence = 1;
+   */
+  evidence?: FacetEvidence | undefined;
+
+  /**
+   * 原手機用來排除標成私人的錄音
+   *
+   * @generated from field: string recording_id = 2;
+   */
+  recordingId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp occurred_at = 3;
+   */
+  occurredAt?: Timestamp | undefined;
+
+  /**
+   * evidence.pending_id 有值時，那一題現在的樣子
+   *
+   * @generated from field: missy.v2.PendingQuestion pending = 4;
+   */
+  pending?: PendingQuestion | undefined;
+
+  /**
+   * 補答後記下的那句話
+   *
+   * @generated from field: string answer = 5;
+   */
+  answer: string;
+};
+
+/**
+ * Describes the message missy.v2.DealMeddicEvidence.
+ * Use `create(DealMeddicEvidenceSchema)` to create a new message.
+ */
+export const DealMeddicEvidenceSchema: GenMessage<DealMeddicEvidence> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 6);
 
 /**
  * 開一個新案子。沒有草稿的案子（品牌頁手動開案）也走這裡。
@@ -338,7 +392,7 @@ export type CreateDeal = Message<"missy.v2.CreateDeal"> & {
  * Use `create(CreateDealSchema)` to create a new message.
  */
 export const CreateDealSchema: GenMessage<CreateDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 6);
+  messageDesc(file_missy_v2_deal, 7);
 
 /**
  * 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。
@@ -362,7 +416,7 @@ export type RenameDeal = Message<"missy.v2.RenameDeal"> & {
  * Use `create(RenameDealSchema)` to create a new message.
  */
 export const RenameDealSchema: GenMessage<RenameDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 7);
+  messageDesc(file_missy_v2_deal, 8);
 
 /**
  * 只改階段。entity_id 是 deal_id；改成一樣的階段回 APPLIED、不多記一筆。
@@ -386,7 +440,7 @@ export type ChangeDealStage = Message<"missy.v2.ChangeDealStage"> & {
  * Use `create(ChangeDealStageSchema)` to create a new message.
  */
 export const ChangeDealStageSchema: GenMessage<ChangeDealStage> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 8);
+  messageDesc(file_missy_v2_deal, 9);
 
 /**
  * 新增紀錄。entity_id 是 deal_id；新紀錄沒有版本可比，base_revision 固定 0。
@@ -415,7 +469,7 @@ export type CreateDealNote = Message<"missy.v2.CreateDealNote"> & {
  * Use `create(CreateDealNoteSchema)` to create a new message.
  */
 export const CreateDealNoteSchema: GenMessage<CreateDealNote> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 9);
+  messageDesc(file_missy_v2_deal, 10);
 
 /**
  * 改紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
@@ -444,7 +498,7 @@ export type EditDealNote = Message<"missy.v2.EditDealNote"> & {
  * Use `create(EditDealNoteSchema)` to create a new message.
  */
 export const EditDealNoteSchema: GenMessage<EditDealNote> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 10);
+  messageDesc(file_missy_v2_deal, 11);
 
 /**
  * 刪紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
@@ -463,7 +517,7 @@ export type DeleteDealNote = Message<"missy.v2.DeleteDealNote"> & {
  * Use `create(DeleteDealNoteSchema)` to create a new message.
  */
 export const DeleteDealNoteSchema: GenMessage<DeleteDealNote> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 11);
+  messageDesc(file_missy_v2_deal, 12);
 
 /**
  * 紀錄動作的回執：帶更新後的商機與它現在的全部紀錄，衝突時手機直接拿到最新內容。
@@ -492,7 +546,7 @@ export type DealNoteMutationResult = Message<"missy.v2.DealNoteMutationResult"> 
  * Use `create(DealNoteMutationResultSchema)` to create a new message.
  */
 export const DealNoteMutationResultSchema: GenMessage<DealNoteMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 12);
+  messageDesc(file_missy_v2_deal, 13);
 
 /**
  * 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。
@@ -540,7 +594,7 @@ export type AssignDraft = Message<"missy.v2.AssignDraft"> & {
  * Use `create(AssignDraftSchema)` to create a new message.
  */
 export const AssignDraftSchema: GenMessage<AssignDraft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 13);
+  messageDesc(file_missy_v2_deal, 14);
 
 /**
  * 會改案子的回執：除了版本對帳用的 Receipt，還帶這次用到或新開的那一案，
@@ -565,7 +619,7 @@ export type DealMutationResult = Message<"missy.v2.DealMutationResult"> & {
  * Use `create(DealMutationResultSchema)` to create a new message.
  */
 export const DealMutationResultSchema: GenMessage<DealMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 14);
+  messageDesc(file_missy_v2_deal, 15);
 
 /**
  * POST /v1/deals/:dealId/undo-create（票 #375）的回應：只反轉「剛剛那次建立」，沒有請求本文。
@@ -585,7 +639,7 @@ export type UndoCreateDealResult = Message<"missy.v2.UndoCreateDealResult"> & {
  * Use `create(UndoCreateDealResultSchema)` to create a new message.
  */
 export const UndoCreateDealResultSchema: GenMessage<UndoCreateDealResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 15);
+  messageDesc(file_missy_v2_deal, 16);
 
 /**
  * 商機走到哪一階（票 #395）。舊雲端不回這一欄（UNSPECIFIED），手機當潛在。

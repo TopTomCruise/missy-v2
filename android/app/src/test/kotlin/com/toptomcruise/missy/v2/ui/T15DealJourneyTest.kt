@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -878,6 +879,149 @@ class T15DealJourneyTest {
         assertEquals(dealC, vault.draft("draft_a").dealId)
         assertEquals("deal_b", vaultB.draft("draft_b").dealId)
         assertTrue(apiB.assignCalls.isEmpty())
+    }
+
+    // ------------------------------------------------------------ 票 #411 商機頁 MEDDIC 小蛇卡
+
+    @Test
+    fun 小蛇卡展開六格_點格看來源_點來源開那場草稿的MEDDIC() {
+        seedTwoDeals()
+        seedMeddicDraft()
+        openDealPage(dealA)
+        awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
+        assertTrue(meddicText(), meddicText().contains("缺：決策標準、決策流程、痛點、內部支持者"))
+        assertTrue(meddicText(), meddicText().contains("待確認：量化指標"))
+        assertTrue("小蛇卡要在階段進度條上面", top("deal-meddic") < top("stage-ladder"))
+
+        clickScrolled("deal-meddic")
+        waitForTag("meddic-cell-E")
+        assertTrue(normalizedTexts("meddic-cell-E").contains("有原文"))
+        assertTrue(normalizedTexts("meddic-cell-E").contains("1 個來源"))
+        assertTrue(normalizedTexts("meddic-cell-M").contains("待確認"))
+        assertTrue(normalizedTexts("meddic-cell-I").contains("缺口"))
+        clickScrolled("meddic-cell-E")
+        waitForTag("meddic-source-draft_m")
+        val source = normalizedTexts("meddic-source-draft_m")
+        assertTrue(source, source.contains("12月10日（四）"))
+        assertTrue(source, source.contains("「總部這邊就能簽」"))
+
+        clickTag("meddic-source-draft_m")
+
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+        assertEquals(DraftTab.Meddic, presenter.ui.value.tab)
+    }
+
+    @Test
+    fun 草稿上補答了待查_回商機頁那一格變成你補的() {
+        seedTwoDeals()
+        seedMeddicDraft()
+        openDealPage(dealA)
+        awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
+        // 開頁會補拉快照；等它讀完再改，才能確定是「待查變了」讓卡片重算。
+        api.offline = true
+        repeat(100) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        val card = vault.pendingCard("pending_m")!!
+        vault.savePending(
+            card.copy(question = card.question.toBuilder().setStatus(PendingStatus.PENDING_STATUS_ANSWERED).build(), answer = "省下三成人工核對"),
+        )
+
+        awaitPresenter { meddicText().contains("MEDDIC 2／6 有依據") }
+        clickScrolled("deal-meddic")
+        clickScrolled("meddic-cell-M")
+        waitForTag("meddic-source-draft_m")
+        assertTrue(normalizedTexts("meddic-source-draft_m").contains("省下三成人工核對"))
+    }
+
+    @Test
+    fun 換手機_本機沒有那份草稿_數字一樣_點來源先抓下來再開() {
+        seedTwoDeals()
+        api.seedDraft(meddicDraft())
+        openDealPage(dealA)
+        awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
+        clickScrolled("deal-meddic")
+        clickScrolled("meddic-cell-E")
+
+        clickTag("meddic-source-draft_m")
+
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+        assertEquals(DraftTab.Meddic, presenter.ui.value.tab)
+    }
+
+    @Test
+    fun 沒有網路_小蛇卡照手機上次存的顯示() {
+        seedTwoDeals()
+        api.seedDraft(meddicDraft())
+        openDealPage(dealA)
+        awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
+
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+        presenter.goBack()
+        clickTag("deal-open-card:$dealA")
+
+        waitForTag("deal-meddic")
+        awaitPresenter { meddicText().contains("MEDDIC 1／6 有依據") }
+    }
+
+    @Test
+    fun 還沒開過會_寫0_6_展開六格都是缺口() {
+        seedTwoDeals()
+        openDealPage(dealB)
+
+        awaitPresenter { meddicText().contains("MEDDIC 0／6 有依據") }
+        clickScrolled("deal-meddic")
+        waitForTag("meddic-cell-C")
+        listOf("M", "E", "D1", "D2", "I", "C").forEach {
+            assertTrue(it, normalizedTexts("meddic-cell-$it").contains("缺口"))
+        }
+        clickScrolled("meddic-cell-M")
+        waitForText("還沒有內容")
+    }
+
+    private fun meddicText(): String =
+        if (compose.onAllNodes(tagMatcher("deal-meddic")).fetchSemanticsNodes().isEmpty()) "" else normalizedTexts("deal-meddic")
+
+    /** 一場歸到五店擴點的會議：決策者有原話、指標還待查。 */
+    private fun meddicDraft(): Draft {
+        fun evidence(key: String) = com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+            .setEvidenceId("ev_$key")
+            .setDraftId("draft_m")
+            .setFacetKey(key)
+            .setPoint("重點 $key")
+            .setRevision(1)
+        return draftLabel("draft_m", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .toBuilder()
+            .setOccurredAt(timestampOf("2026-12-10T02:00:00Z"))
+            .addEvidence(
+                evidence("E")
+                    .setStatus(com.toptomcruise.missy.v2.FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE)
+                    .addSourceRefs(com.toptomcruise.missy.v2.LocalSourceRef.newBuilder().setExcerpt("總部這邊就能簽")),
+            )
+            .addEvidence(
+                evidence("M")
+                    .setStatus(com.toptomcruise.missy.v2.FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING)
+                    .setPendingId("pending_m"),
+            )
+            .addPending(
+                com.toptomcruise.missy.v2.PendingQuestion.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setPendingId("pending_m")
+                    .setDraftId("draft_m")
+                    .setStatus(PendingStatus.PENDING_STATUS_OPEN)
+                    .setRevision(1),
+            )
+            .build()
+    }
+
+    private fun seedMeddicDraft() {
+        val draft = meddicDraft()
+        vault.saveDraft(draft)
+        api.seedDraft(draft)
     }
 
     // ---------------------------------------------------------------- 旅程駕駛

@@ -161,6 +161,8 @@ import {
   type ContactWriteInput,
 } from "./contacts";
 import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
+import { dealMeddic, facetEvidenceMessage, pendingMessage, sourceRefFrom } from "./draftEvidence";
+import { jsonArray, maybeNum, maybeText, num, text } from "./rows";
 import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
 import { refitRecipients } from "./letterRecipients";
 import {
@@ -325,28 +327,6 @@ const CLEANUP_STUCK_MS = 24 * 60 * 60_000;
  */
 const JSON_READ = { ignoreUnknownFields: true } as const;
 
-function num(row: unknown, key: string): number {
-  const value = (row as Row)[key];
-  if (typeof value !== "number") throw new Error(`SQLite 欄位 ${key} 不是整數`);
-  return value;
-}
-
-function text(row: unknown, key: string): string {
-  const value = (row as Row)[key];
-  if (typeof value !== "string") throw new Error(`SQLite 欄位 ${key} 不是字串`);
-  return value;
-}
-
-function maybeNum(row: unknown, key: string): number | null {
-  const value = (row as Row)[key];
-  return typeof value === "number" ? value : null;
-}
-
-function maybeText(row: unknown, key: string): string | null {
-  const value = (row as Row)[key];
-  return typeof value === "string" ? value : null;
-}
-
 interface StoredTerminologySuggestion {
   readonly term: string;
   readonly heardAs: string;
@@ -377,12 +357,6 @@ function parseStoredTerminologySuggestions(raw: string | null): StoredTerminolog
   return result;
 }
 
-function jsonArray(raw: string): JsonValue[] {
-  const parsed = JSON.parse(raw) as JsonValue;
-  if (!Array.isArray(parsed)) throw new Error("SQLite 欄位不是 JSON 陣列");
-  return parsed;
-}
-
 function recipientsFrom(raw: string): Recipient[] {
   return jsonArray(raw).map((item) => fromJson(RecipientSchema, item));
 }
@@ -397,10 +371,6 @@ function attachmentsFrom(raw: string): LetterAttachment[] {
 
 function ownershipFrom(raw: string): FieldOwnership[] {
   return jsonArray(raw).map((item) => fromJson(FieldOwnershipSchema, item));
-}
-
-function sourceRefFrom(raw: string | null): LocalSourceRef | null {
-  return raw === null ? null : fromJson(LocalSourceRefSchema, JSON.parse(raw) as JsonValue, JSON_READ);
 }
 
 /** 客戶希望的來源；舊資料沒有這個欄位，缺了就當沒有來源，不捏造。 */
@@ -3389,6 +3359,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           draftIds: drafts.map((row) => text(row, "draft_id")),
           notes: noteMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
+          meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
         }),
       ),
     );
@@ -4592,45 +4563,14 @@ export class WorkspaceDO extends DurableObject<Env> {
         });
       }),
     });
-    const pending: PendingQuestion[] = pendingRows.map((item) => {
-      const nearest = sourceRefFrom(maybeText(item, "nearest_source_ref_json"));
-      return create(PendingQuestionSchema, {
-        workspaceId: this.#workspaceId,
-        pendingId: text(item, "pending_id"),
-        draftId,
-        reason: text(item, "reason"),
-        ...(nearest ? { nearestSourceRef: nearest } : {}),
-        status: num(item, "status") as PendingStatus,
-        brandFactId: maybeText(item, "brand_fact_id") ?? "",
-        revision: BigInt(num(item, "revision")),
-        questionKey: text(item, "question_key"),
-        confirmable: num(item, "confirmable") === 1,
-      });
-    });
+    const pending: PendingQuestion[] = pendingRows.map((item) => pendingMessage(item, this.#workspaceId, draftId));
     const todos: TodoCard[] = todoRows.map((item) => this.todoMessage(item, draftId));
     const letters = letterRows.map((item) => {
       const letter = this.loadLetter(LetterId.trust(text(item, "letter_id")));
       if (letter === null) throw new Error("草稿引用了不存在的信稿");
       return this.letterMessage(letter);
     });
-    const evidence: FacetEvidence[] = evidenceRows.map((item) => {
-      const refs = jsonArray(text(item, "source_refs_json")).map((ref) => fromJson(LocalSourceRefSchema, ref));
-      const laterUntil = maybeText(item, "later_until");
-      const confirmedAt = maybeText(item, "confirmed_at");
-      return create(FacetEvidenceSchema, {
-        workspaceId: this.#workspaceId,
-        evidenceId: text(item, "evidence_id"),
-        draftId,
-        facetKey: text(item, "facet_key"),
-        status: num(item, "status") as FacetEvidenceStatus,
-        point: text(item, "point"),
-        sourceRefs: refs,
-        pendingId: maybeText(item, "pending_id") ?? "",
-        ...(laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(laterUntil)) }),
-        ...(confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(confirmedAt)) }),
-        revision: BigInt(num(item, "revision")),
-      });
-    });
+    const evidence: FacetEvidence[] = evidenceRows.map((item) => facetEvidenceMessage(item, this.#workspaceId, draftId));
     const readAt = maybeText(row, "read_at");
     const transcriptJson = maybeText(row, "transcript_meta_json");
     const transcript: TranscriptMeta | undefined =

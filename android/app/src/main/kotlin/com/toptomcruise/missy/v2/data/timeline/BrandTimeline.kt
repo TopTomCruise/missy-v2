@@ -57,14 +57,33 @@ private fun day(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).at
 
 private fun parsedDate(raw: String): LocalDate? = runCatching { LocalDate.parse(raw) }.getOrNull()
 
+/** 不算進商機的錄音：略過清單裡的和手動標成私人的。 */
+internal fun hiddenRecordings(vault: Vault): Set<String> {
+    val hidden = vault.callSkips.allSkipped().mapTo(HashSet()) { it.recordingId }
+    vault.allCallJudgements().filter { it.manualPrivateAtMs != null }.forEach { hidden += it.recordingId }
+    return hidden
+}
+
+/** 這段錄音是會議還是通話，以及叫什麼（會議標題或通話對方）。 */
+internal fun recordingContact(vault: Vault, recordingId: String): Pair<TimelineKind, String> {
+    val call = vault.callLabel(recordingId) != null || vault.callJudgement(recordingId) != null ||
+        vault.isHandoffRecording(recordingId)
+    val identity = if (call) vault.callIdentityFromLocalRows(recordingId) else null
+    return when {
+        identity == null ->
+            TimelineKind.MEETING to MeetingLabels.cleanTitle(vault.meetingLabel(recordingId)?.title).orEmpty()
+        identity.source == CallSourceKind.LINE -> TimelineKind.LINE_CALL to identity.name.orEmpty()
+        else -> TimelineKind.CALL to identity.name.orEmpty()
+    }
+}
+
 /**
  * 本機草稿裡算得上往來的那些：略過清單裡的（私人、太短）和手動標成私人的不列。
  * 使用者救回來的通話已離開略過清單，照列。
  * 時間用本機錄音的開始時間；換手機沒有錄音就用雲端帶的。
  */
-private fun contactDrafts(vault: Vault): List<Pair<Draft, Long>> {
-    val hidden = vault.callSkips.allSkipped().mapTo(HashSet()) { it.recordingId }
-    vault.allCallJudgements().filter { it.manualPrivateAtMs != null }.forEach { hidden += it.recordingId }
+internal fun contactDrafts(vault: Vault): List<Pair<Draft, Long>> {
+    val hidden = hiddenRecordings(vault)
     return vault.allDrafts().mapNotNull { row ->
         val draft = runCatching { Draft.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
             ?: return@mapNotNull null
@@ -78,19 +97,7 @@ private fun contactDrafts(vault: Vault): List<Pair<Draft, Long>> {
 private fun draftItem(vault: Vault, draft: Draft, at: Long, nowMs: Long, zone: ZoneId): TimelineItem {
     val recordingId = draft.recordingId
     val session = vault.session(recordingId)
-    val call = vault.callLabel(recordingId) != null || vault.callJudgement(recordingId) != null ||
-        vault.isHandoffRecording(recordingId)
-    val identity = if (call) vault.callIdentityFromLocalRows(recordingId) else null
-    val kind = when {
-        identity == null -> TimelineKind.MEETING
-        identity.source == CallSourceKind.LINE -> TimelineKind.LINE_CALL
-        else -> TimelineKind.CALL
-    }
-    val title = if (identity == null) {
-        MeetingLabels.cleanTitle(vault.meetingLabel(recordingId)?.title).orEmpty()
-    } else {
-        identity.name.orEmpty()
-    }
+    val (kind, title) = recordingContact(vault, recordingId)
     // 逐字稿只在本機留 30 天：過了節點還在，不再寫「有逐字稿」。
     val hasTranscript = session != null && !Retention.isExpired(session.transcript_expires_at, nowMs) &&
         vault.transcriptLines(recordingId).isNotEmpty()

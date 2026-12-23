@@ -557,9 +557,20 @@ class DealFakeCloud(
             .addAllFacts(facts.values)
             .addAllTodos(todos)
             .addAllDraftIds(draftIds)
+            .addAllMeddic(draftIds.flatMap { meddicOf(serverDrafts[it]!!) })
             .addAllNotes(sortedNotes(dealId))
             .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
             .build()
+    }
+
+    /** 跟真雲端一樣：依據照原草稿帶回，加上那一場的錄音、時間與待查現在的樣子。 */
+    private fun meddicOf(draft: Draft): List<com.toptomcruise.missy.v2.DealMeddicEvidence> = draft.evidenceList.map { evidence ->
+        val entry = com.toptomcruise.missy.v2.DealMeddicEvidence.newBuilder()
+            .setEvidence(evidence)
+            .setRecordingId(draft.recordingId)
+            .setOccurredAt(draft.occurredAt)
+        draft.pendingList.firstOrNull { it.pendingId == evidence.pendingId }?.let(entry::setPending)
+        entry.build()
     }
 
     override suspend fun getDraft(draftId: String): Draft =

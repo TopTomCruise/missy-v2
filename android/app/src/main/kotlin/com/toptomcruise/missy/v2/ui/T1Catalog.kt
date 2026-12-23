@@ -6,6 +6,10 @@ import com.toptomcruise.missy.v2.data.timeline.TimelineKind
 import com.toptomcruise.missy.v2.data.timeline.TimelineItem
 import com.toptomcruise.missy.v2.data.deal.BrandSection
 import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.domain.MeddicCell
+import com.toptomcruise.missy.v2.data.domain.MeddicSource
+import com.toptomcruise.missy.v2.data.domain.MeddicState
+import com.toptomcruise.missy.v2.data.domain.meddicCells
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -798,6 +802,7 @@ private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
     val wudian = DealSummaryView(
         dealId = "deal_wudian",
         shortName = "五店擴點",
+        meddic = catalogMeddic,
         facts = listOf(
             DealFactView("fact_wudian_1", "五店：第一階段展店範圍", DealFactStateUi.CONFIRMED),
             DealFactView("fact_wudian_2", "商品主檔：由我方遠端協助匯入", DealFactStateUi.CONFIRMED),
@@ -1096,6 +1101,32 @@ private val catalogStagedBrands = listOf(
     BrandRowView("brand_xingsen", "星森書店", 1, DealPhase.WON, BrandSection.ENDED),
 )
 
+/** 票 #411：三格有依據、一格待確認、兩格缺口，五種樣式都看得到。 */
+internal val catalogMeddic: List<MeddicCell> by lazy {
+    fun source(key: String, state: MeddicState, day: Int, statement: String, quote: String = "", answer: String = "") =
+        MeddicSource(
+            draftId = "draft_meddic_$day",
+            facetKey = key,
+            state = state,
+            atMs = day.toLong(),
+            date = java.time.LocalDate.of(2026, 12, day),
+            title = if (day == 10) "擴點月會" else "匯入時程確認",
+            kindLabel = "會議",
+            statement = statement,
+            quotes = listOfNotNull(quote.ifEmpty { null }),
+            answer = answer,
+        )
+    meddicCells(
+        listOf(
+            source("E", MeddicState.EVIDENCE, 10, "總部決定預算", "總部這邊就能簽"),
+            source("E", MeddicState.NEEDS_REVIEW, 3, "還不確定是誰簽"),
+            source("M", MeddicState.NEEDS_REVIEW, 10, "省下多少人工還沒講清楚"),
+            source("D1", MeddicState.CONFIRMED, 10, "要能接現有 POS", "要能接我們現在的收銀系統"),
+            source("D2", MeddicState.MANUAL, 3, "先試一家再全上", answer = "先在一家店試兩週"),
+        ),
+    )
+}
+
 private val catalogStagedDeal = DealSummaryView(
     dealId = "deal_wudian",
     shortName = "五店擴點",
@@ -1105,6 +1136,7 @@ private val catalogStagedDeal = DealSummaryView(
     stageHistory = listOf(
         DealStageChangeView(DealPhase.PROSPECT, DealPhase.PROPOSAL, 1_797_465_600_000L),
     ),
+    meddic = catalogMeddic,
 )
 
 /** 票 #396：往來的三種列（會議、人工紀錄、更新狀況），讓整頁按鈕掃描按得到。 */
@@ -1278,6 +1310,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
         shortName = "五店擴點",
         facts = listOf(confirmed, hope),
         todos = emptyList(),
+        meddic = catalogMeddic,
     )
 }
 

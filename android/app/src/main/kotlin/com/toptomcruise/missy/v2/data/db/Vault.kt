@@ -101,7 +101,7 @@ data class TranscriptLineInput(
  * 需要查詢的欄位（到期、狀態、版本）才拉成獨立欄位。
  */
 class Vault(
-    private val db: MissyDatabase,
+    internal val db: MissyDatabase,
     private val clock: Clock = Clock.System,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
