@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.StatFs
 import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.DeletePrivateDraft
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -63,6 +64,7 @@ import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.brand.BrandCatalog
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
+import com.toptomcruise.missy.v2.data.db.PrivateCloudDeletion
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandAssignment
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -85,6 +87,7 @@ import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.MeetingLabels
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
+import com.toptomcruise.missy.v2.data.draft.MutationSyncNext
 import com.toptomcruise.missy.v2.data.draft.latestSuggestions
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
@@ -232,7 +235,9 @@ class MissyRepository(
     /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
     /** 票 #246：品牌目錄端點（GET/POST /v1/brands）；舊測試沒接時只讀本機快取與推導清單。 */
-    cloudApi: CloudApi? = gmailApi,
+    private val cloudApi: CloudApi? = gmailApi,
+    /** 票 #415：標成私人後，排背景工作去刪雲端那一份。 */
+    private val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
     private val calendarPermission: () -> Boolean = {
@@ -423,11 +428,14 @@ class MissyRepository(
         val token = synchronized(privateUndoLock) { "${PRIVATE_CALL_UNDO_PREFIX}${++privateUndoCounter}" }
         val expiresAt = now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS
         if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt, alwaysSkip)) return null
+        // 先排好：4 秒內被滑掉、斷網或程序被收掉，之後仍會刪到雲端那一份。
+        schedulePrivateDeletion(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
         val job = scope.launch(Dispatchers.Default) {
             try {
                 delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
                 vault.forceExpirePrivateDeletion(token)
                 homeRevision.bumpRevision()
+                syncPrivateDeletions()
             } finally {
                 synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
             }
@@ -446,6 +454,58 @@ class MissyRepository(
         homeRevision.bumpRevision()
         return restored
     }
+
+    // ------------------------------------------------------------ 票 #415 雲端那份也刪掉
+
+    private val privateDeletionSync = Mutex()
+
+    /**
+     * 叫雲端刪掉私人通話那份草稿，以及從它整理出的內容。
+     *
+     * 這是「結果不明不自動重送」的例外（任務指定）：刪的是私人資料、使用者已經確認過，雲端用同一個
+     * 刪除編號認出重送，所以沒收到回覆就照原編號再送，直到雲端回覆刪好為止。
+     */
+    suspend fun syncPrivateDeletions(): MutationSyncNext = privateDeletionSync.withLock {
+        var next: MutationSyncNext =
+            if (vault.hasUndoablePrivateDeletion()) {
+                MutationSyncNext.Schedule(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
+            } else {
+                MutationSyncNext.Done
+            }
+        val api = cloudApi ?: return@withLock next
+        for (deletion in vault.pendingCloudDeletions()) {
+            // 換了帳號就停：這一份記號只能用原帳號的登入送。
+            if (!auth.state.value.signedIn || auth.state.value.workspaceId != workspaceId) break
+            if (!connectivity.isOnlineNow()) return@withLock MutationSyncNext.Backoff
+            if (!vault.markCloudDeletionSending(deletion)) continue
+            try {
+                api.deletePrivateDraft(deletion.recordingId, privateDeletionBody(deletion))
+                vault.markCloudDeletionConfirmed(deletion)
+            } catch (failure: ApiException) {
+                // 舊雲端沒有這個端點：記號留著，下次喚醒再送。
+                if (failure.code == "unsupported_action" && !deletion.sentBefore) vault.markCloudDeletionNotSent(deletion)
+                if (failure.retryable) next = MutationSyncNext.Backoff
+            } catch (failure: java.util.concurrent.CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // 讀不懂的回覆（例如公共 Wi-Fi 的登入頁）＝結果不明，之後照原編號再送。
+                next = MutationSyncNext.Backoff
+            }
+        }
+        next
+    }
+
+    private fun privateDeletionBody(deletion: PrivateCloudDeletion): String = ProtoJson.write(
+        DeletePrivateDraft.newBuilder()
+            .setMutation(
+                MutationRef.newBuilder()
+                    .setWorkspaceId(workspaceId)
+                    .setClientMutationId(deletion.deletionId)
+                    .setEntityId(deletion.recordingId)
+                    .setBaseRevision(0),
+            )
+            .build(),
+    )
 
     // ------------------------------------------------------------ 票 #339 略過清單
 

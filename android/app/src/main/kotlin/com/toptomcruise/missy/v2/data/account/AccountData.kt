@@ -339,6 +339,7 @@ class Accounts(
             deals = deals,
             dealNoticesFlow = notices,
             gmailApi = api,
+            schedulePrivateDeletion = env.scheduleFlush,
         )
         processing.draftReadyObserver = { draft -> runCatching { repository.ensureCallMatch(draft.draftId) } }
         val data = AccountData(

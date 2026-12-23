@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.DealStageChange
 import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.deal.toProto
@@ -63,6 +64,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
+import java.security.MessageDigest
 import java.time.ZoneId
 import com.toptomcruise.missy.v2.data.db.Brand_cache as BrandCacheRow
 import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
@@ -86,6 +88,24 @@ import com.toptomcruise.missy.v2.createdAtOrNull
 import com.toptomcruise.missy.v2.readAtOrNull
 import com.toptomcruise.missy.v2.rememberedTerm
 import com.toptomcruise.missy.v2.snoozedUntilOrNull
+
+/** 票 #415：一份還要叫雲端刪掉的私人草稿；[deletionId] 重送都一樣。 */
+data class PrivateCloudDeletion(
+    val draftId: String,
+    val recordingId: String,
+    val deletedAt: Long,
+    val deletionId: String,
+    /** 以前送出過、沒收到回覆。 */
+    val sentBefore: Boolean,
+)
+
+private const val CLOUD_DELETION_NOT_SENT = 0L
+private const val CLOUD_DELETION_UNKNOWN = 1L
+private const val CLOUD_DELETION_CONFIRMED = 2L
+private const val REVOKE_DELETION_PREFIX = "private_deletion_revoke:"
+
+/** 雲端給「更新狀況」新增待辦的識別格式（`todo_<建議>_update_<序號>`）。 */
+private val STATUS_UPDATE_TODO_ID = Regex("^todo_.+_update_\\d+$")
 
 /** 一次寫入某段的逐字稿行；ordinal 由 Vault 在 transaction 內分配，呼叫端不需自己算。 */
 data class TranscriptLineInput(
@@ -491,7 +511,8 @@ class Vault(
                 .mapNotNull { privateDeletions.remove(it) }
         }
         pending.forEach { finalizePrivateDeletion(it.snapshot) }
-        q.transaction {
+        synchronized(cloudDeletionLock) { q.transaction {
+            rememberRevokedDeletion(recordingId)
             q.deleteDeletedDraftsByRecordingId(recordingId)
             q.insertCallJudgementIfAbsent(recordingId, CallJudgementOutcome.RESCUED.name, atMs)
             q.setCallJudgementResult(CallJudgementOutcome.RESCUED.name, atMs, recordingId)
@@ -503,7 +524,7 @@ class Vault(
                 identity.direction?.let { q.insertCallLabelIfAbsent(recordingId, it, identity.name) }
             }
             callSkips.requestRescue(recordingId, atMs)
-        }
+        } }
         return true
     }
 
@@ -610,7 +631,7 @@ class Vault(
         q.selectDraft(draftId).executeAsOneOrNull()?.let { row ->
             runCatching { parseDraft(row.payload_json) }.getOrNull()?.let { draft ->
                 draft.lettersList.forEach { add(it.letterId) }
-                draft.todosList.forEach { add(it.todoId) }
+                draft.todosList.forEach { if (!addedByStatusUpdate(it.todoId)) add(it.todoId) }
                 draft.pendingList.forEach { add(it.pendingId) }
                 draft.brandFactsList.forEach {
                     add(it.brandFactId)
@@ -623,7 +644,8 @@ class Vault(
             add(it.suggestion_id)
             add(it.letter_id)
         }
-        q.selectTodoCardsForDraft(draftId).executeAsList().forEach { add(it.todo_id) }
+        q.selectTodoCardsForDraft(draftId).executeAsList()
+            .forEach { if (!addedByStatusUpdate(it.todo_id)) add(it.todo_id) }
         q.selectPendingQuestionsForDraft(draftId).executeAsList().forEach { add(it.pending_id) }
         q.selectBrandFactsForDraft(draftId).executeAsList().forEach {
             add(it.brand_fact_id)
@@ -656,6 +678,7 @@ class Vault(
         q.selectDueReminders().executeAsList()
             .filter { it.todo_id in identifiers }
             .forEach { q.deleteDueReminderForTodo(it.todo_id) }
+        keepStatusUpdateTodos(draftId)
         q.deleteTodoCardsForDraft(draftId)
         val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
         q.deletePendingQuestionsForDraft(draftId)
@@ -785,7 +808,11 @@ class Vault(
     }
 
     /** 同一筆復原只做一次；超過 4 秒就改為完成刪除並回 false。 */
-    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean {
+    fun restorePrivateDeletion(token: String, nowMs: Long): Boolean = synchronized(cloudDeletionLock) {
+        restoreUnsentDeletion(token, nowMs)
+    }
+
+    private fun restoreUnsentDeletion(token: String, nowMs: Long): Boolean {
         val entry = synchronized(privateDeletionsLock) { privateDeletions.remove(token) } ?: return false
         if (nowMs > entry.expiresAtMs) {
             finalizePrivateDeletion(entry.snapshot)
@@ -862,6 +889,125 @@ class Vault(
         }
         if (restored && (snapshot.todos.isNotEmpty() || snapshot.dueReminders.isNotEmpty())) notifyTodosChanged()
         return restored
+    }
+
+    // ---------------------------------------------------------------- 票 #415 雲端那份也刪掉
+
+    /**
+     * 「復原」與「送出雲端刪除」互斥：送出前先在這把鎖裡把記號改成結果不明，復原就不會和在途的刪除交錯。
+     * 鎖的順序固定是這把鎖 → 資料庫交易。
+     */
+    private val cloudDeletionLock = Any()
+
+    /** 還在 4 秒復原窗裡的那幾份，一個字都不能送到雲端。 */
+    private fun undoableDraftIds(): Set<String> {
+        expirePrivateDeletions(clock.nowMs())
+        return synchronized(privateDeletionsLock) { privateDeletions.values.mapTo(HashSet()) { it.snapshot.draft.draft_id } }
+    }
+
+    fun hasUndoablePrivateDeletion(): Boolean = undoableDraftIds().isNotEmpty()
+
+    /** 雲端還沒回覆刪好的那幾份；4 秒復原窗裡的不算。 */
+    fun pendingCloudDeletions(): List<PrivateCloudDeletion> {
+        val undoable = undoableDraftIds()
+        return q.selectUnconfirmedDeletedDrafts().executeAsList()
+            .filter { it.draft_id !in undoable }
+            .map {
+                PrivateCloudDeletion(
+                    draftId = it.draft_id,
+                    recordingId = it.recording_id,
+                    deletedAt = it.deleted_at,
+                    deletionId = privateDeletionId(it.recording_id, it.deleted_at),
+                    sentBefore = it.cloud_state != CLOUD_DELETION_NOT_SENT,
+                )
+            }
+    }
+
+    /** 要送出了；記號已經被救回拿掉就回 false，不送。 */
+    fun markCloudDeletionSending(deletion: PrivateCloudDeletion): Boolean = synchronized(cloudDeletionLock) {
+        val marker = q.selectDeletedDraft(deletion.draftId).executeAsOneOrNull()
+        if (marker?.deleted_at != deletion.deletedAt) return@synchronized false
+        setCloudState(deletion, CLOUD_DELETION_UNKNOWN)
+        true
+    }
+
+    fun markCloudDeletionConfirmed(deletion: PrivateCloudDeletion) = setCloudState(deletion, CLOUD_DELETION_CONFIRMED)
+
+    /** 確定沒有送到（雲端還沒有這個功能）：救回時不必撤銷，雲端那份原草稿還在。 */
+    fun markCloudDeletionNotSent(deletion: PrivateCloudDeletion) = setCloudState(deletion, CLOUD_DELETION_NOT_SENT)
+
+    private fun setCloudState(deletion: PrivateCloudDeletion, state: Long) {
+        q.setDeletedDraftCloudState(cloud_state = state, draft_id = deletion.draftId, deleted_at = deletion.deletedAt)
+    }
+
+    /** 救回後重新整理時要撤銷的那一次刪除；空字串＝沒有刪除送出過。 */
+    fun privateDeletionRevocation(recordingId: String): String =
+        setting(REVOKE_DELETION_PREFIX + recordingId).orEmpty()
+
+    /** 刪除已送出（不論有沒有回覆）就記住它的編號；還沒送出的直接不送，雲端沿用原草稿。 */
+    private fun rememberRevokedDeletion(recordingId: String) {
+        val marker = q.selectDeletedDraftByRecordingId(recordingId).executeAsOneOrNull() ?: return
+        if (marker.cloud_state == CLOUD_DELETION_NOT_SENT) return
+        q.putSetting(REVOKE_DELETION_PREFIX + recordingId, privateDeletionId(marker.recording_id, marker.deleted_at))
+    }
+
+    /** 同一次標記永遠算出同一個編號，重送才會被雲端認成同一次。 */
+    private fun privateDeletionId(recordingId: String, deletedAt: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$recordingId:$deletedAt".toByteArray())
+        return "privdel_" + digest.joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    /** 「更新狀況」新增的待辦掛在最新那份草稿底下，但不是從那通電話整理出來的。 */
+    private fun addedByStatusUpdate(todoId: String): Boolean = STATUS_UPDATE_TODO_ID.matches(todoId)
+
+    /** 刪草稿前把那幾件待辦從草稿上拿下來，跟雲端刪除同一個結果。 */
+    private fun keepStatusUpdateTodos(draftId: String) {
+        q.selectTodoCardsForDraft(draftId).executeAsList()
+            .filter { addedByStatusUpdate(it.todo_id) }
+            .forEach { row ->
+                val payload = runCatching { ProtoJson.write(parseTodo(row.payload_json).toBuilder().clearDraftId().build()) }
+                    .getOrDefault(row.payload_json)
+                q.insertTodoCard(row.todo_id, "", row.state, row.snoozed_until, row.revision, payload)
+            }
+    }
+
+    /**
+     * 手機快取的商機快照可能是刪除前抓的：雲端刪完、重抓之前（含離線）也不能讀出那一場的內容。
+     * 只濾讀出來的那一份，4 秒復原後原樣看得到。
+     */
+    private fun withoutPrivateCalls(snapshot: DealSnapshot): DealSnapshot {
+        val markers = q.selectAllDeletedDrafts().executeAsList()
+        if (markers.isEmpty()) return snapshot
+        val draftIds = markers.mapTo(HashSet()) { it.draft_id }
+        val ids = markers.flatMapTo(HashSet()) { it.identifiers.split('\n') }.apply { remove("") }
+        val facts = snapshot.factsList.filterNot {
+            it.source.draftId in draftIds || it.brandFactId in ids || it.pendingId in ids
+        }
+        val todos = snapshot.todosList
+            .filterNot { !addedByStatusUpdate(it.todoId) && (it.todoId in ids || it.draftId in draftIds) }
+            .map { if (it.draftId in draftIds) it.toBuilder().clearDraftId().build() else it }
+        val applied = snapshot.appliedUpdatesList.map { suggestion ->
+            suggestion.toBuilder()
+                .clearItems()
+                .addAllItems(suggestion.itemsList.filterNot { targetOf(it) in ids })
+                .build()
+        }
+        return snapshot.toBuilder()
+            .clearFacts().addAllFacts(facts)
+            .clearTodos().addAllTodos(todos)
+            .clearDraftIds().addAllDraftIds(snapshot.draftIdsList.filterNot { it in draftIds })
+            .clearAppliedUpdates().addAllAppliedUpdates(applied)
+            .build()
+    }
+
+    /** 「更新狀況」的一項改的是哪一筆；新增類沒有目標。 */
+    private fun targetOf(item: DealUpdateItem): String = when {
+        item.hasReplaceFact() -> item.replaceFact.factId
+        item.hasCloseTodo() -> item.closeTodo.todoId
+        item.hasUpdateTodo() -> item.updateTodo.todoId
+        item.hasAnswerPending() -> item.answerPending.pendingId
+        item.hasReviseLetter() -> item.reviseLetter.letterId
+        else -> ""
     }
 
     /** 重複寫入不覆蓋第一次：INSERT OR IGNORE；正式路徑只在 storeCallHandoff 的交易內呼叫。 */
@@ -1693,14 +1839,14 @@ class Vault(
 
     fun dealSnapshot(dealId: String): DealSnapshot? = dealSnapshotRow(dealId)?.let { row ->
         runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
-    }
+    }?.let(::withoutPrivateCalls)
 
     fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
         q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
 
     fun allDealSnapshots(): List<DealSnapshot> = q.selectAllDealSnapshots().executeAsList().mapNotNull { row ->
         runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
-    }
+    }.map(::withoutPrivateCalls)
 
     fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
         // 比紀錄舊的快照（補拉比新增早出發）不能讓剛寫的紀錄消失（票 #396）。
