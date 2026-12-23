@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * 票 #78：左右滑的待辦卡第一次出現自動向右輕推 44dp 一次（延遲 400ms、總長 900ms）；
+ * 票 #78：左右滑的待辦卡第一次出現自動輕推一次（延遲 400ms、總長 900ms）；
  * 第二次出現不再播；系統「移除動畫」時不播。用動畫中途卡片位置（不是錄影）驗。
  */
 @RunWith(AndroidJUnit4::class)
@@ -57,7 +57,7 @@ class GestureNudgeTest {
         compose.onNodeWithTag("todo-open:$id").fetchSemanticsNode().boundsInRoot.left
 
     @Test
-    fun firstAppearanceNudgesRight44dpMidAnimationAndReturnsToRest() {
+    fun firstAppearanceNudgesRightMidAnimationAndReturnsToRest() {
         val show = mutableStateOf(false)
         val ui = todoUi("nudge_first")
         val actions = NudgeActions()
@@ -81,7 +81,8 @@ class GestureNudgeTest {
         val mid = leftOf("nudge_first")
         val travelDp = (mid - rest) / 2f
         assertTrue("動畫中途應向右輕推（實測 ${travelDp}dp，rest=$rest mid=$mid）", travelDp > 12f)
-        assertTrue("輕推不該超過 44dp（實測 ${travelDp}dp）", travelDp <= 44.5f)
+        // 露出寬度照動作名稱的字寬算，最多不超過 128dp 動作區。
+        assertTrue("輕推不該超出動作區（實測 ${travelDp}dp）", travelDp < 128f)
         // 動畫結束回到原位。
         compose.mainClock.advanceTimeBy(1_300)
         val end = leftOf("nudge_first")
@@ -163,8 +164,8 @@ class GestureNudgeTest {
     fun 第一次輕推左右兩邊都露出來() {
         val actions = NudgeActions()
         val (right, leftSide, end) = sampleNudge(false, todoUi("nudge_both"), actions) { rawLeftOf("todo-open:nudge_both") }
-        assertTrue("先往右露出加入：$right", right > 30f && right <= 44.5f)
-        assertTrue("再往左露出稍後：$leftSide", leftSide < -30f && leftSide >= -44.5f)
+        assertTrue("先往右露出加入：$right", right > 44f && right < 128f)
+        assertTrue("再往左露出稍後：$leftSide", leftSide < -44f && leftSide > -128f)
         assertTrue("最後回原位：$end", abs(end) < 1f)
         assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
     }
@@ -173,8 +174,8 @@ class GestureNudgeTest {
     fun 移除動畫時靜態露出左右各一次() {
         val actions = NudgeActions()
         val (right, leftSide, end) = sampleNudge(true, todoUi("nudge_reduced"), actions) { rawLeftOf("todo-open:nudge_reduced") }
-        assertTrue("停在右側露出 44dp：$right", abs(right - 44f) < 1f)
-        assertTrue("停在左側露出 44dp：$leftSide", abs(leftSide + 44f) < 1f)
+        assertTrue("停在右側露出：$right", right > 44f && right < 128f)
+        assertTrue("停在左側露出：$leftSide", leftSide < -44f && leftSide > -128f)
         assertTrue("最後回原位：$end", abs(end) < 1f)
         assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
     }

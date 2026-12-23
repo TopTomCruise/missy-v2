@@ -91,7 +91,7 @@ fun SwipeCard(
     initialHalf: Boolean = false,
     /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
     swipeEnabled: Boolean = true,
-    /** 非 null 且本機設定尚未播過時，左右各露出 44dp 一次（每種卡一個 key；移除動畫改成靜態露出）。 */
+    /** 非 null 且本機設定尚未播過時，左右各露出一次、露到動作名稱整個看得到（每種卡一個 key；移除動畫改成靜態露出）。 */
     nudge: SwipeNudge? = null,
     /** 不是滑動、只給 TalkBack 的同卡動作（卡上原本在按鈕或 ⋯ 裡的那些）。 */
     extraActions: List<CustomAccessibilityAction> = emptyList(),
@@ -127,21 +127,23 @@ fun SwipeCard(
     var blockedAttempt by remember { mutableStateOf(false) }
     val nudgeOffset = remember { Animatable(0f) }
     var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
-    val nudgePx = with(density) { MissyMotion.NUDGE_TRAVEL.toPx() }
+    // 動作名稱置中在 128dp 動作區裡：露出寬度要照字寬算，字才不會被卡片蓋住一半。
+    var rightLabelPx by remember { mutableIntStateOf(0) }
+    var leftLabelPx by remember { mutableIntStateOf(0) }
     // 捲動欄會先組好畫面外的卡；等它真的進到畫面才播、才記成播過。
     // 用 Deferred 直接叫醒輕推，不經畫面狀態：定位回呼裡改狀態要等下一輪才生效。
     val reachedScreen = remember { CompletableDeferred<Unit>() }
     val minShownPx = with(density) { MissyMotion.NUDGE_MIN_VISIBLE.toPx() }
 
-    // 首次輕推：延遲 400ms 後 900ms 內 0→右 44dp→0→左 44dp→0；沒有那一側就停在原位。
+    // 首次輕推：延遲 400ms 後 900ms 內 0→右→0→左→0；沒有那一側就停在原位。
     LaunchedEffect(nudge?.key, reduced, rightEnabled, leftEnabled) {
         val spec = nudge ?: return@LaunchedEffect
         if (!rightEnabled && !leftEnabled) return@LaunchedEffect
         reachedScreen.await()
         if (spec.seen()) return@LaunchedEffect
         spec.onPlayed()
-        val right = if (rightEnabled) nudgePx else 0f
-        val left = if (leftEnabled) -nudgePx else 0f
+        val right = if (rightEnabled) (halfPx + rightLabelPx) / 2f else 0f
+        val left = if (leftEnabled) -(halfPx + leftLabelPx) / 2f else 0f
         nudgeAnimation = launch {
             try {
                 if (reduced) {
@@ -248,6 +250,7 @@ fun SwipeCard(
                         interactive = rightTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(1) },
+                        onLabelWidth = { rightLabelPx = it },
                     )
                 }
                 Box(Modifier.weight(1f))
@@ -261,6 +264,7 @@ fun SwipeCard(
                         interactive = leftTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(-1) },
+                        onLabelWidth = { leftLabelPx = it },
                     )
                 }
             }
@@ -352,6 +356,7 @@ private fun TrayAction(
     interactive: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onLabelWidth: (Int) -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -388,7 +393,13 @@ private fun TrayAction(
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
             }
-            T1Text(label, MissyType.label, ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            T1Text(
+                label,
+                MissyType.label,
+                ink,
+                modifier = Modifier.onSizeChanged { onLabelWidth(it.width) },
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }

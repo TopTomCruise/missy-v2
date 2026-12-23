@@ -310,7 +310,7 @@ internal fun rememberTodoTextEditor(
     return state
 }
 
-/** 編輯區裡的原話：penTint 底（sunken 底禁放 pen 藍字，DESIGN §3）；[timecode] 可點就開原音。 */
+/** 待辦的原話（編輯區與逐項處理共用）：penTint 底（sunken 底禁放 pen 藍字，DESIGN §3）；有 [onSource] 時時間碼可點開原音。 */
 @Composable
 internal fun TodoQuote(quote: String, timecode: String? = null, onSource: (() -> Unit)? = null) {
     Column(
@@ -322,7 +322,7 @@ internal fun TodoQuote(quote: String, timecode: String? = null, onSource: (() ->
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
     ) {
-        if (timecode != null && onSource != null) TimecodeChip(timecode, onSource)
+        if (timecode != null) TimecodeChip(timecode, onSource)
         if (quote.isNotBlank()) T1Text("「$quote」", MissyType.body, MissyColors.pen)
     }
 }
