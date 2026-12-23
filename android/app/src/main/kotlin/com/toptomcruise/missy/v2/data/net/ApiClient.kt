@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.data.net
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.BrandList
+import com.toptomcruise.missy.v2.BrandMutationResult
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
 import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
@@ -123,6 +124,10 @@ interface CloudApi {
     /** `POST /v1/brands`：單獨建立品牌；同一個 request_id 重送回同一個品牌、不多建。 */
     suspend fun createBrand(requestId: String, displayName: String): Brand =
         throw ApiException("unsupported_action", 400, "這個版本還不能新增品牌")
+
+    /** `POST /v1/brands/:brandId/renames`：只改顯示名稱；版本對不上回 CONFLICT 與目前的品牌。 */
+    suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能改品牌名稱")
 
     /** `GET /v1/contacts`：這個帳號的活躍聯絡人（只含品牌、稱呼、Email、職稱）。 */
     suspend fun listContacts(): ContactList = ContactList.getDefaultInstance()
@@ -371,6 +376,11 @@ class ApiClient(
         )
         val response = execute(request("/v1/brands").post(body.toRequestBody(jsonMedia)))
         Brand.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/brands/$brandId/renames").post(bodyJson.toRequestBody(jsonMedia)))
+        BrandMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun listContacts(): ContactList = withContext(Dispatchers.IO) {

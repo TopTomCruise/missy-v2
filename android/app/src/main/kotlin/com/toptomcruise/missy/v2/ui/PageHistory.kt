@@ -60,8 +60,17 @@ internal class PageHistory {
 /** 沒有紀錄時（通知打開、重開接回）的上一層。新增頁面沒填這裡編不過。 */
 internal fun parentScreen(screen: T1Screen): T1Screen = when (screen) {
     T1Screen.Home, T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Pager, T1Screen.Transcript,
-    T1Screen.Due, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.Skipped,
+    T1Screen.Due, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Skipped,
     -> T1Screen.Home
+    T1Screen.Brand -> T1Screen.BrandList
     T1Screen.Deal -> T1Screen.Brand
     T1Screen.CallRecording -> T1Screen.Settings
 }
+
+/** 沒有品牌可畫的品牌頁、以及清單本身，一律是清單（不帶上一家的資料）。 */
+internal fun PageRef.orBrandList(): PageRef =
+    if (screen == T1Screen.BrandList || (screen == T1Screen.Brand && brandId == null)) {
+        copy(screen = T1Screen.BrandList, brandId = null, brandPage = null)
+    } else {
+        this
+    }
