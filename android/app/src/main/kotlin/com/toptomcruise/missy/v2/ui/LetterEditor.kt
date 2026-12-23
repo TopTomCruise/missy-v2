@@ -78,6 +78,12 @@ class LetterEditor(letters: List<LetterView>, initial: Pair<LetterView, LetterFi
         if (save(actions)) current = null
     }
 
+    /** 按了復原：框裡如果就是被復原掉的那一版，收起來，畫面照復原後的信稿。 */
+    fun closeIfUndone(actions: T1Actions) {
+        val editing = current ?: return
+        if (actions.letterDraftUndone(editing.letterId, editing.field)) current = null
+    }
+
     /** 採用建議改掉了內文：框裡沒改字就收起來，免得之後用舊字蓋回去；改過的留著給人決定。 */
     fun closeIfUnchanged(actions: T1Actions, letter: LetterView) {
         val editing = of(letter.id, LetterField.LETTER_FIELD_BODY) ?: return

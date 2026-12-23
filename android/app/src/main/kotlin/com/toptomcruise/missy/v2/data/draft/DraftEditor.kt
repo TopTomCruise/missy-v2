@@ -1430,7 +1430,7 @@ class DraftEditor(
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
     fun undoOnlineLetterAction(clientMutationId: String): Boolean {
         val undone = onlineLetters.undo(clientMutationId) ?: return false
-        releaseLetterDraftClaim(undone)
+        markLetterDraftUndone(undone)
         scheduleQueuedLetterEdits()
         return true
     }
@@ -1551,7 +1551,8 @@ class DraftEditor(
         }
         // 同一個 id 重試成功：本機稿是這一筆的，收掉；換新 id 的成功由 restart 自己清。
         if (retried && before != null) clearLetterDraftFor(before)
-        if (retried) scheduleQueuedLetterEdits()
+        // 那一筆已經不在（送成功，或重試被明確拒絕而收掉）：排著的接著送。
+        if (onlineLetters.byId(clientMutationId) == null) scheduleQueuedLetterEdits()
         onlineLetters.byId(clientMutationId)?.let { action ->
             if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
                 unmarkRefreshAfterRetryableFailure(action.draftId)
@@ -1865,6 +1866,8 @@ class DraftEditor(
         if (action.kind.isAttachment) return
         val field = action.field
         if (vault.setting(letterDraftKey(action.letterId, field)) == null) return
+        // 復原掉的那一版不是這一筆送的字（例如改用挑人換收件人）：記號留著。
+        if (letterDraftUndone(action.letterId, field)) return
         vault.setSetting(letterDraftOwnerKey(action.letterId, field), action.clientMutationId)
     }
 
@@ -1876,7 +1879,20 @@ class DraftEditor(
         clearLetterDraftText(action.letterId, field)
     }
 
-    /** 4 秒內復原：字還在使用者手上，只把名分收回來，不動內容。 */
+    /**
+     * 4 秒內復原：那一欄回到復原前的信稿，這一版本機稿從此不再帶回編輯框、不再送出（票 #362）。
+     * 按完成之後又打過字（名分已經不是這一筆）就不動：只退回那一步。
+     */
+    private fun markLetterDraftUndone(action: OnlineLetterAction) {
+        if (action.kind.isAttachment) return
+        val owner = letterDraftOwnerKey(action.letterId, action.field)
+        if (vault.setting(owner) == action.clientMutationId) vault.setSetting(owner, UNDONE_LETTER_DRAFT)
+    }
+
+    fun letterDraftUndone(letterId: String, field: LetterField): Boolean =
+        vault.setting(letterDraftOwnerKey(letterId, field)) == UNDONE_LETTER_DRAFT
+
+    /** 只把名分收回來，內容照樣是使用者的本機稿。 */
     private fun releaseLetterDraftClaim(action: OnlineLetterAction) {
         if (action.kind.isAttachment) return
         val field = action.field
@@ -2878,6 +2894,9 @@ class DraftEditor(
         else -> "subject"
     }
 }
+
+/** 本機稿名分欄的記號：這一版被復原掉了。跟 client_mutation_id 不會撞。 */
+private const val UNDONE_LETTER_DRAFT = "undone"
 
 /** 這份草稿要向雲端重抓的記號；別的元件改了品牌，也在自己的交易裡留同一個記號。 */
 internal fun draftRefreshKey(draftId: String) = "draft_needs_refresh:$draftId"
