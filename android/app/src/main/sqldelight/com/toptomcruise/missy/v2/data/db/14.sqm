@@ -1,0 +1,13 @@
+-- 票 #374：和 Missy 的對話。只補一張表，既有資料不動。
+CREATE TABLE IF NOT EXISTS chat_entry (
+  entry_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  card_kind TEXT,
+  card_id TEXT,
+  state TEXT NOT NULL,
+  actions TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);

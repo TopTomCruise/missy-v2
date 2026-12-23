@@ -1,0 +1,1122 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatBrandCreate
+import com.toptomcruise.missy.v2.ChatDealUpdateSubmit
+import com.toptomcruise.missy.v2.ChatRecordingStart
+import com.toptomcruise.missy.v2.ChatTurnResponse
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.recording.RecordingService
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 票 #374：按 Missy 打開對話，說一句就做事。走真的資料層（Vault／MissyRepository／T1Presenter），
+ * 雲端只用 FakeCloudApi；模型「聽懂什麼」由每一條測試自己決定。#342 兩個選項的行為也在這裡，改成用說的。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class ChatJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val clock = FixedClock(1_766_000_000_000L)
+    private val network = FakeNetwork()
+    private val api = FakeCloudApi()
+    private val dir = TestDatabaseDirs.newDir("chat-journey-")
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var storageBytes = Long.MAX_VALUE / 4
+    private lateinit var vault: Vault
+    private lateinit var auth: AuthRepository
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: MutableState<T1Presenter>
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        vault = testVault(clock)
+        auth = AuthRepository(api, FakeSession(WORKSPACE), { _, _ -> "id-token" }, "client-id")
+        repository = buildRepository(vault, WORKSPACE)
+    }
+
+    @After
+    fun tearDown() {
+        presenterScope.cancel()
+        repositoryScope.cancel()
+        dir.deleteRecursively()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 對話與品牌卡
+
+    @Test
+    fun 空白時只有一句招呼與輸入框() {
+        show()
+        openChat()
+
+        assertSays(MISSY_IDLE_LINE)
+        compose.onNodeWithTag("chat-input").assertExists()
+        compose.onNodeWithTag("chat-send").assertIsNotEnabled()
+        compose.onAllNodes(hasTestTag("missy-record")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 說一句就建好品牌_卡片點下去進品牌頁() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+
+        val brand = api.brands.values.single()
+        assertEquals("山霧美業", brand.displayName)
+        assertSays("加好了。")
+        compose.onNodeWithTag("chat-brand:${brand.brandId}").performClick()
+        settle { ui().screen == T1Screen.Brand && ui().brandPage?.brandId == brand.brandId }
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 離開再回來對話還在() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+
+        rebuildPresenter()
+        openChat()
+
+        assertSays("新增山霧美業")
+        assertSays("加好了。")
+        compose.onNodeWithTag("chat-brand:${api.brands.keys.single()}").assertExists()
+    }
+
+    @Test
+    fun 按復原品牌就消失_卡片寫已復原() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val brandId = api.brands.keys.single()
+
+        compose.onNode(hasTag("chat-undo:")).performClick()
+        settle { count("已復原") > 0 }
+
+        assertEquals(listOf(brandId), api.undoBrandCalls)
+        assertTrue(repository.brandList().none { it.brandId == brandId })
+        compose.onAllNodes(hasTestTag("chat-brand:$brandId")).assertCountEquals(0)
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 用過的品牌不放復原() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        seedDeal("deal_used", api.brands.keys.single(), "山霧美業")
+
+        rebuildPresenter()
+        openChat()
+
+        compose.onNodeWithTag("chat-brand:${api.brands.keys.single()}").assertExists()
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 卡片指的品牌已不在就寫已刪除_不能按() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        val brandId = api.brands.keys.single()
+        api.brands.clear()
+        kotlinx.coroutines.runBlocking { repository.refreshBrandCatalog() }
+
+        rebuildPresenter()
+        openChat()
+
+        settle { count("已刪除") > 0 }
+        compose.onAllNodes(hasTestTag("chat-brand:$brandId")).assertCountEquals(0)
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 已有同名品牌就不建_列出那家並問_回還是要才建() {
+        api.seedBrand("brand_old", "山霧美業")
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+
+        assertEquals(0, api.brandCreateCalls.size)
+        assertSays("已經有「山霧美業」了。要另外建一個嗎？")
+        compose.onNodeWithTag("chat-brand:brand_old").assertExists()
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+
+        api.chatModel = { plan(create("山霧美業", duplicate = true)) }
+        say("還是要")
+
+        assertEquals(1, api.brandCreateCalls.size)
+        assertEquals(2, api.brands.size)
+        // 模型要看得到 Missy 問過什麼，「還是要」才接得上。
+        assertTrue(api.chatCalls.last().messagesList.any { it.text.startsWith("已經有「山霧美業」了") })
+    }
+
+    @Test
+    fun 對話開著時別處新增的同名品牌也算數() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        settle { repository.brandListRead.value.brandsReady }
+        api.seedBrand("brand_elsewhere", "山霧美業")
+
+        say("新增山霧美業")
+
+        assertEquals(0, api.brandCreateCalls.size)
+        assertSays("已經有「山霧美業」了。要另外建一個嗎？")
+        compose.onNodeWithTag("chat-brand:brand_elsewhere").assertExists()
+    }
+
+    @Test
+    fun 說得不清楚就只問一句_什麼都不建() {
+        api.chatModel = { ChatTurnResponse.newBuilder().setReply("你要新增的品牌叫什麼？").build() }
+        show()
+        openChat()
+
+        say("幫我新增")
+
+        assertSays("你要新增的品牌叫什麼？")
+        assertEquals(0, api.brandCreateCalls.size)
+        assertNever("加好了。")
+        compose.onAllNodes(hasTag("chat-brand:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 送出去的內容沒有電話號碼_畫面上換回原文() {
+        api.chatModel = { plan(create("王經理〔電話1〕"), reply = "收到〔電話1〕。") }
+        show()
+        openChat()
+
+        say("新增王經理0912-345-678")
+        say("他市話 02-2712-3456")
+
+        val sent = api.chatCalls.flatMap { call -> call.messagesList.map { it.text } }
+        assertTrue(sent.toString(), sent.none { it.contains("0912") || it.contains("2712") })
+        assertSays("收到0912-345-678。")
+        assertEquals("王經理0912-345-678", api.brandCreateCalls.first().displayName)
+    }
+
+    @Test
+    fun 模型沒給動作就不會出現成功的話() {
+        api.chatModel = { ChatTurnResponse.getDefaultInstance() }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+
+        assertNever("加好了。")
+        assertNever("已新增")
+        assertEquals(0, api.brandCreateCalls.size)
+    }
+
+    // ---------------------------------------------------------------- 離線、失敗、額度、重送
+
+    @Test
+    fun 沒網路看得到舊對話_送出鍵不能按_打的字留著() {
+        api.chatModel = { ChatTurnResponse.newBuilder().setReply("做不到寄信。").build() }
+        show()
+        openChat()
+        say("幫我寄信")
+
+        network.setOnline(false)
+        settle { count("沒有網路，連上後再試") > 0 }
+        compose.onNodeWithTag("chat-input").performTextInput("新增山霧美業")
+
+        assertSays("幫我寄信")
+        assertSays("做不到寄信。")
+        compose.onNodeWithTag("chat-send").assertIsNotEnabled()
+        assertSays("新增山霧美業")
+
+        network.setOnline(true)
+        settle { count("沒有網路，連上後再試") == 0 }
+        compose.onNodeWithTag("chat-send").assertIsEnabled()
+    }
+
+    @Test
+    fun 模型失敗那句話留著_再送一次用同一個編號() {
+        api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+        assertSays("沒送成功")
+        assertNever("加好了。")
+
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals(2, api.chatCalls.size)
+        assertEquals(api.chatCalls[0].requestId, api.chatCalls[1].requestId)
+        assertEquals(1, api.brands.size)
+        assertNever("沒送成功")
+    }
+
+    @Test
+    fun 建品牌斷網_顯示沒建成與再試一次_不出現卡片() {
+        api.createBrandFailure = ApiException.network(java.io.IOException("offline"))
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+
+        assertSays("沒建成「山霧美業」")
+        assertNever("加好了。")
+        compose.onAllNodes(hasTag("chat-brand:")).assertCountEquals(0)
+
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals(api.brandCreateCalls[0].requestId, api.brandCreateCalls[1].requestId)
+        assertEquals(1, api.brands.size)
+        assertNever("沒建成")
+    }
+
+    @Test
+    fun 回應掉在半路_再試一次不會多建() {
+        api.dropNextCreateBrandResponse = true
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+
+        say("新增山霧美業")
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals(1, api.brands.size)
+        compose.onAllNodes(hasTag("chat-brand:")).assertCountEquals(1)
+    }
+
+    @Test
+    fun 建到一半App被關掉_重開再送一次不再問模型也不多建() {
+        val gate = CompletableDeferred<Unit>()
+        api.createBrandGate = gate
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        settle { api.brandCreateCalls.size == 1 }
+
+        rebuildPresenter()
+        api.createBrandGate = null
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals("照上次聽懂的做", 1, api.chatCalls.size)
+        assertEquals(api.brandCreateCalls[0].requestId, api.brandCreateCalls[1].requestId)
+        assertEquals(1, api.brands.size)
+    }
+
+    @Test
+    fun 每日額度用完_顯示額度提示_打的字留著() {
+        api.chatFailure = ApiException("quota_exceeded", 429, "今日額度已用完")
+        show()
+        openChat()
+
+        say("新增山霧美業")
+
+        assertSays("今日額度已用完")
+        assertSays("新增山霧美業")
+        compose.onNodeWithTag("chat-send").assertIsEnabled()
+        assertNever("沒送成功")
+    }
+
+    @Test
+    fun 連按兩次送出只送一次() {
+        api.chatGate = CompletableDeferred()
+        show()
+        openChat()
+        compose.onNodeWithTag("chat-input").performTextInput("新增山霧美業")
+
+        compose.runOnUiThread {
+            presenter.value.sendChat("新增山霧美業")
+            presenter.value.sendChat("新增山霧美業")
+        }
+        compose.waitForIdle()
+
+        assertEquals(1, api.chatCalls.size)
+        compose.onNodeWithTag("chat-waiting").assertExists()
+    }
+
+    // ---------------------------------------------------------------- 等待中離開、換帳號
+
+    @Test
+    fun 等待中關掉對話_回來看得到結果() {
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        closeChat()
+
+        gate.complete(Unit)
+        settle { api.brands.size == 1 }
+        openChat()
+
+        settle { count("加好了。") > 0 }
+    }
+
+    @Test
+    fun 等待中離開_回來不替你開麥克風_按再送一次才開始() {
+        grantMicrophone()
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { plan(record()) }
+        show()
+        openChat()
+        say("開始錄音")
+        closeChat()
+
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(0, startedRecordings())
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { ui().screen == T1Screen.Recording }
+
+        assertEquals(1, startedRecordings())
+        assertEquals(1, api.chatCalls.size)
+    }
+
+    @Test
+    fun App在背景時回應到了_不開麥克風() {
+        grantMicrophone()
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { plan(record()) }
+        show()
+        openChat()
+        say("開始錄音")
+        presenter.value.setForeground(false)
+
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(0, startedRecordings())
+        assertSays("沒送成功")
+    }
+
+    @Test
+    fun 等待中換帳號_結果丟掉不寫進新帳號() {
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { plan(create("山霧美業"), reply = "舊帳號的回覆") }
+        show()
+        openChat()
+        say("新增山霧美業")
+
+        val otherVault = testVault(clock)
+        val other = buildRepository(otherVault, "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertEquals(listOf("新增山霧美業"), repository.chat.log.entries().map { it.text })
+        assertEquals(0, api.brandCreateCalls.size)
+    }
+
+    // ---------------------------------------------------------------- #342 原本兩個選項，改成用說的
+
+    @Test
+    fun 說開始錄音就開始_跟首頁那顆一樣() {
+        grantMicrophone()
+        api.chatModel = { plan(record()) }
+        show()
+        openChat()
+
+        say("開始錄音")
+        settle { ui().screen == T1Screen.Recording }
+
+        assertEquals(1, startedRecordings())
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 一次說兩件事_先建品牌再開始錄音() {
+        grantMicrophone()
+        api.chatModel = { plan(create("山霧美業"), record()) }
+        show()
+        openChat()
+
+        say("新增山霧美業，然後開始錄音")
+        settle { ui().screen == T1Screen.Recording }
+
+        assertEquals(1, api.brands.size)
+        assertEquals(1, startedRecordings())
+    }
+
+    @Test
+    fun 空間不夠時說開始錄音_照樣提醒() {
+        grantMicrophone()
+        storageBytes = 0
+        api.chatModel = { plan(record()) }
+        show()
+        openChat()
+
+        say("開始錄音")
+
+        settle { count("手機空間不太夠") > 0 }
+        assertEquals(0, startedRecordings())
+    }
+
+    @Test
+    fun 錄音中說開始錄音是回到那一場() {
+        grantMicrophone()
+        startLiveRecording()
+        api.chatModel = { plan(record()) }
+        show()
+        settle { ui().screen == T1Screen.Recording }
+        compose.runOnUiThread { presenter.value.goBack() }
+        settle { ui().screen == T1Screen.Home }
+        openChat()
+
+        say("開始錄音")
+        settle { ui().screen == T1Screen.Recording }
+
+        assertEquals("沒有開第二場", 0, startedRecordings())
+    }
+
+    @Test
+    fun 上一場中斷時說開始錄音是接著錄那一場() {
+        grantMicrophone()
+        vault.saveSession(session("rec_interrupted", interruptedAt = null))
+        api.chatModel = { plan(record()) }
+        show()
+        settle { ui().home.interrupted != null }
+        openChat()
+
+        say("開始錄音")
+        settle { ui().screen == T1Screen.Recording }
+
+        val app = shadowOf(context)
+        val started = generateSequence { app.nextStartedService }
+            .filter { it.action == RecordingService.ACTION_START }
+            .map { it.getStringExtra(RecordingService.EXTRA_RECORDING_ID) }
+            .toList()
+        assertEquals(listOf("rec_interrupted"), started)
+    }
+
+    @Test
+    fun 沒登入按Missy_說明要先登入() {
+        show()
+        compose.runOnUiThread { presenter.value.bind(null) }
+        compose.waitForIdle()
+
+        compose.runOnUiThread { presenter.value.openMissy() }
+        compose.waitForIdle()
+
+        assertNotNull(ui().notice)
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 在別頁說更新狀況_挑商機後打開輸入畫面_返回回原頁() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        openChat()
+
+        say("更新狀況")
+        settle { exists("deal-pick-row:$DEAL") }
+        compose.onNodeWithTag("deal-pick-row:$DEAL").performClick()
+        settle { ui().statusCompose?.dealId == DEAL && ui().dealPage != null }
+
+        assertEquals(T1Screen.Deal, ui().screen)
+        // 第一次返回收掉「更新狀況」，第二次回原本那一頁。
+        pressSystemBack()
+        assertEquals(T1Screen.Deal, ui().screen)
+        pressSystemBack()
+        settle { ui().screen == T1Screen.Brand }
+    }
+
+    @Test
+    fun 在商機頁說更新狀況直接打開那一筆() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+        settle { ui().dealPage?.dealId == DEAL }
+        compose.runOnUiThread { presenter.value.openMissy() }
+        settle { exists("chat-panel") }
+
+        say("更新狀況")
+        settle { ui().statusCompose?.dealId == DEAL }
+
+        compose.onAllNodes(hasTestTag("brand-picker-dismiss")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 還沒有商機時說更新狀況_直說沒有() {
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        openChat()
+
+        say("更新狀況")
+
+        assertSays("還沒有商機可以更新。")
+        assertEquals(T1Screen.Home, ui().screen)
+    }
+
+    // ---------------------------------------------------------------- 審查退修（PR #397）
+
+    @Test
+    fun 對話變長後_送出的話與等待與回覆都看得到() {
+        show()
+        openChat()
+        repeat(12) { at ->
+            api.chatModel = { ChatTurnResponse.newBuilder().setReply("回覆$at。").build() }
+            say("前面第${at}句")
+        }
+        val gate = CompletableDeferred<Unit>()
+        api.chatGate = gate
+        api.chatModel = { ChatTurnResponse.newBuilder().setReply("最新的回覆。").build() }
+
+        say("最新的一句")
+
+        assertSays("最新的一句")
+        compose.onNodeWithTag("chat-waiting").assertExists()
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertSays("最新的回覆。")
+    }
+
+    @Test
+    fun 在商機頁一次說更新狀況和開始錄音_錄音不能被吞掉() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus(), record()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+        settle { ui().dealPage?.dealId == DEAL }
+        openChat()
+
+        say("更新狀況，然後開始錄音")
+
+        assertEquals("說了開始錄音就要開始", 1, startedRecordings())
+    }
+
+    @Test
+    fun 在別頁一次說更新狀況和開始錄音_更新狀況不能無聲消失() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus(), record()) }
+        show()
+        openChat()
+
+        say("更新狀況，然後開始錄音")
+
+        assertEquals(1, startedRecordings())
+        val told = repository.chat.log.entries().any { it.kind != com.toptomcruise.missy.v2.data.chat.ChatKind.USER && it.text.contains("更新狀況") }
+        assertTrue("選商機的面板還在，或對話裡交代一句", exists("deal-pick-row:$DEAL") || told)
+    }
+
+    @Test
+    fun 等待回覆時_復原不是按了沒反應() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.chatGate = CompletableDeferred()
+        say("我有哪些品牌")
+
+        val undo = compose.onNode(hasTag("chat-undo:"))
+        val enabled = !undo.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+        undo.performClick()
+        compose.waitForIdle()
+
+        assertTrue("按得下去就要有動作", !enabled || api.undoBrandCalls.size == 1)
+    }
+
+    @Test
+    fun 雲端已建好但App被關掉_重開再送一次是同一家不是同名() {
+        api.createBrandGate = CompletableDeferred()
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        settle { api.brandCreateCalls.size == 1 }
+        rebuildPresenter()
+        api.createBrandGate = null
+        // 請求其實到了雲端，只是手機沒等到回應。
+        kotlinx.coroutines.runBlocking { api.createBrand(api.brandCreateCalls[0].requestId, "山霧美業") }
+
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { count("加好了。") > 0 }
+
+        assertEquals(1, api.brands.size)
+        assertNever("已經有「山霧美業」了")
+    }
+
+    /** 兩件都會離開對話時只做錄音（錯過補不回來），另一件請他錄完再說；每一頁都一樣。 */
+    @Test
+    fun 一次說更新狀況和開始錄音_每一頁都只開始錄音並留一句() {
+        grantMicrophone()
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        show()
+        val both = "更新狀況，然後開始錄音"
+        val later = "先開始錄音了。更新狀況等錄完再跟我說。"
+
+        fun check(page: String, said: String, vararg actions: ChatAction, expected: List<String>, open: () -> Unit = {}) {
+            // 每一頁用全新的畫面狀態：測試裡沒有真的錄音服務回報，上一次的「正在開始」不會自己消掉。
+            rebuildPresenter()
+            open()
+            repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
+            api.chatModel = { plan(*actions) }
+            openChat()
+            say(said)
+
+            assertEquals("$page：錄音要開始", 1, startedRecordings())
+            assertEquals("$page：原本那句和交代都留著", expected, repository.chat.log.entries().map { it.text })
+            assertFalse("$page：不開選商機的面板", exists("deal-pick-row:$DEAL"))
+            assertEquals("$page：不打開更新狀況", null, ui().statusCompose)
+        }
+
+        val brandPage = {
+            compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+            settle { ui().brandPage?.brandId == BRAND }
+        }
+        val dealPage = {
+            brandPage()
+            compose.runOnUiThread { presenter.value.openDeal(DEAL) }
+            settle { ui().dealPage?.dealId == DEAL }
+        }
+
+        check("首頁", both, updateStatus(), record(), expected = listOf(both, later))
+        check("品牌頁", both, updateStatus(), record(), expected = listOf(both, later), open = brandPage)
+        check("商機頁", both, updateStatus(), record(), expected = listOf(both, later), open = dealPage)
+        check("只說錄音", "開始錄音", record(), expected = listOf("開始錄音"))
+    }
+
+    @Test
+    fun 等待回覆時_再送一次與再試一次都不能按() {
+        api.createBrandFailure = ApiException.network(java.io.IOException("offline"))
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        say("新增晴禾選品")
+        api.chatGate = CompletableDeferred()
+
+        say("我有哪些品牌")
+
+        val retries = compose.onAllNodes(hasTag("chat-retry:"))
+        retries.assertCountEquals(2)
+        retries[0].assertIsNotEnabled()
+        retries[1].assertIsNotEnabled()
+    }
+
+    @Test
+    fun 復原還沒做完時_送出鍵不能按_打的字留著() {
+        api.chatModel = { plan(create("山霧美業")) }
+        show()
+        openChat()
+        say("新增山霧美業")
+        api.undoBrandGate = CompletableDeferred()
+        compose.onNode(hasTag("chat-undo:")).performClick()
+
+        compose.onNodeWithTag("chat-input").performTextInput("新增晴禾選品")
+
+        compose.onNodeWithTag("chat-send").assertIsNotEnabled()
+        assertSays("新增晴禾選品")
+    }
+
+    @Test
+    fun 從首頁說更新狀況_挑商機後返回回首頁() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        openChat()
+
+        say("更新狀況")
+        settle { exists("deal-pick-row:$DEAL") }
+        compose.onNodeWithTag("deal-pick-row:$DEAL").performClick()
+        settle { ui().statusCompose?.dealId == DEAL && ui().dealPage != null }
+
+        pressSystemBack()
+        pressSystemBack()
+        settle { ui().screen == T1Screen.Home }
+    }
+
+    @Test
+    fun 在品牌頁挑別的品牌的商機_返回回原本那個品牌() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        seedDeal("deal_other", "brand_other", "另一個品牌")
+        api.chatModel = { plan(updateStatus()) }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand(BRAND) }
+        settle { ui().brandPage?.brandId == BRAND }
+        openChat()
+
+        say("更新狀況")
+        settle { exists("deal-pick-row:deal_other") }
+        compose.onNodeWithTag("deal-pick-row:deal_other").performClick()
+        settle { ui().statusCompose?.dealId == "deal_other" && ui().dealPage != null }
+
+        pressSystemBack()
+        pressSystemBack()
+        settle { ui().screen == T1Screen.Brand && ui().brandPage?.brandId == BRAND }
+    }
+
+    // ---------------------------------------------------------------- 截圖（不比對像素，給人看）
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
+    fun 截圖_每個狀態_360寬_100字級() = screenshots(1f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
+    fun 截圖_每個狀態_360寬_130字級() = screenshots(1.3f)
+
+    /** 對話面板是另一個視窗，字級要設在系統上；改字級會重建 Activity，所以先設再畫。 */
+    private fun screenshots(scale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(scale)
+        val out = java.io.File("build/reports/chat-374").apply { mkdirs() }
+        show()
+        val suffix = (scale * 100).toInt()
+        shot(out, "empty-$suffix") {}
+        shot(out, "turn-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+        }
+        val gate = CompletableDeferred<Unit>()
+        shot(out, "waiting-$suffix") {
+            api.chatGate = gate
+            say("新增山霧美業")
+        }
+        gate.complete(Unit)
+        compose.waitForIdle()
+        shot(out, "failed-$suffix") {
+            api.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+            say("新增山霧美業")
+        }
+        shot(out, "offline-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+            network.setOnline(false)
+            settle { count("沒有網路，連上後再試") > 0 }
+            compose.onNodeWithTag("chat-input").performTextInput("新增晴禾選品")
+        }
+        shot(out, "same-name-$suffix") {
+            api.seedBrand("brand_old", "山霧美業")
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+        }
+        shot(out, "undone-$suffix") {
+            api.chatModel = { plan(create("山霧美業")) }
+            say("新增山霧美業")
+            compose.onNode(hasTag("chat-undo:")).performClick()
+            settle { count("已復原") > 0 }
+        }
+        assertEquals(scale, compose.activity.resources.configuration.fontScale)
+    }
+
+    /** 每張從乾淨的對話開始。 */
+    private fun shot(out: java.io.File, name: String, act: () -> Unit) {
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        network.setOnline(true)
+        api.chatGate = null
+        api.chatModel = { ChatTurnResponse.getDefaultInstance() }
+        api.brands.clear()
+        repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
+        kotlinx.coroutines.runBlocking { repository.refreshBrandCatalog() }
+        compose.runOnUiThread { presenter.value.setChatDraft("") }
+        compose.waitForIdle()
+        openChat()
+        act()
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread {
+            val canvas = android.graphics.Canvas(bitmap)
+            view.draw(canvas)
+            dialog.draw(canvas)
+        }
+        java.io.File(out, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    // ---------------------------------------------------------------- 小工具
+
+    private fun buildRepository(target: Vault, workspaceId: String) = MissyRepository(
+        vault = target,
+        editor = DraftEditor(target, api, clock, schedule = {}),
+        processor = ProcessingCoordinator(
+            vault = target,
+            api = api,
+            uploader = SegmentUploader(api) { emptyList() },
+            clock = clock,
+            timezone = { "Asia/Taipei" },
+            onDraftReady = {},
+        ),
+        clock = clock,
+        appContext = context,
+        connectivity = network,
+        workspaceId = workspaceId,
+        deviceId = { "dev_test" },
+        auth = auth,
+        recovery = RecordingRecovery(dir, target),
+        scope = repositoryScope,
+        zone = { java.time.ZoneId.of("Asia/Taipei") },
+        storageAvailableBytes = { storageBytes },
+        cloudApi = api,
+    )
+
+    private fun newPresenter(): T1Presenter {
+        presenterScope.cancel()
+        presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        return T1Presenter(repository, auth, context, presenterScope, clock = clock)
+    }
+
+    private fun show() {
+        presenter = mutableStateOf(newPresenter())
+        compose.setContent {
+            MissyTheme { androidx.compose.runtime.key(presenter.value) { T1App(presenter.value) } }
+        }
+        compose.waitForIdle()
+    }
+
+    /** App 被關掉再開：同一份本機資料，換一個全新的畫面狀態。 */
+    private fun rebuildPresenter() {
+        val next = newPresenter()
+        compose.runOnUiThread { presenter.value = next }
+        compose.waitForIdle()
+    }
+
+    private fun ui() = presenter.value.ui.value
+
+    private fun settle(predicate: () -> Boolean) {
+        runCatching {
+            compose.waitUntil(10_000) {
+                compose.waitForIdle()
+                predicate()
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("沒等到：screen=${ui().screen} chat=${ui().missy?.chat} notice=${ui().notice?.message}", predicate())
+    }
+
+    private fun pressSystemBack() {
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    private fun openChat() {
+        compose.runOnUiThread { presenter.value.openMissy() }
+        settle { exists("chat-panel") }
+    }
+
+    private fun closeChat() {
+        compose.onNodeWithTag("chat-close").performClick()
+        settle { !exists("chat-panel") }
+    }
+
+    private fun say(text: String) {
+        compose.onNodeWithTag("chat-input").performTextInput(text)
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun exists(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun hasTag(prefix: String) = SemanticsMatcher("testTag 開頭 $prefix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+
+    /** 畫面上（含輸入框）看得到幾處這段字；排版用的不斷行字元不算。 */
+    private fun count(text: String): Int = compose.onAllNodes(
+        SemanticsMatcher("含 $text") { node ->
+            val shown = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            shown.any { it.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
+    private fun assertSays(text: String) = assertTrue("畫面沒有：$text", count(text) > 0)
+
+    private fun assertNever(text: String) = assertFalse("不該出現：$text", count(text) > 0)
+
+    private fun create(name: String, duplicate: Boolean = false): ChatAction = ChatAction.newBuilder()
+        .setAction("brand.create")
+        .setBrandCreate(ChatBrandCreate.newBuilder().setDisplayName(name).setCreateDuplicate(duplicate))
+        .build()
+
+    private fun record(): ChatAction = ChatAction.newBuilder()
+        .setAction("recording.start")
+        .setRecordingStart(ChatRecordingStart.getDefaultInstance())
+        .build()
+
+    private fun updateStatus(): ChatAction = ChatAction.newBuilder()
+        .setAction("dealUpdate.submit")
+        .setDealUpdateSubmit(ChatDealUpdateSubmit.getDefaultInstance())
+        .build()
+
+    private fun plan(vararg actions: ChatAction, reply: String = ""): ChatTurnResponse =
+        ChatTurnResponse.newBuilder().setReply(reply).addAllActions(actions.asList()).build()
+
+    private fun seedDeal(dealId: String, brandId: String, brandName: String) = vault.saveDeal(
+        com.toptomcruise.missy.v2.Deal.newBuilder()
+            .setWorkspaceId(WORKSPACE)
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandName)
+            .setShortName("返回測試案")
+            .setRevision(1)
+            .build(),
+    )
+
+    private fun session(recordingId: String, interruptedAt: Long?) = Recording_session(
+        recording_id = recordingId,
+        workspace_id = WORKSPACE,
+        device_id = "dev_test",
+        meeting_id = "",
+        brand_id = "",
+        started_at = clock.nowMs() - 97_610,
+        ended_at = null,
+        duration_ms = 97_610,
+        segment_count = 1,
+        consent_version = 3,
+        audio_expires_at = clock.nowMs() + 7L * 24 * 60 * 60_000,
+        transcript_expires_at = clock.nowMs() + 30L * 24 * 60 * 60_000,
+        interrupted_at = interruptedAt,
+    )
+
+    private fun startLiveRecording() {
+        vault.saveSession(session("rec_live", interruptedAt = null))
+        RecorderState.capturing = true
+        RecordingRuntime.begin("rec_live")
+        RecordingRuntime.publish(
+            RecordingRuntime.Live(
+                recordingId = "rec_live",
+                workspaceId = WORKSPACE,
+                startedAtMs = clock.nowMs() - 97_610,
+                elapsedMs = 97_610,
+                segmentsSaved = 1,
+                silencedSinceMs = null,
+                levels = listOf(0.2f, 0.5f),
+                autoStopAtMs = clock.nowMs() + 3 * 60 * 60_000,
+            ),
+        )
+    }
+
+    private fun grantMicrophone() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startedRecordings(): Int {
+        val app = shadowOf(context)
+        return generateSequence { app.nextStartedService }.count { it.action == RecordingService.ACTION_START }
+    }
+
+    private class FakeSession(private val workspaceId: String) : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", workspaceId)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+
+    private companion object {
+        const val WORKSPACE = "ws_dev_e2e"
+        const val BRAND = "brand_back"
+        const val DEAL = "deal_back"
+    }
+}

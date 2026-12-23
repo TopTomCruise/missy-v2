@@ -319,6 +319,13 @@ class T1Presenter(
         openBrand = { openBrand(it) }, launchBound = { block -> boundScope.launch { block() } },
         rebuild = { rebuild() }, notify = { notice(it) },
     )
+    private val chat = ChatController(
+        repository = { this.repository }, brandNames = brandNames,
+        startRecording = { missyRecord() },
+        updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
+        attended = { missyStep != null && foreground }, online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
+    )
     private val contactEditor = ContactEditorController(
         repository = { this.repository },
         store = { contactStore ?: this.repository },
@@ -387,6 +394,7 @@ class T1Presenter(
         brandPage = null
         brandId.value = null
         brandNames.reset()
+        chat.reset()
         dealNames.reset()
         openedDealId = null
         statusComposeDealId = null
@@ -637,7 +645,7 @@ class T1Presenter(
         val skippedViews = dealUpdateSkippedViews(skipped, dealView)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
-            missy = missyView(recording = homeView.recording != null, interrupted = homeView.interrupted != null),
+            missy = missyView(),
             skipped = skippedCalls?.toView() ?: SkippedView(),
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -2191,13 +2199,21 @@ class T1Presenter(
 
     // ------------------------------------------------------------ 票 #342 底部 Missy 按鈕
 
-    private enum class MissyStep { MENU, PICK_DEAL }
+    private enum class MissyStep { CHAT, PICK_DEAL }
 
-    /** 面板開到哪一步；null = 沒開。以後做對話時，「按下 Missy 要打開什麼」只改這一段。 */
+    /** 開到哪一步；null = 沒開。 */
     private var missyStep: MissyStep? = null
 
-    private fun missyView(recording: Boolean, interrupted: Boolean): MissyMenuView? {
+    /** App 在不在前景（MainActivity 告訴我們）；不在就不替使用者開麥克風。 */
+    private var foreground = true
+
+    fun setForeground(value: Boolean) {
+        foreground = value
+    }
+
+    private fun missyView(): MissyView? {
         val step = missyStep ?: return null
+        if (step == MissyStep.CHAT) return MissyView(chat = chat.view())
         val brands = repository?.brandsWithDeals().orEmpty().map { group ->
             BrandPickerBrand(
                 group.brandId,
@@ -2205,25 +2221,30 @@ class T1Presenter(
                 group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
             )
         }
-        return MissyMenuView(
-            recording = recording,
-            interrupted = interrupted,
-            canUpdateStatus = brands.isNotEmpty(),
-            picking = step == MissyStep.PICK_DEAL,
-            brands = brands,
-        )
+        return MissyView(picking = true, brands = brands)
     }
 
     override fun openMissy() {
-        missyStep = MissyStep.MENU
+        val data = repository
+        if (data == null) {
+            notice("先登入才能和 Missy 說話")
+            return
+        }
+        missyStep = MissyStep.CHAT
         rebuild()
         loadAllDeals()
+        refreshBrandsInBackground(data)
     }
 
     override fun closeMissy() {
         missyStep = null
         _ui.value = _ui.value.copy(missy = null)
     }
+
+    override fun setChatDraft(text: String) = chat.setDraft(text)
+    override fun sendChat(text: String) = chat.send(text)
+    override fun retryChat(entryId: String) = chat.retry(entryId)
+    override fun undoChatBrand(entryId: String) = chat.undo(entryId)
 
     override fun missyRecord() {
         if (missyStep == null) return

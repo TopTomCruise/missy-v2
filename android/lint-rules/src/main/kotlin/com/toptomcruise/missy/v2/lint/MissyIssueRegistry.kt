@@ -7,7 +7,7 @@ import com.android.tools.lint.detector.api.Issue
 
 /** Every DESIGN.md and code-safety issue; rule-fixtures/ has one folder per id. */
 val missyIssues: List<Issue> = MissyDesignSystemDetector.ISSUES + MissyTypographyDetector.TYPOGRAPHY +
-    MissyStateFlowDetector.SELF_WRITE
+    MissyStateFlowDetector.SELF_WRITE + MissyChatBoundaryDetector.ISSUE
 
 class MissyIssueRegistry : IssueRegistry() {
     override val issues: List<Issue> = missyIssues

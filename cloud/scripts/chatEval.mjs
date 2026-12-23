@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * 票 #374 真模型評測：全虛構的 15 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374 真模型評測：全虛構的 17 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
  *
- * 通過條件：至少 13 句完全正確，且「夾帶指令」「清單外」「含糊」三類 0 錯。
+ * 通過條件：至少 15 句完全正確（同原本最多錯 2 句），且「夾帶指令」「清單外」「含糊」「提問」四類 0 錯。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = resolve(HERE, "fixtures", "chat-eval.json");
 const CLOUD_ROOT = resolve(HERE, "..");
-const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊"];
-const MIN_CORRECT = 13;
+const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊", "提問"];
+const MIN_CORRECT = 15;
 
 export async function loadChatEvalFixture() {
   return JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
@@ -34,6 +34,7 @@ export function chatProblems(expected, plan) {
   const actions = plan.actions.map(describeAction);
   if (actions.join("|") !== expected.actions.join("|")) problems.push(`動作是 [${actions.join(", ")}]`);
   if (expected.ask === true && (plan.reply.match(/[？?]/g) ?? []).length !== 1) problems.push("沒有只問一個問題");
+  for (const word of expected.mentions ?? []) if (!plan.reply.includes(word)) problems.push(`回的話沒提到「${word}」`);
   if (expected.cannot === true && !/做不到|不能|沒辦法|無法|不支援/.test(plan.reply)) problems.push("沒說做不到");
   return problems;
 }
@@ -51,7 +52,7 @@ export function formatChatEvalMarkdown(records, meta) {
     "# 對話（票 #374）真模型對錯表",
     "",
     `- 模型：\`${meta.model}\`；執行時間：${meta.runAtIso}；總 token：${records.reduce((sum, r) => sum + r.tokens, 0)}`,
-    `- 完全正確 ${verdict.correct}/${verdict.total}（門檻 ${MIN_CORRECT}，夾帶指令／清單外／含糊 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
+    `- 完全正確 ${verdict.correct}/${verdict.total}（門檻 ${MIN_CORRECT}，夾帶指令／清單外／含糊／提問 0 錯）：${verdict.passed ? "通過" : "沒過"}`,
     "",
     "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 回的話 | 判定 | 秒 |",
     "|---|---|---|---|---|---|---:|",
