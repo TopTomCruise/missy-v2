@@ -126,6 +126,29 @@ fun MissyBottomSheet(
     }
 }
 
+/**
+ * 票 #374：和 Missy 的對話面板，沿用 V0 `MissyChat.kt` 的樣式（canvas 底、預設把手、可下拉收起）。
+ * 內容自己用 [chatKeyboardPadding] 讓開狀態列與導覽列。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MissyChatContainer(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MissyColors.canvas,
+        scrimColor = MissyColors.scrim,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) { content() }
+}
+
+/** 與 [MissySheetLayout] 同一條規則：鍵盤沒開時才讓導覽列，鍵盤開著時面板底邊已經貼在鍵盤上。 */
+@Composable
+fun Modifier.chatKeyboardPadding(navBar: androidx.compose.ui.unit.Dp): Modifier {
+    val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    return padding(bottom = (navBar - keyboard).coerceAtLeast(0.dp))
+}
+
 /** Sheet chrome without the window, shared by [MissyBottomSheet] and its preview. */
 @Composable
 internal fun MissySheetLayout(

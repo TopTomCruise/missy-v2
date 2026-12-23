@@ -25,6 +25,18 @@ sealed interface BrandCreateResult {
 /** 雲端給沒名字品牌的顯示名稱；清單寫「點進去取名」，改名時不預填它。 */
 const val UNNAMED_BRAND_NAME = "未命名品牌"
 
+/** 收回剛建立的品牌（票 #374）。[InUse]＝雲端說已經用過。 */
+sealed interface BrandUndoResult {
+    data object Undone : BrandUndoResult
+    data object InUse : BrandUndoResult
+    data class Failed(val message: String) : BrandUndoResult
+
+    companion object {
+        const val UNAVAILABLE = "復原沒有成功，請再試一次"
+        const val IN_USE = "這個品牌已經用過，不能復原"
+    }
+}
+
 /** 改名的結果。[Conflict]＝別處剛改過，帶目前的品牌讓使用者再決定。 */
 sealed interface BrandRenameResult {
     data object Renamed : BrandRenameResult
@@ -77,6 +89,14 @@ class BrandCatalog(
             bump()
         }
         return brand
+    }
+
+    /** 雲端收回建立之後，本機清單跟著拿掉。 */
+    suspend fun undoCreate(brandId: String) {
+        val client = api ?: throw ApiException("unsupported_action", 400, BrandUndoResult.UNAVAILABLE)
+        client.undoCreateBrand(brandId)
+        vault.deleteBrandCache(brandId)
+        bump()
     }
 
     /** 改名：雲端回的品牌（套用或衝突都是目前版本）寫回案子、草稿與目錄快取。 */

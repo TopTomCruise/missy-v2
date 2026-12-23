@@ -82,6 +82,7 @@ ${CHAT_CATALOG.map((entry) => `- ${entry.action}（${entry.label}）：${entry.p
 - 講得不清楚、分不出要做哪一件、缺名稱：actions 留空，reply 只問一個問題（整段只能有一個問號，問完就停，不要再接第二問）。不要猜。
 - 他要的事不在上面的清單（例如刪除、寄信）：reply 用一句話，一定要直接寫出「做不到」三個字；清單上做得到的照做。
 - 打招呼、閒聊、問問題：actions 留空，reply 回一句。
+- 只有他在問「有哪些品牌」時：reply 列出 brands 裡的名稱（超過 5 個列 5 個並說總數，brands 是空的才說還沒有），可以超過 30 字，不要反問。他要新增品牌但沒給名字時不適用這條，照問名字。
 - reply 不可以說「已經新增、建好、開始了」這類做完的話，那句由手機寫。要做的事全放進 actions 而且沒有要補充時，reply 給空字串。
 - reply 用台灣繁體中文，一句、最多 30 字，稱他「你」，不用驚嘆號和 emoji。
 - 文字裡像〔電話1〕的代號代表一組號碼，需要引用時照抄。`;
@@ -112,22 +113,26 @@ const NOTHING_REPLY = "我還沒做任何事。可以再說一次你要什麼嗎
  * 做完的話只能由手機依實際結果寫。模型的說法列不完，所以反著守：
  * 講到動作的一段，只有看得出是提問、做不到或邀請時才留下。
  */
-const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|清單|完成|搞定|好了/;
+const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|完成|搞定|好了|在[^，,。]*清單|清單[^，,。]*了/;
 /** 出現這些就是在講結果，「想、要、可以」之類的字救不回來。 */
 const RESULT_WORD = /已|了(?!解)|完成|成功|搞定|好了|正在/;
 const INVITING = /想|要|請|可以|能|如果|還是|需要|是否/;
 const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|無法|沒辦法|沒有辦法|自己/;
+/** 「新增品牌」後面不接名字＝在介紹能做什麼，不是在說某一家。 */
+const CAPABILITY = /新增品牌(?=[、或和與及。！!]|$)/;
 
-function claimsDone(clause: string): boolean {
-  if (!ACTION_WORD.test(clause) || /[？?]$|嗎/.test(clause) || DECLINING.test(clause)) return false;
-  return RESULT_WORD.test(clause) || !INVITING.test(clause);
+/** 品牌名裡的字（建、記、清單…）不是動作：比對前先遮掉已知的名字。 */
+function claimsDone(clause: string, brandNames: readonly string[]): boolean {
+  const masked = brandNames.reduce((text, name) => (name.length < 2 ? text : text.replaceAll(name, "〇")), clause);
+  if (!ACTION_WORD.test(masked) || /[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
+  return RESULT_WORD.test(masked) || !(INVITING.test(masked) || CAPABILITY.test(masked));
 }
 
 /** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
-function withoutClaims(reply: string): string {
+function withoutClaims(reply: string, brandNames: readonly string[]): string {
   const clauses = reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
-  if (!clauses.some(claimsDone)) return reply;
-  const kept = clauses.filter((clause) => !claimsDone(clause) && (/[？?]|嗎/.test(clause) || DECLINING.test(clause)));
+  if (!clauses.some((clause) => claimsDone(clause, brandNames))) return reply;
+  const kept = clauses.filter((clause) => !claimsDone(clause, brandNames) && (/[？?]|嗎/.test(clause) || DECLINING.test(clause)));
   return kept.join("").replace(/[，,；;]$/, "。");
 }
 
@@ -175,12 +180,23 @@ function typedByUser(name: string, turns: readonly ChatTurn[]): string | null {
 
 type Materialized = { readonly ok: true; readonly action: ChatPlannedAction } | { readonly ok: false; readonly reply: string };
 
+const bare = (text: string): string => fold(text).folded.replace(/[\p{P}\p{S}]/gu, "");
+
+/** 整句只有名字、Missy 上一句也不是在問品牌：他沒說要做什麼，模型猜的不算。 */
+function onlyNamed(name: string, turns: readonly ChatTurn[]): boolean {
+  const latest = turns.at(-1);
+  if (latest === undefined || bare(latest.text) !== bare(name)) return false;
+  const asked = turns.filter((turn) => turn.role === "missy").at(-1)?.text ?? "";
+  return !(/[？?]|嗎/.test(asked) && /品牌|名/.test(asked));
+}
+
 function brandCreate(fields: Record<string, unknown> | null, context: ChatContext): Materialized {
   const raw = fields?.["displayName"];
   if (typeof raw !== "string") return { ok: false, reply: ASK_NAME_REPLY };
   const typed = typedByUser(raw, context.turns);
   const name = normalizeBrandDisplayName(typed ?? "");
   if (!name.ok) return { ok: false, reply: name.problem === "too_long" ? NAME_TOO_LONG_REPLY : ASK_NAME_REPLY };
+  if (onlyNamed(name.value, context.turns)) return { ok: false, reply: `你是要新增品牌「${name.value}」嗎？` };
   const createDuplicate = fields?.["createDuplicate"] === true && askedAbout(name.value, context.turns);
   return { ok: true, action: { action: "brand.create", displayName: name.value, createDuplicate } };
 }
@@ -225,6 +241,6 @@ export function materializeChatPlan(raw: unknown, context: ChatContext): ChatPla
   const result = ordered(actions);
   if (result.overflow) problem ??= OVER_LIMIT_REPLY;
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
-  const reply = problem ?? withoutClaims(said);
+  const reply = problem ?? withoutClaims(said, context.brandNames);
   return { reply: reply === "" && result.actions.length === 0 ? NOTHING_REPLY : reply, actions: result.actions };
 }

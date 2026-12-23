@@ -169,6 +169,11 @@ class MainActivity : ComponentActivity() {
         openArmedFromNotification(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        presenter.setForeground(true)
+    }
+
     override fun onResume() {
         super.onResume()
         // 從系統設定開好通知回來：首頁那張「通知沒開」要跟著收掉。
@@ -225,6 +230,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // 回桌面、鎖螢幕、滑掉才算離開 App；切深淺色等重建畫面不算（票 #364）。
         if (!isChangingConfigurations) presenter.leaveApp()
+        presenter.setForeground(false)
     }
 }
 

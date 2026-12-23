@@ -143,6 +143,8 @@ object RetentionCleanup {
             // 結構化筆記（草稿）依契約保留；只清逐字稿本體。
         }
         vault.clearExpiredLocalCallMatchPending(nowMs)
+        // 和 Missy 的對話跟逐字稿同一個 30 天（票 #374）。
+        vault.deleteExpiredChatEntries(nowMs)
         vault.putSetting(KEY_LAST_CLEANUP, nowMs.toString())
     }
 

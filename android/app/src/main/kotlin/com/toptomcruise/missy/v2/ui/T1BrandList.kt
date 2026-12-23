@@ -108,7 +108,7 @@ fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 /** 「N 個商機／還沒有商機」；沒取名的品牌再加一句怎麼取名。數量還沒讀到就不寫。 */
-private fun brandRowSubtitle(row: BrandRowView): String = listOfNotNull(
+internal fun brandRowSubtitle(row: BrandRowView): String = listOfNotNull(
     row.dealCount?.let { if (it > 0) numberWithUnit(it, "個商機") else "還沒有商機" },
     "點進去取名".takeIf { row.name == UNNAMED_BRAND_NAME },
 ).joinToString("，")
@@ -150,7 +150,7 @@ internal fun BrandCard(content: @Composable () -> Unit) {
 
 /** 一個品牌一列；[onClick] 是 null 時只列出來、不能點。 */
 @Composable
-private fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onClick: (() -> Unit)?) {
+internal fun BrandRow(row: BrandRowView, subtitle: String, tag: String, onClick: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()

@@ -194,6 +194,11 @@ class CapabilityMatrixTest {
             "android:T1Actions.missyRecord",
             "android:T1Actions.missyUpdateStatus",
             "android:T1Actions.missyPickDeal",
+            // 票 #374：打到一半的字只留在對話畫面；讀取與換帳號清空不改業務資料
+            "android:T1Actions.setChatDraft",
+            "android:ChatController.setDraft",
+            "android:ChatController.view",
+            "android:ChatController.reset",
             "android:T1Actions.expandHomeDraftCard",
             "android:T1Actions.consumeHomeDraftCardExpand",
             "android:T1Actions.dismissNotification",

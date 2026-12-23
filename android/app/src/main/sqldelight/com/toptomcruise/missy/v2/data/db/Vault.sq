@@ -318,6 +318,9 @@ INSERT OR REPLACE INTO brand_cache(brand_id, display_name, sort_order, payload_j
 deleteAllBrandCache:
 DELETE FROM brand_cache;
 
+deleteBrandCache:
+DELETE FROM brand_cache WHERE brand_id = ?;
+
 -- 每個案子的最新事實與待辦快照（查案子只看到自己的內容）。
 CREATE TABLE deal_snapshot (
   deal_id TEXT NOT NULL PRIMARY KEY,
@@ -870,3 +873,36 @@ UPDATE call_judgement SET result = ?, judged_at = ?, manual_private_at = NULL WH
 
 deleteDeletedDraftsByRecordingId:
 DELETE FROM deleted_draft WHERE recording_id = ?;
+
+-- 票 #374：和 Missy 的對話。卡片只記種類與 id（名稱畫的時候查）；30 天跟逐字稿一起清。
+CREATE TABLE chat_entry (
+  entry_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  card_kind TEXT,
+  card_id TEXT,
+  state TEXT NOT NULL,
+  actions TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+selectChatEntries:
+SELECT * FROM chat_entry WHERE workspace_id = ? ORDER BY rowid;
+
+selectChatEntry:
+SELECT * FROM chat_entry WHERE entry_id = ?;
+
+insertChatEntry:
+INSERT OR IGNORE INTO chat_entry(entry_id, workspace_id, kind, text, card_kind, card_id, state, actions, created_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateChatEntry:
+UPDATE chat_entry SET kind = ?, text = ?, state = ?, actions = ? WHERE entry_id = ?;
+
+deleteChatEntry:
+DELETE FROM chat_entry WHERE entry_id = ?;
+
+deleteExpiredChatEntries:
+DELETE FROM chat_entry WHERE expires_at <= ?;
