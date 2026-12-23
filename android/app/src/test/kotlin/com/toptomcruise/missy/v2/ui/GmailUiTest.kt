@@ -776,6 +776,9 @@ class GmailUiTest {
         awaitScreen(T1Screen.Brand)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
         compose.waitForIdle()
+        // 票 #367：客戶來信卡跟著事實與待辦放在商機頁。
+        presenter.openDeal(dealId)
+        awaitScreen(T1Screen.Deal)
     }
 
     private fun awaitScreen(screen: T1Screen) {

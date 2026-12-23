@@ -280,12 +280,23 @@ class T15DealJourneyTest {
         clickTag("deal-open-brand")
         waitForTag("deal-card:$dealA")
         waitForTag("deal-card:$dealB")
-        val oldTexts = normalizedTexts("deal-card:$dealA")
-        val newTexts = normalizedTexts("deal-card:$dealB")
-        assertFalse("原案不該還看得到這場的待辦：$oldTexts", oldTexts.contains("整理 POS 欄位對照表寄給林經理"))
-        assertFalse("原案不該還看得到這場的事實：$oldTexts", oldTexts.contains("預算由總部核准"))
+        // 票 #367：待辦與事實在商機頁；兩個商機各進去看一次。
+        presenter.openDeal(dealB)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealB }
+        waitForTag("missy-screen:Deal")
+        waitForText("整理 POS 欄位對照表寄給林經理")
+        val newTexts = normalizedTexts("missy-screen:Deal")
         assertTrue("新案要看得到移過去的待辦：$newTexts", newTexts.contains("整理 POS 欄位對照表寄給林經理"))
         assertTrue("新案要看得到移過去的事實：$newTexts", newTexts.contains("預算由總部核准"))
+        presenter.openBrand(brandId)
+        presenter.openDeal(dealA)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
+        waitForTag("missy-screen:Deal")
+        val oldTexts = normalizedTexts("missy-screen:Deal")
+        assertFalse("原案不該還看得到這場的待辦：$oldTexts", oldTexts.contains("整理 POS 欄位對照表寄給林經理"))
+        assertFalse("原案不該還看得到這場的事實：$oldTexts", oldTexts.contains("預算由總部核准"))
+        presenter.openBrand(brandId)
+        waitForTag("deal-card:$dealA")
 
         assertEquals(1, api.appliedAssignments.size)
         val snapshotOld = api.snapshot(dealA)
@@ -294,7 +305,6 @@ class T15DealJourneyTest {
         assertTrue(snapshotNew.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
         assertTrue(snapshotNew.draftIdsList.contains("draft_a"))
         assertFalse(snapshotOld.draftIdsList.contains("draft_a"))
-        waitForText("整理 POS 欄位對照表寄給林經理")
         assertFalse(normalizedTexts("deal-card:$dealA").contains("整理 POS 欄位對照表寄給林經理"))
     }
 
@@ -397,12 +407,11 @@ class T15DealJourneyTest {
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
-        waitForTag("deal-card-head:$dealA")
+        waitForTag("deal-open-card:$dealA")
 
         val card = normalizedTexts("deal-card:$dealA")
-        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有事實"))
-        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有待辦"))
-        compose.onAllNodes(tagMatcher("deal-data-loading")).onFirst().assertExists()
+        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有下一步"))
+        assertTrue("資料還在路上，卡片寫：$card", card.contains("正在讀取下一步"))
 
         presenter.openDeal(dealA)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
@@ -421,17 +430,16 @@ class T15DealJourneyTest {
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
-        waitForText("還沒讀到案子資料")
+        waitForText("還沒讀到下一步")
 
         val card = normalizedTexts("deal-card:$dealA")
-        assertFalse(card, card.contains("還沒有事實"))
-        assertFalse(card, card.contains("還沒有待辦"))
+        assertFalse(card, card.contains("還沒有下一步"))
         compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
 
         api.offline = false
         runBlocking { deals.refreshBrand(brandId) }
-        waitForText("五店：第一階段展店範圍")
-        compose.onAllNodes(hasText("還沒讀到案子資料")).assertCountEquals(0)
+        waitForText("下一步：整理 POS 欄位對照表")
+        compose.onAllNodes(hasText("還沒讀到下一步")).assertCountEquals(0)
     }
 
     @Test
@@ -441,8 +449,10 @@ class T15DealJourneyTest {
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 1 }
 
+        waitForText("還沒有下一步")
+        presenter.openDeal(dealA)
+        waitForTag("missy-screen:Deal")
         waitForText("還沒有事實")
-        waitForText("還沒有待辦")
         compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
     }
 
@@ -462,12 +472,11 @@ class T15DealJourneyTest {
         show()
         presenter.openBrand(brandId)
         waitForTag("deal-card:$dealA")
-        waitForText("整理 POS 欄位對照表")
-
-        val card = normalizedTexts("deal-card:$dealA")
-        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有事實"))
+        waitForText("下一步：整理 POS 欄位對照表")
 
         list.complete(Unit)
+        presenter.openDeal(dealA)
+        waitForTag("missy-screen:Deal")
         waitForText("五店：第一階段展店範圍")
     }
 
@@ -483,10 +492,10 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
         waitForTag("brand-title")
 
-        compose.onAllNodes(hasText("這個品牌底下還沒有案子")).assertCountEquals(0)
+        compose.onAllNodes(hasText("還沒有商機")).assertCountEquals(0)
 
         list.complete(Unit)
-        waitForText("五店：第一階段展店範圍")
+        waitForText("五店擴點")
     }
 
     @Test
@@ -495,7 +504,7 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A, suggested = "門市導入", movedTodo = "安排首週遠端協助匯入")
         show()
         presenter.openBrand(brandId)
-        waitForText("五店：第一階段展店範圍")
+        waitForText("下一步：整理 POS 欄位對照表")
 
         // 在品牌頁按 Missy 錄音，處理完直接開草稿：品牌頁的訂閱一直都在。
         openDraft("draft_a")
@@ -525,47 +534,28 @@ class T15DealJourneyTest {
     // ---------------------------------------------------------------- 5. 品牌頁兩案
 
     @Test
-    fun 品牌頁用短名稱分兩案_各自事實待辦互不混且可原地展開收合() {
+    fun 品牌頁用短名稱分兩案_各自下一步互不混_點進去看事實() {
         seedTwoDeals()
-        val snapshots = CompletableDeferred<Unit>()
-        api.snapshotGate = snapshots
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
-        waitForTag("brand-count")
-        waitForText("2 個案子")
         waitForText("五店擴點")
         waitForText("品牌官網改版")
-        // 案子標題來自本機清單，事實與待辦要等快照回來：放行後等到看得到的那幾行才讀卡片（票 #335）。
-        snapshots.complete(Unit)
-        waitForText("五店：第一階段展店範圍")
-        waitForText("整理 POS 欄位對照表")
-        waitForText("官網改版範圍：首頁＋商品頁")
-        waitForText("寄改版報價給林經理")
+        waitForText("下一步：整理 POS 欄位對照表")
+        waitForText("下一步：寄改版報價給林經理")
 
         val textsA = normalizedTexts("deal-card:$dealA")
         val textsB = normalizedTexts("deal-card:$dealB")
-        assertTrue(textsA.contains("五店：第一階段展店範圍"))
         assertTrue(textsA.contains("整理 POS 欄位對照表"))
-        assertFalse(textsA.contains("官網改版範圍"))
-        assertTrue(textsB.contains("官網改版範圍：首頁＋商品頁"))
+        assertFalse(textsA.contains("寄改版報價給林經理"))
         assertTrue(textsB.contains("寄改版報價給林經理"))
-        assertFalse(textsB.contains("五店：第一階段展店範圍"))
-        waitForTag("deal-card-body:$dealB")
-        waitForText("會員系統：改版後一起接上")
+        assertFalse(textsB.contains("整理 POS 欄位對照表"))
 
-        // 聯絡人區塊讓第二張卡落在底部導覽列後面：直接觸發標題列的點擊動作。
-        compose.onNodeWithTag("deal-card-head:$dealB").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitForIdle()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(tagMatcher("deal-card-body:$dealB")).fetchSemanticsNodes().isEmpty()
-        }
-        compose.onAllNodes(hasText("會員系統：改版後一起接上")).assertCountEquals(0)
-
-        compose.onNodeWithTag("deal-card-head:$dealB").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitForIdle()
-        waitForTag("deal-card-body:$dealB")
+        presenter.openDeal(dealB)
+        waitForTag("missy-screen:Deal")
+        waitForText("官網改版範圍：首頁＋商品頁")
         waitForText("會員系統：改版後一起接上")
+        compose.onAllNodes(hasText("五店：第一階段展店範圍")).assertCountEquals(0)
     }
 
     @Test
@@ -614,7 +604,7 @@ class T15DealJourneyTest {
         assertEquals(cloudBrandName, presenter.ui.value.brandPage?.brandDisplayName)
         waitForTag("brand-title")
         waitForText(cloudBrandName)
-        waitForText("3 個案子")
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 3 }
         waitForTag("deal-card:$cloudDealA")
         waitForTag("deal-card:$cloudDealB")
     }
@@ -921,6 +911,239 @@ class T15DealJourneyTest {
             dealNoticesFlow = notices,
         )
     }
+
+    // ------------------------------------------------------------ 票 #367 品牌頁新增與改名商機
+
+    @Test
+    fun 品牌頁先列商機再列聯絡人_每列名稱加下一步_點了進商機頁() {
+        seedTwoDeals()
+        seedDeal(dealC, "年度續約")
+        openBrandPage()
+
+        // 下一步要等快照回來；在那之前寫的是「正在讀取下一步…」。
+        waitForText("下一步：整理 POS 欄位對照表")
+        waitForText("還沒有下一步")
+        assertTrue(normalizedTexts("deal-card:$dealA").contains("五店擴點"))
+        assertTrue(normalizedTexts("deal-card:$dealA").contains("下一步：整理 POS 欄位對照表"))
+        assertTrue(normalizedTexts("deal-card:$dealC").contains("還沒有下一步"))
+        val dealTop = compose.onNodeWithTag("deal-card:$dealA").fetchSemanticsNode().positionInRoot.y
+        val contactsTop = compose.onNodeWithTag("contacts-section").fetchSemanticsNode().positionInRoot.y
+        assertTrue("商機要排在聯絡人上面", dealTop < contactsTop)
+
+        clickTag("deal-open-card:$dealB")
+        waitForTag("deal-title")
+        assertTrue(normalizedTexts("deal-title").contains("品牌官網改版"))
+    }
+
+    @Test
+    fun 新增商機只填名稱_建好直接進商機頁_返回看得到它() {
+        seedTwoDeals()
+        openBrandPage()
+
+        createDealNamed("會員系統")
+
+        waitForTag("deal-title")
+        assertTrue(normalizedTexts("deal-title").contains("會員系統"))
+        val created = api.serverDeals.values.single { it.shortName == "會員系統" }
+        assertEquals(brandId, created.brandId)
+        assertEquals(1, api.dealCreateCalls.size)
+        assertEquals("沒填狀況就不整理", 0, api.fallback.updateCreateCalls.size)
+
+        presenter.goBack()
+        waitForTag("deal-card:${created.dealId}")
+        assertTrue(normalizedTexts("deal-card:${created.dealId}").contains("還沒有下一步"))
+    }
+
+    @Test
+    fun 新增商機填了現況_建好直接看到建議_按完成之前不套用() {
+        seedTwoDeals()
+        openBrandPage()
+
+        createDealNamed("會員系統", "客戶說先暫緩")
+
+        waitForTag("deal-update-card:sugg_1")
+        assertEquals("客戶說先暫緩", api.fallback.updateCreateCalls.single().text)
+        assertEquals(api.serverDeals.values.single { it.shortName == "會員系統" }.dealId, api.fallback.updateCreateCalls.single().dealId)
+        assertEquals("按完成才生效", 0, api.fallback.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 商機建好但整理狀況失敗_字留在更新狀況可再送_不多建商機() {
+        seedTwoDeals()
+        openBrandPage()
+        api.fallback.updateCreateFailures += com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("斷了"))
+
+        createDealNamed("會員系統", "客戶說先暫緩")
+
+        waitForTag("status-input")
+        awaitPresenter { presenter.ui.value.statusCompose?.text == "客戶說先暫緩" }
+        compose.waitForIdle()
+        assertEquals("客戶說先暫緩", editableText())
+        clickTag("status-submit")
+        waitForTag("deal-update-card:sugg_1")
+        assertEquals(1, api.dealCreateCalls.size)
+        assertEquals(1, api.serverDeals.values.count { it.shortName == "會員系統" })
+    }
+
+    @Test
+    fun 同一品牌有同名商機_先列出來_仍可建立() {
+        seedTwoDeals()
+        openBrandPage()
+
+        clickTag("deal-add")
+        typeInto("deal-name-input", "五店擴點")
+
+        waitForTag("deal-name-same:$dealA")
+        assertTrue(normalizedTexts("deal-name-submit").contains("還是建立"))
+        assertEquals(0, api.dealCreateCalls.size)
+        clickTag("deal-name-submit")
+        waitForTag("deal-title")
+        assertEquals(2, api.serverDeals.values.count { it.shortName == "五店擴點" })
+    }
+
+    @Test
+    fun 沒有網路_看得到離線提示不能送_字還在() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("deal-add")
+        typeInto("deal-name-input", "會員系統")
+        network.setOnline(false)
+        api.offline = true
+
+        waitForTag("deal-name-offline")
+        compose.onNodeWithTag("deal-name-submit").assertIsNotEnabled()
+        assertEquals(0, api.dealCreateCalls.size)
+        assertEquals("會員系統", textOf("deal-name-input"))
+
+        network.setOnline(true)
+        api.offline = false
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("deal-name-submit")
+        waitForTag("deal-title")
+        assertEquals(1, api.dealCreateCalls.size)
+    }
+
+    @Test
+    fun 建立回應遺失_字還在_再按沿用同一個編號_只有一個商機() {
+        seedTwoDeals()
+        openBrandPage()
+        api.dropNextDealResponse = true
+
+        createDealNamed("會員系統", "客戶說先暫緩")
+
+        waitForTag("deal-name-error")
+        assertEquals("會員系統", textOf("deal-name-input"))
+        assertEquals("客戶說先暫緩", textOf("deal-status-input"))
+        assertEquals("沒建成就不整理狀況", 0, api.fallback.updateCreateCalls.size)
+        clickTag("deal-name-submit")
+        waitForTag("deal-update-card:sugg_1")
+        assertEquals(1, api.dealCreateCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals(1, api.serverDeals.values.count { it.shortName == "會員系統" })
+    }
+
+    @Test
+    fun 建立途中關掉面板_晚到的結果不換頁_打的狀況留在那個商機() {
+        seedTwoDeals()
+        openBrandPage()
+        val gate = CompletableDeferred<Unit>()
+        api.dealCreateGate = gate
+        createDealNamed("會員系統", "客戶說先暫緩")
+        awaitPresenter { api.dealCreateCalls.size == 1 }
+
+        presenter.dismissDealName()
+        compose.waitForIdle()
+        gate.complete(Unit)
+
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.shortName == "會員系統" } == true }
+        assertEquals(T1Screen.Brand, presenter.ui.value.screen)
+        assertEquals(0, api.fallback.updateCreateCalls.size)
+        val dealId = api.serverDeals.values.single { it.shortName == "會員系統" }.dealId
+        clickTag("deal-open-card:$dealId")
+        clickTag("status-update-open")
+        waitForTag("status-input")
+        assertEquals("客戶說先暫緩", editableText())
+    }
+
+    @Test
+    fun 商機頁點名稱改名_商機頁與品牌頁都是新名字() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("deal-open-card:$dealA")
+
+        clickTag("deal-title")
+        assertEquals("五店擴點", textOf("deal-name-input"))
+        typeInto("deal-name-input", "五店擴點二期")
+        clickTag("deal-name-submit")
+
+        awaitPresenter { presenter.ui.value.dealPage?.shortName == "五店擴點二期" && presenter.ui.value.dealNamePanel == null }
+        compose.waitForIdle()
+        assertTrue(normalizedTexts("deal-title").contains("五店擴點二期"))
+        assertEquals("五店擴點二期", api.serverDeals[dealA]!!.shortName)
+        presenter.goBack()
+        waitForTag("deal-card:$dealA")
+        assertTrue(normalizedTexts("deal-card:$dealA").contains("五店擴點二期"))
+    }
+
+    @Test
+    fun 改商機名稱時別處已改過_顯示最新名稱_再按一次才改() {
+        seedTwoDeals()
+        openBrandPage()
+        clickTag("deal-open-card:$dealA")
+        clickTag("deal-title")
+        api.serverDeals[dealA] = api.serverDeals[dealA]!!.toBuilder().setShortName("雲端新名").setRevision(2).build()
+
+        typeInto("deal-name-input", "我取的名字")
+        clickTag("deal-name-submit")
+
+        waitForTag("deal-name-conflict")
+        assertTrue(normalizedTexts("deal-name-conflict").contains("雲端新名"))
+        assertEquals("我取的名字", textOf("deal-name-input"))
+        assertEquals("雲端新名", api.serverDeals[dealA]!!.shortName)
+        clickTag("deal-name-submit")
+        awaitPresenter { presenter.ui.value.dealNamePanel == null }
+        assertEquals("我取的名字", api.serverDeals[dealA]!!.shortName)
+    }
+
+    @Test
+    fun 雲端把代碼名稱換成未命名商機後_品牌頁與舊草稿都跟著換() {
+        seedDeal(dealA, "brand_qinghe")
+        seedDraft(draftLabel("draft_old", dealA, "brand_qinghe", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED))
+        api.serverDeals[dealA] = api.serverDeals[dealA]!!.toBuilder().setShortName("未命名商機").setRevision(2).build()
+
+        runBlocking { deals.refreshAllDeals() }
+        openBrandPage()
+
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.singleOrNull()?.shortName == "未命名商機" }
+        compose.waitForIdle()
+        assertTrue(normalizedTexts("deal-card:$dealA").contains("未命名商機"))
+        openDraft("draft_old")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "未命名商機" }
+        assertFalse(presenter.ui.value.draft!!.deal!!.fullLabel.contains("brand_qinghe"))
+    }
+
+    private fun openBrandPage() {
+        show()
+        presenter.openBrand(brandId)
+        waitForTag("deal-add")
+    }
+
+    private fun createDealNamed(name: String, status: String = "") {
+        clickTag("deal-add")
+        typeInto("deal-name-input", name)
+        if (status.isNotEmpty()) typeInto("deal-status-input", status)
+        clickTag("deal-name-submit")
+    }
+
+    private fun inputUnder(tag: String): SemanticsMatcher = hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(tagMatcher(tag))
+
+    private fun typeInto(tag: String, text: String) {
+        compose.waitUntilAtLeastOneExists(inputUnder(tag), 10_000)
+        compose.onNode(inputUnder(tag)).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    private fun textOf(tag: String): String? =
+        compose.onNode(inputUnder(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
 
     private fun show() {
         compose.setContent {

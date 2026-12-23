@@ -69,6 +69,7 @@ import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.deal.CrossBrandPhase
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
@@ -2791,6 +2792,18 @@ class MissyRepository(
             .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L) }
             .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
     }
+
+    /** 品牌頁手動新增商機（票 #367）：只走連網。 */
+    suspend fun createDeal(brandId: String, name: String, clientMutationId: String): DealWriteResult =
+        deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId)
+            ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
+
+    suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =
+        deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
+            ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
+
+    /** 商機改名要帶的版本；本機沒有這一案（或還沒回執）回 null。 */
+    fun dealRevision(dealId: String): Long? = vault.dealRow(dealId)?.takeIf { it.pending == 0L }?.revision
 
     /** 改名要帶的版本；目錄裡沒有這個品牌回 null。 */
     fun brandRevision(brandId: String): Long? = brandCatalog.cached().firstOrNull { it.brandId == brandId }?.revision

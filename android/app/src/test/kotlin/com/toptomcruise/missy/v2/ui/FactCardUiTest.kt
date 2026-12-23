@@ -225,16 +225,15 @@ class FactCardUiTest {
     }
 
     @Test
-    fun 品牌頁個案卡也用文字與圖示分開兩種事實_而且能進案情頁() {
+    fun 從品牌頁進商機頁_兩種事實用文字與圖示分開() {
         seedFacts(listOf(confirmedFact(confirmedId, "五店：第一階段展店範圍"), hopeFact(hopeId, "五店同月上線", "希望五店同月上線", 12_000)))
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
-        waitForTag("deal-card:$dealId")
-        val texts = textsUnder("deal-card:$dealId")
-        assertTrue("品牌頁也要標出已確認：$texts", texts.contains("已確認"))
-        assertTrue("品牌頁也要標出客戶希望：$texts", texts.contains("客戶希望"))
-        assertTrue("品牌頁要能點進案情卡：$texts", existsTag("deal-open-card:$dealId"))
+        openDeal()
+        val texts = textsUnder("missy-screen:Deal")
+        assertTrue("商機頁要標出已確認：$texts", texts.contains("已確認"))
+        assertTrue("商機頁要標出客戶希望：$texts", texts.contains("客戶希望"))
     }
 
     // ---------------------------------------------------------------- 2. 改成已確認與復原

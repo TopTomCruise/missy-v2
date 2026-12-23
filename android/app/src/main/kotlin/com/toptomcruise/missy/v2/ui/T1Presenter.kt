@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
@@ -306,6 +307,12 @@ class T1Presenter(
     private val _boundWorkspace = MutableStateFlow<String?>(null)
     /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
     val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
+    private val dealNames = DealNameController(
+        repository = { this.repository }, host = this, page = { brandPage }, openedDealId = { openedDealId },
+        currentScreen = { _ui.value.screen }, currentBrandId = { brandId.value }, online = { sync.online },
+        keepStatusText = { dealId, text -> statusDrafts.getOrPut(dealId) { StatusDraft(text) } },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val brandNames = BrandNameController(
         repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
         currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
@@ -380,6 +387,7 @@ class T1Presenter(
         brandPage = null
         brandId.value = null
         brandNames.reset()
+        dealNames.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -641,6 +649,7 @@ class T1Presenter(
             brandPage = brandView,
             brandList = if (_ui.value.screen == T1Screen.BrandList) brandNames.list() else null,
             brandNamePanel = brandNames.panelView(),
+            dealNamePanel = dealNames.panelView(),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -1863,7 +1872,7 @@ class T1Presenter(
         val deal = _ui.value.draft?.deal
         val short = (deal?.choices.orEmpty() + deal?.allChoices.orEmpty())
             .firstOrNull { it.dealId == dealId }?.shortName
-            ?: dealId
+            ?: UNNAMED_DEAL_NAME
         val brand = deal?.brandDisplayName.orEmpty()
         val label = if (brand.isBlank()) short else "$brand・$short"
         val id = data.assignDraftToDealOnline(draftId, dealId) ?: run {
@@ -1901,7 +1910,7 @@ class T1Presenter(
         val data = repository ?: return
         val deal = _ui.value.draft?.deal
         val group = deal?.brandGroups.orEmpty().firstOrNull { it.brandId == brandId }
-        val short = group?.deals?.firstOrNull { it.dealId == dealId }?.shortName ?: dealId
+        val short = group?.deals?.firstOrNull { it.dealId == dealId }?.shortName ?: UNNAMED_DEAL_NAME
         val brand = group?.brandDisplayName.orEmpty()
         val label = when {
             brand.isBlank() -> short
@@ -1918,7 +1927,7 @@ class T1Presenter(
 
     override fun pickCallBrand(draftId: String, brandId: String) {
         val data = repository ?: return
-        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: brandId
+        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: UNNAMED_BRAND_NAME
         val id = data.pickCallBrand(draftId, brandId)
         if (id == null) { notice(if (_ui.value.sync.online) "這個品牌現在不能選" else "現在連不上，等一下再選"); return }
         noticeWithUndo("已選 $brandName", id)
@@ -1926,7 +1935,7 @@ class T1Presenter(
 
     override fun changeCallBrand(draftId: String, brandId: String) {
         val data = repository ?: return
-        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: brandId
+        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: UNNAMED_BRAND_NAME
         val id = data.pickCallBrand(draftId, brandId, override = true)
         if (id == null) {
             if (brandId == _ui.value.draft?.callMatch?.chosenBrandId) return
@@ -2835,6 +2844,10 @@ class T1Presenter(
     override fun openRenameBrand() = brandNames.openRename()
     override fun dismissBrandName() = brandNames.close()
     override fun submitBrandName(name: String) = brandNames.submit(name)
+    override fun openNewDeal() = dealNames.openNew()
+    override fun openRenameDeal() = dealNames.openRename()
+    override fun dismissDealName() = dealNames.close()
+    override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
 
     override fun expandHomeDraftCard(draftId: String) {
         _ui.value = _ui.value.copy(homeExpandDraftId = draftId)
@@ -4271,14 +4284,6 @@ class T1Presenter(
         brandError = match.brandError,
     )
 
-    private fun dueLabelOf(dueDate: String?): String {
-        if (dueDate.isNullOrBlank()) return "期限待確認"
-        val datePart = dueDate.substringBefore('T')
-        val date = runCatching { LocalDate.parse(datePart) }.getOrNull() ?: return dueDate
-        val timePart = dueDate.substringAfter('T', "").take(5)
-        return if (timePart.isBlank()) T1Format.date(date) else "${T1Format.date(date)} $timePart"
-    }
-
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView {
         val facts = summary.facts.map(::toDealFact)
         // 稍後中的希望卡照樣列出來，但不排在待決的位置：只有它被移到其他事實後面；原地改成已確認不換位。
@@ -4294,6 +4299,7 @@ class T1Presenter(
                     todoId = todo.todoId,
                     text = todo.text,
                     dueLabel = dueLabelOf(todo.dueDate),
+                    dueDate = todo.dueDate,
                     done = todo.done,
                     closedByUpdate = todo.closeSource != null,
                     justClosedByUpdate = todo.justClosedByUpdate,
@@ -4435,15 +4441,6 @@ class T1Presenter(
 
     private fun canRetryRejected(clientMutationId: String): Boolean =
         repository?.canRetryRejected(clientMutationId) == true
-
-    private fun toRejection(rejection: MutationRejection): MutationRejectionUi = when (rejection) {
-        MutationRejection.VERSION_CONFLICT -> MutationRejectionUi.VERSION_CONFLICT
-        MutationRejection.INVALID_INPUT -> MutationRejectionUi.INVALID_INPUT
-        MutationRejection.NOT_FOUND -> MutationRejectionUi.NOT_FOUND
-        MutationRejection.FORBIDDEN -> MutationRejectionUi.FORBIDDEN
-        MutationRejection.QUOTA -> MutationRejectionUi.QUOTA
-        else -> MutationRejectionUi.OTHER
-    }
 
     private fun toTranscript(ui: TranscriptUi, draftUi: DraftUi?): TranscriptView = toTranscript(ui, draftUi, draftUi?.draft)
 

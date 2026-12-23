@@ -3676,7 +3676,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun backToBrandKeepsTheCollapsedDeal() {
+    fun backFromDealReturnsToTheBrandDealList() {
         seedDealPage()
         journey.vault.saveDeal(
             com.toptomcruise.missy.v2.Deal.newBuilder()
@@ -3691,10 +3691,6 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openBrand(BACK_BRAND)
         compose.waitUntilAtLeastOneExists(hasTestTag("deal-open-card:$BACK_DEAL"), 10_000)
-        compose.onNodeWithTag("deal-card-head:$BACK_DEAL").performScrollTo().performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertDoesNotExist()
-
         compose.onNodeWithTag("deal-open-card:${BACK_DEAL}_2").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(T1Screen.Deal, currentScreen())
@@ -3702,7 +3698,7 @@ class T1JourneyTest {
 
         assertEquals(T1Screen.Brand, currentScreen())
         compose.onNodeWithTag("deal-open-card:${BACK_DEAL}_2").assertExists()
-        compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertDoesNotExist()
+        compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertExists()
     }
 
     @Test

@@ -157,6 +157,71 @@ class DealFakeCloud(
             .build()
     }
 
+    // ---- 票 #367：品牌頁新增與改名商機 ----
+
+    data class DealWriteCall(val targetId: String, val clientMutationId: String, val shortName: String)
+
+    val dealCreateCalls = mutableListOf<DealWriteCall>()
+    val dealRenameCalls = mutableListOf<DealWriteCall>()
+    var dealCreateGate: CompletableDeferred<Unit>? = null
+    /** 雲端已經建好但回應遺失。 */
+    var dropNextDealResponse = false
+    private val dealWriteReceipts = mutableMapOf<String, DealMutationResult>()
+    private var manualDealCounter = 0
+
+    override suspend fun createDeal(brandId: String, bodyJson: String): DealMutationResult {
+        val body = com.toptomcruise.missy.v2.CreateDeal.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        dealCreateCalls += DealWriteCall(brandId, clientId, body.shortName)
+        if (offline) throw ApiException.network(IOException("offline"))
+        dealCreateGate?.await()
+        val result = dealWriteReceipts[clientId] ?: run {
+            val deal = Deal.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDealId("deal_manual_${++manualDealCounter}")
+                .setBrandId(brandId)
+                .setBrandDisplayName(brands[brandId]?.displayName.orEmpty())
+                .setShortName(body.shortName)
+                .setRevision(1)
+                .setCreatedAt(timestampFromEpochMillis(1))
+                .setUpdatedAt(timestampFromEpochMillis(1))
+                .build()
+            seedDeal(deal)
+            fallback.seedUpdateDeal(deal.dealId, brandId, "ws_test", emptyList(), emptyList())
+            dealWriteResult(clientId, brandId, ReceiptStatus.RECEIPT_STATUS_APPLIED, deal)
+                .also { dealWriteReceipts[clientId] = it }
+        }
+        if (dropNextDealResponse) {
+            dropNextDealResponse = false
+            throw ApiException.network(IOException("lost"))
+        }
+        return result
+    }
+
+    override suspend fun renameDeal(dealId: String, bodyJson: String): DealMutationResult {
+        val body = com.toptomcruise.missy.v2.RenameDeal.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        dealRenameCalls += DealWriteCall(dealId, clientId, body.shortName)
+        if (offline) throw ApiException.network(IOException("offline"))
+        dealWriteReceipts[clientId]?.let { return it }
+        val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
+        val result = if (body.mutation.baseRevision != deal.revision) {
+            dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, deal)
+        } else {
+            val renamed = deal.toBuilder().setShortName(body.shortName).setRevision(deal.revision + 1).build()
+            serverDeals[dealId] = renamed
+            dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_APPLIED, renamed)
+        }
+        dealWriteReceipts[clientId] = result
+        return result
+    }
+
+    private fun dealWriteResult(clientId: String, entityId: String, status: ReceiptStatus, deal: Deal): DealMutationResult =
+        DealMutationResult.newBuilder()
+            .setReceipt(buildReceipt(clientId, entityId, status, deal.revision, deal.revision))
+            .setDeal(deal)
+            .build()
+
     fun snapshot(dealId: String): DealSnapshot {
         val deal = serverDeals[dealId] ?: error("沒有這個案子 $dealId")
         val draftIds = serverDrafts.values.filter { draft ->
