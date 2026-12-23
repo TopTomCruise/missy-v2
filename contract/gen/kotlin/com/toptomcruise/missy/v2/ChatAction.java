@@ -53,6 +53,7 @@ private static final long serialVersionUID = 0L;
     BRAND_CREATE(2),
     RECORDING_START(3),
     DEAL_UPDATE_SUBMIT(4),
+    BRAND_RENAME(5),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -73,6 +74,7 @@ private static final long serialVersionUID = 0L;
         case 2: return BRAND_CREATE;
         case 3: return RECORDING_START;
         case 4: return DEAL_UPDATE_SUBMIT;
+        case 5: return BRAND_RENAME;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -228,6 +230,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatDealUpdateSubmit.getDefaultInstance();
   }
 
+  public static final int BRAND_RENAME_FIELD_NUMBER = 5;
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   * @return Whether the brandRename field is set.
+   */
+  @java.lang.Override
+  public boolean hasBrandRename() {
+    return fieldsCase_ == 5;
+  }
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   * @return The brandRename.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatBrandRename getBrandRename() {
+    if (fieldsCase_ == 5) {
+       return (com.toptomcruise.missy.v2.ChatBrandRename) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder getBrandRenameOrBuilder() {
+    if (fieldsCase_ == 5) {
+       return (com.toptomcruise.missy.v2.ChatBrandRename) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -254,6 +287,9 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 4) {
       output.writeMessage(4, (com.toptomcruise.missy.v2.ChatDealUpdateSubmit) fields_);
     }
+    if (fieldsCase_ == 5) {
+      output.writeMessage(5, (com.toptomcruise.missy.v2.ChatBrandRename) fields_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -277,6 +313,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 4) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, (com.toptomcruise.missy.v2.ChatDealUpdateSubmit) fields_);
+    }
+    if (fieldsCase_ == 5) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, (com.toptomcruise.missy.v2.ChatBrandRename) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -309,6 +349,10 @@ private static final long serialVersionUID = 0L;
         if (!getDealUpdateSubmit()
             .equals(other.getDealUpdateSubmit())) return false;
         break;
+      case 5:
+        if (!getBrandRename()
+            .equals(other.getBrandRename())) return false;
+        break;
       case 0:
       default:
     }
@@ -337,6 +381,10 @@ private static final long serialVersionUID = 0L;
       case 4:
         hash = (37 * hash) + DEAL_UPDATE_SUBMIT_FIELD_NUMBER;
         hash = (53 * hash) + getDealUpdateSubmit().hashCode();
+        break;
+      case 5:
+        hash = (37 * hash) + BRAND_RENAME_FIELD_NUMBER;
+        hash = (53 * hash) + getBrandRename().hashCode();
         break;
       case 0:
       default:
@@ -482,6 +530,9 @@ private static final long serialVersionUID = 0L;
       if (dealUpdateSubmitBuilder_ != null) {
         dealUpdateSubmitBuilder_.clear();
       }
+      if (brandRenameBuilder_ != null) {
+        brandRenameBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -538,6 +589,10 @@ private static final long serialVersionUID = 0L;
           dealUpdateSubmitBuilder_ != null) {
         result.fields_ = dealUpdateSubmitBuilder_.build();
       }
+      if (fieldsCase_ == 5 &&
+          brandRenameBuilder_ != null) {
+        result.fields_ = brandRenameBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -568,6 +623,10 @@ private static final long serialVersionUID = 0L;
         }
         case DEAL_UPDATE_SUBMIT: {
           mergeDealUpdateSubmit(other.getDealUpdateSubmit());
+          break;
+        }
+        case BRAND_RENAME: {
+          mergeBrandRename(other.getBrandRename());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -626,6 +685,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 4;
               break;
             } // case 34
+            case 42: {
+              input.readMessage(
+                  internalGetBrandRenameFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 5;
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1174,6 +1240,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 4;
       onChanged();
       return dealUpdateSubmitBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatBrandRename, com.toptomcruise.missy.v2.ChatBrandRename.Builder, com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder> brandRenameBuilder_;
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     * @return Whether the brandRename field is set.
+     */
+    @java.lang.Override
+    public boolean hasBrandRename() {
+      return fieldsCase_ == 5;
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     * @return The brandRename.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatBrandRename getBrandRename() {
+      if (brandRenameBuilder_ == null) {
+        if (fieldsCase_ == 5) {
+          return (com.toptomcruise.missy.v2.ChatBrandRename) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 5) {
+          return brandRenameBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    public Builder setBrandRename(com.toptomcruise.missy.v2.ChatBrandRename value) {
+      if (brandRenameBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        brandRenameBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    public Builder setBrandRename(
+        com.toptomcruise.missy.v2.ChatBrandRename.Builder builderForValue) {
+      if (brandRenameBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        brandRenameBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    public Builder mergeBrandRename(com.toptomcruise.missy.v2.ChatBrandRename value) {
+      if (brandRenameBuilder_ == null) {
+        if (fieldsCase_ == 5 &&
+            fields_ != com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatBrandRename.newBuilder((com.toptomcruise.missy.v2.ChatBrandRename) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 5) {
+          brandRenameBuilder_.mergeFrom(value);
+        } else {
+          brandRenameBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    public Builder clearBrandRename() {
+      if (brandRenameBuilder_ == null) {
+        if (fieldsCase_ == 5) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 5) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        brandRenameBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatBrandRename.Builder getBrandRenameBuilder() {
+      return internalGetBrandRenameFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder getBrandRenameOrBuilder() {
+      if ((fieldsCase_ == 5) && (brandRenameBuilder_ != null)) {
+        return brandRenameBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 5) {
+          return (com.toptomcruise.missy.v2.ChatBrandRename) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatBrandRename, com.toptomcruise.missy.v2.ChatBrandRename.Builder, com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder> 
+        internalGetBrandRenameFieldBuilder() {
+      if (brandRenameBuilder_ == null) {
+        if (!(fieldsCase_ == 5)) {
+          fields_ = com.toptomcruise.missy.v2.ChatBrandRename.getDefaultInstance();
+        }
+        brandRenameBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatBrandRename, com.toptomcruise.missy.v2.ChatBrandRename.Builder, com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatBrandRename) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 5;
+      onChanged();
+      return brandRenameBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import fc from "fast-check";
 
 import { differs, oracleProperty, pass, type Observation } from "@tanstack/oracles";
@@ -183,7 +185,7 @@ const deriveHistory: fc.Arbitrary<DeriveHistory> = fc.record({
 });
 
 const DERIVE_LAW_STATEMENT =
-  "For every 錄音 id，draft／pending／letter／brand id 恰好是 `<kind>_<recording 後綴>[_<key|channel>]`，重算逐位元相同，能被自己的 parse 讀回，且不同錄音不會得到同一個 draft 或 brand id。";
+  "For every 錄音 id，draft／pending／letter／brand id 恰好是 `<kind>_<recording 後綴>[_<channel｜key 的 SHA-256 前 16 碼>]`（pending 的尾段不含 key 本身），重算逐位元相同，能被自己的 parse 讀回，且不同錄音不會得到同一個 draft 或 brand id。";
 const DERIVE_LAW_AUTHORITY =
   "cloud/src/ids.ts `draftIdFor`／`pendingIdFor`／`letterIdFor`／`brandIdFor` 的穩定派生註解（重放同一場錄音不得生出第二份草稿；未指定品牌時每場錄音各自一個鍵）與 contract/AGENTS.md §2 Resumable Pull。";
 const DERIVE_LAW_LIMITS =
@@ -205,18 +207,18 @@ oracleProperty<DeriveHistory, { readonly ids: Record<string, string>; readonly d
     return {
       ids: {
         draftId: `draft_${plan.suffix}`,
-        pendingId: `pending_${plan.suffix}_${plan.questionKey}`,
+        pendingId: `pending_${plan.suffix}_${createHash("sha256").update(plan.questionKey, "utf8").digest("hex").slice(0, 16)}`,
         letterId: `letter_${plan.suffix}_${plan.channel}`,
         brandId: `brand_${plan.suffix}`,
       },
       distinct: plan.suffix !== plan.otherSuffix,
     };
   },
-  driver(plan, observe) {
+  async driver(plan, observe) {
     const recordingId = RecordingId.trust(`rec_${plan.suffix}`);
     const otherRecordingId = RecordingId.trust(`rec_${plan.otherSuffix}`);
     const draftId = draftIdFor(recordingId);
-    const pendingId = pendingIdFor(draftId, plan.questionKey);
+    const pendingId = await pendingIdFor(draftId, plan.questionKey);
     const letterId = letterIdFor(draftId, plan.channel);
     const brandId = brandIdFor(recordingId);
     observe("ids", { draftId, pendingId, letterId, brandId });

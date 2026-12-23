@@ -6,11 +6,13 @@ import com.toptomcruise.missy.v2.ChatRole
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
+import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatLimits
+import com.toptomcruise.missy.v2.data.chat.ChatRename
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.chat.PhoneMask
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -27,7 +29,8 @@ import kotlinx.coroutines.Job
 internal class ChatController(
     private val repository: () -> MissyRepository?,
     private val brandNames: BrandNameController,
-    private val startRecording: () -> Unit,
+    /** 回 false＝權限或空間不足，這次沒有開始。 */
+    private val startRecording: () -> Boolean,
     /** 回 false＝還沒有任何商機可以更新。 */
     private val updateStatus: () -> Boolean,
     /** 使用者還在看對話；不在就不替他換畫面或開麥克風。 */
@@ -75,7 +78,16 @@ internal class ChatController(
                     text = entry.text,
                     retryLabel = "再試一次".takeIf { entry.state == ChatState.CREATE_FAILED && entry.id !in working },
                 )
-                ChatKind.CARD -> ChatItemView(entry.id, mine = false, text = entry.text, card = card(data, entry, rows, brands.ready))
+                ChatKind.CARD -> ChatItemView(
+                    entry.id,
+                    mine = false,
+                    text = entry.text,
+                    // 「改到一半」要沒有任何事在做，才是真的卡住。
+                    retryLabel = renameLabel(entry)?.takeIf {
+                        entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
+                    },
+                    card = card(data, entry, rows, brands.ready),
+                )
             }
         }
         return ChatView(
@@ -86,7 +98,17 @@ internal class ChatController(
             waiting = entries.any { it.kind == ChatKind.USER && it.id in working },
             busy = working.isNotEmpty(),
             notice = notice,
+            renaming = brandNames.chatPanelView(),
         )
+    }
+
+    /** 改名卡下面那顆鈕；null＝沒有要他做的事。 */
+    private fun renameLabel(entry: ChatEntry): String? = when (entry.state) {
+        ChatState.RENAME_PICK -> "改這一個"
+        ChatState.RENAME_SAME -> "還是用這個名稱"
+        ChatState.RENAMING, ChatState.RENAME_FAILED -> "再試一次"
+        ChatState.RENAME_CONFLICT -> ChatRename.parse(entry.actions)?.let { "改成「${it.to}」" }
+        else -> null
     }
 
     private fun card(
@@ -103,10 +125,16 @@ internal class ChatController(
             row = row,
             note = when {
                 row == null -> if (ready) "已刪除" else "正在讀取品牌…"
+                entry.state == ChatState.RENAME_UNDONE -> "已復原"
                 entry.state == ChatState.USED -> BrandUndoResult.IN_USE
                 else -> null
             },
-            canUndo = entry.state == ChatState.CREATED && row != null && data.chat.brandUnused(id),
+            canUndo = row != null && when (entry.state) {
+                ChatState.CREATED -> data.chat.brandUnused(id)
+                // 名稱還是這次改成的那個、之後也沒再改過（改回同名也算改過）。
+                ChatState.RENAMED -> ChatRename.parse(entry.actions)?.let { brandNames.seen(id) == BrandSeen(it.to, it.base + 1) } == true
+                else -> false
+            },
         )
     }
 
@@ -148,6 +176,8 @@ internal class ChatController(
             work(data, entry.id) { turn(data, again) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
+        } else if (renameLabel(entry) != null) {
+            work(data, entry.id) { applyRename(data, entry) }
         }
     }
 
@@ -155,8 +185,13 @@ internal class ChatController(
         val data = repository() ?: return
         val entry = data.chat.log.entry(entryId) ?: return
         val brandId = entry.card?.id ?: return
-        if (working.isNotEmpty() || entry.state != ChatState.CREATED) return
+        if (working.isNotEmpty()) return
         notice = null
+        if (entry.state == ChatState.RENAMED) {
+            work(data, entry.id) { undoRename(data, entry) }
+            return
+        }
+        if (entry.state != ChatState.CREATED) return
         work(data, entry.id) {
             val result = brandNames.undoFromChat(brandId)
             if (repository() !== data) return@work
@@ -237,6 +272,10 @@ internal class ChatController(
                 val name = mask.unmask(action.brandCreate.displayName)
                 plan.setActions(index, action.toBuilder().setBrandCreate(action.brandCreate.toBuilder().setDisplayName(name)))
             }
+            if (action.hasBrandRename()) {
+                val name = mask.unmask(action.brandRename.displayName)
+                plan.setActions(index, action.toBuilder().setBrandRename(action.brandRename.toBuilder().setDisplayName(name)))
+            }
         }
         return plan.build()
     }
@@ -258,6 +297,10 @@ internal class ChatController(
                     }
                     if (repository() !== data) return
                 }
+                ChatAction.FieldsCase.BRAND_RENAME -> {
+                    rename(data, entry.id, index, action)
+                    if (repository() !== data) return
+                }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
                 else -> Unit
             }
@@ -271,8 +314,10 @@ internal class ChatController(
         data.chat.log.update(entry.copy(state = ChatState.DONE, actions = null))
         // 兩件都會離開對話時只做錄音（錯過補不回來），另一件留話請他錄完再說。
         if (leaving.any { it.hasRecordingStart() }) {
-            if (leaving.any { it.hasDealUpdateSubmit() }) say(data, "${entry.id}:later", RECORDING_FIRST, ChatState.DONE)
-            startRecording()
+            val started = startRecording()
+            if (leaving.any { it.hasDealUpdateSubmit() }) {
+                say(data, "${entry.id}:later", if (started) RECORDING_FIRST else NOT_RECORDING, ChatState.DONE)
+            }
             return
         }
         leaving.indices.forEach { index ->
@@ -340,6 +385,128 @@ internal class ChatController(
         }
     }
 
+    /** 票 #380：直接改；對到多家或撞到同名才先列卡片等他點。 */
+    private suspend fun rename(data: MissyRepository, userId: String, index: Int, action: ChatAction) {
+        val id = "$userId:$index"
+        data.chat.log.entry(id)?.let {
+            if (it.state == ChatState.RENAMING) applyRename(data, it)
+            return
+        }
+        val wanted = action.brandRename
+        val name = wanted.displayName
+        // 版本認他說話時手機上看到的：之後別處改過就會撞版本，不會蓋掉。
+        val before = wanted.brandIdsList.associateWith(brandNames::seen)
+        val same = brandNames.sameNameAs(name)
+        if (repository() !== data) return
+        val targets = wanted.brandIdsList.mapNotNull { brandId ->
+            (before[brandId] ?: brandNames.seen(brandId))?.let { ChatRename(brandId, it.name, name, it.revision) }
+        }
+        if (targets.isEmpty()) {
+            say(data, id, "找不到要改的品牌。", ChatState.DONE)
+            return
+        }
+        if (targets.size > 1) {
+            targets.forEachIndexed { at, target ->
+                val text = if (at == 0) "要改哪一個？" else ""
+                show(data, if (at == 0) id else "$id:$at", text, ChatState.RENAME_PICK, target.brandId, target.write())
+            }
+            return
+        }
+        val target = targets.single()
+        if (target.from == name) {
+            show(data, id, "本來就叫「$name」。", ChatState.EXISTING, target.brandId)
+            return
+        }
+        val others = same.filter { it.brandId != target.brandId }
+        if (others.isNotEmpty() && !wanted.allowDuplicate) {
+            askSameName(data, id, target, others)
+            return
+        }
+        show(data, id, "", ChatState.RENAMING, target.brandId, target.write())
+        data.chat.log.entry(id)?.let { applyRename(data, it) }
+    }
+
+    /** 列出同名的那幾家；第一張帶「還是用這個名稱」。 */
+    private fun askSameName(data: MissyRepository, id: String, record: ChatRename, others: List<BrandRowView>) {
+        others.forEachIndexed { at, row ->
+            if (at == 0) {
+                val asked = "已經有「${record.to}」了。還是要用這個名稱嗎？"
+                show(data, id, asked, ChatState.RENAME_SAME, row.brandId, record.write())
+            } else {
+                show(data, "$id:$at", "", ChatState.EXISTING, row.brandId)
+            }
+        }
+    }
+
+    private suspend fun applyRename(data: MissyRepository, picked: ChatEntry) {
+        val record = ChatRename.parse(picked.actions) ?: return
+        settleChoices(data, picked, record.brandId)
+        // 剛從幾家裡挑出這一家：新名稱撞到別家一樣先問。
+        if (picked.state == ChatState.RENAME_PICK) {
+            val others = brandNames.sameNameAs(record.to).filter { it.brandId != record.brandId }
+            if (repository() !== data) return
+            if (others.isNotEmpty()) {
+                data.chat.log.update(picked.copy(state = ChatState.DONE))
+                askSameName(data, "${picked.id}:same", record, others)
+                return
+            }
+        }
+        // 同名那張卡顯示的是別家；改的那一家另外出一張。
+        val entry = if (picked.card?.id == record.brandId) {
+            picked.copy(state = ChatState.RENAMING).also(data.chat.log::update)
+        } else {
+            data.chat.log.update(picked.copy(state = ChatState.DONE))
+            show(data, "${picked.id}:go", "", ChatState.RENAMING, record.brandId, record.write())
+            data.chat.log.entry("${picked.id}:go") ?: return
+        }
+        val result = brandNames.renameFromChat(record.brandId, record.to, record.base, mutationId(entry, record))
+        if (repository() !== data) return
+        data.chat.log.update(
+            when (result) {
+                BrandRenameResult.Renamed -> entry.copy(state = ChatState.RENAMED, text = "改好了。")
+                is BrandRenameResult.Conflict -> entry.copy(
+                    state = ChatState.RENAME_CONFLICT,
+                    text = "這個品牌剛在別處改成「${result.latest.displayName}」。",
+                    actions = record.copy(from = result.latest.displayName, base = result.latest.revision).write(),
+                )
+                is BrandRenameResult.Failed -> entry.copy(
+                    state = ChatState.RENAME_FAILED,
+                    text = "沒改成「${record.to}」：${result.message}",
+                )
+            },
+        )
+    }
+
+    /** 已經決定要改哪一家：同一組候選、同一家還在等的鈕一起收掉。 */
+    private fun settleChoices(data: MissyRepository, picked: ChatEntry, brandId: String) {
+        val group = picked.id.split(':').take(2)
+        val waiting = setOf(ChatState.RENAME_PICK, ChatState.RENAME_SAME, ChatState.RENAME_CONFLICT)
+        data.chat.log.entries()
+            .filter { it.id != picked.id && it.state in waiting }
+            .filter { it.id.split(':').take(2) == group || ChatRename.parse(it.actions)?.brandId == brandId }
+            .forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }
+    }
+
+    /** 同一張卡、同一個版本重送拿同一張回執。 */
+    private fun mutationId(entry: ChatEntry, record: ChatRename) = "rename_${entry.id.replace(':', '_')}_${record.base}"
+
+    /** 「復原」＝同一個改名動作改回原名。 */
+    private suspend fun undoRename(data: MissyRepository, entry: ChatEntry) {
+        val record = ChatRename.parse(entry.actions) ?: return
+        val result = brandNames.renameFromChat(
+            record.brandId,
+            record.from,
+            record.base + 1,
+            mutationId(entry, record) + "_undo",
+        )
+        if (repository() !== data) return
+        when (result) {
+            BrandRenameResult.Renamed -> data.chat.log.update(entry.copy(state = ChatState.RENAME_UNDONE))
+            is BrandRenameResult.Conflict -> notice = "這個品牌剛在別處改成「${result.latest.displayName}」。"
+            is BrandRenameResult.Failed -> notice = result.message
+        }
+    }
+
     private fun requestId(userId: String, index: Int) = "${userId}_a$index"
 
     private fun failedText(name: String, result: BrandCreateResult.Failed) = "沒建成「$name」：${result.message}"
@@ -347,11 +514,12 @@ internal class ChatController(
     private fun say(data: MissyRepository, id: String, text: String, state: ChatState, actions: String? = null) =
         data.chat.log.add(ChatEntry(id, ChatKind.MISSY, text, state, actions = actions, createdAtMs = clock()))
 
-    private fun show(data: MissyRepository, id: String, text: String, state: ChatState, brandId: String) =
-        data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), createdAtMs = clock()))
+    private fun show(data: MissyRepository, id: String, text: String, state: ChatState, brandId: String, actions: String? = null) =
+        data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), actions, clock()))
 
     private companion object {
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
+        const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
         /** 只有動作真的成功才寫這句。 */
         const val CREATED_TEXT = "加好了。"
     }
@@ -367,6 +535,8 @@ data class ChatView(
     /** 有一件事正在做（送、再試、復原）；這時其他鈕按了不會有反應，所以反灰。 */
     val busy: Boolean = false,
     val notice: String? = null,
+    /** 卡片上點名稱打開的改名面板。 */
+    val renaming: BrandNamePanelView? = null,
 )
 
 data class ChatItemView(

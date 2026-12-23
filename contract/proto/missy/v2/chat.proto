@@ -34,6 +34,16 @@ message ChatRecordingStart {}
 // 打開「更新狀況」現有畫面；不帶內容
 message ChatDealUpdateSubmit {}
 
+// 改名（票 #380）。
+message ChatBrandRename {
+  // 要改哪一家；舊名對到兩家以上時是全部候選，手機列出卡片、點了才改。
+  repeated string brand_ids = 1;
+  // 新名稱：使用者自己打的字
+  string display_name = 2;
+  // 使用者看過「已經有同名的品牌」之後仍要用
+  bool allow_duplicate = 3;
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -41,6 +51,7 @@ message ChatAction {
     ChatBrandCreate brand_create = 2;
     ChatRecordingStart recording_start = 3;
     ChatDealUpdateSubmit deal_update_submit = 4;
+    ChatBrandRename brand_rename = 5;
   }
 }
 

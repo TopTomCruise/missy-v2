@@ -85,8 +85,15 @@ export function brandIdFor(recordingId: RecordingId): BrandId {
   return BrandId.trust(`brand_${recordingId.slice("rec_".length)}`);
 }
 
-export function pendingIdFor(draftId: DraftId, questionKey: string): PendingId {
-  return PendingId.trust(`pending_${draftId.slice("draft_".length)}_${questionKey}`);
+/**
+ * `questionKey` 是模型自己取的字，可能帶人名或電話；編號在路徑上、路徑會進紀錄（票 #401），
+ * 所以尾段只放它的摘要。同一場、同一個 key 永遠得到同一個編號。
+ * 之前存下的 `pending_<錄音>_<key>` 照舊使用：沒有任何地方從尾段反推 key。
+ */
+export async function pendingIdFor(draftId: DraftId, questionKey: string): Promise<PendingId> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(questionKey));
+  const tail = Array.from(new Uint8Array(digest).slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return PendingId.trust(`pending_${draftId.slice("draft_".length)}_${tail}`);
 }
 
 export function todoIdFor(draftId: DraftId, index: number): TodoId {

@@ -124,6 +124,30 @@ public object ChatActionKt {
     public fun hasDealUpdateSubmit(): kotlin.Boolean {
       return _builder.hasDealUpdateSubmit()
     }
+
+    /**
+     * `.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];`
+     */
+    public var brandRename: com.toptomcruise.missy.v2.ChatBrandRename
+      @kotlin.jvm.JvmName("getBrandRename")
+        get() = _builder.brandRename
+      @kotlin.jvm.JvmName("setBrandRename")
+        set(value) {
+        _builder.brandRename = value
+      }
+    /**
+     * `.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];`
+     */
+    public fun clearBrandRename() {
+      _builder.clearBrandRename()
+    }
+    /**
+     * `.missy.v2.ChatBrandRename brand_rename = 5 [json_name = "brandRename"];`
+     * @return Whether the brandRename field is set.
+     */
+    public fun hasBrandRename(): kotlin.Boolean {
+      return _builder.hasBrandRename()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -145,4 +169,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.recordingStartOrNull: c
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.dealUpdateSubmitOrNull: com.toptomcruise.missy.v2.ChatDealUpdateSubmit?
   get() = if (hasDealUpdateSubmit()) getDealUpdateSubmit() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.brandRenameOrNull: com.toptomcruise.missy.v2.ChatBrandRename?
+  get() = if (hasBrandRename()) getBrandRename() else null
 
