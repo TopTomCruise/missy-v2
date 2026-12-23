@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -192,13 +194,19 @@ class GestureNudgeTest {
         assertEquals(setOf("draft"), actions.seen)
     }
 
-    /** 捲到那張卡、一路量它的左右位移：往右最多與往左最多各多少 dp。 */
-    private fun travelAfterScrollingTo(ui: T1Ui, tag: String, actions: NudgeActions): Pair<Float, Float> {
+    /**
+     * 讓那張卡進畫面、一路量它的左右位移：往右最多與往左最多各多少 dp。
+     * 時鐘停住時 performScrollTo 會一直等捲動做完，所以第一屏以外的卡用手指滑上來。
+     */
+    private fun travelOnScreen(ui: T1Ui, tag: String, actions: NudgeActions): Pair<Float, Float> {
         compose.mainClock.autoAdvance = false
         compose.setContent { T1CatalogScreen(ui, actions = actions) }
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
         val rest = rawLeftOf(tag)
-        compose.onNodeWithTag(tag).performScrollTo()
+        val screen = compose.onRoot().fetchSemanticsNode().size.height
+        if (compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y >= screen * 0.7f) {
+            compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f) }
+        }
         var right = 0f
         var left = 0f
         repeat(200) {
@@ -213,7 +221,7 @@ class GestureNudgeTest {
 
     private fun assertNudgesBothSides(ui: T1Ui, tag: String, key: String) {
         val actions = NudgeActions()
-        val (right, left) = travelAfterScrollingTo(ui, tag, actions)
+        val (right, left) = travelOnScreen(ui, tag, actions)
         assertTrue("$key 卡要往右露出（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
         assertTrue("$key 卡要往左露出（實測 ${left}dp）", left < -30f)
         assertTrue("$key 卡要記成播過：${actions.seen}", key in actions.seen)
@@ -245,7 +253,7 @@ class GestureNudgeTest {
     @Test
     fun 待查卡第一次出現往右輕推() {
         val actions = NudgeActions()
-        val (right, left) = travelAfterScrollingTo(catalogUi(T1StateId.D13), "pending-action-swipe:q1", actions)
+        val (right, left) = travelOnScreen(catalogUi(T1StateId.D13), "pending-action-swipe:q1", actions)
         assertTrue("往右露出確認無誤（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
         assertTrue("沒有左滑就不往左（實測 ${left}dp）", abs(left) < 1f)
         assertTrue("要記成播過：${actions.seen}", "facet" in actions.seen)
