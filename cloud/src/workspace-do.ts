@@ -47,6 +47,7 @@ import {
   BrandSchema,
   CreateBrandRequestSchema,
   RenameBrandSchema,
+  UndoCreateBrandResultSchema,
   type Brand,
 } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import {
@@ -2941,6 +2942,51 @@ export class WorkspaceDO extends DurableObject<Env> {
       const brand = this.insertBrand(displayName, true);
       return this.saveBrandCreate(request.requestId, JSON.stringify(toJson(BrandSchema, this.brandMessage(brand))));
     });
+  }
+
+  /**
+   * 票 #374：收回剛剛那次建立。重放鍵由伺服器組（含 `/`，客戶端的 id 撞不到），
+   * 回應遺失後重送拿得回同一份結果。
+   */
+  async undoCreateBrand(ctx: WorkspaceContext, brandIdRaw: string): Promise<string> {
+    this.authorize(ctx);
+    const brandId = BrandId.parse(brandIdRaw);
+    if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
+    const key = `undo-create/${brandId}`;
+    return this.ctx.storage.transactionSync(() => {
+      const done = this.sql().exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", key).toArray()[0];
+      if (done !== undefined) return text(done, "receipt_json");
+      // 別的帳號的品牌不在這個 DO 裡：讀不到就是 404。
+      const brand = this.loadBrand(brandId);
+      if (brand === null) throw ApiError.notFound("找不到這個品牌");
+      if (brand.revision !== 1 || this.brandInUse(brandId)) throw ApiError.conflict("這個品牌已經用過，不能復原");
+      this.sql().exec("DELETE FROM brand WHERE brand_id = ?", brandId);
+      const result = JSON.stringify(toJson(UndoCreateBrandResultSchema, create(UndoCreateBrandResultSchema, { brandId })));
+      this.sql().exec(
+        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES (?, 'brand_undo_create', ?)",
+        key,
+        result,
+      );
+      return result;
+    });
+  }
+
+  /** 底下有沒有東西：商機、聯絡人、草稿、事實任一個。 */
+  private brandInUse(brandId: BrandId): boolean {
+    return (
+      this.sql()
+        .exec(
+          `SELECT 1 FROM deal WHERE brand_id = ?1
+           UNION ALL SELECT 1 FROM draft WHERE brand_id = ?1
+           UNION ALL SELECT 1 FROM brand_fact WHERE brand_id = ?1
+           UNION ALL SELECT 1 FROM contact_brand cb JOIN contact c ON c.contact_id = cb.contact_id
+                     WHERE cb.brand_id = ?1 AND c.state = ?2
+           LIMIT 1`,
+          brandId,
+          ContactState.ACTIVE,
+        )
+        .toArray().length > 0
+    );
   }
 
   /**

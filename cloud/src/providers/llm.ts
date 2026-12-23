@@ -1,4 +1,5 @@
 import type { Ephemeral } from "../ephemeral";
+import { materializeChatPlan, type ChatContext, type ChatPlan } from "../chatProtocol";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
@@ -109,7 +110,14 @@ export interface DealUpdateRequest {
   readonly context: DealUpdateDealContext;
 }
 
+/** 票 #374：對話一輪。品牌清單由雲端自己讀，對話內容只在這次請求裡用。 */
+export interface ChatRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly context: ChatContext;
+}
+
 export interface LlmClient {
+  chat(request: ChatRequest): Promise<LlmResult<ChatPlan>>;
   draft(request: DraftRequest): Promise<LlmResult<DraftPlan>>;
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
@@ -125,6 +133,8 @@ export interface FakeLlmOptions {
   readonly draft?: (request: DraftRequest) => DraftPlan | SummarizeFailure;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
   readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
+  /** 與 dealUpdate 一樣回傳原始模型 JSON。 */
+  readonly chat?: (request: ChatRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -235,6 +245,15 @@ async function sleep(ms: number): Promise<void> {
 export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptions = {}): LlmClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   return {
+    async chat(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.chat === undefined ? { reply: "", actions: [] } : await options.chat(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const plan = materializeChatPlan(raw, request.context);
+      if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
     async draft(request) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure };

@@ -47,6 +47,7 @@ function rows(): readonly Row[] {
 const NON_WRITING_ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/dev/session": "本機開發登入端點：只簽 dev token、正式環境 404，不寫業務資料。",
   "POST /v1/calendar/event-judgements": "只回行程判斷結果，不寫任何資料列。",
+  "POST /v1/chat/turns": "只回要做哪些動作，不寫任何資料列、不存對話內容；動作由手機走各自的寫入路由。",
   "POST /v1/recordings/:recordingId/call-judgement": "只回通話類型判斷結果，不寫任何資料列。",
 };
 

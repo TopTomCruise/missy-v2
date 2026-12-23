@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { createFakeProviders } from "../src/providers/index";
+import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
+
+/** 票 #374 驗收 3、6：走真正的端點，看手機實際收到的 reply。 */
+async function replyFor(text: string, raw: unknown) {
+  const app = makeApp({ providers: createFakeProviders({ llm: { chat: () => raw } }) });
+  const result = await call<{ reply?: string; actions?: { action: string }[] }>(app, "POST", "/v1/chat/turns", {
+    token: await tokenFor(uniqueWorkspace()),
+    json: { request_id: "req_chat_claims", messages: [{ role: "CHAT_ROLE_USER", text }] },
+  });
+  expect(result.status).toBe(200);
+  return result.body;
+}
+
+describe("做完的話只能由手機寫（票 #374 退修）", () => {
+  it.each([
+    "已將山霧美業新增到你的品牌清單。",
+    "已將山霧美業加入品牌清單。",
+    "我幫你新增了山霧美業。",
+    "好的，幫你新增山霧美業了。",
+    "山霧美業新增完成。",
+  ])("動作是空的，模型卻說做了（%s）：手機收不到那句", async (claim) => {
+    const body = await replyFor("新增山霧美業", { reply: claim, actions: [] });
+
+    expect(body.actions).toBeUndefined();
+    expect(body.reply).toBe("我還沒做任何事。可以再說一次你要什麼嗎？");
+  });
+
+  it("一句裡同時說做完了和做不到：做不到那件仍要讓使用者知道", async () => {
+    const body = await replyFor("新增晨光咖啡，順便寄報價單給他們", {
+      reply: "晨光咖啡已新增，寄報價單我做不到。",
+      actions: [{ action: "brand.create", fields: { displayName: "晨光咖啡" } }],
+    });
+
+    expect(body.actions).toHaveLength(1);
+    expect(body.reply ?? "").toMatch(/做不到/);
+    expect(body.reply ?? "").not.toMatch(/已新增/);
+  });
+});
+
+describe("不靠列舉說法：講到動作又不是提問、做不到、邀請的那一段就拿掉", () => {
+  it.each([
+    "錄音開始了。",
+    "現在正在錄音。",
+    "搞定！",
+    "山霧美業現在在你的品牌清單裡。",
+    "我幫你新增山霧美業。",
+    "沒問題，山霧美業新增好了。",
+    "你要的山霧美業已經在清單上。",
+    "了解，幫你建山霧美業。",
+  ])("動作是空的（%s）：手機收不到那句", async (claim) => {
+    const body = await replyFor("新增山霧美業", { reply: claim, actions: [] });
+
+    expect(body.reply).toBe("我還沒做任何事。可以再說一次你要什麼嗎？");
+  });
+
+  it.each([
+    "請告訴我要新增的品牌名稱。",
+    "你想新增品牌，還是開始錄音？",
+    "我可以幫你新增品牌或開始錄音。",
+    "已刪除的品牌我沒辦法救回來。",
+    "刪除品牌不在我能做的範圍。",
+    "寄報價單要請你自己處理。",
+    "你好，今天想先做什麼？",
+  ])("沒在說做完的話照原句回（%s）", async (reply) => {
+    const body = await replyFor("嗨", { reply, actions: [] });
+
+    expect(body.reply).toBe(reply);
+  });
+
+  it("做完的話在後面：留下來的那段收好句尾", async () => {
+    const body = await replyFor("新增晨光咖啡，順便寄報價單給他們", {
+      reply: "寄報價單我做不到，晨光咖啡新增好了。",
+      actions: [{ action: "brand.create", fields: { displayName: "晨光咖啡" } }],
+    });
+
+    expect(body.reply).toBe("寄報價單我做不到。");
+  });
+});

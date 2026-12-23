@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/brand.proto.
  */
 export const file_missy_v2_brand: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9icmFuZC5wcm90bxIIbWlzc3kudjIitwEKBUJyYW5kEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQgoJQnJhbmRMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIfCgZicmFuZHMYAiADKAsyDy5taXNzeS52Mi5CcmFuZCI+ChJDcmVhdGVCcmFuZFJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkiTAoLUmVuYW1lQnJhbmQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIUCgxkaXNwbGF5X25hbWUYAiABKAkirQEKEEFzc2lnbkRyYWZ0QnJhbmQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIvCgZ0YXJnZXQYAiABKA4yHy5taXNzeS52Mi5CcmFuZEFzc2lnbm1lbnRUYXJnZXQSEAoIYnJhbmRfaWQYAyABKAkSFAoMZGlzcGxheV9uYW1lGAQgASgJEhcKD3Jlc3RvcmVfZGVhbF9pZBgFIAEoCSJZChNCcmFuZE11dGF0aW9uUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0Eh4KBWJyYW5kGAIgASgLMg8ubWlzc3kudjIuQnJhbmQikAEKFUJyYW5kQXNzaWdubWVudFJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIeCgVicmFuZBgCIAEoCzIPLm1pc3N5LnYyLkJyYW5kEhkKEXByZXZpb3VzX2JyYW5kX2lkGAMgASgJEhgKEHByZXZpb3VzX2RlYWxfaWQYBCABKAkqkwEKFUJyYW5kQXNzaWdubWVudFRhcmdldBInCiNCUkFORF9BU1NJR05NRU5UX1RBUkdFVF9VTlNQRUNJRklFRBAAEioKJkJSQU5EX0FTU0lHTk1FTlRfVEFSR0VUX0VYSVNUSU5HX0JSQU5EEAESJQohQlJBTkRfQVNTSUdOTUVOVF9UQVJHRVRfTkVXX0JSQU5EEAJCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKQnJhbmRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
+  fileDesc("ChRtaXNzeS92Mi9icmFuZC5wcm90bxIIbWlzc3kudjIitwEKBUJyYW5kEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQgoJQnJhbmRMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIfCgZicmFuZHMYAiADKAsyDy5taXNzeS52Mi5CcmFuZCI+ChJDcmVhdGVCcmFuZFJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkiKQoVVW5kb0NyZWF0ZUJyYW5kUmVzdWx0EhAKCGJyYW5kX2lkGAEgASgJIkwKC1JlbmFtZUJyYW5kEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSFAoMZGlzcGxheV9uYW1lGAIgASgJIq0BChBBc3NpZ25EcmFmdEJyYW5kEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSLwoGdGFyZ2V0GAIgASgOMh8ubWlzc3kudjIuQnJhbmRBc3NpZ25tZW50VGFyZ2V0EhAKCGJyYW5kX2lkGAMgASgJEhQKDGRpc3BsYXlfbmFtZRgEIAEoCRIXCg9yZXN0b3JlX2RlYWxfaWQYBSABKAkiWQoTQnJhbmRNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIeCgVicmFuZBgCIAEoCzIPLm1pc3N5LnYyLkJyYW5kIpABChVCcmFuZEFzc2lnbm1lbnRSZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHgoFYnJhbmQYAiABKAsyDy5taXNzeS52Mi5CcmFuZBIZChFwcmV2aW91c19icmFuZF9pZBgDIAEoCRIYChBwcmV2aW91c19kZWFsX2lkGAQgASgJKpMBChVCcmFuZEFzc2lnbm1lbnRUYXJnZXQSJwojQlJBTkRfQVNTSUdOTUVOVF9UQVJHRVRfVU5TUEVDSUZJRUQQABIqCiZCUkFORF9BU1NJR05NRU5UX1RBUkdFVF9FWElTVElOR19CUkFORBABEiUKIUJSQU5EX0FTU0lHTk1FTlRfVEFSR0VUX05FV19CUkFORBACQm4KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCkJyYW5kUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
 
 /**
  * 品牌身分：跨會議認得同一個品牌。案子、事實與草稿都掛在 brand_id 底下，
@@ -124,6 +124,26 @@ export const CreateBrandRequestSchema: GenMessage<CreateBrandRequest> = /*@__PUR
   messageDesc(file_missy_v2_brand, 2);
 
 /**
+ * POST /v1/brands/:brandId/undo-create（票 #374）的回應：只反轉「剛剛那次建立」，沒有請求本文。
+ * 版本仍是 1、底下沒有商機、聯絡人、草稿、事實才收掉，否則 409；重送回同一份結果。
+ *
+ * @generated from message missy.v2.UndoCreateBrandResult
+ */
+export type UndoCreateBrandResult = Message<"missy.v2.UndoCreateBrandResult"> & {
+  /**
+   * @generated from field: string brand_id = 1;
+   */
+  brandId: string;
+};
+
+/**
+ * Describes the message missy.v2.UndoCreateBrandResult.
+ * Use `create(UndoCreateBrandResultSchema)` to create a new message.
+ */
+export const UndoCreateBrandResultSchema: GenMessage<UndoCreateBrandResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand, 3);
+
+/**
  * 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。entity_id 是 brand_id。
  *
  * @generated from message missy.v2.RenameBrand
@@ -145,7 +165,7 @@ export type RenameBrand = Message<"missy.v2.RenameBrand"> & {
  * Use `create(RenameBrandSchema)` to create a new message.
  */
 export const RenameBrandSchema: GenMessage<RenameBrand> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand, 3);
+  messageDesc(file_missy_v2_brand, 4);
 
 /**
  * 改選品牌：草稿、這一場的待辦與事實一起移過去，同一個交易全部成立或全部不動。
@@ -195,7 +215,7 @@ export type AssignDraftBrand = Message<"missy.v2.AssignDraftBrand"> & {
  * Use `create(AssignDraftBrandSchema)` to create a new message.
  */
 export const AssignDraftBrandSchema: GenMessage<AssignDraftBrand> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand, 4);
+  messageDesc(file_missy_v2_brand, 5);
 
 /**
  * 品牌改名與改選的回執：Receipt 對版本，brand 是這次確認或新建的品牌。
@@ -219,7 +239,7 @@ export type BrandMutationResult = Message<"missy.v2.BrandMutationResult"> & {
  * Use `create(BrandMutationResultSchema)` to create a new message.
  */
 export const BrandMutationResultSchema: GenMessage<BrandMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand, 5);
+  messageDesc(file_missy_v2_brand, 6);
 
 /**
  * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
@@ -255,7 +275,7 @@ export type BrandAssignmentResult = Message<"missy.v2.BrandAssignmentResult"> & 
  * Use `create(BrandAssignmentResultSchema)` to create a new message.
  */
 export const BrandAssignmentResultSchema: GenMessage<BrandAssignmentResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand, 6);
+  messageDesc(file_missy_v2_brand, 7);
 
 /**
  * 草稿改選品牌的方式：挑既有的，或建一個新的（名稱可原地改）。

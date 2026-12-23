@@ -37,6 +37,12 @@ message CreateBrandRequest {
   string display_name = 2;
 }
 
+// POST /v1/brands/:brandId/undo-create（票 #374）的回應：只反轉「剛剛那次建立」，沒有請求本文。
+// 版本仍是 1、底下沒有商機、聯絡人、草稿、事實才收掉，否則 409；重送回同一份結果。
+message UndoCreateBrandResult {
+  string brand_id = 1;
+}
+
 // 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。entity_id 是 brand_id。
 message RenameBrand {
   MutationRef mutation = 1;
