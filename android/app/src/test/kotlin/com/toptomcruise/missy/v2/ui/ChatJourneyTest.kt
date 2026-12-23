@@ -999,9 +999,7 @@ class ChatJourneyTest {
         assertEquals(2, count("改這一個"))
 
         // 第二張候選卡的編號結尾是 :1。
-        compose.onNode(
-            SemanticsMatcher("第二張候選的鈕") { it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("chat-retry:") && tag.endsWith(":1") } == true },
-        ).performClick()
+        compose.onNode(retryEndingWith(":1")).performClick()
         settle { count("改好了。") > 0 }
 
         assertEquals("山霧美業", api.brands.getValue("brand_a").displayName)
@@ -1040,9 +1038,7 @@ class ChatJourneyTest {
         openChat()
         say("把山霧改名成晴禾選品")
 
-        compose.onNode(
-            SemanticsMatcher("第一張候選的鈕") { it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("chat-retry:") && tag.endsWith(":0") } == true },
-        ).performClick()
+        compose.onNode(retryEndingWith(":0")).performClick()
         settle { count("還是要用這個名稱嗎") > 0 }
 
         assertTrue(api.brandRenameCalls.isEmpty())
@@ -1127,6 +1123,27 @@ class ChatJourneyTest {
 
         assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
         assertEquals(2L, api.brands.getValue("brand_a").revision)
+    }
+
+    @Test
+    fun 改到一半App被關掉_重開再試是同一個編號() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        api.renameBrandGate = CompletableDeferred()
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+        settle { api.brandRenameCalls.size == 1 }
+        rebuildPresenter()
+        api.renameBrandGate = null
+        openChat()
+
+        // 使用者那句也能「再送一次」；這裡按卡片下面那顆。
+        compose.onNode(retryEndingWith(":0")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals("山霧髮藝", api.brands.getValue("brand_a").displayName)
     }
 
     @Test
@@ -1406,6 +1423,10 @@ class ChatJourneyTest {
     private fun cardName(brandId: String): String = compose.onAllNodes(hasTestTag("chat-brand-name:$brandId"), useUnmergedTree = true)
         .fetchSemanticsNodes().first().config.getOrNull(SemanticsProperties.Text).orEmpty()
         .joinToString("") { it.text }.replace("\u2060", "")
+
+    private fun retryEndingWith(suffix: String) = SemanticsMatcher("chat-retry 結尾 $suffix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-retry:") && it.endsWith(suffix) } == true
+    }
 
     private fun brandNameInput() = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("brand-name-input")))
 
