@@ -77,6 +77,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.toptomcruise.missy.v2.designsystem.LocalMissyImeBottom
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -268,6 +269,8 @@ fun T1Input(
     action: (@Composable () -> Unit)? = null,
     /** 同上，但排在欄位下方（待辦改字的提示與「完成」）：鍵盤開著時跟欄位一起捲進可見範圍。 */
     below: (@Composable () -> Unit)? = null,
+    /** 鍵盤上的「完成」；不給就照系統預設收鍵盤。 */
+    onDone: (() -> Unit)? = null,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     val reveal = androidx.compose.runtime.remember { BringIntoViewRequester() }
@@ -317,6 +320,7 @@ fun T1Input(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
             ),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) }),
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {

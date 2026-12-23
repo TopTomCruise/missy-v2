@@ -81,7 +81,11 @@ internal class ContactEditorController(
     private var scanPhoto: File? = null
     private var scanAttempt = 0L
 
+    /** 票 #375：既有聯絡人在卡片上點字就改；這裡的整頁表單只剩新增和名片核對。 */
+    val cards = ContactCardController(repository, store, knownBrands, launchBound, rebuild)
+
     fun reset() {
+        cards.reset()
         scanJob?.cancel()
         scanJob = null
         scanAttempt++
@@ -113,13 +117,30 @@ internal class ContactEditorController(
         }
         if (ed.saving) return
         if (hasUnsaved(ed)) {
-            pendingNavigation = navigation
-            state = ed.copy(leaveConfirm = true)
-            rebuild()
+            askToLeave(ed, navigation)
             return
         }
-        closeContactEditor()
-        navigation()
+        leaveAfterCard(ed, navigation) {
+            closeContactEditor()
+            navigation()
+        }
+    }
+
+    private fun askToLeave(ed: ContactEditorView, navigation: (() -> Unit)?) {
+        pendingNavigation = navigation
+        state = ed.copy(leaveConfirm = true)
+        rebuild()
+    }
+
+    /** 卡片頁打了的字先存再走；存不成就留在頁面上讓他看到，再走一次才問要不要放棄。 */
+    private fun leaveAfterCard(ed: ContactEditorView, navigation: (() -> Unit)? = null, leave: () -> Unit) {
+        val id = ed.contactId?.takeIf { ed.scan == null }
+        if (id == null || !cards.hasUnsaved(id)) return leave()
+        if (cards.hasFailed(id)) return askToLeave(ed, navigation)
+        launchBound {
+            cards.flush(id)
+            if (state?.contactId == id && !cards.hasUnsaved(id)) leave()
+        }
     }
 
     fun undoDelete(clientMutationId: String): Boolean {
@@ -297,13 +318,7 @@ internal class ContactEditorController(
             CardScanPhase.UNREADABLE, CardScanPhase.FAILED -> { cancelScan(clearScan = true); return }
             CardScanPhase.REVIEW, null -> Unit
         }
-        if (hasUnsaved(ed)) {
-            pendingNavigation = null
-            state = ed.copy(leaveConfirm = true)
-            rebuild()
-        } else {
-            closeContactEditor()
-        }
+        if (hasUnsaved(ed)) askToLeave(ed, null) else leaveAfterCard(ed) { closeContactEditor() }
     }
 
     // ---------------------------------------------------------------- 票 #192 掃描名片
@@ -329,7 +344,12 @@ internal class ContactEditorController(
     fun openScanSource() {
         val ed = state ?: return
         if (ed.saving) return
-        state = ed.copy(scan = CardScanView(CardScanPhase.SOURCE))
+        // 卡片上剛改過的字已經寫進手機：掃名片要從現在這一版開始，不能拿打開頁面時的舊值蓋回去。
+        val fresh = ed.contactId?.takeUnless { ed.dirty }?.let { store()?.contact(it) }?.let { contact ->
+            editorFromContact(contact, ed.contextBrandId, ed.contextBrandName, knownBrandViews(ed.contextBrandId, ed.contextBrandName))
+                .also { original = it }
+        }
+        state = refreshEditor(fresh ?: ed).copy(scan = CardScanView(CardScanPhase.SOURCE))
         rebuild()
     }
 
@@ -557,6 +577,7 @@ internal class ContactEditorController(
         if (state == null) return
         val navigation = pendingNavigation
         pendingNavigation = null
+        state?.contactId?.takeIf { state?.scan == null }?.let(cards::discard)
         closeContactEditor()
         navigation?.invoke()
     }
@@ -743,7 +764,8 @@ internal class ContactEditorController(
     /** 已上雲的聯絡人（票 #292）：連網才刪，4 秒內可以復原，雲端收下才移除手機那一列。 */
     private fun deleteUploaded(ed: ContactEditorView, deleting: Contact) {
         val repo = repository() ?: return
-        val undoId = repo.contactCloud.deletes.start(deleting, ed.cloudBase?.revision ?: deleting.cloudRevision)
+        // 頁面上看到的就是手機現在這一版（卡片即時更新）。
+        val undoId = repo.contactCloud.deletes.start(deleting, deleting.cloudRevision)
         if (undoId == null) {
             state = ed.copy(failed = true, failedTitle = "沒有刪除", saveError = ContactSyncCoordinator.NO_NETWORK)
             rebuild()

@@ -58,6 +58,7 @@ import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.CallMatchedBy
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.allowsBlankName
+import com.toptomcruise.missy.v2.data.contact.requiresContactMethod
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -981,7 +982,10 @@ class Vault(
     }
 
     fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult {
-        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        // 本來就沒有聯絡方式的那一位（只有名字），改別的欄位不能因此被擋下。
+        val bare = contact(contactId)?.let { listOfNotNull(it.phone, it.companyPhone, it.lineName, it.email).isEmpty() } == true
+        val normalized = normalizeContactDraft(draft, requireMethod = !bare && draft.origin.requiresContactMethod)
+            ?: return invalidContact(draft)
         return q.transactionWithResult {
             if (q.selectContact(contactId).executeAsOneOrNull() == null) return@transactionWithResult ContactWriteResult.NotFound
             findDuplicateContact(normalized, excludingId = contactId)?.let {
@@ -1186,7 +1190,10 @@ class Vault(
 
     private fun cleanText(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun normalizeContactDraft(draft: ContactDraft): ContactDraft? {
+    private fun normalizeContactDraft(
+        draft: ContactDraft,
+        requireMethod: Boolean = draft.origin.requiresContactMethod,
+    ): ContactDraft? {
         val name = draft.name.trim()
         val brandIds = draft.brandIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
         val phone = cleanText(draft.phone)
@@ -1195,7 +1202,7 @@ class Vault(
         val email = cleanText(draft.email)?.lowercase(java.util.Locale.ROOT)
         if (name.isEmpty() && !draft.origin.allowsBlankName) return null
         if (brandIds.isEmpty()) return null
-        if (phone == null && companyPhone == null && lineName == null && email == null) return null
+        if (requireMethod && phone == null && companyPhone == null && lineName == null && email == null) return null
         return ContactDraft(
             name = name,
             brandIds = brandIds,

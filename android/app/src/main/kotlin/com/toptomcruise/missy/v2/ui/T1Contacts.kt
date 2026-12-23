@@ -229,6 +229,8 @@ private fun ContactCardRow(
 fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
     val ed = ui.contactEditor ?: return
     val scan = ed.scan
+    // 既有聯絡人在卡片上點字就改（票 #375）；整頁表單只剩新增和名片核對。
+    if (ed.contactId != null && (scan == null || scan.phase == CardScanPhase.SOURCE)) return ContactCardPage(ui, ed, actions)
     val reviewing = scan?.phase == CardScanPhase.REVIEW
     val recognizing = scan?.phase == CardScanPhase.RECOGNIZING
     var pickerOpen by remember(ed.contactId) { mutableStateOf(false) }
@@ -500,18 +502,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
         }
         if (scan?.phase == CardScanPhase.SOURCE) CardScanSourceSheet(ed, actions)
         ed.existingDetail?.let { ExistingContactSheet(it, actions::dismissExistingContact) }
-        if (ed.leaveConfirm) {
-            MissyBottomSheet(
-                title = if (reviewing) "離開核對？" else "離開編輯？",
-                onDismissRequest = actions::dismissContactLeave,
-                actions = {
-                    SecondaryPillButton("放棄離開", onClick = actions::discardContactLeave, modifier = Modifier.testTag("contact-leave-discard"))
-                    PrimaryPillButton("繼續編輯", onClick = actions::dismissContactLeave, modifier = Modifier.testTag("contact-leave-continue"))
-                },
-            ) {
-                Body(if (reviewing) "還沒儲存的內容會清空，名片照片也會刪除。" else "還沒儲存的內容會清空。")
-            }
-        }
+        if (ed.leaveConfirm) ContactLeaveSheet(reviewing, actions)
     }
 }
 
@@ -648,7 +639,7 @@ private fun FictionalCardArt(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CardScanSourceSheet(ed: ContactEditorView, actions: T1Actions) {
+internal fun CardScanSourceSheet(ed: ContactEditorView, actions: T1Actions) {
     MissyBottomSheet(title = "加聯絡人", onDismissRequest = actions::dismissContactCardScanSource) {
         Column(Modifier.fillMaxWidth().testTag("card-scan-source"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             if (ed.contextBrandName.isNotBlank()) {
@@ -776,7 +767,7 @@ internal fun ContactCloudBox(tag: String, cloud: ContactCloudNoticeView) {
 }
 
 @Composable
-private fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ContactWarning(tag: String, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.compactMin)
     Column(
         Modifier

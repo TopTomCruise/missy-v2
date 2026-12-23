@@ -343,6 +343,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
+        contactCard = contactEditorFixture(id)?.let(::catalogContactCard),
         mailContacts = mailContactsFixture(id),
         callNameSave = when (id) {
             T1StateId.CALL_C7 -> draft?.let { CallNameSaveView(it.draftId, "周明德", error = "沒有網路，連上後再試") }
@@ -987,14 +988,36 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, noFieldsRecognized = true, placeholder = CardPreviewPlaceholder.BLANK_PAPER),
         )
         T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
-        T1StateId.K28 -> filled.copy(
+        // 別台改過／刪掉的提示只剩「既有聯絡人掃名片後核對」這條表單路會出現（票 #375 起平常是點字就改）。
+        T1StateId.K28 -> reviewed.copy(
             contactId = "contact_lin",
             cloudNotice = ContactCloudNoticeView("林彥廷", "採購副理", "lin.new@qinghe.example", listOf("晴禾選品")),
         )
-        T1StateId.K29 -> filled.copy(contactId = "contact_lin", goneElsewhere = true)
+        T1StateId.K29 -> reviewed.copy(contactId = "contact_lin", goneElsewhere = true)
         T1StateId.K31 -> filled.copy(contactId = "contact_lin", failed = true, failedTitle = "沒有刪除", saveError = "沒有網路，連上後再試")
         else -> null
     }
+}
+
+/** 聯絡人頁是同一張卡（票 #375）：已存在的那一位照表單的字畫。 */
+private fun catalogContactCard(ed: ContactEditorView): ContactCardState? = ed.contactId?.let { id ->
+    ContactCardState(
+        contactId = id,
+        values = mapOf(
+            ContactField.NAME to ed.name,
+            ContactField.PHONE to ed.phone,
+            ContactField.LINE_NAME to ed.lineName,
+            ContactField.EMAIL to ed.email,
+            ContactField.COMPANY to ed.company,
+            ContactField.TITLE to ed.title,
+            ContactField.COMPANY_PHONE to ed.companyPhone,
+            ContactField.EXTENSION to ed.phoneExtension,
+            ContactField.TAX_ID to ed.taxId,
+        ),
+        brandIds = ed.selectedBrandIds,
+        knownBrands = ed.knownBrands,
+        expanded = ed.moreExpanded,
+    )
 }
 
 private val catalogLinNoEmail = catalogLin.copy(email = "")

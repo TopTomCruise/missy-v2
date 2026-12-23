@@ -280,9 +280,8 @@ class ContactUiJourneyTest {
         clickTag("contact-card:${chen.id}")
         awaitText("編輯聯絡人")
         assertTrue("電話全碼只在編輯頁顯示", textExists("0922-111-222"))
-        field(0).performTextReplacement("王小明")
-        clickTag("contact-save")
-        awaitPresenter { presenter.ui.value.contactEditor == null }
+        editCardField(chen.id, ContactField.NAME, "王小明")
+        awaitPresenter { vault.contact(chen.id)!!.name == "王小明" }
         awaitText("王小明")
         assertEquals("真的 Vault 已更新", "王小明", vault.contact(chen.id)!!.name)
         assertEquals("只有一位，不新增第二筆", 1, vault.allContacts().size)
@@ -535,9 +534,8 @@ class ContactUiJourneyTest {
         awaitTag("contact-card:${contact.id}")
         clickTag("contact-card:${contact.id}")
         awaitText("編輯聯絡人")
-        field(0).performTextReplacement("林彥廷改")
-        clickTag("contact-save")
-        awaitPresenter { presenter.ui.value.contactEditor == null }
+        editCardField(contact.id, ContactField.NAME, "林彥廷改")
+        awaitPresenter { vault.contact(contact.id)!!.name == "林彥廷改" }
         val updated = vault.contact(contact.id)!!
         assertEquals("林彥廷改", updated.name)
         assertTrue("查不到名稱的原有品牌要保留", "brand_vanished" in updated.brandIds)
@@ -846,10 +844,10 @@ class ContactUiJourneyTest {
         awaitTag("contact-card:${created.id}")
         clickTag("contact-card:${created.id}")
         awaitText("編輯聯絡人")
-        field(0).performTextReplacement("離線王改")
-        clickTag("contact-save")
-        awaitTag("contact-save-failed")
+        editCardField(created.id, ContactField.NAME, "離線王改")
+        awaitTag("contact-error:${created.id}:NAME")
         assertTrue(textExists("沒有網路，連上後再試"))
+        assertTrue("打的字還在", editableTexts().contains("離線王改"))
         assertEquals("斷網不改手機", "離線王", vault.contact(created.id)!!.name)
         clickTag("contact-delete")
         awaitText("沒有刪除")
@@ -858,13 +856,9 @@ class ContactUiJourneyTest {
 
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
-        clickTag("contact-save")
-        awaitPresenter { presenter.ui.value.contactEditor == null }
-        assertEquals("離線王改", vault.contact(created.id)!!.name)
+        clickTag("contact-field-done:${created.id}:NAME")
+        awaitPresenter { vault.contact(created.id)!!.name == "離線王改" }
         assertFalse("修改請求不帶電話", ProtoJson.write(api.contactUpdateCalls.single()).contains("0912-333-444"))
-        awaitTag("contact-card:${created.id}")
-        clickTag("contact-card:${created.id}")
-        awaitText("編輯聯絡人")
         clickTag("contact-delete")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         clock.now += UndoWindow.WINDOW_MS
@@ -3549,6 +3543,15 @@ class ContactUiJourneyTest {
     }
 
     private fun field(index: Int) = compose.onAllNodes(hasSetTextAction())[index]
+
+    /** 聯絡人頁：點那一欄的字、改掉、按「完成」。 */
+    private fun editCardField(contactId: String, field: ContactField, value: String) {
+        clickTag("contact-value:$contactId:${field.name}")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$contactId:${field.name}")))
+            .performTextReplacement(value)
+        compose.waitForIdle()
+        clickTag("contact-field-done:$contactId:${field.name}")
+    }
 
     private fun editableTexts(): List<String> = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().mapNotNull {
         it.config.getOrNull(SemanticsProperties.EditableText)?.text

@@ -5,6 +5,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -59,12 +61,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.performScrollTo
+import com.toptomcruise.missy.v2.ContactState
+import com.toptomcruise.missy.v2.ChatContactCreate
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -1160,6 +1166,51 @@ class ChatJourneyTest {
     }
 
     @Test
+    fun 對到兩家_用打字回答哪一家_另一張的鈕也收掉() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "山霧美學")
+        api.chatModel = { plan(rename("霧光髮藝", "brand_a", "brand_b")) }
+        show()
+        openChat()
+        say("把山霧改名成霧光髮藝")
+        api.chatModel = { plan(rename("霧光髮藝", "brand_a")) }
+
+        say("山霧美業")
+
+        assertEquals("霧光髮藝", api.brands.getValue("brand_a").displayName)
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 改名途中換帳號_結果不寫進新帳號_換回來再試仍是同一個編號() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        val gate = CompletableDeferred<Unit>()
+        api.renameBrandGate = gate
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+        settle { api.brandRenameCalls.size == 1 }
+
+        val other = buildRepository(testVault(clock), "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        api.renameBrandGate = null
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertNull("換帳號不跳提示", ui().notice)
+
+        compose.runOnUiThread { presenter.value.bind(repository) }
+        openChat()
+        compose.onNode(retryEndingWith(":0")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals("山霧髮藝", api.brands.getValue("brand_a").displayName)
+    }
+
+    @Test
     fun 一句話改兩家_各一張卡_各自成功或失敗() {
         knownBrand("brand_a", "山霧美業")
         knownBrand("brand_b", "晴禾選品")
@@ -1332,6 +1383,465 @@ class ChatJourneyTest {
         presenterScope.cancel()
         presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         return T1Presenter(repository, auth, context, presenterScope, clock = clock)
+    }
+
+    // ---------------------------------------------------------------- 票 #375 聯絡人
+
+    @Test
+    fun 說出窗口_電話和信箱_卡片出現_電話只在手機() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"), email = "lin@shanwu.example")) }
+        show()
+        openChat()
+
+        say("山霧美業的窗口是林經理，0912-345-678，信箱 lin@shanwu.example")
+        settle { savedContacts().size == 1 }
+
+        val id = savedContacts().single().id
+        assertSays("加好了。")
+        assertEquals("林經理", shownValue(id, ContactField.NAME))
+        assertEquals("0912-345-678", shownValue(id, ContactField.PHONE))
+        assertEquals("lin@shanwu.example", shownValue(id, ContactField.EMAIL))
+        assertFalse(api.chatCalls.last().messagesList.any { "0912" in it.text })
+        assertFalse("0912" in api.contactCreateCalls.single().request.toString())
+    }
+
+    @Test
+    fun 一句建品牌和窗口_品牌卡在前_聯絡人加在那一家() {
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        show()
+        openChat()
+
+        say("新增山霧美業，窗口林經理")
+        settle { savedContacts().size == 1 }
+
+        val brandId = api.brands.values.single().brandId
+        assertEquals(listOf(brandId), savedContacts().single().brandIds)
+        val brandTop = compose.onNodeWithTag("chat-brand:$brandId").fetchSemanticsNode().positionInRoot.y
+        val contactTop = compose.onNodeWithTag("contact-fields:${savedContacts().single().id}").fetchSemanticsNode().positionInRoot.y
+        assertTrue(brandTop < contactTop)
+        assertEquals(1, count("加好了。"))
+    }
+
+    @Test
+    fun 卡片點字就改_離開那一欄就存_聯絡人頁跟著變_反過來也是() {
+        val id = addedContact()
+
+        type(id, ContactField.TITLE, "採購主任")
+        // 點另一欄＝離開這一欄。
+        tapValue(id, ContactField.NAME)
+        settle { savedContacts().single().title == "採購主任" }
+        assertEquals("採購主任", api.contacts.values.single().title)
+
+        closeChat()
+        compose.runOnUiThread { presenter.value.openEditContact(id) }
+        settle { exists("contact-editor") }
+        assertEquals("採購主任", shownValue(id, ContactField.TITLE))
+        type(id, ContactField.PHONE, "0922-000-111")
+        compose.onNodeWithTag("contact-field-done:$id:PHONE").performScrollTo().performClick()
+        settle { savedContacts().single().phone == "0922-000-111" }
+
+        pressSystemBack()
+        openChat()
+        assertEquals("0922-000-111", shownValue(id, ContactField.PHONE))
+        assertEquals("電話只改手機這一份", 1, api.contactUpdateCalls.size)
+    }
+
+    @Test
+    fun 斷網改名字_打的字還在_照實說_連網後再試存成() {
+        val id = addedContact()
+        network.setOnline(false)
+        settle { count("沒有網路，連上後再試") > 0 }
+
+        type(id, ContactField.NAME, "林副理")
+        compose.onNodeWithTag("contact-field-done:$id:NAME").performScrollTo().performClick()
+        settle { exists("contact-error:$id:NAME") }
+
+        assertEquals("林經理", savedContacts().single().name)
+        assertSays("林副理")
+        network.setOnline(true)
+        compose.onNodeWithTag("contact-field-done:$id:NAME").performScrollTo().performClick()
+        settle { savedContacts().single().name == "林副理" }
+        compose.onAllNodes(hasTestTag("contact-input:$id:NAME")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 改欄位時別台先改了_先讓他看到_再按一次才蓋過去() {
+        val id = addedContact()
+        val cloudId = savedContacts().single().cloudContactId!!
+        api.editContactElsewhere(cloudId) { setTitle("別台的職稱") }
+
+        type(id, ContactField.TITLE, "採購主任")
+        compose.onNodeWithTag("contact-field-done:$id:TITLE").performScrollTo().performClick()
+        settle { count("剛在別處改成「別台的職稱」") > 0 }
+        assertEquals("別台的字還沒被蓋掉", "別台的職稱", api.contacts.getValue(cloudId).title)
+
+        compose.onNodeWithTag("contact-field-done:$id:TITLE").performScrollTo().performClick()
+        settle { api.contacts.getValue(cloudId).title == "採購主任" }
+        settle { savedContacts().single().title == "採購主任" }
+    }
+
+    @Test
+    fun 改欄位時別台把人刪了_卡片照實說已刪除() {
+        val id = addedContact()
+        val cloudId = savedContacts().single().cloudContactId!!
+        api.editContactElsewhere(cloudId) { setState(com.toptomcruise.missy.v2.ContactState.CONTACT_STATE_DELETED) }
+
+        type(id, ContactField.NAME, "林副理")
+        compose.onNodeWithTag("contact-field-done:$id:NAME").performScrollTo().performClick()
+        settle { savedContacts().isEmpty() }
+
+        assertSays("已刪除")
+        compose.onAllNodes(hasTestTag("contact-input:$id:NAME")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 欄位改到一半App被關掉_重開那一欄還開著字還在() {
+        val id = addedContact()
+        type(id, ContactField.TITLE, "採購主")
+
+        rebuildPresenter()
+        openChat()
+
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$id:TITLE")))
+            .assert(hasText("採購主"))
+        assertEquals("還沒離開那一欄，不寫進聯絡人", "", savedContacts().single().title.orEmpty())
+    }
+
+    @Test
+    fun 聯絡人沒加成_品牌卡留著_再試一次只補聯絡人() {
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        api.contactCreateFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+
+        say("新增山霧美業，窗口林經理")
+        settle { count("「林經理」還沒加") > 0 }
+        assertEquals("山霧美業", cardName(api.brands.values.single().brandId))
+
+        compose.onNode(retryEndingWith(":1")).performClick()
+        settle { savedContacts().size == 1 }
+
+        assertEquals(1, api.brandCreateCalls.size)
+        assertEquals(1, api.contacts.size)
+        assertNever("還沒加")
+    }
+
+    @Test
+    fun 品牌沒建成_聯絡人標成沒做成_再試一次兩個都補上() {
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        api.createBrandFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+
+        say("新增山霧美業，窗口林經理")
+        settle { count("「林經理」還沒加") > 0 }
+        assertEquals(0, api.contactCreateCalls.size)
+
+        api.createBrandFailure = null
+        compose.onNode(retryEndingWith(":1")).performClick()
+        settle { savedContacts().size == 1 }
+
+        assertEquals(1, api.brands.size)
+        assertEquals(listOf(api.brands.values.single().brandId), savedContacts().single().brandIds)
+    }
+
+    @Test
+    fun 品牌撞到同名_聯絡人先等著_可加到原本那一家() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        show()
+        openChat()
+
+        say("新增山霧美業，窗口林經理")
+        assertEquals(0, api.contactCreateCalls.size)
+
+        compose.onNode(retryEndingWith(":1")).performClick()
+        settle { savedContacts().size == 1 }
+
+        assertEquals(listOf("brand_a"), savedContacts().single().brandIds)
+        assertEquals(1, api.brands.size)
+    }
+
+    @Test
+    fun 已有同名聯絡人_先列出那一位_按另外加一位才建() {
+        val first = addedContact()
+        api.chatModel = { plan(contact("林經理", "brand_a")) }
+
+        say("山霧美業的窗口還有林經理")
+
+        assertSays("已經有「林經理」了。要另外加一位嗎？")
+        assertEquals(1, savedContacts().size)
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { savedContacts().size == 2 }
+        assertTrue(savedContacts().any { it.id == first })
+    }
+
+    @Test
+    fun 電話已經是別人的_列出那一位不新增() {
+        addedContact(phones = listOf("〔電話1〕"), said = "山霧美業的窗口是林經理，0912-345-678")
+        api.chatModel = { plan(contact("陳店長", "brand_a", phones = listOf("〔電話1〕"))) }
+
+        say("山霧美業還有陳店長，0912-345-678")
+
+        assertSays("這個手機已經有聯絡人了。")
+        assertEquals(listOf("林經理"), savedContacts().map { it.name })
+    }
+
+    @Test
+    fun 送出中App被關掉_重開再試只有一位() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a")) }
+        api.contactCreateGate = CompletableDeferred()
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理")
+        settle { api.contactCreateCalls.size == 1 }
+
+        rebuildPresenter()
+        api.contactCreateGate = null
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { savedContacts().size == 1 }
+
+        assertEquals(1, api.contactCreateCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals(1, api.contacts.size)
+    }
+
+    @Test
+    fun 加聯絡人途中換帳號_不寫進新帳號() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a")) }
+        val gate = CompletableDeferred<Unit>()
+        api.contactCreateGate = gate
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理")
+        settle { api.contactCreateCalls.size == 1 }
+
+        val other = buildRepository(testVault(clock), "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        api.contactCreateGate = null
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertEquals(emptyList<Any>(), other.allContacts())
+        assertNull(ui().notice)
+    }
+
+    @Test
+    fun 復原收回這一位_品牌接著也能復原() {
+        api.chatModel = { plan(create("山霧美業"), contactInNewBrand("林經理", 0)) }
+        show()
+        openChat()
+        say("新增山霧美業，窗口林經理")
+        settle { savedContacts().size == 1 }
+
+        compose.onNode(undoEndingWith(":1")).performScrollTo().performClick()
+        settle { savedContacts().isEmpty() }
+        assertEquals(ContactState.CONTACT_STATE_DELETED, api.contacts.values.single().state)
+        assertSays("已復原")
+
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        settle { api.brands.isEmpty() }
+    }
+
+    @Test
+    fun 改過的聯絡人按復原_不收回並寫明留下哪一位() {
+        val id = addedContact()
+        type(id, ContactField.TITLE, "採購主任")
+        compose.onNodeWithTag("contact-field-done:$id:TITLE").performScrollTo().performClick()
+        settle { savedContacts().single().title == "採購主任" }
+
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertSays("你改過「林經理」了，留著沒收回。")
+        assertEquals(1, savedContacts().size)
+        assertEquals(0, api.contactDeleteCalls.size)
+    }
+
+    @Test
+    fun 同一位有兩張卡_點第一個節點的名字打得開() = twoCardsStayOpen(0)
+
+    @Test
+    fun 同一位有兩張卡_點第二個節點的名字打得開() = twoCardsStayOpen(1)
+
+    private fun twoCardsStayOpen(which: Int) {
+        val id = addedContact()
+        say("山霧美業的窗口還有林經理")
+        assertSays("已經有「林經理」了。要另外加一位嗎？")
+        val names = compose.onAllNodes(hasTestTag("contact-value:$id:NAME"))
+        names.assertCountEquals(2)
+
+        // 兩張卡不一定同時在畫面裡：先捲到看得到才點。
+        names[which].performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertTrue("點了名字，輸入框要留著讓他打字", exists("contact-input:$id:NAME"))
+    }
+
+    @Test
+    fun 名字改到一半就按復原_不收回那一位() {
+        val id = addedContact()
+        type(id, ContactField.NAME, "林美玉")
+
+        compose.onNode(undoEndingWith(":0")).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals("人改過的不收回", 0, api.contactDeleteCalls.size)
+        assertEquals(1, savedContacts().size)
+    }
+
+    @Test
+    fun 加聯絡人回應遺失_重開自動補拉後再試_電話還在() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"), email = "lin@shanwu.example")) }
+        api.loseNextContactResponse = true
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理，0912-345-678，信箱 lin@shanwu.example")
+        settle { count("「林經理」還沒加") > 0 }
+
+        rebuildPresenter()
+        settle { savedContacts().size == 1 }
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        // 補拉回來的那一位沒有電話；有電話＝再試那一次做完了（在背景執行緒，waitForIdle 等不到）。
+        settle { savedContacts().single().phone != null }
+
+        assertEquals(1, savedContacts().size)
+        assertEquals("0912-345-678", savedContacts().single().phone)
+    }
+
+    @Test
+    fun 送出中被關掉_雲端已收下_重開再送不說已經有() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = listOf("〔電話1〕"))) }
+        api.contactCreateGate = CompletableDeferred()
+        show()
+        openChat()
+        say("山霧美業的窗口是林經理，0912-345-678")
+        settle { api.contactCreateCalls.size == 1 }
+        api.contactCreateGate = null
+        kotlinx.coroutines.runBlocking { api.createContact(api.contactCreateCalls.single().request) }
+
+        rebuildPresenter()
+        settle { savedContacts().size == 1 }
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        settle { savedContacts().single().phone != null }
+
+        assertNever("已經有「林經理」了")
+        assertEquals("0912-345-678", savedContacts().single().phone)
+    }
+
+    @Test
+    fun 在品牌頁打開對話_送出時帶著那一家() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { ChatTurnResponse.getDefaultInstance() }
+        show()
+        compose.runOnUiThread { presenter.value.openBrand("brand_a") }
+        settle { ui().screen == T1Screen.Brand }
+        openChat()
+        say("新增窗口林經理")
+        settle { api.chatCalls.isNotEmpty() }
+        assertEquals("brand_a", api.chatCalls.last().currentBrandId)
+    }
+
+    @Test
+    fun 一句兩家同名窗口_一家失敗_那一家還能再試() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "晴禾選品")
+        api.chatModel = { plan(contact("林經理", "brand_a"), contact("林經理", "brand_b")) }
+        api.contactCreateFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
+        show()
+        openChat()
+        say("山霧美業和晴禾選品的窗口都是林經理")
+        settle { savedContacts().size == 1 }
+        compose.onAllNodes(retryEndingWith(":0")).assertCountEquals(1)
+    }
+
+    @Test
+    fun 聯絡人頁斷網改名字就按返回_沒存成要讓他知道() = leavePageUnsaved(offline = true, ContactField.NAME, "林美玉")
+
+    @Test
+    fun 聯絡人頁Email打錯就按返回_沒存成要讓他知道() = leavePageUnsaved(offline = false, ContactField.EMAIL, "lin@")
+
+    private fun leavePageUnsaved(offline: Boolean, field: ContactField, text: String) {
+        val id = addedContact()
+        closeChat()
+        compose.runOnUiThread { presenter.value.openEditContact(id) }
+        settle { exists("contact-editor") }
+        if (offline) network.setOnline(false)
+        type(id, field, text)
+
+        pressSystemBack()
+        compose.waitForIdle()
+
+        assertEquals("林經理", savedContacts().single().name)
+        assertEquals("", savedContacts().single().email.orEmpty())
+        assertTrue(
+            "沒存成卻什麼都沒說：notice=${ui().notice} editor=${ui().contactEditor != null}",
+            ui().notice != null || ui().contactEditor != null,
+        )
+    }
+
+    private fun contact(
+        name: String,
+        brandId: String,
+        phones: List<String> = emptyList(),
+        email: String = "",
+    ): ChatAction = ChatAction.newBuilder()
+        .setAction("contact.create")
+        .setContactCreate(ChatContactCreate.newBuilder().setName(name).setBrandId(brandId).addAllPhones(phones).setEmail(email))
+        .build()
+
+    private fun contactInNewBrand(name: String, actionIndex: Int): ChatAction = ChatAction.newBuilder()
+        .setAction("contact.create")
+        .setContactCreate(ChatContactCreate.newBuilder().setName(name).setBrandActionIndex(actionIndex))
+        .build()
+
+    /** 對話裡加好一位「山霧美業／林經理」，回傳他的 id。 */
+    private fun addedContact(phones: List<String> = emptyList(), said: String = "山霧美業的窗口是林經理"): String {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(contact("林經理", "brand_a", phones = phones)) }
+        show()
+        openChat()
+        say(said)
+        settle { savedContacts().size == 1 }
+        return savedContacts().single().id
+    }
+
+    private fun savedContacts() = repository.allContacts()
+
+    private fun tapValue(id: String, field: ContactField) {
+        compose.onNodeWithTag("contact-value:$id:${field.name}").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun type(id: String, field: ContactField, text: String) {
+        if (field !in BASIC && !exists("contact-value:$id:${field.name}")) {
+            compose.onNodeWithTag("contact-card-more:$id").performScrollTo().performClick()
+        }
+        tapValue(id, field)
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("contact-input:$id:${field.name}"))).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    /** 卡片上那一欄顯示的值（不含欄名）。 */
+    private fun shownValue(id: String, field: ContactField): String {
+        if (field !in BASIC && !exists("contact-value:$id:${field.name}")) {
+            compose.onNodeWithTag("contact-card-more:$id").performScrollTo().performClick()
+        }
+        val texts = compose.onNodeWithTag("contact-value:$id:${field.name}").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text.replace("\u2060", "").replace("\u00A0", " ") }
+        return texts.last()
+    }
+
+    private fun undoEndingWith(suffix: String) = SemanticsMatcher("chat-undo 結尾 $suffix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-undo:") && it.endsWith(suffix) } == true
     }
 
     private fun show() {
@@ -1526,5 +2036,6 @@ class ChatJourneyTest {
         const val WORKSPACE = "ws_dev_e2e"
         const val BRAND = "brand_back"
         const val DEAL = "deal_back"
+        val BASIC = listOf(ContactField.NAME, ContactField.PHONE, ContactField.LINE_NAME, ContactField.EMAIL)
     }
 }

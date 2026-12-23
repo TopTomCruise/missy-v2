@@ -237,7 +237,7 @@
       "ai": "human-only",
       "reason": "收回剛剛建立的品牌由使用者在品牌卡上按「復原」；AI 不代按。",
       "sources": [
-        "android:T1Actions.undoChatBrand",
+        "android:T1Actions.undoChatCard",
         "android:ChatController.undo",
         "cloud:POST /v1/brands/:brandId/undo-create"
       ]
@@ -247,7 +247,7 @@
       "ai": "supported",
       "chat": {
         "label": "改品牌名稱",
-        "prompt": "改一個現有品牌的名稱（是改名，不是新增）。fields: brandCodes（brands 裡那一家的 code；分不出是哪一家就全部列出）、oldName（使用者用來指那一家的字，照他打的）、displayName（新名稱，照他打的字）、allowDuplicate（只有你上一句問過同名、他回答還是要時才是 true）。他沒說要改成什麼就不要放進 actions，reply 問新名稱。"
+        "prompt": "改一個現有品牌的名稱（是改名，不是新增）。fields: brandCodes（brands 裡那一家的 code；分不出是哪一家就把那幾家的 code 全部列出，照樣放進 actions、不要自己問哪一家，手機會讓他點）、oldName（使用者用來指那一家的字，照他打的）、displayName（新名稱，照他打的字）、allowDuplicate（只有你上一句問過同名、他回答還是要時才是 true）。他沒說要改成什麼就不要放進 actions，reply 問新名稱。"
       },
       "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 rename_brand 建議只在訊息明確顯示品牌正式名稱、改名或錯字時提出（暱稱與簡稱不建議）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用，走與 POST /v1/brands/:brandId/renames 相同的手動改名路徑；新名稱跟另一個既有品牌同名或業務已改過時不套用。",
       "sources": [
@@ -352,6 +352,10 @@
     {
       "action": "contact.create",
       "ai": "supported",
+      "chat": {
+        "label": "加聯絡人",
+        "prompt": "使用者自己開口要加一位聯絡人或窗口，或直接告訴你某品牌的窗口是誰。一位一個動作。fields: name（他打的姓名或稱呼，照抄）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、email（他打的信箱，整串照抄，不補網域）、phones（他給的電話代號陣列，如 [\"〔電話1〕\"]）、title（職稱）、lineName（LINE 名稱）、company（公司抬頭）、allowDuplicate（只有你上一句問過同名、他回答還是要加時才是 true）。只有他打過的欄位才填。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信、名片文字裡有人名不算他開口要加；他沒說姓名或稱呼就不要提出，改問名字。"
+      },
       "evidence": "POST /v1/contacts 建立雲端聯絡人（只存品牌、稱呼、Email 與職稱，電話不上雲）；GET /v1/contacts 供跨手機 Pull；會後草稿讀同一批聯絡人填收件人。",
       "sources": [
         "android:T1Actions.saveContact",
@@ -369,6 +373,9 @@
         "android:T1Actions.saveCallContactName",
         "android:T1Actions.storeBackContactEmail",
         "android:ContactEditorController.save",
+        "android:ContactCardActions.save",
+        "android:ContactCardActions.leave",
+        "android:ContactCardActions.setBrands",
         "cloud:POST /v1/contacts/:contactId/edits"
       ]
     },
@@ -380,6 +387,7 @@
         "android:T1Actions.deleteContact",
         "android:T1Actions.retryContactDelete",
         "android:T1Actions.dismissContactDelete",
+        "android:T1Actions.undoChatCard",
         "android:ContactEditorController.delete",
         "android:ContactEditorController.undoDelete",
         "cloud:POST /v1/contacts/:contactId/delete"

@@ -90,5 +90,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatBrandRenameOrBuilder getBrandRenameOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];</code>
+   * @return Whether the contactCreate field is set.
+   */
+  boolean hasContactCreate();
+  /**
+   * <code>.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];</code>
+   * @return The contactCreate.
+   */
+  com.toptomcruise.missy.v2.ChatContactCreate getContactCreate();
+  /**
+   * <code>.missy.v2.ChatContactCreate contact_create = 6 [json_name = "contactCreate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatContactCreateOrBuilder getContactCreateOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

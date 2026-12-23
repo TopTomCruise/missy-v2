@@ -89,6 +89,17 @@ class ContactDeletes(
 
     fun undo(clientMutationId: String): Boolean = engine.undo(clientMutationId) != null
 
+    /** 對話裡的「復原」本身就是反悔（票 #375）：不再等 4 秒，立刻送；回傳有沒有刪掉。 */
+    suspend fun now(contact: Contact): Boolean {
+        val id = start(contact, contact.cloudRevision) ?: return false
+        engine.expireUndoWindows(id)
+        flush()
+        val gone = vault.contact(contact.id) == null
+        // 沒刪成就當沒按過：卡片留著，使用者可以再按一次。
+        if (!gone) dismiss(contact.id)
+        return gone
+    }
+
     /** 離開 App（票 #364）：還在復原窗的刪除立刻到期；送出走 [flush]。 */
     fun expireUndoWindows(): List<String> = engine.expireUndoWindows()
 

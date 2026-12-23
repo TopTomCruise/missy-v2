@@ -1248,7 +1248,9 @@ interface T1Actions {
     fun setChatDraft(text: String) = Unit
     fun sendChat(text: String) = Unit
     fun retryChat(entryId: String) = Unit
-    fun undoChatBrand(entryId: String) = Unit
+    fun undoChatCard(entryId: String) = Unit
+    /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
+    val contactCards: ContactCardActions get() = ContactCardActions.None
     // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
     // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit
@@ -1530,6 +1532,8 @@ data class T1Ui(
     val statusApplyActive: Boolean = false,
     /** 票 #230：新增／編輯聯絡人全頁；null＝不在編輯頁。 */
     val contactEditor: ContactEditorView? = null,
+    /** 票 #375：編輯既有聯絡人時那一張卡。 */
+    val contactCard: ContactCardState? = null,
     /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */
     val mailContacts: MailContactsView? = null,
     val callNameSave: CallNameSaveView? = null,
