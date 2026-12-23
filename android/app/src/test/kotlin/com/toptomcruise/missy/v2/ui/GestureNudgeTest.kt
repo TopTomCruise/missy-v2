@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -189,5 +190,64 @@ class GestureNudgeTest {
         assertTrue("往左露出稍後：$leftSide", leftSide < -30f)
         assertTrue("最後回原位：$end", abs(end) < 1f)
         assertEquals(setOf("draft"), actions.seen)
+    }
+
+    /** 捲到那張卡、一路量它的左右位移：往右最多與往左最多各多少 dp。 */
+    private fun travelAfterScrollingTo(ui: T1Ui, tag: String, actions: NudgeActions): Pair<Float, Float> {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { T1CatalogScreen(ui, actions = actions) }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val rest = rawLeftOf(tag)
+        compose.onNodeWithTag(tag).performScrollTo()
+        var right = 0f
+        var left = 0f
+        repeat(200) {
+            compose.mainClock.advanceTimeBy(16)
+            val travel = (rawLeftOf(tag) - rest) / 2f
+            right = maxOf(right, travel)
+            left = minOf(left, travel)
+        }
+        compose.mainClock.autoAdvance = true
+        return right to left
+    }
+
+    private fun assertNudgesBothSides(ui: T1Ui, tag: String, key: String) {
+        val actions = NudgeActions()
+        val (right, left) = travelAfterScrollingTo(ui, tag, actions)
+        assertTrue("$key 卡要往右露出（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
+        assertTrue("$key 卡要往左露出（實測 ${left}dp）", left < -30f)
+        assertTrue("$key 卡要記成播過：${actions.seen}", key in actions.seen)
+    }
+
+    @Test
+    fun 歸屬卡第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.S1)
+        assertNudgesBothSides(ui, "deal-action-swipe:${requireNotNull(ui.draft).draftId}", "deal")
+    }
+
+    @Test
+    fun 客戶希望卡第一次出現左右都輕推() =
+        assertNudgesBothSides(catalogUi(T1StateId.S23), "fact-swipe:fact_wudian_hope", "fact")
+
+    @Test
+    fun 到期待辦卡第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.N3)
+        assertNudgesBothSides(ui, "todo-open:${requireNotNull(ui.due).todoId}", "due")
+    }
+
+    @Test
+    fun 已加入的待辦第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.S23)
+        val id = requireNotNull(ui.dealPage).todos.first().todoId
+        assertNudgesBothSides(ui, "todo-action-swipe:$id", "added")
+    }
+
+    @Test
+    fun 待查卡第一次出現往右輕推() {
+        val actions = NudgeActions()
+        val (right, left) = travelAfterScrollingTo(catalogUi(T1StateId.D13), "pending-action-swipe:q1", actions)
+        assertTrue("往右露出確認無誤（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
+        assertTrue("沒有左滑就不往左（實測 ${left}dp）", abs(left) < 1f)
+        assertTrue("要記成播過：${actions.seen}", "facet" in actions.seen)
     }
 }

@@ -37,7 +37,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,6 +55,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,13 +128,16 @@ fun SwipeCard(
     val nudgeOffset = remember { Animatable(0f) }
     var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
     val nudgePx = with(density) { MissyMotion.NUDGE_TRAVEL.toPx() }
-    val nudgePeakAt = MissyMotion.NUDGE_DELAY_MILLIS + (MissyMotion.NUDGE_MILLIS * 0.4f).roundToInt()
-    val nudgeEndAt = MissyMotion.NUDGE_DELAY_MILLIS + MissyMotion.NUDGE_MILLIS
+    // 捲動欄會先組好畫面外的卡；等它真的進到畫面才播、才記成播過。
+    // 用 Deferred 直接叫醒輕推，不經畫面狀態：定位回呼裡改狀態要等下一輪才生效。
+    val reachedScreen = remember { CompletableDeferred<Unit>() }
+    val minShownPx = with(density) { MissyMotion.NUDGE_MIN_VISIBLE.toPx() }
 
     // 首次輕推：延遲 400ms 後 900ms 內 0→右 44dp→0→左 44dp→0；沒有那一側就停在原位。
     LaunchedEffect(nudge?.key, reduced, rightEnabled, leftEnabled) {
         val spec = nudge ?: return@LaunchedEffect
         if (!rightEnabled && !leftEnabled) return@LaunchedEffect
+        reachedScreen.await()
         if (spec.seen()) return@LaunchedEffect
         spec.onPlayed()
         val right = if (rightEnabled) nudgePx else 0f
@@ -207,7 +213,13 @@ fun SwipeCard(
     // 動作層只有真的被拖開（offsetX 拉開該側）才可點；靜止、首次輕推的位移都只是意符，不攔截點擊。
     val rightTrayActive = rightEnabled && !firing && offsetX > 0f
     val leftTrayActive = leftEnabled && !firing && offsetX < 0f
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier.fillMaxWidth().onGloballyPositioned { card ->
+            val height = card.size.height.toFloat()
+            // boundsInWindow 已扣掉捲動欄裁掉的部分。
+            if (height > 0f && card.boundsInWindow().height >= minOf(height, minShownPx)) reachedScreen.complete(Unit)
+        },
+    ) {
         // 靜止時左右各露 4dp 動作底層邊：動作層比前景卡寬 8dp、置中，外側 4dp 是 border.strong。
         Box(Modifier.matchParentSize()) {
             Row(

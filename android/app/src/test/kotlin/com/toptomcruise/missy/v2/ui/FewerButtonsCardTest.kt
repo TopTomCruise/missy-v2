@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import com.toptomcruise.missy.v2.PendingStatus
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -292,8 +295,37 @@ class FewerButtonsCardTest {
         val items = pagerItems(ui.draft)
         show(ui.copy(pagerIndex = items.lastIndex))
 
-        compose.onNodeWithTag("pager-finish").performScrollTo().performClick()
+        compose.onNodeWithTag("pager-finish-filled").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("nextPager"), actions.calls)
+    }
+
+    @Test
+    fun 最後一件是沒回答的待查_結束用外框_答完才實心() {
+        val ui = catalogUi(T1StateId.FP)
+        val draft = requireNotNull(ui.draft).copy(todos = emptyList(), letters = emptyList())
+        val items = pagerItems(draft)
+        assertTrue("示意資料要有待查件", items.isNotEmpty() && items.last().kind == PagerKind.Pending)
+        val state = mutableStateOf(ui.copy(draft = draft, pagerIndex = items.lastIndex))
+        compose.setContent { T1CatalogScreen(state.value, actions = actions) }
+        compose.waitForIdle()
+
+        // 翻頁器同時畫著前一頁，只看目前這一頁的鈕。
+        fun finish(style: String): Int = compose.onAllNodes(
+            hasTestTag("pager-finish-$style") and hasAnyAncestor(hasTestTag("pager-card-${items.lastIndex}")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().size
+
+        // 同一畫面的實心主按鈕留給「送出」（DESIGN §1 第 5 條）。
+        assertEquals(1, finish("outline"))
+        assertEquals(0, finish("filled"))
+
+        val answered = draft.pending.map {
+            if (it.id == items.last().id) it.copy(status = PendingStatus.PENDING_STATUS_ANSWERED) else it
+        }
+        state.value = state.value.copy(draft = draft.copy(pending = answered))
+        compose.waitForIdle()
+        assertEquals(1, finish("filled"))
+        assertEquals(0, finish("outline"))
     }
 }

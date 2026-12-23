@@ -279,6 +279,9 @@ private fun PagerActions(
     val todo = if (item.kind == PagerKind.Todo) draft?.todos?.firstOrNull { it.id == item.id } else null
     val open = todo?.state == TodoState.TODO_STATE_SUGGESTED && draft?.todoSync?.get(item.id)?.stopped != true
     val last = !controls.canNext
+    // 沒回答的待查件上，同一畫面的實心主按鈕留給「送出」。
+    val unanswered = item.kind == PagerKind.Pending &&
+        draft?.pending?.firstOrNull { it.id == item.id }?.status == PendingStatus.PENDING_STATUS_OPEN
     if (!open && !last) return
     Row(
         Modifier.fillMaxWidth(),
@@ -286,7 +289,7 @@ private fun PagerActions(
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
         if (last && open) {
-            SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish"))
+            SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-outline"))
         }
         Spacer(Modifier.weight(1f))
         if (todo != null && open) {
@@ -311,8 +314,10 @@ private fun PagerActions(
                 enabled = todo.actions.add,
                 modifier = Modifier.testTag("todo-action:ADD:pager"),
             )
+        } else if (unanswered) {
+            SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-outline"))
         } else {
-            PrimaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish"))
+            PrimaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-filled"))
         }
     }
 }

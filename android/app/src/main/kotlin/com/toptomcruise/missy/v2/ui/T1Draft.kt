@@ -119,7 +119,6 @@ data class TermEditState(
 
 class DraftSession(
     private val ui: T1Ui,
-    /** 展開中的原話由畫面持有並保存：離開草稿頁再返回要還在（票 #340）。 */
 ) {
     val state = ui.stateId
     var tab by mutableStateOf(

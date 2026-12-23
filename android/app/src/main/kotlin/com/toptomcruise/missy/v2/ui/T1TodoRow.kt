@@ -45,8 +45,7 @@ import kotlinx.coroutines.delay
 /**
  * 案子頁與草稿頁「已加入」共用的待辦列（票 #244）：
  * - 直接用 [SwipeCard]：右滑完成、左滑稍後，底下露出 done.tint 勾／sunken 時鐘與文字；未過門檻放手彈回。
- * - 同義動作照案情卡（PR #207）的位置與樣式：卡片下方靠右的「稍後」「完成」小膠囊，
- *   加上左側方框本身可點＝完成；手勢的 TalkBack 自訂動作沿用 [SwipeCard]。
+ * - 卡上只放「移除」；完成與稍後靠滑動與 TalkBack 自訂動作，不放同義按鈕（票 #372）。
  * - 動作一律呼叫既有的 [T1Actions.todo]；能不能按只問資料層給的 [TodoActionAvailability]。
  */
 @Composable

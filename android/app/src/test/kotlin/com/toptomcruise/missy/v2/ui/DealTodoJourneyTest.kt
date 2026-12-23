@@ -1352,6 +1352,29 @@ class DealTodoJourneyTest {
 
     // ---------------------------------------------------------------- 駕駛
 
+    @Test
+    fun 案子頁已加入的待辦按移除_可復原_到時只送一次() {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表寄給林經理", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-action:REMOVE:todo_a")
+        compose.onNodeWithTag("todo-action:REMOVE:todo_a").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+        waitText("已移除")
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        waitTag("todo-row:todo_a")
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        assertTrue(api.sentMutations.isEmpty())
+
+        compose.onNodeWithTag("todo-action:REMOVE:todo_a").performScrollTo().performClick()
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_DISMISSED }
+        assertEquals(1, api.sentMutations.size)
+    }
+
     private fun showDealPage() {
         compose.setContent {
             MissyTheme { T1App(presenter) }

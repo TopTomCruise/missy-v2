@@ -78,11 +78,11 @@ class GestureSignifierGuardTest {
                 node.config.getOrNull(SemanticsProperties.EditableText) == null
         }.forEach { failures += "${id.name}｜節點掛了 OnLongClick（長按）：${labels(it).joinToString("／")}" }
 
-        val pager = id == T1StateId.D1P || id == T1StateId.FP
+        val pager = id in FLIP_STATES
         if (pager) {
             nodes.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
                 .flatMap(::labels)
-                .filter { it == "上一件" || it == "下一件" || it == "跳過這件" || it.contains("更多動作") }
+                .filter { it.startsWith("上一件") || it.startsWith("下一件") || it == "跳過這件" || it.contains("更多動作") }
                 .forEach { failures += "${id.name}｜逐項處理不該再有「$it」" }
         }
 
@@ -120,7 +120,9 @@ class GestureSignifierGuardTest {
             key(generation.intValue) { T1CatalogScreen(ui.value, testTag = tag.value) }
         }
         val scans = T1StateId.entries.map { scan(it) } +
-            scan(T1StateId.FP, catalogUi(T1StateId.FP).copy(pagerIndex = 2))
+            scan(T1StateId.FP, catalogUi(T1StateId.FP).copy(pagerIndex = 2)) +
+            // 狀況更新逐項看的第二件：底部按鈕跟第一件不一樣。
+            scan(T1StateId.S8, secondStatusPage())
         val failures = scans.flatMap { it.failures }.distinct()
         val report = java.io.File("build/reports/ui372-gesture-guard.txt").apply {
             parentFile?.mkdirs()
@@ -131,7 +133,15 @@ class GestureSignifierGuardTest {
         assertEquals("掃到的滑動動作", RIGHT_LABELS + LEFT_LABEL, scans.flatMap { it.swipeLabels }.toSet())
     }
 
+    private fun secondStatusPage(): T1Ui {
+        val base = catalogUi(T1StateId.S8)
+        return base.copy(statusPager = requireNotNull(base.statusPager).copy(index = 1))
+    }
+
     private companion object {
+        /** 能左右滑翻件的畫面：逐項處理與狀況更新逐項看。 */
+        val FLIP_STATES = setOf(T1StateId.D1P, T1StateId.FP, T1StateId.S8, T1StateId.S25)
+
         const val LEFT_LABEL = "稍後"
         val RIGHT_LABELS = setOf("確認歸入", "改成已確認", "確認無誤", "加入待辦", "完成")
 

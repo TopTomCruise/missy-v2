@@ -1178,11 +1178,11 @@ fun removalReasonLabel(reason: SuppressionReason): String = TODO_REMOVAL_REASON_
 fun suppressionReasonOfLabel(label: String): SuppressionReason? =
     TODO_REMOVAL_REASON_LABELS_BY_REASON.entries.firstOrNull { it.value == label }?.key
 
-/** 首頁「稍後」與逐項處理 ⋯「稍後」共用同一句快訊文案。 */
+/** 草稿卡稍後的快訊文案。 */
 internal fun draftSnoozedMessage(wakeLabel: String): String =
     "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
 
-/** 首次輕推全 App 只播一次：所有卡片共用同一個本機設定 key（不再綁草稿或待辦 id）。 */
+/** 建議待辦卡首次輕推的本機設定 key（不綁草稿或待辦 id）；每種卡各一個。 */
 internal const val TODO_NUDGE_KEY = "first"
 
 /** 待辦文字編輯的本機稿：一起記打開編輯時看到的原文與版號，送出才不會拿沒看過的新版號蓋掉雲端。 */
