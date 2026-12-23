@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.undoCreateBrand
 import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

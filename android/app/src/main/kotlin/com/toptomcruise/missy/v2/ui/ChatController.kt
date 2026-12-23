@@ -55,7 +55,7 @@ internal class ChatController(
         val data = repository() ?: return ChatView(online = online())
         val brands = brandNames.list()
         val rows = brands.rows.associateBy { it.brandId }
-        val entries = data.chatLog.entries()
+        val entries = data.chat.log.entries()
         val items = entries.map { entry ->
             when (entry.kind) {
                 ChatKind.USER -> {
@@ -105,7 +105,7 @@ internal class ChatController(
                 entry.state == ChatState.USED -> BrandUndoResult.IN_USE
                 else -> null
             },
-            canUndo = entry.state == ChatState.CREATED && row != null && data.brandUnused(id),
+            canUndo = entry.state == ChatState.CREATED && row != null && data.chat.brandUnused(id),
             undoing = entry.id in working,
         )
     }
@@ -130,7 +130,7 @@ internal class ChatController(
             state = ChatState.SENDING,
             createdAtMs = clock(),
         )
-        data.chatLog.add(entry)
+        data.chat.log.add(entry)
         draft = ""
         draftSeq++
         notice = null
@@ -139,12 +139,12 @@ internal class ChatController(
 
     fun retry(entryId: String) {
         val data = repository() ?: return
-        val entry = data.chatLog.entry(entryId) ?: return
+        val entry = data.chat.log.entry(entryId) ?: return
         if (working.isNotEmpty() || !online()) return
         notice = null
         if (entry.kind == ChatKind.USER && entry.state != ChatState.DONE) {
             val again = entry.copy(state = ChatState.SENDING)
-            data.chatLog.update(again)
+            data.chat.log.update(again)
             work(data, entry.id) { turn(data, again) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
@@ -153,7 +153,7 @@ internal class ChatController(
 
     fun undo(entryId: String) {
         val data = repository() ?: return
-        val entry = data.chatLog.entry(entryId) ?: return
+        val entry = data.chat.log.entry(entryId) ?: return
         val brandId = entry.card?.id ?: return
         if (working.isNotEmpty() || entry.state != ChatState.CREATED) return
         notice = null
@@ -161,8 +161,8 @@ internal class ChatController(
             val result = brandNames.undoFromChat(brandId)
             if (repository() !== data) return@work
             when (result) {
-                BrandUndoResult.Undone -> data.chatLog.update(entry.copy(state = ChatState.UNDONE))
-                BrandUndoResult.InUse -> data.chatLog.update(entry.copy(state = ChatState.USED))
+                BrandUndoResult.Undone -> data.chat.log.update(entry.copy(state = ChatState.UNDONE))
+                BrandUndoResult.InUse -> data.chat.log.update(entry.copy(state = ChatState.USED))
                 is BrandUndoResult.Failed -> notice = result.message
             }
         }
@@ -187,18 +187,18 @@ internal class ChatController(
             val mask = PhoneMask()
             val request = request(data, entry, mask)
             val response = try {
-                data.chatTurn(request)
+                data.chat.turn(request)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: ApiException) {
                 if (repository() === data) failed(data, entry, error)
                 return
             } catch (_: Exception) {
-                if (repository() === data) data.chatLog.update(entry.copy(state = ChatState.FAILED))
+                if (repository() === data) data.chat.log.update(entry.copy(state = ChatState.FAILED))
                 return
             }
             if (repository() !== data) return
-            unmask(response, mask).also { data.chatLog.update(entry.copy(actions = ProtoJson.write(it))) }
+            unmask(response, mask).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
         }
         execute(data, entry, plan)
     }
@@ -208,16 +208,16 @@ internal class ChatController(
         val final = error.isQuota || !error.retryable
         if (final) notice = error.message
         if (final && draft.isBlank()) {
-            data.chatLog.remove(entry.id)
+            data.chat.log.remove(entry.id)
             draft = entry.text
             draftSeq++
         } else {
-            data.chatLog.update(entry.copy(state = ChatState.FAILED))
+            data.chat.log.update(entry.copy(state = ChatState.FAILED))
         }
     }
 
     private fun request(data: MissyRepository, entry: ChatEntry, mask: PhoneMask): ChatTurnRequest {
-        val before = data.chatLog.entries()
+        val before = data.chat.log.entries()
             .takeWhile { it.id != entry.id }
             .filter { it.text.isNotBlank() && (it.kind != ChatKind.USER || it.state == ChatState.DONE) }
         // 歷史每次送出前都重新遮蔽，同一份對照表。
@@ -254,7 +254,7 @@ internal class ChatController(
                 ChatAction.FieldsCase.BRAND_CREATE -> {
                     create(data, entry.id, index, action) { checked ->
                         saved.setActions(index, checked)
-                        data.chatLog.update(entry.copy(actions = ProtoJson.write(saved)))
+                        data.chat.log.update(entry.copy(actions = ProtoJson.write(saved)))
                     }
                     if (repository() !== data) return
                 }
@@ -265,10 +265,10 @@ internal class ChatController(
         if (leaving.isNotEmpty() && !attended()) {
             // 使用者已經離開：留著讓他回來按「再送一次」，不替他換畫面或開麥克風。
             val rest = ChatTurnResponse.newBuilder().addAllActions(leaving)
-            data.chatLog.update(entry.copy(state = ChatState.FAILED, actions = ProtoJson.write(rest)))
+            data.chat.log.update(entry.copy(state = ChatState.FAILED, actions = ProtoJson.write(rest)))
             return
         }
-        data.chatLog.update(entry.copy(state = ChatState.DONE, actions = null))
+        data.chat.log.update(entry.copy(state = ChatState.DONE, actions = null))
         leaving.forEachIndexed { index, action ->
             when {
                 action.hasRecordingStart() -> startRecording()
@@ -286,7 +286,7 @@ internal class ChatController(
         onChecked: (ChatAction) -> Unit,
     ) {
         val id = "$userId:$index"
-        if (data.chatLog.entry(id) != null) return
+        if (data.chat.log.entry(id) != null) return
         val wanted = action.brandCreate
         val name = wanted.displayName.trim()
         val checked = action.toBuilder().setBrandCreate(wanted.toBuilder().setCreateDuplicate(true)).build()
@@ -331,9 +331,9 @@ internal class ChatController(
         when (result) {
             is BrandCreateResult.Created -> {
                 show(data, "${failed.id}:ok", CREATED_TEXT, ChatState.CREATED, result.brand.brandId)
-                data.chatLog.remove(failed.id)
+                data.chat.log.remove(failed.id)
             }
-            is BrandCreateResult.Failed -> data.chatLog.update(failed.copy(text = failedText(name, result)))
+            is BrandCreateResult.Failed -> data.chat.log.update(failed.copy(text = failedText(name, result)))
         }
     }
 
@@ -342,10 +342,10 @@ internal class ChatController(
     private fun failedText(name: String, result: BrandCreateResult.Failed) = "沒建成「$name」：${result.message}"
 
     private fun say(data: MissyRepository, id: String, text: String, state: ChatState, actions: String? = null) =
-        data.chatLog.add(ChatEntry(id, ChatKind.MISSY, text, state, actions = actions, createdAtMs = clock()))
+        data.chat.log.add(ChatEntry(id, ChatKind.MISSY, text, state, actions = actions, createdAtMs = clock()))
 
     private fun show(data: MissyRepository, id: String, text: String, state: ChatState, brandId: String) =
-        data.chatLog.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), createdAtMs = clock()))
+        data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), createdAtMs = clock()))
 
     private companion object {
         /** 只有動作真的成功才寫這句。 */

@@ -107,10 +107,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
-import com.toptomcruise.missy.v2.ChatTurnRequest
-import com.toptomcruise.missy.v2.ChatTurnResponse
-import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
-import com.toptomcruise.missy.v2.data.chat.ChatLog
+import com.toptomcruise.missy.v2.data.chat.ChatCloud
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -212,7 +209,7 @@ class MissyRepository(
     private val processor: ProcessingCoordinator,
     private val clock: Clock,
     private val appContext: Context,
-    private val connectivity: NetworkMonitor,
+    internal val connectivity: NetworkMonitor,
     /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
     val workspaceId: String,
     private val deviceId: () -> String,
@@ -249,8 +246,8 @@ class MissyRepository(
     private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
-    private val brandCatalog = BrandCatalog(vault, cloudApi)
-    private val chatApi: CloudApi? = cloudApi
+    internal val brandCatalog = BrandCatalog(vault, cloudApi)
+    val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog)
     /** 票 #291／#292 聯絡人上雲：Pull、新增、修改、刪除。 */
     val contactCloud = ContactCloud(
         vault = vault,
@@ -2883,35 +2880,6 @@ class MissyRepository(
             BrandCreateResult.Failed(message)
         } catch (_: Exception) {
             BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
-        }
-    }
-
-    // ---------------------------------------------------------------- 票 #374 和 Missy 對話
-
-    val chatLog = ChatLog(vault, workspaceId)
-
-    /** 只聽懂：要做什麼回來再走畫面上同一個動作。呼叫端已經把電話換成代號。 */
-    suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse =
-        (chatApi ?: throw ApiException("unsupported_action", 400, "現在不能對話")).chatTurn(request)
-
-    /** 剛建好、沒改過名、底下沒有商機、聯絡人、草稿（雲端復原時還會再守一次）。 */
-    fun brandUnused(brandId: String): Boolean =
-        brandRevision(brandId) == 1L &&
-            vault.allDeals().none { it.brandId == brandId } &&
-            vault.contactsForBrand(brandId).isEmpty() &&
-            vault.allDrafts().none { row -> runCatching { parseDraft(row.payload_json).brandId }.getOrNull() == brandId }
-
-    suspend fun undoCreateBrand(brandId: String): BrandUndoResult {
-        if (!connectivity.isOnlineNow()) return BrandUndoResult.Failed(BrandCreateResult.NO_NETWORK)
-        return try {
-            brandCatalog.undoCreate(brandId)
-            BrandUndoResult.Undone
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: ApiException) {
-            if (error.status == 409) BrandUndoResult.InUse else BrandUndoResult.Failed(error.message.ifBlank { BrandUndoResult.UNAVAILABLE })
-        } catch (_: Exception) {
-            BrandUndoResult.Failed(BrandUndoResult.UNAVAILABLE)
         }
     }
 

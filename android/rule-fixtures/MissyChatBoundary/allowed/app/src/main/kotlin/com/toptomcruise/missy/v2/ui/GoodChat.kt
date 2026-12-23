@@ -4,10 +4,10 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 
 class GoodChatController(private val data: MissyRepository, private val brands: BrandNames) {
     fun create() {
-        data.chatTurn("新增山霧美業")
+        data.chat.turn("新增山霧美業")
         brands.createFromChat("req", "山霧美業")
-        data.chatLog.add("加好了。")
-        data.brandUnused("brand_1")
+        data.chat.log.add("加好了。")
+        data.chat.brandUnused("brand_1")
     }
 }
 

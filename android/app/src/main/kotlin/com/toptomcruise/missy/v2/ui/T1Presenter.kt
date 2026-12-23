@@ -322,11 +322,7 @@ class T1Presenter(
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         startRecording = { missyRecord() },
-        updateStatus = {
-            val any = this.repository?.brandsWithDeals()?.isNotEmpty() == true
-            if (any) missyUpdateStatus()
-            any
-        },
+        updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
         attended = { missyStep != null && foreground }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )

@@ -21,7 +21,7 @@ import org.jetbrains.uast.getContainingUFile
 /**
  * Ticket #374: the conversation with Missy only understands; what it does goes through the same action the screen
  * button uses. In the chat's UI files (`ui` package, name containing `Chat`) the data layer is closed except for the
- * listed reads and `chatTurn`, so a new write path is red until someone adds it here on purpose. The brand card is the
+ * conversation's own `data.chat` (its log and read-only cloud turn), so a new write path is red until someone adds it here on purpose. The brand card is the
  * brand list's row, so the chat may not assemble its own from `BrandMonogram`.
  */
 class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
@@ -73,7 +73,7 @@ class MissyChatBoundaryDetector : Detector(), SourceCodeScanner {
             "${DATA}brand.BrandCreateResult",
             "${DATA}brand.BrandUndoResult",
         )
-        private val REPOSITORY_READS = setOf("chatTurn", "getChatLog", "chatLog", "brandUnused")
+        private val REPOSITORY_READS = setOf("getChat", "chat")
 
         private fun allowed(owner: String, name: String): Boolean =
             VALUE_TYPES.any { if (it.endsWith(".")) owner.startsWith(it) else owner == it || owner.startsWith("$it.") } ||

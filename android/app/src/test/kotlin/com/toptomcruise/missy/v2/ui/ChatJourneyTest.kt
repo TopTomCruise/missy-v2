@@ -484,8 +484,8 @@ class ChatJourneyTest {
         gate.complete(Unit)
         compose.waitForIdle()
 
-        assertEquals(emptyList<Any>(), other.chatLog.entries())
-        assertEquals(listOf("新增山霧美業"), repository.chatLog.entries().map { it.text })
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertEquals(listOf("新增山霧美業"), repository.chat.log.entries().map { it.text })
         assertEquals(0, api.brandCreateCalls.size)
     }
 
@@ -690,7 +690,7 @@ class ChatJourneyTest {
         api.chatGate = null
         api.chatModel = { ChatTurnResponse.getDefaultInstance() }
         api.brands.clear()
-        repository.chatLog.entries().forEach { repository.chatLog.remove(it.id) }
+        repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
         kotlinx.coroutines.runBlocking { repository.refreshBrandCatalog() }
         compose.runOnUiThread { presenter.value.setChatDraft("") }
         compose.waitForIdle()
