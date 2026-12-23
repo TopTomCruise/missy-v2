@@ -1,11 +1,12 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.brand.brandListRows
+import com.toptomcruise.missy.v2.data.timeline.TimelineWrites
 import android.content.Context
 import android.os.StatFs
 import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
 import com.toptomcruise.missy.v2.Brand
-import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterAttachment
@@ -38,7 +39,6 @@ import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.brand.BrandListEntry
 import com.toptomcruise.missy.v2.data.brand.BrandListRead
-import com.toptomcruise.missy.v2.data.brand.brandListEntries
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
@@ -248,6 +248,7 @@ class MissyRepository(
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     internal val brandCatalog = BrandCatalog(vault, cloudApi)
+    val timeline = TimelineWrites(vault, cloudApi, brandCatalog, workspaceId, connectivity::isOnlineNow)
     val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog)
     /** 票 #291／#292 聯絡人上雲：Pull、新增、修改、刪除。 */
     val contactCloud = ContactCloud(
@@ -655,6 +656,8 @@ class MissyRepository(
                 done?.invoke()
             }
         }
+        // 票 #396：備註放在品牌目錄裡；別台改過，進這一頁就要看得到。
+        scope.launch(Dispatchers.IO) { brandCatalog.refresh() }
     }.flowOn(Dispatchers.IO)
 
     /** 這個帳號本機快取裡有案子的品牌（票 #342 的案子清單）。 */
@@ -2770,27 +2773,7 @@ class MissyRepository(
         }
     }
 
-    /** 更新時間取品牌、商機、事實與會議的最大值；會議看本機錄音與雲端轉寫完成時間（換手機仍有後者）。 */
-    fun brandList(): List<BrandListEntry> {
-        val updated = HashMap<String, Long>()
-        fun touch(brandId: String, atMs: Long) {
-            if (atMs > (updated[brandId] ?: 0L)) updated[brandId] = atMs
-        }
-        brandCatalog.cached().forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
-        val deals = vault.allDeals().filter { it.dealId.isNotBlank() }
-        deals.forEach { touch(it.brandId, it.updatedAt.toEpochMs()) }
-        fun touchFacts(brandId: String, facts: List<BrandFact>) =
-            facts.forEach { touch(brandId, maxOf(it.createdAt.toEpochMs(), it.confirmedAt.toEpochMs())) }
-        vault.allDealSnapshots().forEach { touchFacts(it.deal.brandId, it.factsList) }
-        val sessions = vault.allSessions().associateBy { it.recording_id }
-        vault.allDrafts().forEach { row ->
-            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return@forEach
-            touch(draft.brandId, draft.transcript.completedAt.toEpochMs())
-            sessions[draft.recordingId]?.let { touch(draft.brandId, it.ended_at ?: it.started_at) }
-            touchFacts(draft.brandId, draft.brandFactsList)
-        }
-        return brandListEntries(vault.selectableBrandNames(), deals, updated)
-    }
+    fun brandList(): List<BrandListEntry> = brandListRows(vault, brandCatalog, clock.nowMs(), zone())
 
     /** 品牌頁手動新增商機（票 #367）：只走連網。 */
     suspend fun createDeal(brandId: String, name: String, clientMutationId: String): DealWriteResult =

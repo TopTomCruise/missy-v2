@@ -1612,6 +1612,12 @@ class Vault(
         } else {
             incoming
         }
+        // 紀錄版號自己比（票 #396）：改名、改階段的回應可能帶著較舊的紀錄。
+        val notes = if (existing != null && existing.notes_revision > incoming.notesRevision) {
+            existing.notes_revision to existing.last_note_on
+        } else {
+            incoming.notesRevision to incoming.lastNoteOn
+        }
         val order = sortOrder ?: existing?.sort_order ?: ((q.selectAllDeals().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
         q.insertDeal(
             deal_id = deal.dealId,
@@ -1630,6 +1636,8 @@ class Vault(
             } else {
                 ProtoJson.write(Deal.newBuilder().addAllStageHistory(deal.stageHistoryList).build())
             },
+            notes_revision = notes.first,
+            last_note_on = notes.second,
         )
         if (existing != null && existing.short_name != deal.shortName && deal.shortName.isNotBlank()) {
             renameDealInDrafts(deal.dealId, deal.shortName)
@@ -1657,6 +1665,8 @@ class Vault(
         .setUpdatedAt(timestampFromEpochMillis(updated_at))
         .setStageValue(stage.toInt())
         .addAllStageHistory(stageHistory(stage_history_json))
+        .setNotesRevision(notes_revision)
+        .setLastNoteOn(last_note_on)
         .build()
 
     /** 讀不出來只丟紀錄，商機照常。 */
@@ -1685,7 +1695,18 @@ class Vault(
         runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
     }
 
-    fun saveDealSnapshot(snapshot: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
+    fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
+        // 比紀錄舊的快照（補拉比新增早出發）不能讓剛寫的紀錄消失（票 #396）。
+        val existing = dealSnapshot(incoming.deal.dealId)
+        val snapshot = if (existing != null && existing.deal.notesRevision > incoming.deal.notesRevision) {
+            incoming.toBuilder()
+                .clearNotes()
+                .addAllNotes(existing.notesList)
+                .setDeal(incoming.deal.toBuilder().setNotesRevision(existing.deal.notesRevision).setLastNoteOn(existing.deal.lastNoteOn))
+                .build()
+        } else {
+            incoming
+        }
         q.insertDealSnapshot(
             deal_id = snapshot.deal.dealId,
             workspace_id = snapshot.workspaceId,
@@ -1698,6 +1719,17 @@ class Vault(
      * 按完成套用更新建議的結果（票 #223／#224）：同一個交易換案子快照的事實與待辦，
      * 本機有同一張待辦的列也一起換成雲端結果（含 close_source 收據來源），不留舊狀態。
      */
+    /** 紀錄動作的回應（票 #396）：商機與它現在的全部紀錄一起換；比本機舊的由版號擋下。 */
+    fun saveNoteResult(workspaceId: String, deal: Deal, notes: List<com.toptomcruise.missy.v2.DealNote>) {
+        q.transaction {
+            val saved = deal.toBuilder().setWorkspaceId(deal.workspaceId.ifBlank { workspaceId }).build()
+            saveDeal(saved)
+            val builder = dealSnapshot(saved.dealId)?.toBuilder()
+                ?: DealSnapshot.newBuilder().setWorkspaceId(saved.workspaceId)
+            saveDealSnapshot(builder.setDeal(saved).clearNotes().addAllNotes(notes).build())
+        }
+    }
+
     fun applyDealUpdateResult(dealId: String, result: com.toptomcruise.missy.v2.DealUpdateApplyResult) {
         q.transaction {
             val existing = dealSnapshot(dealId)
@@ -1705,6 +1737,19 @@ class Vault(
             val workspaceId = existing?.workspaceId?.takeIf { it.isNotBlank() } ?: deal?.workspaceId.orEmpty()
             val builder = existing?.toBuilder() ?: DealSnapshot.newBuilder().setWorkspaceId(workspaceId)
             if (existing == null && deal != null) builder.setDeal(deal)
+            // 往來時間軸上的「更新狀況」：不必等下一次補拉（票 #396）。
+            val applied = result.itemsList.filter { it.applied }.map { it.item }
+            val updateId = result.receipt.mutation.entityId
+            if (applied.isNotEmpty() && builder.appliedUpdatesList.none { it.suggestionId == updateId }) {
+                builder.addAppliedUpdates(
+                    com.toptomcruise.missy.v2.DealUpdateSuggestion.newBuilder()
+                        .setSuggestionId(updateId)
+                        .setDealId(dealId)
+                        .setStatus(com.toptomcruise.missy.v2.DealUpdateStatus.DEAL_UPDATE_STATUS_APPLIED)
+                        .setCreatedAt(result.receipt.appliedAt)
+                        .addAllItems(applied),
+                )
+            }
             val updated = builder.clearFacts().addAllFacts(result.factsList).clearTodos().addAllTodos(result.todosList).build()
             q.insertDealSnapshot(
                 deal_id = dealId,
@@ -1853,8 +1898,11 @@ class Vault(
     /** 雲端清單一次換整份（GET /v1/brands 是這個帳號的完整品牌清單）。 */
     fun replaceBrandCache(brands: List<Brand>) {
         q.transaction {
+            // 比改名、改備註早出發的清單晚到時，不把較新的蓋回去（票 #396）。
+            val newer = brandCache().associateBy { it.brandId }
             q.deleteAllBrandCache()
-            brands.forEachIndexed { index, brand ->
+            brands.forEachIndexed { index, incoming ->
+                val brand = newer[incoming.brandId]?.takeIf { it.revision > incoming.revision } ?: incoming
                 if (brand.brandId.isBlank() || brand.displayName.isBlank()) return@forEachIndexed
                 q.insertBrandCache(
                     brand_id = brand.brandId,

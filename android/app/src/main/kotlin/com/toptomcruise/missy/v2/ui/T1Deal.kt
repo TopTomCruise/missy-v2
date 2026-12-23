@@ -746,6 +746,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                             Icon(Icons.Rounded.Edit, contentDescription = "改品牌名稱", tint = MissyColors.textPrimary)
                         }
                     }
+                    page.note?.let { BrandNoteEntry(it, actions) }
                     BrandDeals(page, actions)
                     ContactsSection(
                         contacts = page.contacts,
@@ -771,6 +772,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     HomeSheets(ui, actions)
     ui.brandNamePanel?.let { BrandNameSheet(it, actions) }
     ui.dealNamePanel?.let { DealNameSheet(it, actions) }
+    ui.brandNotePanel?.let { BrandNoteSheet(it, actions) }
 }
 
 @Composable
@@ -872,6 +874,10 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
     }
     if (ui.statusPager?.dealId == deal.dealId) {
         StatusUpdatePagerScreen(ui, actions, ui.statusPager)
+        return
+    }
+    ui.noteEditor?.takeIf { it.dealId == deal.dealId }?.let { editor ->
+        NoteEditorScreen(ui, actions, editor)
         return
     }
     val brandName = ui.brandPage?.brandDisplayName.orEmpty()
@@ -1001,6 +1007,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     )
                 }
                 CustomerEmailCard(deal.dealId, ui, actions)
+                DealTimelineSection(deal, actions)
                 ui.brandPage?.let { page ->
                     ContactsSection(
                         contacts = page.contacts,
@@ -1016,6 +1023,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
     }
     ui.dealNamePanel?.let { DealNameSheet(it, actions) }
     ui.dealStagePanel?.let { BrandStageSheet(it, deal.stageHistory, actions) }
+    ui.updateRecord?.let { UpdateRecordSheet(it, actions) }
 }
 
 @Composable

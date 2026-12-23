@@ -1,7 +1,10 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.draft.LetterBody
+import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
+import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 
 /** 資料層的一個商機轉成畫面用的樣子；[facts] 與 [toSync] 要看 presenter 手上的狀態，由它給。 */
@@ -25,6 +28,8 @@ internal fun dealSummaryView(
                 atMs = change.changedAt.seconds * 1_000,
             )
         },
+        timeline = summary.timeline,
+        appliedUpdates = summary.appliedUpdates,
         facts = ordered,
         todos = summary.todos.map { todo ->
             DealTodoView(
@@ -42,4 +47,105 @@ internal fun dealSummaryView(
             )
         },
     )
+}
+
+/** 一項更新建議轉成畫面的樣子：建議卡、逐項看與往來上的紀錄（票 #396）共用。 */
+internal fun dealUpdateItemView(
+    item: com.toptomcruise.missy.v2.DealUpdateItem,
+    deal: DealSummaryView?,
+    repository: MissyRepository?,
+): DealUpdateItemView =
+    when {
+        item.hasAddFact() -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, item.addFact.text, item.addFact.quote)
+        item.hasReplaceFact() -> DealUpdateItemView(
+            DealUpdateItemKindUi.REPLACE_FACT,
+            item.replaceFact.text,
+            item.replaceFact.quote,
+            targetText = deal?.facts?.firstOrNull { it.factId == item.replaceFact.factId }?.text,
+        )
+        item.hasCloseTodo() -> {
+            val todo = deal?.todos?.firstOrNull { it.todoId == item.closeTodo.todoId }
+            DealUpdateItemView(
+                DealUpdateItemKindUi.CLOSE_TODO,
+                todo?.text ?: "這張待辦已不在這個商機",
+                item.closeTodo.quote,
+                dueLabel = todo?.dueLabel,
+            )
+        }
+        item.hasAddTodo() -> DealUpdateItemView(
+            DealUpdateItemKindUi.ADD_TODO,
+            item.addTodo.text,
+            item.addTodo.quote,
+            dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
+        )
+        item.hasAnswerPending() -> DealUpdateItemView(
+            DealUpdateItemKindUi.ANSWER_PENDING,
+            item.answerPending.answer,
+            item.answerPending.quote,
+            pendingQuestion = repository?.pendingQuestion(item.answerPending.pendingId),
+        )
+        item.hasUpdateTodo() -> {
+            val todo = deal?.todos?.firstOrNull { it.todoId == item.updateTodo.todoId }
+            val nextText = item.updateTodo.text.takeIf { it.isNotBlank() }
+            val nextDue = item.updateTodo.dueDate.takeIf { it.isNotBlank() }
+            DealUpdateItemView(
+                DealUpdateItemKindUi.UPDATE_TODO,
+                todo?.text ?: "這件待辦已經不在了",
+                item.updateTodo.quote,
+                dueLabel = nextDue?.let(::dueLabelOf),
+                newText = nextText,
+                previousDueLabel = todo?.dueLabel ?: "期限待確認",
+            )
+        }
+        item.hasReviseLetter() -> {
+            val revise = item.reviseLetter
+            val letter = repository?.letterForDealUpdate(revise.letterId)
+            val label = letter?.let(::statusLetterLabel) ?: "一封信稿"
+            val changes = buildList {
+                if (revise.subject.isNotBlank()) {
+                    add(
+                        DealUpdateFieldChangeView(
+                            label = "主旨",
+                            before = letter?.subject?.takeIf { it.isNotBlank() } ?: "（沒有主旨）",
+                            after = revise.subject,
+                        ),
+                    )
+                }
+                if (revise.body.isNotBlank()) {
+                    val before = letter?.let { LetterBody.text(it.paragraphsList.map { paragraph -> paragraph.text }) }
+                        ?.takeIf { it.isNotBlank() } ?: "（沒有內文）"
+                    add(DealUpdateFieldChangeView(label = "內文", before = before, after = revise.body))
+                }
+            }
+            DealUpdateItemView(
+                DealUpdateItemKindUi.REVISE_LETTER,
+                label,
+                revise.quote,
+                reason = revise.reason,
+                changes = changes,
+            )
+        }
+        item.hasRenameBrand() -> {
+            val rename = item.renameBrand
+            val oldName = repository?.knownBrands()?.firstOrNull { it.id == rename.brandId }?.name ?: "目前名稱讀不到"
+            DealUpdateItemView(
+                DealUpdateItemKindUi.RENAME_BRAND,
+                "$oldName → ${rename.newName}",
+                rename.quote,
+            )
+        }
+        else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
+    }
+
+internal fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
+    val channel = when (letter.channel) {
+        LetterChannel.LETTER_CHANNEL_EMAIL -> "Email 信稿"
+        LetterChannel.LETTER_CHANNEL_LINE -> "LINE 信稿"
+        else -> "信稿"
+    }
+    return if (letter.channel == LetterChannel.LETTER_CHANNEL_EMAIL && letter.subject.isNotBlank()) {
+        "$channel：${letter.subject}"
+    } else {
+        channel
+    }
 }

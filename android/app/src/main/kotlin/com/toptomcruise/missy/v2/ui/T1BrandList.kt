@@ -226,6 +226,9 @@ private fun BrandRows(rows: List<BrandRowView>, actions: T1Actions) {
 /** 「N 個商機／還沒有商機」；沒取名的品牌再加一句怎麼取名。數量還沒讀到就不寫。 */
 internal fun brandRowSubtitle(row: BrandRowView): String = listOfNotNull(
     row.dealCount?.let { if (it > 0) numberWithUnit(it, "個商機") else "還沒有商機" },
+    // 票 #396：清單還沒讀到時，算不到不代表沒聯絡過。
+    row.lastContact?.let { "上次聯絡\u00A0${it.monthValue}/${it.dayOfMonth}" }
+        ?: "還沒聯絡過".takeIf { row.dealCount != null },
     "點進去取名".takeIf { row.name == UNNAMED_BRAND_NAME },
 ).joinToString("，")
 

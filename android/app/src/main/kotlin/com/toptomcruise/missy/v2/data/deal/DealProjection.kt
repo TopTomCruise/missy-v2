@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.timeline.dealTimeline
+import com.toptomcruise.missy.v2.data.timeline.timelineSpine
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandFactSource
 import com.toptomcruise.missy.v2.BrandFactSourceKind
@@ -78,11 +80,22 @@ object DealProjection {
                 todoSync,
                 updateOverlay,
                 dataState,
-            ),
+            ).map { withTimeline(vault, it, nowMs, zone) },
             statusUpdateRevision = statusUpdateRevision,
             data = data,
+            brandNote = vault.brandCache().firstOrNull { it.brandId == brandId }?.note,
         )
     }
+
+    /** 票 #396：往來只有品牌頁與商機頁要看，選案清單不算。 */
+    private fun withTimeline(vault: Vault, summary: DealSummaryUi, nowMs: Long, zone: ZoneId): DealSummaryUi =
+        summary.copy(
+            timeline = timelineSpine(
+                dealTimeline(vault, summary.dealId, nowMs, zone),
+                Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
+            ),
+            appliedUpdates = vault.dealSnapshot(summary.dealId)?.appliedUpdatesList.orEmpty(),
+        )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
     private fun brandDisplayNameOf(vault: Vault, brandId: String): String {

@@ -42,7 +42,6 @@ import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
-import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
@@ -318,6 +317,17 @@ class T1Presenter(
         openedDealId = { openedDealId }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
     )
+    private val notes = NoteController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        openedDealId = { openedDealId }, online = { sync.online },
+        today = { java.time.Instant.ofEpochMilli(clock.nowMs()).atZone(zone).toLocalDate() },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
+    private val brandNotes = BrandNoteController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val brandNames = BrandNameController(
         repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
         currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
@@ -402,6 +412,8 @@ class T1Presenter(
         chat.reset()
         dealNames.reset()
         dealStages.reset()
+        notes.reset()
+        brandNotes.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -665,6 +677,9 @@ class T1Presenter(
             brandNamePanel = brandNames.panelView(),
             dealNamePanel = dealNames.panelView(),
             dealStagePanel = dealStages.panelView(),
+            noteEditor = notes.view(),
+            brandNotePanel = brandNotes.view(),
+            updateRecord = updateRecordView(dealView),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -2511,88 +2526,16 @@ class T1Presenter(
         else -> StatusUpdateAlertUi.FAILED
     }
 
-    private fun dealUpdateItemView(item: com.toptomcruise.missy.v2.DealUpdateItem, deal: DealSummaryView?): DealUpdateItemView =
-        when {
-            item.hasAddFact() -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, item.addFact.text, item.addFact.quote)
-            item.hasReplaceFact() -> DealUpdateItemView(
-                DealUpdateItemKindUi.REPLACE_FACT,
-                item.replaceFact.text,
-                item.replaceFact.quote,
-                targetText = deal?.facts?.firstOrNull { it.factId == item.replaceFact.factId }?.text,
-            )
-            item.hasCloseTodo() -> {
-                val todo = deal?.todos?.firstOrNull { it.todoId == item.closeTodo.todoId }
-                DealUpdateItemView(
-                    DealUpdateItemKindUi.CLOSE_TODO,
-                    todo?.text ?: "這張待辦已不在這個商機",
-                    item.closeTodo.quote,
-                    dueLabel = todo?.dueLabel,
-                )
-            }
-            item.hasAddTodo() -> DealUpdateItemView(
-                DealUpdateItemKindUi.ADD_TODO,
-                item.addTodo.text,
-                item.addTodo.quote,
-                dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
-            )
-            item.hasAnswerPending() -> DealUpdateItemView(
-                DealUpdateItemKindUi.ANSWER_PENDING,
-                item.answerPending.answer,
-                item.answerPending.quote,
-                pendingQuestion = repository?.pendingQuestion(item.answerPending.pendingId),
-            )
-            item.hasUpdateTodo() -> {
-                val todo = deal?.todos?.firstOrNull { it.todoId == item.updateTodo.todoId }
-                val nextText = item.updateTodo.text.takeIf { it.isNotBlank() }
-                val nextDue = item.updateTodo.dueDate.takeIf { it.isNotBlank() }
-                DealUpdateItemView(
-                    DealUpdateItemKindUi.UPDATE_TODO,
-                    todo?.text ?: "這件待辦已經不在了",
-                    item.updateTodo.quote,
-                    dueLabel = nextDue?.let(::dueLabelOf),
-                    newText = nextText,
-                    previousDueLabel = todo?.dueLabel ?: "期限待確認",
-                )
-            }
-            item.hasReviseLetter() -> {
-                val revise = item.reviseLetter
-                val letter = repository?.letterForDealUpdate(revise.letterId)
-                val label = letter?.let(::statusLetterLabel) ?: "一封信稿"
-                val changes = buildList {
-                    if (revise.subject.isNotBlank()) {
-                        add(
-                            DealUpdateFieldChangeView(
-                                label = "主旨",
-                                before = letter?.subject?.takeIf { it.isNotBlank() } ?: "（沒有主旨）",
-                                after = revise.subject,
-                            ),
-                        )
-                    }
-                    if (revise.body.isNotBlank()) {
-                        val before = letter?.let { LetterBody.text(it.paragraphsList.map { paragraph -> paragraph.text }) }
-                            ?.takeIf { it.isNotBlank() } ?: "（沒有內文）"
-                        add(DealUpdateFieldChangeView(label = "內文", before = before, after = revise.body))
-                    }
-                }
-                DealUpdateItemView(
-                    DealUpdateItemKindUi.REVISE_LETTER,
-                    label,
-                    revise.quote,
-                    reason = revise.reason,
-                    changes = changes,
-                )
-            }
-            item.hasRenameBrand() -> {
-                val rename = item.renameBrand
-                val oldName = repository?.knownBrands()?.firstOrNull { it.id == rename.brandId }?.name ?: "目前名稱讀不到"
-                DealUpdateItemView(
-                    DealUpdateItemKindUi.RENAME_BRAND,
-                    "$oldName → ${rename.newName}",
-                    rename.quote,
-                )
-            }
-            else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
-        }
+    /** 票 #396：往來上點「更新狀況」看當時套用的項目。 */
+    private fun updateRecordView(deal: DealSummaryView?): UpdateRecordView? {
+        val (dealId, suggestionId) = notes.openedRecord() ?: return null
+        val record = deal?.takeIf { it.dealId == dealId }?.appliedUpdates
+            ?.firstOrNull { it.suggestionId == suggestionId } ?: return null
+        return UpdateRecordView(
+            timeLabel = T1Format.dateTime(record.createdAt.seconds * 1_000, zone),
+            items = record.itemsList.map { dealUpdateItemView(it, deal, repository) },
+        )
+    }
 
     private fun statusApplySyncView(suggestionId: String): MutationSyncView? {
         val sync = repository?.statusUpdateApplySync(suggestionId) ?: return null
@@ -2613,7 +2556,7 @@ class T1Presenter(
     private fun dealUpdateCards(dealId: String, deal: DealSummaryView?): List<DealUpdateCardView> {
         val suggestions = repository?.visibleDealUpdateSuggestions(dealId).orEmpty()
         return suggestions.map { suggestion ->
-            val items = suggestion.itemsList.map { dealUpdateItemView(it, deal) }
+            val items = suggestion.itemsList.map { dealUpdateItemView(it, deal, repository) }
             val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
@@ -2684,24 +2627,11 @@ class T1Presenter(
             DealUpdateSkippedView(text, reason)
         }
 
-    private fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
-        val channel = when (letter.channel) {
-            LetterChannel.LETTER_CHANNEL_EMAIL -> "Email 信稿"
-            LetterChannel.LETTER_CHANNEL_LINE -> "LINE 信稿"
-            else -> "信稿"
-        }
-        return if (letter.channel == LetterChannel.LETTER_CHANNEL_EMAIL && letter.subject.isNotBlank()) {
-            "$channel：${letter.subject}"
-        } else {
-            channel
-        }
-    }
-
     private fun statusPagerView(state: StatusPagerState, deal: DealSummaryView?, brandName: String): StatusUpdatePagerView? {
         val current = deal ?: return null
         val suggestion = repository?.dealUpdateSuggestions(state.dealId)
             ?.firstOrNull { it.suggestionId == state.suggestionId } ?: return null
-        val items = suggestion.itemsList.map { dealUpdateItemView(it, current) }
+        val items = suggestion.itemsList.map { dealUpdateItemView(it, current, repository) }
         val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
         val closeIds = suggestion.itemsList.mapNotNull { if (it.hasCloseTodo()) it.closeTodo.todoId else null }.toSet()
         val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
@@ -2872,6 +2802,15 @@ class T1Presenter(
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
+    override fun openNote(noteId: String?) = notes.open(noteId)
+    override fun closeNote() = notes.close()
+    override fun submitNote(text: String, date: java.time.LocalDate) = notes.submit(text, date)
+    override fun deleteNote() = notes.delete()
+    override fun openUpdateRecord(suggestionId: String) = notes.openRecord(suggestionId)
+    override fun dismissUpdateRecord() = notes.closeRecord()
+    override fun openBrandNote() = brandNotes.open()
+    override fun dismissBrandNote() = brandNotes.close()
+    override fun submitBrandNote(text: String) = brandNotes.submit(text)
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)
@@ -4398,6 +4337,7 @@ class T1Presenter(
         brandId = page.brandId,
         brandDisplayName = page.brandDisplayName,
         data = page.data,
+        note = page.brandNote,
         deals = page.deals.map(::toDealSummary),
         contacts = contactEditor.cardsForBrand(page.brandId, page.brandDisplayName),
     )
