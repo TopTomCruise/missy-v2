@@ -164,6 +164,7 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
                 row,
                 subtitle = brandRowSubtitle(row),
                 tag = "chat-brand:${row.brandId}",
+                stage = row.stage,
                 // 點名稱＝改名，其他地方＝進品牌頁。
                 onName = { actions.openRenameBrand(row.brandId) },
             ) {

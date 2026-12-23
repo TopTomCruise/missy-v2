@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
@@ -96,6 +97,7 @@ class ContactMigrationTest {
         assertTrue(hasTable(driver, "contact_brand"))
         driver.execute(null, "DROP TABLE contact_brand", 0)
         driver.execute(null, "DROP TABLE contact", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 6", 0)
         assertFalse(hasTable(driver, "contact"))
 

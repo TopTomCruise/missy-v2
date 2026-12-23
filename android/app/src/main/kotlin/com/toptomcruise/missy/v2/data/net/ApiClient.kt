@@ -168,6 +168,10 @@ interface CloudApi {
     suspend fun renameDeal(dealId: String, bodyJson: String): DealMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本的雲端不能改商機名稱")
 
+    /** `POST /v1/deals/:dealId/stage`：只改階段；版本對不上回 CONFLICT 與目前的商機。 */
+    suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改階段")
+
     /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
     suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
 
@@ -387,6 +391,19 @@ class ApiClient(
 
     override suspend fun renameDeal(dealId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/deals/$dealId/renames").post(bodyJson.toRequestBody(jsonMedia)))
+        DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
+        val response = try {
+            execute(request("/v1/deals/$dealId/stage").post(bodyJson.toRequestBody(jsonMedia)))
+        } catch (failure: ApiException) {
+            // 舊雲端沒有這個端點：404 不帶錯誤信封，跟「找不到這個商機」分得出來。
+            if (failure.status == 404 && failure.code != "not_found") {
+                throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改階段")
+            }
+            throw failure
+        }
         DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 

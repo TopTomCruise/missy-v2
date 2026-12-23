@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.armed
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
@@ -61,9 +62,10 @@ class ArmedVaultUpgradeTest {
         )
         val event = CalendarEvent("work", "ev1", 0, "升級前的行程", started + 1_000, started + 2_000, false)
         CalendarStore(vault).saveSuccess(mapOf("work" to CalendarSourceIdentity("tom@example.invalid", "com.google", null)), emptyList(), listOf(event), started)
-        assertEquals(15, MissyDatabase.Schema.version, "目前最新版是第 15 版（票 #374 的對話表）")
+        assertEquals(16, MissyDatabase.Schema.version, "目前最新版是第 16 版（票 #395 的商機階段兩欄）")
 
         // 模擬舊的第 8 版資料庫升級到現在版本（8→11 遷移後既有資料不變）。
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 8", 0)
         MissyDatabase.Schema.migrate(driver, 8, MissyDatabase.Schema.version).value
 

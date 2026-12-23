@@ -11,6 +11,9 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealStageChange
+import com.toptomcruise.missy.v2.data.deal.toPhase
+import com.toptomcruise.missy.v2.data.deal.toProto
 import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
@@ -1599,8 +1602,16 @@ class Vault(
 
     fun dealRowsFlow(): Flow<List<DealRow>> = q.selectAllDeals().asFlow().mapToList(Dispatchers.IO)
 
-    fun saveDeal(deal: Deal, pending: Boolean = false, sortOrder: Long? = null) {
-        val existing = q.selectDeal(deal.dealId).executeAsOneOrNull()
+    fun saveDeal(incoming: Deal, pending: Boolean = false, sortOrder: Long? = null) {
+        val existing = q.selectDeal(incoming.dealId).executeAsOneOrNull()
+        // 晚到的舊回應（補拉比改動早出發、重送拿回舊回執）不蓋掉較新的名稱與階段（票 #395）。
+        val deal = if (existing != null && !pending && existing.pending == 0L && existing.revision > incoming.revision) {
+            existing.toDeal().toBuilder()
+                .setBrandDisplayName(incoming.brandDisplayName.ifBlank { existing.brand_display_name })
+                .build()
+        } else {
+            incoming
+        }
         val order = sortOrder ?: existing?.sort_order ?: ((q.selectAllDeals().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
         q.insertDeal(
             deal_id = deal.dealId,
@@ -1613,6 +1624,12 @@ class Vault(
             updated_at = if (deal.hasUpdatedAt()) deal.updatedAt.toEpochMs() else 0L,
             sort_order = order,
             pending = if (pending) 1L else 0L,
+            stage = deal.stage.toPhase().toProto().number.toLong(),
+            stage_history_json = if (deal.stageHistoryCount == 0) {
+                ""
+            } else {
+                ProtoJson.write(Deal.newBuilder().addAllStageHistory(deal.stageHistoryList).build())
+            },
         )
         if (existing != null && existing.short_name != deal.shortName && deal.shortName.isNotBlank()) {
             renameDealInDrafts(deal.dealId, deal.shortName)
@@ -1638,7 +1655,18 @@ class Vault(
         .setRevision(revision)
         .setCreatedAt(timestampFromEpochMillis(created_at))
         .setUpdatedAt(timestampFromEpochMillis(updated_at))
+        .setStageValue(stage.toInt())
+        .addAllStageHistory(stageHistory(stage_history_json))
         .build()
+
+    /** 讀不出來只丟紀錄，商機照常。 */
+    private fun stageHistory(json: String): List<DealStageChange> =
+        if (json.isEmpty()) {
+            emptyList()
+        } else {
+            runCatching { Deal.newBuilder().also { ProtoJson.parseInto(json, it) }.stageHistoryList.toList() }
+                .getOrDefault(emptyList())
+        }
 
     fun deleteDeal(dealId: String) {
         q.deleteDeal(dealId)
@@ -2341,6 +2369,9 @@ class Vault(
         if (blockedSetting(key, value)) return
         q.putSetting(key, value)
     }
+
+    /** 幾步寫入要嘛全進、要嘛全不進。 */
+    fun <T> atomically(block: () -> T): T = q.transactionWithResult { block() }
 
     fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
 

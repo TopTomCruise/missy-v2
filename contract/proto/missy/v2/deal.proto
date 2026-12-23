@@ -7,6 +7,30 @@ import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
+// 商機走到哪一階（票 #395）。舊雲端不回這一欄（UNSPECIFIED），手機當潛在。
+enum DealStage {
+  DEAL_STAGE_UNSPECIFIED = 0;
+  DEAL_STAGE_PROSPECT = 1;
+  DEAL_STAGE_PROPOSAL = 2;
+  DEAL_STAGE_NEGOTIATION = 3;
+  DEAL_STAGE_WON = 4;
+  DEAL_STAGE_LOST = 5;
+}
+
+// 誰改的階段。目前只有人；Missy 建議改階段是之後的票。
+enum DealStageActor {
+  DEAL_STAGE_ACTOR_UNSPECIFIED = 0;
+  DEAL_STAGE_ACTOR_HUMAN = 1;
+}
+
+// 一筆階段紀錄：只增不改。
+message DealStageChange {
+  DealStage from_stage = 1;
+  DealStage to_stage = 2;
+  google.protobuf.Timestamp changed_at = 3;
+  DealStageActor actor = 4;
+}
+
 // 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
 // 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
 // 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
@@ -15,13 +39,15 @@ message Deal {
   string deal_id = 2;
   string brand_id = 3;
   string short_name = 4;
-  // 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+  // 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
   // 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
   int64 revision = 5;
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
   // 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
   string brand_display_name = 8;
+  DealStage stage = 9;
+  repeated DealStageChange stage_history = 10; // 舊到新
 }
 
 message DealList {
@@ -81,6 +107,12 @@ message CreateDeal {
 message RenameDeal {
   MutationRef mutation = 1;
   string short_name = 2;
+}
+
+// 只改階段。entity_id 是 deal_id；改成一樣的階段回 APPLIED、不多記一筆。
+message ChangeDealStage {
+  MutationRef mutation = 1;
+  DealStage stage = 2;
 }
 
 // 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。

@@ -162,7 +162,13 @@ internal class BrandNameController(
     private fun rows(dealsReady: Boolean): List<BrandRowView> =
         repository()?.brandList().orEmpty().map { entry ->
             // 本機沒有商機不代表沒有：清單讀到過才寫 0。
-            BrandRowView(entry.brandId, entry.name, entry.dealCount.takeIf { it > 0 || dealsReady })
+            BrandRowView(
+                entry.brandId,
+                entry.name,
+                entry.dealCount.takeIf { it > 0 || dealsReady },
+                entry.standing.stage,
+                entry.standing.section,
+            )
         }
 
     private fun create(data: MissyRepository, token: Int, name: String) {

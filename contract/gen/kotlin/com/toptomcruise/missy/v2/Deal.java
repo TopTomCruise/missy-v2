@@ -39,6 +39,8 @@ private static final long serialVersionUID = 0L;
     brandId_ = "";
     shortName_ = "";
     brandDisplayName_ = "";
+    stage_ = 0;
+    stageHistory_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -215,7 +217,7 @@ private static final long serialVersionUID = 0L;
   private long revision_ = 0L;
   /**
    * <pre>
-   * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+   * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
    * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
    * </pre>
    *
@@ -326,6 +328,85 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int STAGE_FIELD_NUMBER = 9;
+  private int stage_ = 0;
+  /**
+   * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+   * @return The enum numeric value on the wire for stage.
+   */
+  @java.lang.Override public int getStageValue() {
+    return stage_;
+  }
+  /**
+   * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+   * @return The stage.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DealStage getStage() {
+    com.toptomcruise.missy.v2.DealStage result = com.toptomcruise.missy.v2.DealStage.forNumber(stage_);
+    return result == null ? com.toptomcruise.missy.v2.DealStage.UNRECOGNIZED : result;
+  }
+
+  public static final int STAGE_HISTORY_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DealStageChange> stageHistory_;
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DealStageChange> getStageHistoryList() {
+    return stageHistory_;
+  }
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DealStageChangeOrBuilder> 
+      getStageHistoryOrBuilderList() {
+    return stageHistory_;
+  }
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  @java.lang.Override
+  public int getStageHistoryCount() {
+    return stageHistory_.size();
+  }
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealStageChange getStageHistory(int index) {
+    return stageHistory_.get(index);
+  }
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealStageChangeOrBuilder getStageHistoryOrBuilder(
+      int index) {
+    return stageHistory_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -364,6 +445,12 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandDisplayName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 8, brandDisplayName_);
     }
+    if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(9, stage_);
+    }
+    for (int i = 0; i < stageHistory_.size(); i++) {
+      output.writeMessage(10, stageHistory_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -399,6 +486,14 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandDisplayName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(8, brandDisplayName_);
+    }
+    if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(9, stage_);
+    }
+    for (int i = 0; i < stageHistory_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, stageHistory_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -437,6 +532,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!getBrandDisplayName()
         .equals(other.getBrandDisplayName())) return false;
+    if (stage_ != other.stage_) return false;
+    if (!getStageHistoryList()
+        .equals(other.getStageHistoryList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -469,6 +567,12 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + BRAND_DISPLAY_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getBrandDisplayName().hashCode();
+    hash = (37 * hash) + STAGE_FIELD_NUMBER;
+    hash = (53 * hash) + stage_;
+    if (getStageHistoryCount() > 0) {
+      hash = (37 * hash) + STAGE_HISTORY_FIELD_NUMBER;
+      hash = (53 * hash) + getStageHistoryList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -607,6 +711,7 @@ private static final long serialVersionUID = 0L;
               .alwaysUseFieldBuilders) {
         internalGetCreatedAtFieldBuilder();
         internalGetUpdatedAtFieldBuilder();
+        internalGetStageHistoryFieldBuilder();
       }
     }
     @java.lang.Override
@@ -629,6 +734,14 @@ private static final long serialVersionUID = 0L;
         updatedAtBuilder_ = null;
       }
       brandDisplayName_ = "";
+      stage_ = 0;
+      if (stageHistoryBuilder_ == null) {
+        stageHistory_ = java.util.Collections.emptyList();
+      } else {
+        stageHistory_ = null;
+        stageHistoryBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000200);
       return this;
     }
 
@@ -655,9 +768,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.Deal buildPartial() {
       com.toptomcruise.missy.v2.Deal result = new com.toptomcruise.missy.v2.Deal(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.Deal result) {
+      if (stageHistoryBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0)) {
+          stageHistory_ = java.util.Collections.unmodifiableList(stageHistory_);
+          bitField0_ = (bitField0_ & ~0x00000200);
+        }
+        result.stageHistory_ = stageHistory_;
+      } else {
+        result.stageHistory_ = stageHistoryBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.Deal result) {
@@ -692,6 +818,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.brandDisplayName_ = brandDisplayName_;
+      }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.stage_ = stage_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -741,6 +870,35 @@ private static final long serialVersionUID = 0L;
         brandDisplayName_ = other.brandDisplayName_;
         bitField0_ |= 0x00000080;
         onChanged();
+      }
+      if (other.stage_ != 0) {
+        setStageValue(other.getStageValue());
+      }
+      if (stageHistoryBuilder_ == null) {
+        if (!other.stageHistory_.isEmpty()) {
+          if (stageHistory_.isEmpty()) {
+            stageHistory_ = other.stageHistory_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+          } else {
+            ensureStageHistoryIsMutable();
+            stageHistory_.addAll(other.stageHistory_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.stageHistory_.isEmpty()) {
+          if (stageHistoryBuilder_.isEmpty()) {
+            stageHistoryBuilder_.dispose();
+            stageHistoryBuilder_ = null;
+            stageHistory_ = other.stageHistory_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+            stageHistoryBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetStageHistoryFieldBuilder() : null;
+          } else {
+            stageHistoryBuilder_.addAllMessages(other.stageHistory_);
+          }
+        }
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -812,6 +970,24 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 66
+            case 72: {
+              stage_ = input.readEnum();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 72
+            case 82: {
+              com.toptomcruise.missy.v2.DealStageChange m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DealStageChange.parser(),
+                      extensionRegistry);
+              if (stageHistoryBuilder_ == null) {
+                ensureStageHistoryIsMutable();
+                stageHistory_.add(m);
+              } else {
+                stageHistoryBuilder_.addMessage(m);
+              }
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1120,7 +1296,7 @@ private static final long serialVersionUID = 0L;
     private long revision_ ;
     /**
      * <pre>
-     * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+     * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
      * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
      * </pre>
      *
@@ -1133,7 +1309,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+     * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
      * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
      * </pre>
      *
@@ -1150,7 +1326,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+     * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
      * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
      * </pre>
      *
@@ -1496,6 +1672,369 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000080;
       onChanged();
       return this;
+    }
+
+    private int stage_ = 0;
+    /**
+     * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+     * @return The enum numeric value on the wire for stage.
+     */
+    @java.lang.Override public int getStageValue() {
+      return stage_;
+    }
+    /**
+     * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+     * @param value The enum numeric value on the wire for stage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setStageValue(int value) {
+      stage_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+     * @return The stage.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealStage getStage() {
+      com.toptomcruise.missy.v2.DealStage result = com.toptomcruise.missy.v2.DealStage.forNumber(stage_);
+      return result == null ? com.toptomcruise.missy.v2.DealStage.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+     * @param value The stage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setStage(com.toptomcruise.missy.v2.DealStage value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000100;
+      stage_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearStage() {
+      bitField0_ = (bitField0_ & ~0x00000100);
+      stage_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DealStageChange> stageHistory_ =
+      java.util.Collections.emptyList();
+    private void ensureStageHistoryIsMutable() {
+      if (!((bitField0_ & 0x00000200) != 0)) {
+        stageHistory_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DealStageChange>(stageHistory_);
+        bitField0_ |= 0x00000200;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealStageChange, com.toptomcruise.missy.v2.DealStageChange.Builder, com.toptomcruise.missy.v2.DealStageChangeOrBuilder> stageHistoryBuilder_;
+
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealStageChange> getStageHistoryList() {
+      if (stageHistoryBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(stageHistory_);
+      } else {
+        return stageHistoryBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public int getStageHistoryCount() {
+      if (stageHistoryBuilder_ == null) {
+        return stageHistory_.size();
+      } else {
+        return stageHistoryBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealStageChange getStageHistory(int index) {
+      if (stageHistoryBuilder_ == null) {
+        return stageHistory_.get(index);
+      } else {
+        return stageHistoryBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder setStageHistory(
+        int index, com.toptomcruise.missy.v2.DealStageChange value) {
+      if (stageHistoryBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureStageHistoryIsMutable();
+        stageHistory_.set(index, value);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder setStageHistory(
+        int index, com.toptomcruise.missy.v2.DealStageChange.Builder builderForValue) {
+      if (stageHistoryBuilder_ == null) {
+        ensureStageHistoryIsMutable();
+        stageHistory_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        stageHistoryBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder addStageHistory(com.toptomcruise.missy.v2.DealStageChange value) {
+      if (stageHistoryBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureStageHistoryIsMutable();
+        stageHistory_.add(value);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder addStageHistory(
+        int index, com.toptomcruise.missy.v2.DealStageChange value) {
+      if (stageHistoryBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureStageHistoryIsMutable();
+        stageHistory_.add(index, value);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder addStageHistory(
+        com.toptomcruise.missy.v2.DealStageChange.Builder builderForValue) {
+      if (stageHistoryBuilder_ == null) {
+        ensureStageHistoryIsMutable();
+        stageHistory_.add(builderForValue.build());
+        onChanged();
+      } else {
+        stageHistoryBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder addStageHistory(
+        int index, com.toptomcruise.missy.v2.DealStageChange.Builder builderForValue) {
+      if (stageHistoryBuilder_ == null) {
+        ensureStageHistoryIsMutable();
+        stageHistory_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        stageHistoryBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder addAllStageHistory(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DealStageChange> values) {
+      if (stageHistoryBuilder_ == null) {
+        ensureStageHistoryIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, stageHistory_);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder clearStageHistory() {
+      if (stageHistoryBuilder_ == null) {
+        stageHistory_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000200);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public Builder removeStageHistory(int index) {
+      if (stageHistoryBuilder_ == null) {
+        ensureStageHistoryIsMutable();
+        stageHistory_.remove(index);
+        onChanged();
+      } else {
+        stageHistoryBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealStageChange.Builder getStageHistoryBuilder(
+        int index) {
+      return internalGetStageHistoryFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealStageChangeOrBuilder getStageHistoryOrBuilder(
+        int index) {
+      if (stageHistoryBuilder_ == null) {
+        return stageHistory_.get(index);  } else {
+        return stageHistoryBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DealStageChangeOrBuilder> 
+         getStageHistoryOrBuilderList() {
+      if (stageHistoryBuilder_ != null) {
+        return stageHistoryBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(stageHistory_);
+      }
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealStageChange.Builder addStageHistoryBuilder() {
+      return internalGetStageHistoryFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DealStageChange.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealStageChange.Builder addStageHistoryBuilder(
+        int index) {
+      return internalGetStageHistoryFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DealStageChange.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 舊到新
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealStageChange.Builder> 
+         getStageHistoryBuilderList() {
+      return internalGetStageHistoryFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealStageChange, com.toptomcruise.missy.v2.DealStageChange.Builder, com.toptomcruise.missy.v2.DealStageChangeOrBuilder> 
+        internalGetStageHistoryFieldBuilder() {
+      if (stageHistoryBuilder_ == null) {
+        stageHistoryBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DealStageChange, com.toptomcruise.missy.v2.DealStageChange.Builder, com.toptomcruise.missy.v2.DealStageChangeOrBuilder>(
+                stageHistory_,
+                ((bitField0_ & 0x00000200) != 0),
+                getParentForChildren(),
+                isClean());
+        stageHistory_ = null;
+      }
+      return stageHistoryBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Deal)

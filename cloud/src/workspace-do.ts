@@ -61,6 +61,11 @@ import {
   DraftAssignmentStatus,
   DraftAssignmentTarget,
   RenameDealSchema,
+  ChangeDealStageSchema,
+  DealStage,
+  DealStageActor,
+  DealStageChangeSchema,
+  type DealStageChange,
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -128,6 +133,7 @@ import {
   type TodoCard,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
+import { openBody, type CheckedBody } from "./body";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import {
   CONTACT_STATE_ACTIVE,
@@ -227,6 +233,7 @@ interface DealRow {
   dealId: DealId;
   brandId: BrandId;
   shortName: string;
+  stage: DealStage;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -585,6 +592,7 @@ type ReceiptOperation =
   | "letter_attachment_edit"
   | "deal_create"
   | "deal_rename"
+  | "deal_stage"
   | "draft_assign"
   | "brand_rename"
   | "brand_create"
@@ -602,6 +610,7 @@ type ReceiptOperation =
 const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
+  "deal_stage",
   "draft_assign",
   "brand_rename",
   "brand_create",
@@ -1211,11 +1220,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     ctx: WorkspaceContext,
     dealIdRaw: string,
     suggestionIdRaw: string,
-    raw: string,
+    raw: CheckedBody<typeof ApplyDealUpdateRequestSchema>,
     nowMs: number,
   ): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(ApplyDealUpdateRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(ApplyDealUpdateRequestSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
@@ -2164,9 +2173,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     return JSON.stringify(this.suggestionJson(suggestionId));
   }
 
-  async decideSuggestion(ctx: WorkspaceContext, suggestionIdRaw: string, raw: string): Promise<string> {
+  async decideSuggestion(ctx: WorkspaceContext, suggestionIdRaw: string, raw: CheckedBody<typeof SuggestionDecisionSchema>): Promise<string> {
     this.authorize(ctx);
-    const decision = fromJson(SuggestionDecisionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const decision = openBody(SuggestionDecisionSchema, raw);
     const mutation = this.mutationOf(decision.mutation);
     const replayed = this.replayReceipt("suggestion_decision", mutation);
     if (replayed !== null) return replayed;
@@ -2241,9 +2250,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     );
   }
 
-  async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
+  async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: CheckedBody<typeof PendingAnswerSchema>): Promise<string> {
     this.authorize(ctx);
-    const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const answer = openBody(PendingAnswerSchema, raw);
     const mutation = this.mutationOf(answer.mutation);
     const replayed = this.replayReceipt("pending_answer", mutation);
     if (replayed !== null) return replayed;
@@ -2307,9 +2316,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
   }
 
-  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string, nowMs: number = Date.now()): Promise<string> {
+  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: CheckedBody<typeof TodoActionSchema>, nowMs: number = Date.now()): Promise<string> {
     this.authorize(ctx);
-    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const action = openBody(TodoActionSchema, raw);
     const mutation = this.mutationOf(action.mutation);
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
@@ -2413,9 +2422,9 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 重複按、別台先按都不會變成衝突；只有「會改到東西、base 又過時」才回衝突。
    * 稍後只延後「要不要改成已確認」這個提問，事實本身一直在案情裡。
    */
-  async applyBrandFactAction(ctx: WorkspaceContext, brandFactIdRaw: string, raw: string): Promise<string> {
+  async applyBrandFactAction(ctx: WorkspaceContext, brandFactIdRaw: string, raw: CheckedBody<typeof BrandFactActionSchema>): Promise<string> {
     this.authorize(ctx);
-    const action = fromJson(BrandFactActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const action = openBody(BrandFactActionSchema, raw);
     const mutation = this.mutationOf(action.mutation);
     const brandFactId = BrandFactId.parse(brandFactIdRaw);
     if (!brandFactId) throw ApiError.badRequest("brand_fact_id 格式不正確");
@@ -2496,7 +2505,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   async claimTodoReply(
     ctx: WorkspaceContext,
     todoIdRaw: string,
-    raw: string,
+    raw: CheckedBody<typeof TodoActionSchema>,
   ): Promise<
     | { readonly kind: "replayed"; readonly receipt: string }
     | { readonly kind: "busy"; readonly retryAfterMs: number }
@@ -2509,7 +2518,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
   > {
     this.authorize(ctx);
-    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const action = openBody(TodoActionSchema, raw);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt("todo_action", mutation);
     if (replayed !== null) return { kind: "replayed", receipt: replayed };
@@ -2551,12 +2560,12 @@ export class WorkspaceDO extends DurableObject<Env> {
   async finishTodoReply(
     ctx: WorkspaceContext,
     todoIdRaw: string,
-    raw: string,
+    raw: CheckedBody<typeof TodoActionSchema>,
     due: { readonly dueDate?: string; readonly dueAt?: string },
     claim: ClaimHandover,
   ): Promise<string> {
     this.authorize(ctx);
-    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const action = openBody(TodoActionSchema, raw);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt("todo_action", mutation);
     if (replayed !== null) {
@@ -2697,8 +2706,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.release(claim);
   }
 
-  async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {    this.authorize(ctx);
-    const edit = fromJson(LetterEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+  async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: CheckedBody<typeof LetterEditSchema>): Promise<string> {    this.authorize(ctx);
+    const edit = openBody(LetterEditSchema, raw);
     const mutation = this.mutationOf(edit.mutation);
     const replayed = this.replayReceipt("letter_edit", mutation);
     if (replayed !== null) return replayed;
@@ -2721,9 +2730,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.saveReceipt("letter_edit", mutation, this.appliedReceipt(mutation, next.revision));
   }
 
-  async applyLetterAttachmentEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
+  async applyLetterAttachmentEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: CheckedBody<typeof LetterAttachmentEditSchema>): Promise<string> {
     this.authorize(ctx);
-    const edit = fromJson(LetterAttachmentEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const edit = openBody(LetterAttachmentEditSchema, raw);
     const mutation = this.mutationOf(edit.mutation);
     const replayed = this.replayReceipt("letter_attachment_edit", mutation);
     if (replayed !== null) return replayed;
@@ -2794,10 +2803,10 @@ export class WorkspaceDO extends DurableObject<Env> {
    */
   async createContact(
     ctx: WorkspaceContext,
-    raw: string,
+    raw: CheckedBody<typeof CreateContactSchema>,
   ): Promise<{ readonly created: boolean; readonly resultJson: string }> {
     this.authorize(ctx);
-    const request = fromJson(CreateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(CreateContactSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     if (mutation.entityId !== this.#workspaceId) throw ApiError.badRequest("mutation.entity_id 必須等於 workspace_id");
     if (mutation.baseRevision !== 0n) throw ApiError.badRequest("新增聯絡人的 base_revision 必須是 0");
@@ -2854,9 +2863,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 修改聯絡人（票 #292）：base_revision 樂觀鎖；判斷與寫入在 contactWrites.ts。 */
-  async updateContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+  async updateContact(ctx: WorkspaceContext, contactIdRaw: string, raw: CheckedBody<typeof UpdateContactSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(UpdateContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(UpdateContactSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const contactId = this.contactTarget(contactIdRaw, mutation);
     const value = this.contactInput(request);
@@ -2864,9 +2873,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 軟刪除聯絡人（票 #292）。 */
-  async deleteContact(ctx: WorkspaceContext, contactIdRaw: string, raw: string): Promise<string> {
+  async deleteContact(ctx: WorkspaceContext, contactIdRaw: string, raw: CheckedBody<typeof DeleteContactSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(DeleteContactSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(DeleteContactSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const contactId = this.contactTarget(contactIdRaw, mutation);
     return this.contactWrite("contact_delete", mutation, () => writeContactDelete(this.contactPort(), contactId, mutation));
@@ -2931,9 +2940,9 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 既有的 receipt 表（跟草稿歸案、案子建立同一套重放鍵），撞到別的端點明確 409。
    * 名稱規則與 AssignDraftBrand 的 NEW_BRAND 相同；同名不擋、不合併。
    */
-  async createBrand(ctx: WorkspaceContext, raw: string): Promise<string> {
+  async createBrand(ctx: WorkspaceContext, raw: CheckedBody<typeof CreateBrandRequestSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(CreateBrandRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(CreateBrandRequestSchema, raw);
     if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
     const displayName = brandDisplayName(request.displayName);
     const replayed = this.replayBrandCreate(request.requestId);
@@ -3012,9 +3021,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。 */
-  async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
+  async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: CheckedBody<typeof RenameBrandSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(RenameBrandSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(RenameBrandSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const brandId = BrandId.parse(brandIdRaw);
     if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
@@ -3058,9 +3067,9 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 換品牌時原本的案子不屬於新品牌，所以案子一起退回未歸；反向動作（restore_deal_id）
    * 可以把原本那一案與整場資料一起還原。兩台手機同時改選時，版本較晚的拿到 CONFLICT。
    */
-  async assignDraftBrand(ctx: WorkspaceContext, draftIdRaw: string, raw: string): Promise<string> {
+  async assignDraftBrand(ctx: WorkspaceContext, draftIdRaw: string, raw: CheckedBody<typeof AssignDraftBrandSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(AssignDraftBrandSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(AssignDraftBrandSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const draftId = DraftId.parse(draftIdRaw);
     if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
@@ -3335,7 +3344,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const rows = this.sql()
       .exec(
         `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
-                deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
+                deal.stage AS stage, deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
            FROM deal JOIN brand ON brand.brand_id = deal.brand_id
           ORDER BY brand.rowid, deal.rowid`,
       )
@@ -3375,9 +3384,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 品牌頁手動開案；草稿歸案時走 AssignDraft，在同一個交易裡建案加搬遷。 */
-  async createDeal(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
+  async createDeal(ctx: WorkspaceContext, brandIdRaw: string, raw: CheckedBody<typeof CreateDealSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(CreateDealSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(CreateDealSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     // 先驗路徑與內容，再看回執：重放的請求也不能绕過身分檢查。
     const brandId = BrandId.parse(brandIdRaw);
@@ -3396,9 +3405,9 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 只改短名稱；案子裡的事實、待辦、草稿一概不動。 */
-  async renameDeal(ctx: WorkspaceContext, dealIdRaw: string, raw: string): Promise<string> {
+  async renameDeal(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof RenameDealSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(RenameDealSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(RenameDealSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
@@ -3430,13 +3439,57 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /**
+   * 改階段（票 #395）：版本對不上回目前最新的；改成一樣的不多記；
+   * 階段、紀錄與回執同一個交易。
+   */
+  async changeDealStage(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof ChangeDealStageSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(ChangeDealStageSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const stage = request.stage;
+    if (stage === DealStage.UNSPECIFIED || !(stage in DealStage)) throw ApiError.badRequest("要指定改到哪一個階段");
+    const replayed = this.replayReceipt("deal_stage", mutation);
+    if (replayed !== null) return replayed;
+    const deal = this.loadDeal(dealId);
+    if (deal === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(deal.revision)) {
+        return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.staleReceipt(mutation, "stage", deal.revision), deal));
+      }
+      if (deal.stage === stage) {
+        return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
+      }
+      const updated: DealRow = { ...deal, stage, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
+      this.sql().exec(
+        "UPDATE deal SET stage = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
+        updated.stage,
+        updated.revision,
+        updated.updatedAt,
+        dealId,
+      );
+      this.sql().exec(
+        "INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor) VALUES (?, ?, ?, ?, ?)",
+        dealId,
+        deal.stage,
+        updated.stage,
+        updated.updatedAt,
+        DealStageActor.HUMAN,
+      );
+      return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
+  /**
    * 歸案：確認、改選、開新案都是同一個動作。草稿、這一場的待辦與事實要在一起
    * （transactionSync），失敗就全部不動，不會一半在 A 一半在 B。
    * 兩台手機同時改選時，版本較晚的那台拿到 CONFLICT，不會覆蓋先成功的那一案。
    */
-  async assignDraft(ctx: WorkspaceContext, draftIdRaw: string, raw: string): Promise<string> {
+  async assignDraft(ctx: WorkspaceContext, draftIdRaw: string, raw: CheckedBody<typeof AssignDraftSchema>): Promise<string> {
     this.authorize(ctx);
-    const request = fromJson(AssignDraftSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const request = openBody(AssignDraftSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const draftId = DraftId.parse(draftIdRaw);
     if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
@@ -3946,10 +3999,26 @@ export class WorkspaceDO extends DurableObject<Env> {
       dealId: DealId.trust(text(row, "deal_id")),
       brandId: BrandId.trust(text(row, "brand_id")),
       shortName: text(row, "short_name"),
+      stage: num(row, "stage"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
     };
+  }
+
+  /** 階段紀錄，舊到新。 */
+  private dealStageHistory(dealId: DealId): DealStageChange[] {
+    return this.sql()
+      .exec("SELECT from_stage, to_stage, changed_at, actor FROM deal_stage_change WHERE deal_id = ? ORDER BY rowid", dealId)
+      .toArray()
+      .map((row) =>
+        create(DealStageChangeSchema, {
+          fromStage: num(row, "from_stage"),
+          toStage: num(row, "to_stage"),
+          changedAt: timestampFromDate(new Date(text(row, "changed_at"))),
+          actor: num(row, "actor"),
+        }),
+      );
   }
 
   private dealMessage(deal: DealRow): Deal {
@@ -3963,17 +4032,28 @@ export class WorkspaceDO extends DurableObject<Env> {
       updatedAt: timestampFromDate(new Date(deal.updatedAt)),
       // 讀品牌表：改名後下一次讀就是新名字，不必同步寫回每一案。
       brandDisplayName: this.brandDisplayNameOf(deal.brandId),
+      stage: deal.stage,
+      stageHistory: this.dealStageHistory(deal.dealId),
     });
   }
 
   private insertDeal(brandId: BrandId, shortName: string): DealRow {
     const now = new Date().toISOString();
-    const deal: DealRow = { dealId: mintDealId(), brandId, shortName, revision: 1, createdAt: now, updatedAt: now };
+    const deal: DealRow = {
+      dealId: mintDealId(),
+      brandId,
+      shortName,
+      stage: DealStage.PROSPECT,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
     this.sql().exec(
-      `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       deal.dealId,
       deal.brandId,
       deal.shortName,
+      deal.stage,
       deal.revision,
       deal.createdAt,
       deal.updatedAt,

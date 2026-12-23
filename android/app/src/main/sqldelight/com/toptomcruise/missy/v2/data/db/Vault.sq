@@ -278,12 +278,15 @@ CREATE TABLE deal (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
-  pending INTEGER NOT NULL DEFAULT 0
+  pending INTEGER NOT NULL DEFAULT 0,
+  stage INTEGER NOT NULL DEFAULT 1,
+  -- 階段紀錄（票 #395）：只帶 stage_history 的 Deal proto JSON；沒有紀錄是空字串。
+  stage_history_json TEXT NOT NULL DEFAULT ''
 );
 
 insertDeal:
-INSERT OR REPLACE INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending, stage, stage_history_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectDeal:
 SELECT * FROM deal WHERE deal_id = ?;

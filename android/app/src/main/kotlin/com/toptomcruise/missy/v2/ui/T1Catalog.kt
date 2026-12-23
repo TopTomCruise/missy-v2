@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.deal.BrandSection
+import com.toptomcruise.missy.v2.data.deal.DealPhase
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -160,13 +163,14 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             id == T1StateId.S4 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K30 -> T1Screen.Brand
-            id == T1StateId.K19 -> T1Screen.BrandList
+            id == T1StateId.K19 || id == T1StateId.K33 -> T1Screen.BrandList
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
+                T1StateId.S34,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -237,8 +241,17 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 )
             }
         } else null,
-        brandList = if (id == T1StateId.K19) BrandListView(emptyList(), ready = true, loading = false) else null,
-        dealPage = dealDetailFixture(id),
+        brandList = when (id) {
+            T1StateId.K19 -> BrandListView(emptyList(), ready = true, loading = false)
+            T1StateId.K33 -> BrandListView(catalogStagedBrands, ready = true, loading = false)
+            else -> null
+        },
+        dealPage = if (id == T1StateId.S34) catalogStagedDeal else dealDetailFixture(id),
+        dealStagePanel = if (id == T1StateId.S34) {
+            DealStagePanelView(token = 1, dealId = "deal_wudian", current = DealPhase.PROPOSAL, online = true)
+        } else {
+            null
+        },
         statusCompose = when (id) {
             T1StateId.S28 -> StatusUpdateComposeView("deal_wudian", "")
             T1StateId.S29 -> StatusUpdateComposeView("deal_wudian", CATALOG_UPDATE_LONG)
@@ -1048,6 +1061,24 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
     )
     else -> null
 }
+
+private val catalogStagedBrands = listOf(
+    BrandRowView("brand_qinghe", "晴禾選品", 2, DealPhase.PROPOSAL, BrandSection.ACTIVE),
+    BrandRowView("brand_shanlan", "山嵐茶屋", 1, DealPhase.PROSPECT, BrandSection.PROSPECT),
+    BrandRowView("brand_empty", "木語生活", 0),
+    BrandRowView("brand_xingsen", "星森書店", 1, DealPhase.WON, BrandSection.ENDED),
+)
+
+private val catalogStagedDeal = DealSummaryView(
+    dealId = "deal_wudian",
+    shortName = "五店擴點",
+    facts = emptyList(),
+    todos = emptyList(),
+    stage = DealPhase.PROPOSAL,
+    stageHistory = listOf(
+        DealStageChangeView(DealPhase.PROSPECT, DealPhase.PROPOSAL, 1_797_465_600_000L),
+    ),
+)
 
 private fun brandLifeFixture(): BrandPageView = BrandPageView(
     brandId = "brand_qinghe_life",

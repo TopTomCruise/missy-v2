@@ -1,4 +1,4 @@
-import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
+import { create, toJson, type DescMessage, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
@@ -10,22 +10,27 @@ import {
   type CalendarEventJudgementRequest,
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
 import { ChatActionSchema, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest } from "../../contract/gen/ts/missy/v2/chat_pb.js";
-import { CreateDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
+import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
   type ConnectGmailRequest,
 } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
-import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
-import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
+import { LetterField, LetterEditSchema, LetterAttachmentEditSchema } from "../../contract/gen/ts/missy/v2/letter_pb.js";
+import { SuggestionOrigin, RewriteAsk, SuggestionDecisionSchema } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
 import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import { CreateBrandRequestSchema, RenameBrandSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
+import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
+import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlan, type ChatPlannedAction } from "./chatProtocol";
 import {
@@ -74,7 +79,7 @@ import {
   type TraceId,
 } from "./ids";
 import type { ClaimHandover } from "./workspace-do";
-import { logRequest, type EventJudgementLog, type RouteName } from "./log";
+import { logDraft, logRequest, type EventJudgementLog, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
 import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
@@ -131,18 +136,8 @@ function termHintsFromHeader(raw: string | undefined): string[] {
   }
   const bytes = base64UrlDecode(raw);
   if (bytes === null) throw ApiError.badRequest("x-remembered-terms 必須是 base64url(JSON)");
-  let parsed: JsonValue;
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(bytes)) as JsonValue;
-  } catch {
-    throw ApiError.badRequest("x-remembered-terms 不是合法 JSON");
-  }
-  let request: RememberedTerms;
-  try {
-    request = fromJson(RememberedTermsSchema, parsed, { ignoreUnknownFields: true });
-  } catch {
-    throw ApiError.badRequest("x-remembered-terms 內容不符合契約");
-  }
+  const parsed = parseJson(new TextDecoder().decode(bytes), "x-remembered-terms 不是合法 JSON");
+  const request: RememberedTerms = decodeJson(RememberedTermsSchema, parsed, { message: "x-remembered-terms 內容不符合契約" });
   const hints: string[] = [];
   for (const term of request.terms) {
     const original = term.original.trim();
@@ -232,10 +227,8 @@ function intHeader(c: Context<AppEnv>, name: string): number {
   return value;
 }
 
-async function bodyText(c: Context<AppEnv>): Promise<string> {
-  const raw = await c.req.text();
-  if (raw.trim().length === 0) throw ApiError.badRequest("請求本文是空的");
-  return raw;
+async function checkedBody<Desc extends DescMessage>(c: Context<AppEnv>, schema: Desc): Promise<CheckedBody<Desc>> {
+  return checkBody(schema, await readText(c.req));
 }
 
 /** 不信任客戶端的 start／end：先依位元組數預留可證上界，取回後再用實際長度結算。 */
@@ -539,7 +532,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    */
   registerRoute(app, { method: "POST", path: "/v1/dev/session", name: "dev_session" }, async (c) => {
     if (c.env.ENV !== "local") throw ApiError.notFound("找不到這個端點");
-    const body = (await c.req.json()) as Record<string, unknown>;
+    const body = parseObject(await readText(c.req));
     const workspaceId = WorkspaceId.parse(body["workspaceId"] ?? body["workspace_id"]);
     if (!workspaceId) throw ApiError.badRequest("workspaceId 格式不正確（例：ws_dev_qinghe）");
     if (!workspaceId.startsWith(DEV_WORKSPACE_PREFIX)) {
@@ -564,7 +557,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 一個 Google 帳號＝一個 workspace，首次登入就建立；sub 決定 workspace，重登入必得同一個。
    */
   registerRoute(app, { method: "POST", path: "/v1/auth/google", name: "google_session" }, async (c) => {
-    const body = (await c.req.json()) as Record<string, unknown>;
+    const body = parseObject(await readText(c.req));
     const rawToken = body["idToken"] ?? body["id_token"];
     if (typeof rawToken !== "string" || rawToken.length === 0) throw ApiError.badRequest("缺少 Google ID token");
     const deviceIdRaw = body["deviceId"] ?? body["device_id"];
@@ -653,7 +646,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const existing = await stub.gmailConnection(ctx);
     let request: ConnectGmailRequest;
     try {
-      request = fromJson(ConnectGmailRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+      request = parseMessage(ConnectGmailRequestSchema, await readText(c.req));
     } catch {
       throw ApiError.badRequest("連接 Gmail 的請求格式不正確");
     }
@@ -862,7 +855,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     async (c) => {
       let rawBody: string;
       try {
-        rawBody = await c.req.text();
+        rawBody = await readText(c.req);
       } catch {
         throw ApiError.badRequest("行程判斷請求讀取中斷");
       }
@@ -870,7 +863,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       await durableObject(c).assertSession(workspace(c));
       let request: CalendarEventJudgementRequest;
       try {
-        request = fromJson(CalendarEventJudgementRequestSchema, JSON.parse(rawBody) as JsonValue);
+        request = parseMessage(CalendarEventJudgementRequestSchema, rawBody, { strict: true });
       } catch {
         throw ApiError.badRequest("行程判斷請求格式不正確");
       }
@@ -1050,7 +1043,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     let request: CreateDraftRequest;
     try {
-      request = fromJson(CreateDraftRequestSchema, (await c.req.json()) as JsonValue);
+      request = parseMessage(CreateDraftRequestSchema, await readText(c.req), { strict: true });
     } catch {
       throw ApiError.badRequest("草稿請求格式不正確");
     }
@@ -1120,6 +1113,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
+      const draftingAt = deps.now();
       const drafted = await providers.llm.draft({
         workspaceId: ctx.workspaceId,
         brandId: requestedBrandId ?? fallbackBrandId,
@@ -1132,6 +1126,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         contacts,
         rememberedTerms,
       });
+      if (drafted.run !== undefined) {
+        logDraft({
+          evt: "draft",
+          traceId: c.get("traceId"),
+          workspaceId: ctx.workspaceId,
+          durationMs: Math.max(0, deps.now() - draftingAt),
+          ...drafted.run,
+        });
+      }
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
       actualTokens = drafted.usage?.totalTokens ?? null;
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
@@ -1174,21 +1177,21 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   /** 新增可上雲聯絡人：201 新建、200 重放（同 client_mutation_id）或 Email 重複衝突。 */
   registerRoute(app, { method: "POST", path: "/v1/contacts", name: "contact_create" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, CreateContactSchema);
     const outcome = await durableObject(c).createContact(workspace(c), raw);
     return jsonResponse(JSON.parse(outcome.resultJson), outcome.created ? 201 : 200);
   });
 
   /** 修改聯絡人（票 #292）：版本衝突、已刪除、Email 重複都回 200＋CONFLICT 回執。 */
   registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/edits", name: "contact_edit" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, UpdateContactSchema);
     const result = await durableObject(c).updateContact(workspace(c), c.req.param("contactId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
   /** 軟刪除聯絡人（票 #292）：帶 MutationRef 本文，所以用 POST。 */
   registerRoute(app, { method: "POST", path: "/v1/contacts/:contactId/delete", name: "contact_delete" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, DeleteContactSchema);
     const result = await durableObject(c).deleteContact(workspace(c), c.req.param("contactId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
@@ -1200,7 +1203,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const ctx = workspace(c);
     let request: ChatTurnRequest;
     try {
-      request = fromJson(ChatTurnRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+      request = parseMessage(ChatTurnRequestSchema, await readText(c.req));
     } catch {
       throw ApiError.badRequest("對話的請求格式不正確");
     }
@@ -1242,7 +1245,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   /** 單獨建立品牌（票 #246）：同一個 request_id 重送回同一個品牌；回應是既有的 Brand。 */
   registerRoute(app, { method: "POST", path: "/v1/brands", name: "brand_create" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, CreateBrandRequestSchema);
     const result = await durableObject(c).createBrand(workspace(c), raw);
     return jsonResponse(JSON.parse(result), 201);
   });
@@ -1254,14 +1257,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/renames", name: "brand_rename" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, RenameBrandSchema);
     const result = await durableObject(c).renameBrand(workspace(c), c.req.param("brandId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
   /** 草稿改選品牌：確認、改選、建新品牌都是同一個指令；失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/brand-assignments", name: "draft_brand_assign" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, AssignDraftBrandSchema);
     const result = await durableObject(c).assignDraftBrand(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
@@ -1280,7 +1283,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/deals", name: "deal_create" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, CreateDealSchema);
     const result = await durableObject(c).createDeal(workspace(c), c.req.param("brandId"), raw);
     return jsonResponse(JSON.parse(result), 201);
   });
@@ -1291,8 +1294,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/renames", name: "deal_rename" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, RenameDealSchema);
     const result = await durableObject(c).renameDeal(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/stage", name: "deal_stage" }, async (c) => {
+    const raw = await checkedBody(c, ChangeDealStageSchema);
+    const result = await durableObject(c).changeDealStage(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
@@ -1304,7 +1313,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     let request;
     try {
-      request = fromJson(CreateDealUpdateRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+      request = parseMessage(CreateDealUpdateRequestSchema, await readText(c.req));
     } catch {
       throw ApiError.badRequest("更新狀況的請求格式不正確");
     }
@@ -1366,7 +1375,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   /** 按完成套用更新建議（票 #223）：內容一律用雲端存的建議，整份套用或全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/update-suggestions/:suggestionId/apply", name: "deal_update_apply" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, ApplyDealUpdateRequestSchema);
     const result = await durableObject(c).applyDealUpdateSuggestion(
       workspace(c),
       c.req.param("dealId"),
@@ -1379,7 +1388,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, AssignDraftSchema);
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
@@ -1387,13 +1396,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   // ---------------------------------------------------------------- 變更（版本鎖＋冪等）
 
   registerRoute(app, { method: "POST", path: "/v1/letters/:letterId/edits", name: "letter_edit" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, LetterEditSchema);
     const receipt = await durableObject(c).applyLetterEdit(workspace(c), c.req.param("letterId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/letters/:letterId/attachments", name: "letter_attachment_edit" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, LetterAttachmentEditSchema);
     const receipt = await durableObject(c).applyLetterAttachmentEdit(workspace(c), c.req.param("letterId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
@@ -1403,10 +1412,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const ctx = workspace(c);
     const letterId = LetterId.parse(c.req.param("letterId"));
     if (!letterId) throw ApiError.badRequest("letter_id 格式不正確");
-    const body = (await c.req.json()) as JsonValue;
-    // 請求本文是契約的（contract/proto/missy/v2/http.proto RewriteLetterRequest）：
+        // 請求本文是契約的（contract/proto/missy/v2/http.proto RewriteLetterRequest）：
     // 舊版手機沒帶的欄位就是 proto 的預設值（沒有 client_mutation_id＝照舊不搶記號）。
-    const request = fromJson(RewriteLetterRequestSchema, body, { ignoreUnknownFields: true });
+    const request = parseMessage(RewriteLetterRequestSchema, await readText(c.req));
     const fieldName = request.field.length === 0 ? "subject" : request.field;
     const field = FIELD_BY_NAME[fieldName];
     if (field === undefined) throw ApiError.badRequest("未知的信稿欄位");
@@ -1478,7 +1486,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/pending/:pendingId/answers", name: "pending_answer" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, PendingAnswerSchema);
     const receipt = await durableObject(c).answerPending(workspace(c), c.req.param("pendingId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
@@ -1486,9 +1494,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/todos/:todoId/actions", name: "todo_action" }, async (c) => {
     const ctx = workspace(c);
     const todoId = c.req.param("todoId");
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, TodoActionSchema);
     const stub = durableObject(c);
-    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, { ignoreUnknownFields: true });
+    const action = openBody(TodoActionSchema, raw);
     if (action.kind !== TodoActionKind.REPLY) {
       const receipt = await stub.applyTodoAction(ctx, todoId, raw, deps.now());
       return jsonResponse(JSON.parse(receipt), 200);
@@ -1544,13 +1552,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/facts/:brandFactId/actions", name: "fact_action" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, BrandFactActionSchema);
     const result = await durableObject(c).applyBrandFactAction(workspace(c), c.req.param("brandFactId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/suggestions/:suggestionId/decisions", name: "suggestion_decision" }, async (c) => {
-    const raw = await bodyText(c);
+    const raw = await checkedBody(c, SuggestionDecisionSchema);
     const receipt = await durableObject(c).decideSuggestion(workspace(c), c.req.param("suggestionId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });

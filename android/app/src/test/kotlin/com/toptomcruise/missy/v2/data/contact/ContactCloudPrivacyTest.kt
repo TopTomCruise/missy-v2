@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.contact
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.google.protobuf.Message
@@ -242,6 +243,7 @@ class ContactCloudPrivacyTest {
                            '山霧設計', '經理', '12345678')""",
                 0,
             )
+            driver.dropDealStageColumns()
             driver.execute(null, "PRAGMA user_version = 12", 0)
             MissyDatabase.Schema.migrate(driver, 12, MissyDatabase.Schema.version).value
 

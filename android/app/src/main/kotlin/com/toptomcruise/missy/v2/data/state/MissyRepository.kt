@@ -38,6 +38,7 @@ import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.brand.BrandListEntry
 import com.toptomcruise.missy.v2.data.brand.BrandListRead
+import com.toptomcruise.missy.v2.data.brand.brandListEntries
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
@@ -565,7 +566,7 @@ class MissyRepository(
     fun processing(recordingId: String): Flow<ProcessingUi> = snapshots(
         vault.sessionFlow(recordingId),
         vault.segmentsFlow(recordingId),
-        vault.processingFlow(recordingId),
+        vault.processingFlow(recordingId), clockTick,
         label = "processing",
         entityId = recordingId,
     ) { snapshotProcessing(recordingId) }
@@ -1352,7 +1353,7 @@ class MissyRepository(
         ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
     }
 
-    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
+    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId.also(processor::retryDraft))
 
     // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
 
@@ -2374,6 +2375,7 @@ class MissyRepository(
             draftId = draftId,
             quotaResetsAt = processing?.takeIf { it.phase == ProcessingCoordinator.PHASE_QUOTA }?.detail?.ifEmpty { null },
             detail = processing?.detail.orEmpty(),
+            draftingSlow = processor.draftingSlow(recordingId),
             callLabel = callLabelOf(recordingId),
             meetingTitle = meetingTitleOf(recordingId),
             durationMs = session?.duration_ms ?: 0,
@@ -2768,10 +2770,7 @@ class MissyRepository(
         }
     }
 
-    /**
-     * 最近有更新的在前：取品牌、商機、事實與會議時間的最大值；同時間依名稱。
-     * 會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
-     */
+    /** 更新時間取品牌、商機、事實與會議的最大值；會議看本機錄音與雲端轉寫完成時間（換手機仍有後者）。 */
     fun brandList(): List<BrandListEntry> {
         val updated = HashMap<String, Long>()
         fun touch(brandId: String, atMs: Long) {
@@ -2790,10 +2789,7 @@ class MissyRepository(
             sessions[draft.recordingId]?.let { touch(draft.brandId, it.ended_at ?: it.started_at) }
             touchFacts(draft.brandId, draft.brandFactsList)
         }
-        val counts = deals.groupingBy { it.brandId }.eachCount()
-        return vault.selectableBrandNames()
-            .map { (id, name) -> BrandListEntry(id, name, counts[id] ?: 0, updated[id] ?: 0L) }
-            .sortedWith(compareByDescending<BrandListEntry> { it.updatedAtMs }.thenBy { it.name })
+        return brandListEntries(vault.selectableBrandNames(), deals, updated)
     }
 
     /** 品牌頁手動新增商機（票 #367）：只走連網。 */
@@ -2803,6 +2799,10 @@ class MissyRepository(
 
     suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =
         deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
+            ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
+
+    suspend fun changeDealStage(dealId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase, baseRevision: Long, clientMutationId: String) =
+        deals?.takeIf { connectivity.isOnlineNow() }?.changeDealStage(workspaceId, dealId, stage, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
     /** 商機改名要帶的版本；本機沒有這一案（或還沒回執）回 null。 */

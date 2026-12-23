@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.DraftAssignmentSource
@@ -215,6 +216,54 @@ class DealFakeCloud(
         dealWriteReceipts[clientId] = result
         return result
     }
+
+    // ---- 票 #395：改商機階段 ----
+
+    data class DealStageCall(val dealId: String, val clientMutationId: String, val baseRevision: Long, val stage: DealStage)
+
+    val dealStageCalls = mutableListOf<DealStageCall>()
+    /** 雲端還沒部署這一版：沒有這個端點（`ApiClient` 會轉成這個錯誤）。 */
+    var dealStageUnsupported = false
+    /** 雲端已經改好但回應遺失。 */
+    var dropNextDealStageResponse = false
+    var dealStageGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult {
+        val body = com.toptomcruise.missy.v2.ChangeDealStage.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        dealStageCalls += DealStageCall(dealId, clientId, body.mutation.baseRevision, body.stage)
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (dealStageUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改階段")
+        dealStageGate?.await()
+        val result = dealWriteReceipts[clientId] ?: run {
+            val deal = serverDeals[dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
+            if (body.mutation.baseRevision != deal.revision) {
+                dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, deal)
+            } else {
+                val changed = if (deal.stage == body.stage) deal else changedStage(deal, body.stage)
+                serverDeals[dealId] = changed
+                dealWriteResult(clientId, dealId, ReceiptStatus.RECEIPT_STATUS_APPLIED, changed)
+            }.also { dealWriteReceipts[clientId] = it }
+        }
+        if (dropNextDealStageResponse) {
+            dropNextDealStageResponse = false
+            throw ApiException.network(IOException("lost"))
+        }
+        return result
+    }
+
+    /** 雲端改階段（含另一台手機先改）：版本加一、紀錄加一筆。 */
+    fun changedStage(deal: Deal, stage: DealStage, atMs: Long = 1_797_206_400_000L): Deal = deal.toBuilder()
+        .setStage(stage)
+        .setRevision(deal.revision + 1)
+        .addStageHistory(
+            com.toptomcruise.missy.v2.DealStageChange.newBuilder()
+                .setFromStage(if (deal.stage == DealStage.DEAL_STAGE_UNSPECIFIED) DealStage.DEAL_STAGE_PROSPECT else deal.stage)
+                .setToStage(stage)
+                .setChangedAt(timestampFromEpochMillis(atMs))
+                .setActor(com.toptomcruise.missy.v2.DealStageActor.DEAL_STAGE_ACTOR_HUMAN),
+        )
+        .build()
 
     private fun dealWriteResult(clientId: String, entityId: String, status: ReceiptStatus, deal: Deal): DealMutationResult =
         DealMutationResult.newBuilder()

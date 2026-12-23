@@ -1147,6 +1147,19 @@ class ChatJourneyTest {
     }
 
     @Test
+    fun 有商機的品牌_對話卡片和清單那一列一樣帶階段點() {
+        knownBrand("brand_a", "山霧美業")
+        seedDeal(DEAL, "brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        show()
+        openChat()
+
+        say("把山霧美業改名成山霧髮藝")
+
+        compose.onNodeWithTag("brand-stage-dots:brand_a", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun 一句話改兩家_各一張卡_各自成功或失敗() {
         knownBrand("brand_a", "山霧美業")
         knownBrand("brand_b", "晴禾選品")

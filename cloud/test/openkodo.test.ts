@@ -115,7 +115,9 @@ function openkodoClient(
 
 describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
   it("草稿、改寫、待辦回覆與更新狀況都打 OpenKodo chat/completions，模型與金鑰位置正確", async () => {
+    // 草稿同時送兩份（票 #401），其餘各一次。
     const replies = [
+      sseReply(planJson()),
       sseReply(planJson()),
       sseReply('{"proposedText":"短一點"}'),
       sseReply('{"due":"2026-12-18"}'),
@@ -129,7 +131,7 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
     expect((await client.todoReply(todoReplyInput())).ok).toBe(true);
     expect((await client.dealUpdate(dealUpdateInput())).ok).toBe(true);
 
-    expect(upstream.requests).toHaveLength(4);
+    expect(upstream.requests).toHaveLength(5);
     for (const request of upstream.requests) {
       expect(request.method).toBe("POST");
       expect(request.url).toBe(OPENKODO_URL);
@@ -166,18 +168,19 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
       json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
 
-    expect(upstream.requests).toHaveLength(1);
+    expect(upstream.requests).toHaveLength(2);
     expect(response.status).toBe(500);
     expect(response.body.error.code).toBe("internal");
     expect(response.body.error.message).toBe("伺服器設定錯誤：OPENKODO_API_KEY 或模型設定有誤");
   });
 
   it.each([429, 500, 502, 503, 504, 524])("上游 %i：照現有規則重試", async (status) => {
+    // 同時送的兩份都失敗，才輪到重打。
     const upstream = fakeUpstream((_request, index) =>
-      index === 0 ? { status, json: { error: "temporary" } } : sseReply(planJson()),
+      index < 2 ? { status, json: { error: "temporary" } } : sseReply(planJson()),
     );
     const result = await openkodoClient(upstream.fetch, { attempts: 2 }).draft(draftInput());
-    expect(upstream.requests).toHaveLength(2);
+    expect(upstream.requests).toHaveLength(3);
     expect(result.ok).toBe(true);
   });
 
@@ -193,8 +196,8 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
     const result = await openkodoClient(fakeFetch as typeof fetch, { attempts: 3 }).draft(draftInput());
 
     expect(redirect).toBe("manual");
-    expect(calls).toBe(1);
-    expect(result).toEqual({ ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE });
+    expect(calls).toBe(2);
+    expect(result).toEqual({ ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, run: expect.anything() });
   });
 
   it("回應格式怪或缺欄位：照現有解析規則只丟那一欄，其餘照收", async () => {
@@ -217,7 +220,7 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
     );
     const result = await openkodoClient(upstream.fetch).draft(draftInput());
 
-    expect(upstream.requests).toHaveLength(1);
+    expect(upstream.requests).toHaveLength(2);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.summary.points.map((point) => point.text)).toEqual(["保留的重點"]);
@@ -312,29 +315,31 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
     fakeUpstream((request) => sseRaw(JSON.stringify({ ...fields, ack: ack(checkCodeOf(request)) })));
 
   /** 模型沒讀到時實際回過的內容；草稿的全空骨架本來就退，另加一份編出結論的。 */
-  const UNREAD: readonly [string, (llm: Client) => Promise<unknown>, string][] = [
+  const UNREAD: readonly [string, (llm: Client) => Promise<unknown>, string, number?][] = [
     [
       "草稿（全空骨架）",
       (llm) => llm.draft(draftInput()),
       '{"conclusion": "", "points": [], "pending": [], "todos": [], "letters": [], "meddic": [], "customerHopes": [], "brandId": "", "brandName": "", "dealId": "", "shortName": "", "terminologySuggestions": []}',
+      4,
     ],
-    ["草稿（編出結論）", (llm) => llm.draft(draftInput()), planJson({ conclusion: "上週專案進度更新" })],
+    ["草稿（編出結論）", (llm) => llm.draft(draftInput()), planJson({ conclusion: "上週專案進度更新" }), 4],
     ["更新狀況", (llm) => llm.dealUpdate(dealUpdateInput()), '{"items":[]}'],
     ["改期限", (llm) => llm.todoReply(todoReplyInput()), '{"due": "2026-06-15"}'],
     ["改寫", (llm) => llm.rewrite(rewriteInput()), '{"proposedText": "主旨：上週專案進度更新\\n\\n團隊好："}'],
     ["對話", (llm) => llm.chat(chatInput()), '{"reply": "你目前還沒有任何品牌資料。", "actions": []}'],
   ];
 
-  it.each(UNREAD)("%s：抄不出本次核對碼就不收，打三次後回現有失敗，用量是三次總和", async (_name, run, content) => {
+  it.each(UNREAD)("%s：抄不出本次核對碼就不收，打到上限後回現有失敗，用量是各次總和", async (_name, run, content, calls = 3) => {
     const upstream = fakeUpstream(() => sseRaw(content));
 
     const result = await run(client(upstream.fetch));
 
-    expect(upstream.requests).toHaveLength(3);
+    expect(upstream.requests).toHaveLength(calls);
     expect(result).toEqual({
       ok: false,
       failure: SummarizeFailure.UPSTREAM_UNAVAILABLE,
-      usage: { promptTokens: 300, completionTokens: 60, totalTokens: 360 },
+      usage: { promptTokens: 100 * calls, completionTokens: 20 * calls, totalTokens: 120 * calls },
+      ...(calls === 4 ? { run: expect.anything() } : {}),
     });
   });
 

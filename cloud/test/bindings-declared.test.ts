@@ -112,3 +112,24 @@ describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
     expect(workerBindings(mode).ENV?.type).toBe("secret");
   });
 });
+
+describe("Workers 紀錄保存（票 #401）", () => {
+  function observability(mode: string): unknown {
+    const wrangler = convertToWranglerConfig(parsedConfig(config({ mode, isPreview: false }))) as {
+      readonly observability?: unknown;
+    };
+    return wrangler.observability;
+  }
+
+  it("staging 保存自己寫的紀錄；呼叫紀錄關掉（它會帶請求網址與標頭，標頭裡有使用者記住的詞）", () => {
+    expect(observability("staging")).toEqual({
+      enabled: true,
+      logs: { enabled: true, invocation_logs: false, persist: true },
+      traces: { enabled: false },
+    });
+  });
+
+  it.each(["local", "production"])("%s 模式不開", (mode) => {
+    expect(observability(mode)).toBeUndefined();
+  });
+});

@@ -313,6 +313,11 @@ class T1Presenter(
         keepStatusText = { dealId, text -> statusDrafts.getOrPut(dealId) { StatusDraft(text) } },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
     )
+    private val dealStages = DealStageController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        openedDealId = { openedDealId }, online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val brandNames = BrandNameController(
         repository = { this.repository }, currentScreen = { _ui.value.screen }, online = { sync.online },
         currentBrandId = { brandId.value }, currentBrandName = { brandPage?.brandDisplayName.orEmpty() },
@@ -396,6 +401,7 @@ class T1Presenter(
         brandNames.reset()
         chat.reset()
         dealNames.reset()
+        dealStages.reset()
         openedDealId = null
         statusComposeDealId = null
         statusPager = null
@@ -658,6 +664,7 @@ class T1Presenter(
             brandList = if (_ui.value.screen == T1Screen.BrandList) brandNames.list() else null,
             brandNamePanel = brandNames.panelView(),
             dealNamePanel = dealNames.panelView(),
+            dealStagePanel = dealStages.panelView(),
             dealPage = dealView,
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
@@ -2862,6 +2869,9 @@ class T1Presenter(
     override fun openRenameDeal() = dealNames.openRename()
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
+    override fun openDealStage() = dealStages.open()
+    override fun dismissDealStage() = dealStages.close()
+    override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)
@@ -3997,7 +4007,7 @@ class T1Presenter(
                 subline = "打開就能看這場的摘要、待辦與信稿"
             }
             ui.phase == ProcessingCoordinator.PHASE_DRAFTING -> {
-                headline = if (System.currentTimeMillis() - ui.startedAtMs > 3 * 60_000) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
+                headline = if (ui.draftingSlow) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
                 subline = "可以先離開這頁，好了會通知你"
             }
             !sync.online -> {
@@ -4288,33 +4298,8 @@ class T1Presenter(
         brandError = match.brandError,
     )
 
-    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView {
-        val facts = summary.facts.map(::toDealFact)
-        // 稍後中的希望卡照樣列出來，但不排在待決的位置：只有它被移到其他事實後面；原地改成已確認不換位。
-        val ordered = facts.filterNot { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow } +
-            facts.filter { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow }
-        return DealSummaryView(
-            dealId = summary.dealId,
-            shortName = summary.shortName,
-            data = summary.data,
-            facts = ordered,
-            todos = summary.todos.map { todo ->
-                DealTodoView(
-                    todoId = todo.todoId,
-                    text = todo.text,
-                    dueLabel = dueLabelOf(todo.dueDate),
-                    dueDate = todo.dueDate,
-                    done = todo.done,
-                    closedByUpdate = todo.closeSource != null,
-                    justClosedByUpdate = todo.justClosedByUpdate,
-                    revision = todo.revision,
-                    actions = todo.actions,
-                    sync = todo.sync?.let(::toSync),
-                    hasWakeTime = todo.hasWakeTime,
-                )
-            },
-        )
-    }
+    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =
+        dealSummaryView(summary, summary.facts.map(::toDealFact), ::toSync)
 
     private fun toDealFact(fact: DealFactUi): DealFactView = DealFactView(
         factId = fact.factId,

@@ -49,6 +49,36 @@ export type LlmResult<T> =
    */
   | { readonly ok: false; readonly failure: LlmFailure; readonly usage?: TokenUsage };
 
+/** 一次模型呼叫沒被採用的原因。只有固定代碼，紀錄裡不會出現任何內容（票 #401）。 */
+export type DraftCallFailure =
+  | "timeout"
+  | "network"
+  | "stream_error"
+  | "truncated"
+  | "http_error"
+  | "redirect"
+  | "input_rejected"
+  | "model_config"
+  | "empty_content"
+  | "invalid_json"
+  | "no_ack"
+  | "unusable";
+
+/** 一次草稿生成的紀錄：只有數字與固定代碼。 */
+export interface DraftRun {
+  /** 這次請求一共打了上游幾次。 */
+  readonly calls: number;
+  /** 被採用的是第幾次呼叫（1、2 是同時送出的兩份）；沒有任何一份可用是 null。 */
+  readonly winner: number | null;
+  /** 上游有回報用量的呼叫加總；中途被中止的那一份不會回報。 */
+  readonly thinkingTokens: number;
+  readonly outputTokens: number;
+  readonly failure: DraftCallFailure | "none";
+}
+
+/** `run` 只有打真模型的 client 會給。 */
+export type DraftResult = LlmResult<DraftPlan> & { readonly run?: DraftRun };
+
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;
   readonly brandId: BrandId;
@@ -118,7 +148,7 @@ export interface ChatRequest {
 
 export interface LlmClient {
   chat(request: ChatRequest): Promise<LlmResult<ChatPlan>>;
-  draft(request: DraftRequest): Promise<LlmResult<DraftPlan>>;
+  draft(request: DraftRequest): Promise<DraftResult>;
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
   dealUpdate(request: DealUpdateRequest): Promise<LlmResult<DealUpdatePlan>>;

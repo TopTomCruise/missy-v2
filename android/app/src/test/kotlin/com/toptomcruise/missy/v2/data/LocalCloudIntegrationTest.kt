@@ -540,6 +540,7 @@ class LocalCloudIntegrationTest {
                 bindString(2, body)
                 bindString(3, preImage)
             }
+            session.driver.dropDealStageColumns()
             session.driver.execute(null, "PRAGMA user_version = 3", 0)
             MissyDatabase.Schema.migrate(session.driver, 3, MissyDatabase.Schema.version).value
             assertEquals(body, session.vault.legacyWrite(id)!!.bodyJson, "升級後舊列與使用者的字都還在")
@@ -625,6 +626,7 @@ class LocalCloudIntegrationTest {
                 bindString(2, body)
                 bindString(3, preImage)
             }
+            session.driver.dropDealStageColumns()
             session.driver.execute(null, "PRAGMA user_version = 3", 0)
             MissyDatabase.Schema.migrate(session.driver, 3, MissyDatabase.Schema.version).value
             assertEquals(body, session.vault.legacyWrite(id)!!.bodyJson)

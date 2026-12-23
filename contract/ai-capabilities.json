@@ -280,6 +280,16 @@
       ]
     },
     {
+      "action": "deal.changeStage",
+      "ai": "planned",
+      "ticket": "#395",
+      "sources": [
+        "android:T1Actions.submitDealStage",
+        "android:DealStageController.submit",
+        "cloud:POST /v1/deals/:dealId/stage"
+      ]
+    },
+    {
       "action": "draft.assignDeal",
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案。",

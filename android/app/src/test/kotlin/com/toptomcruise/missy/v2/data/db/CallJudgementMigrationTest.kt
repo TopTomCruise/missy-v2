@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
@@ -85,6 +86,7 @@ class CallJudgementMigrationTest {
         // 回到目前 main 的第 8 版形狀：只有這次新增的 call_judgement 不在。
         assertTrue(hasTable(driver, "call_judgement"))
         driver.execute(null, "DROP TABLE call_judgement", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 8", 0)
         assertFalse(hasTable(driver, "call_judgement"))
         assertEquals(8, userVersion(driver))

@@ -134,6 +134,8 @@ data class ProcessingUi(
     val meetingTitle: String? = null,
     /** 已結束場次的時長；通話摘要卡顯示用，不從筆數推算。 */
     val durationMs: Long = 0,
+    /** 開始整理超過三分鐘（票 #402）：從開始整理算，不是從開始錄音算。 */
+    val draftingSlow: Boolean = false,
 )
 
 data class DraftCardUi(
@@ -275,6 +277,9 @@ data class DealSummaryUi(
     /** 更新狀況上次沒套用的項目；跟 [facts] 是同一次投影，不可另外從記憶體讀（票 #328）。 */
     val updateSkipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> = emptyList(),
     val data: DealDataState = DealDataState.READY,
+    /** 票 #395：目前階段與紀錄（舊到新）。 */
+    val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
+    val stageHistory: List<com.toptomcruise.missy.v2.DealStageChange> = emptyList(),
 )
 
 /**

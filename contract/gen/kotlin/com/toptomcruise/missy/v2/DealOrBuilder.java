@@ -60,7 +60,7 @@ public interface DealOrBuilder extends
 
   /**
    * <pre>
-   * 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+   * 只隨案子本身的欄位（短名稱、階段）前進；內容版本在各自的實體上，
    * 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
    * </pre>
    *
@@ -118,4 +118,59 @@ public interface DealOrBuilder extends
    */
   com.google.protobuf.ByteString
       getBrandDisplayNameBytes();
+
+  /**
+   * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+   * @return The enum numeric value on the wire for stage.
+   */
+  int getStageValue();
+  /**
+   * <code>.missy.v2.DealStage stage = 9 [json_name = "stage"];</code>
+   * @return The stage.
+   */
+  com.toptomcruise.missy.v2.DealStage getStage();
+
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DealStageChange> 
+      getStageHistoryList();
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  com.toptomcruise.missy.v2.DealStageChange getStageHistory(int index);
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  int getStageHistoryCount();
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DealStageChangeOrBuilder> 
+      getStageHistoryOrBuilderList();
+  /**
+   * <pre>
+   * 舊到新
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealStageChange stage_history = 10 [json_name = "stageHistory"];</code>
+   */
+  com.toptomcruise.missy.v2.DealStageChangeOrBuilder getStageHistoryOrBuilder(
+      int index);
 }

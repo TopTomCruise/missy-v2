@@ -105,6 +105,12 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
     execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
 }
 
+/** 商機表 15.sqm 才加的兩欄：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
+fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
+    execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
+    execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
+}
+
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
 private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, app.cash.sqldelight.db.SqlDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())
@@ -385,6 +391,8 @@ class FakeCloudApi : CloudApi {
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
+    /** 整理草稿要丟的錯；設著就每次都丟。 */
+    var draftFailure: ApiException? = null
     var getDraftGate: CompletableDeferred<Unit>? = null
     var getDraftFailure: Boolean = false
     /** 下一次補拉要丟 CancellationException（Worker 被換掉、App 被關）：記號要留著等重開再補。 */
@@ -936,6 +944,7 @@ class FakeCloudApi : CloudApi {
         draftCalls += DraftCall(
             recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
         )
+        draftFailure?.let { throw it }
         return draft ?: error("沒有設定草稿")
     }
 

@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.BrandFactAction
 import com.toptomcruise.missy.v2.BrandFactActionKind
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.BrandFactState
+import com.toptomcruise.missy.v2.ChangeDealStage
 import com.toptomcruise.missy.v2.CreateDeal
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -66,6 +67,7 @@ sealed interface DealWriteResult {
         const val OFFLINE = "沒有網路，連上後再試"
         const val CREATE_FAILED = "沒有建立成功，請再試一次"
         const val RENAME_FAILED = "改名沒有成功，請再試一次"
+        const val STAGE_FAILED = "階段沒有改成，請再試一次"
     }
 }
 
@@ -119,6 +121,31 @@ class DealCoordinator(
             .setShortName(name)
             .build()
         return writeDeal(workspaceId, DealWriteResult.RENAME_FAILED) { api.renameDeal(dealId, ProtoJson.write(body)) }
+    }
+
+    /** 只改階段（票 #395）；版本對不上時雲端不改，回它現在的樣子。 */
+    suspend fun changeDealStage(
+        workspaceId: String,
+        dealId: String,
+        stage: DealPhase,
+        baseRevision: Long,
+        clientMutationId: String,
+    ): DealWriteResult {
+        val body = ChangeDealStage.newBuilder()
+            .setMutation(dealMutation(workspaceId, clientMutationId, dealId, baseRevision))
+            .setStage(stage.toProto())
+            .build()
+        // 雲端還沒部署這一版時照它的話說，不寫成「再試一次」。
+        var unsupported: String? = null
+        val result = writeDeal(workspaceId, DealWriteResult.STAGE_FAILED) {
+            try {
+                api.changeDealStage(dealId, ProtoJson.write(body))
+            } catch (failure: ApiException) {
+                if (failure.code == "unsupported_action") unsupported = failure.message
+                throw failure
+            }
+        }
+        return unsupported?.let { DealWriteResult.Failed(it) } ?: result
     }
 
     private fun dealMutation(workspaceId: String, clientMutationId: String, entityId: String, baseRevision: Long): MutationRef =
