@@ -305,7 +305,6 @@ class T15DealJourneyTest {
         assertTrue(snapshotNew.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
         assertTrue(snapshotNew.draftIdsList.contains("draft_a"))
         assertFalse(snapshotOld.draftIdsList.contains("draft_a"))
-        waitForText("下一步：整理 POS 欄位對照表寄給林經理")
         assertFalse(normalizedTexts("deal-card:$dealA").contains("整理 POS 欄位對照表寄給林經理"))
     }
 

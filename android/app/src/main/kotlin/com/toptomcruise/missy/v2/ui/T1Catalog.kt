@@ -159,14 +159,14 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K30 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K30 -> T1Screen.Brand
             id == T1StateId.K19 -> T1Screen.BrandList
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
-                T1StateId.K1, T1StateId.K2,
+                T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -1150,7 +1150,13 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
             todos = if (id == T1StateId.S27U) allTodos.drop(1) else allTodos,
         )
     }
-    if (id !in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2)) return null
+    if (id !in setOf(
+            T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2,
+            T1StateId.G1, T1StateId.G3, T1StateId.G5,
+        )
+    ) {
+        return null
+    }
     val confirmed = DealFactView(
         factId = "fact_wudian_confirmed",
         text = "五店：第一階段展店範圍",
