@@ -96,6 +96,23 @@ private const val GAP_FLASH_MILLIS = 1200L
 /** DESIGN.md §4 詞彙保護：面向名與「缺：」「待確認：」不從中間換行。 */
 private fun keepWord(word: String): String = word.toList().joinToString(WORD_JOINER.toString())
 
+/** 頁首兩行與讀屏那一句（V0 `summarizeBrandMeddicHeader`）；[missing]、[pending] 沒有就是 null。 */
+internal data class MeddicHeader(val headline: String, val missing: String?, val pending: String?, val spoken: String)
+
+internal fun meddicHeader(cells: List<MeddicCell>, protect: (String) -> String = { it }): MeddicHeader {
+    val documented = cells.count { it.state.documented }
+    val headline = "MEDDIC $documented／${cells.size} ${protect("有依據")}"
+    fun names(state: MeddicState): String? = cells.filter { it.state == state }.takeIf { it.isNotEmpty() }
+        ?.joinToString("、") { protect(facetOf(it.key).short) }
+    val missing = names(MeddicState.GAP)
+    val pending = names(MeddicState.NEEDS_REVIEW)
+    // 讀屏念的是沒有接字符號、沒有冒號的那一句（V0 同樣組法）。
+    val spoken = listOfNotNull(headline, missing?.let { "缺$it" }, pending?.let { "待確認$it" })
+        .joinToString("，")
+        .replace(WORD_JOINER.toString(), "")
+    return MeddicHeader(headline, missing?.let { "${protect("缺：")}$it" }, pending?.let { "${protect("待確認：")}$it" }, spoken)
+}
+
 @Composable
 internal fun DealMeddicSection(cells: List<MeddicCell>, onOpenDraft: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -139,15 +156,7 @@ internal fun DealMeddicSection(cells: List<MeddicCell>, onOpenDraft: (String) ->
 
 @Composable
 private fun MeddicHeaderRow(cells: List<MeddicCell>, expanded: Boolean, onClick: () -> Unit) {
-    val documented = cells.count { it.state.documented }
-    val headline = "MEDDIC $documented／${cells.size} ${keepWord("有依據")}"
-    fun names(state: MeddicState, lead: String): String? =
-        cells.filter { it.state == state }.takeIf { it.isNotEmpty() }
-            ?.joinToString("、", prefix = keepWord(lead)) { keepWord(facetOf(it.key).short) }
-    val missing = names(MeddicState.GAP, "缺：")
-    val pending = names(MeddicState.NEEDS_REVIEW, "待確認：")
-    // 讀屏念的是沒有接字符號的原句。
-    val spoken = listOfNotNull(headline, missing, pending).joinToString("，").replace(WORD_JOINER.toString(), "")
+    val header = meddicHeader(cells, ::keepWord)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -157,7 +166,7 @@ private fun MeddicHeaderRow(cells: List<MeddicCell>, expanded: Boolean, onClick:
             .background(MissyColors.raisedGlass)
             .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開", onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = spoken
+                contentDescription = header.spoken
                 stateDescription = if (expanded) "已展開" else "已收合"
             }
             .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
@@ -166,9 +175,9 @@ private fun MeddicHeaderRow(cells: List<MeddicCell>, expanded: Boolean, onClick:
     ) {
         MeddicSnake(MissySizes.brandHeaderSnakeWidth, cells.map { it.state })
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            T1Text(headline, MissyType.titleRow)
+            T1Text(header.headline, MissyType.titleRow)
             // 缺口與待確認各一行：併成一行時「·」兩側綁住，大字級會從詞中間斷。
-            listOfNotNull(missing, pending).forEach { T1Text(it, MissyType.meta, MissyColors.textSecondary) }
+            listOfNotNull(header.missing, header.pending).forEach { T1Text(it, MissyType.meta, MissyColors.textSecondary) }
         }
         Icon(
             if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
