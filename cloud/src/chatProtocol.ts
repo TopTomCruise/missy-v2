@@ -6,6 +6,7 @@
 import capabilities from "../../contract/ai-capabilities.json";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName } from "./brands";
 import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
+import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { toTaiwanTraditional } from "./providers/opencc";
 
 export interface ChatCatalogEntry {
@@ -64,7 +65,8 @@ export type ChatPlannedAction =
   | { readonly action: "brand.rename"; readonly brandIds: readonly string[]; readonly displayName: string; readonly allowDuplicate: boolean }
   | { readonly action: "recording.start" }
   | { readonly action: "dealUpdate.submit" }
-  | ({ readonly action: "contact.create"; readonly brand: ContactBrandRef } & ContactWords);
+  | ({ readonly action: "contact.create"; readonly brand: ChatBrandRef } & ContactWords)
+  | { readonly action: "deal.create"; readonly brand: ChatBrandRef; readonly shortName: string; readonly allowDuplicate: boolean };
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -78,12 +80,12 @@ export interface ContactWords {
 }
 
 /** 放哪一家：現有的品牌，或這一則裡要建的那一個動作（從 0 起）。 */
-export type ContactBrandRef = { readonly brandId: string } | { readonly brandActionIndex: number };
+export type ChatBrandRef = { readonly brandId: string } | { readonly brandActionIndex: number };
 
 /** 還沒排順序之前，「這一則要建的那一家」先記名字。 */
-type DraftedAction =
-  | Exclude<ChatPlannedAction, { action: "contact.create" }>
-  | ({ readonly action: "contact.create"; readonly brand: { readonly brandId: string } | { readonly newName: string } } & ContactWords);
+type NamedBrand = { readonly brandId: string } | { readonly newName: string };
+type Drafted<T> = T extends { readonly brand: ChatBrandRef } ? Omit<T, "brand"> & { readonly brand: NamedBrand } : T;
+type DraftedAction = Drafted<ChatPlannedAction>;
 
 export interface ChatPlan {
   readonly reply: string;
@@ -141,6 +143,8 @@ const ASK_NEW_NAME_REPLY = "要改成什麼名字？";
 const NAME_TOO_LONG_REPLY = `品牌名稱最多 ${MAX_BRAND_DISPLAY_NAME_CHARS} 字，換個短一點的好嗎？`;
 const ASK_CONTACT_NAME_REPLY = "聯絡人叫什麼名字？";
 const CONTACT_NAME_TOO_LONG_REPLY = `聯絡人姓名最多 ${MAX_CONTACT_NAME_CHARS} 字，換個短一點的好嗎？`;
+const ASK_DEAL_NAME_REPLY = "商機要叫什麼名字？";
+const DEAL_NAME_TOO_LONG_REPLY = `商機名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字，換個短一點的好嗎？`;
 const OVER_LIMIT_REPLY = `一次最多做 ${MAX_CHAT_ACTIONS} 件事，剩下的再跟我說一次。`;
 const NOTHING_REPLY = "我還沒做任何事。可以再說一次你要什麼嗎？";
 
@@ -304,15 +308,16 @@ function typedPhones(value: unknown, context: ChatContext): string[] {
 }
 
 /**
- * 放哪一家：他打的品牌名（含同一則要建的）→ 同一則唯一要建的那家 → 對話裡看得出的代號 → 打開時所在的那家。
- * 打了名字卻對不到或對到多家，就問，不退到別家。
+ * 聯絡人或商機放哪一家：他打的品牌名（含同一則要建的）→ 同一則唯一要建的那家 → 對話裡看得出的代號 → 打開時所在的那家。
+ * 打了名字卻對不到或對到多家，就問，不退到別家。[verb] 是問句用的「放」或「開」。
  */
-function contactBrand(
+function namedBrand(
   fields: Record<string, unknown>,
   name: string,
+  verb: "放" | "開",
   context: ChatContext,
   creating: readonly string[],
-): { readonly ok: true; readonly brand: { readonly brandId: string } | { readonly newName: string } } | { readonly ok: false; readonly reply: string } {
+): { readonly ok: true; readonly brand: NamedBrand } | { readonly ok: false; readonly reply: string } {
   const said = typeof fields["brandName"] === "string" ? typedByUser(fields["brandName"], context.turns) : null;
   if (said !== null) {
     const added = creating.find((candidate) => bare(candidate) === bare(said));
@@ -321,7 +326,7 @@ function contactBrand(
     if (match === undefined) return { ok: false, reply: `還沒有「${said.trim()}」這個品牌，要先新增嗎？` };
     if (others.length > 0) {
       const names = [match, ...others].map((brand) => brand.displayName).join("還是");
-      return { ok: false, reply: `「${name}」要放在${names}？` };
+      return { ok: false, reply: `「${name}」要${verb}在${names}？` };
     }
     return { ok: true, brand: { brandId: match.brandId } };
   }
@@ -331,7 +336,7 @@ function contactBrand(
     context.brands.find((_brand, index) => brandCode(index) === fields["brandCode"]) ??
     context.brands.find((brand) => brand.brandId === context.currentBrandId);
   return inferred === undefined
-    ? { ok: false, reply: `「${name}」要放在哪個品牌？` }
+    ? { ok: false, reply: `「${name}」要${verb}在哪個品牌？` }
     : { ok: true, brand: { brandId: inferred.brandId } };
 }
 
@@ -341,7 +346,7 @@ function contactCreate(fields: Record<string, unknown> | null, context: ChatCont
   if (fields === null || name === "") return { ok: false, reply: ASK_CONTACT_NAME_REPLY };
   if ([...name].length > MAX_CONTACT_NAME_CHARS) return { ok: false, reply: CONTACT_NAME_TOO_LONG_REPLY };
   if (onlyNamed(name, context.turns)) return { ok: false, reply: `你是要新增聯絡人「${name}」嗎？` };
-  const where = contactBrand(fields, name, context, creating);
+  const where = namedBrand(fields, name, "放", context, creating);
   if (!where.ok) return where;
   return {
     ok: true,
@@ -359,11 +364,26 @@ function contactCreate(fields: Record<string, unknown> | null, context: ChatCont
   };
 }
 
+function dealCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[]): Materialized {
+  const raw = fields?.["name"];
+  const typed = typeof raw === "string" ? (typedByUser(raw, context.turns) ?? "") : "";
+  const name = normalizeDealShortName(typed);
+  if (fields === null || !name.ok) {
+    return { ok: false, reply: !name.ok && name.problem === "too_long" ? DEAL_NAME_TOO_LONG_REPLY : ASK_DEAL_NAME_REPLY };
+  }
+  if (onlyNamed(name.value, context.turns)) return { ok: false, reply: `你是要在這個品牌開商機「${name.value}」嗎？` };
+  const where = namedBrand(fields, name.value, "開", context, creating);
+  if (!where.ok) return where;
+  const allowDuplicate = fields["allowDuplicate"] === true && askedAbout(name.value, context.turns);
+  return { ok: true, action: { action: "deal.create", brand: where.brand, shortName: name.value, allowDuplicate } };
+}
+
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[]) => Materialized;
 
 const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "brand.create": brandCreate,
   "contact.create": contactCreate,
+  "deal.create": dealCreate,
   "brand.rename": brandRename,
   "recording.start": () => ({ ok: true, action: { action: "recording.start" } }),
   "dealUpdate.submit": () => ({ ok: true, action: { action: "dealUpdate.submit" } }),
@@ -375,17 +395,18 @@ function actionKey(action: DraftedAction): string {
       return `${action.action}:${fold(action.displayName).folded}`;
     case "brand.rename":
       return `${action.action}:${action.brandIds.join()}:${fold(action.displayName).folded}`;
-    case "contact.create": {
+    case "contact.create":
+    case "deal.create": {
       const where = "brandId" in action.brand ? action.brand.brandId : fold(action.brand.newName).folded;
-      return `${action.action}:${where}:${fold(action.name).folded}`;
+      return `${action.action}:${where}:${fold(action.action === "deal.create" ? action.shortName : action.name).folded}`;
     }
     default:
       return action.action;
   }
 }
 
-/** 聯絡人可能要放進這一則才建的品牌，所以品牌排在聯絡人前面；其他照他講的順序。 */
-const rank = (action: DraftedAction): number => (action.action === "contact.create" ? 1 : action.action.startsWith("brand.") ? 0 : 2);
+/** 聯絡人、商機可能要放進這一則才建的品牌，所以品牌排在它們前面；其他照他講的順序。 */
+const rank = (action: DraftedAction): number => ("brand" in action ? 1 : action.action.startsWith("brand.") ? 0 : 2);
 
 /** 同一件事只做一次；開始錄音會離開畫面，一定排最後，而且不被上限擠掉。 */
 function ordered(actions: readonly DraftedAction[]): { readonly actions: DraftedAction[]; readonly overflow: boolean } {
@@ -395,7 +416,7 @@ function ordered(actions: readonly DraftedAction[]): { readonly actions: Drafted
     if (!unique.has(key)) unique.set(key, action);
   }
   const listed = [...unique.values()];
-  const all = listed.some((action) => action.action === "contact.create") ? listed.sort((a, b) => rank(a) - rank(b)) : listed;
+  const all = listed.some((action) => "brand" in action) ? listed.sort((a, b) => rank(a) - rank(b)) : listed;
   const last = all.filter((action) => action.action === "recording.start");
   const rest = all.filter((action) => action.action !== "recording.start");
   return { actions: [...rest.slice(0, MAX_CHAT_ACTIONS - last.length), ...last], overflow: all.length > MAX_CHAT_ACTIONS };
@@ -404,7 +425,7 @@ function ordered(actions: readonly DraftedAction[]): { readonly actions: Drafted
 /** 排好順序之後，「這一則要建的那一家」換成它是第幾個動作；那一家沒排進去就不加。 */
 function placed(actions: readonly DraftedAction[]): ChatPlannedAction[] {
   return actions.flatMap((action): ChatPlannedAction[] => {
-    if (action.action !== "contact.create") return [action];
+    if (!("brand" in action)) return [action];
     const { brand } = action;
     if ("brandId" in brand) return [{ ...action, brand }];
     const index = actions.findIndex((other) => other.action === "brand.create" && other.displayName === brand.newName);
@@ -419,7 +440,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext): ChatPla
   /** 有東西沒照做時，這句取代模型的話：它以為做得到。 */
   let problem: string | null = null;
   const entries = (Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject);
-  // 聯絡人可能寫在品牌前面：先知道這一則要建哪幾家。
+  // 聯絡人、商機可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];
     const result = brandCreate(asObject(item["fields"]), context);

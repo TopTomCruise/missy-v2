@@ -262,11 +262,29 @@
     {
       "action": "deal.create",
       "ai": "supported",
+      "chat": {
+        "label": "新增商機",
+        "prompt": "使用者自己開口要在某品牌開一個新的商機（案子）。一個商機一個動作。fields: name（他打的商機名稱，逐字照抄）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、allowDuplicate（只有你上一句問過同名、他回答還是要開時才是 true）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡提到案子不算他開口要開；他沒說名稱就不要提出，改問名稱。"
+      },
       "evidence": "DRAFT_SYSTEM 可給新案短名（shortName）；POST /v1/brands/:brandId/deals 建立案子。",
       "sources": [
         "android:T1Actions.submitDealName",
         "android:DealNameController.submit",
+        "android:T1Actions.sendChat",
+        "android:T1Actions.retryChat",
+        "android:ChatController.send",
+        "android:ChatController.retry",
         "cloud:POST /v1/brands/:brandId/deals"
+      ]
+    },
+    {
+      "action": "deal.undoCreate",
+      "ai": "human-only",
+      "reason": "收回剛剛建立的商機由使用者在商機卡上按「復原」；AI 不代按。",
+      "sources": [
+        "android:T1Actions.undoChatCard",
+        "android:ChatController.undo",
+        "cloud:POST /v1/deals/:dealId/undo-create"
       ]
     },
     {

@@ -105,5 +105,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatContactCreateOrBuilder getContactCreateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   * @return Whether the dealCreate field is set.
+   */
+  boolean hasDealCreate();
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   * @return The dealCreate.
+   */
+  com.toptomcruise.missy.v2.ChatDealCreate getDealCreate();
+  /**
+   * <code>.missy.v2.ChatDealCreate deal_create = 7 [json_name = "dealCreate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatDealCreateOrBuilder getDealCreateOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

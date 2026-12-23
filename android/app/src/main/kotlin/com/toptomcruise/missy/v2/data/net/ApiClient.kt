@@ -135,6 +135,10 @@ interface CloudApi {
     suspend fun undoCreateBrand(brandId: String): Unit =
         throw ApiException("unsupported_action", 400, "這個版本還不能復原")
 
+    /** `POST /v1/deals/:dealId/undo-create`：收回剛建立、還沒被用過的商機；用過回 409。 */
+    suspend fun undoCreateDeal(dealId: String): Unit =
+        throw ApiException("unsupported_action", 400, "這個版本還不能復原")
+
     /** `POST /v1/chat/turns`：只聽懂，不寫資料。電話要在呼叫前換成代號。 */
     suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse =
         throw ApiException("unsupported_action", 400, "這個版本還不能對話")
@@ -443,6 +447,11 @@ class ApiClient(
 
     override suspend fun undoCreateBrand(brandId: String): Unit = withContext(Dispatchers.IO) {
         execute(request("/v1/brands/$brandId/undo-create").post("".toRequestBody(jsonMedia)))
+        Unit
+    }
+
+    override suspend fun undoCreateDeal(dealId: String): Unit = withContext(Dispatchers.IO) {
+        execute(request("/v1/deals/$dealId/undo-create").post("".toRequestBody(jsonMedia)))
         Unit
     }
 

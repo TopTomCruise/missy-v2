@@ -80,6 +80,7 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions) {
         MissyReveal { MissyChatPanel(chat, actions) }
     }
     chat.renaming?.let { BrandNameSheet(it, actions) }
+    chat.renamingDeal?.let { DealNameSheet(it, actions) }
 }
 
 @Composable
@@ -150,6 +151,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
             if (item.text.isNotBlank()) MissySentence(item.text)
             item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
             item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
+            item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
             retry?.invoke()
         }
     }
@@ -173,18 +175,7 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
                 actions.openBrand(row.brandId)
             }
         }
-        card.note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
-        if (card.canUndo) {
-            HorizontalDivider(color = MissyColors.borderSubtle)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                SmallPillButton(
-                    "復原",
-                    onClick = { actions.undoChatCard(entryId) },
-                    enabled = canAct,
-                    modifier = Modifier.testTag("chat-undo:$entryId"),
-                )
-            }
-        }
+        ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions)
     }
 }
 
@@ -193,17 +184,42 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
 private fun ChatContactCard(entryId: String, contact: ChatContactCardView, canAct: Boolean, actions: T1Actions) {
     BrandCard {
         contact.card?.let { ContactCardFields(it, actions.contactCards, host = "chat:$entryId") }
-        contact.note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
-        if (contact.canUndo) {
-            HorizontalDivider(color = MissyColors.borderSubtle)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                SmallPillButton(
-                    "復原",
-                    onClick = { actions.undoChatCard(entryId) },
-                    enabled = canAct,
-                    modifier = Modifier.testTag("chat-undo:$entryId"),
-                )
+        ChatCardFooter(entryId, contact.note, contact.canUndo, canAct, actions)
+    }
+}
+
+/** 商機卡就是品牌頁那一列（[DealRow]），多了階段點；下面多一顆「復原」。 */
+@Composable
+private fun ChatDealCard(entryId: String, card: ChatDealCardView, canAct: Boolean, actions: T1Actions) {
+    BrandCard {
+        card.deal?.let { deal ->
+            DealRow(
+                deal,
+                tag = "chat-deal:${deal.dealId}",
+                stage = deal.stage,
+                // 點名稱＝改名，其他地方＝進商機頁。
+                onName = { actions.openRenameDeal(deal.dealId) },
+            ) {
+                actions.closeMissy()
+                actions.openDealOf(card.brandId, deal.dealId)
             }
+        }
+        ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions)
+    }
+}
+
+@Composable
+private fun ChatCardFooter(entryId: String, note: String?, canUndo: Boolean, canAct: Boolean, actions: T1Actions) {
+    note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
+    if (canUndo) {
+        HorizontalDivider(color = MissyColors.borderSubtle)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+            SmallPillButton(
+                "復原",
+                onClick = { actions.undoChatCard(entryId) },
+                enabled = canAct,
+                modifier = Modifier.testTag("chat-undo:$entryId"),
+            )
         }
     }
 }

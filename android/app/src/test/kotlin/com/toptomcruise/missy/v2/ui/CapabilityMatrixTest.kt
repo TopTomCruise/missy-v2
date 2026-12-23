@@ -205,6 +205,8 @@ class CapabilityMatrixTest {
             "android:T1Actions.missyRecord",
             "android:T1Actions.missyUpdateStatus",
             "android:T1Actions.missyPickDeal",
+            // 票 #375：從對話的商機卡打開那一案
+            "android:T1Actions.openDealOf",
             // 票 #374：打到一半的字只留在對話畫面；讀取與換帳號清空不改業務資料
             "android:T1Actions.setChatDraft",
             "android:ChatController.setDraft",
@@ -372,6 +374,8 @@ class CapabilityMatrixTest {
             "android:DealNameController.panelView",
             "android:DealNameController.openNew",
             "android:DealNameController.openRename",
+            "android:DealNameController.chatPanelView",
+            "android:DealNameController.seen",
             "android:DealNameController.close",
             // DealStageController：階段紀錄面板狀態（票 #395）
             "android:T1Actions.openDealStage",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 票 #374、#375、#380 真模型評測：全虛構的 39 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374、#375、#380 真模型評測：全虛構的 49 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
@@ -31,6 +31,10 @@ export function describeAction(action) {
     const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
     const words = [action.email, action.phones.join(""), action.title, action.allowDuplicate ? "還是加" : ""].filter((word) => word !== "");
     return [`contact.create:${action.name}@${where}`, ...words].join(":");
+  }
+  if (action.action === "deal.create") {
+    const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
+    return `deal.create:${action.shortName}@${where}${action.allowDuplicate ? ":還是開" : ""}`;
   }
   if (action.action !== "brand.create") return action.action;
   return `brand.create:${action.displayName}${action.createDuplicate ? ":還是建" : ""}`;
