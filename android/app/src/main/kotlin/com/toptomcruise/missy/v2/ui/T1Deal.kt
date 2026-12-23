@@ -828,11 +828,14 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                 MissyType.titleEntity,
                                 modifier = Modifier.testTag("brand-title"),
                             )
-                            T1Text(
-                                numberWithUnit(page.deals.size, "個案子"),
-                                MissyType.titleRow,
-                                modifier = Modifier.testTag("brand-count"),
-                            )
+                            // 清單還沒讀到時不數：「0 個案子」跟「沒有案子」是同一句話。
+                            if (page.deals.isNotEmpty() || page.data == DealDataState.READY) {
+                                T1Text(
+                                    numberWithUnit(page.deals.size, "個案子"),
+                                    MissyType.titleRow,
+                                    modifier = Modifier.testTag("brand-count"),
+                                )
+                            }
                         }
                         if (page.allBrands.any { it.brandId != page.brandId }) {
                             SmallPillButton("換品牌", onClick = { switching = true }, modifier = Modifier.testTag("brand-switch"))
@@ -847,7 +850,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                         modifier = Modifier.padding(top = MissySpacing.x8),
                     )
                     if (page.deals.isEmpty()) {
-                        Meta("這個品牌底下還沒有案子。")
+                        if (page.data == DealDataState.READY) Meta("這個品牌底下還沒有案子。") else DealDataNotice(page.data)
                     }
                     page.deals.forEach { deal ->
                         val expanded = deal.dealId in open

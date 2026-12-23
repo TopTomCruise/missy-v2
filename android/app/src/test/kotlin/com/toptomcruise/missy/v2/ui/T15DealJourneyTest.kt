@@ -446,6 +446,82 @@ class T15DealJourneyTest {
         compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
     }
 
+    @Test
+    fun 剛登入案子清單還沒回來_由草稿補出來的卡片不寫成沒有事實() {
+        // 剛登入：草稿已經同步下來，案子清單與快照都還在路上。
+        seedDeal(dealA, "五店擴點", facts = listOf("五店：第一階段展店範圍"))
+        vault.deleteDeal(dealA)
+        seedDraft(
+            draftLabel(
+                "draft_a", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                todos = listOf("整理 POS 欄位對照表"),
+            ),
+        )
+        val list = CompletableDeferred<Unit>()
+        api.dealListGate = list
+        show()
+        presenter.openBrand(brandId)
+        waitForTag("deal-card:$dealA")
+        waitForText("整理 POS 欄位對照表")
+
+        val card = normalizedTexts("deal-card:$dealA")
+        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有事實"))
+
+        list.complete(Unit)
+        waitForText("五店：第一階段展店範圍")
+    }
+
+    @Test
+    fun 剛登入案子清單還沒回來_品牌頁不寫成還沒有案子() {
+        seedDeal(dealA, "五店擴點", facts = listOf("五店：第一階段展店範圍"))
+        vault.deleteDeal(dealA)
+        seedDraft(UNASSIGNED_BRAND)
+        val list = CompletableDeferred<Unit>()
+        api.dealListGate = list
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        waitForTag("brand-title")
+
+        compose.onAllNodes(hasText("這個品牌底下還沒有案子")).assertCountEquals(0)
+
+        list.complete(Unit)
+        waitForText("五店：第一階段展店範圍")
+    }
+
+    @Test
+    fun 從品牌頁出去開了新案再回來_新案的骨架要會結束() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A, suggested = "門市導入", movedTodo = "安排首週遠端協助匯入")
+        show()
+        presenter.openBrand(brandId)
+        waitForText("五店：第一階段展店範圍")
+
+        // 在品牌頁按 Missy 錄音，處理完直接開草稿：品牌頁的訂閱一直都在。
+        openDraft("draft_a")
+        waitForTag("deal-new")
+        clickTag("deal-new")
+        waitForTag("deal-new-panel")
+        clickTag("deal-suggest")
+        waitForTag("deal-new-input")
+        clickTag("deal-action:NEW:draft_a")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "門市導入" }
+        flushDeals()
+        awaitPresenter { api.serverDeals.values.any { it.shortName == "門市導入" } }
+        val created = api.serverDeals.values.single { it.shortName == "門市導入" }.dealId
+        awaitPresenter { vault.draft("draft_a").dealId == created }
+
+        clickTag("deal-open-brand")
+        waitForTag("deal-card:$created")
+        presenter.openDeal(created)
+        waitForTag("missy-screen:Deal")
+        waitForText("安排首週遠端協助匯入")
+        // 網路正常、沒有任何東西在路上：骨架不能一直留著。
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(tagMatcher("deal-data-loading")).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     // ---------------------------------------------------------------- 5. 品牌頁兩案
 
     @Test

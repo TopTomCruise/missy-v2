@@ -590,7 +590,7 @@ class MissyRepository(
         brandCatalogRevision,
         factRevision,
         updateRevision,
-        deals?.unreadDeals ?: flowOf(emptySet<String>()),
+        deals?.snapshotReads ?: flowOf(Unit),
         editor.onlineRevision,
         clockTick,
         online,
@@ -618,12 +618,21 @@ class MissyRepository(
                 todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
                 updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
                 statusUpdateRevision = rev,
-                dataState = { dealId -> deals?.dataState(dealId) ?: DealDataState.READY },
+                dataState = { dealId -> deals?.dataState(brandId, dealId) ?: DealDataState.READY },
+                listState = { deals?.brandDataState(brandId) ?: DealDataState.READY },
             )
         } while (updateRevision.value != rev)
         page
     }.onStart {
-        scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
+        // 在第一份快照之前就記成讀取中；讀取本身排在背景。
+        val done = deals?.markReading(brandId)
+        scope.launch(Dispatchers.IO) {
+            try {
+                runCatching { deals?.refreshBrand(brandId) }
+            } finally {
+                done?.invoke()
+            }
+        }
     }.flowOn(Dispatchers.IO)
 
     /** 這個帳號本機快取裡有案子的品牌（票 #342 的案子清單）。 */

@@ -4387,6 +4387,7 @@ class T1Presenter(
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
         brandId = page.brandId,
         brandDisplayName = page.brandDisplayName,
+        data = page.data,
         deals = page.deals.map(::toDealSummary),
         contacts = contactEditor.cardsForBrand(page.brandId, page.brandDisplayName),
         allBrands = repository?.knownBrands().orEmpty().map { BrandPickerBrand(it.id, it.name) },

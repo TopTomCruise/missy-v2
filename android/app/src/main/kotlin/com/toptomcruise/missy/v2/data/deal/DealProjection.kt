@@ -59,8 +59,11 @@ object DealProjection {
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
         statusUpdateRevision: Long = 0,
         dataState: (String) -> DealDataState = { DealDataState.READY },
-    ): BrandPageUi =
-        BrandPageUi(
+        listState: () -> DealDataState = { DealDataState.READY },
+    ): BrandPageUi {
+        // 跟案子一樣先讀狀態再讀資料，兩次讀取之間清單落地才不會配成「讀到了、沒有案子」。
+        val data = listState()
+        return BrandPageUi(
             brandId = brandId,
             brandDisplayName = brandDisplayNameOf(vault, brandId),
             deals = summaries(
@@ -77,7 +80,9 @@ object DealProjection {
                 dataState,
             ),
             statusUpdateRevision = statusUpdateRevision,
+            data = data,
         )
+    }
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
     private fun brandDisplayNameOf(vault: Vault, brandId: String): String {
@@ -178,7 +183,7 @@ object DealProjection {
         }
         val previous = last?.takeIf {
             it.fromDealId.isNotBlank() && it.fromDealId != dealId && it.toDealId == dealId
-        }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName, nowMs, displayFact) }
+        }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName, nowMs, displayFact, dataState = { DealDataState.READY }) }
         val wakeAt = vault.setting("deal_snooze:$draftId")?.toLongOrNull()
         return DraftDealUi(
             brandId = brandId,
@@ -268,6 +273,7 @@ object DealProjection {
                 todoActions,
                 todoSync,
                 updateOverlay,
+                dataState = dataState,
             )
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary
@@ -294,7 +300,8 @@ object DealProjection {
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
-        dataState: (String) -> DealDataState = { DealDataState.READY },
+        // 不給預設值：漏傳會讓「還沒讀到」寫成「沒有」（票 #337）。
+        dataState: (String) -> DealDataState,
     ): DealSummaryUi {
         // 狀態要在快照之前讀：反過來的話，兩次讀取之間快照落地會變成「讀到了」配空清單。
         val data = dataState(dealId)

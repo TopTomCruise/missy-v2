@@ -1400,40 +1400,71 @@ class DealCoordinator(
         }
     }
 
-    // 票 #337：向雲端讀過但沒讀到的案子；再讀一次時先拿掉。
-    private val _unreadDeals = MutableStateFlow(emptySet<String>())
-    val unreadDeals: StateFlow<Set<String>> = _unreadDeals.asStateFlow()
+    // 票 #337：「還沒讀到」分三種記：正在讀的品牌（計次，可能同時有兩處在讀）、清單讀不到的品牌、快照讀不到的案子。
+    private data class SnapshotReads(
+        val reading: Map<String, Int> = emptyMap(),
+        val unreadBrands: Set<String> = emptySet(),
+        val unreadDeals: Set<String> = emptySet(),
+    )
 
-    /** 本機沒有快照、也還沒讀失敗的雲端案子，就是還在路上。 */
-    fun dataState(dealId: String): DealDataState = when {
+    private val _reads = MutableStateFlow(SnapshotReads())
+
+    /** 讀取狀態一變，品牌頁就要重畫。 */
+    val snapshotReads: StateFlow<Any> = _reads.asStateFlow()
+
+    /** 呼叫當下就算「正在讀」，讀完呼叫回傳值收掉；品牌頁的第一份畫面才不會先寫成沒有。 */
+    fun markReading(brandId: String): () -> Unit {
+        _reads.update { it.copy(reading = it.reading + (brandId to (it.reading[brandId] ?: 0) + 1)) }
+        return {
+            _reads.update {
+                val left = (it.reading[brandId] ?: 1) - 1
+                it.copy(reading = if (left > 0) it.reading + (brandId to left) else it.reading - brandId)
+            }
+        }
+    }
+
+    /** 這個品牌的案子清單：讀取中、讀不到，或就是本機這一份。 */
+    fun brandDataState(brandId: String): DealDataState = when {
+        brandId in _reads.value.reading -> DealDataState.LOADING
+        brandId in _reads.value.unreadBrands -> DealDataState.UNREAD
+        else -> DealDataState.READY
+    }
+
+    /** 本機有快照就是讀到了；沒有的話看有沒有人正在讀、或讀過沒讀到。沒人讀、也沒失敗（剛開的新案）照本機寫。 */
+    fun dataState(brandId: String, dealId: String): DealDataState = when {
         vault.dealSnapshot(dealId) != null -> DealDataState.READY
         // 只在本機的新案沒有雲端資料可等。
         dealId.startsWith("local_") || dealId in vault.pendingDealIds() -> DealDataState.READY
-        dealId in _unreadDeals.value -> DealDataState.UNREAD
-        else -> DealDataState.LOADING
+        brandId !in _reads.value.reading && dealId in _reads.value.unreadDeals -> DealDataState.UNREAD
+        else -> brandDataState(brandId)
     }
 
     suspend fun refreshBrand(brandId: String): Boolean {
-        val cached = vault.dealsForBrand(brandId).map { it.dealId }.toSet()
-        _unreadDeals.update { it - cached }
-        if (!refreshDeals(brandId)) {
-            _unreadDeals.update { it + cached }
-            return false
-        }
-        val pending = vault.pendingDealIds()
-        for (deal in vault.dealsForBrand(brandId)) {
-            if (deal.dealId in pending) continue
-            try {
-                val snapshot = api.dealSnapshot(deal.dealId)
-                vault.saveDealSnapshot(snapshot)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // 單一案子的快照讀不到不影響其他案子；下次進品牌頁再補。
-                _unreadDeals.update { it + deal.dealId }
+        val done = markReading(brandId)
+        try {
+            val cached = vault.dealsForBrand(brandId).map { it.dealId }.toSet()
+            _reads.update { it.copy(unreadBrands = it.unreadBrands - brandId, unreadDeals = it.unreadDeals - cached) }
+            if (!refreshDeals(brandId)) {
+                _reads.update { it.copy(unreadBrands = it.unreadBrands + brandId) }
+                return false
             }
+            val pending = vault.pendingDealIds()
+            for (deal in vault.dealsForBrand(brandId)) {
+                if (deal.dealId in pending) continue
+                try {
+                    val snapshot = api.dealSnapshot(deal.dealId)
+                    vault.saveDealSnapshot(snapshot)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // 單一案子的快照讀不到不影響其他案子；下次進品牌頁再補。
+                    _reads.update { it.copy(unreadDeals = it.unreadDeals + deal.dealId) }
+                }
+            }
+            return true
+        } finally {
+            done()
         }
-        return true
     }
 
     // ---------------------------------------------------------------- 案情事實（連網送出，票 #58）

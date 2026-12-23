@@ -207,8 +207,12 @@ class DealFakeCloud(
 
     val brandCreateFailures = mutableListOf<ApiException>()
 
+    /** 慢網路：連案子清單都還沒回來（剛登入，票 #337）。 */
+    var dealListGate: CompletableDeferred<Unit>? = null
+
     override suspend fun listDeals(brandId: String): DealList {
         if (offline) throw ApiException.network(IOException("offline"))
+        dealListGate?.await()
         return DealList.newBuilder()
             .setWorkspaceId("ws_test")
             .setBrandId(brandId)
