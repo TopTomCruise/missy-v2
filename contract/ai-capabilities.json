@@ -276,6 +276,46 @@
       ]
     },
     {
+      "action": "deal.addNote",
+      "ai": "human-only",
+      "reason": "往來紀錄是業務自己補的，目前沒有 AI 入口。",
+      "sources": [
+        "android:T1Actions.submitNote",
+        "android:NoteController.submit",
+        "cloud:POST /v1/deals/:dealId/notes"
+      ]
+    },
+    {
+      "action": "deal.editNote",
+      "ai": "human-only",
+      "reason": "往來紀錄是業務自己寫的，目前沒有 AI 入口。",
+      "sources": [
+        "android:T1Actions.submitNote",
+        "android:NoteController.submit",
+        "cloud:POST /v1/notes/:noteId/edits"
+      ]
+    },
+    {
+      "action": "deal.deleteNote",
+      "ai": "human-only",
+      "reason": "刪紀錄只由業務自己決定，沒有 AI 入口。",
+      "sources": [
+        "android:T1Actions.deleteNote",
+        "android:NoteController.delete",
+        "cloud:POST /v1/notes/:noteId/delete"
+      ]
+    },
+    {
+      "action": "brand.setNote",
+      "ai": "human-only",
+      "reason": "品牌備註是業務自己寫的，目前沒有 AI 入口。",
+      "sources": [
+        "android:T1Actions.submitBrandNote",
+        "android:BrandNoteController.submit",
+        "cloud:POST /v1/brands/:brandId/note"
+      ]
+    },
+    {
       "action": "deal.changeStage",
       "ai": "planned",
       "ticket": "#395",

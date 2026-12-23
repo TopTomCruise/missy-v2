@@ -69,6 +69,7 @@ const PARAM_VALUES: Record<string, string> = {
   brandId: "brand_auth_first",
   contactId: "contact_auth_first",
   dealId: "deal_auth_first",
+  noteId: "note_auth_first",
   letterId: "letter_auth_first",
   pendingId: "pending_auth_first",
   todoId: "todo_auth_first",
@@ -375,6 +376,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/brands/:brandId/deals": { body: JSON.stringify(mutationBody("cm_slow_deal", "brand_auth_first")) },
   "POST /v1/deals/:dealId/renames": { body: JSON.stringify(mutationBody("cm_slow_deal_rename", "deal_auth_first")) },
   "POST /v1/deals/:dealId/stage": { body: JSON.stringify(mutationBody("cm_slow_deal_stage", "deal_auth_first")) },
+  "POST /v1/brands/:brandId/note": { body: JSON.stringify(mutationBody("cm_slow_brand_note", "brand_auth_first")) },
+  "POST /v1/deals/:dealId/notes": { body: JSON.stringify(mutationBody("cm_slow_note_add", "deal_auth_first")) },
+  "POST /v1/notes/:noteId/edits": { body: JSON.stringify(mutationBody("cm_slow_note_edit", "note_auth_first")) },
+  "POST /v1/notes/:noteId/delete": { body: JSON.stringify(mutationBody("cm_slow_note_delete", "note_auth_first")) },
   "POST /v1/deals/:dealId/update-suggestions": {
     body: JSON.stringify({ text: "林經理說本季先暫緩", clientMutationId: "cm_slow_update" }),
   },

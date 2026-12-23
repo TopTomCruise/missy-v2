@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { DealUpdateSuggestion } from "./deal_update_pb.js";
+import { file_missy_v2_deal_update } from "./deal_update_pb.js";
 import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { BrandFact } from "./pending_pb.js";
@@ -18,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal.proto.
  */
 export const file_missy_v2_deal: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiK6AQoPRGVhbFN0YWdlQ2hhbmdlEicKCmZyb21fc3RhZ2UYASABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USJQoIdG9fc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USLgoKY2hhbmdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoFYWN0b3IYBCABKA4yGC5taXNzeS52Mi5EZWFsU3RhZ2VBY3RvciK3AgoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCRIiCgVzdGFnZRgJIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIwCg1zdGFnZV9oaXN0b3J5GAogAygLMhkubWlzc3kudjIuRGVhbFN0YWdlQ2hhbmdlIlEKCERlYWxMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIdCgVkZWFscxgDIAMoCzIOLm1pc3N5LnYyLkRlYWwiRQoOV29ya3NwYWNlRGVhbHMSFAoMd29ya3NwYWNlX2lkGAEgASgJEh0KBWRlYWxzGAIgAygLMg4ubWlzc3kudjIuRGVhbCKcAQoMRGVhbFNuYXBzaG90EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbBIiCgVmYWN0cxgDIAMoCzITLm1pc3N5LnYyLkJyYW5kRmFjdBIhCgV0b2RvcxgEIAMoCzISLm1pc3N5LnYyLlRvZG9DYXJkEhEKCWRyYWZ0X2lkcxgFIAMoCSJbCgpDcmVhdGVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEAoIYnJhbmRfaWQYAiABKAkSEgoKc2hvcnRfbmFtZRgDIAEoCSJJCgpSZW5hbWVEZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKc2hvcnRfbmFtZRgCIAEoCSJeCg9DaGFuZ2VEZWFsU3RhZ2USJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZSKeAQoLQXNzaWduRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIvCgZ0YXJnZXQYAiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRUYXJnZXQSDwoHZGVhbF9pZBgDIAEoCRIQCghicmFuZF9pZBgEIAEoCRISCgpzaG9ydF9uYW1lGAUgASgJIlYKEkRlYWxNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIcCgRkZWFsGAIgASgLMg4ubWlzc3kudjIuRGVhbCqeAQoJRGVhbFN0YWdlEhoKFkRFQUxfU1RBR0VfVU5TUEVDSUZJRUQQABIXChNERUFMX1NUQUdFX1BST1NQRUNUEAESFwoTREVBTF9TVEFHRV9QUk9QT1NBTBACEhoKFkRFQUxfU1RBR0VfTkVHT1RJQVRJT04QAxISCg5ERUFMX1NUQUdFX1dPThAEEhMKD0RFQUxfU1RBR0VfTE9TVBAFKk4KDkRlYWxTdGFnZUFjdG9yEiAKHERFQUxfU1RBR0VfQUNUT1JfVU5TUEVDSUZJRUQQABIaChZERUFMX1NUQUdFX0FDVE9SX0hVTUFOEAEqtgEKFURyYWZ0QXNzaWdubWVudFN0YXR1cxInCiNEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1NVR0dFU1RFRBABEiUKIURSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX0NPTkZJUk1FRBACEiYKIkRSQUZUX0FTU0lHTk1FTlRfU1RBVFVTX1VOQVNTSUdORUQQAyqGAQoVRHJhZnRBc3NpZ25tZW50U291cmNlEicKI0RSQUZUX0FTU0lHTk1FTlRfU09VUkNFX1VOU1BFQ0lGSUVEEAASIQodRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfTU9ERUwQARIhCh1EUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9IVU1BThACKpEBChVEcmFmdEFzc2lnbm1lbnRUYXJnZXQSJwojRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfVU5TUEVDSUZJRUQQABIpCiVEUkFGVF9BU1NJR05NRU5UX1RBUkdFVF9FWElTVElOR19ERUFMEAESJAogRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfTkVXX0RFQUwQAkJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglEZWFsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
+  fileDesc("ChNtaXNzeS92Mi9kZWFsLnByb3RvEghtaXNzeS52MiK6AQoPRGVhbFN0YWdlQ2hhbmdlEicKCmZyb21fc3RhZ2UYASABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USJQoIdG9fc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USLgoKY2hhbmdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoFYWN0b3IYBCABKA4yGC5taXNzeS52Mi5EZWFsU3RhZ2VBY3RvciLlAgoERGVhbBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHZGVhbF9pZBgCIAEoCRIQCghicmFuZF9pZBgDIAEoCRISCgpzaG9ydF9uYW1lGAQgASgJEhAKCHJldmlzaW9uGAUgASgDEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgIIAEoCRIiCgVzdGFnZRgJIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIwCg1zdGFnZV9oaXN0b3J5GAogAygLMhkubWlzc3kudjIuRGVhbFN0YWdlQ2hhbmdlEhQKDGxhc3Rfbm90ZV9vbhgLIAEoCRIWCg5ub3Rlc19yZXZpc2lvbhgMIAEoAyLBAQoIRGVhbE5vdGUSDwoHbm90ZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEgwKBHRleHQYAyABKAkSEwoLb2NjdXJyZWRfb24YBCABKAkSEAoIcmV2aXNpb24YBSABKAMSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiUQoIRGVhbExpc3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEh0KBWRlYWxzGAMgAygLMg4ubWlzc3kudjIuRGVhbCJFCg5Xb3Jrc3BhY2VEZWFscxIUCgx3b3Jrc3BhY2VfaWQYASABKAkSHQoFZGVhbHMYAiADKAsyDi5taXNzeS52Mi5EZWFsIvgBCgxEZWFsU25hcHNob3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhwKBGRlYWwYAiABKAsyDi5taXNzeS52Mi5EZWFsEiIKBWZhY3RzGAMgAygLMhMubWlzc3kudjIuQnJhbmRGYWN0EiEKBXRvZG9zGAQgAygLMhIubWlzc3kudjIuVG9kb0NhcmQSEQoJZHJhZnRfaWRzGAUgAygJEiEKBW5vdGVzGAYgAygLMhIubWlzc3kudjIuRGVhbE5vdGUSNwoPYXBwbGllZF91cGRhdGVzGAcgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24iWwoKQ3JlYXRlRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhAKCGJyYW5kX2lkGAIgASgJEhIKCnNob3J0X25hbWUYAyABKAkiSQoKUmVuYW1lRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhIKCnNob3J0X25hbWUYAiABKAkiXgoPQ2hhbmdlRGVhbFN0YWdlEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSIgoFc3RhZ2UYAiABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2UiXAoOQ3JlYXRlRGVhbE5vdGUSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIMCgR0ZXh0GAIgASgJEhMKC29jY3VycmVkX29uGAMgASgJIloKDEVkaXREZWFsTm90ZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEgwKBHRleHQYAiABKAkSEwoLb2NjdXJyZWRfb24YAyABKAkiOQoORGVsZXRlRGVhbE5vdGUSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiJ9ChZEZWFsTm90ZU11dGF0aW9uUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0EhwKBGRlYWwYAiABKAsyDi5taXNzeS52Mi5EZWFsEiEKBW5vdGVzGAMgAygLMhIubWlzc3kudjIuRGVhbE5vdGUingEKC0Fzc2lnbkRyYWZ0EicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSLwoGdGFyZ2V0GAIgASgOMh8ubWlzc3kudjIuRHJhZnRBc3NpZ25tZW50VGFyZ2V0Eg8KB2RlYWxfaWQYAyABKAkSEAoIYnJhbmRfaWQYBCABKAkSEgoKc2hvcnRfbmFtZRgFIAEoCSJWChJEZWFsTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHAoEZGVhbBgCIAEoCzIOLm1pc3N5LnYyLkRlYWwqngEKCURlYWxTdGFnZRIaChZERUFMX1NUQUdFX1VOU1BFQ0lGSUVEEAASFwoTREVBTF9TVEFHRV9QUk9TUEVDVBABEhcKE0RFQUxfU1RBR0VfUFJPUE9TQUwQAhIaChZERUFMX1NUQUdFX05FR09USUFUSU9OEAMSEgoOREVBTF9TVEFHRV9XT04QBBITCg9ERUFMX1NUQUdFX0xPU1QQBSpOCg5EZWFsU3RhZ2VBY3RvchIgChxERUFMX1NUQUdFX0FDVE9SX1VOU1BFQ0lGSUVEEAASGgoWREVBTF9TVEFHRV9BQ1RPUl9IVU1BThABKrYBChVEcmFmdEFzc2lnbm1lbnRTdGF0dXMSJwojRFJBRlRfQVNTSUdOTUVOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIlCiFEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19TVUdHRVNURUQQARIlCiFEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19DT05GSVJNRUQQAhImCiJEUkFGVF9BU1NJR05NRU5UX1NUQVRVU19VTkFTU0lHTkVEEAMqhgEKFURyYWZ0QXNzaWdubWVudFNvdXJjZRInCiNEUkFGVF9BU1NJR05NRU5UX1NPVVJDRV9VTlNQRUNJRklFRBAAEiEKHURSQUZUX0FTU0lHTk1FTlRfU09VUkNFX01PREVMEAESIQodRFJBRlRfQVNTSUdOTUVOVF9TT1VSQ0VfSFVNQU4QAiqRAQoVRHJhZnRBc3NpZ25tZW50VGFyZ2V0EicKI0RSQUZUX0FTU0lHTk1FTlRfVEFSR0VUX1VOU1BFQ0lGSUVEEAASKQolRFJBRlRfQVNTSUdOTUVOVF9UQVJHRVRfRVhJU1RJTkdfREVBTBABEiQKIERSQUZUX0FTU0lHTk1FTlRfVEFSR0VUX05FV19ERUFMEAJCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJRGVhbFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_deal_update, file_missy_v2_mutation, file_missy_v2_pending, file_missy_v2_todo]);
 
 /**
  * 一筆階段紀錄：只增不改。
@@ -118,6 +120,20 @@ export type Deal = Message<"missy.v2.Deal"> & {
    * @generated from field: repeated missy.v2.DealStageChange stage_history = 10;
    */
   stageHistory: DealStageChange[];
+
+  /**
+   * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+   *
+   * @generated from field: string last_note_on = 11;
+   */
+  lastNoteOn: string;
+
+  /**
+   * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+   *
+   * @generated from field: int64 notes_revision = 12;
+   */
+  notesRevision: bigint;
 };
 
 /**
@@ -126,6 +142,57 @@ export type Deal = Message<"missy.v2.Deal"> & {
  */
 export const DealSchema: GenMessage<Deal> = /*@__PURE__*/
   messageDesc(file_missy_v2_deal, 1);
+
+/**
+ * 業務自己補的往來紀錄（票 #396）。occurred_on 是 YYYY-MM-DD，不能晚於今天。
+ *
+ * @generated from message missy.v2.DealNote
+ */
+export type DealNote = Message<"missy.v2.DealNote"> & {
+  /**
+   * @generated from field: string note_id = 1;
+   */
+  noteId: string;
+
+  /**
+   * @generated from field: string deal_id = 2;
+   */
+  dealId: string;
+
+  /**
+   * 1–1000 字
+   *
+   * @generated from field: string text = 3;
+   */
+  text: string;
+
+  /**
+   * @generated from field: string occurred_on = 4;
+   */
+  occurredOn: string;
+
+  /**
+   * @generated from field: int64 revision = 5;
+   */
+  revision: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 7;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message missy.v2.DealNote.
+ * Use `create(DealNoteSchema)` to create a new message.
+ */
+export const DealNoteSchema: GenMessage<DealNote> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 2);
 
 /**
  * @generated from message missy.v2.DealList
@@ -154,7 +221,7 @@ export type DealList = Message<"missy.v2.DealList"> & {
  * Use `create(DealListSchema)` to create a new message.
  */
 export const DealListSchema: GenMessage<DealList> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 2);
+  messageDesc(file_missy_v2_deal, 3);
 
 /**
  * 這個帳號所有品牌的案子：歸案清單要能挑別的品牌的案子，手機才會知道除了這場的品牌以外還有什麼。
@@ -179,7 +246,7 @@ export type WorkspaceDeals = Message<"missy.v2.WorkspaceDeals"> & {
  * Use `create(WorkspaceDealsSchema)` to create a new message.
  */
 export const WorkspaceDealsSchema: GenMessage<WorkspaceDeals> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 3);
+  messageDesc(file_missy_v2_deal, 4);
 
 /**
  * 查一個案子時只回自己的事實與待辦；同品牌另一個案子的內容不會混進來。
@@ -211,6 +278,20 @@ export type DealSnapshot = Message<"missy.v2.DealSnapshot"> & {
    * @generated from field: repeated string draft_ids = 5;
    */
   draftIds: string[];
+
+  /**
+   * 票 #396：全部紀錄
+   *
+   * @generated from field: repeated missy.v2.DealNote notes = 6;
+   */
+  notes: DealNote[];
+
+  /**
+   * 按完成套用過的更新狀況，只供唯讀顯示
+   *
+   * @generated from field: repeated missy.v2.DealUpdateSuggestion applied_updates = 7;
+   */
+  appliedUpdates: DealUpdateSuggestion[];
 };
 
 /**
@@ -218,7 +299,7 @@ export type DealSnapshot = Message<"missy.v2.DealSnapshot"> & {
  * Use `create(DealSnapshotSchema)` to create a new message.
  */
 export const DealSnapshotSchema: GenMessage<DealSnapshot> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 4);
+  messageDesc(file_missy_v2_deal, 5);
 
 /**
  * 開一個新案子。沒有草稿的案子（品牌頁手動開案）也走這裡。
@@ -250,7 +331,7 @@ export type CreateDeal = Message<"missy.v2.CreateDeal"> & {
  * Use `create(CreateDealSchema)` to create a new message.
  */
 export const CreateDealSchema: GenMessage<CreateDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 5);
+  messageDesc(file_missy_v2_deal, 6);
 
 /**
  * 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。
@@ -274,7 +355,7 @@ export type RenameDeal = Message<"missy.v2.RenameDeal"> & {
  * Use `create(RenameDealSchema)` to create a new message.
  */
 export const RenameDealSchema: GenMessage<RenameDeal> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 6);
+  messageDesc(file_missy_v2_deal, 7);
 
 /**
  * 只改階段。entity_id 是 deal_id；改成一樣的階段回 APPLIED、不多記一筆。
@@ -298,7 +379,113 @@ export type ChangeDealStage = Message<"missy.v2.ChangeDealStage"> & {
  * Use `create(ChangeDealStageSchema)` to create a new message.
  */
 export const ChangeDealStageSchema: GenMessage<ChangeDealStage> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 7);
+  messageDesc(file_missy_v2_deal, 8);
+
+/**
+ * 新增紀錄。entity_id 是 deal_id；新紀錄沒有版本可比，base_revision 固定 0。
+ *
+ * @generated from message missy.v2.CreateDealNote
+ */
+export type CreateDealNote = Message<"missy.v2.CreateDealNote"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: string occurred_on = 3;
+   */
+  occurredOn: string;
+};
+
+/**
+ * Describes the message missy.v2.CreateDealNote.
+ * Use `create(CreateDealNoteSchema)` to create a new message.
+ */
+export const CreateDealNoteSchema: GenMessage<CreateDealNote> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 9);
+
+/**
+ * 改紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
+ *
+ * @generated from message missy.v2.EditDealNote
+ */
+export type EditDealNote = Message<"missy.v2.EditDealNote"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: string occurred_on = 3;
+   */
+  occurredOn: string;
+};
+
+/**
+ * Describes the message missy.v2.EditDealNote.
+ * Use `create(EditDealNoteSchema)` to create a new message.
+ */
+export const EditDealNoteSchema: GenMessage<EditDealNote> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 10);
+
+/**
+ * 刪紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
+ *
+ * @generated from message missy.v2.DeleteDealNote
+ */
+export type DeleteDealNote = Message<"missy.v2.DeleteDealNote"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+};
+
+/**
+ * Describes the message missy.v2.DeleteDealNote.
+ * Use `create(DeleteDealNoteSchema)` to create a new message.
+ */
+export const DeleteDealNoteSchema: GenMessage<DeleteDealNote> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 11);
+
+/**
+ * 紀錄動作的回執：帶更新後的商機與它現在的全部紀錄，衝突時手機直接拿到最新內容。
+ *
+ * @generated from message missy.v2.DealNoteMutationResult
+ */
+export type DealNoteMutationResult = Message<"missy.v2.DealNoteMutationResult"> & {
+  /**
+   * @generated from field: missy.v2.Receipt receipt = 1;
+   */
+  receipt?: Receipt | undefined;
+
+  /**
+   * @generated from field: missy.v2.Deal deal = 2;
+   */
+  deal?: Deal | undefined;
+
+  /**
+   * @generated from field: repeated missy.v2.DealNote notes = 3;
+   */
+  notes: DealNote[];
+};
+
+/**
+ * Describes the message missy.v2.DealNoteMutationResult.
+ * Use `create(DealNoteMutationResultSchema)` to create a new message.
+ */
+export const DealNoteMutationResultSchema: GenMessage<DealNoteMutationResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal, 12);
 
 /**
  * 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。
@@ -346,7 +533,7 @@ export type AssignDraft = Message<"missy.v2.AssignDraft"> & {
  * Use `create(AssignDraftSchema)` to create a new message.
  */
 export const AssignDraftSchema: GenMessage<AssignDraft> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 8);
+  messageDesc(file_missy_v2_deal, 13);
 
 /**
  * 會改案子的回執：除了版本對帳用的 Receipt，還帶這次用到或新開的那一案，
@@ -371,7 +558,7 @@ export type DealMutationResult = Message<"missy.v2.DealMutationResult"> & {
  * Use `create(DealMutationResultSchema)` to create a new message.
  */
 export const DealMutationResultSchema: GenMessage<DealMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal, 9);
+  messageDesc(file_missy_v2_deal, 14);
 
 /**
  * 商機走到哪一階（票 #395）。舊雲端不回這一欄（UNSPECIFIED），手機當潛在。

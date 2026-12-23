@@ -330,6 +330,56 @@ public object DealKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealStageChange, StageHistoryProxy>.clear() {
       _builder.clearStageHistory()
     }
+
+    /**
+     * ```
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * ```
+     *
+     * `string last_note_on = 11 [json_name = "lastNoteOn"];`
+     */
+    public var lastNoteOn: kotlin.String
+      @kotlin.jvm.JvmName("getLastNoteOn")
+        get() = _builder.lastNoteOn
+      @kotlin.jvm.JvmName("setLastNoteOn")
+        set(value) {
+        _builder.lastNoteOn = value
+      }
+    /**
+     * ```
+     * 票 #396：最後一筆手動紀錄的日期（YYYY-MM-DD），沒有紀錄是空字串。品牌清單算「上次聯絡」用。
+     * ```
+     *
+     * `string last_note_on = 11 [json_name = "lastNoteOn"];`
+     */
+    public fun clearLastNoteOn() {
+      _builder.clearLastNoteOn()
+    }
+
+    /**
+     * ```
+     * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+     * ```
+     *
+     * `int64 notes_revision = 12 [json_name = "notesRevision"];`
+     */
+    public var notesRevision: kotlin.Long
+      @kotlin.jvm.JvmName("getNotesRevision")
+        get() = _builder.notesRevision
+      @kotlin.jvm.JvmName("setNotesRevision")
+        set(value) {
+        _builder.notesRevision = value
+      }
+    /**
+     * ```
+     * 紀錄每新增、修改、刪除一次加 1；晚到的舊資料手機不收。不動 revision（改名與階段各比各的）。
+     * ```
+     *
+     * `int64 notes_revision = 12 [json_name = "notesRevision"];`
+     */
+    public fun clearNotesRevision() {
+      _builder.clearNotesRevision()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

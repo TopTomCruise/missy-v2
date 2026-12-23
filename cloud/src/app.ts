@@ -24,8 +24,8 @@ import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/
 import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
-import { CreateBrandRequestSchema, RenameBrandSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
-import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
+import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
@@ -1254,6 +1254,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
+  registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/note", name: "brand_note" }, async (c) => {
+    const raw = await checkedBody(c, SetBrandNoteSchema);
+    const result = await durableObject(c).setBrandNote(workspace(c), c.req.param("brandId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
   /** 草稿改選品牌：確認、改選、建新品牌都是同一個指令；失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/brand-assignments", name: "draft_brand_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftBrandSchema);
@@ -1294,6 +1300,25 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/stage", name: "deal_stage" }, async (c) => {
     const raw = await checkedBody(c, ChangeDealStageSchema);
     const result = await durableObject(c).changeDealStage(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 往來紀錄（票 #396）：新增、修改、刪除都只走連網。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/notes", name: "deal_note_create" }, async (c) => {
+    const raw = await checkedBody(c, CreateDealNoteSchema);
+    const result = await durableObject(c).createDealNote(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/notes/:noteId/edits", name: "deal_note_edit" }, async (c) => {
+    const raw = await checkedBody(c, EditDealNoteSchema);
+    const result = await durableObject(c).editDealNote(workspace(c), c.req.param("noteId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/notes/:noteId/delete", name: "deal_note_delete" }, async (c) => {
+    const raw = await checkedBody(c, DeleteDealNoteSchema);
+    const result = await durableObject(c).deleteDealNote(workspace(c), c.req.param("noteId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

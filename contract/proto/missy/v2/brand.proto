@@ -18,6 +18,7 @@ message Brand {
   int64 revision = 4;
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
+  string note = 7; // 票 #396：品牌備註，最多 1000 字，沒有是空字串
 }
 
 // 這個帳號的品牌清單（建立順序）。手機選品牌、以及模型挑品牌都用同一份。
@@ -47,6 +48,12 @@ message UndoCreateBrandResult {
 message RenameBrand {
   MutationRef mutation = 1;
   string display_name = 2;
+}
+
+// 寫品牌備註（票 #396）。entity_id 是 brand_id；和改名比同一個 Brand.revision。空字串＝清掉。
+message SetBrandNote {
+  MutationRef mutation = 1;
+  string note = 2;
 }
 
 // 草稿改選品牌的方式：挑既有的，或建一個新的（名稱可原地改）。

@@ -1040,6 +1040,45 @@ public object DraftKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TerminologySuggestion, TerminologySuggestionsProxy>.clear() {
       _builder.clearTerminologySuggestions()
     }
+
+    /**
+     * ```
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * ```
+     *
+     * `.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];`
+     */
+    public var occurredAt: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getOccurredAt")
+        get() = _builder.occurredAt
+      @kotlin.jvm.JvmName("setOccurredAt")
+        set(value) {
+        _builder.occurredAt = value
+      }
+    /**
+     * ```
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * ```
+     *
+     * `.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];`
+     */
+    public fun clearOccurredAt() {
+      _builder.clearOccurredAt()
+    }
+    /**
+     * ```
+     * 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
+     * ```
+     *
+     * `.google.protobuf.Timestamp occurred_at = 27 [json_name = "occurredAt"];`
+     * @return Whether the occurredAt field is set.
+     */
+    public fun hasOccurredAt(): kotlin.Boolean {
+      return _builder.hasOccurredAt()
+    }
+
+    public val DraftKt.Dsl.occurredAtOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.occurredAtOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -1057,4 +1096,7 @@ public val com.toptomcruise.missy.v2.DraftOrBuilder.frameworkOrNull: com.toptomc
 
 public val com.toptomcruise.missy.v2.DraftOrBuilder.transcriptOrNull: com.toptomcruise.missy.v2.TranscriptMeta?
   get() = if (hasTranscript()) getTranscript() else null
+
+public val com.toptomcruise.missy.v2.DraftOrBuilder.occurredAtOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasOccurredAt()) getOccurredAt() else null
 
