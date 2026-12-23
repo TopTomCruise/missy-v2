@@ -11,7 +11,7 @@ import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { upstreamFetch } from "../src/providers/http";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
-import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
+import { echoed, fakeUpstream, TEST_CODE, type FakeReply, type RecordedRequest } from "./fake-upstream";
 
 const WORKSPACE = WorkspaceId.trust("ws_qinghe");
 const TRACE = TraceId.trust("trace_upstream_test");
@@ -297,7 +297,7 @@ describe("Soniox stt-async-v6", () => {
 /** SSE 事件：可選 usage；沒有 usage 就模擬上游漏欄位。 */
 function sseReply(content: string, options: { readonly usage?: boolean; readonly splitBytes?: boolean } = {}): FakeReply {
   const events: string[] = [
-    `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+    `data: ${JSON.stringify({ choices: [{ delta: { content: echoed(content) } }] })}\n\n`,
   ];
   if (options.usage !== false) {
     events.push(
@@ -349,6 +349,7 @@ function llmClient(
 ) {
   return createOpenkodoLlmClient(endpointOf("llm"), {
     apiKey: API_KEY,
+    random: () => TEST_CODE,
     fetch: fetchImpl,
     retryDelayMs: 1,
     ...overrides,
@@ -472,7 +473,7 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
     if (!failed.ok) expect(failed.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });
 
-  it("400 不重試；壞掉的 JSON 重試一次後回 502（不是 400）", async () => {
+  it("400 不重試；壞掉的 JSON 重試兩次後回 502（不是 400）", async () => {
     const rejected = fakeUpstream(() => ({ status: 400, json: { error: "bad request" } }));
     const rejectedResult = await llmClient(rejected.fetch).draft(draftInput());
     expect(rejected.requests.length).toBe(1);
@@ -481,7 +482,7 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
 
     const malformed = fakeUpstream(() => sseReply("{ not json"));
     const malformedResult = await llmClient(malformed.fetch).draft(draftInput());
-    expect(malformed.requests.length).toBe(2);
+    expect(malformed.requests.length).toBe(3);
     expect(malformedResult.ok).toBe(false);
     if (!malformedResult.ok) expect(malformedResult.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });

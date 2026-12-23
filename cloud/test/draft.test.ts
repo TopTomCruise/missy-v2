@@ -5,7 +5,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest } from "../src/providers/llm";
-import { fakeUpstream, type FakeReply } from "./fake-upstream";
+import { echoed, fakeUpstream, TEST_CODE, type FakeReply } from "./fake-upstream";
 import {
   BRAND_QINGHE,
   call,
@@ -31,7 +31,7 @@ function llmEndpoint(): ZdrEndpoint {
 function sseReply(content: string): FakeReply {
   return {
     sse: [
-      `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [{ delta: { content: echoed(content) } }] })}\n\n`,
       "data: [DONE]\n\n",
     ],
   };
@@ -550,6 +550,7 @@ describe("會後草稿", () => {
         llm: createOpenkodoLlmClient(llmEndpoint(), {
           apiKey: "test-key-do-not-log-not-a-real-key",
           fetch: upstream.fetch,
+          random: () => TEST_CODE,
           retryDelayMs: 1,
         }),
       },

@@ -7,7 +7,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest } from "../src/providers/llm";
-import { fakeUpstream } from "./fake-upstream";
+import { echoed, fakeUpstream, TEST_CODE } from "./fake-upstream";
 import {
   addContact,
   BRAND_OTHER,
@@ -62,12 +62,12 @@ function upstreamApp(reply: (user: string) => unknown, sent: { system: string; u
     const user = body.messages[1]?.content ?? "";
     sent.push({ system, user });
     const content = JSON.stringify(reply(user));
-    return { sse: [`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`, "data: [DONE]\n\n"] };
+    return { sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: echoed(content) } }] })}\n\n`, "data: [DONE]\n\n"] };
   });
   return makeApp({
     providers: {
       ...createFakeProviders(),
-      llm: createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: "test-key-not-real", fetch: upstream.fetch }),
+      llm: createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: "test-key-not-real", fetch: upstream.fetch, random: () => TEST_CODE }),
     },
   });
 }
