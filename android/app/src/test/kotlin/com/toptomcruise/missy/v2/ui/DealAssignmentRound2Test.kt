@@ -162,7 +162,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
         compose.waitForIdle()
@@ -296,7 +296,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         val name = "晴禾選品二零二七年全台門市導入與會員系統整合第二期"
         assertEquals(25, name.codePointCount(0, name.length))
@@ -403,7 +403,7 @@ class DealAssignmentRound2Test {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        clickTag("deal-new")
+        compose.openNewDealPanel()
         waitForTag("deal-new-input")
         val name24 = "晴禾選品二零二七年全台門市導入與會員系統整合第二"
         assertEquals(24, name24.codePointCount(0, name24.length))

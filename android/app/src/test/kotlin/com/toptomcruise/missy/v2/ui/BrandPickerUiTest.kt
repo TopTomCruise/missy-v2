@@ -508,7 +508,7 @@ class BrandPickerUiTest {
         assertTrue("雲端新品牌底下有這份草稿", api.serverDrafts["draft_s3"]!!.brandId == newBrandId)
 
         // 沿用現有歸案後的「開新案」流程。
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.openNewDealPanel()
         awaitTag("deal-new-input")
         input("deal-new-input", "開店專案")
         settle()

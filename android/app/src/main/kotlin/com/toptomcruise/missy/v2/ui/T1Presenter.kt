@@ -1787,13 +1787,6 @@ class T1Presenter(
         noticeWithUndo(privateMarkedMessage(prompt, alwaysSkip), token)
     }
 
-    override fun snoozeDraftWithUndo(draftId: String) {
-        val data = repository ?: return
-        data.snoozeDraft(draftId)
-        val wakeLabel = _ui.value.home.nextSnoozeLabel
-        noticeWithUndo(draftSnoozedMessage(wakeLabel), "$DRAFT_SNOOZE_UNDO_PREFIX$draftId")
-    }
-
     override fun restoreDraft(draftId: String) {
         repository?.restoreDraft(draftId)
     }
@@ -2848,16 +2841,6 @@ class T1Presenter(
     override fun openRenameDeal() = dealNames.openRename()
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
-
-    override fun expandHomeDraftCard(draftId: String) {
-        _ui.value = _ui.value.copy(homeExpandDraftId = draftId)
-    }
-
-    override fun consumeHomeDraftCardExpand() {
-        if (_ui.value.homeExpandDraftId != null) {
-            _ui.value = _ui.value.copy(homeExpandDraftId = null)
-        }
-    }
 
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)

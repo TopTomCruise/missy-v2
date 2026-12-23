@@ -125,8 +125,10 @@ class T73UiConsistencyTest {
         val startHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
         val startBelow = compose.onNodeWithTag("draft-tab:Summary").getUnclippedBoundsInRoot().top.value
 
+        compose.openDealPicker()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.onNodeWithTag("brand-picker-new-deal").performClick()
+        compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(100)
         val midHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
@@ -158,8 +160,10 @@ class T73UiConsistencyTest {
         compose.waitForIdle()
         val startHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
 
+        compose.openDealPicker()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.onNodeWithTag("brand-picker-new-deal").performClick()
+        compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(75)
         val midHeight = compose.onNodeWithTag("deal-card").getUnclippedBoundsInRoot().let { it.bottom - it.top }.value
@@ -179,18 +183,17 @@ class T73UiConsistencyTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag("deal-new").performClick()
-        compose.waitForIdle()
+        compose.openNewDealPanel()
         val tag = "deal-card"
         val start = measureHeight(tag)
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("deal-new").performClick()
+        compose.onNodeWithTag("deal-new-close").performClick()
         val heights = recordHeights(tag)
         compose.mainClock.autoAdvance = true
 
         val end = heights.last()
-        assertTrue("改選換成開新案後高度應改變：start=$start end=$end", abs(end - start) > 20f)
-        assertPeakWithinEndpoints("移除動畫互換歸案卡面板", start, heights)
+        assertTrue("收起開新案後高度應改變：start=$start end=$end", abs(end - start) > 20f)
+        assertPeakWithinEndpoints("移除動畫收起歸案卡面板", start, heights)
     }
 }

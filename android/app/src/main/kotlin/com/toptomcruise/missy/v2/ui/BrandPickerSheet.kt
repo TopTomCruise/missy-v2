@@ -61,6 +61,8 @@ fun BrandPickerSheet(
     onPickDeal: (brandId: String, dealId: String) -> Unit,
     onCreateBrand: ((String) -> NewBrandStart)? = null,
     onDismiss: () -> Unit,
+    /** 票 #372：歸屬卡的「開新案」收在這裡；非 null 時面板一打開就看得到那一列。 */
+    onNewDeal: (() -> Unit)? = null,
     seed: BrandPickerSeed? = null,
     title: String = "選品牌或案子",
     /** 票 #246：多選模式（聯絡人所屬品牌）；點既有品牌只切換選取、不收起面板。 */
@@ -166,6 +168,22 @@ fun BrandPickerSheet(
             Meta(errorText, color = MissyColors.highlighterText, modifier = Modifier.testTag("brand-picker-add-error"))
         }
         Spacer(Modifier.height(MissySpacing.x8))
+
+        if (onNewDeal != null && !confirming) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MissySizes.rowMinHeight)
+                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .tapWithoutDrag(role = Role.Button, onClick = onNewDeal)
+                    .testTag("brand-picker-new-deal")
+                    .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T1Text("＋ 開新商機", MissyType.titleRow, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+            }
+        }
 
         val filtered = if (trimmed.isEmpty()) brands else brands.filter {
             it.displayName.contains(trimmed, ignoreCase = true)

@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -126,15 +129,16 @@ class GestureNudgeTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test
-    fun reducedMotionDoesNotPlayNudge() {
+    /** 往左推出螢幕的部分會被 boundsInRoot 裁掉，左右兩邊都要量時用不裁切的座標。 */
+    private fun rawLeftOf(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.x
+
+    /** 在固定時間點量卡片位置；一張卡兩邊各露一次（票 #372）。回傳相對靜止位置的 dp。 */
+    private fun sampleNudge(reduced: Boolean, ui: T1Ui, actions: NudgeActions, left: () -> Float): List<Float> {
         val show = mutableStateOf(false)
-        val ui = todoUi("nudge_reduced")
-        val actions = NudgeActions()
         compose.setContent {
-            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+            CompositionLocalProvider(LocalMissyReducedMotion provides reduced) {
                 MissyTheme {
-                    if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
+                    if (show.value) T1CatalogScreen(ui, actions = actions) else Box(Modifier.size(1.dp))
                 }
             }
         }
@@ -144,13 +148,115 @@ class GestureNudgeTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        val rest = leftOf("nudge_reduced")
-        compose.mainClock.advanceTimeBy(600)
-        val mid = leftOf("nudge_reduced")
-        assertTrue("移除動畫時不該輕推：rest=$rest mid=$mid", abs(mid - rest) < 1f)
-        compose.mainClock.advanceTimeBy(1_300)
-        assertTrue("移除動畫時全程停在原位", abs(leftOf("nudge_reduced") - rest) < 1f)
-        assertTrue("移除動畫時不該記成已播過：${actions.seen}", actions.seen.isEmpty())
+        val rest = left()
+        var at = 0L
+        val samples = listOf(625L, 1_075L, 1_800L).map { time ->
+            compose.mainClock.advanceTimeBy(time - at)
+            at = time
+            (left() - rest) / 2f
+        }
         compose.mainClock.autoAdvance = true
+        return samples
+    }
+
+    @Test
+    fun 第一次輕推左右兩邊都露出來() {
+        val actions = NudgeActions()
+        val (right, leftSide, end) = sampleNudge(false, todoUi("nudge_both"), actions) { rawLeftOf("todo-open:nudge_both") }
+        assertTrue("先往右露出加入：$right", right > 30f && right <= 44.5f)
+        assertTrue("再往左露出稍後：$leftSide", leftSide < -30f && leftSide >= -44.5f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
+    }
+
+    @Test
+    fun 移除動畫時靜態露出左右各一次() {
+        val actions = NudgeActions()
+        val (right, leftSide, end) = sampleNudge(true, todoUi("nudge_reduced"), actions) { rawLeftOf("todo-open:nudge_reduced") }
+        assertTrue("停在右側露出 44dp：$right", abs(right - 44f) < 1f)
+        assertTrue("停在左側露出 44dp：$leftSide", abs(leftSide + 44f) < 1f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf(TODO_NUDGE_KEY), actions.seen)
+    }
+
+    @Test
+    fun 只有左滑的草稿卡也輕推一次_自己一個key() {
+        val actions = NudgeActions()
+        val base = catalogUi(T1StateId.D1)
+        val draft = base.home.drafts.first()
+        val ui = base.copy(home = base.home.copy(drafts = listOf(draft)))
+        val (right, leftSide, end) = sampleNudge(false, ui, actions) {
+            rawLeftOf("draft-card:${draft.draftId}")
+        }
+        assertTrue("沒有右滑就不往右：$right", abs(right) < 1f)
+        assertTrue("往左露出稍後：$leftSide", leftSide < -30f)
+        assertTrue("最後回原位：$end", abs(end) < 1f)
+        assertEquals(setOf("draft"), actions.seen)
+    }
+
+    /**
+     * 讓那張卡進畫面、一路量它的左右位移：往右最多與往左最多各多少 dp。
+     * 時鐘停住時 performScrollTo 會一直等捲動做完，所以第一屏以外的卡用手指滑上來。
+     */
+    private fun travelOnScreen(ui: T1Ui, tag: String, actions: NudgeActions): Pair<Float, Float> {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { T1CatalogScreen(ui, actions = actions) }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val rest = rawLeftOf(tag)
+        val screen = compose.onRoot().fetchSemanticsNode().size.height
+        if (compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y >= screen * 0.7f) {
+            compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f) }
+        }
+        var right = 0f
+        var left = 0f
+        repeat(200) {
+            compose.mainClock.advanceTimeBy(16)
+            val travel = (rawLeftOf(tag) - rest) / 2f
+            right = maxOf(right, travel)
+            left = minOf(left, travel)
+        }
+        compose.mainClock.autoAdvance = true
+        return right to left
+    }
+
+    private fun assertNudgesBothSides(ui: T1Ui, tag: String, key: String) {
+        val actions = NudgeActions()
+        val (right, left) = travelOnScreen(ui, tag, actions)
+        assertTrue("$key 卡要往右露出（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
+        assertTrue("$key 卡要往左露出（實測 ${left}dp）", left < -30f)
+        assertTrue("$key 卡要記成播過：${actions.seen}", key in actions.seen)
+    }
+
+    @Test
+    fun 歸屬卡第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.S1)
+        assertNudgesBothSides(ui, "deal-action-swipe:${requireNotNull(ui.draft).draftId}", "deal")
+    }
+
+    @Test
+    fun 客戶希望卡第一次出現左右都輕推() =
+        assertNudgesBothSides(catalogUi(T1StateId.S23), "fact-swipe:fact_wudian_hope", "fact")
+
+    @Test
+    fun 到期待辦卡第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.N3)
+        assertNudgesBothSides(ui, "todo-open:${requireNotNull(ui.due).todoId}", "due")
+    }
+
+    @Test
+    fun 已加入的待辦第一次出現左右都輕推() {
+        val ui = catalogUi(T1StateId.S23)
+        val id = requireNotNull(ui.dealPage).todos.first().todoId
+        assertNudgesBothSides(ui, "todo-action-swipe:$id", "added")
+    }
+
+    @Test
+    fun 待查卡第一次出現往右輕推() {
+        val actions = NudgeActions()
+        // 兩張待查卡共用一個 key，播的是排在上面的那一張（q2 在量化指標格）。
+        val (right, left) = travelOnScreen(catalogUi(T1StateId.D13), "pending-action-swipe:q2", actions)
+        assertTrue("往右露出確認無誤（實測 ${right}dp，已記 ${actions.seen}）", right > 30f)
+        assertTrue("沒有左滑就不往左（實測 ${left}dp）", abs(left) < 1f)
+        assertTrue("要記成播過：${actions.seen}", "facet" in actions.seen)
     }
 }

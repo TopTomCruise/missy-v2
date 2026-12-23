@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 票 #233：只有判成私人的通話草稿顯示「可能是私人」小標記；
- * 通話草稿頁更多選單與首頁草稿卡更多選單都有「這是私人通話」入口。
+ * 通話草稿頁更多選單有「這是私人通話」入口（首頁草稿卡沒有 ⋯，票 #372）。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
@@ -60,21 +60,6 @@ class CallJudgementUiTest {
         compose.setContent { T1CatalogApp(T1StateId.D2B, actions = actions) }
         compose.waitForIdle()
         compose.onNode(hasContentDescription("草稿更多動作") and hasClickAction()).performClick()
-        compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
-        compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
-        compose.waitForIdle()
-        // 票 #339：選單只開確認提示，按「標成私人」之前不動資料。
-        assertEquals(listOf("draft_1"), actions.asked)
-        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
-    }
-
-    @Test
-    fun homeDraftCardMoreMenuHasPrivateCallAndCallsAction() {
-        val actions = Recorder()
-        compose.setContent { T1CatalogApp(T1StateId.D1B, actions = actions) }
-        compose.waitForIdle()
-        compose.onNode(hasContentDescription("草稿卡更多動作") and hasClickAction()).performClick()
         compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
         compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()

@@ -112,6 +112,8 @@ object MissyMotion {
     const val NUDGE_DELAY_MILLIS = 400
     const val NUDGE_MILLIS = 900
     val NUDGE_TRAVEL = 44.dp
+    /** 卡片露出這麼高（或整張都露出）才算使用者看得到，才播首次輕推。 */
+    val NUDGE_MIN_VISIBLE = 120.dp
 
     /** 手指放開後的落點收斂：可中斷、接續速度，回彈幅度小。 */
     fun settle() = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)

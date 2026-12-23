@@ -22,12 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,20 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
-import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
-import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -61,7 +51,6 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
-import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -147,7 +136,6 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     } else {
                         TodoCard(
                             todo = todo,
-                            primary = todo.id == firstOpen?.id,
                             ui = ui,
                             draft = draft,
                             session = session,
@@ -199,7 +187,6 @@ internal fun TodoDue(todo: TodoView, sync: MutationSyncView, modifier: Modifier 
 @Composable
 private fun TodoCard(
     todo: TodoView,
-    primary: Boolean,
     ui: T1Ui,
     draft: DraftView,
     session: DraftSession,
@@ -224,13 +211,6 @@ private fun TodoCard(
             offlineFlash = false
         }
     }
-    val quoteOpen = todo.id in session.todoExpanded
-    val reduced = LocalMissyReducedMotion.current
-    val quoteChevron by animateFloatAsState(
-        targetValue = if (quoteOpen) 180f else 0f,
-        animationSpec = if (reduced) snap() else androidx.compose.animation.core.tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
-        label = "todoQuoteChevron",
-    )
     val textEdit = rememberTodoTextEditor(todo.id, todo.text, todo.revision, actions)
     val canOpenEdit = todo.state != TodoState.TODO_STATE_DONE &&
         todo.state != TodoState.TODO_STATE_DISMISSED &&
@@ -281,7 +261,6 @@ private fun TodoCard(
     }
     SwipeCard(
         rightLabel = if (canSwipe) "加入待辦" else null,
-        leftLabel = if (canSwipe && (canSnooze || !online)) "稍後" else null,
         onRight = if (canSwipe) ::add else null,
         // 沒網路時左滑也要接得住（票 #99）：手勢掛著才擋得下來、閃得出離線圖示。
         onLeft = if (canSwipe && (canSnooze || !online)) ::snooze else null,
@@ -295,9 +274,7 @@ private fun TodoCard(
         corner = MissyRadii.row,
         initialHalf = initialHalf,
         swipeEnabled = canSwipe,
-        nudgeKey = nudgeKey,
-        nudgeSeen = { nudgeKey != null && actions.todoNudgeSeen(nudgeKey) },
-        onNudgePlayed = { if (nudgeKey != null) actions.markTodoNudgeSeen(nudgeKey) },
+        nudge = nudgeKey?.let { actions.swipeNudge(it) },
     ) {
         Box {
             Column(
@@ -319,56 +296,33 @@ private fun TodoCard(
                             doneEnabled = textEdit.doneEnabled(todo.actions.editText),
                             tooLong = textEdit.tooLong,
                             modifier = Modifier.weight(1f),
+                            quote = {
+                                val timecode = todo.timecode.takeIf { draft?.remoteOnly != true }
+                                if (todo.quote.isNotBlank() || timecode != null) {
+                                    TodoQuote(todo.quote, timecode) {
+                                        timecode?.let { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) }
+                                    }
+                                }
+                            },
                         )
                     } else {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .heightIn(min = MissySizes.minTouch)
-                                    .then(
-                                        if (canOpenEdit) {
-                                            Modifier.clickable(role = Role.Button, onClick = textEdit::start)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .testTag("todo-open:${todo.id}"),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                RowText(todo.text)
-                            }
-                            Box(
-                                Modifier
-                                    .size(MissySizes.minTouch)
-                                    .testTag("todo-quote-toggle:${todo.id}")
-                                    .semantics { contentDescription = if (quoteOpen) "收合原話" else "展開原話" }
-                                    .clickable(role = Role.Button) {
-                                        session.todoExpanded = if (todo.id in session.todoExpanded) {
-                                            session.todoExpanded - todo.id
-                                        } else {
-                                            session.todoExpanded + todo.id
-                                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = MissySizes.minTouch)
+                                .then(
+                                    if (canOpenEdit) {
+                                        Modifier.clickable(role = Role.Button, onClick = textEdit::start)
+                                    } else {
+                                        Modifier
                                     },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MissyColors.iconMuted,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer { rotationZ = quoteChevron },
                                 )
-                            }
+                                .swipeCardActions()
+                                .testTag("todo-open:${todo.id}"),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            RowText(todo.text)
                         }
-                    }
-                    if (!locked && !textEdit.active) {
-                        T1MoreIcon(onClick = {
-                            session.moreKind = "todo"
-                            session.moreId = todo.id
-                            session.sheet = SheetKind.More
-                        })
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -391,50 +345,16 @@ private fun TodoCard(
                         },
                     )
                 }
-                MissyFoldContainer(expanded = todo.id in session.todoExpanded) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("todo-quote")
-                            .clip(RoundedCornerShape(concentricRadius(MissyRadii.row, MissySpacing.x12)))
-                            // sunken 底禁放 pen 藍字（DESIGN §3）；原話用 penTint 底。
-                            .background(MissyColors.penTint)
-                            .padding(MissySpacing.x12),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                    ) {
-                        if (draft?.remoteOnly != true) {
-                            todo.timecode?.let {
-                                TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) }
-                            }
-                        }
-                        if (todo.quote.isNotBlank()) {
-                            T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)
-                        }
-                    }
-                }
                 if (!locked && !textEdit.active) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
                         SmallPillButton(
-                            "稍後",
-                            onClick = ::snooze,
-                            modifier = Modifier.testTag("todo-action:SNOOZE:${todo.id}:card"),
-                            enabled = canSnooze,
-                        )
-                        SmallPillButton(
                             "移除",
                             onClick = ::remove,
                             modifier = Modifier.testTag("todo-action:REMOVE:${todo.id}:card"),
                             enabled = canRemove,
-                        )
-                        SmallPillButton(
-                            "加入待辦",
-                            onClick = ::add,
-                            modifier = Modifier.testTag("todo-action:ADD:${todo.id}:card"),
-                            filled = primary,
-                            enabled = todo.actions.add,
                         )
                     }
                 }

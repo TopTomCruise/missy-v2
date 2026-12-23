@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -231,17 +230,6 @@ class DecisionActionEntryPointRuleTest {
                 "確認無誤" in labels,
             )
 
-            // 更多選單是同一個動作的另一個入口：能不能按也要一樣。
-            compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0].performScrollTo().performClick()
-            compose.waitUntilAtLeastOneExists(confirmText(), 10_000)
-            compose.waitForIdle()
-            // 卡片右滑底層與選單各有一顆同樣的字：選單是最後畫上去的那一個。
-            val row = compose.onAllNodes(confirmText()).fetchSemanticsNodes().last()
-            assertEquals(
-                "online=$online：更多選單的「確認無誤」要跟資料層同一個答案",
-                availability.confirm,
-                !row.config.contains(SemanticsProperties.Disabled),
-            )
             presenter.openDraftById(draftId, DraftTab.Summary)
             compose.waitForIdle()
         }
@@ -326,11 +314,6 @@ class DecisionActionEntryPointRuleTest {
     }
 
     /** 畫面上的「確認無誤」中間夾了 word joiner：用開頭比對，不背那個字元。 */
-    private fun confirmText(): SemanticsMatcher =
-        SemanticsMatcher("文字開頭是「確認無」") { node ->
-            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith("確認無") }
-        }
-
     private fun tagPrefix(prefix: String): SemanticsMatcher =
         SemanticsMatcher("testTag 前綴 $prefix") { node ->
             node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true

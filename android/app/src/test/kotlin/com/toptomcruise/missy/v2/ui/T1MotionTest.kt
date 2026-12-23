@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.click
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -62,7 +63,9 @@ class T1MotionTest {
         val width = screenWidth()
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("pager-next-outline").performClick()
+        compose.onNodeWithTag("pager-card-0").performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(this.width * 0.85f, this.height * 0.10f))
+        }
 
         // 飛出 260ms：一半時間時，卡片必須在起點與終點之間，而不是已經換好或完全沒動。
         compose.mainClock.advanceTimeBy(130)

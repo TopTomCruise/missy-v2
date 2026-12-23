@@ -203,9 +203,9 @@ class T1InteractionTest {
         compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.waitUntilAtLeastOneExists(hasNormalized("看不出是哪一天，換個說法再送。"), 5_000)
         assertTrue(actions.retried.isEmpty())
-        // 看不懂的期限不算停住：一般待辦動作與更多選單照原樣留著。
+        // 看不懂的期限不算停住：一般待辦動作照原樣留著。
         assertTrue(compose.onAllNodes(hasNormalized("移除") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("稍後" in compose.cardActions(todoCard("t2")))
     }
 
     @Test
@@ -305,13 +305,12 @@ class T1InteractionTest {
     }
 
     @Test
-    fun todoAddButtonCallsRepository() {
+    fun todoAddSwipeCallsRepository() {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D5), actions) }
         compose.waitForIdle()
-        compose.onAllNodes(hasNormalized("加入待辦") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().size - 1].performScrollTo().performClick()
-        }
+        val todo = requireNotNull(catalogUi(T1StateId.D5).draft).todos.last()
+        compose.swipeCard(todoCard(todo.id), right = true)
         compose.waitForIdle()
         assertTrue(actions.todos.any { it.second == TodoActionKind.TODO_ACTION_KIND_ADD })
     }
@@ -334,9 +333,8 @@ class T1InteractionTest {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D5), actions) }
         compose.waitForIdle()
-        compose.onAllNodes(hasNormalized("稍後") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().size - 1].performScrollTo().performClick()
-        }
+        val todo = requireNotNull(catalogUi(T1StateId.D5).draft).todos.last()
+        compose.swipeCard(todoCard(todo.id), right = false)
         compose.waitForIdle()
         assertTrue(actions.todos.any { it.second == TodoActionKind.TODO_ACTION_KIND_SNOOZE })
         compose.waitUntilAtLeastOneExists(hasNormalized("復原") and hasClickAction(), 5_000)

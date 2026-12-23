@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -137,30 +139,6 @@ class T1PolishFixTest {
     }
 
     @Test
-    fun pagerPendingNextIsOutlineUntilAnswered() {
-        val state = mutableStateOf(catalogUi(T1StateId.FP))
-        compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
-        compose.waitForIdle()
-        currentTag("pager-next-outline").assertExists()
-        currentTag("pager-next-filled").assertDoesNotExist()
-
-        current(hasNormalized("這場沒談到") and hasClickAction()).performClick()
-        compose.waitForIdle()
-        currentTag("pager-next-filled").assertExists()
-        currentTag("pager-next-outline").assertDoesNotExist()
-    }
-
-    @Test
-    fun previousIsBareTextWithFortyEightDpTarget() {
-        val state = mutableStateOf(catalogUi(T1StateId.FP).copy(pagerIndex = 1))
-        compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
-        compose.waitForIdle()
-        currentTag("pager-prev-text").assertExists()
-        val height = currentTag("pager-prev-text").fetchSemanticsNode().size.height
-        assertTrue("上一件熱區要 ≥ 48dp，實際 ${height}px", height >= 96)
-    }
-
-    @Test
     fun progressSegmentsAre48dpClickableAndMarkCurrentAndDoneAfterFlippingBack() {
         val state = mutableStateOf(catalogUi(T1StateId.FP))
         compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
@@ -204,12 +182,12 @@ class T1PolishFixTest {
     }
 
     @Test
-    fun draftTodoArrowExpandsQuoteWithTimecodeInside() {
+    fun draftTodoEditorShowsQuoteWithTimecodeInside() {
         compose.setContent { MissyTheme { DraftScreen(catalogUi(T1StateId.D5), NoActions) } }
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-quote-toggle:t1").performScrollTo().performClick()
+        compose.onNodeWithTag("todo-open:t1").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-quote").assertExists()
+        compose.onNodeWithTag("todo-quote").performScrollTo().assertExists()
         val quote = bounds("todo-quote")
         val timecode = compose.onAllNodes(hasNormalized("11:05")).fetchSemanticsNodes().firstOrNull {
             it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= 824f
@@ -230,18 +208,20 @@ class T1PolishFixTest {
     }
 
     @Test
-    fun pagerNextButtonUsesSharedFlipTransition() {
+    fun pagerSideTapUsesSharedFlipTransition() {
         val state = mutableStateOf(catalogUi(T1StateId.FP))
         compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
         compose.waitForIdle()
         val width = screenWidth()
 
         compose.mainClock.autoAdvance = false
-        currentTag("pager-next-outline").performClick()
+        currentTag("pager-card-0").performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(this.width * 0.85f, this.height * 0.10f))
+        }
         compose.mainClock.advanceTimeBy(130)
         val left = compose.onNodeWithTag("pager-card-0").fetchSemanticsNode().boundsInRoot.left
         compose.mainClock.autoAdvance = true
-        assertTrue("「下一件」要飛出過場：left=$left width=$width", left < -1f && left > -width + 1f)
+        assertTrue("點右側翻件要飛出過場：left=$left width=$width", left < -1f && left > -width + 1f)
     }
 
     @Test

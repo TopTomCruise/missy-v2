@@ -99,7 +99,7 @@ internal fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier 
 
 /**
  * 會後草稿頂端的歸案卡（S1 系統先猜、S2 已歸到、S3 未歸案）。
- * 右滑確認、左滑稍後與按鈕同義；改選與開新案都在原地展開，不跳頁。
+ * 右滑確認、左滑稍後（卡上沒有同義按鈕）；「改選」開面板，開新案收在面板裡，名稱表單原地展開，不跳頁。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -168,7 +168,7 @@ fun DealAssignmentCard(
             } else {
                 SwipeCard(
                     rightLabel = "確認歸入",
-                    leftLabel = "稍後",
+                    nudge = actions.swipeNudge("deal"),
                     onRight = { actions.confirmDeal(draftId) },
                     onLeft = { actions.snoozeDeal(draftId) },
                     // 票 #111：確認是連網送出。手勢與 TalkBack 自訂動作跟按鈕同一個答案。
@@ -191,17 +191,12 @@ fun DealAssignmentCard(
                             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         ) {
                             T1Text("這場是", MissyType.label, MissyColors.textSecondary)
-                            T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
+                            T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.swipeCardActions().testTag("deal-label"))
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                             ) {
-                                SmallPillButton(
-                                    "稍後",
-                                    onClick = { actions.snoozeDeal(draftId) },
-                                    modifier = Modifier.testTag("deal-later"),
-                                )
                                 SmallPillButton(
                                     "改選",
                                     onClick = {
@@ -210,25 +205,6 @@ fun DealAssignmentCard(
                                         actions.loadAllDeals()
                                     },
                                     modifier = Modifier.testTag("deal-change"),
-                                )
-                                SmallPillButton(
-                                    "開新案",
-                                    onClick = {
-                                        if (expand == "new") {
-                                            expand = null
-                                        } else {
-                                            expand = "new"
-                                            if (newName.isBlank()) rememberName(deal.suggestedShortName)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("deal-new"),
-                                )
-                                SmallPillButton(
-                                    "確認",
-                                    onClick = { actions.confirmDeal(draftId) },
-                                    filled = true,
-                                    enabled = deal.actions.confirm,
-                                    modifier = Modifier.testTag("deal-action:CONFIRM:$draftId"),
                                 )
                             }
                             MissyFoldContainer(expanded = expand == "new") {
@@ -393,18 +369,6 @@ fun DealAssignmentCard(
                         },
                         modifier = Modifier.testTag("deal-pick"),
                     )
-                    SmallPillButton(
-                        "開新案",
-                        onClick = {
-                            if (expand == "new") {
-                                expand = null
-                            } else {
-                                expand = "new"
-                                if (newName.isBlank()) rememberName(deal.suggestedShortName)
-                            }
-                        },
-                        modifier = Modifier.testTag("deal-new"),
-                    )
                 }
                 MissyFoldContainer(expanded = expand == "new") {
                     DealNewPanel(
@@ -448,6 +412,12 @@ fun DealAssignmentCard(
             online = online,
             // 同品牌的案子也走連網送出：能不能按只問資料層那一個答案。
             sameBrandEnabled = deal.actions.pick,
+            // 開新案收在面板裡（票 #372）：選完收面板，名稱表單長在卡上。
+            onNewDeal = {
+                pickerOpen = false
+                expand = "new"
+                if (newName.isBlank()) rememberName(deal.suggestedShortName)
+            },
             onPickBrand = { brandId ->
                 pickerOpen = false
                 if (brandId != deal.brandId) {
@@ -962,7 +932,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 ) {
                     deal.facts.forEach { fact ->
                         key(fact.factId) {
-                            DealFactCard(fact, actions, primary = false)
+                            DealFactCard(fact, actions)
                         }
                     }
                 }
@@ -1068,7 +1038,7 @@ private fun DealTodoRow(
 }
 
 @Composable
-private fun DealFactCard(fact: DealFactView, actions: T1Actions, primary: Boolean) {
+private fun DealFactCard(fact: DealFactView, actions: T1Actions) {
     if (fact.state == DealFactStateUi.CONFIRMED && fact.source?.isBusinessSupplement == true) {
         FactSupplementCard(fact)
         return
@@ -1086,7 +1056,7 @@ private fun DealFactCard(fact: DealFactView, actions: T1Actions, primary: Boolea
         ) { target ->
             when (target) {
                 FactStage.Confirmed -> FactConfirmedCard(fact, actions)
-                FactStage.Hope, FactStage.Snoozed, FactStage.Failed -> FactHopeCard(fact, target, primary, actions)
+                FactStage.Hope, FactStage.Snoozed, FactStage.Failed -> FactHopeCard(fact, target, actions)
             }
         }
     }
@@ -1154,7 +1124,7 @@ private fun FactConfirmedCard(fact: DealFactView, actions: T1Actions) {
 }
 
 @Composable
-private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean, actions: T1Actions) {
+private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Actions) {
     val stateTag = when (stage) {
         FactStage.Failed -> "fact-failed:${fact.factId}"
         FactStage.Snoozed -> "fact-snoozed:${fact.factId}"
@@ -1170,7 +1140,7 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean,
     }
     SwipeCard(
         rightLabel = if (canSwipe) "改成已確認" else null,
-        leftLabel = if (canSwipe) "稍後" else null,
+        nudge = actions.swipeNudge("fact"),
         onRight = if (canSwipe) ({ actions.promoteFact(fact.factId) }) else null,
         onLeft = if (canSwipe) ({ actions.snoozeFact(fact.factId) }) else null,
         rightBlocked = canSwipe && !fact.actions.promote,
@@ -1179,7 +1149,7 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean,
         tag = if (canSwipe) "fact-swipe:${fact.factId}" else null,
         corner = MissyRadii.card,
         swipeEnabled = canSwipe,
-        description = if (canSwipe) "客戶希望卡，可右滑改成已確認、左滑稍後；也可用下方按鈕" else null,
+        description = if (canSwipe) "客戶希望卡，可右滑改成已確認、左滑稍後" else null,
     ) {
         Box(Modifier.fillMaxWidth().testTag("fact-card:${fact.factId}")) {
             Column(
@@ -1203,7 +1173,7 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean,
                     HopeFlagIcon(Modifier.size(24.dp).testTag("fact-icon-hope:${fact.factId}"))
                     T1Text("客戶希望", MissyType.label, MissyColors.highlighterText)
                 }
-                T1Text(fact.text, MissyType.titleCard)
+                T1Text(fact.text, MissyType.titleCard, modifier = Modifier.swipeCardActions())
                 fact.source?.let { source ->
                     Column(
                         Modifier
@@ -1237,30 +1207,6 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean,
                     ) {
                         Chip("稍後", MissyColors.sunken, MissyColors.textPrimary)
                         T1Text("明天 09:00 再問你一次", MissyType.meta, MissyColors.textSecondary)
-                    }
-                }
-                if (stage == FactStage.Hope && fact.sync == null) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SmallPillButton(
-                            "稍後",
-                            onClick = { actions.snoozeFact(fact.factId) },
-                            enabled = fact.actions.snooze,
-                            modifier = Modifier.testTag("fact-action:SNOOZE:${fact.factId}"),
-                        )
-                        SmallPillButton(
-                            "改成已確認",
-                            onClick = { actions.promoteFact(fact.factId) },
-                            // 一屏只能有一顆實心主鈕：第一張待決希望卡才實心，其餘同義按鈕用次要膠囊。
-                            filled = primary,
-                            enabled = fact.actions.promote,
-                            modifier = Modifier
-                                .testTag("fact-action:PROMOTE:${fact.factId}")
-                                .then(if (primary) Modifier.semantics { stateDescription = "主要動作" } else Modifier),
-                        )
                     }
                 }
                 FactSyncRow(fact, actions)

@@ -20,10 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +37,6 @@ import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyImeVisible
-import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyItemPager
 import com.toptomcruise.missy.v2.designsystem.MissyPagerControls
@@ -51,7 +47,6 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
-import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
@@ -101,15 +96,10 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
     val index = (ui.pagerIndex ?: 0).coerceAtLeast(0)
     val session = remember(ui.stateId, draft?.draftId) { DraftSession(ui) }
     val keyboardOpen = LocalMissyImeVisible.current
-    var moreOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            PagerTopBar(
-                showMore = index < items.size,
-                onMore = { moreOpen = true },
-                onClose = actions::goBack,
-            )
+            PagerTopBar(onClose = actions::goBack)
             PagerProgress(
                 count = items.size,
                 index = index,
@@ -137,31 +127,12 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                 )
             }
         }
-        if (moreOpen && draft != null && index < items.size) {
-            val wakeLabel = ui.home.nextSnoozeLabel.ifBlank { "今天 17:00" }
-            MissyBottomSheet(title = "更多動作", onDismissRequest = { moreOpen = false }) {
-                MoreRow("稍後（$wakeLabel）") {
-                    moreOpen = false
-                    actions.snoozeDraftWithUndo(draft.draftId)
-                    actions.closePager()
-                }
-                MoreRow("回草稿卡") {
-                    moreOpen = false
-                    actions.expandHomeDraftCard(draft.draftId)
-                    actions.closePager()
-                }
-                MoreRow("關閉逐項處理") {
-                    moreOpen = false
-                    actions.goBack()
-                }
-            }
-        }
     }
 }
 
-/** 逐項處理頂欄：標題＋看得見的 48dp ⋯ 更多動作與 ✕ 關閉（不再有長按或返回箭頭）。 */
+/** 逐項處理頂欄：標題＋✕ 關閉（稍後與回首頁在草稿卡上，不在這裡重放）。 */
 @Composable
-private fun PagerTopBar(showMore: Boolean, onMore: () -> Unit, onClose: () -> Unit) {
+private fun PagerTopBar(onClose: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -174,7 +145,6 @@ private fun PagerTopBar(showMore: Boolean, onMore: () -> Unit, onClose: () -> Un
             MissyType.titleSection,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        if (showMore) T1MoreIcon(onClick = onMore)
         T1IconButton("關閉", onClose) {
             Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
         }
@@ -263,9 +233,7 @@ private fun PagerCard(
             .padding(bottom = MissySpacing.x24),
     ) {
         PagerCardShell(
-            prevEnabled = controls.canPrev,
-            onPrev = controls::prev,
-            primary = { PagerPrimary(item, draft, actions, controls) },
+            actionRow = { PagerActions(item, draft, actions, controls) },
         ) {
             when (item.kind) {
                 PagerKind.Pending -> PendingPagerCard(ui, item.id, session, actions)
@@ -278,9 +246,7 @@ private fun PagerCard(
 
 @Composable
 private fun PagerCardShell(
-    prevEnabled: Boolean,
-    onPrev: () -> Unit,
-    primary: @Composable () -> Unit,
+    actionRow: @Composable () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(MissyRadii.hero)
@@ -293,24 +259,16 @@ private fun PagerCardShell(
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         content()
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            // 第 2 件起左下角「上一件」膠囊；主要動作留在右下。
-            if (prevEnabled) {
-                SmallPillButton("上一件", onClick = onPrev, modifier = Modifier.testTag("pager-prev-text"))
-            }
-            Spacer(Modifier.weight(1f))
-            primary()
-        }
+        actionRow()
     }
 }
 
-/** 卡片右下角的主要動作：這一頁能做的事用按鈕，不靠滑動改資料。 */
+/**
+ * 卡片下緣的動作：翻頁只靠滑動、點兩側與進度條（票 #372）；這裡左右滑是翻頁，所以
+ * 「加入待辦」「移除」要有按鈕。最後一件另有「結束」。
+ */
 @Composable
-private fun PagerPrimary(
+private fun PagerActions(
     item: PagerItem,
     draft: DraftView?,
     actions: T1Actions,
@@ -318,41 +276,48 @@ private fun PagerPrimary(
 ) {
     // 走共用翻頁容器，才有飛出 260ms／升起 380ms；最後一件才直接進完成頁。
     val next: () -> Unit = { if (controls.canNext) controls.next() else actions.nextPager() }
-    when (item.kind) {
-        PagerKind.Pending -> {
-            val pending = draft?.pending?.firstOrNull { it.id == item.id }
-            val done = pending?.status != PendingStatus.PENDING_STATUS_OPEN
-            if (done) {
-                PrimaryPillButton("下一件", onClick = next, modifier = Modifier.testTag("pager-next-filled"))
-            } else {
-                SecondaryPillButton("下一件", onClick = next, modifier = Modifier.testTag("pager-next-outline"))
-            }
+    val todo = if (item.kind == PagerKind.Todo) draft?.todos?.firstOrNull { it.id == item.id } else null
+    val open = todo?.state == TodoState.TODO_STATE_SUGGESTED && draft?.todoSync?.get(item.id)?.stopped != true
+    val last = !controls.canNext
+    // 沒回答的待查件上，同一畫面的實心主按鈕留給「送出」。
+    val unanswered = item.kind == PagerKind.Pending &&
+        draft?.pending?.firstOrNull { it.id == item.id }?.status == PendingStatus.PENDING_STATUS_OPEN
+    if (!open && !last) return
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        if (last && open) {
+            SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-outline"))
         }
-        PagerKind.Todo -> {
-            val todo = draft?.todos?.firstOrNull { it.id == item.id }
-            val stopped = draft?.todoSync?.get(item.id)?.stopped == true
-            val done = todo?.state != TodoState.TODO_STATE_SUGGESTED
-            if (done || stopped) {
-                PrimaryPillButton("下一件", onClick = next)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    SecondaryPillButton("跳過這件", onClick = next)
-                    PrimaryPillButton(
-                        "加入待辦",
-                        onClick = {
-                            if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
-                                next()
-                            }
-                        },
-                        // 票 #108：加入也是連網送出；沒網路變灰，按了不會排一筆離線的。
-                        enabled = todo?.actions?.add == true,
-                        modifier = Modifier.testTag("todo-action:ADD:pager"),
-                    )
-                }
-            }
-        }
-        PagerKind.Mail -> {
-            PrimaryPillButton("下一件", onClick = next)
+        Spacer(Modifier.weight(1f))
+        if (todo != null && open) {
+            SecondaryPillButton(
+                "移除",
+                onClick = {
+                    if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) != null) {
+                        next()
+                    }
+                },
+                enabled = todo.actions.remove,
+                modifier = Modifier.testTag("todo-action:REMOVE:pager"),
+            )
+            PrimaryPillButton(
+                "加入待辦",
+                onClick = {
+                    if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
+                        next()
+                    }
+                },
+                // 票 #108：加入也是連網送出；沒網路變灰，按了不會排一筆離線的。
+                enabled = todo.actions.add,
+                modifier = Modifier.testTag("todo-action:ADD:pager"),
+            )
+        } else if (unanswered) {
+            SecondaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-outline"))
+        } else {
+            PrimaryPillButton("結束", onClick = actions::nextPager, modifier = Modifier.testTag("pager-finish-filled"))
         }
     }
 }
