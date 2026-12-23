@@ -2770,9 +2770,7 @@ class MissyRepository(
         }
     }
 
-    /**
-     * 更新時間取品牌、商機、事實與會議的最大值。會議時間用本機錄音紀錄與雲端轉寫完成時間（換手機仍有後者）；雲端的品牌與商機時間只有改名才會變。
-     */
+    /** 更新時間取品牌、商機、事實與會議的最大值；會議看本機錄音與雲端轉寫完成時間（換手機仍有後者）。 */
     fun brandList(): List<BrandListEntry> {
         val updated = HashMap<String, Long>()
         fun touch(brandId: String, atMs: Long) {
