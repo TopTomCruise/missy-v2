@@ -202,6 +202,7 @@ import {
   DealId,
   DraftId,
   LetterId,
+  NoteId,
   PendingId,
   RecordingId,
   SuggestionId,
@@ -3575,8 +3576,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  async editDealNote(ctx: WorkspaceContext, noteId: string, raw: CheckedBody<typeof EditDealNoteSchema>): Promise<string> {
+  async editDealNote(ctx: WorkspaceContext, noteIdRaw: string, raw: CheckedBody<typeof EditDealNoteSchema>): Promise<string> {
     this.authorize(ctx);
+    const noteId = NoteId.parse(noteIdRaw);
+    if (!noteId) throw ApiError.badRequest("note_id 格式不正確");
     const request = openBody(EditDealNoteSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     if (mutation.entityId !== noteId) throw ApiError.badRequest("mutation.entity_id 必須等於 note_id");
@@ -3596,8 +3599,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  async deleteDealNote(ctx: WorkspaceContext, noteId: string, raw: CheckedBody<typeof DeleteDealNoteSchema>): Promise<string> {
+  async deleteDealNote(ctx: WorkspaceContext, noteIdRaw: string, raw: CheckedBody<typeof DeleteDealNoteSchema>): Promise<string> {
     this.authorize(ctx);
+    const noteId = NoteId.parse(noteIdRaw);
+    if (!noteId) throw ApiError.badRequest("note_id 格式不正確");
     const mutation = this.mutationOf(openBody(DeleteDealNoteSchema, raw).mutation);
     if (mutation.entityId !== noteId) throw ApiError.badRequest("mutation.entity_id 必須等於 note_id");
     const replayed = this.replayReceipt("deal_note_delete", mutation);
