@@ -477,14 +477,16 @@ internal class ChatController(
         )
     }
 
-    /** 已經決定要改哪一家：同一組候選、同一家還在等的鈕一起收掉。 */
+    /**
+     * 已經決定要改哪一家：同一組候選、同一家還在等的鈕一起收掉。
+     * 用打字回答時是另一則訊息，所以那一家所在的整組都收（另一張的「改這一個」也不再等）。
+     */
     private fun settleChoices(data: MissyRepository, picked: ChatEntry, brandId: String) {
-        val group = picked.id.split(':').take(2)
         val waiting = setOf(ChatState.RENAME_PICK, ChatState.RENAME_SAME, ChatState.RENAME_CONFLICT)
-        data.chat.log.entries()
-            .filter { it.id != picked.id && it.state in waiting }
-            .filter { it.id.split(':').take(2) == group || ChatRename.parse(it.actions)?.brandId == brandId }
-            .forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }
+        fun group(entry: ChatEntry) = entry.id.split(':').take(2)
+        val open = data.chat.log.entries().filter { it.id != picked.id && it.state in waiting }
+        val answered = open.filter { ChatRename.parse(it.actions)?.brandId == brandId }.map(::group).toSet() + setOf(group(picked))
+        open.filter { group(it) in answered }.forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }
     }
 
     /** 同一張卡、同一個版本重送拿同一張回執。 */

@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -1157,6 +1158,51 @@ class ChatJourneyTest {
         say("把山霧美業改名成山霧髮藝")
 
         compose.onNodeWithTag("brand-stage-dots:brand_a", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun 對到兩家_用打字回答哪一家_另一張的鈕也收掉() {
+        knownBrand("brand_a", "山霧美業")
+        knownBrand("brand_b", "山霧美學")
+        api.chatModel = { plan(rename("霧光髮藝", "brand_a", "brand_b")) }
+        show()
+        openChat()
+        say("把山霧改名成霧光髮藝")
+        api.chatModel = { plan(rename("霧光髮藝", "brand_a")) }
+
+        say("山霧美業")
+
+        assertEquals("霧光髮藝", api.brands.getValue("brand_a").displayName)
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 改名途中換帳號_結果不寫進新帳號_換回來再試仍是同一個編號() {
+        knownBrand("brand_a", "山霧美業")
+        api.chatModel = { plan(rename("山霧髮藝", "brand_a")) }
+        val gate = CompletableDeferred<Unit>()
+        api.renameBrandGate = gate
+        show()
+        openChat()
+        say("把山霧美業改名成山霧髮藝")
+        settle { api.brandRenameCalls.size == 1 }
+
+        val other = buildRepository(testVault(clock), "ws_other")
+        compose.runOnUiThread { presenter.value.bind(other) }
+        api.renameBrandGate = null
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Any>(), other.chat.log.entries())
+        assertNull("換帳號不跳提示", ui().notice)
+
+        compose.runOnUiThread { presenter.value.bind(repository) }
+        openChat()
+        compose.onNode(retryEndingWith(":0")).performClick()
+        settle { count("改好了。") > 0 }
+
+        assertEquals(1, api.brandRenameCalls.map { it.clientMutationId }.distinct().size)
+        assertEquals("山霧髮藝", api.brands.getValue("brand_a").displayName)
     }
 
     @Test
