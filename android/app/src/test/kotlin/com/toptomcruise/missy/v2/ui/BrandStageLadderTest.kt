@@ -56,6 +56,17 @@ class BrandStageLadderTest {
         assertEquals(-1, stageLadderIndex(DealPhase.LOST))
     }
 
+    /** 那一行字在整塊的語意裡讀不到（照 V0），看進度條有沒有長高。 */
+    @Test
+    fun 未成交時進度條下面多一行() {
+        show(reducedMotion = true)
+        val before = ladderHeight()
+
+        moveTo(DealPhase.LOST)
+        compose.mainClock.advanceTimeBy(50)
+        assertTrue(ladderHeight() > before)
+    }
+
     @Test
     fun 升階時一點一點亮起() {
         show(reducedMotion = false)
@@ -75,6 +86,11 @@ class BrandStageLadderTest {
         moveTo(DealPhase.WON)
         compose.mainClock.advanceTimeBy(50)
         assertEquals(listOf(true, true, true, true), litDots())
+    }
+
+    private fun ladderHeight(): Float {
+        compose.waitForIdle()
+        return compose.onNodeWithTag("host").fetchSemanticsNode().boundsInWindow.height
     }
 
     private fun moveTo(next: DealPhase) {
