@@ -184,13 +184,15 @@ class DealCoordinator(
             throw ApiException("upstream_unavailable", 502, "雲端沒有收下這件待辦")
         }
         vault.transaction {
-            val snapshot = vault.dealSnapshot(dealId)
+            // 改的是原始那一列：讀出來的快照濾掉了私人通話，存回去 4 秒復原就找不回來。
+            val row = vault.dealSnapshotRow(dealId)
+            val snapshot = row?.let { DealSnapshot.newBuilder().also { into -> ProtoJson.parseInto(it.payload_json, into) }.build() }
                 ?: vault.deal(dealId)?.let { DealSnapshot.newBuilder().setWorkspaceId(it.workspaceId).setDeal(it).build() }
             when {
                 snapshot == null -> vault.saveTodo(todo)
                 // 重送拿到同一張回執時，快照裡那一筆可能已經比較新。
                 snapshot.todosList.none { it.todoId == todo.todoId } ->
-                    vault.saveDealSnapshot(snapshot.toBuilder().addTodos(todo).build())
+                    vault.saveDealSnapshot(snapshot.toBuilder().addTodos(todo).build(), row?.fetched_at ?: clock.nowMs())
             }
         }
         return todo

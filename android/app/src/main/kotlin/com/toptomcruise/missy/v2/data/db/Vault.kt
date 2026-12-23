@@ -1733,16 +1733,10 @@ class Vault(
             incoming
         }
         q.insertDealSnapshot(
-            deal_id = snapshot.deal.dealId,
-            workspace_id = snapshot.workspaceId,
-            payload_json = ProtoJson.write(snapshot),
-            fetched_at = fetchedAt,
+            deal_id = snapshot.deal.dealId, workspace_id = snapshot.workspaceId,
+            payload_json = ProtoJson.write(snapshot), fetched_at = fetchedAt,
         )
-        // 沒有草稿的待辦（更新狀況、對話建的）換機、重裝後只有商機快照帶得回來：寫進同一張表，
-        // 首頁、單件頁與提醒才看得到。本機版號一樣或較新的不蓋。
-        for (todo in snapshot.todosList) {
-            if (todo.draftId.isBlank() && todo.revision > (todo(todo.todoId)?.revision ?: 0L)) saveTodo(todo)
-        }
+        mirrorDraftlessTodos(snapshot)
     }
 
     /**
