@@ -7,6 +7,8 @@ import com.toptomcruise.missy.v2.BrandMutationResult
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
 import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
+import com.toptomcruise.missy.v2.ChatTurnRequest
+import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
@@ -124,6 +126,14 @@ interface CloudApi {
     /** `POST /v1/brands`：單獨建立品牌；同一個 request_id 重送回同一個品牌、不多建。 */
     suspend fun createBrand(requestId: String, displayName: String): Brand =
         throw ApiException("unsupported_action", 400, "這個版本還不能新增品牌")
+
+    /** `POST /v1/brands/:brandId/undo-create`：收回剛建立、還沒被用過的品牌；用過回 409。 */
+    suspend fun undoCreateBrand(brandId: String): Unit =
+        throw ApiException("unsupported_action", 400, "這個版本還不能復原")
+
+    /** `POST /v1/chat/turns`：只聽懂，不寫資料。電話要在呼叫前換成代號。 */
+    suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse =
+        throw ApiException("unsupported_action", 400, "這個版本還不能對話")
 
     /** `POST /v1/brands/:brandId/renames`：只改顯示名稱；版本對不上回 CONFLICT 與目前的品牌。 */
     suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult =
@@ -411,6 +421,16 @@ class ApiClient(
         )
         val response = execute(request("/v1/brands").post(body.toRequestBody(jsonMedia)))
         Brand.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun undoCreateBrand(brandId: String): Unit = withContext(Dispatchers.IO) {
+        execute(request("/v1/brands/$brandId/undo-create").post("".toRequestBody(jsonMedia)))
+        Unit
+    }
+
+    override suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/chat/turns").post(ProtoJson.write(request).toRequestBody(jsonMedia)))
+        ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {

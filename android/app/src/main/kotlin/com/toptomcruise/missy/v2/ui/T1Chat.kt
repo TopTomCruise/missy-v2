@@ -1,0 +1,319 @@
+package com.toptomcruise.missy.v2.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
+import com.toptomcruise.missy.v2.designsystem.LocalMissySheetBottomInset
+import com.toptomcruise.missy.v2.designsystem.LocalMissySheetTopInset
+import com.toptomcruise.missy.v2.designsystem.MissyChatContainer
+import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
+import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.chatKeyboardPadding
+import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
+
+/*
+ * 票 #374：按下 Missy 打開的對話。外觀照 V0 `ui/MissyChat.kt` 搬（MissyReveal、TomSaid、MissySaid、
+ * MissySentence、MissyComposer、SendCircle、ChatLoadingSkeleton），只換成 V2 的資料與動作。
+ */
+
+/** 空白時只有這一句招呼（V0 `MISSY_IDLE_LINE`）。 */
+internal const val MISSY_IDLE_LINE = "想讓 Missy 做什麼，直接說"
+
+@Composable
+internal fun MissyChatSheet(chat: ChatView, actions: T1Actions) {
+    MissyChatContainer(onDismissRequest = actions::closeMissy) {
+        MissyReveal { MissyChatPanel(chat, actions) }
+    }
+}
+
+@Composable
+private fun MissyChatPanel(chat: ChatView, actions: T1Actions) {
+    var text by rememberSaveable(chat.draftSeq) { mutableStateOf(chat.draft) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.95f).testTag("chat-panel")) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MissyMark(32.dp, MissyMood.Idle)
+                Text("Missy", style = MissyType.titleSection, color = MissyColors.textPrimary, modifier = Modifier.semantics { heading() })
+            }
+            T1IconButton("收起 Missy", actions::closeMissy, modifier = Modifier.testTag("chat-close")) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MissyColors.textPrimary)
+            }
+        }
+        // 有新的一則或開始等回覆就回到最下面（V0 `MissyChat.kt`：最新的是清單第一項）。
+        val listState = rememberLazyListState()
+        val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
+        LaunchedEffect(chat.items.lastOrNull()?.id, chat.waiting) {
+            if (motion) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+        }
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
+        ) {
+            if (chat.waiting) item(key = "waiting") { ChatLoadingSkeleton() }
+            // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
+            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, actions) }
+            if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
+        }
+        val note = if (!chat.online) "沒有網路，連上後再試" else chat.notice
+        MissyComposer(
+            text = text,
+            onTextChange = {
+                text = it
+                actions.setChatDraft(it)
+            },
+            note = note,
+            canSend = chat.online && !chat.busy && text.isNotBlank(),
+            onSend = { actions.sendChat(text) },
+        )
+    }
+}
+
+@Composable
+private fun ChatItem(item: ChatItemView, canAct: Boolean, actions: T1Actions) {
+    val retry: (@Composable () -> Unit)? = item.retryLabel?.let { label ->
+        {
+            SmallPillButton(
+                label,
+                onClick = { actions.retryChat(item.id) },
+                enabled = canAct,
+                modifier = Modifier.testTag("chat-retry:${item.id}"),
+            )
+        }
+    }
+    if (item.mine) {
+        TomSaid(item.text, item.failure, retry)
+    } else {
+        MissySaid {
+            if (item.text.isNotBlank()) MissySentence(item.text)
+            item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
+            retry?.invoke()
+        }
+    }
+}
+
+/** 品牌卡就是品牌清單那一列（[BrandRow]）；下面多一顆「復原」。 */
+@Composable
+private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Boolean, actions: T1Actions) {
+    BrandCard {
+        val row = card.row
+        if (row != null) {
+            BrandRow(row, subtitle = brandRowSubtitle(row), tag = "chat-brand:${row.brandId}") {
+                actions.closeMissy()
+                actions.openBrand(row.brandId)
+            }
+        }
+        card.note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
+        if (card.canUndo) {
+            HorizontalDivider(color = MissyColors.borderSubtle)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                SmallPillButton(
+                    "復原",
+                    onClick = { actions.undoChatBrand(entryId) },
+                    enabled = canAct,
+                    modifier = Modifier.testTag("chat-undo:$entryId"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * R1-6 / DESIGN 10: the conversation grows out of the Missy circle at the bottom centre (520ms); with reduced
+ * motion it is simply there.
+ */
+@Composable
+private fun MissyReveal(content: @Composable () -> Unit) {
+    val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
+    val progress = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (motion) progress.animateTo(1f, tween(MissyMotion.MISSY_OPEN_MS, easing = MissyMotion.Emphasized))
+    }
+    val top = LocalMissySheetTopInset.current
+    val navBar = LocalMissySheetBottomInset.current
+    Box(
+        Modifier.graphicsLayer {
+            val p = progress.value
+            if (p < 1f) {
+                clip = true
+                shape = object : Shape {
+                    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+                        val origin = Offset(size.width / 2f, size.height)
+                        val full = kotlin.math.hypot(size.width / 2f, size.height)
+                        val start = with(density) { 28.dp.toPx() }
+                        val r = start + (full - start) * p
+                        return Outline.Generic(Path().apply { addOval(Rect(origin, r)) })
+                    }
+                }
+            } else {
+                clip = false
+            }
+        }.padding(top = top).chatKeyboardPadding(navBar),
+    ) { content() }
+}
+
+@Composable
+private fun TomSaid(text: String, status: String?, action: (@Composable () -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        // The bubble wraps its text and never takes more than 82% of the row.
+        Column(
+            Modifier.fillMaxWidth(0.82f),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Column(
+                Modifier.background(MissyColors.textPrimary, RoundedCornerShape(20.dp, 20.dp, 8.dp, 20.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(noOrphan(text), style = MissyType.body, color = MissyColors.textInverse)
+            }
+            status?.let { Text(it, style = MissyType.meta, color = MissyColors.textSecondary) }
+            action?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun MissySaid(content: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.padding(top = 4.dp).size(28.dp).clip(CircleShape)
+                .background(MissyColors.canvas, CircleShape)
+                .border(1.dp, MissyColors.borderStrong, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { MissyMark(25.dp, MissyMood.Idle) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun MissySentence(text: String) {
+    Text(noOrphan(text), style = MissyType.body, color = MissyColors.textPrimary, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun MissyComposer(text: String, onTextChange: (String) -> Unit, note: String?, canSend: Boolean, onSend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(MissyColors.raised)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
+        Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            note?.let {
+                Text(noOrphan(it), style = MissyType.meta, color = MissyColors.textSecondary, modifier = Modifier.testTag("chat-composer-note"))
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    placeholder = { Text("跟 Missy 說", style = MissyType.body, color = MissyColors.textSecondary) },
+                    modifier = Modifier.weight(1f).testTag("chat-input"),
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                )
+                SendCircle(enabled = canSend, onClick = onSend)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendCircle(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(bottom = 4.dp).size(48.dp).clip(CircleShape)
+            .background(if (enabled) MissyColors.textPrimary else MissyColors.borderStrong, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .testTag("chat-send"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "送出", tint = MissyColors.textInverse, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * R0-12: while Missy's reply is on its way, two quiet card outlines hold its place; they carry 「載入中」 for
+ * TalkBack and do not animate.
+ */
+@Composable
+private fun ChatLoadingSkeleton() {
+    Column(
+        Modifier.fillMaxWidth().testTag("chat-waiting").semantics(mergeDescendants = true) { contentDescription = "載入中" },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        listOf(0.9f, 0.7f).forEach { widthFraction ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(28.dp).background(MissyColors.sunken, CircleShape))
+                Column(
+                    Modifier.weight(1f).background(MissyColors.raised, RoundedCornerShape(20.dp))
+                        .border(1.dp, MissyColors.borderSubtle, RoundedCornerShape(20.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth(0.4f).height(12.dp).background(MissyColors.sunken, RoundedCornerShape(8.dp)))
+                    Box(Modifier.fillMaxWidth(widthFraction).height(16.dp).background(MissyColors.sunken, RoundedCornerShape(8.dp)))
+                    Box(Modifier.fillMaxWidth(widthFraction * 0.8f).height(16.dp).background(MissyColors.sunken, RoundedCornerShape(8.dp)))
+                }
+            }
+        }
+    }
+}

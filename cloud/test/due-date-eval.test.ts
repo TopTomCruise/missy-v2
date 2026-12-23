@@ -11,7 +11,7 @@ import {
   runDueDateEval,
   type DueDateEvalCase,
 } from "./due-date-eval";
-import { fakeUpstream, type FakeReply } from "./fake-upstream";
+import { echoed, fakeUpstream, TEST_CODE, type FakeReply } from "./fake-upstream";
 
 const FAKE_API_KEY = "test-eval-key-not-real";
 
@@ -24,7 +24,7 @@ function llmEndpoint(): ZdrEndpoint {
 function sseJson(content: string, usage = { prompt_tokens: 300, completion_tokens: 50, total_tokens: 350 }): FakeReply {
   return {
     sse: [
-      `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [{ delta: { content: echoed(content) } }] })}\n\n`,
       `data: ${JSON.stringify({ choices: [], usage })}\n\n`,
       "data: [DONE]\n\n",
     ],
@@ -149,6 +149,7 @@ describe("改期限評測執行器（經由正式 todoReply 介面與假上游�
       apiKey: FAKE_API_KEY,
       fetch: upstream.fetch,
       attempts: 1,
+      random: () => TEST_CODE,
       retryDelayMs: 0,
     });
 
@@ -207,6 +208,7 @@ describe("改期限評測執行器（經由正式 todoReply 介面與假上游�
       apiKey: FAKE_API_KEY,
       fetch: upstream.fetch,
       attempts: 1,
+      random: () => TEST_CODE,
       retryDelayMs: 0,
     });
 

@@ -1,0 +1,3 @@
+-- 商機階段（票 #395）：舊商機變潛在（欄位預設值 1 = DEAL_STAGE_PROSPECT），其他欄位不動、不補紀錄。
+ALTER TABLE deal ADD COLUMN stage INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE deal ADD COLUMN stage_history_json TEXT NOT NULL DEFAULT '';

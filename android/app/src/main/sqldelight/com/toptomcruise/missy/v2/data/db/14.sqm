@@ -1,3 +1,13 @@
--- 商機階段（票 #395）：舊商機變潛在（欄位預設值 1 = DEAL_STAGE_PROSPECT），其他欄位不動、不補紀錄。
-ALTER TABLE deal ADD COLUMN stage INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE deal ADD COLUMN stage_history_json TEXT NOT NULL DEFAULT '';
+-- 票 #374：和 Missy 的對話。只補一張表，既有資料不動。
+CREATE TABLE IF NOT EXISTS chat_entry (
+  entry_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  card_kind TEXT,
+  card_id TEXT,
+  state TEXT NOT NULL,
+  actions TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);

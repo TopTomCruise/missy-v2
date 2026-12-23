@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
 
-/** 票 #395：手機本機資料庫第 14 版升到第 15 版只補商機階段兩欄；舊回應不蓋掉較新的階段。 */
+/** 票 #395：手機本機資料庫從第 14 版一路升到最新（14.sqm 對話表、15.sqm 商機階段兩欄）；舊回應不蓋掉較新的階段。 */
 class DealStageMigrationTest {
     private val clock = FixedClock()
 
@@ -44,8 +44,8 @@ class DealStageMigrationTest {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
-        val version = MissyDatabase.Schema.version
-        // 回到上一版形狀：deal 沒有階段欄。
+        // 回到第 14 版形狀：沒有對話表，deal 沒有階段欄。
+        driver.execute(null, "DROP TABLE chat_entry", 0)
         driver.dropDealStageColumns()
         driver.execute(
             null,
@@ -54,7 +54,7 @@ class DealStageMigrationTest {
             0,
         )
 
-        MissyDatabase.Schema.migrate(driver, version - 1, version).value
+        MissyDatabase.Schema.migrate(driver, 14, MissyDatabase.Schema.version).value
 
         val row = vault(driver).dealRow("deal_keep")!!
         assertEquals("升級前的商機", row.short_name)

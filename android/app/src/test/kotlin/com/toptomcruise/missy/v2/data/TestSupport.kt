@@ -105,7 +105,7 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
     execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
 }
 
-/** 商機表第 14 版（14.sqm）才有的兩欄：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
+/** 商機表 15.sqm 才加的兩欄：拿最新 schema 模擬更舊的資料庫時要一起拿掉。 */
 fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
     execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
@@ -422,6 +422,39 @@ class FakeCloudApi : CloudApi {
         }
         brands[brandId] = brand
         return brand
+    }
+
+    // ---------------------------------------------------------------- 票 #374 和 Missy 對話（假雲端）
+    val chatCalls = mutableListOf<com.toptomcruise.missy.v2.ChatTurnRequest>()
+    /** 模型回什麼由測試決定；預設什麼都不做。 */
+    var chatModel: (com.toptomcruise.missy.v2.ChatTurnRequest) -> com.toptomcruise.missy.v2.ChatTurnResponse =
+        { com.toptomcruise.missy.v2.ChatTurnResponse.getDefaultInstance() }
+    var chatFailure: ApiException? = null
+    var chatGate: CompletableDeferred<Unit>? = null
+    val undoBrandCalls = mutableListOf<String>()
+    var undoBrandFailure: ApiException? = null
+    var undoBrandGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun chatTurn(request: com.toptomcruise.missy.v2.ChatTurnRequest): com.toptomcruise.missy.v2.ChatTurnResponse {
+        failIfExpired()
+        chatCalls += request
+        chatGate?.await()
+        chatFailure?.let { failure ->
+            chatFailure = null
+            throw failure
+        }
+        return chatModel(request).toBuilder().setRequestId(request.requestId).build()
+    }
+
+    override suspend fun undoCreateBrand(brandId: String) {
+        failIfExpired()
+        undoBrandCalls += brandId
+        undoBrandGate?.await()
+        undoBrandFailure?.let { failure ->
+            undoBrandFailure = null
+            throw failure
+        }
+        brands.remove(brandId)
     }
 
     /** 清單讀取：延遲或失敗（品牌目錄與全部商機各自可控）。 */

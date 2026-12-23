@@ -109,6 +109,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.chat.ChatCloud
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -210,7 +211,7 @@ class MissyRepository(
     private val processor: ProcessingCoordinator,
     private val clock: Clock,
     private val appContext: Context,
-    private val connectivity: NetworkMonitor,
+    internal val connectivity: NetworkMonitor,
     /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
     val workspaceId: String,
     private val deviceId: () -> String,
@@ -247,7 +248,8 @@ class MissyRepository(
     private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
-    private val brandCatalog = BrandCatalog(vault, cloudApi)
+    internal val brandCatalog = BrandCatalog(vault, cloudApi)
+    val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog)
     /** 票 #291／#292 聯絡人上雲：Pull、新增、修改、刪除。 */
     val contactCloud = ContactCloud(
         vault = vault,

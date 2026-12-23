@@ -225,6 +225,10 @@
       "sources": [
         "android:T1Actions.submitBrandName",
         "android:BrandNameController.submit",
+        "android:T1Actions.sendChat",
+        "android:T1Actions.retryChat",
+        "android:ChatController.send",
+        "android:ChatController.retry",
         "cloud:POST /v1/brands"
       ]
     },
@@ -232,8 +236,9 @@
       "action": "brand.undoCreate",
       "ai": "human-only",
       "reason": "收回剛剛建立的品牌由使用者在品牌卡上按「復原」；AI 不代按。",
-      "noPhoneEntry": "手機的「復原」鈕在票 #374 的手機 PR 接上。",
       "sources": [
+        "android:T1Actions.undoChatBrand",
+        "android:ChatController.undo",
         "cloud:POST /v1/brands/:brandId/undo-create"
       ]
     },

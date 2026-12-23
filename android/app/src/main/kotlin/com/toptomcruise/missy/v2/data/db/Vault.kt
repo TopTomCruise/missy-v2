@@ -28,6 +28,10 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
+import com.toptomcruise.missy.v2.data.chat.ChatCard
+import com.toptomcruise.missy.v2.data.chat.ChatEntry
+import com.toptomcruise.missy.v2.data.chat.ChatKind
+import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.judgement.CallIdentity
@@ -1862,6 +1866,10 @@ class Vault(
         }
     }
 
+    fun deleteBrandCache(brandId: String) {
+        q.deleteBrandCache(brandId)
+    }
+
     /** 建立品牌回執：新品牌排到最後，重放同一品牌不改變原本順序。 */
     fun upsertBrandCache(brand: Brand) {
         if (brand.brandId.isBlank() || brand.displayName.isBlank()) return
@@ -2318,6 +2326,42 @@ class Vault(
     }
 
     fun receipt(id: String): ReceiptRow? = q.selectReceipt(id).executeAsOneOrNull()
+
+    // ---------------------------------------------------------------- 和 Missy 的對話（票 #374）
+
+    fun chatEntries(workspaceId: String): List<ChatEntry> =
+        q.selectChatEntries(workspaceId).executeAsList().map { it.toEntry() }
+
+    fun chatEntry(id: String): ChatEntry? = q.selectChatEntry(id).executeAsOneOrNull()?.toEntry()
+
+    fun insertChatEntry(workspaceId: String, entry: ChatEntry, expiresAtMs: Long) {
+        q.insertChatEntry(
+            entry.id, workspaceId, entry.kind.name, entry.text, entry.card?.kind, entry.card?.id,
+            entry.state.name, entry.actions, entry.createdAtMs, expiresAtMs,
+        )
+    }
+
+    fun updateChatEntry(entry: ChatEntry) {
+        q.updateChatEntry(entry.kind.name, entry.text, entry.state.name, entry.actions, entry.id)
+    }
+
+    fun deleteChatEntry(id: String) {
+        q.deleteChatEntry(id)
+    }
+
+    fun deleteExpiredChatEntries(nowMs: Long) {
+        q.deleteExpiredChatEntries(nowMs)
+    }
+
+    private fun Chat_entry.toEntry() = ChatEntry(
+        id = entry_id,
+        kind = ChatKind.valueOf(kind),
+        text = text,
+        state = ChatState.valueOf(state),
+        card = if (card_kind != null && card_id != null) ChatCard(card_kind, card_id) else null,
+        actions = actions,
+        createdAtMs = created_at,
+    )
 
     // ---------------------------------------------------------------- 設定與處理進度
 

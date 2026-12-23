@@ -59,7 +59,7 @@ class AccountCleanupMigrationTest : AccountSwitchTestBase() {
         DriverManager.getConnection("jdbc:sqlite:${context.getDatabasePath(name).absolutePath}").use { connection ->
             connection.createStatement().use { statement ->
                 statement.execute("DROP TABLE due_reminder")
-                // 第 14 版才有的兩欄。
+                // 15.sqm 才加的兩欄。
                 statement.execute("ALTER TABLE deal DROP COLUMN stage")
                 statement.execute("ALTER TABLE deal DROP COLUMN stage_history_json")
                 // 那個版本佇列表還叫 mutation（票 #112 之後才改名），先倒回去再跑正式遷移。

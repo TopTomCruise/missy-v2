@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
+import { echoed, TEST_CODE } from "./fake-upstream";
 import { createFakeProviders } from "../src/providers/index";
 import { whitelistedSpecs, ZdrEndpoint, type ZdrSpec } from "../src/providers/zdr";
 import {
@@ -96,10 +97,10 @@ describe("已回報的模型用量一定記帳（PR #174 退修）", () => {
     });
     expect(failed.status).toBe(502);
     expect(failed.body.error.code).toBe("upstream_unavailable");
-    // 兩輪串流都回報了用量（adapter 的重試次數），兩輪都要記帳。
-    expect(model.calls).toHaveLength(2);
+    // 三輪串流都回報了用量（adapter 的嘗試次數），三輪都要記帳。
+    expect(model.calls).toHaveLength(3);
     const charged = await tokensSpent();
-    expect(charged).toBe(700);
+    expect(charged).toBe(1_050);
 
     // 同一個 id 再送：帳本已經有這一筆，額度不夠就不再叫模型。
     const again = await call<{ error: { code: string } }>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
@@ -107,7 +108,7 @@ describe("已回報的模型用量一定記帳（PR #174 退修）", () => {
       bindings,
       json: body,
     });
-    expect({ status: again.status, calls: model.calls.length }).toEqual({ status: 429, calls: 2 });
+    expect({ status: again.status, calls: model.calls.length }).toEqual({ status: 429, calls: 3 });
   });
 
   it("完全沒有回報用量的 502 仍整筆退回，重送可以重做", async () => {
@@ -168,7 +169,7 @@ interface RoundScript {
   readonly ending: "done" | "error" | "bad_json" | "eof";
 }
 
-const USABLE_CONTENT = '{"due":"2026-12-14"}';
+const USABLE_CONTENT = echoed('{"due":"2026-12-14"}');
 const UNUSABLE_CONTENT = "{}";
 
 function sseBody(round: RoundScript): string {
@@ -203,6 +204,7 @@ function scriptedModel(rounds: readonly RoundScript[], attempts = Math.max(1, ro
       apiKey: "fake",
       retryDelayMs: 0,
       attempts,
+      random: () => TEST_CODE,
       fetch: async () => {
         const round = rounds[calls.length];
         calls.push(calls.length + 1);

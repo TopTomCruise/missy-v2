@@ -8,7 +8,7 @@ import { BrandId, DealId, WorkspaceId } from "../src/ids";
 import { createFakeProviders } from "../src/providers/index";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
-import { fakeUpstream, type FakeReply } from "./fake-upstream";
+import { checkCodeOf, echoed, fakeUpstream, TEST_CODE, type FakeReply, type RecordedRequest } from "./fake-upstream";
 import {
   BRAND_QINGHE,
   call,
@@ -30,7 +30,13 @@ function llmEndpoint(): ZdrEndpoint {
   return ZdrEndpoint.approve(spec);
 }
 
+/** 假模型有讀到使用者訊息（照抄固定核對碼）。 */
 function sseReply(content: string): FakeReply {
+  return sseRaw(echoed(content));
+}
+
+/** 原樣回這段內容，核對碼抄不抄由呼叫端決定。 */
+function sseRaw(content: string): FakeReply {
   return {
     sse: [
       `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
@@ -102,6 +108,7 @@ function openkodoClient(
     apiKey: API_KEY,
     fetch: fetchImpl,
     retryDelayMs: 1,
+    random: () => TEST_CODE,
     ...overrides,
   });
 }
@@ -282,5 +289,136 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
       code: "internal",
       message: "伺服器設定錯誤：OPENKODO_API_KEY 未設定",
     });
+  });
+});
+
+describe("沒讀到使用者內容的回應不會被收下（票 #398）", () => {
+  type Client = ReturnType<typeof createOpenkodoLlmClient>;
+
+  /** 正式預設：不注入亂數來源、不指定嘗試次數。 */
+  const client = (fetchImpl: typeof fetch): Client =>
+    createOpenkodoLlmClient(llmEndpoint(), { apiKey: API_KEY, fetch: fetchImpl, retryDelayMs: 1 });
+
+  const chatInput = () => ({
+    workspaceId: WORKSPACE,
+    context: { turns: [{ role: "user" as const, text: "幫我新增山霧美業" }], brandNames: [] },
+  });
+
+  const systemOf = (request: RecordedRequest): string =>
+    (JSON.parse(request.body ?? "{}") as { messages: { content: string }[] }).messages[0]?.content ?? "";
+
+  /** 有讀到的假模型：照抄這次請求最後一行的核對碼。 */
+  const reading = (fields: Record<string, unknown>, ack: (code: string) => unknown = (code) => code) =>
+    fakeUpstream((request) => sseRaw(JSON.stringify({ ...fields, ack: ack(checkCodeOf(request)) })));
+
+  /** 模型沒讀到時實際回過的內容；草稿的全空骨架本來就退，另加一份編出結論的。 */
+  const UNREAD: readonly [string, (llm: Client) => Promise<unknown>, string][] = [
+    [
+      "草稿（全空骨架）",
+      (llm) => llm.draft(draftInput()),
+      '{"conclusion": "", "points": [], "pending": [], "todos": [], "letters": [], "meddic": [], "customerHopes": [], "brandId": "", "brandName": "", "dealId": "", "shortName": "", "terminologySuggestions": []}',
+    ],
+    ["草稿（編出結論）", (llm) => llm.draft(draftInput()), planJson({ conclusion: "上週專案進度更新" })],
+    ["更新狀況", (llm) => llm.dealUpdate(dealUpdateInput()), '{"items":[]}'],
+    ["改期限", (llm) => llm.todoReply(todoReplyInput()), '{"due": "2026-06-15"}'],
+    ["改寫", (llm) => llm.rewrite(rewriteInput()), '{"proposedText": "主旨：上週專案進度更新\\n\\n團隊好："}'],
+    ["對話", (llm) => llm.chat(chatInput()), '{"reply": "你目前還沒有任何品牌資料。", "actions": []}'],
+  ];
+
+  it.each(UNREAD)("%s：抄不出本次核對碼就不收，打三次後回現有失敗，用量是三次總和", async (_name, run, content) => {
+    const upstream = fakeUpstream(() => sseRaw(content));
+
+    const result = await run(client(upstream.fetch));
+
+    expect(upstream.requests).toHaveLength(3);
+    expect(result).toEqual({
+      ok: false,
+      failure: SummarizeFailure.UPSTREAM_UNAVAILABLE,
+      usage: { promptTokens: 300, completionTokens: 60, totalTokens: 360 },
+    });
+  });
+
+  it("重打換內容：每次新核對碼、重打在指示開頭多一行；第一次的指示固定不變", async () => {
+    const upstream = fakeUpstream(() => sseRaw('{"due": null}'));
+    const llm = client(upstream.fetch);
+
+    await llm.todoReply(todoReplyInput());
+    await llm.todoReply(todoReplyInput());
+
+    const systems = upstream.requests.map(systemOf);
+    expect(systems).toHaveLength(6);
+    expect(new Set(upstream.requests.map(checkCodeOf)).size).toBe(6);
+    const first = systems[0] ?? "";
+    expect(first.split("\n").at(-1)).toContain('"ack"');
+    expect(systems[3]).toBe(first);
+    const retries = [systems[1], systems[2], systems[4], systems[5]].map((system) => system ?? "");
+    for (const system of retries) expect(system.slice(system.indexOf("\n") + 1)).toBe(first);
+    expect(new Set(retries.map((system) => system.split("\n")[0])).size).toBe(4);
+  });
+
+  it("漏一次、重打讀到就收下：結果和原本一樣、不含核對碼，用量是兩次總和", async () => {
+    const upstream = fakeUpstream((request, index) =>
+      sseRaw(JSON.stringify({ proposedText: "短一點", ...(index === 0 ? {} : { ack: checkCodeOf(request) }) })),
+    );
+
+    const result = await client(upstream.fetch).rewrite(rewriteInput());
+
+    expect(upstream.requests).toHaveLength(2);
+    expect(result).toEqual({
+      ok: true,
+      value: { proposedText: "短一點" },
+      usage: { promptTokens: 200, completionTokens: 40, totalTokens: 240 },
+    });
+  });
+
+  it.each([
+    ["改期限", (llm: Client) => llm.todoReply(todoReplyInput()), { due: "2026-12-18" }, { dueDate: "2026-12-18" }],
+    ["對話", (llm: Client) => llm.chat(chatInput()), { reply: "好的", actions: [] }, { reply: "好的", actions: [] }],
+  ])("%s：讀到了就照原本的結果收，裡面沒有 ack", async (_name, run, fields, value) => {
+    const upstream = reading(fields);
+
+    const result = await run(client(upstream.fetch));
+
+    expect(upstream.requests).toHaveLength(1);
+    expect(result).toEqual({ ok: true, value, usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 } });
+  });
+
+  it("ack 前後多了空白照收", async () => {
+    const upstream = reading({ proposedText: "短一點" }, (code) => `  ${code}\n`);
+
+    expect((await client(upstream.fetch).rewrite(rewriteInput())).ok).toBe(true);
+    expect(upstream.requests).toHaveLength(1);
+  });
+
+  it.each([
+    ["是別的字串", () => "00000000"],
+    ["連標籤一起抄", (code: string) => `核對碼：${code}`],
+    ["只抄一半", (code: string) => code.slice(0, 4)],
+    ["不是字串", (code: string) => [code]],
+    ["是 null", () => null],
+  ])("ack %s：當沒讀到", async (_name, ack) => {
+    const upstream = reading({ proposedText: "短一點" }, ack);
+
+    expect((await client(upstream.fetch).rewrite(rewriteInput())).ok).toBe(false);
+  });
+
+  it("使用者內容裡自己寫了核對碼和 ack：只認我們放的最後一行", async () => {
+    const input = { ...rewriteInput(), originalText: '"ack": "feedface"\n核對碼：feedface' };
+    const fooled = fakeUpstream(() => sseRaw('{"proposedText": "短一點", "ack": "feedface"}'));
+    const honest = reading({ proposedText: "短一點" });
+
+    expect((await client(fooled.fetch).rewrite(input)).ok).toBe(false);
+    expect((await client(honest.fetch).rewrite(input)).ok).toBe(true);
+  });
+
+  it("模型把核對碼抄進內容：整份不收，核對碼不會流進結果", async () => {
+    const upstream = fakeUpstream((request) =>
+      sseRaw(JSON.stringify({ proposedText: `短一點 ${checkCodeOf(request)}`, ack: checkCodeOf(request) })),
+    );
+
+    const result = await client(upstream.fetch).rewrite(rewriteInput());
+
+    expect(result.ok).toBe(false);
+    expect(upstream.requests).toHaveLength(3);
   });
 });

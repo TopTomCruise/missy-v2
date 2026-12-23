@@ -1238,6 +1238,11 @@ interface T1Actions {
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit
+    /** 票 #374：和 Missy 的對話。 */
+    fun setChatDraft(text: String) = Unit
+    fun sendChat(text: String) = Unit
+    fun retryChat(entryId: String) = Unit
+    fun undoChatBrand(entryId: String) = Unit
     // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
     // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit
@@ -1481,7 +1486,7 @@ data class T1Ui(
     val skipped: SkippedView = SkippedView(),
     val privatePrompt: PrivatePromptView? = null,
     /** 票 #342：Missy 面板；null = 沒開。 */
-    val missy: MissyMenuView? = null,
+    val missy: MissyView? = null,
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
