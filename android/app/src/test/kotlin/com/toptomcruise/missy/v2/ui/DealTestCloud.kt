@@ -275,6 +275,7 @@ class DealFakeCloud(
     val noteWrites = mutableListOf<String>()
     var notesUnsupported = false
     var dropNextNoteResponse = false
+    var noteGate: CompletableDeferred<Unit>? = null
     private val noteReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.DealNoteMutationResult>()
     private var newNoteCounter = 0
 
@@ -331,6 +332,7 @@ class DealFakeCloud(
 
     override suspend fun createDealNote(dealId: String, bodyJson: String): com.toptomcruise.missy.v2.DealNoteMutationResult {
         val body = com.toptomcruise.missy.v2.CreateDealNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        noteGate?.await()
         return noteWrite(body.mutation.clientMutationId, dealId) {
             putNote(note("note_new_${++newNoteCounter}", dealId, body.text, body.occurredOn))
             dealId to ReceiptStatus.RECEIPT_STATUS_APPLIED

@@ -1518,6 +1518,29 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 送出中離開紀錄頁換到別的商機_晚到的結果只寫回原本那個_沒存成要講一聲() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        val gate = CompletableDeferred<Unit>()
+        api.noteGate = gate
+        api.dropNextNoteResponse = true
+        openNewNote()
+        typeInto("note-input", "寄了樣品")
+        clickScrolled("note-save")
+        awaitPresenter { presenter.ui.value.noteEditor?.busy == true }
+
+        presenter.closeNote()
+        presenter.backToBrand()
+        clickTag("deal-open-card:$dealB")
+        waitForTag("stage-ladder")
+        gate.complete(Unit)
+
+        awaitPresenter { presenter.ui.value.notice?.message == "紀錄沒有存成" }
+        assertNull(presenter.ui.value.noteEditor)
+        assertEquals(listOf(dealA), api.serverNotes.keys.toList())
+    }
+
+    @Test
     fun 別台改過同一筆_不蓋掉_先顯示最新的_打的字還在_再按一次才改() {
         seedTwoDeals()
         api.putNote(api.note("note_1", dealA, "寄了樣品", "2026-12-10"))
