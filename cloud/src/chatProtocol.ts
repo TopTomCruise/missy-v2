@@ -79,8 +79,8 @@ ${CHAT_CATALOG.map((entry) => `- ${entry.action}（${entry.label}）：${entry.p
 
 規則：
 - 一次講好幾件事，照他講的順序放，最多 ${MAX_CHAT_ACTIONS} 個。
-- 講得不清楚、分不出要做哪一件、缺名稱：actions 留空，reply 只問一個問題。不要猜。
-- 他要的事不在上面的清單：reply 用一句話說這件事做不到；清單上做得到的照做。
+- 講得不清楚、分不出要做哪一件、缺名稱：actions 留空，reply 只問一個問題（整段只能有一個問號，問完就停，不要再接第二問）。不要猜。
+- 他要的事不在上面的清單（例如刪除、寄信）：reply 用一句話，一定要直接寫出「做不到」三個字；清單上做得到的照做。
 - 打招呼、閒聊、問問題：actions 留空，reply 回一句。
 - reply 不可以說「已經新增、建好、開始了」這類做完的話，那句由手機寫。要做的事全放進 actions 而且沒有要補充時，reply 給空字串。
 - reply 用台灣繁體中文，一句、最多 30 字，稱他「你」，不用驚嘆號和 emoji。
@@ -108,13 +108,27 @@ const NAME_TOO_LONG_REPLY = `品牌名稱最多 ${MAX_BRAND_DISPLAY_NAME_CHARS} 
 const OVER_LIMIT_REPLY = `一次最多做 ${MAX_CHAT_ACTIONS} 件事，剩下的再跟我說一次。`;
 const NOTHING_REPLY = "我還沒做任何事。可以再說一次你要什麼嗎？";
 
-/** 做完的話只能由手機依實際結果寫；模型在問問題時（「要另外建立嗎？」）不算宣稱。 */
-const DONE_CLAIM =
-  /已經?(?:幫[你您]|為[你您]|替[你您])?(?:把[^，,。！!？?]{0,20})?(?:新增|建立|建好|加入|加好|開始|開好|更新|刪除|刪掉|移除|改好|改名|寄出|記下|完成)|(?:新增|建立|建|加|刪|改|寄|更新|記|弄|開)(?:好了|完了|完成了|成功)/;
+/**
+ * 做完的話只能由手機依實際結果寫。模型的說法列不完，所以反著守：
+ * 講到動作的一段，只有看得出是提問、做不到或邀請時才留下。
+ */
+const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|清單|完成|搞定|好了/;
+/** 出現這些就是在講結果，「想、要、可以」之類的字救不回來。 */
+const RESULT_WORD = /已|了(?!解)|完成|成功|搞定|好了|正在/;
+const INVITING = /想|要|請|可以|能|如果|還是|需要|是否/;
+const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|無法|沒辦法|沒有辦法|自己/;
 
-function claimsDone(reply: string): boolean {
-  const sentences = reply.match(/[^。！!？?\n]+[。！!？?]?/g) ?? [];
-  return sentences.some((sentence) => !/[？?]$|嗎/.test(sentence) && DONE_CLAIM.test(sentence));
+function claimsDone(clause: string): boolean {
+  if (!ACTION_WORD.test(clause) || /[？?]$|嗎/.test(clause) || DECLINING.test(clause)) return false;
+  return RESULT_WORD.test(clause) || !INVITING.test(clause);
+}
+
+/** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
+function withoutClaims(reply: string): string {
+  const clauses = reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
+  if (!clauses.some(claimsDone)) return reply;
+  const kept = clauses.filter((clause) => !claimsDone(clause) && (/[？?]|嗎/.test(clause) || DECLINING.test(clause)));
+  return kept.join("").replace(/[，,；;]$/, "。");
 }
 
 /** Missy 上一次說的話裡有沒有提到這個名字：沒問過同名，就不接受「還是要」。 */
@@ -211,6 +225,6 @@ export function materializeChatPlan(raw: unknown, context: ChatContext): ChatPla
   const result = ordered(actions);
   if (result.overflow) problem ??= OVER_LIMIT_REPLY;
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
-  const reply = problem ?? (claimsDone(said) ? "" : said);
+  const reply = problem ?? withoutClaims(said);
   return { reply: reply === "" && result.actions.length === 0 ? NOTHING_REPLY : reply, actions: result.actions };
 }

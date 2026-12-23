@@ -58,6 +58,17 @@ describe("POST /v1/brands/:brandId/undo-create", () => {
     expect(replay.body).toEqual(first.body);
   });
 
+  it("復原之後，晚到的建立重送不會把品牌長回來", async () => {
+    const app = makeApp();
+    const token = await tokenFor(uniqueWorkspace());
+    const brand = await createBrand(app, token, "山霧美業", "req_undo_late");
+    await undo(app, token, brand.brandId);
+
+    await createBrand(app, token, "山霧美業", "req_undo_late");
+
+    expect(await brandNames(app, token)).toEqual([]);
+  });
+
   it("別的帳號回 404，原本那家的品牌還在", async () => {
     const app = makeApp();
     const mine = await tokenFor(uniqueWorkspace());
