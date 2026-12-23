@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import com.toptomcruise.missy.v2.data.resetLegacyWriteToMutationTable
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -52,6 +53,7 @@ class VaultMigrationTest {
 
         // 回到 d055da7 的形狀：其他表都一樣，只少 due_reminder；版本 1 沒有這筆遷移。
         driver.execute(null, "DROP TABLE due_reminder", 0)
+        driver.dropDealStageColumns()
         // 那個版本佇列表還叫 mutation（票 #112 之後才改名），先倒回去再跑正式遷移。
         driver.resetLegacyWriteToMutationTable()
         driver.execute(null, "PRAGMA user_version = 1", 0)
@@ -155,6 +157,7 @@ class VaultMigrationTest {
             0,
         )
         driver.resetLegacyWriteToMutationTable()
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 2", 0)
         MissyDatabase.Schema.migrate(driver, 2, MissyDatabase.Schema.version).value
         val vault = Vault(MissyDatabase(driver), FixedClock(), { ZoneId.of("Asia/Taipei") })

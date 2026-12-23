@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
@@ -45,8 +46,7 @@ class DealStageMigrationTest {
         MissyDatabase.Schema.create(driver).value
         val version = MissyDatabase.Schema.version
         // 回到上一版形狀：deal 沒有階段欄。
-        driver.execute(null, "ALTER TABLE deal DROP COLUMN stage", 0)
-        driver.execute(null, "ALTER TABLE deal DROP COLUMN stage_history_json", 0)
+        driver.dropDealStageColumns()
         driver.execute(
             null,
             "INSERT INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending) " +

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -43,6 +44,7 @@ class CallSkipMigrationTest {
         vault.recordCallJudgementIfAbsent("rec_keep", CallJudgementOutcome.PERSONAL, started)
 
         listOf("call_identity", "skipped_call", "skip_rule").forEach { driver.execute(null, "DROP TABLE $it", 0) }
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 12", 0)
         MissyDatabase.Schema.migrate(driver, 12, MissyDatabase.Schema.version).value
 

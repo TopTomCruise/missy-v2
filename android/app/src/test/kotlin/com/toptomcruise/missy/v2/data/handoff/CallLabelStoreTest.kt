@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.handoff
 
+import com.toptomcruise.missy.v2.data.dropDealStageColumns
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -143,6 +144,7 @@ class CallLabelStoreTest {
         assertTrue(hasTable(driver, "call_label"))
 
         driver.execute(null, "DROP TABLE call_label", 0)
+        driver.dropDealStageColumns()
         driver.execute(null, "PRAGMA user_version = 4", 0)
         assertFalse(hasTable(driver, "call_label"))
 
