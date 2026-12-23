@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -281,7 +282,9 @@ fun T1Input(
         if (autoFocus || focusKey > 0) focusRequester.requestFocus()
     }
     // 鍵盤開著時，游標那一行和它的送出鍵一定要看得到：等這一幀的版面與鍵盤高度落定再要求祖先範圍把它們捲進來。
-    androidx.compose.runtime.LaunchedEffect(focused, ime) {
+    // 打字換行欄位長高，排在下面的 [below] 會被推到鍵盤下：高度一變也要再捲一次。
+    var belowBlockHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(focused, ime, belowBlockHeight) {
         if (!focused) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
@@ -326,7 +329,9 @@ fun T1Input(
     }
     if (action == null) {
         Column(
-            modifier.bringIntoViewRequester(reveal),
+            modifier
+                .bringIntoViewRequester(reveal)
+                .then(if (below == null) Modifier else Modifier.onSizeChanged { belowBlockHeight = it.height }),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
             field()

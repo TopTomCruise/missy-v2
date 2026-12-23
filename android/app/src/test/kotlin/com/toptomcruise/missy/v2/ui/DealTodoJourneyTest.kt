@@ -1,13 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.onRoot
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.ViewCompat
-import androidx.core.graphics.Insets
-import android.view.ViewGroup
 import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,12 +19,18 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.BrandFact
@@ -739,6 +740,36 @@ class DealTodoJourneyTest {
         compose.waitForIdle()
 
         assertEquals("已完成「週五下班前把五家門市的導入時程表、商品主檔欄…」", presenter.ui.value.notice?.message)
+    }
+
+    @Test
+    fun 案子頁改待辦_打字換行後完成仍整顆在鍵盤上方() {
+        val todos = (1..6).map { todo("todo_$it", "第${it}件要寄的資料", "2026-12-14") }
+        seedDeal(todos = todos, facts = listOf("五店第一階段", "商品主檔由我方匯入", "五店同月上線"))
+        showDealPage()
+        waitTag("todo-open:todo_6")
+        compose.onNodeWithTag("todo-open:todo_6").performScrollTo().performClick()
+        waitTag("todo-edit-done:todo_6")
+        val keyboardPx = (330 * compose.activity.resources.displayMetrics.density).toInt()
+        showKeyboard(keyboardPx)
+        fun settle() = repeat(8) {
+            compose.mainClock.advanceTimeBy(100)
+            compose.waitForIdle()
+        }
+        settle()
+
+        "，另外附上五家門市的導入時程與商品主檔欄位對照表，再跟林經理確認首週遠端協助匯入的時間".chunked(8).forEach {
+            compose.onNode(hasSetTextAction()).performTextInput(it)
+            settle()
+        }
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val done = compose.onNodeWithTag("todo-edit-done:todo_6").fetchSemanticsNode()
+        val visible = done.boundsInRoot
+        assertTrue(
+            "打字換行後「完成」整顆要在鍵盤上方：可見 $visible，整顆高 ${done.size.height}，鍵盤上緣 ${screen - keyboardPx}",
+            visible.height >= done.size.height - 1 && visible.bottom <= screen - keyboardPx,
+        )
     }
 
     private fun showKeyboard(bottomPx: Int) {
