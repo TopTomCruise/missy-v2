@@ -108,10 +108,11 @@ object MissyMotion {
     const val ROW_COLLAPSE_MILLIS = 320
     /** 「移除動畫」開啟時的上限。 */
     const val REDUCED_MILLIS = 150
-    /** 待辦卡第一次出現的向右輕推：延遲 400ms、總時長 900ms、位移 44dp（EmphasizedEasing）。 */
+    /** 有滑動的卡第一次出現的輕推：延遲 400ms、移動共 900ms（EmphasizedEasing）；位移照動作名稱的字寬算。 */
     const val NUDGE_DELAY_MILLIS = 400
     const val NUDGE_MILLIS = 900
-    val NUDGE_TRAVEL = 44.dp
+    /** 輕推停在左右兩端讓人把字讀完的時間（每一側；移除動畫的靜態露出也至少這麼久）。 */
+    const val NUDGE_HOLD_MILLIS = 600
     /** 卡片露出這麼高（或整張都露出）才算使用者看得到，才播首次輕推。 */
     val NUDGE_MIN_VISIBLE = 120.dp
 

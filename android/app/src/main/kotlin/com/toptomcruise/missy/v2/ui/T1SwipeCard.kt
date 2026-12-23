@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -37,6 +39,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,7 +95,7 @@ fun SwipeCard(
     initialHalf: Boolean = false,
     /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
     swipeEnabled: Boolean = true,
-    /** 非 null 且本機設定尚未播過時，左右各露出 44dp 一次（每種卡一個 key；移除動畫改成靜態露出）。 */
+    /** 非 null 且本機設定尚未播過時，左右各露出一次、露到動作名稱整個看得到（每種卡一個 key；移除動畫改成靜態露出）。 */
     nudge: SwipeNudge? = null,
     /** 不是滑動、只給 TalkBack 的同卡動作（卡上原本在按鈕或 ⋯ 裡的那些）。 */
     extraActions: List<CustomAccessibilityAction> = emptyList(),
@@ -127,42 +131,52 @@ fun SwipeCard(
     var blockedAttempt by remember { mutableStateOf(false) }
     val nudgeOffset = remember { Animatable(0f) }
     var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
-    val nudgePx = with(density) { MissyMotion.NUDGE_TRAVEL.toPx() }
+    // 動作名稱置中在 128dp 動作區裡：露出寬度要照字寬算，字才不會被卡片蓋住一半。
+    var rightLabelPx by remember { mutableIntStateOf(0) }
+    var leftLabelPx by remember { mutableIntStateOf(0) }
     // 捲動欄會先組好畫面外的卡；等它真的進到畫面才播、才記成播過。
     // 用 Deferred 直接叫醒輕推，不經畫面狀態：定位回呼裡改狀態要等下一輪才生效。
     val reachedScreen = remember { CompletableDeferred<Unit>() }
     val minShownPx = with(density) { MissyMotion.NUDGE_MIN_VISIBLE.toPx() }
 
-    // 首次輕推：延遲 400ms 後 900ms 內 0→右 44dp→0→左 44dp→0；沒有那一側就停在原位。
+    // 首次輕推：延遲 400ms 後 0→右（停 600ms）→0→左（停 600ms）→0，移動共 900ms；沒有那一側就停在原位、也不加停留。
     LaunchedEffect(nudge?.key, reduced, rightEnabled, leftEnabled) {
         val spec = nudge ?: return@LaunchedEffect
         if (!rightEnabled && !leftEnabled) return@LaunchedEffect
         reachedScreen.await()
         if (spec.seen()) return@LaunchedEffect
         spec.onPlayed()
-        val right = if (rightEnabled) nudgePx else 0f
-        val left = if (leftEnabled) -nudgePx else 0f
+        val right = if (rightEnabled) (halfPx + rightLabelPx) / 2f else 0f
+        val left = if (leftEnabled) -(halfPx + leftLabelPx) / 2f else 0f
         nudgeAnimation = launch {
             try {
                 if (reduced) {
                     // 移除動畫：不滑，直接停在露出的位置，左右各一次。
+                    val stay = maxOf(MissyMotion.NUDGE_MILLIS / 2, MissyMotion.NUDGE_HOLD_MILLIS).toLong()
                     delay(MissyMotion.NUDGE_DELAY_MILLIS.toLong())
                     nudgeOffset.snapTo(right)
-                    delay(MissyMotion.NUDGE_MILLIS / 2L)
+                    delay(stay)
                     nudgeOffset.snapTo(left)
-                    delay(MissyMotion.NUDGE_MILLIS / 2L)
+                    delay(stay)
                 } else {
-                    val start = MissyMotion.NUDGE_DELAY_MILLIS
                     val quarter = MissyMotion.NUDGE_MILLIS / 4
+                    val rightHold = if (rightEnabled) MissyMotion.NUDGE_HOLD_MILLIS else 0
+                    val leftHold = if (leftEnabled) MissyMotion.NUDGE_HOLD_MILLIS else 0
+                    val start = MissyMotion.NUDGE_DELAY_MILLIS
+                    val rightEnd = start + quarter + rightHold
+                    val leftStart = rightEnd + quarter * 2
+                    val end = leftStart + leftHold + quarter
                     nudgeOffset.animateTo(
                         targetValue = 0f,
                         animationSpec = keyframes {
-                            durationMillis = start + MissyMotion.NUDGE_MILLIS
+                            durationMillis = end
                             0f at start
-                            right at start + quarter using MissyMotion.Emphasized
-                            0f at start + quarter * 2
-                            left at start + quarter * 3 using MissyMotion.Emphasized
-                            0f at start + MissyMotion.NUDGE_MILLIS
+                            right at start + quarter
+                            right at rightEnd using MissyMotion.Emphasized
+                            0f at rightEnd + quarter
+                            left at leftStart
+                            left at leftStart + leftHold using MissyMotion.Emphasized
+                            0f at end
                         },
                     )
                 }
@@ -204,6 +218,12 @@ fun SwipeCard(
         }
     }
 
+    fun stopNudge() {
+        nudgeAnimation?.cancel()
+        nudgeAnimation = null
+        scope.launch { nudgeOffset.snapTo(0f) }
+    }
+
     val talkBackActions = buildList {
         if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
         if (leftEnabled) add(CustomAccessibilityAction(SWIPE_LEFT_LABEL) { onLeft?.invoke(); true })
@@ -214,7 +234,13 @@ fun SwipeCard(
     val rightTrayActive = rightEnabled && !firing && offsetX > 0f
     val leftTrayActive = leftEnabled && !firing && offsetX < 0f
     Box(
-        modifier = modifier.fillMaxWidth().onGloballyPositioned { card ->
+        modifier = modifier.fillMaxWidth().pointerInput(Unit) {
+            awaitEachGesture {
+                // 只看不吃：卡被輕推開時手指一碰就停、回原位，這一下照常往下傳給滑動和點擊。
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (nudgeOffset.value != 0f) stopNudge()
+            }
+        }.onGloballyPositioned { card ->
             val height = card.size.height.toFloat()
             // boundsInWindow 已扣掉捲動欄裁掉的部分。
             if (height > 0f && card.boundsInWindow().height >= minOf(height, minShownPx)) reachedScreen.complete(Unit)
@@ -248,6 +274,7 @@ fun SwipeCard(
                         interactive = rightTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(1) },
+                        onLabelWidth = { rightLabelPx = it },
                     )
                 }
                 Box(Modifier.weight(1f))
@@ -261,6 +288,7 @@ fun SwipeCard(
                         interactive = leftTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(-1) },
+                        onLabelWidth = { leftLabelPx = it },
                     )
                 }
             }
@@ -286,9 +314,7 @@ fun SwipeCard(
                             orientation = Orientation.Horizontal,
                             onDragStarted = {
                                 animation?.cancel()
-                                nudgeAnimation?.cancel()
-                                nudgeAnimation = null
-                                scope.launch { nudgeOffset.snapTo(0f) }
+                                stopNudge()
                                 dragging = true
                             },
                             onDragStopped = { velocity ->
@@ -352,6 +378,7 @@ private fun TrayAction(
     interactive: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onLabelWidth: (Int) -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -388,7 +415,13 @@ private fun TrayAction(
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
             }
-            T1Text(label, MissyType.label, ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            T1Text(
+                label,
+                MissyType.label,
+                ink,
+                modifier = Modifier.onSizeChanged { onLabelWidth(it.width) },
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
 }

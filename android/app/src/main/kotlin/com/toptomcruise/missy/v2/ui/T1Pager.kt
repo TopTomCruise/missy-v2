@@ -47,7 +47,6 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
-import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
@@ -345,18 +344,7 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, ac
         TodoDue(todo, sync)
     }
     if (todo.quote.isNotBlank() || todo.timecode != null) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .testTag("todo-quote")
-                .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.x20)))
-                .background(MissyColors.sunken)
-                .padding(MissySpacing.x12),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-        ) {
-            todo.timecode?.let { TimecodeChip(it) }
-            if (todo.quote.isNotBlank()) T1Text("「${todo.quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
-        }
+        TodoQuote(todo.quote.trim('「', '」'), todo.timecode)
     }
     MutationSyncBlock(
         sync,

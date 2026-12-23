@@ -593,6 +593,39 @@ class T1JourneyTest {
         compose.mainClock.autoAdvance = true
     }
 
+    /** Refs #372：露出的樣子改了，看過舊版輕推的手機要再播一次新的，之後不再播。 */
+    @Test
+    fun todoNudgeSeenByTheOldVersionPlaysOnceMoreWithTheNewLook() {
+        journey.seedReadyDraft()
+        val draftId = journey.draft.draftId
+        val todoId = journey.draft.todosList.first().todoId
+        // 舊版寫下的記錄。
+        journey.vault.setSetting("todo_nudge_seen:$TODO_NUDGE_KEY", "1")
+        showJourney()
+
+        fun travelAfterOpening(presenter: T1Presenter): Float {
+            compose.mainClock.autoAdvance = false
+            presenter.openDraftById(draftId, DraftTab.Todo)
+            presenterGeneration.intValue++
+            presenterState.value = presenter
+            val seen = mutableListOf<Float>()
+            repeat(150) {
+                compose.mainClock.advanceTimeBy(16)
+                compose.onAllNodes(hasTestTag("todo-open:$todoId")).fetchSemanticsNodes()
+                    .firstOrNull()?.let { seen += it.positionInRoot.x }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertTrue("要量得到待辦卡", seen.isNotEmpty())
+            return seen.max() - seen.min()
+        }
+
+        val first = travelAfterOpening(journey.newPresenter())
+        assertTrue("看過舊版的手機要再輕推一次（實測位移 ${first}px）", first > 40f)
+        val second = travelAfterOpening(journey.newPresenter())
+        assertTrue("新的只播一次（實測位移 ${second}px）", second < 1f)
+    }
+
     @Test
     fun receiptDoesNotCountLineAsAnUnsentLetter() {
         val lineOnly = journey.seedCountedDraft(includeEmail = false)

@@ -158,7 +158,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** local_setting key 前綴：待辦卡首次輕推已播過。 */
-internal const val TODO_NUDGE_SETTING_PREFIX = "todo_nudge_seen:"
+// v2：輕推改成露出整個動作名稱，看過舊版的手機用新的樣子再播一次。
+internal const val TODO_NUDGE_SETTING_PREFIX = "todo_nudge_seen_v2:"
 internal fun todoNudgeSettingKey(key: String): String = "$TODO_NUDGE_SETTING_PREFIX$key"
 
 /** 票 #233：手動標成私人的 4 秒復原 token 前綴（只在記憶體，重開就沒有）。 */
