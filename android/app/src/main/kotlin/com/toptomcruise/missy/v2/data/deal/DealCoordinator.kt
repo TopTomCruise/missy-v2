@@ -1064,14 +1064,6 @@ class DealCoordinator(
         vault.clearSetting(snoozeKey(draftId))
     }
 
-    fun latestBrandId(): String? {
-        val latestDraft = vault.latestDraft()?.draft_id
-        if (latestDraft != null) {
-            currentDraft(latestDraft)?.brandId?.takeIf { it.isNotBlank() }?.let { return it }
-        }
-        return vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
-    }
-
     private fun currentDraft(draftId: String): Draft? = runCatching { vault.draft(draftId) }.getOrNull()
 
     private fun parseAssign(json: String): AssignDraft? = runCatching {

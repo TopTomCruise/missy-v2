@@ -90,6 +90,7 @@ fun T1CatalogScreen(
                                     T1Screen.Settings -> SettingsScreen(ui, actions)
                                     T1Screen.Armed -> ArmedScreen(ui, actions)
                                     T1Screen.CallRecording -> CallHelperScreen(ui, actions)
+                                    T1Screen.BrandList -> BrandListScreen(ui, actions)
                                     T1Screen.Brand -> BrandScreen(ui, actions)
                                     T1Screen.Deal -> DealScreen(ui, actions)
                                     T1Screen.Skipped -> SkippedCallsScreen(ui, actions)
@@ -100,7 +101,7 @@ fun T1CatalogScreen(
                     ui.privatePrompt?.let { PrivateCallSheet(it, actions) }
                     if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                         ui.notice?.let { notice ->
-                            MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {
+                            MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.BrandList || ui.screen == T1Screen.Brand) {
                                 MissyNoticeBar(
                                     message = notice.message,
                                     actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
@@ -158,7 +159,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K19 || id == T1StateId.K30 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K30 -> T1Screen.Brand
+            id == T1StateId.K19 -> T1Screen.BrandList
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
@@ -218,13 +220,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
-                T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K19, T1StateId.K30,
+                T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K30,
             )
         ) {
             if (id == T1StateId.K11) {
                 brandLifeFixture()
-            } else if (id == T1StateId.K19) {
-                BrandPageView(brandId = "", deals = emptyList(), contacts = emptyList())
             } else {
                 brandFixture(
                     when (id) {
@@ -237,6 +237,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 )
             }
         } else null,
+        brandList = if (id == T1StateId.K19) BrandListView(emptyList(), ready = true, loading = false) else null,
         dealPage = dealDetailFixture(id),
         statusCompose = when (id) {
             T1StateId.S28 -> StatusUpdateComposeView("deal_wudian", "")
@@ -1061,7 +1062,6 @@ private fun brandLifeFixture(): BrandPageView = BrandPageView(
         ),
     ),
     contacts = listOf(catalogLin),
-    allBrands = listOf(BrandPickerBrand("brand_qinghe_life", "晴禾生活"), BrandPickerBrand("brand_qinghe", "晴禾選品")),
 )
 
 private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPageView {

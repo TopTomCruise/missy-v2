@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -762,7 +763,6 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
         mutableStateOf(page?.deals?.map { it.dealId }?.toSet() ?: emptySet())
     }
     var openedFor by rememberSaveable(page?.brandId) { mutableStateOf<String?>(null) }
-    var switching by remember { mutableStateOf(false) }
     // 第一次拿到清單時預設全部展開（和示意稿 S4 相同）；之後使用者點標題就照自己的開合。
     LaunchedEffect(page?.brandId, page?.deals?.map { it.dealId }) {
         val key = page?.deals?.joinToString(",") { it.dealId }.orEmpty()
@@ -773,7 +773,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title = "品牌", recording = ui.home.recording != null)
+            TopBar(title = "品牌", recording = ui.home.recording != null, onBack = actions::goBack)
             Column(
                 Modifier
                     .fillMaxSize()
@@ -783,29 +783,6 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
             ) {
                 if (page == null) {
                     Meta("正在讀取品牌…")
-                } else if (page.brandId.isBlank()) {
-                    // 票 #264：還沒有任何品牌時不畫假品牌標題、也不留死路；
-                    // 新增聯絡人會沿用聯絡人表單一起建立第一個品牌（票 #246）。
-                    val shape = RoundedCornerShape(MissyRadii.card)
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(shape)
-                            .background(MissyColors.raised)
-                            .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
-                            .padding(MissySpacing.x16)
-                            .testTag("brand-empty"),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                    ) {
-                        T1Text("還沒有品牌", MissyType.titleCard, modifier = Modifier.testTag("brand-empty-title"))
-                        Body("新增聯絡人時，會一起建立第一個品牌。")
-                        PrimaryPillButton(
-                            "新增聯絡人",
-                            onClick = { actions.openAddContact("") },
-                            modifier = Modifier.fillMaxWidth().testTag("brand-empty-add-contact"),
-                            fill = true,
-                        )
-                    }
                 } else {
                     Row(
                         modifier = Modifier
@@ -823,11 +800,22 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                         ) {
-                            T1Text(
-                                page.brandDisplayName.ifBlank { "品牌" },
-                                MissyType.titleEntity,
-                                modifier = Modifier.testTag("brand-title"),
-                            )
+                            Row(
+                                Modifier
+                                    .heightIn(min = MissySizes.minTouch)
+                                    .clip(RoundedCornerShape(MissyRadii.row))
+                                    .clickable(role = Role.Button, onClickLabel = "改品牌名稱", onClick = actions::openRenameBrand)
+                                    .testTag("brand-title"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                            ) {
+                                T1Text(
+                                    page.brandDisplayName.ifBlank { "品牌" },
+                                    MissyType.titleEntity,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(Icons.Rounded.Edit, contentDescription = "改品牌名稱", tint = MissyColors.textPrimary)
+                            }
                             // 清單還沒讀到時不數：「0 個案子」跟「沒有案子」是同一句話。
                             if (page.deals.isNotEmpty() || page.data == DealDataState.READY) {
                                 T1Text(
@@ -836,9 +824,6 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                     modifier = Modifier.testTag("brand-count"),
                                 )
                             }
-                        }
-                        if (page.allBrands.any { it.brandId != page.brandId }) {
-                            SmallPillButton("換品牌", onClick = { switching = true }, modifier = Modifier.testTag("brand-switch"))
                         }
                     }
                     ContactsSection(
@@ -949,24 +934,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     }
     // 票 #342：Missy 在這一頁也能開始錄音，空間不足的提醒要跟首頁一樣出現。
     HomeSheets(ui, actions)
-    if (switching && page != null) {
-        BrandPickerSheet(
-            brands = page.allBrands,
-            currentBrandId = page.brandId,
-            // 只換頁、讀本機資料：沒網路一樣能換。
-            online = true,
-            sameBrandEnabled = true,
-            onPickBrand = { brandId ->
-                switching = false
-                if (brandId != page.brandId) actions.openBrand(brandId)
-            },
-            onPickDeal = { _, _ -> },
-            onDismiss = { switching = false },
-            title = "換品牌",
-            allowAdd = false,
-            markCurrent = true,
-        )
-    }
+    ui.brandNamePanel?.let { BrandNameSheet(it, actions) }
 }
 
 /** 客戶希望的旗標：24dp 網格、1.8 線寬，沿用示意稿的旗幟形狀（Material 核心沒有旗標）。 */

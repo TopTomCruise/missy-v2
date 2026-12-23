@@ -60,6 +60,7 @@ fun T1App(
                                 T1Screen.Settings -> SettingsScreen(ui, presenter)
                                 T1Screen.Armed -> ArmedScreen(ui, presenter)
                                 T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
+                                T1Screen.BrandList -> BrandListScreen(ui, presenter)
                                 T1Screen.Brand -> BrandScreen(ui, presenter)
                                 T1Screen.Deal -> DealScreen(ui, presenter)
                                 T1Screen.Skipped -> SkippedCallsScreen(ui, presenter)
@@ -72,7 +73,7 @@ fun T1App(
                 ui.missy?.let { MissySheet(it, presenter) }
                 if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                     ui.notice?.let { notice ->
-                        MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {
+                        MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.BrandList || ui.screen == T1Screen.Brand) {
                             MissyNoticeBar(
                                 message = notice.message,
                                 actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
@@ -101,7 +102,7 @@ fun T1App(
 
 /** 頁面深淺：用來決定推入方向。回來時反向，空間連續性才對得上。 */
 internal fun screenRank(screen: T1Screen): Int = when (screen) {
-    T1Screen.Home, T1Screen.Brand -> 0
-    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings, T1Screen.Armed, T1Screen.Deal, T1Screen.CallRecording, T1Screen.Skipped -> 1
+    T1Screen.Home, T1Screen.BrandList -> 0
+    T1Screen.Brand, T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings, T1Screen.Armed, T1Screen.Deal, T1Screen.CallRecording, T1Screen.Skipped -> 1
     T1Screen.Pager -> 2
 }

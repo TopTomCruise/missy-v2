@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.brand
 
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.BrandMutationResult
 import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -20,6 +21,26 @@ sealed interface BrandCreateResult {
         const val UNAVAILABLE = "新增品牌沒有成功，請再試一次"
     }
 }
+
+/** 雲端給沒名字品牌的顯示名稱；清單寫「點進去取名」，改名時不預填它。 */
+const val UNNAMED_BRAND_NAME = "未命名品牌"
+
+/** 改名的結果。[Conflict]＝別處剛改過，帶目前的品牌讓使用者再決定。 */
+sealed interface BrandRenameResult {
+    data object Renamed : BrandRenameResult
+    data class Conflict(val latest: Brand) : BrandRenameResult
+    data class Failed(val message: String) : BrandRenameResult
+
+    companion object {
+        const val UNAVAILABLE = "改名沒有成功，請再試一次"
+    }
+}
+
+/** 票 #366：品牌清單一列需要的本機資料。 */
+data class BrandListEntry(val brandId: String, val name: String, val dealCount: Int, val updatedAtMs: Long)
+
+/** 票 #366：清單讀到過沒有（跨重開保留）、是不是正在讀；沒讀到就不寫「還沒有」。 */
+data class BrandListRead(val brandsReady: Boolean, val dealsReady: Boolean, val loading: Int = 0)
 
 /**
  * 品牌目錄（票 #246）：GET /v1/brands 是這個帳號品牌清單的雲端真相，存進本機 Vault 快取，
@@ -56,6 +77,20 @@ class BrandCatalog(
             bump()
         }
         return brand
+    }
+
+    /** 改名：雲端回的品牌（套用或衝突都是目前版本）寫回案子、草稿與目錄快取。 */
+    suspend fun rename(brandId: String, bodyJson: String): BrandMutationResult {
+        val client = api ?: throw ApiException("unsupported_action", 400, BrandRenameResult.UNAVAILABLE)
+        val result = client.renameBrand(brandId, bodyJson)
+        val brand = result.brand
+        if (brand.brandId == brandId && brand.displayName.isNotBlank()) {
+            vault.applyBrandRenameLocally(brandId, brand.displayName)
+            // 本機改名會自己加一版；版本以雲端回的為準。
+            vault.upsertBrandCache(brand)
+            bump()
+        }
+        return result
     }
 
     private fun bump() {
