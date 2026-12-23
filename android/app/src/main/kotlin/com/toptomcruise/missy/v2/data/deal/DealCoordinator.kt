@@ -747,10 +747,6 @@ class DealCoordinator(
         return reverse.clientMutationId
     }
 
-    /**
-     * 把 4 秒窗已經過了（或是復原的反向指令）的跨品牌選案送出去。
-     * 回傳還要等多久（null＝沒有在等復原的），呼叫端拿去排下一次。
-     */
     /** 離開 App（票 #364）：歸案、跨品牌選案、事實與更新狀況還在復原窗的動作立刻到期，回傳它們的 id。 */
     fun expireUndoWindows(): List<String> {
         val cross = synchronized(crossLock) {
@@ -769,6 +765,10 @@ class DealCoordinator(
             updates.expireUndoWindows()
     }
 
+    /**
+     * 把 4 秒窗已經過了（或是復原的反向指令）的跨品牌選案送出去。
+     * 回傳還要等多久（null＝沒有在等復原的），呼叫端拿去排下一次。
+     */
     suspend fun flushCrossBrandAssignments(): Long? {
         val now = clock.nowMs()
         val due = synchronized(crossLock) {

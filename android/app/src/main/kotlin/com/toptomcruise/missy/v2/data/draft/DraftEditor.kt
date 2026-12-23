@@ -1484,8 +1484,18 @@ class DraftEditor(
         onlineNow: Boolean,
     ): Boolean {
         val field = kind.field ?: return false
-        if (!onlineNow || onlineLetters.current(letterId) == null) return false
+        val ahead = onlineLetters.current(letterId)
+        if (!onlineNow || ahead == null) return false
         queuedForLeave.remove(letterId to field)
+        // 路上那一筆就是同一欄、同一段字：已經交出去了，不排第二次（畫面停下存一次、收掉又存一次）。
+        // 失敗的不算，照舊能重送。
+        val handedOver = ahead.phase != OnlineActionPhase.FAILED &&
+            ahead.kind == kind && ahead.text == text && ahead.recipients == recipients
+        if (handedOver) {
+            if (queuedLetterEdits.remove(letterId to field) != null) bumpOnline()
+            claimLetterDraft(ahead)
+            return true
+        }
         queuedLetterEdits[letterId to field] = QueuedLetterEdit(letterId, kind, field, text, recipients)
         bumpOnline()
         return true

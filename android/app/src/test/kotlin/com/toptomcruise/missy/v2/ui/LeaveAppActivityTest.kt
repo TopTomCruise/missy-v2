@@ -31,6 +31,7 @@ import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.todoCard
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,6 +166,62 @@ class LeaveAppActivityTest : AccountSwitchTestBase() {
         val input = compose.onNodeWithTag("status-input").fetchSemanticsNode()
         assertEquals("打到一半的狀況", input.config.getOrNull(SemanticsProperties.EditableText)?.text)
         assertEquals("重建畫面不是離開 App", emptyList<String>(), sent())
+    }
+
+    @Test
+    fun 信稿打到一半滑掉App_送出途中畫面收掉_雲端只收到一次() {
+        startMail()
+        open("letter-open:SUBJECT:letter_ws_jia")
+        type("離開前打的主旨")
+        val gate = CompletableDeferred<Unit>()
+        cloud(WORKSPACE).gate = gate
+
+        leave()
+        await({ "離開後沒有送" }) { sent().isNotEmpty() }
+        requireNotNull(scenario).moveToState(Lifecycle.State.DESTROYED)
+        settle()
+        gate.complete(Unit)
+        settle()
+        flushLater()
+
+        assertEquals(1, sent().size)
+    }
+
+    @Test
+    fun 信稿打到一半切深淺色_雲端只收到一次() {
+        startMail()
+        open("letter-open:SUBJECT:letter_ws_jia")
+        type("切換前打的主旨")
+
+        requireNotNull(scenario).recreate()
+        compose.waitForIdle()
+        flushLater()
+
+        assertEquals(1, sent().size)
+    }
+
+    @Test
+    fun 信稿打到一半切深淺色後按復原_什麼都不送() {
+        startMail()
+        open("letter-open:SUBJECT:letter_ws_jia")
+        type("切換前打的主旨")
+
+        requireNotNull(scenario).recreate()
+        compose.waitUntilAtLeastOneExists(hasText("復原") and hasClickAction(), 10_000)
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        flushLater()
+
+        assertEquals(emptyList<String>(), sent())
+    }
+
+    /** 復原窗與之後排隊的都給它機會送出去。 */
+    private fun flushLater() {
+        repeat(3) {
+            clock.now += 60_000
+            runBlocking { (context as LeaveTestApp).container.currentAccount().repository.flushOnlineActions() }
+        }
+        settle()
     }
 
     // ---------------------------------------------------------------- 操作
