@@ -5,6 +5,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -861,6 +863,155 @@ class ChatTodoJourneyTest {
         settle { count("還在送出") > 0 && !ui().missy!!.chat.busy }
         assertEquals(0, count("已刪除"))
     }
+
+    // ---------------------------------------------------------------- 查完直接做、指著卡片說（票 #420）
+
+    @Test
+    fun 寫成功才顯示模型那句_手機的加好了不再重複() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val gate = CompletableDeferred<Unit>()
+        api.todoCreateGate = gate
+        api.fallback.chatModel = { done("山霧最急。", "山霧最急，幫它加好了。", todo("回電", brand)) }
+        show()
+        openChat()
+
+        say("幫最急的那家加個待辦回電")
+        settle { api.todoCreateCalls.size == 1 }
+
+        assertEquals(0, count("山霧最急"))
+        assertTrue(ui().missy!!.chat.waiting)
+
+        gate.complete(Unit)
+        createdTodo()
+        settle { count("山霧最急，幫它加好了。") > 0 }
+        assertEquals(1, count("加好了。"))
+    }
+
+    @Test
+    fun 五筆裡第三筆沒寫成_不顯示模型那句_看得出哪一筆_其他各自可復原() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.rejectTodoText = "第三件"
+        val words = listOf("第一件", "第二件", "第三件", "第四件", "第五件")
+        api.fallback.chatModel = {
+            done("", "五件都加好了。", *words.map { todo(it, brand) }.toTypedArray(), notes = "「下下週」我不確定是哪一天，期限先沒填。")
+        }
+        show()
+        openChat()
+
+        say("山霧美業要做第一件到第五件，下下週")
+        settle { count("「第三件」還沒加") > 0 && !ui().missy!!.chat.busy }
+
+        // 清單只畫看得到的那幾則，看整段對話的字。
+        val told = ui().missy!!.chat.items.map { it.text }
+        assertFalse(told.toString(), told.any { "五件都加好了" in it })
+        assertEquals("「下下週」我不確定是哪一天，期限先沒填。", told[1])
+        assertEquals(listOf("第一件", "第二件", "第四件", "第五件"), api.todosOf(deal).map { it.text })
+        val undoable = ui().missy!!.chat.items.mapNotNull { item -> item.todo?.takeIf { it.canUndo } }
+        assertEquals(4, undoable.size)
+
+        compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasTestTag("chat-panel")))
+            .performScrollToNode(undoFor(undoable.first().todoId))
+        compose.onNode(undoFor(undoable.first().todoId)).performClick()
+        settle { api.todosOf(deal).first().state == TodoState.TODO_STATE_DISMISSED }
+        assertEquals(3, api.todosOf(deal).count { it.state == TodoState.TODO_STATE_ADDED })
+    }
+
+    @Test
+    fun 寫到一半被關掉再送_不重複新增_做完那句照樣出現() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.todoCreateGate = CompletableDeferred()
+        api.fallback.chatModel = { done("", "幫山霧加好了。", todo("回電", brand)) }
+        show()
+        openChat()
+        say("幫山霧加個待辦回電")
+        settle { api.todoCreateCalls.size == 1 }
+
+        rebuildPresenter()
+        api.todoCreateGate = null
+        openChat()
+        compose.onNode(hasTag("chat-retry:")).performClick()
+        createdTodo()
+        settle { count("幫山霧加好了。") > 0 }
+
+        assertEquals(1, api.todosOf(deal).size)
+        assertEquals(1, api.todoCreateCalls.map { it.clientMutationId }.distinct().size)
+    }
+
+    @Test
+    fun 下一句帶上剛剛的卡片_照畫面順序_聯絡人給雲端編號() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { plan(contact("林經理", brand, "0912345678"), todo("回電", brand)) }
+        show()
+        openChat()
+        say("山霧美業加窗口林經理 0912345678，要回電")
+        val todoId = createdTodo()
+        settle { api.fallback.contacts.size == 1 && !ui().missy!!.chat.busy }
+        val contactId = api.fallback.contacts.keys.single()
+
+        api.fallback.chatModel = { found("在這裡。", card(ChatCardKind.CHAT_CARD_KIND_BRAND, brand), card(ChatCardKind.CHAT_CARD_KIND_DEAL, deal)) }
+        say("山霧美業跟週年慶")
+        settle { exists("chat-deal:$deal") && !ui().missy!!.chat.busy }
+
+        var sent: ChatTurnRequest? = null
+        api.fallback.chatModel = { request ->
+            sent = request
+            ChatTurnResponse.newBuilder().setReply("好。").build()
+        }
+        say("剛剛那家")
+        settle { sent != null }
+
+        assertEquals(
+            listOf(
+                Triple(ChatCardKind.CHAT_CARD_KIND_BRAND, brand, 1),
+                Triple(ChatCardKind.CHAT_CARD_KIND_DEAL, deal, 1),
+                Triple(ChatCardKind.CHAT_CARD_KIND_CONTACT, contactId, 2),
+                Triple(ChatCardKind.CHAT_CARD_KIND_TODO, todoId, 2),
+            ),
+            sent!!.recentCardsList.map { Triple(it.kind, it.id, it.turnsAgo) },
+        )
+    }
+
+    @Test
+    fun 同一家兩個商機各加一件同樣的字_第一件沒寫成_再試一次還在() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.dropNextTodoResponse = true
+        api.fallback.chatModel = { done("", "兩個都加好了。", onDeal("回電", brand, first), onDeal("回電", brand, second)) }
+        show()
+        openChat()
+
+        say("這兩個商機都加個待辦：回電")
+        settle { count("「回電」還沒加") > 0 && !ui().missy!!.chat.busy }
+
+        val failed = ui().missy!!.chat.items.single { "「回電」還沒加" in it.text }
+        assertEquals("再試一次", failed.retryLabel)
+    }
+
+    @Test
+    fun 同一家兩位聯絡人各加一件同樣的字_點了第一件的商機_第二件還能點() {
+        val (brand, _) = brandWithDeal("週年慶")
+        seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { done("", "兩件都加好了。", todo("回電", brand), todo("回電", brand)) }
+        show()
+        openChat()
+
+        say("這兩位都加個待辦：回電")
+        settle { ui().missy!!.chat.items.count { "要掛在哪個商機" in it.text } == 2 && !ui().missy!!.chat.busy }
+        val firstPick = ui().missy!!.chat.items.first { it.retryLabel != null }.id
+        compose.runOnUiThread { presenter.value.retryChat(firstPick) }
+        createdTodo()
+        settle { !ui().missy!!.chat.busy }
+
+        assertTrue(ui().missy!!.chat.items.toString(), ui().missy!!.chat.items.any { it.retryLabel != null })
+    }
+
+    private fun onDeal(text: String, brandId: String, dealId: String): ChatAction = ChatAction.newBuilder()
+        .setAction("todo.add")
+        .setTodoAdd(ChatTodoAdd.newBuilder().setText(text).setBrandId(brandId).setDealId(dealId))
+        .build()
+
+    private fun done(reply: String, doneReply: String, vararg actions: ChatAction, notes: String = ""): ChatTurnResponse =
+        plan(*actions).toBuilder().setReply(reply).setDoneReply(doneReply).setNotes(notes).build()
 
     private fun card(kind: ChatCardKind, id: String): ChatCardRef = ChatCardRef.newBuilder().setKind(kind).setId(id).build()
 

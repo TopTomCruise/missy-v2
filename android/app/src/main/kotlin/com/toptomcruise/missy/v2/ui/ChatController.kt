@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatCardKind
+import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatMessage
 import com.toptomcruise.missy.v2.ChatRole
 import com.toptomcruise.missy.v2.ChatTurnRequest
@@ -39,8 +40,8 @@ internal class ChatController(
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
     private val startRecording: () -> Boolean,
-    /** 回 false＝還沒有任何商機可以更新。 */
-    private val updateStatus: () -> Boolean,
+    /** 參數是他指的商機（可能空）；回 false＝還沒有任何商機可以更新。 */
+    private val updateStatus: (dealId: String) -> Boolean,
     /** 使用者還在看對話；不在就不替他換畫面或開麥克風。 */
     private val attended: () -> Boolean,
     private val online: () -> Boolean,
@@ -344,13 +345,33 @@ internal class ChatController(
             .setRequestId(entry.id)
             .addAllMessages(messages)
             .setCurrentBrandId(currentBrandId().orEmpty())
+            .addAllRecentCards(recentCards(data, entry))
             .build()
+    }
+
+    /** 票 #420：最近幾則訊息拿出的卡片，照畫面順序；「第二個」「剛剛那家」指的是這些。 */
+    private fun recentCards(data: MissyRepository, entry: ChatEntry): List<ChatCardRef> = data.chat.log.entries()
+        .takeWhile { it.id != entry.id }
+        .filter { it.kind == ChatKind.CARD && it.card != null }
+        .groupBy { it.id.substringBefore(':') }
+        .values.reversed()
+        .take(RECENT_CARD_MESSAGES)
+        .flatMapIndexed { ago, group -> group.mapNotNull { it.card?.let { card -> cardRef(card, ago + 1) } } }
+
+    private fun cardRef(card: ChatCard, turnsAgo: Int): ChatCardRef? {
+        val kind = FOUND_CARDS.entries.firstOrNull { it.value.first == card.kind }?.key ?: return null
+        val id = if (card.kind == ChatCard.CONTACT) contacts.cloudId(card.id) else card.id
+        return ChatCardRef.newBuilder().setKind(kind).setId(id).setTurnsAgo(turnsAgo).build()
     }
 
     /** [said]＝這一次打的那句。 */
     private fun unmask(response: ChatTurnResponse, mask: PhoneMask, said: String): ChatTurnResponse {
-        val reply = mask.unmask(response.reply) + if (numberNotKept(response, mask.mask(said))) PHONE_NOT_KEPT else ""
-        val plan = response.toBuilder().setReply(reply)
+        val lost = if (numberNotKept(response, mask.mask(said))) PHONE_NOT_KEPT else ""
+        val done = response.doneReply.let { if (it.isBlank()) "" else mask.unmask(it) + lost }
+        val plan = response.toBuilder()
+            .setReply(mask.unmask(response.reply) + lost)
+            .setDoneReply(done)
+            .setNotes(mask.unmask(response.notes) + lost)
         response.actionsList.forEachIndexed { index, action ->
             if (action.hasBrandCreate()) {
                 val name = mask.unmask(action.brandCreate.displayName)
@@ -399,7 +420,11 @@ internal class ChatController(
     }.getOrNull()
 
     private suspend fun execute(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
-        if (plan.reply.isNotBlank()) say(data, "${entry.id}:reply", plan.reply, ChatState.DONE)
+        // 票 #420：有寫入就先佔位，寫成了沒有要做完才知道，之前不顯示模型那句。
+        val writes = plan.actionsList.indices.filter { plan.actionsList[it].fieldsCase in WRITES }
+        if (writes.isNotEmpty() || plan.reply.isNotBlank()) {
+            say(data, "${entry.id}:reply", if (writes.isEmpty()) plan.reply else "", ChatState.DONE)
+        }
         showFound(data, entry.id, plan)
         val saved = plan.toBuilder()
         val leaving = mutableListOf<ChatAction>()
@@ -433,6 +458,7 @@ internal class ChatController(
             }
         }
         if (leaving.isNotEmpty() && !attended()) {
+            conclude(data, entry.id, plan, writes, leftDone = false)
             // 使用者已經離開：留著讓他回來按「再送一次」，不替他換畫面或開麥克風。
             val rest = ChatTurnResponse.newBuilder().addAllActions(leaving)
             data.chat.log.update(entry.copy(state = ChatState.FAILED, actions = ProtoJson.write(rest)))
@@ -442,15 +468,43 @@ internal class ChatController(
         // 兩件都會離開對話時只做錄音（錯過補不回來），另一件留話請他錄完再說。
         if (leaving.any { it.hasRecordingStart() }) {
             val started = startRecording()
+            conclude(data, entry.id, plan, writes, leftDone = started && leaving.none { it.hasDealUpdateSubmit() })
             if (leaving.any { it.hasDealUpdateSubmit() }) {
                 say(data, "${entry.id}:later", if (started) RECORDING_FIRST else NOT_RECORDING, ChatState.DONE)
             }
             return
         }
-        leaving.indices.forEach { index ->
-            if (!updateStatus()) say(data, "${entry.id}:status$index", "還沒有商機可以更新。", ChatState.DONE)
+        var opened = true
+        leaving.forEachIndexed { index, action ->
+            if (!updateStatus(action.dealUpdateSubmit.dealId)) {
+                opened = false
+                say(data, "${entry.id}:status$index", "還沒有商機可以更新。", ChatState.DONE)
+            }
+        }
+        conclude(data, entry.id, plan, writes, leftDone = opened)
+    }
+
+    /**
+     * 票 #420：每一筆都寫成了才用模型講做完的那句；有一筆沒成只寫程式那句，各筆結果手機自己已經寫了。
+     * [leftDone]＝會離開對話的那幾件（錄音、更新狀況）也做了。
+     */
+    private fun conclude(data: MissyRepository, userId: String, plan: ChatTurnResponse, writes: List<Int>, leftDone: Boolean) {
+        if (writes.isEmpty()) return
+        val spot = data.chat.log.entry("$userId:reply") ?: return
+        val made = leftDone && writes.all { index -> written(data, "$userId:$index") }
+        val told = made && plan.doneReply.isNotBlank()
+        data.chat.log.update(spot.copy(text = if (told) plan.doneReply else if (made) plan.reply else plan.notes))
+        // 模型那句已經講了做了什麼：手機的「加好了。」「改好了。」不再重複。
+        if (!told) return
+        data.chat.log.entries().filter { it.id.startsWith("$userId:") && it.kind == ChatKind.CARD }.forEach {
+            val kept = if (it.text == RENAMED_TEXT) "" else it.text.removePrefix(CREATED_TEXT)
+            if (kept != it.text) data.chat.log.update(it.copy(text = kept))
         }
     }
+
+    /** 那一個動作的紀錄（含重試、挑過之後的那一張）是做成了的狀態。 */
+    private fun written(data: MissyRepository, step: String): Boolean =
+        listOf(step, "$step:ok", "$step:go").any { data.chat.log.entry(it)?.state in WRITTEN }
 
     /** 票 #419：查詢拿出的卡片，一張一筆，只記是哪一筆。 */
     private fun showFound(data: MissyRepository, userId: String, plan: ChatTurnResponse) {
@@ -606,7 +660,7 @@ internal class ChatController(
         if (repository() !== data) return
         data.chat.log.update(
             when (result) {
-                BrandRenameResult.Renamed -> entry.copy(state = ChatState.RENAMED, text = "改好了。")
+                BrandRenameResult.Renamed -> entry.copy(state = ChatState.RENAMED, text = RENAMED_TEXT)
                 is BrandRenameResult.Conflict -> entry.copy(
                     state = ChatState.RENAME_CONFLICT,
                     text = "這個品牌剛在別處改成「${result.latest.displayName}」。",
@@ -664,6 +718,24 @@ internal class ChatController(
 
     private companion object {
         val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING)
+        /** 「剛剛那家」往回看幾則有卡片的訊息。 */
+        const val RECENT_CARD_MESSAGES = 3
+        const val RENAMED_TEXT = "改好了。"
+        val WRITES = setOf(
+            ChatAction.FieldsCase.BRAND_CREATE,
+            ChatAction.FieldsCase.BRAND_RENAME,
+            ChatAction.FieldsCase.CONTACT_CREATE,
+            ChatAction.FieldsCase.DEAL_CREATE,
+            ChatAction.FieldsCase.TODO_ADD,
+        )
+        val WRITTEN = setOf(
+            ChatState.CREATED,
+            ChatState.RENAMED,
+            ChatState.CONTACT_CREATED,
+            ChatState.DEAL_CREATED,
+            ChatState.DEAL_RENAMED_UNNAMED,
+            ChatState.TODO_CREATED,
+        )
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
         const val PHONE_NOT_KEPT = "號碼沒有存進待辦，要留的話跟我說加到誰的聯絡人。"

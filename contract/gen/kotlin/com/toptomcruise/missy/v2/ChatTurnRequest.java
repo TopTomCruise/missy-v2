@@ -31,6 +31,7 @@ private static final long serialVersionUID = 0L;
     requestId_ = "";
     messages_ = java.util.Collections.emptyList();
     currentBrandId_ = "";
+    recentCards_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -193,6 +194,67 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int RECENT_CARDS_FIELD_NUMBER = 4;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.ChatCardRef> recentCards_;
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.ChatCardRef> getRecentCardsList() {
+    return recentCards_;
+  }
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+      getRecentCardsOrBuilderList() {
+    return recentCards_;
+  }
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  @java.lang.Override
+  public int getRecentCardsCount() {
+    return recentCards_.size();
+  }
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRef getRecentCards(int index) {
+    return recentCards_.get(index);
+  }
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getRecentCardsOrBuilder(
+      int index) {
+    return recentCards_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -216,6 +278,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(currentBrandId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, currentBrandId_);
     }
+    for (int i = 0; i < recentCards_.size(); i++) {
+      output.writeMessage(4, recentCards_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -234,6 +299,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(currentBrandId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(3, currentBrandId_);
+    }
+    for (int i = 0; i < recentCards_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(4, recentCards_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -256,6 +325,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getMessagesList())) return false;
     if (!getCurrentBrandId()
         .equals(other.getCurrentBrandId())) return false;
+    if (!getRecentCardsList()
+        .equals(other.getRecentCardsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -275,6 +346,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + CURRENT_BRAND_ID_FIELD_NUMBER;
     hash = (53 * hash) + getCurrentBrandId().hashCode();
+    if (getRecentCardsCount() > 0) {
+      hash = (37 * hash) + RECENT_CARDS_FIELD_NUMBER;
+      hash = (53 * hash) + getRecentCardsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -415,6 +490,13 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000002);
       currentBrandId_ = "";
+      if (recentCardsBuilder_ == null) {
+        recentCards_ = java.util.Collections.emptyList();
+      } else {
+        recentCards_ = null;
+        recentCardsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000008);
       return this;
     }
 
@@ -456,6 +538,15 @@ private static final long serialVersionUID = 0L;
         result.messages_ = messages_;
       } else {
         result.messages_ = messagesBuilder_.build();
+      }
+      if (recentCardsBuilder_ == null) {
+        if (((bitField0_ & 0x00000008) != 0)) {
+          recentCards_ = java.util.Collections.unmodifiableList(recentCards_);
+          bitField0_ = (bitField0_ & ~0x00000008);
+        }
+        result.recentCards_ = recentCards_;
+      } else {
+        result.recentCards_ = recentCardsBuilder_.build();
       }
     }
 
@@ -517,6 +608,32 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000004;
         onChanged();
       }
+      if (recentCardsBuilder_ == null) {
+        if (!other.recentCards_.isEmpty()) {
+          if (recentCards_.isEmpty()) {
+            recentCards_ = other.recentCards_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+          } else {
+            ensureRecentCardsIsMutable();
+            recentCards_.addAll(other.recentCards_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.recentCards_.isEmpty()) {
+          if (recentCardsBuilder_.isEmpty()) {
+            recentCardsBuilder_.dispose();
+            recentCardsBuilder_ = null;
+            recentCards_ = other.recentCards_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+            recentCardsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetRecentCardsFieldBuilder() : null;
+          } else {
+            recentCardsBuilder_.addAllMessages(other.recentCards_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -566,6 +683,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 34: {
+              com.toptomcruise.missy.v2.ChatCardRef m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.ChatCardRef.parser(),
+                      extensionRegistry);
+              if (recentCardsBuilder_ == null) {
+                ensureRecentCardsIsMutable();
+                recentCards_.add(m);
+              } else {
+                recentCardsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 34
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1057,6 +1187,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000004;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.ChatCardRef> recentCards_ =
+      java.util.Collections.emptyList();
+    private void ensureRecentCardsIsMutable() {
+      if (!((bitField0_ & 0x00000008) != 0)) {
+        recentCards_ = new java.util.ArrayList<com.toptomcruise.missy.v2.ChatCardRef>(recentCards_);
+        bitField0_ |= 0x00000008;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> recentCardsBuilder_;
+
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatCardRef> getRecentCardsList() {
+      if (recentCardsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(recentCards_);
+      } else {
+        return recentCardsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public int getRecentCardsCount() {
+      if (recentCardsBuilder_ == null) {
+        return recentCards_.size();
+      } else {
+        return recentCardsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef getRecentCards(int index) {
+      if (recentCardsBuilder_ == null) {
+        return recentCards_.get(index);
+      } else {
+        return recentCardsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder setRecentCards(
+        int index, com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (recentCardsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureRecentCardsIsMutable();
+        recentCards_.set(index, value);
+        onChanged();
+      } else {
+        recentCardsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder setRecentCards(
+        int index, com.toptomcruise.missy.v2.ChatCardRef.Builder builderForValue) {
+      if (recentCardsBuilder_ == null) {
+        ensureRecentCardsIsMutable();
+        recentCards_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        recentCardsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder addRecentCards(com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (recentCardsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureRecentCardsIsMutable();
+        recentCards_.add(value);
+        onChanged();
+      } else {
+        recentCardsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder addRecentCards(
+        int index, com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (recentCardsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureRecentCardsIsMutable();
+        recentCards_.add(index, value);
+        onChanged();
+      } else {
+        recentCardsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder addRecentCards(
+        com.toptomcruise.missy.v2.ChatCardRef.Builder builderForValue) {
+      if (recentCardsBuilder_ == null) {
+        ensureRecentCardsIsMutable();
+        recentCards_.add(builderForValue.build());
+        onChanged();
+      } else {
+        recentCardsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder addRecentCards(
+        int index, com.toptomcruise.missy.v2.ChatCardRef.Builder builderForValue) {
+      if (recentCardsBuilder_ == null) {
+        ensureRecentCardsIsMutable();
+        recentCards_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        recentCardsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder addAllRecentCards(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.ChatCardRef> values) {
+      if (recentCardsBuilder_ == null) {
+        ensureRecentCardsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, recentCards_);
+        onChanged();
+      } else {
+        recentCardsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder clearRecentCards() {
+      if (recentCardsBuilder_ == null) {
+        recentCards_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000008);
+        onChanged();
+      } else {
+        recentCardsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public Builder removeRecentCards(int index) {
+      if (recentCardsBuilder_ == null) {
+        ensureRecentCardsIsMutable();
+        recentCards_.remove(index);
+        onChanged();
+      } else {
+        recentCardsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef.Builder getRecentCardsBuilder(
+        int index) {
+      return internalGetRecentCardsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getRecentCardsOrBuilder(
+        int index) {
+      if (recentCardsBuilder_ == null) {
+        return recentCards_.get(index);  } else {
+        return recentCardsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+         getRecentCardsOrBuilderList() {
+      if (recentCardsBuilder_ != null) {
+        return recentCardsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(recentCards_);
+      }
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef.Builder addRecentCardsBuilder() {
+      return internalGetRecentCardsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef.Builder addRecentCardsBuilder(
+        int index) {
+      return internalGetRecentCardsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatCardRef.Builder> 
+         getRecentCardsBuilderList() {
+      return internalGetRecentCardsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+        internalGetRecentCardsFieldBuilder() {
+      if (recentCardsBuilder_ == null) {
+        recentCardsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder>(
+                recentCards_,
+                ((bitField0_ & 0x00000008) != 0),
+                getParentForChildren(),
+                isClean());
+        recentCards_ = null;
+      }
+      return recentCardsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnRequest)

@@ -260,6 +260,8 @@ class DealFakeCloud(
     /** 改期限的回覆：雲端讀懂後換成這一天。 */
     var replyDueDate = ""
     var todoCreateGate: CompletableDeferred<Unit>? = null
+    /** 這一句內容的待辦雲端不收（票 #420：好幾筆裡一筆失敗）。 */
+    var rejectTodoText: String? = null
 
     fun todosOf(dealId: String): List<TodoCard> = dealTodos[dealId].orEmpty()
 
@@ -298,6 +300,7 @@ class DealFakeCloud(
         todoCreateCalls += TodoCreateCall(dealId, clientId, body.text, body.dueDate)
         if (offline) throw ApiException.network(IOException("offline"))
         todoCreateGate?.await()
+        if (body.text == rejectTodoText) throw ApiException("invalid_request", 400, "這一件寫不進去")
         val result = todoReceipts[clientId] ?: run {
             if (dealId !in serverDeals) throw ApiException("not_found", 404, "找不到這個商機")
             val todo = todoCard {

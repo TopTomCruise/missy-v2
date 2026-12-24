@@ -64,4 +64,14 @@ public interface ChatCardRefOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDraftIdBytes();
+
+  /**
+   * <pre>
+   * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+   * </pre>
+   *
+   * <code>uint32 turns_ago = 5 [json_name = "turnsAgo"];</code>
+   * @return The turnsAgo.
+   */
+  int getTurnsAgo();
 }

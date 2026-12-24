@@ -5,7 +5,7 @@
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
-import { fold, queryTodos, taipeiDay, textOf, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
+import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { ChatLookups } from "./chatTools";
 import { isClosedStage, readClose } from "./dealExpectedClose";
 import type { SqlExecutor } from "./migrations";
@@ -45,6 +45,7 @@ export interface DealQuery {
 export interface DealHit {
   readonly dealId: string;
   readonly name: string;
+  readonly brandId: string;
   readonly brandName: string;
   readonly stage: DealStage;
   readonly closeDate: string;
@@ -62,7 +63,30 @@ export interface ContactHit {
   readonly contactId: string;
   readonly name: string;
   readonly title: string;
+  readonly brandIds: readonly string[];
   readonly brandNames: readonly string[];
+}
+
+export type ChatRecordKind = "todo" | "brand" | "deal" | "contact";
+
+/** 指名的一筆（票 #420）。 */
+export interface ChatRecordRef {
+  readonly kind: ChatRecordKind;
+  readonly id: string;
+}
+
+/** 指名那一筆現在的樣子；`brandIds` 只有這個帳號還在的品牌。 */
+export interface ChatRecord extends ChatRecordRef {
+  /** 名稱；待辦是內容。 */
+  readonly name: string;
+  readonly brandIds: readonly string[];
+  readonly brandNames: readonly string[];
+  /** 掛在哪個商機（商機自己就是它）；沒有是空字串。 */
+  readonly dealId: string;
+  readonly dealName: string;
+  readonly draftId: string;
+  readonly due: string;
+  readonly done: boolean;
 }
 
 const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] => sql.exec(query, ...args).toArray() as Row[];
@@ -137,6 +161,7 @@ export function queryDeals(sql: SqlExecutor, brands: readonly BrandName[], query
       return {
         dealId: textOf(row, "deal_id"),
         name: textOf(row, "short_name"),
+        brandId: textOf(row, "brand_id"),
         brandName: names.get(textOf(row, "brand_id")) ?? "",
         stage: stageOf(row),
         closeDate: close.date ?? "",
@@ -167,16 +192,56 @@ export function queryContacts(sql: SqlExecutor, brands: readonly BrandName[], qu
     .map((row) => ({ contactId: textOf(row, "contact_id"), name: textOf(row, "name"), title: textOf(row, "title") }))
     .filter((row) => query.brandId === undefined || (links.get(row.contactId) ?? []).includes(query.brandId))
     .filter((row) => keyword === "" || fold(`${row.name}\n${row.title}`).includes(keyword))
-    .map((row) => ({ ...row, brandNames: (links.get(row.contactId) ?? []).flatMap((id) => names.get(id) ?? []) }));
+    .map((row) => {
+      const brandIds = (links.get(row.contactId) ?? []).filter((id) => names.has(id));
+      return { ...row, brandIds, brandNames: brandIds.flatMap((id) => names.get(id) ?? []) };
+    });
+}
+
+/** 照順序回每一筆現在的樣子；這個帳號沒有的、刪掉的是 null。 */
+export function queryRecords(sql: SqlExecutor, brands: readonly BrandName[], refs: readonly ChatRecordRef[]): (ChatRecord | null)[] {
+  const names = new Map(brands.map((brand) => [brand.brandId, brand.displayName]));
+  const blank = { dealId: "", dealName: "", draftId: "", due: "", done: false };
+  const at = (ref: ChatRecordRef, name: string, brandIds: readonly string[], rest: Partial<ChatRecord> = {}): ChatRecord => {
+    const own = brandIds.filter((id) => names.has(id));
+    return { ...blank, ...ref, name, brandIds: own, brandNames: own.flatMap((id) => names.get(id) ?? []), ...rest };
+  };
+  let deals: DealHit[] | undefined;
+  let contacts: ContactHit[] | undefined;
+  return refs.map((ref) => {
+    switch (ref.kind) {
+      case "brand": {
+        const name = names.get(ref.id);
+        return name === undefined ? null : at(ref, name, [ref.id]);
+      }
+      case "deal": {
+        deals ??= queryDeals(sql, brands, { status: "all", order: "close" });
+        const hit = deals.find((deal) => deal.dealId === ref.id);
+        return hit === undefined ? null : at(ref, hit.name, [hit.brandId], { dealId: hit.dealId, dealName: hit.name, due: hit.closeDate });
+      }
+      case "contact": {
+        contacts ??= queryContacts(sql, brands, {});
+        const hit = contacts.find((contact) => contact.contactId === ref.id);
+        return hit === undefined ? null : at(ref, hit.name, hit.brandIds);
+      }
+      case "todo": {
+        const hit = todoById(sql, ref.id);
+        if (hit === null) return null;
+        const rest = { dealId: hit.dealId, dealName: hit.dealName, draftId: hit.draftId, due: hit.dueDate, done: hit.done };
+        return at(ref, hit.text, [hit.brandId], rest);
+      }
+    }
+  });
 }
 
 export type ChatLookupRequest =
   | { readonly of: "todos"; readonly query: TodoQuery; readonly nowMs: number }
   | { readonly of: "brands"; readonly query: BrandQuery; readonly nowMs: number }
   | { readonly of: "deals"; readonly query: DealQuery }
-  | { readonly of: "contacts"; readonly query: ContactQuery };
+  | { readonly of: "contacts"; readonly query: ContactQuery }
+  | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] };
 
-export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[];
+export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | (ChatRecord | null)[];
 
 /** `brands` 是這個帳號的品牌清單（手機清單同一份）。 */
 export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], request: ChatLookupRequest): ChatLookupHits {
@@ -189,15 +254,18 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
       return queryDeals(sql, brands, request.query);
     case "contacts":
       return queryContacts(sql, brands, request.query);
+    case "records":
+      return queryRecords(sql, brands, request.refs);
   }
 }
 
-/** 把「送一個查詢、拿回結果」包成工具用的四個讀取。回來的種類由送出去的 `of` 決定。 */
+/** 把「送一個查詢、拿回結果」包成工具用的讀取。回來的種類由送出去的 `of` 決定。 */
 export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<ChatLookupHits>, now: () => number): ChatLookups {
   return {
     todos: async (query) => (await run({ of: "todos", query, nowMs: now() })) as TodoHit[],
     brands: async (query) => (await run({ of: "brands", query, nowMs: now() })) as BrandHit[],
     deals: async (query) => (await run({ of: "deals", query })) as DealHit[],
     contacts: async (query) => (await run({ of: "contacts", query })) as ContactHit[],
+    records: async (refs) => (await run({ of: "records", refs })) as (ChatRecord | null)[],
   };
 }

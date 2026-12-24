@@ -71,6 +71,9 @@ internal class ContactCardController(
     /** 查詢拿出的那一位（雲端 id）；手機上還沒有回 null。 */
     fun cloudState(cloudId: String): ContactCardState? = repository()?.localContactId(cloudId)?.let(::state)
 
+    /** 手機上這一位在雲端的編號；還沒上雲是 null。 */
+    fun cloudId(contactId: String): String? = contact(contactId)?.cloudContactId
+
     fun contact(contactId: String): Contact? {
         val hidden = repository()?.contactCloud?.deletes?.hides(contactId) == true
         return if (hidden) null else store()?.contact(contactId)

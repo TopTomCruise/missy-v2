@@ -292,6 +292,56 @@ public object ChatTurnResponseKt {
     public fun clearTotal() {
       _builder.clearTotal()
     }
+
+    /**
+     * ```
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * ```
+     *
+     * `string done_reply = 6 [json_name = "doneReply"];`
+     */
+    public var doneReply: kotlin.String
+      @kotlin.jvm.JvmName("getDoneReply")
+        get() = _builder.doneReply
+      @kotlin.jvm.JvmName("setDoneReply")
+        set(value) {
+        _builder.doneReply = value
+      }
+    /**
+     * ```
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * ```
+     *
+     * `string done_reply = 6 [json_name = "doneReply"];`
+     */
+    public fun clearDoneReply() {
+      _builder.clearDoneReply()
+    }
+
+    /**
+     * ```
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * ```
+     *
+     * `string notes = 7 [json_name = "notes"];`
+     */
+    public var notes: kotlin.String
+      @kotlin.jvm.JvmName("getNotes")
+        get() = _builder.notes
+      @kotlin.jvm.JvmName("setNotes")
+        set(value) {
+        _builder.notes = value
+      }
+    /**
+     * ```
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * ```
+     *
+     * `string notes = 7 [json_name = "notes"];`
+     */
+    public fun clearNotes() {
+      _builder.clearNotes()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
