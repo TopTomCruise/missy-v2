@@ -1855,8 +1855,10 @@ class ContactUiJourneyTest {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         openAddAndScanSheet()
         val gate = CompletableDeferred<CardOcrResult>()
+        var started = false
         var cancelled = false
         presenter.cardRecognizer = { _, _ ->
+            started = true
             try {
                 gate.await()
             } finally {
@@ -1876,6 +1878,8 @@ class ContactUiJourneyTest {
         assertTrue(textExists("取消"))
         assertTrue(textExists("改成自己輸入"))
 
+        // 「辨識中」比辨識器真的開始早一步；沒開始就取消的話，下面的 cancelled 永遠等不到。
+        awaitPresenter { started }
         clickTag("card-scan-cancel")
         awaitPresenter { presenter.ui.value.contactEditor?.scan == null }
         awaitPresenter { cancelled }
@@ -3529,7 +3533,7 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
         presenter.openDeal(this.dealId)
         awaitPresenter { presenter.ui.value.dealPage != null }
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
     }
 
     private fun openMail() {

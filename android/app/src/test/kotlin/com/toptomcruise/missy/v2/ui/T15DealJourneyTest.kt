@@ -301,6 +301,7 @@ class T15DealJourneyTest {
         presenter.openDeal(dealA)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
         waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
         val oldTexts = normalizedTexts("missy-screen:Deal")
         assertFalse("原案不該還看得到這場的待辦：$oldTexts", oldTexts.contains("整理 POS 欄位對照表寄給林經理"))
         assertFalse("原案不該還看得到這場的事實：$oldTexts", oldTexts.contains("預算由總部核准"))
@@ -448,6 +449,21 @@ class T15DealJourneyTest {
         runBlocking { deals.refreshBrand(brandId) }
         waitForText("下一步：整理 POS 欄位對照表")
         compose.onAllNodes(hasText("還沒讀到下一步")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 讀失敗的商機頁_不當成讀取中_其餘區塊照舊() {
+        seedTwoDeals()
+        api.offline = true
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
+        waitForText("還沒讀到下一步")
+
+        presenter.openDeal(dealA)
+
+        waitForText("還沒讀到商機資料")
+        waitForTag("status-update-open")
     }
 
     @Test
@@ -2410,6 +2426,25 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 商機內容還在讀時_會被推走的區塊先不出現_讀到後點得到() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A.toBuilder().setOccurredAt(timestampOf("2026-12-11T02:00:00Z")).build())
+        val snapshots = CompletableDeferred<Unit>()
+        api.snapshotGate = snapshots
+        openBrandPage()
+        clickTag("deal-open-card:$dealA")
+
+        // 事實和待辦一回來就長在這些上面：先出現的話，手指按下去時它已經被推走了。
+        waitForTag("deal-data-loading")
+        listOf("timeline:draft_a", "status-update-open", "note-add", "progress-all").forEach { assertEquals(it, 0, tagCount(it)) }
+
+        snapshots.complete(Unit)
+        clickScrolled("timeline:draft_a")
+
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_a" }
+    }
+
+    @Test
     fun 系統猜的歸屬改到別的商機_往來節點跟著移走() {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)
@@ -2716,6 +2751,7 @@ class T15DealJourneyTest {
         openBrandPage()
         clickTag("deal-open-card:$dealId")
         waitForTag("stage-ladder")
+        compose.waitForDealLoaded()
     }
 
     private fun ladderOrNull(): String? = compose.onAllNodes(tagMatcher("stage-ladder"))

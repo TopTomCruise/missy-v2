@@ -1389,7 +1389,7 @@ class DealTodoJourneyTest {
             presenter.ui.value.screen == T1Screen.Deal && presenter.ui.value.dealPage?.dealId == dealId
         }
         compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Deal"), 10_000)
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
     }
 
     private fun seedDeal(

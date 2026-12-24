@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -1328,3 +1330,7 @@ fun dealTodo(id: String, draftId: String, text: String, dueDate: String = "2026-
         this.dueDate = dueDate
     }
 }
+
+/** 商機頁第一次讀取時，進度條以下只畫骨架（票 #413）：要看或要按內容的測試，開頁後先等讀完。 */
+internal fun ComposeTestRule.waitForDealLoaded() =
+    waitUntil(10_000) { onAllNodes(hasTestTag("deal-data-loading")).fetchSemanticsNodes().isEmpty() }

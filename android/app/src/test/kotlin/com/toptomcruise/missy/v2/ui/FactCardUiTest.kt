@@ -572,7 +572,7 @@ class FactCardUiTest {
         compose.waitUntilAtLeastOneExists(tagMatcher("deal-open-card:$dealId"), 10_000)
         compose.onNodeWithTag("deal-open-card:$dealId").performClick()
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealId }
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
     }
 
     private fun hasText(text: String): SemanticsMatcher = SemanticsMatcher("文字包含 $text") { node ->

@@ -152,7 +152,7 @@ class ChatDealJourneyTest {
         compose.runOnUiThread { presenter.value.openBrand(api.serverDeals.getValue(dealId).brandId) }
         settle { exists("deal-open-card:$dealId") }
         compose.onNodeWithTag("deal-open-card:$dealId").performScrollTo().performClick()
-        settle { exists("deal-title") }
+        settle { exists("deal-title") && !exists("deal-data-loading") }
         assertSays("週年慶加碼")
         compose.onNodeWithTag("deal-title").performClick()
         settle { exists("deal-name-input") }
@@ -408,7 +408,7 @@ class ChatDealJourneyTest {
         compose.runOnUiThread { presenter.value.openBrand(api.serverDeals.getValue(dealId).brandId) }
         settle { exists("deal-open-card:$dealId") }
         compose.onNodeWithTag("deal-open-card:$dealId").performScrollTo().performClick()
-        settle { exists("deal-title") }
+        settle { exists("deal-title") && !exists("deal-data-loading") }
         compose.runOnUiThread { presenter.value.openNote(null) }
         compose.waitForIdle()
         compose.runOnUiThread { presenter.value.submitNote("電話裡說下週三看報價", java.time.LocalDate.of(2025, 12, 17)) }
