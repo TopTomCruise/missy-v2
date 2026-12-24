@@ -68,7 +68,7 @@ private const val SNOOZE_LABEL = "明天再提"
 @Composable
 internal fun HomeBriefSection(cards: List<BriefCardView>, online: Boolean, actions: T1Actions) {
     if (cards.isEmpty()) return
-    HomeSection(title = "今天先追", meta = "${cards.size} 家")
+    HomeSection(title = "今天先追", meta = numberWithUnit(cards.size, "家"))
     cards.forEach { view ->
         key("brief:${view.card.itemId}") { BriefCard(view, online, actions) }
     }
