@@ -242,6 +242,9 @@ class DealFakeCloud(
     private val todoUndoReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.UndoCreateTodoResult>()
     private var chatTodoCounter = 0
     var dropNextTodoResponse = false
+
+    /** 改期限的回覆：雲端讀懂後換成這一天。 */
+    var replyDueDate = ""
     var todoCreateGate: CompletableDeferred<Unit>? = null
 
     fun todosOf(dealId: String): List<TodoCard> = dealTodos[dealId].orEmpty()
@@ -262,6 +265,7 @@ class DealFakeCloud(
             TodoActionKind.TODO_ACTION_KIND_COMPLETE -> next.state = TodoState.TODO_STATE_DONE
             TodoActionKind.TODO_ACTION_KIND_REMOVE -> next.state = TodoState.TODO_STATE_DISMISSED
             TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT -> next.text = action.text
+            TodoActionKind.TODO_ACTION_KIND_REPLY -> next.due = todo.due.toBuilder().setDueDate(replyDueDate).build()
             else -> Unit
         }
         replaceTodo(next.build())
@@ -603,8 +607,12 @@ class DealFakeCloud(
     /** 慢網路：連案子清單都還沒回來（剛登入，票 #337）。 */
     var dealListGate: CompletableDeferred<Unit>? = null
 
+    /** 清單讀不到（上游暫時失敗），其他照常。 */
+    var dealListFails = false
+
     override suspend fun listDeals(brandId: String): DealList {
         if (offline) throw ApiException.network(IOException("offline"))
+        if (dealListFails) throw ApiException("upstream_unavailable", 503, "暫時連不上")
         dealListGate?.await()
         return DealList.newBuilder()
             .setWorkspaceId("ws_test")

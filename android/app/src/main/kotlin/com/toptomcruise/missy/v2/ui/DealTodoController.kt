@@ -51,11 +51,13 @@ internal class DealTodoController(
     private val repository: () -> MissyRepository?,
     private val toSync: (MutationSyncUi) -> MutationSyncView,
 ) {
-    /** 掛之前先重讀一次（別處剛開、剛成交的也算）。 */
-    suspend fun dealsOf(brandId: String): List<TodoDealView> {
-        val data = repository() ?: return emptyList()
-        data.refreshBrandDeals(brandId)
-        return data.localDeals(brandId).map {
+    /** 掛之前先重讀一次（別處剛開、剛成交的也算）。null＝沒讀到、手機上也沒有：不能當成一個都沒有。 */
+    suspend fun dealsOf(brandId: String): List<TodoDealView>? {
+        val data = repository() ?: return null
+        val read = data.refreshBrandDeals(brandId)
+        val local = data.localDeals(brandId)
+        if (!read && local.isEmpty()) return null
+        return local.map {
             val open = it.stage != DealStage.DEAL_STAGE_WON && it.stage != DealStage.DEAL_STAGE_LOST
             TodoDealView(it.dealId, it.shortName, open)
         }

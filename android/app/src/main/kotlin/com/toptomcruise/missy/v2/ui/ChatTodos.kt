@@ -63,6 +63,8 @@ internal class ChatTodos(
             wanted
         }
         if (target.dealId.isEmpty() && !target.newDeal) target = choose(data, at, target) ?: return
+        // 同一句已經順手開過的（兩件各按一次再試、各按「開新的」）就掛那一個。
+        if (target.dealId.isEmpty()) alreadyOpened(data, at)?.let { target = on(target, it) }
         markSending(data, at, target.text, target)
         if (target.dealId.isEmpty()) {
             val opened = names.createFromChat(at.brandId, UNNAMED_DEAL_NAME, "cm_deal_auto_${at.userId}_${at.index}")
@@ -100,6 +102,10 @@ internal class ChatTodos(
         }
         val deals = todos.dealsOf(at.brandId)
         if (repository() !== data) return null
+        if (deals == null) {
+            notMade(data, at, wanted.text, DEALS_UNREAD, wanted)
+            return null
+        }
         if (wanted.dealName.isNotBlank()) {
             deals.singleOrNull { sameDealName(it.name, wanted.dealName) }?.let { return on(wanted, it.dealId) }
         }
@@ -134,6 +140,13 @@ internal class ChatTodos(
     private fun opener(data: MissyRepository, userId: String, dealIds: List<String>): String? = made(data, userId)
         .mapNotNull { pending(it) }
         .firstOrNull { it.newDeal && it.dealId in dealIds }
+        ?.dealId
+
+    /** 這一則替這一家順手開、現在還在的那一案（不管那件待辦最後有沒有加成）。 */
+    private fun alreadyOpened(data: MissyRepository, at: ChatChildAttempt): String? = data.chat.log.entries()
+        .filter { it.id.startsWith("${at.userId}:") }
+        .mapNotNull(::pending)
+        .firstOrNull { it.newDeal && it.dealId.isNotEmpty() && it.brandId == at.brandId && todos.dealName(it.dealId) != null }
         ?.dealId
 
     private fun made(data: MissyRepository, userId: String): List<ChatEntry> = data.chat.log.entries()
@@ -192,6 +205,7 @@ internal class ChatTodos(
 
     private companion object {
         const val OPENED_DEAL = "先開了一個「$UNNAMED_DEAL_NAME」。"
+        const val DEALS_UNREAD = "現在讀不到這家的商機"
         val DEAL_MADE = setOf(ChatState.DEAL_CREATED, ChatState.DEAL_RENAMED_UNNAMED)
         val DEAL_NOT_MADE = setOf(ChatState.DEAL_FAILED, ChatState.DEAL_UNCONFIRMED)
     }

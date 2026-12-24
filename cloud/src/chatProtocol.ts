@@ -167,7 +167,7 @@ const CONTACT_NAME_TOO_LONG_REPLY = `聯絡人姓名最多 ${MAX_CONTACT_NAME_CH
 const ASK_DEAL_NAME_REPLY = "商機要叫什麼名字？";
 const DEAL_NAME_TOO_LONG_REPLY = `商機名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字，換個短一點的好嗎？`;
 const ASK_TODO_REPLY = "待辦要記什麼事？";
-const dueDroppedReply = (words: string): string => `「${words}」我不確定是哪一天，期限先沒填。`;
+const dueDroppedReply = (words: string): string => `${words === "" ? "" : `「${words}」`}我不確定是哪一天，期限先沒填。`;
 const OVER_LIMIT_REPLY = `一次最多做 ${MAX_CHAT_ACTIONS} 件事，剩下的再跟我說一次。`;
 const NOTHING_REPLY = "我還沒做任何事。可以再說一次你要什麼嗎？";
 
@@ -401,12 +401,10 @@ function dealCreate(fields: Record<string, unknown> | null, context: ChatContext
   const where = namedBrand(fields, name.value, "開", context, creating);
   if (!where.ok) return where;
   const allowDuplicate = fields["allowDuplicate"] === true && askedAbout(name.value, context.turns);
-  // 「另外開一個」要他自己講過才算數。
-  const separate = fields["separate"] === true && SEPARATE_WORDS.test(context.turns.at(-1)?.text ?? "");
+  // 要不要另外開由模型判斷（票 #373 決定 9）：開錯了卡片上按得回去，用題庫量。
+  const separate = fields["separate"] === true;
   return { ok: true, action: { action: "deal.create", brand: where.brand, shortName: name.value, allowDuplicate, separate } };
 }
-
-const SEPARATE_WORDS = /另外|另開|另一個|再開|多開/;
 
 /**
  * 待辦內容：裡面的數字、英文字和品牌名都要是他打過的；整句至少有一半的字出自他的話
@@ -436,12 +434,13 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   if (onlyNamed(text, context.turns)) return { ok: false, reply: `你是要新增待辦「${text}」嗎？` };
   const where = namedBrand(fields, text, "記", context, creating);
   if (!where.ok) return where;
-  // 他講時間用的那幾個字：有講但換不成日期表裡的某一天，就說明沒填。
+  // 他講時間用的那幾個字：有講但換不成日期表裡的某一天，或模型給了日期卻沒附原話，就說明沒填。
   const words = typeof fields["dueWords"] === "string" ? (typedByUser(fields["dueWords"], context.turns)?.trim() ?? "") : "";
   const dueDate = words === "" ? "" : dueWithinTable(fields["dueDate"], context.now ?? new Date());
   const dealName = typedField(fields["dealName"], context, MAX_DEAL_SHORT_NAME_CHARS);
   const action: DraftedAction = { action: "todo.add", brand: where.brand, text, dueDate, dealName };
-  return words !== "" && dueDate === "" ? { ok: true, action, note: dueDroppedReply(words) } : { ok: true, action };
+  const dropped = dueDate === "" && (words !== "" || (typeof fields["dueDate"] === "string" && fields["dueDate"] !== ""));
+  return dropped ? { ok: true, action, note: dueDroppedReply(words) } : { ok: true, action };
 }
 
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[]) => Materialized;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 票 #374、#375、#380 真模型評測：全虛構的 70 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374、#375、#380 真模型評測：全虛構的 77 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
@@ -34,7 +34,9 @@ export function describeAction(action) {
   }
   if (action.action === "deal.create") {
     const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
-    return `deal.create:${action.shortName}@${where}${action.allowDuplicate ? ":還是開" : ""}${action.separate ? ":另開" : ""}`;
+    // 回答同名確認的「要」本身就是另外開一個：這時有沒有標 separate 都對。
+    const kind = action.allowDuplicate ? ":還是開" : action.separate ? ":另開" : "";
+    return `deal.create:${action.shortName}@${where}${kind}`;
   }
   if (action.action === "todo.add") {
     // 內容的字句模型各次略有不同，另外用 todoWords 比關鍵字。

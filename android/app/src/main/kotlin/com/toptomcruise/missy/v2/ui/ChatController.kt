@@ -277,7 +277,7 @@ internal class ChatController(
                 return
             }
             if (repository() !== data) return
-            unmask(response, mask).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
+            unmask(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
         }
         execute(data, entry, plan)
     }
@@ -313,8 +313,10 @@ internal class ChatController(
             .build()
     }
 
-    private fun unmask(response: ChatTurnResponse, mask: PhoneMask): ChatTurnResponse {
-        val plan = response.toBuilder().setReply(mask.unmask(response.reply))
+    /** [said]＝這一次打的那句。 */
+    private fun unmask(response: ChatTurnResponse, mask: PhoneMask, said: String): ChatTurnResponse {
+        val reply = mask.unmask(response.reply) + if (numberNotKept(response, mask.mask(said))) PHONE_NOT_KEPT else ""
+        val plan = response.toBuilder().setReply(reply)
         response.actionsList.forEachIndexed { index, action ->
             if (action.hasBrandCreate()) {
                 val name = mask.unmask(action.brandCreate.displayName)
@@ -329,8 +331,9 @@ internal class ChatController(
                 plan.setActions(index, action.toBuilder().setDealCreate(action.dealCreate.toBuilder().setShortName(name)))
             }
             if (action.hasTodoAdd()) {
-                val said = action.todoAdd
-                val restored = said.toBuilder().setText(mask.unmask(said.text)).setDealName(mask.unmask(said.dealName))
+                val wanted = action.todoAdd
+                // 待辦不存號碼（票 #375）：代號不換回，改寫成「電話」才送雲端。
+                val restored = wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text)).setDealName(mask.unmask(wanted.dealName))
                 plan.setActions(index, action.toBuilder().setTodoAdd(restored))
             }
             if (action.hasContactCreate()) {
@@ -347,6 +350,14 @@ internal class ChatController(
             }
         }
         return plan.build()
+    }
+
+    /** 這次要記待辦、而他打的號碼沒有一起加進某位聯絡人：要跟他說一聲。 */
+    private fun numberNotKept(response: ChatTurnResponse, said: String): Boolean {
+        val todos = response.actionsList.filter(ChatAction::hasTodoAdd)
+        if (todos.isEmpty()) return false
+        val saved = response.actionsList.filter(ChatAction::hasContactCreate).flatMap { it.contactCreate.phonesList }
+        return (PhoneMask.codes(said) + todos.flatMap { PhoneMask.codes(it.todoAdd.text) } - saved.toSet()).isNotEmpty()
     }
 
     private fun parse(json: String): ChatTurnResponse? = runCatching {
@@ -604,6 +615,7 @@ internal class ChatController(
         val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING)
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
+        const val PHONE_NOT_KEPT = "號碼沒有存進待辦，要留的話跟我說加到誰的聯絡人。"
     }
 }
 

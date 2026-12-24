@@ -172,7 +172,7 @@ describe("對話加待辦", () => {
     expect(result.body.reply).toContain("期限");
   });
 
-  it("他沒講日期、模型自己填了一天：不收，也不多話", async () => {
+  it("模型填了一天、沒附他講時間的原話：不收，回話說期限沒填", async () => {
     const { send } = await chatWith(["山霧美業"], () => ({
       reply: "",
       actions: [todo({ text: "給報價", brandName: "山霧美業", dueDate: taipei(2) })],
@@ -181,7 +181,7 @@ describe("對話加待辦", () => {
     const result = await send([user("山霧美業要給報價")]);
 
     expect(only(result.body.actions)[0]?.todoAdd?.dueDate).toBeUndefined();
-    expect(result.body.reply ?? "").toBe("");
+    expect(result.body.reply).toBe("我不確定是哪一天，期限先沒填。");
   });
 
   it.each([
@@ -243,16 +243,24 @@ describe("對話加待辦", () => {
   });
 
   it.each([
-    ["他明講另外開一個", "山霧美業另外開一個商機：週年慶", true],
-    ["只說新增", "山霧美業新增商機：週年慶", undefined],
-  ])("%s", async (_case, words, separate) => {
+    ["他明講另外開一個", [user("山霧美業另外開一個商機：週年慶")]],
+    ["先講另外開、Missy 問名字、他只回名字", [user("山霧美業另外開一個商機"), missy("商機要叫什麼名字？"), user("週年慶")]],
+  ])("%s：照模型判斷，另外開", async (_case, turns) => {
     const { send } = await chatWith(["山霧美業"], () => ({
       reply: "",
       actions: [deal({ name: "週年慶", brandName: "山霧美業", separate: true })],
     }));
 
-    const result = await send([user(words)]);
+    const result = await send(turns);
 
-    expect(only(result.body.actions)[0]?.dealCreate?.separate).toBe(separate);
+    expect(only(result.body.actions)[0]?.dealCreate?.separate).toBe(true);
+  });
+
+  it("模型沒說另開：就是沒有", async () => {
+    const { send } = await chatWith(["山霧美業"], () => ({ reply: "", actions: [deal({ name: "週年慶", brandName: "山霧美業" })] }));
+
+    const result = await send([user("山霧美業新增商機：週年慶")]);
+
+    expect(only(result.body.actions)[0]?.dealCreate?.separate).toBeUndefined();
   });
 });
