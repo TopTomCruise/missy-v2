@@ -15,7 +15,8 @@
     "dev:integration": "vite --config vite.integration.config.mts",
     "build:staging": "cf build --mode staging",
     "deploy:staging": "cf deploy --mode staging",
-    "eval:event-judgement": "node scripts/eventJudgementEval.mjs"
+    "eval:event-judgement": "node scripts/eventJudgementEval.mjs",
+    "eval:morning-brief": "node scripts/morningBriefEval.mjs"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
