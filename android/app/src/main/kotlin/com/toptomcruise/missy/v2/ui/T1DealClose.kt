@@ -44,6 +44,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.Instant
@@ -94,7 +95,7 @@ private fun CloseBasis(basis: ExpectedCloseBasis, onOpen: (String) -> Unit) {
     ) {
         if (gone) {
             T1Text("原文已刪", MissyType.meta)
-            Meta(noOrphan("逐字稿 · ${T1Format.date(basis.occurredAt.seconds * 1000)}"))
+            Meta(noOrphan(metaLine(listOf("逐字稿", T1Format.date(basis.occurredAt.seconds * 1000)))))
         } else {
             T1Text(noOrphan("「${basis.quote}」"), MissyType.meta)
             CloseTag(if (draftId.isEmpty()) "更新狀況" else "會後草稿")
