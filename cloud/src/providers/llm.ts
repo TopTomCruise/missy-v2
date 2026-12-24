@@ -1,5 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
-import { materializeChatPlan, type ChatContext, type ChatPlan } from "../chatProtocol";
+import type { ChatContext } from "../chatProtocol";
+import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
@@ -140,14 +141,38 @@ export interface DealUpdateRequest {
   readonly context: DealUpdateDealContext;
 }
 
-/** 票 #374：對話一輪。品牌清單由雲端自己讀，對話內容只在這次請求裡用。 */
+/** 模型叫的一個工具；`arguments` 是還沒驗過的原始 JSON。 */
+export interface ChatToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly arguments: Record<string, unknown>;
+}
+
+export type ChatStepMessage =
+  | { readonly role: "user"; readonly content: string }
+  | { readonly role: "assistant"; readonly reasoning: string; readonly toolCalls: readonly ChatToolCall[] }
+  | { readonly role: "tool"; readonly toolCallId: string; readonly content: string };
+
+/** 票 #374、#419：對話的一次模型呼叫。對話內容只在這次請求裡用。 */
 export interface ChatRequest {
   readonly workspaceId: WorkspaceId;
   readonly context: ChatContext;
+  readonly system: string;
+  /** 第一則一定是使用者訊息。 */
+  readonly messages: readonly ChatStepMessage[];
+  readonly tools: readonly ChatToolSpec[];
+  /** 整句話共用的時限（epoch ms）。 */
+  readonly deadlineAt: number;
+}
+
+export interface ChatStep {
+  readonly toolCalls: readonly ChatToolCall[];
+  readonly reasoning: string;
 }
 
 export interface LlmClient {
-  chat(request: ChatRequest): Promise<LlmResult<ChatPlan>>;
+  /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
+  chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
   draft(request: DraftRequest): Promise<DraftResult>;
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
@@ -163,7 +188,7 @@ export interface FakeLlmOptions {
   readonly draft?: (request: DraftRequest) => DraftPlan | SummarizeFailure;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
   readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
-  /** 與 dealUpdate 一樣回傳原始模型 JSON。 */
+  /** 與 dealUpdate 一樣回傳原始模型 JSON：就是收尾工具的引數（沒查資料的一句）。 */
   readonly chat?: (request: ChatRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
@@ -280,9 +305,8 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       if (options.failure !== undefined) return { ok: false, failure: options.failure };
       const raw = options.chat === undefined ? { reply: "", actions: [] } : await options.chat(request);
       if (typeof raw === "number") return { ok: false, failure: raw };
-      const plan = materializeChatPlan(raw, request.context);
-      if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
-      return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+      const step: ChatStep = { toolCalls: [{ id: "call_fake", name: "finish", arguments: { cards: [], ...(raw as Record<string, unknown>) } }], reasoning: "" };
+      return { ok: true, value: step, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async draft(request) {
       await sleep(options.delayMs ?? 0);

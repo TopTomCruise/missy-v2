@@ -77,10 +77,25 @@ public final class ChatProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ChatAction_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatCardRef_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatCardRef_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ChatTurnResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ChatTurnResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatTurnFailure_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatTurnFailure_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatTurnEvent_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatTurnEvent_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -135,15 +150,28 @@ public final class ChatProto {
       "ctCreateH\000R\rcontactCreate\022;\n\013deal_create" +
       "\030\007 \001(\0132\030.missy.v2.ChatDealCreateH\000R\ndeal" +
       "Create\0222\n\010todo_add\030\010 \001(\0132\025.missy.v2.Chat" +
-      "TodoAddH\000R\007todoAddB\010\n\006fields\"w\n\020ChatTurn" +
-      "Response\022\035\n\nrequest_id\030\001 \001(\tR\trequestId\022" +
-      "\024\n\005reply\030\002 \001(\tR\005reply\022.\n\007actions\030\003 \003(\0132\024" +
-      ".missy.v2.ChatActionR\007actions*N\n\010ChatRol" +
-      "e\022\031\n\025CHAT_ROLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROL" +
-      "E_USER\020\001\022\023\n\017CHAT_ROLE_MISSY\020\002Bg\n\031com.top" +
-      "tomcruise.missy.v2B\tChatProtoP\001\242\002\003MXX\252\002\010" +
-      "Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetada" +
-      "ta\352\002\tMissy::V2b\006proto3"
+      "TodoAddH\000R\007todoAddB\010\n\006fields\"}\n\013ChatCard" +
+      "Ref\022*\n\004kind\030\001 \001(\0162\026.missy.v2.ChatCardKin" +
+      "dR\004kind\022\016\n\002id\030\002 \001(\tR\002id\022\027\n\007deal_id\030\003 \001(\t" +
+      "R\006dealId\022\031\n\010draft_id\030\004 \001(\tR\007draftId\"\272\001\n\020" +
+      "ChatTurnResponse\022\035\n\nrequest_id\030\001 \001(\tR\tre" +
+      "questId\022\024\n\005reply\030\002 \001(\tR\005reply\022.\n\007actions" +
+      "\030\003 \003(\0132\024.missy.v2.ChatActionR\007actions\022+\n" +
+      "\005cards\030\004 \003(\0132\025.missy.v2.ChatCardRefR\005car" +
+      "ds\022\024\n\005total\030\005 \001(\rR\005total\"W\n\017ChatTurnFail" +
+      "ure\022\022\n\004code\030\001 \001(\tR\004code\022\030\n\007message\030\002 \001(\t" +
+      "R\007message\022\026\n\006status\030\003 \001(\rR\006status\"\247\001\n\rCh" +
+      "atTurnEvent\022\034\n\010progress\030\001 \001(\tH\000R\010progres" +
+      "s\0228\n\010response\030\002 \001(\0132\032.missy.v2.ChatTurnR" +
+      "esponseH\000R\010response\0225\n\007failure\030\003 \001(\0132\031.m" +
+      "issy.v2.ChatTurnFailureH\000R\007failureB\007\n\005ev" +
+      "ent*N\n\010ChatRole\022\031\n\025CHAT_ROLE_UNSPECIFIED" +
+      "\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022\023\n\017CHAT_ROLE_MISS" +
+      "Y\020\002*G\n\014ChatCardKind\022\036\n\032CHAT_CARD_KIND_UN" +
+      "SPECIFIED\020\000\022\027\n\023CHAT_CARD_KIND_TODO\020\001Bg\n\031" +
+      "com.toptomcruise.missy.v2B\tChatProtoP\001\242\002" +
+      "\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GP" +
+      "BMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -209,12 +237,30 @@ public final class ChatProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatAction_descriptor,
         new java.lang.String[] { "Action", "BrandCreate", "RecordingStart", "DealUpdateSubmit", "BrandRename", "ContactCreate", "DealCreate", "TodoAdd", "Fields", });
-    internal_static_missy_v2_ChatTurnResponse_descriptor =
+    internal_static_missy_v2_ChatCardRef_descriptor =
       getDescriptor().getMessageTypes().get(10);
+    internal_static_missy_v2_ChatCardRef_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatCardRef_descriptor,
+        new java.lang.String[] { "Kind", "Id", "DealId", "DraftId", });
+    internal_static_missy_v2_ChatTurnResponse_descriptor =
+      getDescriptor().getMessageTypes().get(11);
     internal_static_missy_v2_ChatTurnResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnResponse_descriptor,
-        new java.lang.String[] { "RequestId", "Reply", "Actions", });
+        new java.lang.String[] { "RequestId", "Reply", "Actions", "Cards", "Total", });
+    internal_static_missy_v2_ChatTurnFailure_descriptor =
+      getDescriptor().getMessageTypes().get(12);
+    internal_static_missy_v2_ChatTurnFailure_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatTurnFailure_descriptor,
+        new java.lang.String[] { "Code", "Message", "Status", });
+    internal_static_missy_v2_ChatTurnEvent_descriptor =
+      getDescriptor().getMessageTypes().get(13);
+    internal_static_missy_v2_ChatTurnEvent_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatTurnEvent_descriptor,
+        new java.lang.String[] { "Progress", "Response", "Failure", "Event", });
     descriptor.resolveAllFeaturesImmutable();
   }
 

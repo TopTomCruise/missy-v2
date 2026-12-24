@@ -47,7 +47,7 @@ public object ChatTurnResponseKt {
 
     /**
      * ```
-     * 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+     * 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
      * ```
      *
      * `string reply = 2 [json_name = "reply"];`
@@ -61,7 +61,7 @@ public object ChatTurnResponseKt {
       }
     /**
      * ```
-     * 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+     * 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
      * ```
      *
      * `string reply = 2 [json_name = "reply"];`
@@ -167,6 +167,130 @@ public object ChatTurnResponseKt {
 @kotlin.jvm.JvmName("clearActions")
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatAction, ActionsProxy>.clear() {
       _builder.clearActions()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class CardsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     */
+     public val cards: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.cardsList
+      )
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     * @param value The cards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.add(value: com.toptomcruise.missy.v2.ChatCardRef) {
+      _builder.addCards(value)
+    }
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     * @param value The cards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignCards")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatCardRef) {
+      add(value)
+    }
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     * @param values The cards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatCardRef>) {
+      _builder.addAllCards(values)
+    }
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     * @param values The cards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllCards")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatCardRef>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     * @param index The index to set the value at.
+     * @param value The cards to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setCards")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatCardRef) {
+      _builder.setCards(index, value)
+    }
+    /**
+     * ```
+     * 最多 5 張（票 #419）。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, CardsProxy>.clear() {
+      _builder.clearCards()
+    }
+
+    /**
+     * ```
+     * 查到的總共幾筆（程式算的）；沒拿卡片就是 0。
+     * ```
+     *
+     * `uint32 total = 5 [json_name = "total"];`
+     */
+    public var total: kotlin.Int
+      @kotlin.jvm.JvmName("getTotal")
+        get() = _builder.total
+      @kotlin.jvm.JvmName("setTotal")
+        set(value) {
+        _builder.total = value
+      }
+    /**
+     * ```
+     * 查到的總共幾筆（程式算的）；沒拿卡片就是 0。
+     * ```
+     *
+     * `uint32 total = 5 [json_name = "total"];`
+     */
+    public fun clearTotal() {
+      _builder.clearTotal()
     }
   }
 }

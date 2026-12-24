@@ -7,8 +7,8 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。
- * 雲端回「要做哪些動作」，由手機交給畫面按鈕用的同一個動作去做。
+ * 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
+ * 雲端回「要做哪些動作」與「拿哪幾張卡」，動作由手機交給畫面按鈕用的同一個動作去做。
  * </pre>
  *
  * Protobuf enum {@code missy.v2.ChatRole}

@@ -9,7 +9,7 @@ import {
   CalendarEventVerdict as CalendarEventVerdictEnum,
   type CalendarEventJudgementRequest,
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
-import { ChatActionSchema, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import { ChatActionSchema, ChatCardKind, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import {
   CreateDraftRequestSchema,
@@ -38,7 +38,9 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
-import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlan, type ChatPlannedAction } from "./chatProtocol";
+import { answerChat, type ChatAnswer } from "./chatLoop";
+import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
+import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlannedAction } from "./chatProtocol";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
   MAX_EVENT_JUDGEMENT_EXAMPLES,
@@ -104,6 +106,8 @@ type AppEnv = {
     judgement?: CallJudgementOutcome;
     /** 行程判斷成功時才寫入，日誌只記筆數與結果類別，不記標題。 */
     eventJudgements?: EventJudgementLog;
+    /** 串流回應送完才知道結果；請求日誌等它再寫。 */
+    streamOutcome?: Promise<ChatStreamOutcome>;
     /** 預設換發；「登出所有裝置」把自己也登出，所以不回 `x-missy-session`。 */
     renewal: "allow" | "suppress";
   };
@@ -417,11 +421,14 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
   }
 }
 
-function chatResponseJson(requestId: string, plan: ChatPlan): unknown {
-  return toJson(
-    ChatTurnResponseSchema,
-    create(ChatTurnResponseSchema, { requestId, reply: plan.reply, actions: plan.actions.map(chatAction) }),
-  );
+function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
+  return create(ChatTurnResponseSchema, {
+    requestId,
+    reply: answer.reply,
+    actions: answer.actions.map(chatAction),
+    cards: answer.cards.map(({ id, dealId, draftId }) => ({ kind: ChatCardKind.TODO, id, dealId, draftId })),
+    total: answer.total,
+  });
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -446,21 +453,26 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const routePath = c.get("routePath") ?? "unmatched";
     const judgement = c.get("judgement");
     const eventJudgements = c.get("eventJudgements");
-    logRequest({
-      evt: "request",
-      traceId: c.get("traceId"),
-      workspaceId: (c.get("ctx") as WorkspaceContext | undefined)?.workspaceId ?? null,
-      route,
-      method: c.req.method,
-      path: routePath,
-      status: c.res.status,
-      latencyMs: Math.max(0, deps.now() - started),
-      errorClass: c.get("errorClass"),
-      audioMs: null,
-      tokens: null,
-      ...(judgement === undefined ? {} : { judgement }),
-      ...(eventJudgements === undefined ? {} : { eventJudgements }),
-    });
+    const log = (status: number, errorClass: ErrorClass | "none"): void =>
+      logRequest({
+        evt: "request",
+        traceId: c.get("traceId"),
+        workspaceId: (c.get("ctx") as WorkspaceContext | undefined)?.workspaceId ?? null,
+        route,
+        method: c.req.method,
+        path: routePath,
+        status,
+        latencyMs: Math.max(0, deps.now() - started),
+        errorClass,
+        audioMs: null,
+        tokens: null,
+        ...(judgement === undefined ? {} : { judgement }),
+        ...(eventJudgements === undefined ? {} : { eventJudgements }),
+      });
+    const streaming = c.get("streamOutcome");
+    if (streaming === undefined) log(c.res.status, c.get("errorClass"));
+    // 手機斷線也要跑完：用量要結清，日誌要寫得出來。
+    else c.executionCtx.waitUntil(streaming.then((outcome) => log(outcome.status, outcome.errorClass)));
   });
 
   app.onError((error, c) => {
@@ -1269,7 +1281,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // ---------------------------------------------------------------- 對話（票 #374）
 
-  /** 只聽懂：不寫業務資料、不存對話內容；要做什麼交給手機用畫面上同一個動作去做。 */
+  /** 只讀：可以查這個帳號的資料，不寫業務資料、不存對話內容；要做什麼交給手機用畫面上同一個動作去做。 */
   registerRoute(app, { method: "POST", path: "/v1/chat/turns", name: "chat_turn" }, async (c) => {
     const ctx = workspace(c);
     let request: ChatTurnRequest;
@@ -1287,24 +1299,33 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const brands = await durableObject(c).brandCandidates(ctx);
     const context: ChatContext = { turns: checked.turns, brands, currentBrandId: request.currentBrandId };
 
-    let reservedDay: string | null = null;
-    let reservedTokens = 0;
-    let actualTokens: number | null = null;
-    let finished = false;
-    try {
-      const providers = providersFor(c.env);
-      reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));
-      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-      const understood = await providers.llm.chat({ workspaceId: ctx.workspaceId, context });
-      actualTokens = understood.usage?.totalTokens ?? null;
-      if (!understood.ok) throw mapSummarizeFailure(understood.failure);
-      finished = true;
-      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      return jsonResponse(chatResponseJson(request.requestId, understood.value), 200);
-    } catch (error) {
-      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      throw error;
-    }
+    const providers = providersFor(c.env);
+    const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));
+    // 額度在開串流之前扣：用完仍是 HTTP 429。
+    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+    const answer = async (onProgress?: (label: string) => void): Promise<ChatTurnResponse> => {
+      let actualTokens: number | null = null;
+      try {
+        const understood = await answerChat({
+          llm: providers.llm,
+          workspaceId: ctx.workspaceId,
+          context,
+          lookups: { todos: (query) => durableObject(c).chatTodos(ctx, query, deps.now()) },
+          ...(onProgress === undefined ? {} : { onProgress }),
+        });
+        actualTokens = understood.usage?.totalTokens ?? null;
+        if (!understood.ok) throw mapSummarizeFailure(understood.failure);
+        await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        return chatResponse(request.requestId, understood.value);
+      } catch (error) {
+        await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        throw error;
+      }
+    };
+    if (!wantsEventStream(c.req.header("accept"))) return jsonResponse(toJson(ChatTurnResponseSchema, await answer()), 200);
+    const stream = chatEventStream(answer);
+    c.set("streamOutcome", stream.outcome);
+    return stream.response;
   });
 
   // ---------------------------------------------------------------- 品牌

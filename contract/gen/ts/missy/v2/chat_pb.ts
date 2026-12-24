@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIooBCg5DaGF0RGVhbENyZWF0ZRISCgpzaG9ydF9uYW1lGAEgASgJEhIKCGJyYW5kX2lkGAIgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAMgASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAQgASgIEhAKCHNlcGFyYXRlGAUgASgIQgcKBWJyYW5kItQBCgtDaGF0VG9kb0FkZBIMCgR0ZXh0GAEgASgJEhAKCGR1ZV9kYXRlGAIgASgJEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSAASEQoJZGVhbF9uYW1lGAUgASgJEh4KEWRlYWxfYWN0aW9uX2luZGV4GAYgASgNSAGIAQESDwoHZGVhbF9pZBgHIAEoCRIQCghuZXdfZGVhbBgIIAEoCEIHCgVicmFuZEIUChJfZGVhbF9hY3Rpb25faW5kZXgilgMKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIABIpCgh0b2RvX2FkZBgIIAEoCzIVLm1pc3N5LnYyLkNoYXRUb2RvQWRkSABCCAoGZmllbGRzIlwKEENoYXRUdXJuUmVzcG9uc2USEgoKcmVxdWVzdF9pZBgBIAEoCRINCgVyZXBseRgCIAEoCRIlCgdhY3Rpb25zGAMgAygLMhQubWlzc3kudjIuQ2hhdEFjdGlvbipOCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhMKD0NIQVRfUk9MRV9NSVNTWRACQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCUNoYXRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIooBCg5DaGF0RGVhbENyZWF0ZRISCgpzaG9ydF9uYW1lGAEgASgJEhIKCGJyYW5kX2lkGAIgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAMgASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAQgASgIEhAKCHNlcGFyYXRlGAUgASgIQgcKBWJyYW5kItQBCgtDaGF0VG9kb0FkZBIMCgR0ZXh0GAEgASgJEhAKCGR1ZV9kYXRlGAIgASgJEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSAASEQoJZGVhbF9uYW1lGAUgASgJEh4KEWRlYWxfYWN0aW9uX2luZGV4GAYgASgNSAGIAQESDwoHZGVhbF9pZBgHIAEoCRIQCghuZXdfZGVhbBgIIAEoCEIHCgVicmFuZEIUChJfZGVhbF9hY3Rpb25faW5kZXgilgMKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIABIpCgh0b2RvX2FkZBgIIAEoCzIVLm1pc3N5LnYyLkNoYXRUb2RvQWRkSABCCAoGZmllbGRzImIKC0NoYXRDYXJkUmVmEiQKBGtpbmQYASABKA4yFi5taXNzeS52Mi5DaGF0Q2FyZEtpbmQSCgoCaWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCRIQCghkcmFmdF9pZBgEIAEoCSKRAQoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uEiQKBWNhcmRzGAQgAygLMhUubWlzc3kudjIuQ2hhdENhcmRSZWYSDQoFdG90YWwYBSABKA0iQAoPQ2hhdFR1cm5GYWlsdXJlEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIOCgZzdGF0dXMYAyABKA0iigEKDUNoYXRUdXJuRXZlbnQSEgoIcHJvZ3Jlc3MYASABKAlIABIuCghyZXNwb25zZRgCIAEoCzIaLm1pc3N5LnYyLkNoYXRUdXJuUmVzcG9uc2VIABIsCgdmYWlsdXJlGAMgASgLMhkubWlzc3kudjIuQ2hhdFR1cm5GYWlsdXJlSABCBwoFZXZlbnQqTgoIQ2hhdFJvbGUSGQoVQ0hBVF9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9ST0xFX1VTRVIQARITCg9DSEFUX1JPTEVfTUlTU1kQAipHCgxDaGF0Q2FyZEtpbmQSHgoaQ0hBVF9DQVJEX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDSEFUX0NBUkRfS0lORF9UT0RPEAFCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -434,6 +434,42 @@ export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
   messageDesc(file_missy_v2_chat, 9);
 
 /**
+ * 查到之後拿出的一張卡（票 #419）。只指出是哪一筆，內容由手機讀跟原畫面同一份資料。
+ *
+ * @generated from message missy.v2.ChatCardRef
+ */
+export type ChatCardRef = Message<"missy.v2.ChatCardRef"> & {
+  /**
+   * @generated from field: missy.v2.ChatCardKind kind = 1;
+   */
+  kind: ChatCardKind;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+   *
+   * @generated from field: string deal_id = 3;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: string draft_id = 4;
+   */
+  draftId: string;
+};
+
+/**
+ * Describes the message missy.v2.ChatCardRef.
+ * Use `create(ChatCardRefSchema)` to create a new message.
+ */
+export const ChatCardRefSchema: GenMessage<ChatCardRef> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 10);
+
+/**
  * @generated from message missy.v2.ChatTurnResponse
  */
 export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
@@ -443,7 +479,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
   requestId: string;
 
   /**
-   * 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+   * 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
    *
    * @generated from field: string reply = 2;
    */
@@ -455,6 +491,20 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
    * @generated from field: repeated missy.v2.ChatAction actions = 3;
    */
   actions: ChatAction[];
+
+  /**
+   * 最多 5 張（票 #419）。
+   *
+   * @generated from field: repeated missy.v2.ChatCardRef cards = 4;
+   */
+  cards: ChatCardRef[];
+
+  /**
+   * 查到的總共幾筆（程式算的）；沒拿卡片就是 0。
+   *
+   * @generated from field: uint32 total = 5;
+   */
+  total: number;
 };
 
 /**
@@ -462,11 +512,82 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 10);
+  messageDesc(file_missy_v2_chat, 11);
 
 /**
- * 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。
- * 雲端回「要做哪些動作」，由手機交給畫面按鈕用的同一個動作去做。
+ * @generated from message missy.v2.ChatTurnFailure
+ */
+export type ChatTurnFailure = Message<"missy.v2.ChatTurnFailure"> & {
+  /**
+   * 跟一般錯誤回應同一組錯誤碼
+   *
+   * @generated from field: string code = 1;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * 沒走串流時會是的 HTTP 狀態碼
+   *
+   * @generated from field: uint32 status = 3;
+   */
+  status: number;
+};
+
+/**
+ * Describes the message missy.v2.ChatTurnFailure.
+ * Use `create(ChatTurnFailureSchema)` to create a new message.
+ */
+export const ChatTurnFailureSchema: GenMessage<ChatTurnFailure> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 12);
+
+/**
+ * 請求帶 Accept: text/event-stream 時（票 #419），每一行 `data:` 是一個事件；
+ * 最後一個一定是 response 或 failure，沒收到就當這句沒送成功。
+ *
+ * @generated from message missy.v2.ChatTurnEvent
+ */
+export type ChatTurnEvent = Message<"missy.v2.ChatTurnEvent"> & {
+  /**
+   * @generated from oneof missy.v2.ChatTurnEvent.event
+   */
+  event: {
+    /**
+     * 正在查什麼；字由程式依工具寫
+     *
+     * @generated from field: string progress = 1;
+     */
+    value: string;
+    case: "progress";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatTurnResponse response = 2;
+     */
+    value: ChatTurnResponse;
+    case: "response";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatTurnFailure failure = 3;
+     */
+    value: ChatTurnFailure;
+    case: "failure";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message missy.v2.ChatTurnEvent.
+ * Use `create(ChatTurnEventSchema)` to create a new message.
+ */
+export const ChatTurnEventSchema: GenMessage<ChatTurnEvent> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 13);
+
+/**
+ * 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
+ * 雲端回「要做哪些動作」與「拿哪幾張卡」，動作由手機交給畫面按鈕用的同一個動作去做。
  *
  * @generated from enum missy.v2.ChatRole
  */
@@ -492,4 +613,25 @@ export enum ChatRole {
  */
 export const ChatRoleSchema: GenEnum<ChatRole> = /*@__PURE__*/
   enumDesc(file_missy_v2_chat, 0);
+
+/**
+ * @generated from enum missy.v2.ChatCardKind
+ */
+export enum ChatCardKind {
+  /**
+   * @generated from enum value: CHAT_CARD_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CHAT_CARD_KIND_TODO = 1;
+   */
+  TODO = 1,
+}
+
+/**
+ * Describes the enum missy.v2.ChatCardKind.
+ */
+export const ChatCardKindSchema: GenEnum<ChatCardKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_chat, 1);
 
