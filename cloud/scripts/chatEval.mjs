@@ -279,13 +279,13 @@ async function main() {
     const client = createOpenkodoLlmClient(endpoint, { apiKey });
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const sql = chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin });
-    const lookups = chatLookupsOver(async (request) => runChatLookup(sql, brands, request), () => Date.now());
     const only = process.env.CHAT_EVAL_ONLY;
     const picked = only ? fixture.cases.filter((item) => new RegExp(only).test(item.id)) : fixture.cases;
     const times = Number(process.env.CHAT_EVAL_REPEAT ?? "1");
     const cases = Array.from({ length: times }, () => picked).flat();
     const known = new Set([
       ...fixture.brandNames,
+      ...fixture.cases.flatMap((item) => item.moreBrands ?? []),
       ...fixture.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
       ...fixture.todos.map((todo) => todo.id),
       ...fixture.contacts.map((contact) => contact.id),
@@ -297,7 +297,10 @@ async function main() {
       const turns = item.messages.map(([role, text]) => ({ role, text }));
       const started = performance.now();
       const recentCards = (item.recent ?? []).map(([kind, id, turnsAgo = 1]) => ({ kind, id, turnsAgo }));
-      const context = { turns, brands, recentCards, ...(item.current === undefined ? {} : { currentBrandId: item.current }) };
+      // 這一題要帳號裡更多家（例如五家以上）時接在後面。
+      const owned = [...brands, ...(item.moreBrands ?? []).map((name) => ({ brandId: name, displayName: name }))];
+      const lookups = chatLookupsOver(async (request) => runChatLookup(sql, owned, request), () => Date.now());
+      const context = { turns, brands: owned, recentCards, ...(item.current === undefined ? {} : { currentBrandId: item.current }) };
       const response = await answerChat({ llm: client, workspaceId: "ws_eval_synthetic", context, lookups });
       const plan = response.ok ? response.value : null;
       return {

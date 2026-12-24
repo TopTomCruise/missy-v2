@@ -93,6 +93,17 @@ function stepMessages(messages: readonly Message[]): ChatStepMessage[] {
 }
 
 /** 回的那句是誰問的，就用誰的選項；程式問哪一家而品牌超過 4 家時，只能從模型挑的裡面出。 */
+/**
+ * 問「哪一家」時程式列得出來的品牌卡：四家以內全列；超過就先放 [first]（模型挑的），
+ * 再放打開著的、最近看過的、最新建的，湊滿四家（其他的他照樣可以打字）。
+ */
+function brandChoices(context: ChatContext, ids: readonly string[], first: readonly string[]): readonly ChatOption[] {
+  const recent = (context.recentCards ?? []).filter((card) => card.kind === "brand").map((card) => card.id);
+  const nearest = [...first, context.currentBrandId ?? "", ...recent, ...[...ids].reverse()];
+  const chosen = ids.length <= MAX_CHAT_OPTIONS ? ids : [...new Set(nearest)].filter((id) => ids.includes(id)).slice(0, MAX_CHAT_OPTIONS);
+  return chosen.map((id): ChatOption => ({ card: { kind: "brand", id } }));
+}
+
 async function chatOptions(
   session: ChatLookupSession,
   context: ChatContext,
@@ -102,21 +113,21 @@ async function chatOptions(
 ): Promise<readonly ChatOption[]> {
   if (ask === undefined) return [];
   if (ask !== "model" && ask.kind === "yesNo") return offered(reply, YES_NO_LABELS.map((label) => ({ label })));
-  const brandCards =
-    ask === "model" ? [] : ask.brandIds.map((id): ChatOption => ({ card: { kind: "brand", id } }));
-  if (ask !== "model" && brandCards.length <= MAX_CHAT_OPTIONS) return offered(reply, brandCards);
+  if (ask !== "model" && ask.brandIds.length <= MAX_CHAT_OPTIONS) return offered(reply, brandChoices(context, ask.brandIds, []));
   const cards = await session.optionCards(modelOptions.flatMap((option) => ("code" in option ? [option.code] : [])));
   const resolved = modelOptions.flatMap((option): ChatOption[] => {
     if ("label" in option) return [option];
     const card = cards.get(option.code);
     return card === undefined ? [] : [{ card }];
   });
-  // 問「哪一家」退回過還是沒給選項：帳號裡的品牌本來就是查得到的那幾筆，四家以內直接列。
-  if (ask === "model" && resolved.length === 0 && WHICH_BRAND.test(reply) && context.brands.length <= MAX_CHAT_OPTIONS) {
-    return offered(reply, context.brands.map(({ brandId }): ChatOption => ({ card: { kind: "brand", id: brandId } })));
+  if (ask === "model") {
+    // 問「哪一家」退回過還是沒給選項：帳號裡的品牌本來就是查得到的那幾筆。
+    if (resolved.length > 0 || !WHICH_BRAND.test(reply)) return offered(reply, resolved);
+    return offered(reply, brandChoices(context, context.brands.map((brand) => brand.brandId), []));
   }
-  if (ask === "model") return offered(reply, resolved);
-  return offered(reply, resolved.filter((option) => "card" in option && option.card.kind === "brand" && ask.brandIds.includes(option.card.id)));
+  const picks = resolved.flatMap((option) => ("card" in option && option.card.kind === "brand" && ask.brandIds.includes(option.card.id) ? [option.card.id] : []));
+  if (picks.length > 1) return offered(reply, picks.map((id): ChatOption => ({ card: { kind: "brand", id } })));
+  return offered(reply, brandChoices(context, ask.brandIds, picks));
 }
 
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {

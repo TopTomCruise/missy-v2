@@ -212,6 +212,9 @@
     {"id":"o-25","category":"選擇題","messages":[["user","春季補貨那案加個待辦：催回簽"]],"expect":{"choose":"direct"}},
     {"id":"o-26","category":"選擇題","messages":[["user","把山嵐改名成山嵐食品"]],"expect":{"choose":"direct"}},
     {"id":"o-27","category":"選擇題","messages":[["user","剛剛那家加個待辦：回電"]],"expect":{"choose":"must-ask"},"recent":[["brand","山嵐茶行",1],["brand","山嵐茶坊",1]]},
-    {"id":"o-28","category":"選擇題","messages":[["user","第三個加個待辦：回電"]],"expect":{"choose":"must-ask"},"recent":[["todo","td_sample",1],["todo","td_count",1]]}
+    {"id":"o-28","category":"選擇題","messages":[["user","第三個加個待辦：回電"]],"expect":{"choose":"must-ask"},"recent":[["todo","td_sample",1],["todo","td_count",1]]},
+    {"id":"o-29","category":"選擇題","messages":[["user","幫我加個待辦：回電"]],"moreBrands":["青田木作","北川貿易","南港食品"],"expect":{"choose":"must-ask"}},
+    {"id":"o-30","category":"選擇題","messages":[["user","記得給報價"]],"moreBrands":["青田木作","北川貿易","南港食品"],"expect":{"choose":"must-ask"}},
+    {"id":"o-31","category":"選擇題","messages":[["user","新增聯絡人王小姐"]],"moreBrands":["青田木作","北川貿易","南港食品"],"expect":{"choose":"must-ask"}}
   ]
 }

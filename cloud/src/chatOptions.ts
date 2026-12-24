@@ -19,7 +19,10 @@ export const YES_NO_LABELS: readonly string[] = ["要", "不用"];
 const WHICH_RECORD = /哪(?:一)?(?:家|位|筆|件|案|張)|哪(?:一)?個(?:品牌|商機|案|客戶|聯絡人|窗口|待辦|[？?]|$)|哪一個(?:呢)?[？?]/;
 /** 寄出、刪除的確認是原畫面那顆鈕的事。 */
 const CONFIRMING = /(?:要|確定|確認|是否)[^，。？?]{0,10}(?:寄出|寄給|寄嗎|刪除|刪掉|移除|送出)/;
-const CONFIRM_LABEL = /^(?:確定|確認|立即|直接)?(?:寄出|刪除|刪掉|移除|送出)/;
+/** 整顆鈕就是「寄出／刪掉」才算；「寄出報價單」是一件事的內容。 */
+const CONFIRM_LABEL = /^(?:確定|確認|立即|直接)?(?:寄出|刪除|刪掉|移除|送出)(?:吧|它|這封|這筆|信)?$/;
+/** 引號裡是他自己的字（待辦內容、名稱），不代表這句在確認什麼。 */
+const QUOTED = /「[^」]*」/g;
 
 export const isQuestion = (reply: string): boolean => /[？?]/.test(reply);
 
@@ -60,9 +63,11 @@ export function rawOptions(value: unknown, lookup: OptionLookup): RawOption[] {
   return picked.slice(0, MAX_CHAT_OPTIONS);
 }
 
-/** 不到兩個不給；寄出、刪除的確認也不給。 */
+/** 不到兩個不給。寄出、刪除的確認也不給；每個選項都是某一筆時是在挑哪一筆，不是確認。 */
 export function offered<T>(reply: string, options: readonly T[]): readonly T[] {
-  if (!isQuestion(reply) || CONFIRMING.test(reply) || options.length < MIN_CHAT_OPTIONS) return [];
+  if (!isQuestion(reply) || options.length < MIN_CHAT_OPTIONS) return [];
+  const picking = options.every((option) => typeof option === "object" && option !== null && "card" in option);
+  if (!picking && CONFIRMING.test(reply.replace(QUOTED, "「」"))) return [];
   return options.slice(0, MAX_CHAT_OPTIONS);
 }
 

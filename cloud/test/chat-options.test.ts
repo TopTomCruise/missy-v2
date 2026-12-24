@@ -232,16 +232,20 @@ describe("沒查就問哪一家", () => {
     expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
   });
 
-  it("超過四家就不替它挑，照舊用打的", async () => {
-    const who = await account("甲行", "乙行", "丙行", "丁行", "戊行");
+  it("超過四家又沒給：列打開著的、剛看過的，再來是最新建的，共四家", async () => {
+    const who = await account("甲行", "乙行", "丙行", "丁行", "戊行", "己行");
+    const [a, b, , , e, f] = who.brands as [string, string, string, string, string, string];
     const model = scriptedModel(
       () => [asking("王小姐是哪一家的窗口？", [])],
       () => [asking("王小姐是哪一家的窗口？", [])],
     );
 
-    const result = await say(model.app, who, "新增聯絡人王小姐");
+    const result = await say(model.app, who, "新增聯絡人王小姐", {
+      currentBrandId: a,
+      recentCards: [{ kind: "CHAT_CARD_KIND_BRAND", id: b, turnsAgo: 1 }],
+    });
 
-    expect(result.body.options ?? []).toEqual([]);
+    expect(result.body.options).toEqual([a, b, f, e].map(brandCard));
   });
 
   it("拿帳號裡的品牌代號當選項不用先查：清單本來就在它手上", async () => {
@@ -402,5 +406,66 @@ describe("按下某一筆", () => {
 
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.reply).toBe("找不到你指的那一筆，可能已經刪掉了。");
+  });
+});
+
+describe("審查 #439 退修", () => {
+  it("A1 待辦內容有「寄出」：問記在哪一家，照樣有那兩家可按", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [asking("你要把「寄出報價單」記在哪一家？", ["b1", "b2"])]);
+    const result = await say(model.app, who, "幫山嵐加待辦：寄出報價單");
+    expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
+  });
+
+  it("A2 問要寄給哪一家：是在挑哪一筆，不是寄出的確認", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [asking("報價要寄給哪一家？", ["b1", "b2"])]);
+    const result = await say(model.app, who, "幫山嵐記一下要寄報價");
+    expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
+  });
+
+  it("A3 程式自己問、待辦內容有「要寄給」：那兩家還是可按", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [finish("", { actions: [{ action: "todo.add", fields: { text: "報價要寄給陳經理", brandName: "山嵐" } }] })]);
+    const result = await say(model.app, who, "幫山嵐加待辦：報價要寄給陳經理");
+    expect(result.body.reply).toContain("要記在");
+    expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
+  });
+
+  it("B 帳號有五家、沒說哪一家：反問時也有 2 到 4 家可按", async () => {
+    const who = await account("甲行", "乙行", "丙行", "丁行", "戊行");
+    const model = scriptedModel(
+      () => [finish("", { actions: [{ action: "todo.add", fields: { text: "回電" } }] })],
+      () => [asking("「回電」要記在哪個品牌？", ["b1", "b2", "b3"])],
+    );
+
+    const result = await say(model.app, who, "加待辦：回電");
+
+    expect(result.body.reply).toContain("要記在哪個品牌？");
+    const offered = (result.body.options ?? []).flatMap((option) => option.card?.id ?? []);
+    expect(offered.length).toBeGreaterThanOrEqual(2);
+    expect(offered.length).toBeLessThanOrEqual(4);
+    expect(who.brands).toEqual(expect.arrayContaining(offered));
+  });
+});
+
+describe("同一根因：內容裡的「寄出」不是確認", () => {
+  it("按鈕上的字是一件事的內容（寄出報價單）照樣可按；單獨的「寄出」仍不做成按鈕", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [asking("要先做哪一種？", ["寄出報價單", "回電", "確認寄出"])]);
+
+    const result = await say(model.app, who, "幫我記一下");
+
+    expect(result.body.options).toEqual([{ label: "寄出報價單" }, { label: "回電" }]);
+  });
+
+  it("只貼了「寄出報價單」、程式問是不是要新增待辦：照樣有要／不用", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [finish("", { actions: [{ action: "todo.add", fields: { text: "寄出報價單", brandName: "山嵐茶行" } }] })]);
+
+    const result = await say(model.app, who, "寄出報價單");
+
+    expect(result.body.reply).toContain("你是要新增待辦「寄出報價單」嗎");
+    expect(result.body.options).toEqual([{ label: "要" }, { label: "不用" }]);
   });
 });
