@@ -73,7 +73,7 @@ public final class PendingProto {
       "\n\026missy/v2/pending.proto\022\010missy.v2\032\037goog" +
       "le/protobuf/timestamp.proto\032\033missy/v2/lo" +
       "cal_source.proto\032\027missy/v2/mutation.prot" +
-      "o\"\204\003\n\017PendingQuestion\022!\n\014workspace_id\030\001 " +
+      "o\"\306\003\n\017PendingQuestion\022!\n\014workspace_id\030\001 " +
       "\001(\tR\013workspaceId\022\035\n\npending_id\030\002 \001(\tR\tpe" +
       "ndingId\022\031\n\010draft_id\030\003 \001(\tR\007draftId\022\026\n\006re" +
       "ason\030\004 \001(\tR\006reason\022F\n\022nearest_source_ref" +
@@ -82,66 +82,67 @@ public final class PendingProto {
       "ndingStatusR\006status\022\"\n\rbrand_fact_id\030\007 \001" +
       "(\tR\013brandFactId\022\032\n\010revision\030\010 \001(\003R\010revis" +
       "ion\022!\n\014question_key\030\t \001(\tR\013questionKey\022 " +
-      "\n\013confirmable\030\n \001(\010R\013confirmable\"\246\001\n\rPen" +
-      "dingAnswer\0221\n\010mutation\030\001 \001(\0132\025.missy.v2." +
-      "MutationRefR\010mutation\022\035\n\npending_id\030\002 \001(" +
-      "\tR\tpendingId\022/\n\004kind\030\003 \001(\0162\033.missy.v2.Pe" +
-      "ndingAnswerKindR\004kind\022\022\n\004text\030\004 \001(\tR\004tex" +
-      "t\"\270\001\n\032PendingQuestionSuppression\022!\n\014work" +
-      "space_id\030\001 \001(\tR\013workspaceId\022\031\n\010brand_id\030" +
-      "\002 \001(\tR\007brandId\022!\n\014question_key\030\003 \001(\tR\013qu" +
-      "estionKey\0229\n\ncreated_at\030\004 \001(\0132\032.google.p" +
-      "rotobuf.TimestampR\tcreatedAt\"\315\001\n\017BrandFa" +
-      "ctSource\0221\n\004kind\030\001 \001(\0162\035.missy.v2.BrandF" +
-      "actSourceKindR\004kind\022\031\n\010draft_id\030\002 \001(\tR\007d" +
-      "raftId\022\024\n\005quote\030\003 \001(\tR\005quote\022\031\n\010start_ms" +
-      "\030\004 \001(\003R\007startMs\022;\n\013occurred_at\030\005 \001(\0132\032.g" +
-      "oogle.protobuf.TimestampR\noccurredAt\"\357\003\n" +
-      "\tBrandFact\022!\n\014workspace_id\030\001 \001(\tR\013worksp" +
-      "aceId\022\"\n\rbrand_fact_id\030\002 \001(\tR\013brandFactI" +
-      "d\022\031\n\010brand_id\030\003 \001(\tR\007brandId\022\022\n\004text\030\004 \001" +
-      "(\tR\004text\022\035\n\npending_id\030\005 \001(\tR\tpendingId\022" +
-      "9\n\ncreated_at\030\006 \001(\0132\032.google.protobuf.Ti" +
-      "mestampR\tcreatedAt\022\027\n\007deal_id\030\007 \001(\tR\006dea" +
-      "lId\022.\n\005state\030\010 \001(\0162\030.missy.v2.BrandFactS" +
-      "tateR\005state\0221\n\006source\030\t \001(\0132\031.missy.v2.B" +
-      "randFactSourceR\006source\022=\n\014confirmed_at\030\n" +
-      " \001(\0132\032.google.protobuf.TimestampR\013confir" +
-      "medAt\022;\n\013later_until\030\013 \001(\0132\032.google.prot" +
-      "obuf.TimestampR\nlaterUntil\022\032\n\010revision\030\014" +
-      " \001(\003R\010revision\"\264\001\n\017BrandFactAction\0221\n\010mu" +
-      "tation\030\001 \001(\0132\025.missy.v2.MutationRefR\010mut" +
-      "ation\0221\n\004kind\030\002 \001(\0162\035.missy.v2.BrandFact" +
-      "ActionKindR\004kind\022;\n\013later_until\030\003 \001(\0132\032." +
-      "google.protobuf.TimestampR\nlaterUntil\"o\n" +
-      "\027BrandFactMutationResult\022+\n\007receipt\030\001 \001(" +
-      "\0132\021.missy.v2.ReceiptR\007receipt\022\'\n\004fact\030\002 " +
-      "\001(\0132\023.missy.v2.BrandFactR\004fact*\253\001\n\rPendi" +
-      "ngStatus\022\036\n\032PENDING_STATUS_UNSPECIFIED\020\000" +
-      "\022\027\n\023PENDING_STATUS_OPEN\020\001\022\033\n\027PENDING_STA" +
-      "TUS_ANSWERED\020\002\022 \n\034PENDING_STATUS_NOT_DIS" +
-      "CUSSED\020\003\022\"\n\036PENDING_STATUS_NEVER_ASK_AGA" +
-      "IN\020\004*\307\001\n\021PendingAnswerKind\022#\n\037PENDING_AN" +
-      "SWER_KIND_UNSPECIFIED\020\000\022\037\n\033PENDING_ANSWE" +
-      "R_KIND_CONFIRM\020\001\022\034\n\030PENDING_ANSWER_KIND_" +
-      "TEXT\020\002\022%\n!PENDING_ANSWER_KIND_NOT_DISCUS" +
-      "SED\020\003\022\'\n#PENDING_ANSWER_KIND_NEVER_ASK_A" +
-      "GAIN\020\004*\223\001\n\016BrandFactState\022 \n\034BRAND_FACT_" +
-      "STATE_UNSPECIFIED\020\000\022\036\n\032BRAND_FACT_STATE_" +
-      "CONFIRMED\020\001\022\"\n\036BRAND_FACT_STATE_CUSTOMER" +
-      "_HOPE\020\002\022\033\n\027BRAND_FACT_STATE_PAUSED\020\003*\263\001\n" +
-      "\023BrandFactSourceKind\022&\n\"BRAND_FACT_SOURC" +
-      "E_KIND_UNSPECIFIED\020\000\022\"\n\036BRAND_FACT_SOURC" +
-      "E_KIND_MEETING\020\001\022 \n\034BRAND_FACT_SOURCE_KI" +
-      "ND_EMAIL\020\002\022.\n*BRAND_FACT_SOURCE_KIND_BUS" +
-      "INESS_SUPPLEMENT\020\003*\221\001\n\023BrandFactActionKi" +
-      "nd\022&\n\"BRAND_FACT_ACTION_KIND_UNSPECIFIED" +
-      "\020\000\022/\n+BRAND_FACT_ACTION_KIND_PROMOTE_TO_" +
-      "CONFIRMED\020\001\022!\n\035BRAND_FACT_ACTION_KIND_SN" +
-      "OOZE\020\002Bj\n\031com.toptomcruise.missy.v2B\014Pen" +
-      "dingProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342" +
-      "\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006prot" +
-      "o3"
+      "\n\013confirmable\030\n \001(\010R\013confirmable\022@\n\ransw" +
+      "ered_with\030\013 \001(\0162\033.missy.v2.PendingAnswer" +
+      "KindR\014answeredWith\"\246\001\n\rPendingAnswer\0221\n\010" +
+      "mutation\030\001 \001(\0132\025.missy.v2.MutationRefR\010m" +
+      "utation\022\035\n\npending_id\030\002 \001(\tR\tpendingId\022/" +
+      "\n\004kind\030\003 \001(\0162\033.missy.v2.PendingAnswerKin" +
+      "dR\004kind\022\022\n\004text\030\004 \001(\tR\004text\"\270\001\n\032PendingQ" +
+      "uestionSuppression\022!\n\014workspace_id\030\001 \001(\t" +
+      "R\013workspaceId\022\031\n\010brand_id\030\002 \001(\tR\007brandId" +
+      "\022!\n\014question_key\030\003 \001(\tR\013questionKey\0229\n\nc" +
+      "reated_at\030\004 \001(\0132\032.google.protobuf.Timest" +
+      "ampR\tcreatedAt\"\315\001\n\017BrandFactSource\0221\n\004ki" +
+      "nd\030\001 \001(\0162\035.missy.v2.BrandFactSourceKindR" +
+      "\004kind\022\031\n\010draft_id\030\002 \001(\tR\007draftId\022\024\n\005quot" +
+      "e\030\003 \001(\tR\005quote\022\031\n\010start_ms\030\004 \001(\003R\007startM" +
+      "s\022;\n\013occurred_at\030\005 \001(\0132\032.google.protobuf" +
+      ".TimestampR\noccurredAt\"\357\003\n\tBrandFact\022!\n\014" +
+      "workspace_id\030\001 \001(\tR\013workspaceId\022\"\n\rbrand" +
+      "_fact_id\030\002 \001(\tR\013brandFactId\022\031\n\010brand_id\030" +
+      "\003 \001(\tR\007brandId\022\022\n\004text\030\004 \001(\tR\004text\022\035\n\npe" +
+      "nding_id\030\005 \001(\tR\tpendingId\0229\n\ncreated_at\030" +
+      "\006 \001(\0132\032.google.protobuf.TimestampR\tcreat" +
+      "edAt\022\027\n\007deal_id\030\007 \001(\tR\006dealId\022.\n\005state\030\010" +
+      " \001(\0162\030.missy.v2.BrandFactStateR\005state\0221\n" +
+      "\006source\030\t \001(\0132\031.missy.v2.BrandFactSource" +
+      "R\006source\022=\n\014confirmed_at\030\n \001(\0132\032.google." +
+      "protobuf.TimestampR\013confirmedAt\022;\n\013later" +
+      "_until\030\013 \001(\0132\032.google.protobuf.Timestamp" +
+      "R\nlaterUntil\022\032\n\010revision\030\014 \001(\003R\010revision" +
+      "\"\264\001\n\017BrandFactAction\0221\n\010mutation\030\001 \001(\0132\025" +
+      ".missy.v2.MutationRefR\010mutation\0221\n\004kind\030" +
+      "\002 \001(\0162\035.missy.v2.BrandFactActionKindR\004ki" +
+      "nd\022;\n\013later_until\030\003 \001(\0132\032.google.protobu" +
+      "f.TimestampR\nlaterUntil\"o\n\027BrandFactMuta" +
+      "tionResult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.R" +
+      "eceiptR\007receipt\022\'\n\004fact\030\002 \001(\0132\023.missy.v2" +
+      ".BrandFactR\004fact*\253\001\n\rPendingStatus\022\036\n\032PE" +
+      "NDING_STATUS_UNSPECIFIED\020\000\022\027\n\023PENDING_ST" +
+      "ATUS_OPEN\020\001\022\033\n\027PENDING_STATUS_ANSWERED\020\002" +
+      "\022 \n\034PENDING_STATUS_NOT_DISCUSSED\020\003\022\"\n\036PE" +
+      "NDING_STATUS_NEVER_ASK_AGAIN\020\004*\307\001\n\021Pendi" +
+      "ngAnswerKind\022#\n\037PENDING_ANSWER_KIND_UNSP" +
+      "ECIFIED\020\000\022\037\n\033PENDING_ANSWER_KIND_CONFIRM" +
+      "\020\001\022\034\n\030PENDING_ANSWER_KIND_TEXT\020\002\022%\n!PEND" +
+      "ING_ANSWER_KIND_NOT_DISCUSSED\020\003\022\'\n#PENDI" +
+      "NG_ANSWER_KIND_NEVER_ASK_AGAIN\020\004*\223\001\n\016Bra" +
+      "ndFactState\022 \n\034BRAND_FACT_STATE_UNSPECIF" +
+      "IED\020\000\022\036\n\032BRAND_FACT_STATE_CONFIRMED\020\001\022\"\n" +
+      "\036BRAND_FACT_STATE_CUSTOMER_HOPE\020\002\022\033\n\027BRA" +
+      "ND_FACT_STATE_PAUSED\020\003*\263\001\n\023BrandFactSour" +
+      "ceKind\022&\n\"BRAND_FACT_SOURCE_KIND_UNSPECI" +
+      "FIED\020\000\022\"\n\036BRAND_FACT_SOURCE_KIND_MEETING" +
+      "\020\001\022 \n\034BRAND_FACT_SOURCE_KIND_EMAIL\020\002\022.\n*" +
+      "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEME" +
+      "NT\020\003*\221\001\n\023BrandFactActionKind\022&\n\"BRAND_FA" +
+      "CT_ACTION_KIND_UNSPECIFIED\020\000\022/\n+BRAND_FA" +
+      "CT_ACTION_KIND_PROMOTE_TO_CONFIRMED\020\001\022!\n" +
+      "\035BRAND_FACT_ACTION_KIND_SNOOZE\020\002Bj\n\031com." +
+      "toptomcruise.missy.v2B\014PendingProtoP\001\242\002\003" +
+      "MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPB" +
+      "Metadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -155,7 +156,7 @@ public final class PendingProto {
     internal_static_missy_v2_PendingQuestion_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_PendingQuestion_descriptor,
-        new java.lang.String[] { "WorkspaceId", "PendingId", "DraftId", "Reason", "NearestSourceRef", "Status", "BrandFactId", "Revision", "QuestionKey", "Confirmable", });
+        new java.lang.String[] { "WorkspaceId", "PendingId", "DraftId", "Reason", "NearestSourceRef", "Status", "BrandFactId", "Revision", "QuestionKey", "Confirmable", "AnsweredWith", });
     internal_static_missy_v2_PendingAnswer_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_PendingAnswer_fieldAccessorTable = new

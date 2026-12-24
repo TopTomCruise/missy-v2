@@ -5,7 +5,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { DealMeddicEvidenceSchema, type DealMeddicEvidence } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { LocalSourceRefSchema, type LocalSourceRef } from "../../contract/gen/ts/missy/v2/local_source_pb.js";
 import { FacetEvidenceSchema, type FacetEvidence, type FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { PendingQuestionSchema, type PendingQuestion, type PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { PendingQuestionSchema, type PendingAnswerKind, type PendingQuestion, type PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import type { SqlExecutor } from "./migrations";
 import { jsonArray, maybeText, num, text } from "./rows";
 
@@ -26,6 +26,7 @@ export function pendingMessage(item: unknown, workspaceId: string, draftId: stri
     revision: BigInt(num(item, "revision")),
     questionKey: text(item, "question_key"),
     confirmable: num(item, "confirmable") === 1,
+    answeredWith: num(item, "answered_with") as PendingAnswerKind,
   });
 }
 

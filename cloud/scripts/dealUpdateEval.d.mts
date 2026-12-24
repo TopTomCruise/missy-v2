@@ -1,5 +1,6 @@
 export interface DealUpdateEvalExpectedItem {
-  readonly kind: "add_fact" | "replace_fact" | "close_todo";
+  readonly kind: "add_fact" | "replace_fact" | "close_todo" | "set_expected_close";
+  readonly date?: string;
   readonly targetId?: string;
   readonly textIncludes?: readonly string[];
   readonly quoteIncludes?: readonly string[];
@@ -13,10 +14,11 @@ export interface DealUpdateEvalCase {
 export interface DealUpdateEvalFixture {
   readonly note: string;
   readonly context: unknown;
+  readonly only?: readonly string[];
   readonly cases: readonly DealUpdateEvalCase[];
 }
-export function loadDealUpdateEvalFixture(): Promise<DealUpdateEvalFixture>;
-export function classifyDealUpdate(item: DealUpdateEvalCase, plan: unknown): {
+export function loadDealUpdateEvalFixture(name?: string): Promise<DealUpdateEvalFixture>;
+export function classifyDealUpdate(item: DealUpdateEvalCase, plan: unknown, only?: readonly string[]): {
   verdict: string;
   missing: string[];
   falsePositive: string[];

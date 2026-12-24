@@ -272,6 +272,7 @@ class T1CatalogRenderTest {
         T1StateId.K32 -> "雲端現在的內容"
         T1StateId.K33 -> "晴禾選品"
         T1StateId.S34 -> "階段紀錄"
+        T1StateId.S35 -> "清除"
         T1StateId.CALL_C7X -> "雲端現在的內容"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"

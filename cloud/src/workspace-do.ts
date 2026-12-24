@@ -75,6 +75,7 @@ import {
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import {
   AttachmentEditAction,
   AttachmentState,
@@ -192,6 +193,7 @@ import {
   type DealUpdateDealContext,
   type DealUpdatePlanItem,
 } from "./dealUpdateProtocol";
+import * as dealClose from "./dealExpectedClose";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
@@ -583,6 +585,7 @@ type ReceiptOperation =
   | "todo_create"
   | "deal_rename"
   | "deal_stage"
+  | "deal_close_set" | "deal_close_undo"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -605,6 +608,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
+  "deal_close_set", "deal_close_undo",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -1311,6 +1315,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         pendings,
         letters,
         brands,
+        expectedClose: { revision: dealClose.loadExpectedClose(this.sql(), dealId).revision, closed: dealClose.isClosedStage(deal.stage) },
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1385,14 +1390,14 @@ export class WorkspaceDO extends DurableObject<Env> {
               break;
             }
             case "answer_pending": {
-              // 跟人手動回答待查（PendingAnswer TEXT）共用的同一條寫入路徑。
+              // 跟人手動回答待查共用的同一條寫入路徑；答案是 Missy 整理、你按完成的，記成確認。
               const pendingRow = this.sql()
                 .exec("SELECT * FROM pending WHERE pending_id = ?", change.pendingId)
                 .toArray()[0];
               if (pendingRow === undefined || num(pendingRow, "status") !== PendingStatus.OPEN) {
                 throw new Error("回答待查時目標狀態已改變");
               }
-              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt);
+              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt, PendingAnswerKind.CONFIRM);
               break;
             }
             case "update_todo": {
@@ -1424,6 +1429,9 @@ export class WorkspaceDO extends DurableObject<Env> {
               }
               break;
             }
+            case "set_expected_close":
+              dealClose.applyExpectedCloseSuggestion(this.sql(), dealId, change.date, { suggestionId, quote: change.quote, at: change.occurredAt });
+              break;
             case "revise_letter": {
               const current = this.loadLetter(LetterId.trust(change.letterId));
               if (current === null) throw new Error("調整信稿時目標已不存在");
@@ -1478,6 +1486,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
             letters: lettersAfter,
+            expectedClose: dealClose.expectedCloseMessage(dealClose.loadExpectedClose(this.sql(), dealId)),
           }),
         ),
       );
@@ -1592,6 +1601,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
+      expectedClose: dealClose.closeContext(this.sql(), deal.dealId, deal.stage),
       ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
@@ -1751,6 +1761,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             }),
           },
         });
+      case "set_expected_close":
+        return dealClose.closeItemMessage(item);
       default: {
         const _exhaustive: never = item;
         throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
@@ -2229,7 +2241,7 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 人手動回答（PendingAnswer CONFIRM／TEXT）與更新狀況建議回答待查共用的唯一寫入路徑：
    * 存成已確認品牌事實（跟著草稿的案子走），並把待查標成已回答、版號加一。
    */
-  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string): void {
+  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string, answeredWith: PendingAnswerKind): void {
     const pendingId = PendingId.trust(text(row, "pending_id"));
     const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
@@ -2255,9 +2267,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       createdAt,
     );
     this.sql().exec(
-      "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+      "UPDATE pending SET status = ?, brand_fact_id = ?, answered_with = ?, revision = ? WHERE pending_id = ?",
       PendingStatus.ANSWERED,
       factId,
+      answeredWith,
       num(row, "revision") + 1,
       pendingId,
     );
@@ -2293,7 +2306,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case PendingAnswerKind.TEXT: {
         if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
         this.ctx.storage.transactionSync(() => {
-          this.applyPendingTextAnswer(row, answer.text, createdAt);
+          this.applyPendingTextAnswer(row, answer.text, createdAt, answer.kind);
         });
         return this.saveReceipt("pending_answer", mutation, this.appliedReceipt(mutation, revision + 1));
       }
@@ -3360,6 +3373,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           notes: noteMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
+          expectedClose: dealClose.expectedCloseMessage(dealClose.loadExpectedClose(this.sql(), dealId)),
         }),
       ),
     );
@@ -3533,6 +3547,46 @@ export class WorkspaceDO extends DurableObject<Env> {
         DealStageActor.HUMAN,
       );
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
+  // ---------------------------------------------------------------- 預期成交日（票 #412）
+
+  async setExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetExpectedCloseSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(SetExpectedCloseSchema, raw);
+    const date = request.date === "" ? null : request.date;
+    if (date !== null && !dealClose.isCloseDate(date)) throw ApiError.badRequest("date 要是 YYYY-MM-DD 或空字串");
+    return this.writeExpectedClose("deal_close_set", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
+      dealClose.setExpectedCloseByHand(this.sql(), dealId, current, date),
+    );
+  }
+
+  async undoExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof UndoExpectedCloseSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(UndoExpectedCloseSchema, raw);
+    return this.writeExpectedClose("deal_close_undo", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
+      dealClose.undoExpectedClose(this.sql(), dealId, current),
+    );
+  }
+
+  /** 版本對不上（或沒有可撤的）回 CONFLICT 帶目前的值；改動與回執同一個交易。 */
+  private writeExpectedClose(
+    operation: ReceiptOperation,
+    dealIdRaw: string,
+    mutation: MutationRef,
+    change: (dealId: DealId, current: dealClose.StoredClose) => dealClose.StoredClose | null,
+  ): string {
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const replayed = this.replayReceipt(operation, mutation);
+    if (replayed !== null) return replayed;
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      const { applied, close } = dealClose.changeExpectedClose(this.sql(), dealId, mutation.baseRevision, (current) => change(dealId, current));
+      const receipt = applied ? this.appliedReceipt(mutation, close.revision) : this.staleReceipt(mutation, "expected_close", close.revision);
+      return this.saveReceipt(operation, mutation, dealClose.expectedCloseResultJson(receipt, close));
     });
   }
 

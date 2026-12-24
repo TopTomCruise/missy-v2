@@ -79,6 +79,7 @@ import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.MeddicState
+import com.toptomcruise.missy.v2.data.domain.answeredState
 import com.toptomcruise.missy.v2.data.domain.facetState
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -862,8 +863,8 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
 }
 
 private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone {
-    val pendingStatus = draft.pending.firstOrNull { it.id == facet.pendingId }?.status
-    return when (facetState(facet.status, facet.pendingId != null, pendingStatus, facet.note)) {
+    val pending = draft.pending.firstOrNull { it.id == facet.pendingId }
+    return when (facetState(facet.status, facet.pendingId != null, pending?.status, facet.note, pending?.answeredWith)) {
         MeddicState.CONFIRMED, MeddicState.EVIDENCE -> EvidenceTone.Pen
         MeddicState.MANUAL -> EvidenceTone.Manual
         MeddicState.NEEDS_REVIEW -> EvidenceTone.Pending
@@ -1158,8 +1159,10 @@ private fun AnsweredPendingBlock(
     actions: T1Actions,
     corner: Dp,
 ) {
+    val state = answeredState(pending.answeredWith)
     val how = when (pending.status) {
-        PendingStatus.PENDING_STATUS_ANSWERED -> if (pending.localAnswer.isNotEmpty()) "text" else "confirm"
+        PendingStatus.PENDING_STATUS_ANSWERED ->
+            if (pending.localAnswer.isEmpty()) "confirm" else "text"
         PendingStatus.PENDING_STATUS_NOT_DISCUSSED -> "none"
         else -> "skip"
     }
@@ -1181,7 +1184,12 @@ private fun AnsweredPendingBlock(
                     "none" -> listOf("這場沒談到" to (MissyColors.sunken to MissyColors.textPrimary))
                     else -> listOf(
                         "已補" to (MissyColors.doneTint to MissyColors.done),
-                        "你補的" to (MissyColors.textPrimary to MissyColors.textInverse),
+                        // 和商機頁同一套判斷、同一個字（票 #412）。
+                        state.label() to if (state == MeddicState.CONFIRMED) {
+                            MissyColors.sunken to MissyColors.textPrimary
+                        } else {
+                            MissyColors.textPrimary to MissyColors.textInverse
+                        },
                     )
                 }
                 chips.forEach { (label, colors) -> Chip(label, colors.first, colors.second) }

@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -223,6 +223,30 @@ public object DealUpdateItemKt {
     public fun hasRenameBrand(): kotlin.Boolean {
       return _builder.hasRenameBrand()
     }
+
+    /**
+     * `.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];`
+     */
+    public var setExpectedClose: com.toptomcruise.missy.v2.DealUpdateSetExpectedClose
+      @kotlin.jvm.JvmName("getSetExpectedClose")
+        get() = _builder.setExpectedClose
+      @kotlin.jvm.JvmName("setSetExpectedClose")
+        set(value) {
+        _builder.setExpectedClose = value
+      }
+    /**
+     * `.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];`
+     */
+    public fun clearSetExpectedClose() {
+      _builder.clearSetExpectedClose()
+    }
+    /**
+     * `.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];`
+     * @return Whether the setExpectedClose field is set.
+     */
+    public fun hasSetExpectedClose(): kotlin.Boolean {
+      return _builder.hasSetExpectedClose()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -259,4 +283,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.reviseLetterOrNull:
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.renameBrandOrNull: com.toptomcruise.missy.v2.DealUpdateRenameBrand?
   get() = if (hasRenameBrand()) getRenameBrand() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.setExpectedCloseOrNull: com.toptomcruise.missy.v2.DealUpdateSetExpectedClose?
+  get() = if (hasSetExpectedClose()) getSetExpectedClose() else null
 

@@ -203,6 +203,7 @@ private fun DealUpdateItemKindUi.recordLabel(): String = when (this) {
     DealUpdateItemKindUi.UPDATE_TODO -> "改待辦"
     DealUpdateItemKindUi.REVISE_LETTER -> "改信稿"
     DealUpdateItemKindUi.RENAME_BRAND -> "改品牌名稱"
+    DealUpdateItemKindUi.SET_EXPECTED_CLOSE -> "改預期成交日"
 }
 
 /**

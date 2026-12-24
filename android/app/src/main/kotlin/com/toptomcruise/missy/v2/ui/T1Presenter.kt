@@ -318,6 +318,13 @@ class T1Presenter(
         openedDealId = { openedDealId }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
     )
+    private val dealCloses = DealCloseController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        openedDealId = { openedDealId }, online = { sync.online },
+        today = { java.time.Instant.ofEpochMilli(clock.nowMs()).atZone(zone).toLocalDate() },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+        notifyUndo = { message, token -> noticeWithUndo(message, token) },
+    )
     private val notes = NoteController(
         repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
         openedDealId = { openedDealId }, online = { sync.online },
@@ -418,6 +425,7 @@ class T1Presenter(
         chat.reset()
         dealNames.reset()
         dealStages.reset()
+        dealCloses.reset()
         notes.reset()
         brandNotes.reset()
         openedDealId = null
@@ -684,6 +692,7 @@ class T1Presenter(
             brandNamePanel = brandNames.panelView(),
             dealNamePanel = dealNames.panelView(),
             dealStagePanel = dealStages.panelView(),
+            expectedClosePanel = dealCloses.panelView(),
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
@@ -2587,7 +2596,8 @@ class T1Presenter(
                         it.kind == DealUpdateItemKindUi.ANSWER_PENDING ||
                         it.kind == DealUpdateItemKindUi.UPDATE_TODO ||
                         it.kind == DealUpdateItemKindUi.REVISE_LETTER ||
-                        it.kind == DealUpdateItemKindUi.RENAME_BRAND
+                        it.kind == DealUpdateItemKindUi.RENAME_BRAND ||
+                        it.kind == DealUpdateItemKindUi.SET_EXPECTED_CLOSE
                 }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
@@ -2620,6 +2630,7 @@ class T1Presenter(
                     repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ->
                     repository?.knownBrands()?.firstOrNull { it.id == item.targetId }?.name ?: "品牌名稱"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.SET_EXPECTED_CLOSE -> "預期成交日"
                 else -> item.quote.ifBlank { "一項新案情" }
             }
             val targetPresent =
@@ -2629,7 +2640,8 @@ class T1Presenter(
                     "這件待辦已經不在了"
                 item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
                     if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ||
-                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND
+                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ||
+                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.SET_EXPECTED_CLOSE
                     ) {
                         "你已經改過，以你的版本為準，這次沒有套用"
                     } else {
@@ -2671,6 +2683,7 @@ class T1Presenter(
             updatedTodos = items.filter { it.kind == DealUpdateItemKindUi.UPDATE_TODO },
             revisedLetters = items.filter { it.kind == DealUpdateItemKindUi.REVISE_LETTER },
             renamedBrands = items.filter { it.kind == DealUpdateItemKindUi.RENAME_BRAND },
+            expectedCloses = items.filter { it.kind == DealUpdateItemKindUi.SET_EXPECTED_CLOSE },
             todos = current.todos,
             closeTodoIds = closeIds,
         )
@@ -2823,6 +2836,9 @@ class T1Presenter(
     }
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
+    override fun openExpectedClose() = dealCloses.open()
+    override fun dismissExpectedClose() = dealCloses.close()
+    override fun saveExpectedClose(date: String) = dealCloses.save(date)
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
@@ -3325,6 +3341,11 @@ class T1Presenter(
                 noticeJob?.cancel()
                 _ui.value = _ui.value.copy(notice = null)
             }
+            return
+        }
+        if (clientMutationId.startsWith(DEAL_CLOSE_UNDO_PREFIX)) {
+            clearNotice()
+            dealCloses.undo(clientMutationId)
             return
         }
         if (contactEditor.undoDelete(clientMutationId)) return
@@ -4139,6 +4160,7 @@ class T1Presenter(
                 status = p.status,
                 localAnswer = ui.localAnswers[p.pendingId].orEmpty(),
                 sourceRef = p.nearestSourceRef.takeIf { it.startMs > 0 },
+                answeredWith = p.answeredWith,
             )
         }
         val facets = mutableListOf<FacetView>()

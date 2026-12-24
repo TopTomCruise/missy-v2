@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 interface Migration {
   readonly version: number;
@@ -437,6 +437,29 @@ const V21: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS private_deletion_recording ON private_deletion (recording_id)`,
 ];
 
+// v22（票 #412）：待查記下是確認還是打字答的（升級前答好的留 0）；預期成交日與清除過的依據句子。
+const V22: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS deal_expected_close (
+     deal_id TEXT PRIMARY KEY,
+     date TEXT,
+     origin INTEGER NOT NULL,
+     basis_suggestion_id TEXT,
+     basis_quote TEXT,
+     basis_at TEXT,
+     revision INTEGER NOT NULL,
+     previous_json TEXT
+   )`,
+  `CREATE TABLE IF NOT EXISTS deal_close_dismissed (
+     deal_id TEXT NOT NULL,
+     quote_hash TEXT NOT NULL,
+     PRIMARY KEY (deal_id, quote_hash)
+   )`,
+  {
+    addColumn: ["pending", "answered_with"],
+    sql: "ALTER TABLE pending ADD COLUMN answered_with INTEGER NOT NULL DEFAULT 0",
+  },
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -459,6 +482,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 19, statements: V19 },
   { version: 20, statements: V20 },
   { version: 21, statements: V21 },
+  { version: 22, statements: V22 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

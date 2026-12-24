@@ -904,6 +904,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
                 key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
+                ExpectedCloseRow(deal, actions::openExpectedClose)
                 T1Text(
                     "最新事實",
                     MissyType.label,
@@ -1002,6 +1003,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
     }
     ui.dealNamePanel?.let { DealNameSheet(it, actions) }
     ui.dealStagePanel?.let { BrandStageSheet(it, deal.stageHistory, actions) }
+    ui.expectedClosePanel?.let { ExpectedCloseSheet(it, actions) }
     ui.updateRecord?.let { UpdateRecordSheet(it, actions) }
 }
 

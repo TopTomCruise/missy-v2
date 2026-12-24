@@ -371,6 +371,8 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
         throw new Error("oracle sample has no letter to revise");
       case "rename_brand":
         throw new Error("oracle sample has no brand to rename");
+      case "set_expected_close":
+        throw new Error("oracle sample has no expected close to set");
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);

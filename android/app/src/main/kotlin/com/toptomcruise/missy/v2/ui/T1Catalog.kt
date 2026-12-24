@@ -178,7 +178,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
-                T1StateId.S34,
+                T1StateId.S34, T1StateId.S35,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -254,9 +254,17 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.K33 -> BrandListView(catalogStagedBrands, ready = true, loading = false)
             else -> null
         },
-        dealPage = if (id == T1StateId.S34) catalogStagedDeal else dealDetailFixture(id),
+        dealPage = if (id == T1StateId.S34 || id == T1StateId.S35) catalogStagedDeal else dealDetailFixture(id),
         dealStagePanel = if (id == T1StateId.S34) {
             DealStagePanelView(token = 1, dealId = "deal_wudian", current = DealPhase.PROPOSAL, online = true)
+        } else {
+            null
+        },
+        expectedClosePanel = if (id == T1StateId.S35) {
+            ExpectedClosePanelView(
+                token = 1, dealId = "deal_wudian", current = "2027-01-30", quote = "一月底簽約",
+                today = java.time.LocalDate.of(2026, 12, 24), online = true,
+            )
         } else {
             null
         },
@@ -1136,6 +1144,11 @@ private val catalogStagedDeal = DealSummaryView(
     stageHistory = listOf(
         DealStageChangeView(DealPhase.PROSPECT, DealPhase.PROPOSAL, 1_797_465_600_000L),
     ),
+    expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+        .setDate("2027-01-30")
+        .setRevision(1)
+        .setBasis(com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder().setQuote("預計 ${numberWithUnit(1, "月")} ${numberWithUnit(30, "日")}簽約"))
+        .build(),
     meddic = catalogMeddic,
 )
 

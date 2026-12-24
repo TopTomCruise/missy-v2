@@ -241,4 +241,31 @@ public interface DealSnapshotOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealMeddicEvidenceOrBuilder getMeddicOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #412：舊雲端不回，手機當未填
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];</code>
+   * @return Whether the expectedClose field is set.
+   */
+  boolean hasExpectedClose();
+  /**
+   * <pre>
+   * 票 #412：舊雲端不回，手機當未填
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];</code>
+   * @return The expectedClose.
+   */
+  com.toptomcruise.missy.v2.ExpectedClose getExpectedClose();
+  /**
+   * <pre>
+   * 票 #412：舊雲端不回，手機當未填
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];</code>
+   */
+  com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder();
 }

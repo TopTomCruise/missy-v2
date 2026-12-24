@@ -159,6 +159,8 @@ class DealCoordinator(
         return unsupported?.let { DealWriteResult.Failed(it) } ?: result
     }
 
+    fun expectedCloseWrites(workspaceId: String) = ExpectedCloseWrites(vault, api, workspaceId)
+
     /** 收回剛建立的商機（票 #375）；雲端說用過了會丟 409，本機一筆都不動。 */
     suspend fun undoCreateDeal(dealId: String) {
         api.undoCreateDeal(dealId)

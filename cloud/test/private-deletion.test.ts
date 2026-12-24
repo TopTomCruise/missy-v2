@@ -524,7 +524,7 @@ describe("私人通話：雲端那份草稿與整理出的內容也刪掉（票 
       for (const table of names) if (!table.name.startsWith("_cf")) sql.exec(`DROP TABLE "${table.name}"`);
       migrate(sql, 20);
       sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_old', '舊結論')");
-      const version = migrate(sql);
+      const version = migrate(sql, 21);
       return {
         version,
         kept: sql.exec("SELECT conclusion FROM summary").toArray(),

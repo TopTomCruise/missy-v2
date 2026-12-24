@@ -35,7 +35,7 @@ export function brandInUse(sql: SqlExecutor, brandId: string): boolean {
 }
 
 /**
- * 底下有沒有東西：草稿、事實、待辦、更新建議、往來紀錄任一個（改名與改階段會推版本，另外擋）。
+ * 底下有沒有東西：草稿、事實、待辦、更新建議、往來紀錄、預期成交日任一個（改名與改階段會推版本，另外擋）。
  * 紀錄看 notes_revision：寫過又刪掉也算用過。
  * 復原收掉的待辦不算；[exceptTodoId] 是這一次正要收掉的那一件。
  */
@@ -48,7 +48,8 @@ export function dealInUse(sql: SqlExecutor, dealId: string, exceptTodoId = ""): 
          UNION ALL SELECT 1 FROM todo WHERE deal_id = ?1 AND todo_id <> ?2
                    AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
          UNION ALL SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1
-         UNION ALL SELECT 1 FROM deal WHERE deal_id = ?1 AND notes_revision > 0
+         UNION ALL SELECT 1 FROM deal WHERE deal_id = ?1
+           AND (notes_revision > 0 OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1))
          LIMIT 1`,
         dealId,
         exceptTodoId,

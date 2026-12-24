@@ -144,6 +144,8 @@ function targetOf(item: DealUpdatePlanItem): string {
     case "add_fact":
     case "add_todo":
     case "rename_brand":
+    // 依據是業務在「更新狀況」打的字，不是錄音整理出的。
+    case "set_expected_close":
       return "";
   }
 }

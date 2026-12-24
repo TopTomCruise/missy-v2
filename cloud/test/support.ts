@@ -168,6 +168,7 @@ export interface PendingJson {
   revision: string;
   brandFactId: string;
   confirmable?: boolean;
+  answeredWith?: string;
 }
 
 export interface TodoJson {

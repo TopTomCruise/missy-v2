@@ -243,6 +243,44 @@ private static final long serialVersionUID = 0L;
     return letters_.get(index);
   }
 
+  public static final int EXPECTED_CLOSE_FIELD_NUMBER = 6;
+  private com.toptomcruise.missy.v2.ExpectedClose expectedClose_;
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return Whether the expectedClose field is set.
+   */
+  @java.lang.Override
+  public boolean hasExpectedClose() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return The expectedClose.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedClose getExpectedClose() {
+    return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+  }
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder() {
+    return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -271,6 +309,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < letters_.size(); i++) {
       output.writeMessage(5, letters_.get(i));
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(6, getExpectedClose());
     }
     getUnknownFields().writeTo(output);
   }
@@ -301,6 +342,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(5, letters_.get(i));
     }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, getExpectedClose());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -329,6 +374,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getTodosList())) return false;
     if (!getLettersList()
         .equals(other.getLettersList())) return false;
+    if (hasExpectedClose() != other.hasExpectedClose()) return false;
+    if (hasExpectedClose()) {
+      if (!getExpectedClose()
+          .equals(other.getExpectedClose())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -359,6 +409,10 @@ private static final long serialVersionUID = 0L;
     if (getLettersCount() > 0) {
       hash = (37 * hash) + LETTERS_FIELD_NUMBER;
       hash = (53 * hash) + getLettersList().hashCode();
+    }
+    if (hasExpectedClose()) {
+      hash = (37 * hash) + EXPECTED_CLOSE_FIELD_NUMBER;
+      hash = (53 * hash) + getExpectedClose().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -500,6 +554,7 @@ private static final long serialVersionUID = 0L;
         internalGetFactsFieldBuilder();
         internalGetTodosFieldBuilder();
         internalGetLettersFieldBuilder();
+        internalGetExpectedCloseFieldBuilder();
       }
     }
     @java.lang.Override
@@ -539,6 +594,11 @@ private static final long serialVersionUID = 0L;
         lettersBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000010);
+      expectedClose_ = null;
+      if (expectedCloseBuilder_ != null) {
+        expectedCloseBuilder_.dispose();
+        expectedCloseBuilder_ = null;
+      }
       return this;
     }
 
@@ -618,6 +678,12 @@ private static final long serialVersionUID = 0L;
             ? receipt_
             : receiptBuilder_.build();
         to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.expectedClose_ = expectedCloseBuilder_ == null
+            ? expectedClose_
+            : expectedCloseBuilder_.build();
+        to_bitField0_ |= 0x00000002;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -741,6 +807,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.hasExpectedClose()) {
+        mergeExpectedClose(other.getExpectedClose());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -826,6 +895,13 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 42
+            case 50: {
+              input.readMessage(
+                  internalGetExpectedCloseFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 50
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1922,6 +1998,163 @@ private static final long serialVersionUID = 0L;
         letters_ = null;
       }
       return lettersBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.ExpectedClose expectedClose_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder> expectedCloseBuilder_;
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     * @return Whether the expectedClose field is set.
+     */
+    public boolean hasExpectedClose() {
+      return ((bitField0_ & 0x00000020) != 0);
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     * @return The expectedClose.
+     */
+    public com.toptomcruise.missy.v2.ExpectedClose getExpectedClose() {
+      if (expectedCloseBuilder_ == null) {
+        return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+      } else {
+        return expectedCloseBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder setExpectedClose(com.toptomcruise.missy.v2.ExpectedClose value) {
+      if (expectedCloseBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        expectedClose_ = value;
+      } else {
+        expectedCloseBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder setExpectedClose(
+        com.toptomcruise.missy.v2.ExpectedClose.Builder builderForValue) {
+      if (expectedCloseBuilder_ == null) {
+        expectedClose_ = builderForValue.build();
+      } else {
+        expectedCloseBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder mergeExpectedClose(com.toptomcruise.missy.v2.ExpectedClose value) {
+      if (expectedCloseBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0) &&
+          expectedClose_ != null &&
+          expectedClose_ != com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance()) {
+          getExpectedCloseBuilder().mergeFrom(value);
+        } else {
+          expectedClose_ = value;
+        }
+      } else {
+        expectedCloseBuilder_.mergeFrom(value);
+      }
+      if (expectedClose_ != null) {
+        bitField0_ |= 0x00000020;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder clearExpectedClose() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      expectedClose_ = null;
+      if (expectedCloseBuilder_ != null) {
+        expectedCloseBuilder_.dispose();
+        expectedCloseBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedClose.Builder getExpectedCloseBuilder() {
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return internalGetExpectedCloseFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder() {
+      if (expectedCloseBuilder_ != null) {
+        return expectedCloseBuilder_.getMessageOrBuilder();
+      } else {
+        return expectedClose_ == null ?
+            com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #412：有改預期成交日時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder> 
+        internalGetExpectedCloseFieldBuilder() {
+      if (expectedCloseBuilder_ == null) {
+        expectedCloseBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder>(
+                getExpectedClose(),
+                getParentForChildren(),
+                isClean());
+        expectedClose_ = null;
+      }
+      return expectedCloseBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateApplyResult)

@@ -584,6 +584,45 @@ public object DealSnapshotKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealMeddicEvidence, MeddicProxy>.clear() {
       _builder.clearMeddic()
     }
+
+    /**
+     * ```
+     * 票 #412：舊雲端不回，手機當未填
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];`
+     */
+    public var expectedClose: com.toptomcruise.missy.v2.ExpectedClose
+      @kotlin.jvm.JvmName("getExpectedClose")
+        get() = _builder.expectedClose
+      @kotlin.jvm.JvmName("setExpectedClose")
+        set(value) {
+        _builder.expectedClose = value
+      }
+    /**
+     * ```
+     * 票 #412：舊雲端不回，手機當未填
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];`
+     */
+    public fun clearExpectedClose() {
+      _builder.clearExpectedClose()
+    }
+    /**
+     * ```
+     * 票 #412：舊雲端不回，手機當未填
+     * ```
+     *
+     * `.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];`
+     * @return Whether the expectedClose field is set.
+     */
+    public fun hasExpectedClose(): kotlin.Boolean {
+      return _builder.hasExpectedClose()
+    }
+
+    public val DealSnapshotKt.Dsl.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
+      get() = _builder.expectedCloseOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -592,4 +631,7 @@ public inline fun com.toptomcruise.missy.v2.DealSnapshot.copy(block: `com.toptom
 
 public val com.toptomcruise.missy.v2.DealSnapshotOrBuilder.dealOrNull: com.toptomcruise.missy.v2.Deal?
   get() = if (hasDeal()) getDeal() else null
+
+public val com.toptomcruise.missy.v2.DealSnapshotOrBuilder.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
+  get() = if (hasExpectedClose()) getExpectedClose() else null
 

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -17,6 +18,12 @@ data class PendingCard(val question: PendingQuestion, val answer: String) {
         copy(question = question.toBuilder().setStatus(status).build())
 
     fun withAnswer(answer: String): PendingCard = copy(answer = answer)
+
+    /** 答好：記下是確認還是打字（票 #412），畫面才分得出「已確認」與「你補的」。 */
+    fun answeredBy(kind: PendingAnswerKind, answer: String): PendingCard = copy(
+        question = question.toBuilder().setStatus(PendingStatus.PENDING_STATUS_ANSWERED).setAnsweredWith(kind).build(),
+        answer = answer,
+    )
 
     fun withRevision(revision: Long): PendingCard =
         copy(question = question.toBuilder().setRevision(revision).build())
@@ -91,3 +98,7 @@ data class PendingCard(val question: PendingQuestion, val answer: String) {
         }
     }
 }
+
+/** 「更新狀況」按完成答的待查算你確認的（答案是 Missy 整理的）；別台先答好的不改它的記錄。 */
+internal fun PendingQuestion.Builder.confirmedByUpdate(applied: Boolean): PendingQuestion.Builder =
+    if (applied) setAnsweredWith(PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM) else this

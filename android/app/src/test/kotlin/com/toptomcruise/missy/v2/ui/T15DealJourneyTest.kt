@@ -82,6 +82,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 
 /**
  * 票 #57：手機的「這場歸哪個案子」與同品牌兩案，從使用者看得到的畫面走真的資料層與佇列，
@@ -937,6 +938,61 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 更新狀況答好的待查_草稿頁寫已確認_也看得到答案() {
+        seedTwoDeals()
+        seedMeddicDraft(confirmable = true)
+        vault.applyDealUpdateResult(
+            dealA,
+            com.toptomcruise.missy.v2.DealUpdateApplyResult.newBuilder().addItems(
+                com.toptomcruise.missy.v2.DealUpdateApplyItemResult.newBuilder().setApplied(true).setItem(
+                    com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setAnswerPending(
+                        com.toptomcruise.missy.v2.DealUpdateAnswerPending.newBuilder()
+                            .setPendingId("pending_m")
+                            .setAnswer("每店每月省 40 小時")
+                            .setQuote("每店每月省 40 小時"),
+                    ),
+                ),
+            ).build(),
+        )
+        assertEquals("每店每月省 40 小時", vault.pendingCard("pending_m")!!.answer)
+        show()
+        presenter.openDraftById("draft_m", DraftTab.Meddic)
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+
+        waitForText("已確認")
+        waitForText("每店每月省 40 小時")
+    }
+
+    @Test
+    fun 草稿上右滑確認待查_草稿和商機頁都寫已確認_另一支手機重抓也是() {
+        seedTwoDeals()
+        seedMeddicDraft(confirmable = true)
+        show()
+        presenter.openDraftById("draft_m", DraftTab.Meddic)
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+        waitForText("指標一年省三成人力")
+
+        compose.onNode(customAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineDecisions() }
+
+        waitForText("已確認")
+        compose.onAllNodes(androidx.compose.ui.test.hasText("你補的")).assertCountEquals(0)
+
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val dealsB = DealCoordinator(vaultB, api, clock, { taipei }, scheduleFlush = {})
+        presenter.bind(buildRepository(vaultB, api, dealsB, MutableSharedFlow(extraBufferCapacity = 8), "ws_test"))
+        presenter.openBrand(brandId)
+        waitForTag("deal-open-card:$dealA")
+        clickTag("deal-open-card:$dealA")
+        awaitPresenter { meddicText().contains("MEDDIC 2／6 有依據") }
+        clickScrolled("deal-meddic")
+        waitForTag("meddic-cell-M")
+        assertTrue(normalizedTexts("meddic-cell-M"), normalizedTexts("meddic-cell-M").contains("已確認"))
+    }
+
+    @Test
     fun 換手機_本機沒有那份草稿_數字一樣_點來源先抓下來再開() {
         seedTwoDeals()
         api.seedDraft(meddicDraft())
@@ -983,11 +1039,16 @@ class T15DealJourneyTest {
         waitForText("還沒有內容")
     }
 
+    private fun customAction(label: String) = androidx.compose.ui.test.SemanticsMatcher("有自訂動作 $label") { node ->
+        !node.config.isMergingSemanticsOfDescendants &&
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions)?.any { it.label == label } == true
+    }
+
     private fun meddicText(): String =
         if (compose.onAllNodes(tagMatcher("deal-meddic")).fetchSemanticsNodes().isEmpty()) "" else normalizedTexts("deal-meddic")
 
     /** 一場歸到五店擴點的會議：決策者有原話、指標還待查。 */
-    private fun meddicDraft(): Draft {
+    private fun meddicDraft(confirmable: Boolean = false): Draft {
         fun evidence(key: String) = com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
             .setEvidenceId("ev_$key")
             .setDraftId("draft_m")
@@ -1013,13 +1074,33 @@ class T15DealJourneyTest {
                     .setPendingId("pending_m")
                     .setDraftId("draft_m")
                     .setStatus(PendingStatus.PENDING_STATUS_OPEN)
+                    .setConfirmable(confirmable)
                     .setRevision(1),
             )
+            .apply {
+                if (confirmable) {
+                    setFramework(
+                        com.toptomcruise.missy.v2.MeddicFramework.newBuilder().addAllFacets(
+                            listOf("M", "E").mapIndexed { index, key ->
+                                com.toptomcruise.missy.v2.MeddicFacet.newBuilder().setKey(key).setLabel(key).setOrder(index + 1).build()
+                            },
+                        ),
+                    )
+                    setSummary(
+                        summaryBuilder.addPoints(
+                            com.toptomcruise.missy.v2.SummaryPoint.newBuilder()
+                                .setText("指標一年省三成人力")
+                                .setPendingId("pending_m")
+                                .setSourceRef(com.toptomcruise.missy.v2.LocalSourceRef.newBuilder().setExcerpt("可以省三成")),
+                        ),
+                    )
+                }
+            }
             .build()
     }
 
-    private fun seedMeddicDraft() {
-        val draft = meddicDraft()
+    private fun seedMeddicDraft(confirmable: Boolean = false) {
+        val draft = meddicDraft(confirmable)
         vault.saveDraft(draft)
         api.seedDraft(draft)
     }
@@ -1270,6 +1351,143 @@ class T15DealJourneyTest {
         openDraft("draft_old")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "未命名商機" }
         assertFalse(presenter.ui.value.draft!!.deal!!.fullLabel.contains("brand_qinghe"))
+    }
+
+    // ------------------------------------------------------------ 票 #412 預期成交日
+
+    @Test
+    fun 預期成交日_沒填寫未填_選日期儲存_4秒內可以復原() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        assertTrue(closeRow(), closeRow().contains("未填"))
+        assertTrue("預期成交日要在階段進度條下面", top("stage-ladder") < top("expected-close"))
+
+        openCloseSheet()
+        compose.onNodeWithTag("close-save").assertIsNotEnabled()
+        pickCloseDay("December 30")
+        clickTag("close-save")
+
+        awaitPresenter { presenter.ui.value.expectedClosePanel == null && closeRow().contains("12月30日") }
+        assertEquals("2026-12-30", api.serverCloses[dealA]!!.date)
+        assertEquals(listOf(0L), api.expectedCloseCalls.map { it.baseRevision })
+        assertEquals("改成 12月30日（三）了", presenter.ui.value.notice?.message?.let(::normalize))
+
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+
+        awaitPresenter { closeRow().contains("未填") }
+        assertEquals("", api.serverCloses[dealA]!!.date)
+    }
+
+    @Test
+    fun 預期成交日_清除寫未填_依據那句話看得到_復原回來() {
+        seedTwoDeals()
+        seedClose(dealA, "2027-01-30", quote = "預計 1 月 30 日簽約")
+        openDealPage(dealA)
+        awaitPresenter { closeRow().contains("1月30日") }
+        assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("預計 1 月 30 日簽約"))
+        assertTrue(normalizedTexts("close-basis").contains("更新狀況"))
+
+        openCloseSheet()
+        clickTag("close-clear")
+
+        awaitPresenter { closeRow().contains("未填") }
+        assertEquals("清掉了", presenter.ui.value.notice?.message)
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+        awaitPresenter { closeRow().contains("1月30日") }
+    }
+
+    @Test
+    fun 預期成交日_沒有網路看得到不能改_什麼都沒送() {
+        seedTwoDeals()
+        seedClose(dealA, "2027-01-30")
+        openDealPage(dealA)
+        awaitPresenter { closeRow().contains("1月30日") }
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+
+        openCloseSheet()
+
+        waitForTag("close-offline")
+        compose.onNodeWithTag("close-save").assertIsNotEnabled()
+        compose.onNodeWithTag("close-clear").assertIsNotEnabled()
+        assertEquals(0, api.expectedCloseCalls.size)
+    }
+
+    @Test
+    fun 預期成交日_雲端還沒部署_說這個版本還不能() {
+        seedTwoDeals()
+        api.expectedCloseUnsupported = true
+        openDealPage(dealA)
+        openCloseSheet()
+        pickCloseDay("December 30")
+
+        clickTag("close-save")
+
+        waitForTag("close-error")
+        assertTrue(normalizedTexts("close-error").contains("這個版本的雲端還不能改預期成交日"))
+        assertTrue(closeRow().contains("未填"))
+    }
+
+    @Test
+    fun 預期成交日_兩台同時改_後到的不蓋掉_先顯示最新() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        openCloseSheet()
+        pickCloseDay("December 30")
+        seedClose(dealA, "2027-02-15")
+
+        clickTag("close-save")
+
+        waitForTag("close-conflict")
+        assertTrue(normalizedTexts("close-conflict"), normalizedTexts("close-conflict").contains("2月15日"))
+        assertEquals("2027-02-15", api.serverCloses[dealA]!!.date)
+        awaitPresenter { closeRow().contains("2月15日") }
+    }
+
+    @Test
+    fun 預期成交日_成交後沒填不出現_填過的日期留著() {
+        seedTwoDeals()
+        api.serverDeals[dealA] = api.changedStage(api.serverDeals[dealA]!!, DealStage.DEAL_STAGE_WON)
+        api.serverDeals[dealB] = api.changedStage(api.serverDeals[dealB]!!, DealStage.DEAL_STAGE_LOST)
+        seedClose(dealB, "2026-12-01")
+        openDealPage(dealA)
+        awaitPresenter { ladderOrNull() == "階段：成交" }
+        compose.onAllNodes(tagMatcher("expected-close")).assertCountEquals(0)
+
+        presenter.openBrand(brandId)
+        compose.waitForIdle()
+        clickTag("deal-open-card:$dealB")
+
+        awaitPresenter { closeRowOrNull()?.contains("12月1日") == true }
+    }
+
+    private fun seedClose(dealId: String, date: String, quote: String? = null) {
+        val close = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+            .setDate(date)
+            .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+        if (quote != null) {
+            close.setBasis(com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder().setSuggestionId("sugg_seed").setQuote(quote))
+        }
+        api.changedClose(dealId, close.build())
+    }
+
+    private fun closeRowOrNull(): String? = compose.onAllNodes(tagMatcher("expected-close"))
+        .fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let { normalizedTexts("expected-close") }
+
+    private fun closeRow(): String = closeRowOrNull().orEmpty()
+
+    private fun openCloseSheet() {
+        clickScrolled("expected-close")
+        waitForTag("close-save")
+    }
+
+    private fun pickCloseDay(day: String) {
+        clickTag("close-date")
+        waitForText("確定")
+        compose.onNode(androidx.compose.ui.test.hasText(day, substring = true) and hasClickable()).performClick()
+        compose.onNode(hasExactText("確定") and hasClickable()).performClick()
+        compose.waitForIdle()
     }
 
     // ------------------------------------------------------------ 票 #395 商機階段

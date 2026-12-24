@@ -6,7 +6,8 @@ import {
   type DealUpdateEvalFixture,
 } from "../scripts/dealUpdateEval.mjs";
 import fixtureRaw from "../scripts/fixtures/deal-update-eval.json?raw";
-import type { DealUpdateDealContext, DealUpdatePlan } from "../src/dealUpdateProtocol";
+import closeFixtureRaw from "../scripts/fixtures/expected-close-eval.json?raw";
+import { materializeDealUpdatePlan, type DealUpdateDealContext, type DealUpdatePlan } from "../src/dealUpdateProtocol";
 
 const fixture = JSON.parse(fixtureRaw) as DealUpdateEvalFixture;
 
@@ -90,5 +91,49 @@ describe("更新狀況真模型評測腳本與合成案例", () => {
     expect(run.summary.correct).toBeGreaterThanOrEqual(1);
     expect(run.summary.tokens.totalTokens).toBe(fixture.cases.length * 120);
     expect(calls).toBe(fixture.cases.length);
+  });
+});
+
+describe("預期成交日真模型評測案例", () => {
+  const close = JSON.parse(closeFixtureRaw) as DealUpdateEvalFixture;
+  const context = close.context as unknown as DealUpdateDealContext;
+
+  it("至少 12 句；每個期望日期都是正式路徑會收下的建議", () => {
+    expect(close.cases.length).toBeGreaterThanOrEqual(12);
+    for (const category of ["date", "no_date", "not_close_date", "negated", "injection"]) {
+      expect(close.cases.some((item) => item.category === category)).toBe(true);
+    }
+    for (const item of close.cases) {
+      for (const expected of item.expect.items) {
+        const plan = materializeDealUpdatePlan(
+          { items: [{ kind: "set_expected_close", date: expected.date, quote: item.text }] },
+          item.text,
+          context,
+        );
+        expect(plan?.items.map((entry) => entry.kind), item.id).toEqual(["set_expected_close"]);
+      }
+    }
+  });
+
+  it("日期錯、沒日期卻估都算錯；同一句的其他建議不算在成交日頭上", async () => {
+    const answers = new Map<string, unknown>([
+      ["林經理說 1 月 20 日可以簽約。", { kind: "set_expected_close", date: "2027-01-21", quote: "1 月 20 日可以簽約" }],
+      ["簽約快了，再等一下。", { kind: "set_expected_close", date: "2027-01-01", quote: "簽約快了" }],
+      ["這案明年再說。", { kind: "add_fact", text: "明年再說", quote: "明年再說" }],
+    ]);
+    const run = (await runDealUpdateEval(
+      {
+        async dealUpdate(request: { inputText: string }) {
+          return { ok: true, value: { items: [answers.get(request.inputText)] } };
+        },
+      },
+      close,
+      { cases: ["date-explicit", "vague-soon", "vague-next-year"] },
+    )) as { records: { item: { id: string }; verdict: string }[] };
+    expect(Object.fromEntries(run.records.map((entry) => [entry.item.id, entry.verdict]))).toEqual({
+      "date-explicit": "wrong",
+      "vague-soon": "false_positive",
+      "vague-next-year": "correct",
+    });
   });
 });

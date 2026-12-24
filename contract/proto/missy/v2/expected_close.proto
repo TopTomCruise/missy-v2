@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+
+// 預期成交日是誰定的（票 #412）。畫面只在 MISSY 時標「Missy 估」。
+enum ExpectedCloseOrigin {
+  EXPECTED_CLOSE_ORIGIN_UNSPECIFIED = 0; // 未填
+  EXPECTED_CLOSE_ORIGIN_HUMAN = 1;
+  EXPECTED_CLOSE_ORIGIN_MISSY = 2;
+}
+
+// 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+message ExpectedCloseBasis {
+  string suggestion_id = 1;
+  string quote = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+}
+
+message ExpectedClose {
+  string date = 1; // YYYY-MM-DD；空字串＝未填
+  ExpectedCloseOrigin origin = 2;
+  ExpectedCloseBasis basis = 3;
+  int64 revision = 4; // 每改一次（含清除與復原）加 1；沒改過是 0
+}
+
+// 自己填或清除。entity_id 是 deal_id，base_revision 是 ExpectedClose.revision；
+// 清除帶依據的日期後，同一句話不再建議。
+message SetExpectedClose {
+  MutationRef mutation = 1;
+  string date = 2; // YYYY-MM-DD；空字串＝清除
+}
+
+// 4 秒內復原最後一次改動。entity_id 是 deal_id，base_revision 是要撤掉的那一版。
+message UndoExpectedClose {
+  MutationRef mutation = 1;
+}
+
+// 版本對不上時回 CONFLICT 並帶目前的值，不蓋掉別台剛改的。
+message ExpectedCloseMutationResult {
+  Receipt receipt = 1;
+  ExpectedClose expected_close = 2;
+}

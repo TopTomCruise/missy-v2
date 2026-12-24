@@ -69,7 +69,7 @@ private fun source(
 ) = MeddicSource(
     draftId = evidence.draftId,
     facetKey = evidence.facetKey,
-    state = facetState(evidence.status, evidence.pendingId.isNotEmpty(), pending?.status),
+    state = facetState(evidence.status, evidence.pendingId.isNotEmpty(), pending?.status, answeredWith = pending?.answeredWith),
     atMs = atMs,
     date = Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate(),
     statement = evidence.point,

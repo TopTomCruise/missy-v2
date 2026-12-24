@@ -8,6 +8,8 @@ import com.toptomcruise.missy.v2.BrandFactSource
 import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.ExpectedCloseBasis
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.PendingStatus
@@ -392,6 +394,7 @@ object DealProjection {
             }
         }
         for ((id, todo) in localTodos) todos[id] = todo
+        var expectedClose = snapshot?.expectedClose
         val overlay = updateOverlay(dealId)
         if (overlay != null) {
             for (item in overlay.pending) {
@@ -480,6 +483,12 @@ object DealProjection {
                         }
                     }
                     DealUpdateOverlayKind.REVISE_LETTER, DealUpdateOverlayKind.RENAME_BRAND -> Unit
+                    // 套用中先照按下的樣子顯示（雲端套用後算使用者定的）。
+                    DealUpdateOverlayKind.SET_EXPECTED_CLOSE -> expectedClose = expectedClose?.toBuilder()
+                        ?.setDate(item.text)
+                        ?.setOrigin(ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+                        ?.setBasis(ExpectedCloseBasis.newBuilder().setSuggestionId(item.suggestionId).setQuote(item.quote))
+                        ?.build()
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {
@@ -500,6 +509,7 @@ object DealProjection {
             data = data,
             stage = stored?.stage?.toPhase() ?: DealPhase.PROSPECT,
             stageHistory = stored?.stageHistoryList.orEmpty(),
+            expectedClose = expectedClose,
         )
     }
 

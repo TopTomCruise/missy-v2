@@ -64,6 +64,7 @@ import {
   DealUpdateApplySkipReason,
   DealUpdateItemSchema,
   DealUpdateRenameBrandSchema,
+  DealUpdateSetExpectedCloseSchema,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
@@ -793,7 +794,7 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
 
-test("更新狀況：契約固定輸入上限、業務補充來源、八種建議（含新增待辦、改既有待辦、回答待查、調整未寄出的信稿與品牌改名）與未處理狀態", () => {
+test("更新狀況：契約固定輸入上限、業務補充來源、九種建議（含新增待辦、改既有待辦、回答待查、調整未寄出的信稿、品牌改名與預期成交日）與未處理狀態", () => {
   const vector = read("deal-update-suggestion.json");
   const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
   assert.deepEqual(endpoints["create"], {
@@ -996,7 +997,17 @@ test("更新狀況：契約固定輸入上限、業務補充來源、八種建�
     ["answerPending", 6],
     ["reviseLetter", 7],
     ["renameBrand", 8],
+    ["setExpectedClose", 9],
   ]);
+  // 預期成交日（票 #412）：日期、原句與讀到的版本。
+  const setClose = fromJson(DealUpdateSetExpectedCloseSchema, {
+    date: "2027-01-15",
+    quote: "下個月中可以簽約",
+    baseRevision: "2",
+  });
+  assert.equal(setClose.date, "2027-01-15");
+  assert.equal(setClose.quote, "下個月中可以簽約");
+  assert.equal(setClose.baseRevision, 2n);
   assert.equal((vector.expect as Record<string, unknown>)["answer_pending_same_as_pending_answer"], true);
   assert.equal((vector.expect as Record<string, unknown>)["rename_brand_same_as_manual_rename"], true);
   const legacyItem = fromJson(DealUpdateItemSchema, { futureUnknownKind: { text: "x" } }, { ignoreUnknownFields: true });

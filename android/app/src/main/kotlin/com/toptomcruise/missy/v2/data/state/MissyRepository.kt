@@ -2800,6 +2800,8 @@ class MissyRepository(
         deals?.takeIf { connectivity.isOnlineNow() }?.renameDeal(workspaceId, dealId, name, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
+    fun expectedCloseWrites() = deals?.takeIf { connectivity.isOnlineNow() }?.expectedCloseWrites(workspaceId) // 票 #412：只走連網
+
     suspend fun changeDealStage(dealId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase, baseRevision: Long, clientMutationId: String) =
         deals?.takeIf { connectivity.isOnlineNow() }?.changeDealStage(workspaceId, dealId, stage, baseRevision, clientMutationId)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
