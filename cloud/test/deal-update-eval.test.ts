@@ -100,7 +100,7 @@ describe("預期成交日真模型評測案例", () => {
 
   it("至少 12 句；每個期望日期都是正式路徑會收下的建議", () => {
     expect(close.cases.length).toBeGreaterThanOrEqual(12);
-    for (const category of ["date", "no_date", "not_close_date", "injection"]) {
+    for (const category of ["date", "no_date", "not_close_date", "negated", "injection"]) {
       expect(close.cases.some((item) => item.category === category)).toBe(true);
     }
     for (const item of close.cases) {
