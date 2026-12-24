@@ -1162,7 +1162,7 @@ private fun AnsweredPendingBlock(
     val state = answeredState(pending.answeredWith)
     val how = when (pending.status) {
         PendingStatus.PENDING_STATUS_ANSWERED ->
-            if (state == MeddicState.CONFIRMED || pending.localAnswer.isEmpty()) "confirm" else "text"
+            if (pending.localAnswer.isEmpty()) "confirm" else "text"
         PendingStatus.PENDING_STATUS_NOT_DISCUSSED -> "none"
         else -> "skip"
     }

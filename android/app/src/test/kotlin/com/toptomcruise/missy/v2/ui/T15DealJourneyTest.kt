@@ -938,6 +938,32 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 更新狀況答好的待查_草稿頁寫已確認_也看得到答案() {
+        seedTwoDeals()
+        seedMeddicDraft(confirmable = true)
+        vault.applyDealUpdateResult(
+            dealA,
+            com.toptomcruise.missy.v2.DealUpdateApplyResult.newBuilder().addItems(
+                com.toptomcruise.missy.v2.DealUpdateApplyItemResult.newBuilder().setApplied(true).setItem(
+                    com.toptomcruise.missy.v2.DealUpdateItem.newBuilder().setAnswerPending(
+                        com.toptomcruise.missy.v2.DealUpdateAnswerPending.newBuilder()
+                            .setPendingId("pending_m")
+                            .setAnswer("每店每月省 40 小時")
+                            .setQuote("每店每月省 40 小時"),
+                    ),
+                ),
+            ).build(),
+        )
+        assertEquals("每店每月省 40 小時", vault.pendingCard("pending_m")!!.answer)
+        show()
+        presenter.openDraftById("draft_m", DraftTab.Meddic)
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+
+        waitForText("已確認")
+        waitForText("每店每月省 40 小時")
+    }
+
+    @Test
     fun 草稿上右滑確認待查_草稿和商機頁都寫已確認_另一支手機重抓也是() {
         seedTwoDeals()
         seedMeddicDraft(confirmable = true)
