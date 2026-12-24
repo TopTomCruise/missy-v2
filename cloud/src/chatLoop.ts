@@ -11,6 +11,7 @@ import { buildChatUserMessage, chatSystemPrompt, materializeChatPlan, type ChatC
 import { chatLookupSession, FINISH_TOOL, type ChatLookups, type ChatPicks, type ChatToolSpec } from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
 import type { WorkspaceId } from "./ids";
+import { MASKED_PHONE } from "./phoneMask";
 import type { ChatStepMessage, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
 
 /** 查詢最多幾輪；用完下一次只給收尾工具。 */
@@ -202,5 +203,5 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const picks = session.pick(final["cards"]);
   const plan = materializeChatPlan(final, context, { queried: session.queried(), cards: picks.cards.length });
   if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
-  return { ok: true, value: { ...plan, ...picks }, ...usage() };
+  return { ok: true, value: { ...plan, reply: plan.reply.replaceAll(MASKED_PHONE, "電話"), ...picks }, ...usage() };
 }

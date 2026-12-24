@@ -26,6 +26,9 @@ const MONEY_AFTER = /^[ ]{0,2}(?:元|萬|千|塊|%)/;
 const halfWidth = (text: string): string =>
   text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0)).replaceAll("\u3000", " ");
 
+/** 沒編號的代號只出自查詢結果；手機換不回來，回話裡要換掉。 */
+export const MASKED_PHONE = "〔電話〕";
+
 export function maskPhones(text: string): string {
   const plain = halfWidth(text);
   let out = "";
@@ -35,7 +38,7 @@ export function maskPhones(text: string): string {
     const end = match.index + value.length;
     const written = /^[0(+]|^886/.test(value);
     if (!written && (YEARS.test(value) || MONEY_BEFORE.test(plain.slice(0, match.index)) || MONEY_AFTER.test(plain.slice(end)))) continue;
-    out += `${text.slice(done, match.index)}〔電話〕`;
+    out += `${text.slice(done, match.index)}${MASKED_PHONE}`;
     done = end;
   }
   return out + text.slice(done);
