@@ -306,6 +306,31 @@ public object ChatTurnRequestKt {
 
     public val ChatTurnRequestKt.Dsl.pickedOrNull: com.toptomcruise.missy.v2.ChatCardRef?
       get() = _builder.pickedOrNull
+
+    /**
+     * ```
+     * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+     * ```
+     *
+     * `bool accepts_points = 6 [json_name = "acceptsPoints"];`
+     */
+    public var acceptsPoints: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAcceptsPoints")
+        get() = _builder.acceptsPoints
+      @kotlin.jvm.JvmName("setAcceptsPoints")
+        set(value) {
+        _builder.acceptsPoints = value
+      }
+    /**
+     * ```
+     * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+     * ```
+     *
+     * `bool accepts_points = 6 [json_name = "acceptsPoints"];`
+     */
+    public fun clearAcceptsPoints() {
+      _builder.clearAcceptsPoints()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

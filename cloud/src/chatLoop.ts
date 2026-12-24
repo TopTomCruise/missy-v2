@@ -7,10 +7,20 @@ import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-
 import { createAssistantMessageEventStream, type AssistantMessage, type JsonObject, type Message, type Model } from "@earendil-works/pi-ai";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { askObjection, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
+import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
+import { rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, GONE_REPLY, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
-import { chatLookupSession, FINISH_TOOL, type ChatCardPick, type ChatLookups, type ChatLookupSession, type ChatPicks, type ChatToolSpec } from "./chatTools";
+import {
+  chatLookupSession,
+  FINISH_TOOL,
+  type ChatCardPick,
+  type ChatHistoryBrand,
+  type ChatLookups,
+  type ChatLookupSession,
+  type ChatPicks,
+  type ChatToolSpec,
+} from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
 import type { WorkspaceId } from "./ids";
 import { MASKED_PHONE } from "./phoneMask";
@@ -30,7 +40,15 @@ const ROUNDS_USED_NOTE = "查詢次數用完了：現在只能呼叫 finish，�
 /** 一個選項：查到的那一筆，或按鈕上的字。 */
 export type ChatOption = { readonly card: ChatCardPick } | { readonly label: string };
 
-export type ChatAnswer = Omit<ChatPlan, "ask"> & ChatPicks & { readonly options: readonly ChatOption[] };
+export type ChatAnswer = Omit<ChatPlan, "ask"> &
+  ChatPicks & {
+    readonly options: readonly ChatOption[];
+    /** 查往來紀錄的重點（票 #421）；舊手機收不到，寫在 reply 裡。 */
+    readonly points: readonly ChatAnswerPoint[];
+  };
+
+/** 問一句就好的提問最多幾個字；更長的多半是在講事情。 */
+const MAX_ASK_CHARS = 30;
 
 export interface ChatLoopOptions {
   readonly llm: LlmClient;
@@ -123,11 +141,40 @@ async function chatOptions(
   if (ask === "model") {
     // 問「哪一家」退回過還是沒給選項：帳號裡的品牌本來就是查得到的那幾筆。
     if (resolved.length > 0 || !WHICH_BRAND.test(reply)) return offered(reply, resolved);
+    // 剛剛查到兩到四家：問的就是這幾家。
+    const found = session.foundBrands();
+    if (found.length >= 2 && found.length <= MAX_CHAT_OPTIONS) return offered(reply, brandChoices(context, found, []));
     return offered(reply, brandChoices(context, context.brands.map((brand) => brand.brandId), []));
   }
   const picks = resolved.flatMap((option) => ("card" in option && option.card.kind === "brand" && ask.brandIds.includes(option.card.id) ? [option.card.id] : []));
   if (picks.length > 1) return offered(reply, picks.map((id): ChatOption => ({ card: { kind: "brand", id } })));
   return offered(reply, brandChoices(context, ask.brandIds, picks));
+}
+
+/**
+ * 看過紀錄、沒有要做事的回答（票 #421）：只顯示附出處的重點，開頭那句由程式寫——模型自己講的沒有出處。
+ */
+function historyReply(
+  context: ChatContext,
+  brands: readonly ChatHistoryBrand[],
+  points: readonly ChatAnswerPoint[],
+  transcript: boolean,
+): string {
+  const tap = context.acceptsPoints === true;
+  const hidden = transcript ? "原話只在這支手機上，我看不到。" : "";
+  const named = (ids: readonly string[]): string => {
+    const [only, ...more] = [...new Set(ids)];
+    const name = brands.find((brand) => brand.brandId === only)?.name;
+    return name === undefined || more.length > 0 ? "" : `「${name}」`;
+  };
+  if (points.length > 0) {
+    if (transcript) return `${hidden}這是整理過的重點${tap ? "，點出處看那一場" : ""}。`;
+    const who = named(points.map((point) => point.sources[0].brandId));
+    return `${who === "" ? "" : `${who}的紀錄`}整理如下${tap ? "，點出處看原本那一筆" : ""}。`;
+  }
+  const who = named(brands.map((brand) => brand.brandId));
+  if (brands.every((brand) => brand.records === 0)) return `${hidden}${who === "" ? "這幾家" : who}還沒有紀錄。`;
+  return `${hidden}${who}${who === "" ? "" : "的"}紀錄裡沒查到可以回答的內容。`;
 }
 
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {
@@ -150,7 +197,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
   if (picked === null) {
-    return { ok: true, value: { reply: GONE_REPLY, doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [] }, usage: spent };
+    const gone = { reply: GONE_REPLY, doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [], points: [] };
+    return { ok: true, value: gone, usage: spent };
   }
 
   const isQuery = (name: string): boolean => session.tools.some((tool) => tool.spec.name === name);
@@ -169,7 +217,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...FINISH_TOOL,
     label: FINISH_TOOL.name,
     // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
-    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], ...args } : {}),
+    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], ...args } : {}),
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };
@@ -279,9 +327,27 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   if (materialized === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const { ask, ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
-  const choices = (await chatOptions(session, context, ask, plan.reply, rawOptions(final["options"], session))).map(
+  const wanted = rawPoints(final["points"]);
+  const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions);
+  const brandsRead = session.historyBrands();
+  const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
+  const spoken =
+    brandsRead.length > 0 && plan.actions.length === 0 && !asking
+      ? historyReply(context, brandsRead, points, final["transcript"] === true)
+      : plan.reply;
+  const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
-  const value = { ...plan, reply: readable(plan.reply), doneReply: readable(plan.doneReply), notes: readable(plan.notes), ...picks, options: choices };
+  // 舊手機畫不出出處：重點連日期寫在回話裡。
+  const listed = context.acceptsPoints === true ? "" : points.map((point) => `\n・${point.text}（${sourceLabel(point.sources[0])}）`).join("");
+  const value = {
+    ...plan,
+    reply: `${readable(spoken)}${listed}`,
+    doneReply: plan.doneReply === "" ? "" : `${readable(plan.doneReply)}${listed}`,
+    notes: readable(plan.notes),
+    ...picks,
+    options: choices,
+    points: context.acceptsPoints === true ? points : [],
+  };
   return { ok: true, value, ...usage() };
 }

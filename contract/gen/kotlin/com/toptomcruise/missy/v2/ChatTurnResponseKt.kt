@@ -441,6 +441,105 @@ public object ChatTurnResponseKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.clear() {
       _builder.clearOptions()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class PointsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     */
+     public val points: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.pointsList
+      )
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     * @param value The points to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addPoints")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.add(value: com.toptomcruise.missy.v2.ChatPoint) {
+      _builder.addPoints(value)
+    }
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     * @param value The points to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignPoints")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatPoint) {
+      add(value)
+    }
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     * @param values The points to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllPoints")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatPoint>) {
+      _builder.addAllPoints(values)
+    }
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     * @param values The points to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllPoints")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatPoint>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     * @param index The index to set the value at.
+     * @param value The points to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setPoints")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatPoint) {
+      _builder.setPoints(index, value)
+    }
+    /**
+     * ```
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * ```
+     *
+     * `repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearPoints")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatPoint, PointsProxy>.clear() {
+      _builder.clearPoints()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

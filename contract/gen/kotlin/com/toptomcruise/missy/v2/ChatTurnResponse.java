@@ -35,6 +35,7 @@ private static final long serialVersionUID = 0L;
     doneReply_ = "";
     notes_ = "";
     options_ = java.util.Collections.emptyList();
+    points_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -428,6 +429,67 @@ private static final long serialVersionUID = 0L;
     return options_.get(index);
   }
 
+  public static final int POINTS_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.ChatPoint> points_;
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.ChatPoint> getPointsList() {
+    return points_;
+  }
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.ChatPointOrBuilder> 
+      getPointsOrBuilderList() {
+    return points_;
+  }
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  @java.lang.Override
+  public int getPointsCount() {
+    return points_.size();
+  }
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatPoint getPoints(int index) {
+    return points_.get(index);
+  }
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatPointOrBuilder getPointsOrBuilder(
+      int index) {
+    return points_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -466,6 +528,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < options_.size(); i++) {
       output.writeMessage(8, options_.get(i));
     }
+    for (int i = 0; i < points_.size(); i++) {
+      output.writeMessage(9, points_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -503,6 +568,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(8, options_.get(i));
     }
+    for (int i = 0; i < points_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, points_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -534,6 +603,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getNotes())) return false;
     if (!getOptionsList()
         .equals(other.getOptionsList())) return false;
+    if (!getPointsList()
+        .equals(other.getPointsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -566,6 +637,10 @@ private static final long serialVersionUID = 0L;
     if (getOptionsCount() > 0) {
       hash = (37 * hash) + OPTIONS_FIELD_NUMBER;
       hash = (53 * hash) + getOptionsList().hashCode();
+    }
+    if (getPointsCount() > 0) {
+      hash = (37 * hash) + POINTS_FIELD_NUMBER;
+      hash = (53 * hash) + getPointsList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -724,6 +799,13 @@ private static final long serialVersionUID = 0L;
         optionsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000080);
+      if (pointsBuilder_ == null) {
+        points_ = java.util.Collections.emptyList();
+      } else {
+        points_ = null;
+        pointsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000100);
       return this;
     }
 
@@ -783,6 +865,15 @@ private static final long serialVersionUID = 0L;
         result.options_ = options_;
       } else {
         result.options_ = optionsBuilder_.build();
+      }
+      if (pointsBuilder_ == null) {
+        if (((bitField0_ & 0x00000100) != 0)) {
+          points_ = java.util.Collections.unmodifiableList(points_);
+          bitField0_ = (bitField0_ & ~0x00000100);
+        }
+        result.points_ = points_;
+      } else {
+        result.points_ = pointsBuilder_.build();
       }
     }
 
@@ -918,6 +1009,32 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (pointsBuilder_ == null) {
+        if (!other.points_.isEmpty()) {
+          if (points_.isEmpty()) {
+            points_ = other.points_;
+            bitField0_ = (bitField0_ & ~0x00000100);
+          } else {
+            ensurePointsIsMutable();
+            points_.addAll(other.points_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.points_.isEmpty()) {
+          if (pointsBuilder_.isEmpty()) {
+            pointsBuilder_.dispose();
+            pointsBuilder_ = null;
+            points_ = other.points_;
+            bitField0_ = (bitField0_ & ~0x00000100);
+            pointsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetPointsFieldBuilder() : null;
+          } else {
+            pointsBuilder_.addAllMessages(other.points_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1008,6 +1125,19 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 66
+            case 74: {
+              com.toptomcruise.missy.v2.ChatPoint m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.ChatPoint.parser(),
+                      extensionRegistry);
+              if (pointsBuilder_ == null) {
+                ensurePointsIsMutable();
+                points_.add(m);
+              } else {
+                pointsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2351,6 +2481,318 @@ private static final long serialVersionUID = 0L;
         options_ = null;
       }
       return optionsBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.ChatPoint> points_ =
+      java.util.Collections.emptyList();
+    private void ensurePointsIsMutable() {
+      if (!((bitField0_ & 0x00000100) != 0)) {
+        points_ = new java.util.ArrayList<com.toptomcruise.missy.v2.ChatPoint>(points_);
+        bitField0_ |= 0x00000100;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatPoint, com.toptomcruise.missy.v2.ChatPoint.Builder, com.toptomcruise.missy.v2.ChatPointOrBuilder> pointsBuilder_;
+
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatPoint> getPointsList() {
+      if (pointsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(points_);
+      } else {
+        return pointsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public int getPointsCount() {
+      if (pointsBuilder_ == null) {
+        return points_.size();
+      } else {
+        return pointsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatPoint getPoints(int index) {
+      if (pointsBuilder_ == null) {
+        return points_.get(index);
+      } else {
+        return pointsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder setPoints(
+        int index, com.toptomcruise.missy.v2.ChatPoint value) {
+      if (pointsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePointsIsMutable();
+        points_.set(index, value);
+        onChanged();
+      } else {
+        pointsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder setPoints(
+        int index, com.toptomcruise.missy.v2.ChatPoint.Builder builderForValue) {
+      if (pointsBuilder_ == null) {
+        ensurePointsIsMutable();
+        points_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        pointsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder addPoints(com.toptomcruise.missy.v2.ChatPoint value) {
+      if (pointsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePointsIsMutable();
+        points_.add(value);
+        onChanged();
+      } else {
+        pointsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder addPoints(
+        int index, com.toptomcruise.missy.v2.ChatPoint value) {
+      if (pointsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePointsIsMutable();
+        points_.add(index, value);
+        onChanged();
+      } else {
+        pointsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder addPoints(
+        com.toptomcruise.missy.v2.ChatPoint.Builder builderForValue) {
+      if (pointsBuilder_ == null) {
+        ensurePointsIsMutable();
+        points_.add(builderForValue.build());
+        onChanged();
+      } else {
+        pointsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder addPoints(
+        int index, com.toptomcruise.missy.v2.ChatPoint.Builder builderForValue) {
+      if (pointsBuilder_ == null) {
+        ensurePointsIsMutable();
+        points_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        pointsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder addAllPoints(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.ChatPoint> values) {
+      if (pointsBuilder_ == null) {
+        ensurePointsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, points_);
+        onChanged();
+      } else {
+        pointsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder clearPoints() {
+      if (pointsBuilder_ == null) {
+        points_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000100);
+        onChanged();
+      } else {
+        pointsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public Builder removePoints(int index) {
+      if (pointsBuilder_ == null) {
+        ensurePointsIsMutable();
+        points_.remove(index);
+        onChanged();
+      } else {
+        pointsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatPoint.Builder getPointsBuilder(
+        int index) {
+      return internalGetPointsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatPointOrBuilder getPointsOrBuilder(
+        int index) {
+      if (pointsBuilder_ == null) {
+        return points_.get(index);  } else {
+        return pointsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.ChatPointOrBuilder> 
+         getPointsOrBuilderList() {
+      if (pointsBuilder_ != null) {
+        return pointsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(points_);
+      }
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatPoint.Builder addPointsBuilder() {
+      return internalGetPointsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.ChatPoint.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatPoint.Builder addPointsBuilder(
+        int index) {
+      return internalGetPointsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.ChatPoint.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatPoint.Builder> 
+         getPointsBuilderList() {
+      return internalGetPointsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatPoint, com.toptomcruise.missy.v2.ChatPoint.Builder, com.toptomcruise.missy.v2.ChatPointOrBuilder> 
+        internalGetPointsFieldBuilder() {
+      if (pointsBuilder_ == null) {
+        pointsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.ChatPoint, com.toptomcruise.missy.v2.ChatPoint.Builder, com.toptomcruise.missy.v2.ChatPointOrBuilder>(
+                points_,
+                ((bitField0_ & 0x00000100) != 0),
+                getParentForChildren(),
+                isClean());
+        points_ = null;
+      }
+      return pointsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

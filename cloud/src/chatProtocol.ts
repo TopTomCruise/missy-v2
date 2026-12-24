@@ -47,6 +47,8 @@ export interface ChatContext {
   readonly recentCards?: readonly ShownCard[];
   /** 他按下的那個選項是哪一筆（票 #436）。 */
   readonly picked?: ShownCard;
+  /** 手機畫得出重點和出處（票 #421）。 */
+  readonly acceptsPoints?: boolean;
 }
 
 export interface ShownCard {

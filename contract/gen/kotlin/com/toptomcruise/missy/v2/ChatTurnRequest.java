@@ -294,6 +294,21 @@ private static final long serialVersionUID = 0L;
     return picked_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picked_;
   }
 
+  public static final int ACCEPTS_POINTS_FIELD_NUMBER = 6;
+  private boolean acceptsPoints_ = false;
+  /**
+   * <pre>
+   * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+   * </pre>
+   *
+   * <code>bool accepts_points = 6 [json_name = "acceptsPoints"];</code>
+   * @return The acceptsPoints.
+   */
+  @java.lang.Override
+  public boolean getAcceptsPoints() {
+    return acceptsPoints_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -323,6 +338,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(5, getPicked());
     }
+    if (acceptsPoints_ != false) {
+      output.writeBool(6, acceptsPoints_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -349,6 +367,10 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(5, getPicked());
+    }
+    if (acceptsPoints_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, acceptsPoints_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -378,6 +400,8 @@ private static final long serialVersionUID = 0L;
       if (!getPicked()
           .equals(other.getPicked())) return false;
     }
+    if (getAcceptsPoints()
+        != other.getAcceptsPoints()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -405,6 +429,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + PICKED_FIELD_NUMBER;
       hash = (53 * hash) + getPicked().hashCode();
     }
+    hash = (37 * hash) + ACCEPTS_POINTS_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAcceptsPoints());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -565,6 +592,7 @@ private static final long serialVersionUID = 0L;
         pickedBuilder_.dispose();
         pickedBuilder_ = null;
       }
+      acceptsPoints_ = false;
       return this;
     }
 
@@ -632,6 +660,9 @@ private static final long serialVersionUID = 0L;
             ? picked_
             : pickedBuilder_.build();
         to_bitField0_ |= 0x00000001;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.acceptsPoints_ = acceptsPoints_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -713,6 +744,9 @@ private static final long serialVersionUID = 0L;
       if (other.hasPicked()) {
         mergePicked(other.getPicked());
       }
+      if (other.getAcceptsPoints() != false) {
+        setAcceptsPoints(other.getAcceptsPoints());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -782,6 +816,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 42
+            case 48: {
+              acceptsPoints_ = input.readBool();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1742,6 +1781,50 @@ private static final long serialVersionUID = 0L;
         picked_ = null;
       }
       return pickedBuilder_;
+    }
+
+    private boolean acceptsPoints_ ;
+    /**
+     * <pre>
+     * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+     * </pre>
+     *
+     * <code>bool accepts_points = 6 [json_name = "acceptsPoints"];</code>
+     * @return The acceptsPoints.
+     */
+    @java.lang.Override
+    public boolean getAcceptsPoints() {
+      return acceptsPoints_;
+    }
+    /**
+     * <pre>
+     * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+     * </pre>
+     *
+     * <code>bool accepts_points = 6 [json_name = "acceptsPoints"];</code>
+     * @param value The acceptsPoints to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAcceptsPoints(boolean value) {
+
+      acceptsPoints_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+     * </pre>
+     *
+     * <code>bool accepts_points = 6 [json_name = "acceptsPoints"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAcceptsPoints() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      acceptsPoints_ = false;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnRequest)

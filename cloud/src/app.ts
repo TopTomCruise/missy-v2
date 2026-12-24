@@ -1213,13 +1213,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const brands = await durableObject(c).brandCandidates(ctx);
-    const { currentBrandId, recentCards } = request;
+    const { currentBrandId, recentCards, acceptsPoints } = request;
     const picked = request.picked === undefined ? null : shownCard(request.picked);
     const context: ChatContext = {
       turns: checked.turns,
       brands,
       currentBrandId,
       recentCards: shownCards(recentCards),
+      acceptsPoints,
       ...(picked === null ? {} : { picked }),
     };
 
