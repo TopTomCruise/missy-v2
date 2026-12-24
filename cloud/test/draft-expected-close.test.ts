@@ -606,7 +606,7 @@ describe("預期成交日升級（v22 → v23）", () => {
 
     expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.rerun).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(23);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(23);
     expect(result.upgraded).toEqual(result.before);
     expect(result.again).toEqual(result.before);
   });

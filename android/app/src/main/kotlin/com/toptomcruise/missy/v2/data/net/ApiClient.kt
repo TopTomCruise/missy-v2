@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealProgressMutationResult
 import com.toptomcruise.missy.v2.ExpectedCloseMutationResult
 import com.toptomcruise.missy.v2.DealNoteMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
@@ -78,9 +79,7 @@ private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備�
 private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來"
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
-private const val EXPECTED_CLOSE_UNSUPPORTED = "這個版本的雲端還不能改預期成交日"
-
-interface CloudApi {
+interface CloudApi : DealPlanningApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */
@@ -215,18 +214,6 @@ interface CloudApi {
     /** `POST /v1/deals/:dealId/stage`：只改階段；版本對不上回 CONFLICT 與目前的商機。 */
     suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改階段")
-
-    /** `POST /v1/deals/:dealId/expected-close`（票 #412）：填或清除預期成交日。 */
-    suspend fun setExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
-        throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
-
-    /** 撤掉最後一次改動（4 秒復原）。 */
-    suspend fun undoExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
-        throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
-
-    /** 「改用」或「略過」會後草稿的建議日期。 */
-    suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
-        throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
 
     /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
     suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
@@ -479,18 +466,29 @@ class ApiClient(
     override suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
         postExpectedClose("/v1/deals/$dealId/expected-close/suggestion", bodyJson)
 
-    private suspend fun postExpectedClose(path: String, bodyJson: String): ExpectedCloseMutationResult = withContext(Dispatchers.IO) {
-        val response = try {
-            execute(request(path).post(bodyJson.toRequestBody(jsonMedia)))
-        } catch (failure: ApiException) {
-            // 舊雲端沒有這個端點（同改階段）。
-            if (failure.status == 404 && failure.code != "not_found") {
-                throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
+    override suspend fun setDealProgress(dealId: String, bodyJson: String): DealProgressMutationResult =
+        postDealProgress("/v1/deals/$dealId/progress", bodyJson)
+
+    override suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult =
+        postDealProgress("/v1/deals/$dealId/progress/dismiss-suggestion", bodyJson)
+
+    /** 舊雲端沒有這個端點時照 [unsupported] 說（同改階段）。 */
+    private suspend fun <B : com.google.protobuf.Message.Builder> postNewer(path: String, bodyJson: String, unsupported: String, into: B): B =
+        withContext(Dispatchers.IO) {
+            val response = try {
+                execute(request(path).post(bodyJson.toRequestBody(jsonMedia)))
+            } catch (failure: ApiException) {
+                if (failure.status == 404 && failure.code != "not_found") throw ApiException("unsupported_action", 400, unsupported)
+                throw failure
             }
-            throw failure
+            into.also { ProtoJson.parseInto(response, it) }
         }
-        ExpectedCloseMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
-    }
+
+    private suspend fun postExpectedClose(path: String, bodyJson: String): ExpectedCloseMutationResult =
+        postNewer(path, bodyJson, EXPECTED_CLOSE_UNSUPPORTED, ExpectedCloseMutationResult.newBuilder()).build()
+
+    private suspend fun postDealProgress(path: String, bodyJson: String): DealProgressMutationResult =
+        postNewer(path, bodyJson, PROGRESS_UNSUPPORTED, DealProgressMutationResult.newBuilder()).build()
 
     override suspend fun listBrands(): BrandList = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands").get())

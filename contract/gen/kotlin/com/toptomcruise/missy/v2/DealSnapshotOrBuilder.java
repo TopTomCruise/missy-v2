@@ -268,4 +268,31 @@ public interface DealSnapshotOrBuilder extends
    * <code>.missy.v2.ExpectedClose expected_close = 9 [json_name = "expectedClose"];</code>
    */
   com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #413：舊雲端不回，手機當都沒填
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 10 [json_name = "progress"];</code>
+   * @return Whether the progress field is set.
+   */
+  boolean hasProgress();
+  /**
+   * <pre>
+   * 票 #413：舊雲端不回，手機當都沒填
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 10 [json_name = "progress"];</code>
+   * @return The progress.
+   */
+  com.toptomcruise.missy.v2.DealProgress getProgress();
+  /**
+   * <pre>
+   * 票 #413：舊雲端不回，手機當都沒填
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 10 [json_name = "progress"];</code>
+   */
+  com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder();
 }

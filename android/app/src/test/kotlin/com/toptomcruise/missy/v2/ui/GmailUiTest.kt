@@ -336,7 +336,7 @@ class GmailUiTest {
         awaitPresenter { !presenter.ui.value.sync.online }
         compose.waitForIdle()
         compose.onNodeWithTag("gmail-connect:$dealId").assertIsNotEnabled()
-        compose.onNodeWithTag("gmail-connect:$dealId").performTouchInput { click() }
+        compose.onNodeWithTag("gmail-connect:$dealId").performScrollTo().performTouchInput { click() }
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
         assertTrue(

@@ -36,6 +36,16 @@ fun dealMeddicSources(vault: Vault, dealId: String, zone: ZoneId): List<MeddicSo
     return local + elsewhere
 }
 
+/** 推進清單「約到第一場業務會議」（票 #413）：這一案有會議就算，通話不算；別支手機錄的分不出種類，照算。 */
+fun dealHasMeeting(vault: Vault, dealId: String): Boolean {
+    val here = contactDrafts(vault).any { (draft, _) ->
+        draft.dealId == dealId && recordingContact(vault, draft.recordingId).first == TimelineKind.MEETING
+    }
+    if (here) return true
+    val onThisPhone = vault.allDrafts().mapTo(HashSet()) { it.draft_id }
+    return vault.dealSnapshot(dealId)?.draftIdsList.orEmpty().any { it !in onThisPhone && !vault.isDraftDeleted(it) }
+}
+
 private fun localSources(
     vault: Vault,
     draft: Draft,

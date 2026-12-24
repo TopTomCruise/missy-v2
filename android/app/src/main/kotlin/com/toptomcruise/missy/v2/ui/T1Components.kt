@@ -271,6 +271,7 @@ fun T1Input(
     below: (@Composable () -> Unit)? = null,
     /** 鍵盤上的「完成」；不給就照系統預設收鍵盤。 */
     onDone: (() -> Unit)? = null,
+    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     val reveal = androidx.compose.runtime.remember { BringIntoViewRequester() }
@@ -318,6 +319,7 @@ fun T1Input(
             readOnly = readOnly,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
+                keyboardType = keyboardType,
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
             ),
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: defaultKeyboardAction(ImeAction.Done) }),

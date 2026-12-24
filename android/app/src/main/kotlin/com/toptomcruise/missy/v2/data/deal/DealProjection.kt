@@ -1,6 +1,10 @@
 package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.data.domain.meddicCells
+import com.toptomcruise.missy.v2.data.domain.MeddicCell
+import com.toptomcruise.missy.v2.data.domain.completedProgress
+import com.toptomcruise.missy.v2.data.domain.stageProgressSuggestion
+import com.toptomcruise.missy.v2.data.state.DealProgressUi
 import com.toptomcruise.missy.v2.data.timeline.dealTimeline
 import com.toptomcruise.missy.v2.data.timeline.timelineSpine
 import com.toptomcruise.missy.v2.BrandFact
@@ -39,6 +43,7 @@ import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -91,15 +96,31 @@ object DealProjection {
     }
 
     /** 票 #396、#411：往來與 MEDDIC 只有品牌頁與商機頁要看，選案清單不算。 */
-    private fun withTimeline(vault: Vault, summary: DealSummaryUi, nowMs: Long, zone: ZoneId): DealSummaryUi =
-        summary.copy(
+    private fun withTimeline(vault: Vault, summary: DealSummaryUi, nowMs: Long, zone: ZoneId): DealSummaryUi {
+        val meddic = meddicCells(dealMeddicSources(vault, summary.dealId, zone))
+        return summary.copy(
             timeline = timelineSpine(
                 dealTimeline(vault, summary.dealId, nowMs, zone),
                 Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
             ),
             appliedUpdates = vault.dealSnapshot(summary.dealId)?.appliedUpdatesList.orEmpty(),
-            meddic = meddicCells(dealMeddicSources(vault, summary.dealId, zone)),
+            meddic = meddic,
+            progress = progressOf(vault, summary, meddic, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()),
         )
+    }
+
+    /** 票 #413：推進清單的完成與階段建議，會議與小蛇卡那幾項現算不另存。 */
+    private fun progressOf(vault: Vault, summary: DealSummaryUi, meddic: List<MeddicCell>, today: LocalDate): DealProgressUi? {
+        val progress = vault.dealSnapshot(summary.dealId)?.progress ?: return null
+        val done = completedProgress(progress.entriesList, meddic, dealHasMeeting(vault, summary.dealId))
+        return DealProgressUi(
+            revision = progress.revision,
+            entries = progress.entriesList.associateBy { it.itemId },
+            done = done,
+            suggestion = stageProgressSuggestion(summary.stage, done, progress.dismissedItemIdsList),
+            today = today,
+        )
+    }
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
     private fun brandDisplayNameOf(vault: Vault, brandId: String): String {

@@ -162,6 +162,7 @@ dependencies {
 
 val designSpec = rootProject.layout.projectDirectory.file("../DESIGN.md")
 val aiCapabilities = rootProject.layout.projectDirectory.file("../contract/ai-capabilities.json")
+val progressCatalog = rootProject.layout.projectDirectory.file("../contract/deal-progress-catalog.json")
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
@@ -171,6 +172,9 @@ tasks.withType<Test>().configureEach {
     // 人機能力對照表（票 #282）：只改表也要讓掃描測試重跑，不能吃到舊的 UP-TO-DATE。
     inputs.file(aiCapabilities).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.aiCapabilities", aiCapabilities.asFile.absolutePath)
+    // 推進清單（票 #413）：手機的固定清單要和契約那一份一樣。
+    inputs.file(progressCatalog).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("missy.progressCatalog", progressCatalog.asFile.absolutePath)
     // Contract vectors are language neutral; the Android replay reads the same files cloud/vitest reads.
     inputs.dir(rootProject.layout.projectDirectory.dir("../contract/vectors")).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.contractVectors", rootProject.layout.projectDirectory.dir("../contract/vectors").asFile.absolutePath)
