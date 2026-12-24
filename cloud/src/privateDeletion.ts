@@ -2,6 +2,7 @@ import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.
 import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+import { forgetDraftQuotes } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -19,6 +20,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   letter: "delete", // 信稿（寄出紀錄不在雲端，收不回）
   evidence: "delete", // MEDDIC 依據
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
+  draft_close_estimate: "delete", // 這場估的成交日與那句話
 };
 
 type Row = Record<string, string | number | null>;
@@ -77,6 +79,9 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   for (const todoId of todoIds) sql.exec("DELETE FROM suppression WHERE question_key = ?", `projection:todo:${todoId}`);
   for (const letterId of letterIds) sql.exec("DELETE FROM suggestion WHERE letter_id = ?", letterId);
 
+  // 你採用過的成交日留著、原句清掉；要在刪估計之前做，才知道哪一案的版本要前進。
+  forgetDraftQuotes(sql, draftId, typeof draft["deal_id"] === "string" ? draft["deal_id"] : null);
+
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
   }
@@ -87,7 +92,8 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   // 回執與處理記號裡存的整包回應也是副本；純回執沒有內容，不用動。
   for (const row of rows(
     sql,
-    "SELECT client_mutation_id, receipt_json FROM receipt WHERE operation IN ('brand_fact_action', 'deal_update_apply')",
+    `SELECT client_mutation_id, receipt_json FROM receipt
+      WHERE operation IN ('brand_fact_action', 'deal_update_apply', 'deal_close_set', 'deal_close_undo', 'deal_close_decide')`,
   )) {
     if (mentionsDeleted(String(row["receipt_json"]))) {
       sql.exec("DELETE FROM receipt WHERE client_mutation_id = ?", row["client_mutation_id"] as string);

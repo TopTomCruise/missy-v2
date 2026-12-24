@@ -58,11 +58,38 @@ public interface ExpectedCloseOrBuilder extends
 
   /**
    * <pre>
-   * 每改一次（含清除與復原）加 1；沒改過是 0
+   * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
    * </pre>
    *
    * <code>int64 revision = 4 [json_name = "revision"];</code>
    * @return The revision.
    */
   long getRevision();
+
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   * @return Whether the suggestion field is set.
+   */
+  boolean hasSuggestion();
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   * @return The suggestion.
+   */
+  com.toptomcruise.missy.v2.ExpectedCloseSuggestion getSuggestion();
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   */
+  com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder getSuggestionOrBuilder();
 }

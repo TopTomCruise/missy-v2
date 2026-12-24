@@ -12,18 +12,27 @@ enum ExpectedCloseOrigin {
   EXPECTED_CLOSE_ORIGIN_MISSY = 2;
 }
 
-// 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+// 日期依據的那一句：哪一份更新建議或哪一場草稿、短摘錄（上限 60 字）、什麼時候。
+// quote 空字串＝原文已刪（逐字稿過 30 天或錄音標成私人），日期照留。
 message ExpectedCloseBasis {
   string suggestion_id = 1;
   string quote = 2;
   google.protobuf.Timestamp occurred_at = 3;
+  string draft_id = 4; // 會後草稿估的才有
+}
+
+// 你已經定了日期，Missy 又估另一天：放在下面，按「改用」或「略過」。
+message ExpectedCloseSuggestion {
+  string date = 1;
+  ExpectedCloseBasis basis = 2;
 }
 
 message ExpectedClose {
   string date = 1; // YYYY-MM-DD；空字串＝未填
   ExpectedCloseOrigin origin = 2;
   ExpectedCloseBasis basis = 3;
-  int64 revision = 4; // 每改一次（含清除與復原）加 1；沒改過是 0
+  int64 revision = 4; // 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
+  ExpectedCloseSuggestion suggestion = 5; // 至多一個
 }
 
 // 自己填或清除。entity_id 是 deal_id，base_revision 是 ExpectedClose.revision；
@@ -36,6 +45,14 @@ message SetExpectedClose {
 // 4 秒內復原最後一次改動。entity_id 是 deal_id，base_revision 是要撤掉的那一版。
 message UndoExpectedClose {
   MutationRef mutation = 1;
+}
+
+// 「改用」（adopt=true）或「略過」。draft_id 是畫面上那個建議的依據；換了或版本對不上回 CONFLICT。
+// entity_id 是 deal_id，base_revision 是 ExpectedClose.revision。
+message DecideExpectedCloseSuggestion {
+  MutationRef mutation = 1;
+  string draft_id = 2;
+  bool adopt = 3;
 }
 
 // 版本對不上時回 CONFLICT 並帶目前的值，不蓋掉別台剛改的。

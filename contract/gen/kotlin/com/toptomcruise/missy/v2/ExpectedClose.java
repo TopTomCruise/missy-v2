@@ -141,7 +141,7 @@ private static final long serialVersionUID = 0L;
   private long revision_ = 0L;
   /**
    * <pre>
-   * 每改一次（含清除與復原）加 1；沒改過是 0
+   * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
    * </pre>
    *
    * <code>int64 revision = 4 [json_name = "revision"];</code>
@@ -150,6 +150,44 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   public long getRevision() {
     return revision_;
+  }
+
+  public static final int SUGGESTION_FIELD_NUMBER = 5;
+  private com.toptomcruise.missy.v2.ExpectedCloseSuggestion suggestion_;
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   * @return Whether the suggestion field is set.
+   */
+  @java.lang.Override
+  public boolean hasSuggestion() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   * @return The suggestion.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedCloseSuggestion getSuggestion() {
+    return suggestion_ == null ? com.toptomcruise.missy.v2.ExpectedCloseSuggestion.getDefaultInstance() : suggestion_;
+  }
+  /**
+   * <pre>
+   * 至多一個
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder getSuggestionOrBuilder() {
+    return suggestion_ == null ? com.toptomcruise.missy.v2.ExpectedCloseSuggestion.getDefaultInstance() : suggestion_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -178,6 +216,9 @@ private static final long serialVersionUID = 0L;
     if (revision_ != 0L) {
       output.writeInt64(4, revision_);
     }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(5, getSuggestion());
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -201,6 +242,10 @@ private static final long serialVersionUID = 0L;
     if (revision_ != 0L) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt64Size(4, revision_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, getSuggestion());
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -227,6 +272,11 @@ private static final long serialVersionUID = 0L;
     }
     if (getRevision()
         != other.getRevision()) return false;
+    if (hasSuggestion() != other.hasSuggestion()) return false;
+    if (hasSuggestion()) {
+      if (!getSuggestion()
+          .equals(other.getSuggestion())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -249,6 +299,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + REVISION_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getRevision());
+    if (hasSuggestion()) {
+      hash = (37 * hash) + SUGGESTION_FIELD_NUMBER;
+      hash = (53 * hash) + getSuggestion().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -380,6 +434,7 @@ private static final long serialVersionUID = 0L;
       if (com.google.protobuf.GeneratedMessage
               .alwaysUseFieldBuilders) {
         internalGetBasisFieldBuilder();
+        internalGetSuggestionFieldBuilder();
       }
     }
     @java.lang.Override
@@ -394,6 +449,11 @@ private static final long serialVersionUID = 0L;
         basisBuilder_ = null;
       }
       revision_ = 0L;
+      suggestion_ = null;
+      if (suggestionBuilder_ != null) {
+        suggestionBuilder_.dispose();
+        suggestionBuilder_ = null;
+      }
       return this;
     }
 
@@ -443,6 +503,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000008) != 0)) {
         result.revision_ = revision_;
       }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.suggestion_ = suggestionBuilder_ == null
+            ? suggestion_
+            : suggestionBuilder_.build();
+        to_bitField0_ |= 0x00000002;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -471,6 +537,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getRevision() != 0L) {
         setRevision(other.getRevision());
+      }
+      if (other.hasSuggestion()) {
+        mergeSuggestion(other.getSuggestion());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -520,6 +589,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000008;
               break;
             } // case 32
+            case 42: {
+              input.readMessage(
+                  internalGetSuggestionFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -804,7 +880,7 @@ private static final long serialVersionUID = 0L;
     private long revision_ ;
     /**
      * <pre>
-     * 每改一次（含清除與復原）加 1；沒改過是 0
+     * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
      * </pre>
      *
      * <code>int64 revision = 4 [json_name = "revision"];</code>
@@ -816,7 +892,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 每改一次（含清除與復原）加 1；沒改過是 0
+     * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
      * </pre>
      *
      * <code>int64 revision = 4 [json_name = "revision"];</code>
@@ -832,7 +908,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 每改一次（含清除與復原）加 1；沒改過是 0
+     * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
      * </pre>
      *
      * <code>int64 revision = 4 [json_name = "revision"];</code>
@@ -843,6 +919,163 @@ private static final long serialVersionUID = 0L;
       revision_ = 0L;
       onChanged();
       return this;
+    }
+
+    private com.toptomcruise.missy.v2.ExpectedCloseSuggestion suggestion_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedCloseSuggestion, com.toptomcruise.missy.v2.ExpectedCloseSuggestion.Builder, com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder> suggestionBuilder_;
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     * @return Whether the suggestion field is set.
+     */
+    public boolean hasSuggestion() {
+      return ((bitField0_ & 0x00000010) != 0);
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     * @return The suggestion.
+     */
+    public com.toptomcruise.missy.v2.ExpectedCloseSuggestion getSuggestion() {
+      if (suggestionBuilder_ == null) {
+        return suggestion_ == null ? com.toptomcruise.missy.v2.ExpectedCloseSuggestion.getDefaultInstance() : suggestion_;
+      } else {
+        return suggestionBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public Builder setSuggestion(com.toptomcruise.missy.v2.ExpectedCloseSuggestion value) {
+      if (suggestionBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        suggestion_ = value;
+      } else {
+        suggestionBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public Builder setSuggestion(
+        com.toptomcruise.missy.v2.ExpectedCloseSuggestion.Builder builderForValue) {
+      if (suggestionBuilder_ == null) {
+        suggestion_ = builderForValue.build();
+      } else {
+        suggestionBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public Builder mergeSuggestion(com.toptomcruise.missy.v2.ExpectedCloseSuggestion value) {
+      if (suggestionBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0) &&
+          suggestion_ != null &&
+          suggestion_ != com.toptomcruise.missy.v2.ExpectedCloseSuggestion.getDefaultInstance()) {
+          getSuggestionBuilder().mergeFrom(value);
+        } else {
+          suggestion_ = value;
+        }
+      } else {
+        suggestionBuilder_.mergeFrom(value);
+      }
+      if (suggestion_ != null) {
+        bitField0_ |= 0x00000010;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public Builder clearSuggestion() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      suggestion_ = null;
+      if (suggestionBuilder_ != null) {
+        suggestionBuilder_.dispose();
+        suggestionBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedCloseSuggestion.Builder getSuggestionBuilder() {
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return internalGetSuggestionFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder getSuggestionOrBuilder() {
+      if (suggestionBuilder_ != null) {
+        return suggestionBuilder_.getMessageOrBuilder();
+      } else {
+        return suggestion_ == null ?
+            com.toptomcruise.missy.v2.ExpectedCloseSuggestion.getDefaultInstance() : suggestion_;
+      }
+    }
+    /**
+     * <pre>
+     * 至多一個
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedCloseSuggestion, com.toptomcruise.missy.v2.ExpectedCloseSuggestion.Builder, com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder> 
+        internalGetSuggestionFieldBuilder() {
+      if (suggestionBuilder_ == null) {
+        suggestionBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ExpectedCloseSuggestion, com.toptomcruise.missy.v2.ExpectedCloseSuggestion.Builder, com.toptomcruise.missy.v2.ExpectedCloseSuggestionOrBuilder>(
+                getSuggestion(),
+                getParentForChildren(),
+                isClean());
+        suggestion_ = null;
+      }
+      return suggestionBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ExpectedClose)

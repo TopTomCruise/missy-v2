@@ -106,7 +106,7 @@ public object ExpectedCloseKt {
 
     /**
      * ```
-     * 每改一次（含清除與復原）加 1；沒改過是 0
+     * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
      * ```
      *
      * `int64 revision = 4 [json_name = "revision"];`
@@ -120,7 +120,7 @@ public object ExpectedCloseKt {
       }
     /**
      * ```
-     * 每改一次（含清除與復原）加 1；沒改過是 0
+     * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
      * ```
      *
      * `int64 revision = 4 [json_name = "revision"];`
@@ -128,6 +128,45 @@ public object ExpectedCloseKt {
     public fun clearRevision() {
       _builder.clearRevision()
     }
+
+    /**
+     * ```
+     * 至多一個
+     * ```
+     *
+     * `.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];`
+     */
+    public var suggestion: com.toptomcruise.missy.v2.ExpectedCloseSuggestion
+      @kotlin.jvm.JvmName("getSuggestion")
+        get() = _builder.suggestion
+      @kotlin.jvm.JvmName("setSuggestion")
+        set(value) {
+        _builder.suggestion = value
+      }
+    /**
+     * ```
+     * 至多一個
+     * ```
+     *
+     * `.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];`
+     */
+    public fun clearSuggestion() {
+      _builder.clearSuggestion()
+    }
+    /**
+     * ```
+     * 至多一個
+     * ```
+     *
+     * `.missy.v2.ExpectedCloseSuggestion suggestion = 5 [json_name = "suggestion"];`
+     * @return Whether the suggestion field is set.
+     */
+    public fun hasSuggestion(): kotlin.Boolean {
+      return _builder.hasSuggestion()
+    }
+
+    public val ExpectedCloseKt.Dsl.suggestionOrNull: com.toptomcruise.missy.v2.ExpectedCloseSuggestion?
+      get() = _builder.suggestionOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -136,4 +175,7 @@ public inline fun com.toptomcruise.missy.v2.ExpectedClose.copy(block: `com.topto
 
 public val com.toptomcruise.missy.v2.ExpectedCloseOrBuilder.basisOrNull: com.toptomcruise.missy.v2.ExpectedCloseBasis?
   get() = if (hasBasis()) getBasis() else null
+
+public val com.toptomcruise.missy.v2.ExpectedCloseOrBuilder.suggestionOrNull: com.toptomcruise.missy.v2.ExpectedCloseSuggestion?
+  get() = if (hasSuggestion()) getSuggestion() else null
 

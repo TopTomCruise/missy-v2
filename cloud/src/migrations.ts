@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 interface Migration {
   readonly version: number;
@@ -460,6 +460,23 @@ const V22: readonly MigrationStep[] = [
   },
 ];
 
+// v23：會後草稿估的成交日按場次存（票 #412 第二段）；`seq` 讓「你動手之後才估的」分得出先後。
+const V23: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS draft_close_estimate (
+     draft_id TEXT PRIMARY KEY,
+     seq INTEGER NOT NULL,
+     date TEXT NOT NULL,
+     quote TEXT NOT NULL,
+     quote_hash TEXT NOT NULL,
+     occurred_at TEXT NOT NULL,
+     expires_at TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
+  ...addColumn("deal_expected_close", "set_seq", "ALTER TABLE deal_expected_close ADD COLUMN set_seq INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("deal_expected_close", "basis_draft_id", "ALTER TABLE deal_expected_close ADD COLUMN basis_draft_id TEXT"),
+  ...addColumn("deal_expected_close", "basis_expires_at", "ALTER TABLE deal_expected_close ADD COLUMN basis_expires_at TEXT"),
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -483,6 +500,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 20, statements: V20 },
   { version: 21, statements: V21 },
   { version: 22, statements: V22 },
+  { version: 23, statements: V23 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

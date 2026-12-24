@@ -14,10 +14,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/expected_close.proto.
  */
 export const file_missy_v2_expected_close: GenFile = /*@__PURE__*/
-  fileDesc("Ch1taXNzeS92Mi9leHBlY3RlZF9jbG9zZS5wcm90bxIIbWlzc3kudjIiawoSRXhwZWN0ZWRDbG9zZUJhc2lzEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLwoLb2NjdXJyZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIosBCg1FeHBlY3RlZENsb3NlEgwKBGRhdGUYASABKAkSLQoGb3JpZ2luGAIgASgOMh0ubWlzc3kudjIuRXhwZWN0ZWRDbG9zZU9yaWdpbhIrCgViYXNpcxgDIAEoCzIcLm1pc3N5LnYyLkV4cGVjdGVkQ2xvc2VCYXNpcxIQCghyZXZpc2lvbhgEIAEoAyJJChBTZXRFeHBlY3RlZENsb3NlEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDAoEZGF0ZRgCIAEoCSI8ChFVbmRvRXhwZWN0ZWRDbG9zZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmInIKG0V4cGVjdGVkQ2xvc2VNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIvCg5leHBlY3RlZF9jbG9zZRgCIAEoCzIXLm1pc3N5LnYyLkV4cGVjdGVkQ2xvc2UqfgoTRXhwZWN0ZWRDbG9zZU9yaWdpbhIlCiFFWFBFQ1RFRF9DTE9TRV9PUklHSU5fVU5TUEVDSUZJRUQQABIfChtFWFBFQ1RFRF9DTE9TRV9PUklHSU5fSFVNQU4QARIfChtFWFBFQ1RFRF9DTE9TRV9PUklHSU5fTUlTU1kQAkJ2Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhJFeHBlY3RlZENsb3NlUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
+  fileDesc("Ch1taXNzeS92Mi9leHBlY3RlZF9jbG9zZS5wcm90bxIIbWlzc3kudjIifQoSRXhwZWN0ZWRDbG9zZUJhc2lzEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLwoLb2NjdXJyZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGRyYWZ0X2lkGAQgASgJIlQKF0V4cGVjdGVkQ2xvc2VTdWdnZXN0aW9uEgwKBGRhdGUYASABKAkSKwoFYmFzaXMYAiABKAsyHC5taXNzeS52Mi5FeHBlY3RlZENsb3NlQmFzaXMiwgEKDUV4cGVjdGVkQ2xvc2USDAoEZGF0ZRgBIAEoCRItCgZvcmlnaW4YAiABKA4yHS5taXNzeS52Mi5FeHBlY3RlZENsb3NlT3JpZ2luEisKBWJhc2lzGAMgASgLMhwubWlzc3kudjIuRXhwZWN0ZWRDbG9zZUJhc2lzEhAKCHJldmlzaW9uGAQgASgDEjUKCnN1Z2dlc3Rpb24YBSABKAsyIS5taXNzeS52Mi5FeHBlY3RlZENsb3NlU3VnZ2VzdGlvbiJJChBTZXRFeHBlY3RlZENsb3NlEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDAoEZGF0ZRgCIAEoCSI8ChFVbmRvRXhwZWN0ZWRDbG9zZRInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmImkKHURlY2lkZUV4cGVjdGVkQ2xvc2VTdWdnZXN0aW9uEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEAoIZHJhZnRfaWQYAiABKAkSDQoFYWRvcHQYAyABKAgicgobRXhwZWN0ZWRDbG9zZU11dGF0aW9uUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0Ei8KDmV4cGVjdGVkX2Nsb3NlGAIgASgLMhcubWlzc3kudjIuRXhwZWN0ZWRDbG9zZSp+ChNFeHBlY3RlZENsb3NlT3JpZ2luEiUKIUVYUEVDVEVEX0NMT1NFX09SSUdJTl9VTlNQRUNJRklFRBAAEh8KG0VYUEVDVEVEX0NMT1NFX09SSUdJTl9IVU1BThABEh8KG0VYUEVDVEVEX0NMT1NFX09SSUdJTl9NSVNTWRACQnYKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCEkV4cGVjdGVkQ2xvc2VQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
 
 /**
- * 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+ * 日期依據的那一句：哪一份更新建議或哪一場草稿、短摘錄（上限 60 字）、什麼時候。
+ * quote 空字串＝原文已刪（逐字稿過 30 天或錄音標成私人），日期照留。
  *
  * @generated from message missy.v2.ExpectedCloseBasis
  */
@@ -36,6 +37,13 @@ export type ExpectedCloseBasis = Message<"missy.v2.ExpectedCloseBasis"> & {
    * @generated from field: google.protobuf.Timestamp occurred_at = 3;
    */
   occurredAt?: Timestamp | undefined;
+
+  /**
+   * 會後草稿估的才有
+   *
+   * @generated from field: string draft_id = 4;
+   */
+  draftId: string;
 };
 
 /**
@@ -44,6 +52,30 @@ export type ExpectedCloseBasis = Message<"missy.v2.ExpectedCloseBasis"> & {
  */
 export const ExpectedCloseBasisSchema: GenMessage<ExpectedCloseBasis> = /*@__PURE__*/
   messageDesc(file_missy_v2_expected_close, 0);
+
+/**
+ * 你已經定了日期，Missy 又估另一天：放在下面，按「改用」或「略過」。
+ *
+ * @generated from message missy.v2.ExpectedCloseSuggestion
+ */
+export type ExpectedCloseSuggestion = Message<"missy.v2.ExpectedCloseSuggestion"> & {
+  /**
+   * @generated from field: string date = 1;
+   */
+  date: string;
+
+  /**
+   * @generated from field: missy.v2.ExpectedCloseBasis basis = 2;
+   */
+  basis?: ExpectedCloseBasis | undefined;
+};
+
+/**
+ * Describes the message missy.v2.ExpectedCloseSuggestion.
+ * Use `create(ExpectedCloseSuggestionSchema)` to create a new message.
+ */
+export const ExpectedCloseSuggestionSchema: GenMessage<ExpectedCloseSuggestion> = /*@__PURE__*/
+  messageDesc(file_missy_v2_expected_close, 1);
 
 /**
  * @generated from message missy.v2.ExpectedClose
@@ -67,11 +99,18 @@ export type ExpectedClose = Message<"missy.v2.ExpectedClose"> & {
   basis?: ExpectedCloseBasis | undefined;
 
   /**
-   * 每改一次（含清除與復原）加 1；沒改過是 0
+   * 每改一次（含清除、復原、新的估計與改選）加 1；沒改過是 0
    *
    * @generated from field: int64 revision = 4;
    */
   revision: bigint;
+
+  /**
+   * 至多一個
+   *
+   * @generated from field: missy.v2.ExpectedCloseSuggestion suggestion = 5;
+   */
+  suggestion?: ExpectedCloseSuggestion | undefined;
 };
 
 /**
@@ -79,7 +118,7 @@ export type ExpectedClose = Message<"missy.v2.ExpectedClose"> & {
  * Use `create(ExpectedCloseSchema)` to create a new message.
  */
 export const ExpectedCloseSchema: GenMessage<ExpectedClose> = /*@__PURE__*/
-  messageDesc(file_missy_v2_expected_close, 1);
+  messageDesc(file_missy_v2_expected_close, 2);
 
 /**
  * 自己填或清除。entity_id 是 deal_id，base_revision 是 ExpectedClose.revision；
@@ -106,7 +145,7 @@ export type SetExpectedClose = Message<"missy.v2.SetExpectedClose"> & {
  * Use `create(SetExpectedCloseSchema)` to create a new message.
  */
 export const SetExpectedCloseSchema: GenMessage<SetExpectedClose> = /*@__PURE__*/
-  messageDesc(file_missy_v2_expected_close, 2);
+  messageDesc(file_missy_v2_expected_close, 3);
 
 /**
  * 4 秒內復原最後一次改動。entity_id 是 deal_id，base_revision 是要撤掉的那一版。
@@ -125,7 +164,37 @@ export type UndoExpectedClose = Message<"missy.v2.UndoExpectedClose"> & {
  * Use `create(UndoExpectedCloseSchema)` to create a new message.
  */
 export const UndoExpectedCloseSchema: GenMessage<UndoExpectedClose> = /*@__PURE__*/
-  messageDesc(file_missy_v2_expected_close, 3);
+  messageDesc(file_missy_v2_expected_close, 4);
+
+/**
+ * 「改用」（adopt=true）或「略過」。draft_id 是畫面上那個建議的依據；換了或版本對不上回 CONFLICT。
+ * entity_id 是 deal_id，base_revision 是 ExpectedClose.revision。
+ *
+ * @generated from message missy.v2.DecideExpectedCloseSuggestion
+ */
+export type DecideExpectedCloseSuggestion = Message<"missy.v2.DecideExpectedCloseSuggestion"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: string draft_id = 2;
+   */
+  draftId: string;
+
+  /**
+   * @generated from field: bool adopt = 3;
+   */
+  adopt: boolean;
+};
+
+/**
+ * Describes the message missy.v2.DecideExpectedCloseSuggestion.
+ * Use `create(DecideExpectedCloseSuggestionSchema)` to create a new message.
+ */
+export const DecideExpectedCloseSuggestionSchema: GenMessage<DecideExpectedCloseSuggestion> = /*@__PURE__*/
+  messageDesc(file_missy_v2_expected_close, 5);
 
 /**
  * 版本對不上時回 CONFLICT 並帶目前的值，不蓋掉別台剛改的。
@@ -149,7 +218,7 @@ export type ExpectedCloseMutationResult = Message<"missy.v2.ExpectedCloseMutatio
  * Use `create(ExpectedCloseMutationResultSchema)` to create a new message.
  */
 export const ExpectedCloseMutationResultSchema: GenMessage<ExpectedCloseMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_expected_close, 4);
+  messageDesc(file_missy_v2_expected_close, 6);
 
 /**
  * 預期成交日是誰定的（票 #412）。畫面只在 MISSY 時標「Missy 估」。
