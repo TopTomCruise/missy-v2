@@ -462,6 +462,127 @@ describe("會後草稿估成交日", () => {
   });
 });
 
+/** 30 天刪原文是對使用者的承諾：寫入端點存下的回執也不能留著那句話。 */
+describe("回執裡的原句", () => {
+  beforeEach(resetGlobalUsage);
+
+  const UPDATE_TEXT = "對方要加一間門市";
+  type Stored = CloseResultJson;
+  interface ApplyJson extends CloseResultJson {
+    items?: unknown[];
+  }
+  /** 拿掉原句之後該長的樣子（proto JSON 不寫空字串）。 */
+  const blanked = (value: unknown): unknown =>
+    JSON.parse(JSON.stringify(value, (key, field: unknown) => (key === "quote" && field === Q1 ? undefined : field)));
+
+  /** 做出四份帶著 Q1 的回執：就用這天、復原、舊版本衝突、更新狀況套用。 */
+  async function withReceipts() {
+    const base = await setup();
+    const { meeting, plain, token, deal, workspace, mutation, sqlOf } = base;
+    const draft = await meeting("rec_est_1", "2030-01-15", Q1);
+    const app = makeApp({
+      providers: createFakeProviders({ llm: { dealUpdate: () => ({ items: [{ kind: "add_fact", text: "要加一間門市", quote: UPDATE_TEXT }] }) } }),
+    });
+    const send = (path: string, json: unknown) =>
+      call<Stored>(plain, "POST", `/v1/deals/${deal.dealId}/expected-close${path}`, { token, json });
+
+    const useDay = { path: "", json: { mutation: mutation(1, "cm_receipt_use"), date: "2030-01-15" } };
+    const used = (await send(useDay.path, useDay.json)).body;
+    const undoIt = { path: "/undo", json: { mutation: mutation(2, "cm_receipt_undo") } };
+    const undone = (await send(undoIt.path, undoIt.json)).body;
+    const late = { path: "", json: { mutation: mutation(1, "cm_receipt_late"), date: "" } };
+    const conflicted = (await send(late.path, late.json)).body;
+    await send("", { mutation: mutation(3, "cm_receipt_again"), date: "2030-01-15" });
+
+    const suggestion = (
+      await call<{ suggestionId: string }>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions`, {
+        token,
+        json: { text: UPDATE_TEXT, clientMutationId: "cm_receipt_suggest" },
+      })
+    ).body;
+    const applyIt = () =>
+      call<ApplyJson>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${suggestion.suggestionId}/apply`, {
+        token,
+        json: { mutation: { workspace_id: workspace, client_mutation_id: "cm_receipt_apply", entity_id: suggestion.suggestionId, base_revision: "0" } },
+      });
+    const applied = (await applyIt()).body;
+
+    const hand = [
+      { ...useDay, first: used },
+      { ...undoIt, first: undone },
+      { ...late, first: conflicted },
+    ];
+    for (const { first } of hand) expect(JSON.stringify(first)).toContain(Q1);
+    expect(JSON.stringify(applied.expectedClose)).toContain(Q1);
+
+    const receipts = () => sqlOf((sql) => JSON.stringify(sql.exec("SELECT receipt_json FROM receipt").toArray()));
+    /** 同一個操作重送：同樣的結果，只差原句。 */
+    const replaysWithoutQuote = async (applyRebuilt = false) => {
+      for (const { path, json, first } of hand) {
+        const again = await send(path, json);
+        expect(again.status).toBe(200);
+        expect(again.body).toEqual(blanked(first));
+      }
+      const again = await applyIt();
+      expect(again.status).toBe(200);
+      expect(again.body.receipt.status).toBe(APPLIED);
+      expect(again.body.items).toEqual(applied.items);
+      const close = blanked(applied.expectedClose) as CloseJson;
+      expect(again.body.expectedClose).toEqual(applyRebuilt ? { ...close, revision: expect.any(String) as string } : close);
+    };
+    const expire = () =>
+      sqlOf((sql) => {
+        sql.exec("UPDATE draft_close_estimate SET expires_at = '2000-01-01T00:00:00.000Z'");
+        sql.exec("UPDATE deal_expected_close SET basis_expires_at = '2000-01-01T00:00:00.000Z' WHERE basis_expires_at IS NOT NULL");
+      });
+    return { ...base, draft, receipts, replaysWithoutQuote, expire };
+  }
+
+  it("滿 30 天沒人打開商機：alarm 清掉回執裡的那句話，重送結果一樣", async () => {
+    const { receipts, replaysWithoutQuote, expire, runAlarm } = await withReceipts();
+    await expire();
+
+    expect(await runAlarm()).toBe(true);
+
+    expect(await receipts()).not.toContain(Q1);
+    await replaysWithoutQuote();
+  });
+
+  it("滿 30 天先打開了商機：回執一樣清掉", async () => {
+    const { read, receipts, replaysWithoutQuote, expire } = await withReceipts();
+    await expire();
+
+    await read();
+
+    expect(await receipts()).not.toContain(Q1);
+    await replaysWithoutQuote();
+  });
+
+  it("還沒到期：別場到期不動到這一場的回執", async () => {
+    const { meeting, receipts, sqlOf, runAlarm, draft } = await withReceipts();
+    await meeting("rec_est_2", "2030-01-31", Q2, "2026-12-12T06:00:00.000Z");
+    await sqlOf((sql) => sql.exec("UPDATE draft_close_estimate SET expires_at = '2000-01-01T00:00:00.000Z' WHERE draft_id <> ?", draft.draftId));
+
+    await runAlarm();
+
+    expect(await receipts()).toContain(Q1);
+  });
+
+  it("標成私人：回執裡找不到那句話，重送仍是同樣的成功結果", async () => {
+    const { plain, token, workspace, receipts, replaysWithoutQuote } = await withReceipts();
+
+    const removed = await call<ReceiptJson>(plain, "POST", "/v1/recordings/rec_est_1/private-deletion", {
+      token,
+      json: { mutation: { workspaceId: workspace, clientMutationId: "cm_receipt_private", entityId: "rec_est_1", baseRevision: "0" } },
+    });
+    expect(removed.status).toBe(200);
+
+    expect(await receipts()).not.toContain(Q1);
+    // 套用回執還帶著這場的案情與待辦，整筆刪掉（票 #415）；重送由已套用的建議組回，版本是現在的。
+    await replaysWithoutQuote(true);
+  });
+});
+
 describe("預期成交日升級（v22 → v23）", () => {
   it("第一段存的值與可復原的上一版照舊，重跑結果一樣", async () => {
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(uniqueWorkspace()));

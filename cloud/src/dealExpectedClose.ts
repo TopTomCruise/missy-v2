@@ -132,9 +132,49 @@ function closedSince(sql: SqlExecutor, dealId: string): string | null {
   return change === undefined ? "" : (maybeText(change, "changed_at") ?? "");
 }
 
+interface ReceiptBasisJson {
+  draftId?: string;
+  quote?: string;
+}
+
+/**
+ * 寫入端點與「更新狀況」套用的回執整包存著預期成交日。回執留著（重送要回同樣的結果），
+ * 只拿掉 `gone` 那幾場的原句。
+ */
+function scrubReceiptQuotes(sql: SqlExecutor, gone: (draftId: string) => boolean): void {
+  const rows = sql
+    .exec(
+      `SELECT client_mutation_id, receipt_json FROM receipt
+        WHERE operation IN ('deal_close_set', 'deal_close_undo', 'deal_close_decide', 'deal_update_apply')
+          AND instr(receipt_json, '"basis"') > 0`,
+    )
+    .toArray();
+  for (const row of rows) {
+    const result = JSON.parse(maybeText(row, "receipt_json") ?? "{}") as {
+      expectedClose?: { basis?: ReceiptBasisJson; suggestion?: { basis?: ReceiptBasisJson } };
+    };
+    let changed = false;
+    for (const basis of [result.expectedClose?.basis, result.expectedClose?.suggestion?.basis]) {
+      if (basis?.quote === undefined || basis.draftId === undefined || !gone(basis.draftId)) continue;
+      delete basis.quote;
+      changed = true;
+    }
+    if (!changed) continue;
+    sql.exec("UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?", JSON.stringify(result), maybeText(row, "client_mutation_id"));
+  }
+}
+
+function scrubExpiredReceiptQuotes(sql: SqlExecutor, nowIso: string): void {
+  const rows = sql.exec("SELECT draft_id FROM draft_close_estimate WHERE expires_at <= ?", nowIso).toArray();
+  if (rows.length === 0) return;
+  const expired = new Set(rows.map((row) => maybeText(row, "draft_id")));
+  scrubReceiptQuotes(sql, (draftId) => expired.has(draftId));
+}
+
 /** 逐字稿到期：原句清掉，日期和依據是哪一場照留。 */
 function purgeExpiredQuotes(sql: SqlExecutor, dealId: string, nowIso: string): void {
-  sql.exec("UPDATE draft_close_estimate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
+  const purged = sql.exec("UPDATE draft_close_estimate SET quote = '' WHERE quote <> '' AND expires_at <= ?", nowIso);
+  if (purged.rowsWritten > 0) scrubExpiredReceiptQuotes(sql, nowIso);
   sql.exec("UPDATE deal_expected_close SET basis_quote = '' WHERE basis_quote <> '' AND basis_expires_at <= ?", nowIso);
   scrubPrevious(sql, dealId, (basis) => basis.expiresAt !== undefined && basis.expiresAt <= nowIso);
 }
@@ -153,6 +193,7 @@ export function purgeAllExpiredCloseQuotes(sql: SqlExecutor, nowIso: string): vo
   const rows = sql.exec("SELECT deal_id FROM deal_expected_close WHERE previous_json IS NOT NULL").toArray();
   for (const row of rows) purgeExpiredQuotes(sql, maybeText(row, "deal_id") ?? "", nowIso);
   purgeExpiredQuotes(sql, "", nowIso);
+  scrubExpiredReceiptQuotes(sql, nowIso);
 }
 
 /** 下一句原文什麼時候到期；沒有就 null。 */
@@ -390,6 +431,7 @@ export function moveDraftEstimate(sql: SqlExecutor, draftId: string, from: strin
 /** 這場標成私人：估計整筆刪（`DRAFT_ID_TABLES`），你採用過的日期留著、原句清掉。 */
 export function forgetDraftQuotes(sql: SqlExecutor, draftId: string, dealId: string | null): void {
   moveDraftEstimate(sql, draftId, dealId, null);
+  scrubReceiptQuotes(sql, (id) => id === draftId);
   const adopted = sql.exec("SELECT deal_id FROM deal_expected_close").toArray();
   for (const row of adopted) {
     const id = maybeText(row, "deal_id") ?? "";
