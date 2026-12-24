@@ -354,8 +354,8 @@
       "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 set_expected_close 建議只在訊息明講成交、簽約或下單時間時提出；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 套用，算業務定的日期。自己選日期、清除與 4 秒復原走 expected-close 端點。",
       "sources": [
         "android:T1Actions.saveExpectedClose",
-        "android:T1Actions.undoExpectedClose",
         "android:DealCloseController.save",
+        "android:DealCloseController.undo",
         "cloud:POST /v1/deals/:dealId/expected-close",
         "cloud:POST /v1/deals/:dealId/expected-close/undo",
         "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"

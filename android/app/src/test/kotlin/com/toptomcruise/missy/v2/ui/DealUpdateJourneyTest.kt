@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.BrandFactState
@@ -2035,6 +2036,50 @@ class DealUpdateJourneyTest {
 
     // ---------------------------------------------------------------- 工具
 
+    @Test
+    fun 成交日建議多列一項附那句話_按完成前不改_套用後是你定的() {
+        seedDeal()
+        val quote = "客戶說 1 月 30 日簽約"
+        api.updateModel = { _, _ -> listOf(expectedCloseItem("2027-01-30", quote)) }
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1")
+        assertTag("status-expected-close:0"); waitText("預期成交日改成 1月30日"); waitText(quote)
+        assertEquals("", vault.dealSnapshot(dealId)!!.expectedClose.date)
+
+        clickTag("status-pager-complete"); waitText("已更新案情")
+        assertTrue("四秒窗內不送套用", api.updateApplyCalls.isEmpty())
+        clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }; compose.waitForIdle()
+
+        awaitPresenter { vault.dealSnapshot(dealId)?.expectedClose?.date == "2027-01-30" }
+        assertEquals(ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN, vault.dealSnapshot(dealId)!!.expectedClose.origin)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.first { it.dealId == dealId }?.expectedClose?.date == "2027-01-30" }
+    }
+
+    @Test
+    fun 成交日建議出來後先自己改過_那一項不套用_照實說() {
+        seedDeal()
+        val quote = "客戶說 1 月 30 日簽約"
+        api.updateModel = { _, _ -> listOf(expectedCloseItem("2027-01-30", quote)) }
+        showDealPage(); openCompose(); type(quote); clickTag("status-submit"); waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1"); waitTag("status-pager"); clickTag("status-pager-seg:1")
+        api.updateDeals.getValue(dealId).expectedClose =
+            com.toptomcruise.missy.v2.ExpectedClose.newBuilder().setDate("2027-03-01").setRevision(1).build()
+
+        clickTag("status-pager-complete"); waitText("已更新案情")
+        clock.now += 4_000; runBlocking { repository.flushStatusUpdateApplies() }; compose.waitForIdle()
+
+        waitText("你已經改過，以你的版本為準，這次沒有套用")
+        assertEquals("2027-03-01", vault.dealSnapshot(dealId)!!.expectedClose.date)
+    }
+
+    private fun expectedCloseItem(date: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
+        setExpectedClose = com.toptomcruise.missy.v2.dealUpdateSetExpectedClose {
+            this.date = date
+            this.quote = quote
+            baseRevision = 0
+        }
+    }
+
     private fun brandRenameItem(newName: String, quote: String) = com.toptomcruise.missy.v2.dealUpdateItem {
         renameBrand = com.toptomcruise.missy.v2.dealUpdateRenameBrand {
             brandId = this@DealUpdateJourneyTest.brandId
@@ -2271,6 +2316,8 @@ class DealUpdateJourneyTest {
     }
 
     private fun clickTag(tag: String) {
+        // 建議卡在商機頁下半部，跟真人一樣先捲到它。
+        if (tag.startsWith("deal-update-open:") || tag.startsWith("status-apply-retry:")) compose.onNodeWithTag(tag).performScrollTo()
         compose.onNodeWithTag(tag).performClick()
         compose.waitForIdle()
     }

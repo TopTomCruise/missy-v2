@@ -1310,6 +1310,8 @@ class FakeCloudApi : CloudApi {
         val todos: MutableList<com.toptomcruise.missy.v2.TodoCard> = mutableListOf(),
         val pendings: MutableList<PendingQuestion> = mutableListOf(),
         val letters: MutableList<com.toptomcruise.missy.v2.Letter> = mutableListOf(),
+        /** 票 #412：雲端目前的預期成交日。 */
+        var expectedClose: com.toptomcruise.missy.v2.ExpectedClose = com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance(),
     )
 
     data class UpdateCreateCall(val dealId: String, val text: String, val clientMutationId: String)
@@ -1664,6 +1666,28 @@ class FakeCloudApi : CloudApi {
                         state.todos += created
                         results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
                     }
+                    item.hasSetExpectedClose() -> {
+                        val wanted = item.setExpectedClose
+                        val changed = state.expectedClose.revision != wanted.baseRevision
+                        if (!changed) {
+                            state.expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+                                .setDate(wanted.date)
+                                .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+                                .setBasis(
+                                    com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
+                                        .setSuggestionId(suggestionId)
+                                        .setQuote(wanted.quote),
+                                )
+                                .setRevision(state.expectedClose.revision + 1)
+                                .build()
+                        }
+                        results += DealUpdateApplyItemResult.newBuilder()
+                            .setIndex(index)
+                            .setItem(item)
+                            .setApplied(!changed)
+                            .apply { if (changed) setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED) }
+                            .build()
+                    }
                     item.hasAnswerPending() -> {
                         val skip = answerPendingInState(
                             state,
@@ -1769,6 +1793,7 @@ class FakeCloudApi : CloudApi {
             .addAllFacts(state.facts)
             .addAllTodos(state.todos)
             .addAllLetters(updatedLetters)
+            .setExpectedClose(state.expectedClose)
             .build()
         updateAppliedBySuggestion[suggestionId] = result
         updateApplyReceipts[clientId] = result

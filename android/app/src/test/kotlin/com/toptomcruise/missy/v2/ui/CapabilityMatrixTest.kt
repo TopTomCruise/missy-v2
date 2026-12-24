@@ -380,6 +380,12 @@ class CapabilityMatrixTest {
             // DealStageController：階段紀錄面板狀態（票 #395）
             "android:T1Actions.openDealStage",
             "android:T1Actions.dismissDealStage",
+            "android:T1Actions.openExpectedClose",
+            "android:T1Actions.dismissExpectedClose",
+            "android:DealCloseController.open",
+            "android:DealCloseController.close",
+            "android:DealCloseController.panelView",
+            "android:DealCloseController.reset",
             "android:DealStageController.reset",
             "android:DealStageController.panelView",
             "android:DealStageController.open",

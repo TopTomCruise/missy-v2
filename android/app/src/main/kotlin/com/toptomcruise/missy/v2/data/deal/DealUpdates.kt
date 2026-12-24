@@ -60,7 +60,7 @@ internal fun dealUpdateRequestId(
     return "cm_su_$hex"
 }
 
-enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
+enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE }
 
 /** 尚未送出成功、先照使用者動作顯示的建議項目（送出前不改本機資料）。 */
 data class DealUpdateOverlayItem(
@@ -214,6 +214,10 @@ internal class DealUpdates(
                     )
                     item.hasReviseLetter() -> Unit
                     item.hasRenameBrand() -> Unit
+                    item.hasSetExpectedClose() -> pending += DealUpdateOverlayItem(
+                        action.suggestionId, index, DealUpdateOverlayKind.SET_EXPECTED_CLOSE, "",
+                        item.setExpectedClose.date, item.setExpectedClose.quote, item.setExpectedClose.baseRevision, timeMs,
+                    )
                 }
             }
         }
@@ -407,6 +411,11 @@ internal class DealUpdates(
                             kind = DealUpdateOverlayKind.RENAME_BRAND
                             targetId = item.renameBrand.brandId
                             quote = item.renameBrand.quote
+                        }
+                        item.hasSetExpectedClose() -> {
+                            kind = DealUpdateOverlayKind.SET_EXPECTED_CLOSE
+                            targetId = ""
+                            quote = item.setExpectedClose.quote
                         }
                         else -> {
                             kind = DealUpdateOverlayKind.ADD_FACT

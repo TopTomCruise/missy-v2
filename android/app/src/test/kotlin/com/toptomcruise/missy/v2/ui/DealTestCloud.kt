@@ -15,6 +15,12 @@ import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.MutationRef
+import com.toptomcruise.missy.v2.UndoExpectedClose
+import com.toptomcruise.missy.v2.SetExpectedClose
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
+import com.toptomcruise.missy.v2.ExpectedCloseMutationResult
+import com.toptomcruise.missy.v2.ExpectedClose
 import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -247,6 +253,58 @@ class DealFakeCloud(
     var dropNextDealStageResponse = false
     var dealStageGate: CompletableDeferred<Unit>? = null
 
+    // ------------------------------------------------------------ 預期成交日（票 #412）
+
+    data class ExpectedCloseCall(val dealId: String, val date: String?, val baseRevision: Long)
+
+    /** date 為 null 的那幾筆是復原。 */
+    val expectedCloseCalls = mutableListOf<ExpectedCloseCall>()
+    val serverCloses = mutableMapOf<String, ExpectedClose>()
+    private val previousCloses = mutableMapOf<String, ExpectedClose>()
+    var expectedCloseUnsupported = false
+
+    /** 照雲端：版本對不上不改；每次改動版本加一並留上一版。 */
+    fun changedClose(dealId: String, next: ExpectedClose): ExpectedClose {
+        val current = serverCloses[dealId] ?: ExpectedClose.getDefaultInstance()
+        previousCloses[dealId] = current
+        return next.toBuilder().setRevision(current.revision + 1).build().also { serverCloses[dealId] = it }
+    }
+
+    private fun closeResult(dealId: String, mutation: MutationRef, applied: Boolean): ExpectedCloseMutationResult {
+        val status = if (applied) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT
+        return ExpectedCloseMutationResult.newBuilder()
+            .setReceipt(Receipt.newBuilder().setMutation(mutation).setStatus(status))
+            .setExpectedClose(serverCloses[dealId] ?: ExpectedClose.getDefaultInstance())
+            .build()
+    }
+
+    override suspend fun setExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult {
+        val body = SetExpectedClose.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        expectedCloseCalls += ExpectedCloseCall(dealId, body.date, body.mutation.baseRevision)
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (expectedCloseUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改預期成交日")
+        val applied = body.mutation.baseRevision == (serverCloses[dealId]?.revision ?: 0L)
+        if (applied) {
+            val next = ExpectedClose.newBuilder().setDate(body.date)
+            if (body.date.isNotEmpty()) next.origin = ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN
+            changedClose(dealId, next.build())
+        }
+        return closeResult(dealId, body.mutation, applied)
+    }
+
+    override suspend fun undoExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult {
+        val body = UndoExpectedClose.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        expectedCloseCalls += ExpectedCloseCall(dealId, null, body.mutation.baseRevision)
+        if (offline) throw ApiException.network(IOException("offline"))
+        val previous = previousCloses[dealId]
+        val applied = previous != null && body.mutation.baseRevision == serverCloses[dealId]?.revision
+        if (applied) {
+            changedClose(dealId, previous!!)
+            previousCloses.remove(dealId)
+        }
+        return closeResult(dealId, body.mutation, applied)
+    }
+
     override suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult {
         val body = com.toptomcruise.missy.v2.ChangeDealStage.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val clientId = body.mutation.clientMutationId
@@ -444,6 +502,7 @@ class DealFakeCloud(
             .addAllMeddic(draftIds.flatMap { meddicOf(serverDrafts[it]!!) })
             .addAllNotes(sortedNotes(dealId))
             .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
+            .apply { serverCloses[dealId]?.let { expectedClose = it } }
             .build()
     }
 

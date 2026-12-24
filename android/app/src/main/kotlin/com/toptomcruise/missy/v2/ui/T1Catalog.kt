@@ -1136,6 +1136,11 @@ private val catalogStagedDeal = DealSummaryView(
     stageHistory = listOf(
         DealStageChangeView(DealPhase.PROSPECT, DealPhase.PROPOSAL, 1_797_465_600_000L),
     ),
+    expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+        .setDate("2027-01-30")
+        .setRevision(1)
+        .setBasis(com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder().setQuote("預計 1 月 30 日簽約"))
+        .build(),
     meddic = catalogMeddic,
 )
 

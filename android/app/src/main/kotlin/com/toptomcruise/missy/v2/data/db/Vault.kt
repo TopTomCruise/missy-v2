@@ -1766,6 +1766,8 @@ class Vault(
                         .addAllItems(applied),
                 )
             }
+            // 重送的舊回執不能把之後改過的預期成交日蓋回去（票 #412）。
+            if (result.expectedClose.revision > builder.expectedClose.revision) builder.expectedClose = result.expectedClose
             val updated = builder.clearFacts().addAllFacts(result.factsList).clearTodos().addAllTodos(result.todosList).build()
             q.insertDealSnapshot(
                 deal_id = dealId,

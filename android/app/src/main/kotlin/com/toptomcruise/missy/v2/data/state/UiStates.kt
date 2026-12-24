@@ -280,6 +280,8 @@ data class DealSummaryUi(
     /** 票 #395：目前階段與紀錄（舊到新）。 */
     val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
     val stageHistory: List<com.toptomcruise.missy.v2.DealStageChange> = emptyList(),
+    /** 票 #412：預期成交日；null＝這個商機的快照還沒讀到。 */
+    val expectedClose: com.toptomcruise.missy.v2.ExpectedClose? = null,
     /** 票 #396：往來脊（新到舊，含「今天」）與套用過的更新狀況內容。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),

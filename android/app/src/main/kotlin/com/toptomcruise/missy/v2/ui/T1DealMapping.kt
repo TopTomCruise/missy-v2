@@ -21,6 +21,7 @@ internal fun dealSummaryView(
         shortName = summary.shortName,
         data = summary.data,
         stage = summary.stage,
+        expectedClose = summary.expectedClose,
         stageHistory = summary.stageHistory.asReversed().map { change ->
             DealStageChangeView(
                 from = change.fromStage.toPhase(),
@@ -135,6 +136,11 @@ internal fun dealUpdateItemView(
                 rename.quote,
             )
         }
+        item.hasSetExpectedClose() -> DealUpdateItemView(
+            DealUpdateItemKindUi.SET_EXPECTED_CLOSE,
+            "預期成交日改成 ${dueLabelOf(item.setExpectedClose.date)}",
+            item.setExpectedClose.quote,
+        )
         else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
     }
 
@@ -177,6 +183,7 @@ internal fun updateRecordItemView(
             )
         }
         item.hasRenameBrand() -> view(DealUpdateItemKindUi.RENAME_BRAND, item.renameBrand.newName)
+        item.hasSetExpectedClose() -> view(DealUpdateItemKindUi.SET_EXPECTED_CLOSE, dueLabelOf(item.setExpectedClose.date))
         else -> view(DealUpdateItemKindUi.ADD_FACT)
     }
 }

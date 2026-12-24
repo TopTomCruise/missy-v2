@@ -465,6 +465,7 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
             pager.answeredPendings.forEachIndexed { index, item -> SuggestedAnswerPendingCard(item, pager.timeLabel, index) }
             pager.revisedLetters.forEachIndexed { index, item -> SuggestedReviseLetterCard(item, pager.timeLabel, index) }
             pager.renamedBrands.forEachIndexed { index, item -> SuggestedRenameBrandCard(item, pager.timeLabel, index) }
+            pager.expectedCloses.forEachIndexed { index, item -> SuggestedExpectedCloseCard(item, pager.timeLabel, index) }
             T1Text("待辦", MissyType.label, MissyColors.textSecondary)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 pager.todos.forEach { todo ->
@@ -496,6 +497,24 @@ private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index
         if (item.kind == DealUpdateItemKindUi.REPLACE_FACT && !item.targetText.isNullOrBlank()) {
             Meta("原本：${item.targetText}")
         }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedExpectedCloseCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-expected-close:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("建議修改", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

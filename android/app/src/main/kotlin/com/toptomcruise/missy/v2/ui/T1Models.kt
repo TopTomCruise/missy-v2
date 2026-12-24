@@ -462,7 +462,20 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE }
+
+/** 預期成交日面板（票 #412）。[current] 是雲端目前的日期（YYYY-MM-DD，空字串＝未填）。 */
+data class ExpectedClosePanelView(
+    val token: Int,
+    val dealId: String,
+    val current: String,
+    val quote: String,
+    val today: java.time.LocalDate,
+    val online: Boolean,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val conflict: Boolean = false,
+)
 
 data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
@@ -512,6 +525,7 @@ data class StatusUpdatePagerView(
     val updatedTodos: List<DealUpdateItemView> = emptyList(),
     val revisedLetters: List<DealUpdateItemView> = emptyList(),
     val renamedBrands: List<DealUpdateItemView> = emptyList(),
+    val expectedCloses: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )
@@ -525,6 +539,8 @@ data class DealSummaryView(
     /** 票 #395：目前階段與紀錄（新到舊，畫面照這個順序）。 */
     val stage: com.toptomcruise.missy.v2.data.deal.DealPhase = com.toptomcruise.missy.v2.data.deal.DealPhase.PROSPECT,
     val stageHistory: List<DealStageChangeView> = emptyList(),
+    /** 票 #412：預期成交日；null＝快照還沒讀到。 */
+    val expectedClose: com.toptomcruise.missy.v2.ExpectedClose? = null,
     /** 票 #396：往來脊與套用過的更新狀況。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
@@ -1394,6 +1410,10 @@ interface T1Actions {
     /** 從品牌頁以外直接打開某一家的某一案。 */
     fun openDealOf(brandId: String, dealId: String) = Unit
     /** 票 #395：商機頁點進度條開「階段紀錄」，在面板裡改階段。 */
+    fun openExpectedClose() = Unit
+    fun dismissExpectedClose() = Unit
+    /** [date] 是 YYYY-MM-DD；空字串＝清除。 */
+    fun saveExpectedClose(date: String) = Unit
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     fun dismissDealStage() = Unit
@@ -1528,6 +1548,7 @@ data class T1Ui(
     val dealNamePanel: DealNamePanelView? = null,
     /** 票 #395：「階段紀錄」面板；null＝沒開。 */
     val dealStagePanel: DealStagePanelView? = null,
+    val expectedClosePanel: ExpectedClosePanelView? = null,
     val noteEditor: NoteEditorView? = null,
     val brandNotePanel: BrandNotePanelView? = null,
     val updateRecord: UpdateRecordView? = null,
