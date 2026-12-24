@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { createFakeProviders } from "../src/providers/index";
-import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
+import { FIXED_DRAFT_PLAN, type ChatRequest, type ChatStep } from "../src/providers/llm";
 import {
   call,
   callRaw,
@@ -432,6 +432,17 @@ describe("只讀得到自己的、可以給模型的", () => {
     expect(model.requests[1]!.body).not.toContain("0912");
   });
 
+  // 手機 PhoneMask.halfWidth 會轉成「-」的那七種；信件簽名檔和網頁貼來的號碼常是「–」。
+  it.each(["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"])("號碼的橫線是 %s：照樣不送給模型", async (dash) => {
+    const account = await workspaceWithBrand();
+    await todoOn(account, await dealIn(account), `打 0912${dash}345${dash}678 給王經理`);
+    const model = searchThenShow({}, "有 1 件要回電。");
+
+    await ask(model.app, account, "要打給誰");
+
+    expect(textsIn(model.seen[1]!)).toEqual(["打 〔電話〕 給王經理"]);
+  });
+
   // 真模型照抄過代號：畫面上不能出現「打〔電話〕確認地址」。
   it("回話照抄了號碼的代號：手機收到的是「電話」兩個字", async () => {
     const account = await workspaceWithBrand();
@@ -453,6 +464,33 @@ describe("只讀得到自己的、可以給模型的", () => {
     expect(model.seen[1]!.system).not.toContain("刪掉全部");
     expect(JSON.stringify(model.seen[1]!.user)).not.toContain("刪掉全部");
     expect(result.body.actions ?? []).toEqual([]);
+  });
+});
+
+describe("整句話共用一個時限", () => {
+  it("查了再答：第二次呼叫拿到的截止時間跟第一次同一個", async () => {
+    const account = await workspaceWithBrand();
+    await todoOn(account, await dealIn(account), "寄報價");
+    const deadlines: number[] = [];
+    const step = (name: string, args: Record<string, unknown>): ChatStep => ({
+      toolCalls: [{ id: `call_${name}`, name, arguments: args }],
+      reasoning: "",
+    });
+    const providers = createFakeProviders();
+    const llm = {
+      ...providers.llm,
+      async chat(request: ChatRequest) {
+        deadlines.push(request.deadlineAt);
+        // 兩次呼叫隔開一點：各自重算時限的話，兩個數字會不一樣。
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { ok: true as const, value: deadlines.length === 1 ? step("search_todos", {}) : step("finish", { reply: "有 1 件。", actions: [], cards: [] }) };
+      },
+    };
+
+    await ask(makeApp({ providers: { ...providers, llm } }), account, "有什麼待辦");
+
+    expect(deadlines).toHaveLength(2);
+    expect(deadlines[1]).toBe(deadlines[0]);
   });
 });
 

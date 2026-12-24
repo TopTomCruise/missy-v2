@@ -22,9 +22,12 @@ const YEARS = /^(?:19|20)\d\d[ -](?:19|20)\d\d$/;
 const MONEY_BEFORE = /(?:\$|NT|預算|金額|價格?)[ ]{0,2}$/;
 const MONEY_AFTER = /^[ ]{0,2}(?:元|萬|千|塊|%)/;
 
-/** 全形數字、括號、橫線轉半形（一個字換一個字，位置不變）。 */
+/** 全形數字、括號和各種橫線轉半形（一個字換一個字，位置不變）；清單同手機的 `PhoneMask.halfWidth`。 */
 const halfWidth = (text: string): string =>
-  text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0)).replaceAll("\u3000", " ");
+  text
+    .replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replaceAll("\u3000", " ")
+    .replace(/[\u2010-\u2015\u2212]/g, "-");
 
 /** 沒編號的代號只出自查詢結果；手機換不回來，回話裡要換掉。 */
 export const MASKED_PHONE = "〔電話〕";
