@@ -99,7 +99,7 @@ function visibleEstimate(sql: SqlExecutor, dealId: string, setSeq: number, close
   const row = sql
     .exec(
       `SELECT e.* FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-        WHERE d.deal_id = ?1 AND (?2 IS NULL OR e.created_at <= ?2)
+        WHERE d.deal_id = ?1 AND (?2 IS NULL OR e.created_at <= ?2) AND e.closed_deal_id IS NOT ?1
         ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 1`,
       dealId,
       closedAt,
@@ -339,10 +339,12 @@ export interface DraftEstimate {
 export function recordDraftEstimate(sql: SqlExecutor, estimate: DraftEstimate): void {
   const meetingDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(estimate.startedAt));
   if (estimate.quote === "" || !isCloseDate(estimate.date) || estimate.date < meetingDay) return;
-  if (estimate.dealId !== null && closedSince(sql, estimate.dealId) !== null) return;
+  // 猜到的那一案已經結束：照樣記（改選到別案要跟著走），但那一案永遠不顯示，改回進行中也一樣。
+  const closedDealId = estimate.dealId !== null && closedSince(sql, estimate.dealId) !== null ? estimate.dealId : null;
   sql.exec(
-    `INSERT OR REPLACE INTO draft_close_estimate (draft_id, seq, date, quote, quote_hash, occurred_at, expires_at, created_at)
-     VALUES (?, ${LATEST_SEQ} + 1, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO draft_close_estimate
+       (draft_id, seq, date, quote, quote_hash, occurred_at, expires_at, created_at, closed_deal_id)
+     VALUES (?, ${LATEST_SEQ} + 1, ?, ?, ?, ?, ?, ?, ?)`,
     estimate.draftId,
     estimate.date,
     estimate.quote,
@@ -350,8 +352,9 @@ export function recordDraftEstimate(sql: SqlExecutor, estimate: DraftEstimate): 
     estimate.startedAt,
     estimate.expiresAt,
     new Date().toISOString(),
+    closedDealId,
   );
-  if (estimate.dealId !== null) bumpRevision(sql, estimate.dealId);
+  if (estimate.dealId !== null && closedDealId === null) bumpRevision(sql, estimate.dealId);
 }
 
 /** 草稿產生時模型估的那一段；逐字稿過 30 天原句就清掉。 */

@@ -102,17 +102,19 @@ async function setup() {
     });
     expect(moved.status).toBe(200);
   };
-  const win = async () => {
+  const changeStage = async (stage: string) => {
     const current = (await call<{ deal: { revision: string } }>(plain, "GET", `/v1/deals/${deal.dealId}`, { token })).body.deal;
     const moved = await call(plain, "POST", `/v1/deals/${deal.dealId}/stage`, {
       token,
       json: {
         mutation: { workspace_id: workspace, client_mutation_id: id(), entity_id: deal.dealId, base_revision: current.revision },
-        stage: "DEAL_STAGE_WON",
+        stage,
       },
     });
     expect(moved.status).toBe(200);
   };
+  const win = () => changeStage("DEAL_STAGE_WON");
+  const reopen = () => changeStage("DEAL_STAGE_PROPOSAL");
   const sqlOf = <T>(run: (sql: SqlExecutor) => T) =>
     runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace)), (_instance, state) =>
       run(state.storage.sql as unknown as SqlExecutor),
@@ -120,7 +122,7 @@ async function setup() {
   const stub = () => env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
   const alarmAt = () => runInDurableObject(stub(), (_instance, state) => state.storage.getAlarm());
   const runAlarm = () => runDurableObjectAlarm(stub());
-  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, sqlOf, mutation, alarmAt, runAlarm };
+  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, reopen, sqlOf, mutation, alarmAt, runAlarm };
 }
 
 const Q1 = "下個月中可以簽約";
@@ -337,6 +339,27 @@ describe("會後草稿估成交日", () => {
     await meeting("rec_est_2", "2030-01-31", Q2, "2026-12-12T06:00:00.000Z");
 
     expect(await read()).toMatchObject({ date: "2030-01-15", origin: MISSY });
+  });
+
+  it("猜到已成交的商機：那一案不估，改選後估計跟著走", async () => {
+    const { meeting, read, assign, win, other } = await setup();
+    await win();
+    const draft = await meeting("rec_est_1", "2030-01-15", Q1);
+    expect((await read()).date).toBeUndefined();
+
+    await assign(draft.draftId, other.dealId);
+
+    expect(await read(other.dealId)).toMatchObject({ date: "2030-01-15", origin: MISSY });
+  });
+
+  it("猜到已成交的商機：之後改回進行中，也不冒出結束期間估的日期", async () => {
+    const { meeting, read, win, reopen } = await setup();
+    await win();
+    await meeting("rec_est_1", "2030-01-15", Q1);
+
+    await reopen();
+
+    expect((await read()).date).toBeUndefined();
   });
 
   it("已成交：你的日期旁邊不再有建議", async () => {

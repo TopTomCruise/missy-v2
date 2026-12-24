@@ -470,7 +470,8 @@ const V23: readonly MigrationStep[] = [
      quote_hash TEXT NOT NULL,
      occurred_at TEXT NOT NULL,
      expires_at TEXT NOT NULL,
-     created_at TEXT NOT NULL
+     created_at TEXT NOT NULL,
+     closed_deal_id TEXT
    )`,
   ...addColumn("deal_expected_close", "set_seq", "ALTER TABLE deal_expected_close ADD COLUMN set_seq INTEGER NOT NULL DEFAULT 0"),
   ...addColumn("deal_expected_close", "basis_draft_id", "ALTER TABLE deal_expected_close ADD COLUMN basis_draft_id TEXT"),
