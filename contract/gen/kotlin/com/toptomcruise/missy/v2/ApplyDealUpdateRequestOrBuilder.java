@@ -24,4 +24,33 @@ public interface ApplyDealUpdateRequestOrBuilder extends
    * <code>.missy.v2.MutationRef mutation = 1 [json_name = "mutation"];</code>
    */
   com.toptomcruise.missy.v2.MutationRefOrBuilder getMutationOrBuilder();
+
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @return A list containing the progressIndexes.
+   */
+  java.util.List<java.lang.Integer> getProgressIndexesList();
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @return The count of progressIndexes.
+   */
+  int getProgressIndexesCount();
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @param index The index of the element to return.
+   * @return The progressIndexes at the given index.
+   */
+  int getProgressIndexes(int index);
 }

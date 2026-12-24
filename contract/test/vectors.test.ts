@@ -66,6 +66,7 @@ import {
   DealUpdateItemSchema,
   DealUpdateRenameBrandSchema,
   DealUpdateSetExpectedCloseSchema,
+  DealUpdateSetProgressSchema,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
@@ -1012,7 +1013,14 @@ test("更新狀況：契約固定輸入上限、業務補充來源、九種建�
     ["reviseLetter", 7],
     ["renameBrand", 8],
     ["setExpectedClose", 9],
+    ["setProgress", 10],
   ]);
+  // 推進清單（票 #413）：不帶 value 是勾完成；套用只套手機點名的序號。
+  const setProgress = fromJson(DealUpdateSetProgressSchema, { itemId: "negotiation_outcome", quote: "價格談定了", baseRevision: "1" });
+  assert.equal(setProgress.value, undefined);
+  assert.equal(setProgress.baseRevision, 1n);
+  assert.deepEqual(fromJson(ApplyDealUpdateRequestSchema, { progressIndexes: [0, 2] }).progressIndexes, [0, 2]);
+  assert.equal(DealUpdateApplySkipReason.NOT_CHOSEN, 6);
   // 預期成交日（票 #412）：日期、原句與讀到的版本。
   const setClose = fromJson(DealUpdateSetExpectedCloseSchema, {
     date: "2027-01-15",

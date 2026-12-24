@@ -5,7 +5,7 @@
  *
  * 本次不自動在 CI 跑，也不讀金鑰檔；需要明確設定環境變數 OPENKODO_API_KEY。
  * 用法：
- *   OPENKODO_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--fixture expected-close-eval] [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
+ *   OPENKODO_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--fixture expected-close-eval|progress-eval] [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
  *
  * 預估費用：10 個合成案例每個約 1,300–1,900 prompt tokens、最多 400 completion tokens，
  * 總計約 1.5–2.3 萬 tokens；金額依 OpenKodo 現行 deepseek-v4.1-flash-1214 費率換算，--max-tokens 封頂。
@@ -28,13 +28,15 @@ export async function loadDealUpdateEvalFixture(name = "deal-update-eval") {
 }
 
 function describeItem(item) {
-  return `${item.kind}${item.factId ? `:${item.factId}` : item.todoId ? `:${item.todoId}` : ""}${item.text ? `「${item.text}」` : ""}${item.date ? `:${item.date}` : ""}`;
+  return `${item.kind}${item.factId ? `:${item.factId}` : item.todoId ? `:${item.todoId}` : item.itemId ? `:${item.itemId}` : ""}${item.text ? `「${item.text}」` : ""}${item.date ? `:${item.date}` : ""}${item.valueJson ? `:${item.valueJson}` : ""}`;
 }
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
   if (expected.date !== undefined && expected.date !== actual.date) return false;
-  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
+  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId ?? actual.itemId)) return false;
+  // 推進項目（票 #413）：填的值要一模一樣，勾選類的期望就是沒有值。
+  if (actual.kind === "set_progress" && JSON.stringify(expected.value ?? null) !== (actual.valueJson ?? "null")) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => (actual.text ?? "").includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => actual.quote.includes(word))) return false;
   return true;

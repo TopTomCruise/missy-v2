@@ -7,25 +7,15 @@ import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
 
 import {
   ApplyDealUpdateRequestSchema,
-  DealUpdateAddFactSchema,
-  DealUpdateAddTodoSchema,
-  DealUpdateAnswerPendingSchema,
   DealUpdateApplyItemResultSchema,
   DealUpdateApplyResultSchema,
-  DealUpdateApplySkipReason,
-  DealUpdateCloseTodoSchema,
-  DealUpdateItemSchema,
-  DealUpdateRenameBrandSchema,
-  DealUpdateReplaceFactSchema,
-  DealUpdateReviseLetterSchema,
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
-  DealUpdateUpdateTodoSchema,
   type DealUpdateApplyItemResult,
-  type DealUpdateItem,
   type DealUpdateSuggestion,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
+import { applySkipReason, dealUpdateItemMessage } from "./dealUpdateMessages";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -197,7 +187,15 @@ import {
 } from "./dealUpdateProtocol";
 import * as dealClose from "./dealExpectedClose";
 import { receiptEntityId } from "./receiptEntity";
-import { dealProgress, dismissStageSuggestion, writeDealProgress, type ProgressOperation } from "./dealProgress";
+import {
+  applySuggestedProgress,
+  dealProgress,
+  dismissStageSuggestion,
+  progressApplyInput,
+  progressContext,
+  type ProgressOperation,
+  writeDealProgress,
+} from "./dealProgress";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
@@ -1308,6 +1306,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         letters,
         brands,
         expectedClose: { revision: dealClose.presentClose(this.sql(), dealId).revision, closed: dealClose.isClosedStage(deal.stage) },
+        progress: progressApplyInput(this.sql(), dealId, request.progressIndexes),
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1424,6 +1423,9 @@ export class WorkspaceDO extends DurableObject<Env> {
             case "set_expected_close":
               dealClose.applyExpectedCloseSuggestion(this.sql(), dealId, change.date, { suggestionId, quote: change.quote, at: change.occurredAt });
               break;
+            case "set_progress":
+              applySuggestedProgress(this.sql(), dealId, change.itemId, change.valueJson);
+              break;
             case "revise_letter": {
               const current = this.loadLetter(LetterId.trust(change.letterId));
               if (current === null) throw new Error("調整信稿時目標已不存在");
@@ -1479,6 +1481,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
             letters: lettersAfter,
             expectedClose: dealClose.expectedCloseMessage(dealClose.presentClose(this.sql(), dealId)),
+            progress: dealProgress(this.sql(), dealId),
           }),
         ),
       );
@@ -1527,23 +1530,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     item: DealUpdatePlanItem | undefined,
   ): DealUpdateApplyItemResult {
     if (item === undefined) throw new Error("更新建議缺少對應項目");
-    const reason =
-      outcome.reason === null
-        ? DealUpdateApplySkipReason.UNSPECIFIED
-        : outcome.reason === "target_changed"
-          ? DealUpdateApplySkipReason.TARGET_CHANGED
-          : outcome.reason === "target_not_in_deal"
-            ? DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL
-            : outcome.reason === "pending_already_answered"
-              ? DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED
-              : outcome.reason === "brand_name_taken"
-                ? DealUpdateApplySkipReason.BRAND_NAME_TAKEN
-                : DealUpdateApplySkipReason.LETTER_UNAVAILABLE;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
-      item: this.dealUpdateItemMessage(item),
+      item: dealUpdateItemMessage(item),
       applied: outcome.applied,
-      reason,
+      reason: applySkipReason(outcome.reason),
       ...(outcome.previousFact === null ? {} : { previousFact: this.brandFactMessageFromSnapshot(outcome.previousFact) }),
     });
   }
@@ -1594,6 +1585,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       dealId: deal.dealId,
       shortName: deal.shortName,
       expectedClose: dealClose.closeContext(this.sql(), deal.dealId, deal.stage),
+      progress: progressContext(this.sql(), deal.dealId, deal.stage),
       ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
@@ -1656,7 +1648,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       dealId: text(row, "deal_id"),
       status: num(row, "status") as DealUpdateStatus,
       source: num(row, "source") as BrandFactSourceKind,
-      items: items.map((item) => this.dealUpdateItemMessage(item)),
+      items: items.map((item) => dealUpdateItemMessage(item)),
       createdAt: timestampFromDate(new Date(text(row, "created_at"))),
       expiresAt: timestampFromDate(new Date(text(row, "expires_at"))),
     });
@@ -1664,102 +1656,6 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   private dealUpdateSuggestionJson(suggestionId: SuggestionId): string {
     return JSON.stringify(toJson(DealUpdateSuggestionSchema, this.dealUpdateSuggestionMessage(suggestionId)));
-  }
-
-  private dealUpdateItemMessage(item: DealUpdatePlanItem): DealUpdateItem {
-    switch (item.kind) {
-      case "add_fact":
-        return create(DealUpdateItemSchema, {
-          item: { case: "addFact", value: create(DealUpdateAddFactSchema, { text: item.text, quote: item.quote }) },
-        });
-      case "replace_fact":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "replaceFact",
-            value: create(DealUpdateReplaceFactSchema, {
-              factId: item.factId,
-              text: item.text,
-              quote: item.quote,
-              baseRevision: BigInt(item.baseRevision),
-            }),
-          },
-        });
-      case "close_todo":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "closeTodo",
-            value: create(DealUpdateCloseTodoSchema, {
-              todoId: item.todoId,
-              quote: item.quote,
-              baseRevision: BigInt(item.baseRevision),
-            }),
-          },
-        });
-      case "add_todo":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "addTodo",
-            value: create(DealUpdateAddTodoSchema, {
-              text: item.text,
-              dueDate: item.dueDate ?? "",
-              quote: item.quote,
-            }),
-          },
-        });
-      case "answer_pending":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "answerPending",
-            value: create(DealUpdateAnswerPendingSchema, {
-              pendingId: item.pendingId,
-              answer: item.answer,
-              quote: item.quote,
-            }),
-          },
-        });
-      case "update_todo":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "updateTodo",
-            value: create(DealUpdateUpdateTodoSchema, {
-              todoId: item.todoId,
-              text: item.text ?? "",
-              dueDate: item.dueDate ?? "",
-              quote: item.quote,
-            }),
-          },
-        });
-      case "revise_letter":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "reviseLetter",
-            value: create(DealUpdateReviseLetterSchema, {
-              letterId: item.letterId,
-              reason: item.reason,
-              subject: item.subject ?? "",
-              body: item.body ?? "",
-              quote: item.quote,
-            }),
-          },
-        });
-      case "rename_brand":
-        return create(DealUpdateItemSchema, {
-          item: {
-            case: "renameBrand",
-            value: create(DealUpdateRenameBrandSchema, {
-              brandId: item.brandId,
-              newName: item.newName,
-              quote: item.quote,
-            }),
-          },
-        });
-      case "set_expected_close":
-        return dealClose.closeItemMessage(item);
-      default: {
-        const _exhaustive: never = item;
-        throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
-      }
-    }
   }
 
   /** 刪到期未處理建議的內容與處理記號副本，留下不含任何內容的 EXPIRED 記號。 */

@@ -2,7 +2,12 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind
+import com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem
 import com.toptomcruise.missy.v2.data.deal.toPhase
+import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
+import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -144,8 +149,31 @@ internal fun dealUpdateItemView(
             "預期成交日改成 ${dueLabelOf(item.setExpectedClose.date)}",
             item.setExpectedClose.quote,
         )
+        item.hasSetProgress() -> progressItemView(item.setProgress, deal)
         else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
     }
+
+private fun progressLabel(itemId: String): String = PROGRESS_ITEMS.firstOrNull { it.id == itemId }?.label ?: "一項推進"
+
+private fun termText(value: com.toptomcruise.missy.v2.DealTermValue): String =
+    progressTermDisplay(value) { dueLabelOf(it.toString()) }
+
+/** 票 #413：建議勾一項或填一個條件；[DealUpdateItemView.targetText] 有值＝已經填了不一樣的，兩個都列出來選。 */
+private fun progressItemView(
+    wanted: com.toptomcruise.missy.v2.DealUpdateSetProgress,
+    deal: DealSummaryView?,
+): DealUpdateItemView {
+    val label = progressLabel(wanted.itemId)
+    val next = if (wanted.hasValue()) termText(wanted.value) else null
+    val current = deal?.progress?.entries?.get(wanted.itemId)?.takeIf { next != null && it.hasValue() && it.value != wanted.value }
+    return DealUpdateItemView(
+        DealUpdateItemKindUi.SET_PROGRESS,
+        if (next == null) "勾選「$label」" else "$label：$next",
+        wanted.quote,
+        newText = next,
+        targetText = current?.let { termText(it.value) },
+    )
+}
 
 /**
  * 往來上的更新紀錄（票 #396）：只寫項目自己帶的內容。現在的資料已經是套用後的樣子，不能當「改之前」；
@@ -187,9 +215,65 @@ internal fun updateRecordItemView(
         }
         item.hasRenameBrand() -> view(DealUpdateItemKindUi.RENAME_BRAND, item.renameBrand.newName)
         item.hasSetExpectedClose() -> view(DealUpdateItemKindUi.SET_EXPECTED_CLOSE, dueLabelOf(item.setExpectedClose.date))
+        item.hasSetProgress() -> view(
+            DealUpdateItemKindUi.SET_PROGRESS,
+            progressLabel(item.setProgress.itemId),
+            if (item.setProgress.hasValue()) termText(item.setProgress.value) else null,
+        )
         else -> view(DealUpdateItemKindUi.ADD_FACT)
     }
 }
+
+/** 套用時沒套用的項目，照實說是哪一件、為什麼。 */
+internal fun dealUpdateSkippedViews(
+    skipped: List<DealUpdateSkippedItem>,
+    deal: DealSummaryView?,
+    repository: MissyRepository?,
+): List<DealUpdateSkippedView> =
+    skipped.map { item ->
+        val text = when (item.kind) {
+            DealUpdateOverlayKind.REPLACE_FACT ->
+                deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
+            DealUpdateOverlayKind.CLOSE_TODO,
+            DealUpdateOverlayKind.UPDATE_TODO ->
+                deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
+            DealUpdateOverlayKind.ANSWER_PENDING ->
+                repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
+            DealUpdateOverlayKind.REVISE_LETTER ->
+                repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
+            DealUpdateOverlayKind.RENAME_BRAND ->
+                repository?.knownBrands()?.firstOrNull { it.id == item.targetId }?.name ?: "品牌名稱"
+            DealUpdateOverlayKind.SET_EXPECTED_CLOSE -> "預期成交日"
+            DealUpdateOverlayKind.SET_PROGRESS -> progressLabel(item.targetId)
+            else -> item.quote.ifBlank { "一項新案情" }
+        }
+        val targetPresent =
+            item.targetId.isNotEmpty() && deal?.todos?.any { it.todoId == item.targetId } == true
+        val reason = when {
+            item.kind == DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
+                "這件待辦已經不在了"
+            item.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
+                if (item.kind == DealUpdateOverlayKind.REVISE_LETTER ||
+                    item.kind == DealUpdateOverlayKind.RENAME_BRAND ||
+                    item.kind == DealUpdateOverlayKind.SET_EXPECTED_CLOSE ||
+                    item.kind == DealUpdateOverlayKind.SET_PROGRESS
+                ) {
+                    "你已經改過，以你的版本為準，這次沒有套用"
+                } else {
+                    "已經在別處改過，這次沒有套用"
+                }
+            item.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
+                "已經不在這個商機，這次沒有套用"
+            item.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
+                "這個待查已經回答過了"
+            item.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->
+                "這封信已經不能改了"
+            item.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN ->
+                "已經有同名的品牌"
+            else -> "這次沒有套用"
+        }
+        DealUpdateSkippedView(text, reason)
+    }
 
 internal fun statusLetterLabel(letter: com.toptomcruise.missy.v2.Letter): String {
     val channel = when (letter.channel) {

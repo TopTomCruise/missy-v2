@@ -80,7 +80,9 @@ internal class DealProgressController(
         val progress = deal.progress ?: return
         if (progress.suggestion == null) return
         val done = progress.done.toList()
-        send("${deal.dealId}|dismiss|${progress.revision}", { writes, id -> writes.dismiss(deal.dealId, done, progress.revision, id) })
+        // 內容不一樣就換編號：會議、診斷格算出來的完成不動版本號，舊編號只會拿回上次的回執（等於沒記）。
+        val key = "${deal.dealId}|dismiss|${progress.revision}|${done.sorted().joinToString(",")}"
+        send(key, { writes, id -> writes.dismiss(deal.dealId, done, progress.revision, id) })
     }
 
     private fun send(

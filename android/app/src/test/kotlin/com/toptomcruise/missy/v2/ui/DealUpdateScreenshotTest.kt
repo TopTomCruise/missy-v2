@@ -99,6 +99,7 @@ class DealUpdateScreenshotTest {
             Shot("S30-sending", T1StateId.S30),
             Shot("S31-unclear", T1StateId.S31),
             Shot("S8-pager", T1StateId.S8),
+            Shot("S8-progress", T1StateId.S8),
             Shot("S8-answer-pending", T1StateId.S8, answerPendingOnly = true),
             Shot("S8-rename-brand", T1StateId.S8, renameBrandOnly = true),
             Shot("S24-undo", T1StateId.S24),
@@ -118,7 +119,12 @@ class DealUpdateScreenshotTest {
                     compose.waitForIdle()
                 }
                 if (shot.id == T1StateId.S8) {
-                    compose.onNodeWithTag(if (shot.renameBrandOnly) "status-rename-brand:0" else "status-revise-letter:0").performScrollTo()
+                    val tag = when {
+                        shot.renameBrandOnly -> "status-rename-brand:0"
+                        shot.name == "S8-progress" -> "status-progress:4"
+                        else -> "status-revise-letter:0"
+                    }
+                    compose.onNodeWithTag(tag).performScrollTo()
                     compose.waitForIdle()
                 }
                 capture(out, "${shot.name}-${(fontScale * 100).toInt()}")

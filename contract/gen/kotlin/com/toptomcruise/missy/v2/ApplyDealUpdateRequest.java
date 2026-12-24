@@ -34,6 +34,7 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private ApplyDealUpdateRequest() {
+    progressIndexes_ = emptyIntList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -76,6 +77,48 @@ private static final long serialVersionUID = 0L;
     return mutation_ == null ? com.toptomcruise.missy.v2.MutationRef.getDefaultInstance() : mutation_;
   }
 
+  public static final int PROGRESS_INDEXES_FIELD_NUMBER = 2;
+  @SuppressWarnings("serial")
+  private com.google.protobuf.Internal.IntList progressIndexes_ =
+      emptyIntList();
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @return A list containing the progressIndexes.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.Integer>
+      getProgressIndexesList() {
+    return progressIndexes_;
+  }
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @return The count of progressIndexes.
+   */
+  public int getProgressIndexesCount() {
+    return progressIndexes_.size();
+  }
+  /**
+   * <pre>
+   * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+   * </pre>
+   *
+   * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+   * @param index The index of the element to return.
+   * @return The progressIndexes at the given index.
+   */
+  public int getProgressIndexes(int index) {
+    return progressIndexes_.getInt(index);
+  }
+  private int progressIndexesMemoizedSerializedSize = -1;
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -90,8 +133,16 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   public void writeTo(com.google.protobuf.CodedOutputStream output)
                       throws java.io.IOException {
+    getSerializedSize();
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(1, getMutation());
+    }
+    if (getProgressIndexesList().size() > 0) {
+      output.writeUInt32NoTag(18);
+      output.writeUInt32NoTag(progressIndexesMemoizedSerializedSize);
+    }
+    for (int i = 0; i < progressIndexes_.size(); i++) {
+      output.writeUInt32NoTag(progressIndexes_.getInt(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -105,6 +156,20 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(1, getMutation());
+    }
+    {
+      int dataSize = 0;
+      for (int i = 0; i < progressIndexes_.size(); i++) {
+        dataSize += com.google.protobuf.CodedOutputStream
+          .computeUInt32SizeNoTag(progressIndexes_.getInt(i));
+      }
+      size += dataSize;
+      if (!getProgressIndexesList().isEmpty()) {
+        size += 1;
+        size += com.google.protobuf.CodedOutputStream
+            .computeInt32SizeNoTag(dataSize);
+      }
+      progressIndexesMemoizedSerializedSize = dataSize;
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -126,6 +191,8 @@ private static final long serialVersionUID = 0L;
       if (!getMutation()
           .equals(other.getMutation())) return false;
     }
+    if (!getProgressIndexesList()
+        .equals(other.getProgressIndexesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -140,6 +207,10 @@ private static final long serialVersionUID = 0L;
     if (hasMutation()) {
       hash = (37 * hash) + MUTATION_FIELD_NUMBER;
       hash = (53 * hash) + getMutation().hashCode();
+    }
+    if (getProgressIndexesCount() > 0) {
+      hash = (37 * hash) + PROGRESS_INDEXES_FIELD_NUMBER;
+      hash = (53 * hash) + getProgressIndexesList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -289,6 +360,7 @@ private static final long serialVersionUID = 0L;
         mutationBuilder_.dispose();
         mutationBuilder_ = null;
       }
+      progressIndexes_ = emptyIntList();
       return this;
     }
 
@@ -329,6 +401,10 @@ private static final long serialVersionUID = 0L;
             : mutationBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        progressIndexes_.makeImmutable();
+        result.progressIndexes_ = progressIndexes_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -346,6 +422,17 @@ private static final long serialVersionUID = 0L;
       if (other == com.toptomcruise.missy.v2.ApplyDealUpdateRequest.getDefaultInstance()) return this;
       if (other.hasMutation()) {
         mergeMutation(other.getMutation());
+      }
+      if (!other.progressIndexes_.isEmpty()) {
+        if (progressIndexes_.isEmpty()) {
+          progressIndexes_ = other.progressIndexes_;
+          progressIndexes_.makeImmutable();
+          bitField0_ |= 0x00000002;
+        } else {
+          ensureProgressIndexesIsMutable();
+          progressIndexes_.addAll(other.progressIndexes_);
+        }
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -380,6 +467,22 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 10
+            case 16: {
+              int v = input.readUInt32();
+              ensureProgressIndexesIsMutable();
+              progressIndexes_.addInt(v);
+              break;
+            } // case 16
+            case 18: {
+              int length = input.readRawVarint32();
+              int limit = input.pushLimit(length);
+              ensureProgressIndexesIsMutable();
+              while (input.getBytesUntilLimit() > 0) {
+                progressIndexes_.addInt(input.readUInt32());
+              }
+              input.popLimit(limit);
+              break;
+            } // case 18
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -516,6 +619,118 @@ private static final long serialVersionUID = 0L;
         mutation_ = null;
       }
       return mutationBuilder_;
+    }
+
+    private com.google.protobuf.Internal.IntList progressIndexes_ = emptyIntList();
+    private void ensureProgressIndexesIsMutable() {
+      if (!progressIndexes_.isModifiable()) {
+        progressIndexes_ = makeMutableCopy(progressIndexes_);
+      }
+      bitField0_ |= 0x00000002;
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @return A list containing the progressIndexes.
+     */
+    public java.util.List<java.lang.Integer>
+        getProgressIndexesList() {
+      progressIndexes_.makeImmutable();
+      return progressIndexes_;
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @return The count of progressIndexes.
+     */
+    public int getProgressIndexesCount() {
+      return progressIndexes_.size();
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @param index The index of the element to return.
+     * @return The progressIndexes at the given index.
+     */
+    public int getProgressIndexes(int index) {
+      return progressIndexes_.getInt(index);
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @param index The index to set the value at.
+     * @param value The progressIndexes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setProgressIndexes(
+        int index, int value) {
+
+      ensureProgressIndexesIsMutable();
+      progressIndexes_.setInt(index, value);
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @param value The progressIndexes to add.
+     * @return This builder for chaining.
+     */
+    public Builder addProgressIndexes(int value) {
+
+      ensureProgressIndexesIsMutable();
+      progressIndexes_.addInt(value);
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @param values The progressIndexes to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllProgressIndexes(
+        java.lang.Iterable<? extends java.lang.Integer> values) {
+      ensureProgressIndexesIsMutable();
+      com.google.protobuf.AbstractMessageLite.Builder.addAll(
+          values, progressIndexes_);
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * </pre>
+     *
+     * <code>repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearProgressIndexes() {
+      progressIndexes_ = emptyIntList();
+      bitField0_ = (bitField0_ & ~0x00000002);
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ApplyDealUpdateRequest)
