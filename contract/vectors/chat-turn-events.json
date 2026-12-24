@@ -1,0 +1,15 @@
+{
+  "name": "chat-turn-events",
+  "note": "對話帶 Accept: text/event-stream 時的回應：每個事件一行 data: <ChatTurnEvent JSON>，空行分隔。進度在前，最後一個是 response 或 failure（票 #419）。",
+  "success": {
+    "body": "data: {\"progress\":\"正在查待辦\"}\n\ndata: {\"response\":{\"requestId\":\"chat_1\",\"reply\":\"還有 1 件。\",\"cards\":[{\"kind\":\"CHAT_CARD_KIND_TODO\",\"id\":\"todo_1\",\"dealId\":\"deal_1\"}],\"total\":7}}\n\n",
+    "expect": { "progress": ["正在查待辦"], "reply": "還有 1 件。", "card_ids": ["todo_1"], "total": 7 }
+  },
+  "failure": {
+    "body": "data: {\"progress\":\"正在查待辦\"}\n\ndata: {\"failure\":{\"code\":\"upstream_unavailable\",\"message\":\"暫時連不上\",\"status\":502}}\n\n",
+    "expect": { "code": "upstream_unavailable", "status": 502 }
+  },
+  "cut_off": {
+    "body": "data: {\"progress\":\"正在查待辦\"}\n\n"
+  }
+}

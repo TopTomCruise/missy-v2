@@ -345,7 +345,7 @@ object DealProjection {
                 localTodoCards[todo.todoId] = todo
                 // 跟草稿頁、首頁共用同一個稍後喚回規則；被更新狀況收掉的那張留成收據。
                 val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
-                localTodos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
+                localTodos[shown.todoId] = todoRow(shown, todoActions, todoSync)
             }
         }
         // 事實以 fact_id 為鍵：快照是雲端的真相，本機舊 payload 不能把它蓋回希望。
@@ -380,7 +380,7 @@ object DealProjection {
                 // 按完成／稍後／移除的回執落地後才不會被舊快照蓋回未完成而復活。
                 val current = if (todo.draftId.isBlank()) vault.todo(todo.todoId) ?: todo else todo
                 val shown = dealVisibleTodo(displayTodo(current), nowMs) ?: continue
-                todos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
+                todos[shown.todoId] = todoRow(shown, todoActions, todoSync)
             }
         }
         for ((_, draft) in drafts) {
@@ -589,7 +589,7 @@ object DealProjection {
         )
     }
 
-    private fun dealTodo(
+    internal fun todoRow(
         todo: com.toptomcruise.missy.v2.TodoCard,
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 
+import { ChatTurnEventSchema } from "../gen/ts/missy/v2/chat_pb.js";
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
 import {
   AttachmentState,
@@ -101,6 +102,19 @@ function fromEnum(enumType: Record<string, string | number>, name: unknown, pref
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
 const read = (file: string) => JSON.parse(readFileSync(join(VECTOR_DIR, file), "utf8"));
+
+test("對話串流向量的每個事件都讀得進契約", () => {
+  const vector = read("chat-turn-events.json");
+  const kinds = (body: string) =>
+    body
+      .split("\n\n")
+      .filter((block) => block !== "")
+      .map((block) => fromJson(ChatTurnEventSchema, JSON.parse(block.slice("data: ".length)) as JsonValue).event.case);
+
+  assert.deepEqual(kinds(vector.success.body), ["progress", "response"]);
+  assert.deepEqual(kinds(vector.failure.body), ["progress", "failure"]);
+  assert.deepEqual(kinds(vector.cut_off.body), ["progress"]);
+});
 
 test("向量檔都有 name 與 note，且名稱不重複", () => {
   assert.ok(files.length >= 4, "至少要有四個必要情境");

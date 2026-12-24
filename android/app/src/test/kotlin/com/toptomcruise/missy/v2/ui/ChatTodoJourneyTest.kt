@@ -24,12 +24,17 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatBrandCreate
+import com.toptomcruise.missy.v2.ChatCardKind
+import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatContactCreate
 import com.toptomcruise.missy.v2.ChatDealCreate
 import com.toptomcruise.missy.v2.ChatTodoAdd
 import com.toptomcruise.missy.v2.ChatTurnRequest
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealStage
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDue
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -637,6 +642,153 @@ class ChatTodoJourneyTest {
         createdTodo()
         assertEquals(listOf("未命名商機"), api.serverDeals.values.map { it.shortName })
     }
+
+    // ---------------------------------------------------------------- 查詢拿出的卡片（票 #419）
+
+    @Test
+    fun 問出來的待辦手機還沒有_先寫正在讀取_讀回來就是原本的待辦列() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_far", deal, "寄報價", "2025-12-24"))
+        api.fallback.chatModel = { found("還有 1 件待辦。", ref("todo_far", deal)) }
+        val gate = CompletableDeferred<Unit>()
+        api.snapshotGate = gate
+
+        say("山霧美業還有什麼沒做")
+        settle { exists("chat-todo:todo_far") }
+        assertSays("正在讀取")
+        compose.onNodeWithTag("todo-row:todo_far").assertDoesNotExist()
+
+        api.snapshotGate = null
+        gate.complete(Unit)
+        settle { exists("todo-row:todo_far") }
+        assertSays("還有 1 件待辦。")
+        assertSays("寄報價")
+        assertSays("商機：週年慶")
+        assertSays("12月24日")
+        assertEquals("查詢拿出的卡片沒有「復原」", 0, compose.onAllNodes(hasTag("chat-undo:")).fetchSemanticsNodes().size)
+        assertTrue("只讀", api.todoCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 讀不到那一筆_不說已刪除_再試一次就讀到() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_far", deal, "寄報價"))
+        api.fallback.chatModel = { found("還有 1 件待辦。", ref("todo_far", deal)) }
+        api.snapshotGate = CompletableDeferred<Unit>().apply { completeExceptionally(ApiException("upstream_unavailable", 503, "暫時連不上")) }
+
+        say("山霧美業還有什麼沒做")
+        settle { count("現在讀不到") > 0 && !ui().missy!!.chat.busy }
+        assertEquals(0, count("已刪除"))
+
+        api.snapshotGate = null
+        compose.onNode(hasTag("chat-retry:")).performScrollTo().performClick()
+        settle { exists("todo-row:todo_far") }
+    }
+
+    @Test
+    fun 雲端已經沒有那一筆或那一案_寫已刪除() {
+        val (_, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { found("有 2 件。", ref("todo_gone", deal), ref("todo_gone_deal", "deal_gone")) }
+        show()
+        openChat()
+
+        say("有什麼待辦")
+
+        settle { count("已刪除") == 2 }
+        assertEquals(0, count("現在讀不到"))
+    }
+
+    @Test
+    fun 查到的比拿出的多_寫一共幾件() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_1", deal, "寄報價"), serverTodo("todo_2", deal, "寄樣品"))
+        api.fallback.chatModel = {
+            found("先看最近的。", ref("todo_1", deal), ref("todo_2", deal)).toBuilder().setTotal(7).build()
+        }
+
+        say("有什麼待辦")
+
+        settle { exists("todo-row:todo_2") }
+        assertSays("一共 7 件，這裡列 2 件。")
+    }
+
+    @Test
+    fun 查詢拿出的待辦_右滑完成照原本的_重開對話卡片還在() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_far", deal, "寄報價"))
+        api.fallback.chatModel = { found("還有 1 件待辦。", ref("todo_far", deal)) }
+        say("有什麼待辦")
+        settle { exists("todo-row:todo_far") }
+
+        rebuildPresenter()
+        openChat()
+        settle { exists("todo-row:todo_far") }
+
+        compose.onNodeWithTag("todo-action-swipe:todo_far").performScrollTo().performTouchInput { swipeRight() }
+        settle { count("「寄報價」已完成。") > 0 }
+    }
+
+    @Test
+    fun 草稿帶出的待辦沒有商機_用草稿讀回來() {
+        show()
+        openChat()
+        api.seedDraft(
+            dealLabelDraft(
+                "draft_far", dealId = "", dealShortName = "",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+                todoList = listOf(serverTodo("todo_loose", "", "整理報價", draftId = "draft_far")),
+            ),
+        )
+        api.fallback.chatModel = { found("有 1 件。", ref("todo_loose", "", "draft_far")) }
+
+        say("有什麼待辦")
+
+        settle { exists("todo-row:todo_loose") }
+        assertEquals(0, count("商機："))
+    }
+
+    @Test
+    fun 正在查什麼照雲端給的字顯示_回完就收掉() {
+        api.fallback.chatProgress = listOf("正在查待辦")
+        val gate = CompletableDeferred<Unit>()
+        api.fallback.chatGate = gate
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply("沒有待辦。").build() }
+        show()
+        openChat()
+
+        say("有什麼待辦")
+        settle { count("正在查待辦") > 0 }
+
+        gate.complete(Unit)
+        settle { count("沒有待辦。") > 0 }
+        assertEquals(0, count("正在查待辦"))
+    }
+
+    private fun serverTodo(id: String, dealId: String, text: String, due: String = "", draftId: String = ""): TodoCard =
+        TodoCard.newBuilder().setWorkspaceId(WORKSPACE).setTodoId(id).setDealId(dealId).setDraftId(draftId).setText(text)
+            .setState(TodoState.TODO_STATE_ADDED).setRevision(1)
+            .setDue(TodoDue.newBuilder().setDueDate(due))
+            .build()
+
+    /** 打開對話之後才在雲端多出來的待辦：手機上一定還沒有。 */
+    private fun onlyInCloud(dealId: String, vararg todos: TodoCard) {
+        compose.waitForIdle()
+        api.seedDeal(api.serverDeals.getValue(dealId), todos = todos.asList())
+    }
+
+    private fun ref(todoId: String, dealId: String, draftId: String = ""): ChatCardRef =
+        ChatCardRef.newBuilder().setKind(ChatCardKind.CHAT_CARD_KIND_TODO).setId(todoId).setDealId(dealId).setDraftId(draftId).build()
+
+    private fun found(reply: String, vararg cards: ChatCardRef): ChatTurnResponse =
+        ChatTurnResponse.newBuilder().setReply(reply).addAllCards(cards.asList()).setTotal(cards.size).build()
 
     // ---------------------------------------------------------------- 小工具
 

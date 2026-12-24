@@ -113,7 +113,14 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         ) {
-            if (chat.waiting) item(key = "waiting") { ChatLoadingSkeleton() }
+            if (chat.waiting) {
+                item(key = "waiting") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        chat.progress?.let { MissySaid { MissySentence(it) } }
+                        ChatLoadingSkeleton()
+                    }
+                }
+            }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
             items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
             if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
@@ -217,7 +224,7 @@ private fun ChatTodoCard(entryId: String, card: ChatTodoCardView, canAct: Boolea
     Column(Modifier.fillMaxWidth().testTag("chat-todo:${card.todoId}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         card.deal?.let { deal -> ChatDealCard(entryId, deal, canAct, actions) }
         if (card.row != null) {
-            if (card.deal == null) Meta("商機：${card.dealName}", modifier = Modifier.padding(horizontal = 4.dp))
+            if (card.deal == null && card.dealName.isNotEmpty()) Meta("商機：${card.dealName}", modifier = Modifier.padding(horizontal = 4.dp))
             DealTodoRow(card.row, actions, online)
         }
         if (card.note != null || card.canUndo) BrandCard { ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions) }

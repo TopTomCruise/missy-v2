@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.contract
 
+import com.toptomcruise.missy.v2.data.net.readChatEvents
+import okio.Buffer
+import org.junit.jupiter.api.Assertions.assertThrows
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
@@ -116,6 +119,31 @@ class ContractVectorReplayTest {
         assertEquals(expect.getInt("segment_count"), request.segmentCount)
         assertEquals(expect.getInt("missing_range_count"), request.missingRangesCount)
         assertTrue(request.brandId.isEmpty() && expect.getBoolean("brand_id_empty_means_derived"))
+    }
+
+    @Test
+    fun `chat-turn-events：進度照順序、回應讀得出卡片，失敗與沒收完都不算成功`() {
+        val vector = vector("chat-turn-events.json")
+        val success = vector.getJSONObject("success")
+        val expect = success.getJSONObject("expect")
+        val progress = mutableListOf<String>()
+
+        val response = readChatEvents(Buffer().writeUtf8(success.getString("body")), progress::add)
+
+        assertEquals(listOf(expect.getJSONArray("progress").getString(0)), progress)
+        assertEquals(expect.getString("reply"), response.reply)
+        assertEquals(expect.getJSONArray("card_ids").getString(0), response.getCards(0).id)
+        assertEquals(expect.getInt("total"), response.total)
+
+        val failed = vector.getJSONObject("failure")
+        val error = assertThrows(ApiException::class.java) { readChatEvents(Buffer().writeUtf8(failed.getString("body"))) {} }
+        assertEquals(failed.getJSONObject("expect").getString("code"), error.code)
+        assertEquals(failed.getJSONObject("expect").getInt("status"), error.status)
+
+        val cut = assertThrows(ApiException::class.java) {
+            readChatEvents(Buffer().writeUtf8(vector.getJSONObject("cut_off").getString("body"))) {}
+        }
+        assertEquals(ApiException.CODE_NETWORK, cut.code)
     }
 
     @Test

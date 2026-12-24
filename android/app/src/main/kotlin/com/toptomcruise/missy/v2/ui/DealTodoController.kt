@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.data.state.createDealTodo
 import com.toptomcruise.missy.v2.data.state.dealTodoRow
 import com.toptomcruise.missy.v2.data.state.localDeal
 import com.toptomcruise.missy.v2.data.state.localDeals
+import com.toptomcruise.missy.v2.data.state.looseTodoRow
 import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
 import com.toptomcruise.missy.v2.data.state.shownTodo
 import com.toptomcruise.missy.v2.data.state.undoCreateTodo
@@ -84,7 +85,8 @@ internal class DealTodoController(
         val todo: TodoCard = data.shownTodo(todoId) ?: return null
         val deal = data.localDeal(todo.dealId)
         val brandId = deal?.brandId.orEmpty()
-        val row = data.dealTodoRow(brandId, todo.dealId, todoId, nowMs)
+        // 沒掛案子、或案子手機沒有（票 #419 查到的）：直接照這張卡畫。
+        val row = if (deal == null) data.looseTodoRow(todoId, nowMs) else data.dealTodoRow(brandId, todo.dealId, todoId, nowMs)
         return SeenTodo(
             text = todo.text,
             dueDate = todo.due.dueDate,

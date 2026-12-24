@@ -436,6 +436,16 @@ class FakeCloudApi : CloudApi {
         { com.toptomcruise.missy.v2.ChatTurnResponse.getDefaultInstance() }
     var chatFailure: ApiException? = null
     var chatGate: CompletableDeferred<Unit>? = null
+    /** 票 #419：雲端回答之前先回報「正在查什麼」。 */
+    var chatProgress: List<String> = emptyList()
+
+    override suspend fun chatTurn(
+        request: com.toptomcruise.missy.v2.ChatTurnRequest,
+        onProgress: (String) -> Unit,
+    ): com.toptomcruise.missy.v2.ChatTurnResponse {
+        chatProgress.forEach(onProgress)
+        return chatTurn(request)
+    }
     val undoBrandCalls = mutableListOf<String>()
     var undoBrandFailure: ApiException? = null
     var undoBrandGate: CompletableDeferred<Unit>? = null

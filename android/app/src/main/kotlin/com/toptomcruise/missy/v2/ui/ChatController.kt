@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatMessage
 import com.toptomcruise.missy.v2.ChatRole
 import com.toptomcruise.missy.v2.ChatTurnRequest
@@ -32,6 +33,7 @@ internal class ChatController(
     private val contacts: ChatContacts,
     private val deals: ChatDeals,
     private val todos: ChatTodos,
+    private val found: ChatFound,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -50,6 +52,9 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
+    /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
+    private var progress: String? = null
+    private var asking: String? = null
 
     /** 換帳號整組清掉。 */
     fun reset() {
@@ -57,6 +62,9 @@ internal class ChatController(
         draftSeq++
         notice = null
         working.clear()
+        asking = null
+        progress = null
+        found.reset()
     }
 
     fun view(): ChatView {
@@ -92,13 +100,13 @@ internal class ChatController(
                     mine = false,
                     text = entry.text,
                     // 「改到一半」要沒有任何事在做，才是真的卡住。
-                    retryLabel = (renameLabel(entry) ?: childLabel(entry))?.takeIf {
+                    retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry))?.takeIf {
                         entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
                     },
                     card = card(data, entry, rows, brands.ready),
                     contact = contacts.card(entry),
                     deal = deals.card(entry),
-                    todo = todos.card(data, entry),
+                    todo = if (entry.state == ChatState.FOUND) found.card(data, entry) else todos.card(data, entry),
                 )
             }
         }
@@ -108,6 +116,7 @@ internal class ChatController(
             draftSeq = draftSeq,
             online = online(),
             waiting = entries.any { it.kind == ChatKind.USER && it.id in working },
+            progress = progress,
             busy = working.isNotEmpty(),
             notice = notice,
             renaming = brandNames.chatPanelView(),
@@ -185,7 +194,9 @@ internal class ChatController(
         val entry = data.chat.log.entry(entryId) ?: return
         if (working.isNotEmpty() || !online()) return
         notice = null
-        if (entry.kind == ChatKind.USER && entry.state != ChatState.DONE) {
+        if (entry.state == ChatState.FOUND) {
+            found.retry(entry)
+        } else if (entry.kind == ChatKind.USER && entry.state != ChatState.DONE) {
             val again = entry.copy(state = ChatState.SENDING)
             data.chat.log.update(again)
             work(data, entry.id) { turn(data, again) }
@@ -265,8 +276,17 @@ internal class ChatController(
         val plan = entry.actions?.let(::parse) ?: run {
             val mask = PhoneMask()
             val request = request(data, entry, mask)
+            asking = entry.id
             val response = try {
-                data.chat.turn(request)
+                // 進度從網路執行緒來：回主執行緒再畫，回覆到了之後才到的不理。
+                data.chat.turn(request) { label ->
+                    launchBound {
+                        if (asking == entry.id) {
+                            progress = label
+                            rebuild()
+                        }
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: ApiException) {
@@ -275,6 +295,9 @@ internal class ChatController(
             } catch (_: Exception) {
                 if (repository() === data) data.chat.log.update(entry.copy(state = ChatState.FAILED))
                 return
+            } finally {
+                asking = null
+                progress = null
             }
             if (repository() !== data) return
             unmask(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
@@ -366,6 +389,7 @@ internal class ChatController(
 
     private suspend fun execute(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
         if (plan.reply.isNotBlank()) say(data, "${entry.id}:reply", plan.reply, ChatState.DONE)
+        showFound(data, entry.id, plan)
         val saved = plan.toBuilder()
         val leaving = mutableListOf<ChatAction>()
         plan.actionsList.forEachIndexed { index, action ->
@@ -414,6 +438,20 @@ internal class ChatController(
         }
         leaving.indices.forEach { index ->
             if (!updateStatus()) say(data, "${entry.id}:status$index", "還沒有商機可以更新。", ChatState.DONE)
+        }
+    }
+
+    /** 票 #419：查詢拿出的卡片，一張一筆，只記是哪一筆。 */
+    private fun showFound(data: MissyRepository, userId: String, plan: ChatTurnResponse) {
+        val refs = plan.cardsList.filter { it.kind == ChatCardKind.CHAT_CARD_KIND_TODO }
+        refs.forEachIndexed { index, ref ->
+            val card = ChatCard(ChatCard.TODO, ref.id)
+            data.chat.log.add(
+                ChatEntry("$userId:card$index", ChatKind.CARD, "", ChatState.FOUND, card, ProtoJson.write(ref), clock()),
+            )
+        }
+        if (refs.isNotEmpty() && plan.total > refs.size) {
+            say(data, "$userId:total", "一共 ${plan.total} 件，這裡列 ${refs.size} 件。", ChatState.DONE)
         }
     }
 
@@ -626,6 +664,8 @@ data class ChatView(
     val draftSeq: Int = 0,
     val online: Boolean = true,
     val waiting: Boolean = false,
+    /** 等回覆時雲端說它正在查什麼。 */
+    val progress: String? = null,
     /** 有一件事正在做（送、再試、復原）；這時其他鈕按了不會有反應，所以反灰。 */
     val busy: Boolean = false,
     val notice: String? = null,

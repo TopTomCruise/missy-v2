@@ -2,7 +2,9 @@ package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.net.ApiException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -26,6 +28,28 @@ fun MissyRepository.dealTodoRow(brandId: String, dealId: String, todoId: String,
 
 /** 畫面上這張現在的樣子（含 4 秒復原窗裡還沒送出的動作）。 */
 fun MissyRepository.shownTodo(todoId: String): TodoCard? = localTodo(todoId)?.let(editor::displayTodo)
+
+/** 票 #419：查到的待辦掛的案子手機沒有（或沒掛案子）時的那一列；稍後中的回 null。 */
+fun MissyRepository.looseTodoRow(todoId: String, nowMs: Long): DealTodoUi? {
+    val shown = shownTodo(todoId) ?: return null
+    val visible = TodoSnooze.visible(listOf(shown), nowMs).firstOrNull() ?: return null
+    return DealProjection.todoRow(visible, ::todoActions) { id -> todoSync(id).takeIf { it != MutationSyncUi.Synced } }
+}
+
+/**
+ * 票 #419：手機沒有查詢指到的那一筆時，用現有的讀取方法補（案子快照，或沒掛案子的就讀草稿）。
+ * 回 false＝沒讀到，不能當成刪掉了；雲端說沒有（404）算讀到了。
+ */
+suspend fun MissyRepository.readChatTodo(dealId: String, draftId: String): Boolean = try {
+    if (dealId.isEmpty()) refreshDraft(draftId) else checkNotNull(deals).refreshDeal(dealId)
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: ApiException) {
+    error.status == 404
+} catch (_: Exception) {
+    false
+}
 
 suspend fun MissyRepository.createDealTodo(dealId: String, text: String, dueDate: String, mutationId: String): TodoCard {
     val coordinator = deals?.takeIf { connectivity.isOnlineNow() } ?: throw ApiException("network_unavailable", 0, "沒有網路")
