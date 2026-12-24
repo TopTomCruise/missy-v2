@@ -314,3 +314,52 @@ describe("推進清單升級（v23 → v24）", () => {
     expect(result.again).toEqual(result.before);
   });
 });
+
+describe("推進清單：完成日期只在「未完成 → 完成」時記（V0 S-117）", () => {
+  beforeEach(resetGlobalUsage);
+
+  const ITEM = "cross_department_briefing";
+  const TICKED = "2026-12-10T02:00:00.000Z";
+
+  /** 勾好一項，並把完成時間改成以前的某一天。 */
+  async function tickedEarlier() {
+    const context = await setup();
+    await context.check(ITEM, true);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(context.workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE deal_progress SET recorded_at = ? WHERE deal_id = ?", TICKED, context.deal.dealId);
+    });
+    const recordedAt = async () => new Date((await context.entry(ITEM))?.recordedAt ?? 0).toISOString();
+    return { ...context, recordedAt };
+  }
+
+  it("事後補一句備註：還是當初勾的那天", async () => {
+    const { check, entry, recordedAt } = await tickedEarlier();
+
+    const noted = await check(ITEM, true, 1, "行銷也到了");
+
+    expect(noted.body.receipt.status).toBe(APPLIED);
+    expect((await entry(ITEM))?.note).toBe("行銷也到了");
+    expect(await recordedAt()).toBe(TICKED);
+  });
+
+  it("取消後按復原：回到當初勾的那天", async () => {
+    const { check, write, entry, recordedAt } = await tickedEarlier();
+    await check(ITEM, false, 1);
+
+    const undone = await write(ITEM, { check: { done: true, note: "", restore: true } }, 2);
+
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect((await entry(ITEM))?.done).toBe(true);
+    expect(await recordedAt()).toBe(TICKED);
+  });
+
+  it("取消後過一陣子自己再勾一次：記新的日期", async () => {
+    const { check, recordedAt } = await tickedEarlier();
+    await check(ITEM, false, 1);
+
+    await check(ITEM, true, 2);
+
+    expect(await recordedAt()).not.toBe(TICKED);
+  });
+});

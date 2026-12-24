@@ -1142,6 +1142,7 @@ class T15DealJourneyTest {
         compose.onNode(hasExactText("復原") and hasClickable()).performClick()
         awaitPresenter { progressRow("cross_department_briefing").contains("完成 ·") }
         assertEquals("研發也到了", api.serverProgress[dealA]!!.entriesList.single().note)
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 · 12月14日") }
     }
 
     @Test

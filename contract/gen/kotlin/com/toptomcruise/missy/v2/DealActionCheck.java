@@ -94,6 +94,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int RESTORE_FIELD_NUMBER = 3;
+  private boolean restore_ = false;
+  /**
+   * <pre>
+   * 復原剛剛的取消：沿用原本的完成日期
+   * </pre>
+   *
+   * <code>bool restore = 3 [json_name = "restore"];</code>
+   * @return The restore.
+   */
+  @java.lang.Override
+  public boolean getRestore() {
+    return restore_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -114,6 +129,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(note_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 2, note_);
     }
+    if (restore_ != false) {
+      output.writeBool(3, restore_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -129,6 +147,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(note_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(2, note_);
+    }
+    if (restore_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(3, restore_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -149,6 +171,8 @@ private static final long serialVersionUID = 0L;
         != other.getDone()) return false;
     if (!getNote()
         .equals(other.getNote())) return false;
+    if (getRestore()
+        != other.getRestore()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -165,6 +189,9 @@ private static final long serialVersionUID = 0L;
         getDone());
     hash = (37 * hash) + NOTE_FIELD_NUMBER;
     hash = (53 * hash) + getNote().hashCode();
+    hash = (37 * hash) + RESTORE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getRestore());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -298,6 +325,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       done_ = false;
       note_ = "";
+      restore_ = false;
       return this;
     }
 
@@ -337,6 +365,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000002) != 0)) {
         result.note_ = note_;
       }
+      if (((from_bitField0_ & 0x00000004) != 0)) {
+        result.restore_ = restore_;
+      }
     }
 
     @java.lang.Override
@@ -358,6 +389,9 @@ private static final long serialVersionUID = 0L;
         note_ = other.note_;
         bitField0_ |= 0x00000002;
         onChanged();
+      }
+      if (other.getRestore() != false) {
+        setRestore(other.getRestore());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -395,6 +429,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000002;
               break;
             } // case 18
+            case 24: {
+              restore_ = input.readBool();
+              bitField0_ |= 0x00000004;
+              break;
+            } // case 24
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -512,6 +551,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       note_ = value;
       bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+
+    private boolean restore_ ;
+    /**
+     * <pre>
+     * 復原剛剛的取消：沿用原本的完成日期
+     * </pre>
+     *
+     * <code>bool restore = 3 [json_name = "restore"];</code>
+     * @return The restore.
+     */
+    @java.lang.Override
+    public boolean getRestore() {
+      return restore_;
+    }
+    /**
+     * <pre>
+     * 復原剛剛的取消：沿用原本的完成日期
+     * </pre>
+     *
+     * <code>bool restore = 3 [json_name = "restore"];</code>
+     * @param value The restore to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRestore(boolean value) {
+
+      restore_ = value;
+      bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原剛剛的取消：沿用原本的完成日期
+     * </pre>
+     *
+     * <code>bool restore = 3 [json_name = "restore"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRestore() {
+      bitField0_ = (bitField0_ & ~0x00000004);
+      restore_ = false;
       onChanged();
       return this;
     }

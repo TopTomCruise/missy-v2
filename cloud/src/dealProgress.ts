@@ -45,9 +45,10 @@ interface Next {
 
 interface Stored extends Next {
   readonly revision: number;
+  readonly recordedAt: string | null;
 }
 
-const EMPTY: Stored = { done: false, note: "", valueJson: null, revision: 0 };
+const EMPTY: Stored = { done: false, note: "", valueJson: null, revision: 0, recordedAt: null };
 const completed = (entry: Next): boolean => entry.done || entry.valueJson !== null;
 
 function reject(message: string): never {
@@ -111,7 +112,13 @@ function normalize(item: CatalogItem, change: SetDealProgress["change"]): Next {
 function loadEntry(sql: SqlExecutor, dealId: string, itemId: string): Stored {
   const row = sql.exec("SELECT * FROM deal_progress WHERE deal_id = ? AND item_id = ?", dealId, itemId).toArray()[0];
   if (row === undefined) return EMPTY;
-  return { done: num(row, "done") === 1, note: maybeText(row, "note") ?? "", valueJson: maybeText(row, "value_json"), revision: num(row, "revision") };
+  return {
+    done: num(row, "done") === 1,
+    note: maybeText(row, "note") ?? "",
+    valueJson: maybeText(row, "value_json"),
+    revision: num(row, "revision"),
+    recordedAt: maybeText(row, "recorded_at"),
+  };
 }
 
 function loadState(sql: SqlExecutor, dealId: string): { readonly revision: number; readonly dismissed: readonly string[] } {
@@ -166,6 +173,12 @@ function dealOf(dealIdRaw: string, mutation: MutationRef): DealId {
   return dealId;
 }
 
+/** 完成日期只在「未完成 → 完成」時記（V0 S-117）：改備註、取消勾選、按復原都沿用原本的。 */
+function recordedAt(current: Stored, next: Next, restore: boolean): string {
+  const keeps = current.done || (next.done && restore);
+  return (keeps ? current.recordedAt : null) ?? new Date().toISOString();
+}
+
 /** 勾、取消、填值、清值。版本對不上就不改，帶回現在的樣子。 */
 export function writeDealProgress(
   host: DealWriteHost<ProgressOperation>,
@@ -198,7 +211,7 @@ export function writeDealProgress(
         next.note,
         next.valueJson,
         revision,
-        new Date().toISOString(),
+        recordedAt(current, next, request.change.case === "check" && request.change.value.restore),
       );
       saveState(sql, dealId, dismissedAfter(loadState(sql, dealId).dismissed, item.id, completed(current), completed(next)));
     }

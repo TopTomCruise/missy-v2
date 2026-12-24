@@ -460,6 +460,9 @@ class DealFakeCloud(
 
     // ------------------------------------------------------------ 推進清單（票 #413）
 
+    /** 別處勾的那些記在這一天（12 月 14 日）。 */
+    private val SEEDED_PROGRESS_MS = 1_797_206_400_000L
+
     data class ProgressCall(val dealId: String, val itemId: String, val baseRevision: Long)
 
     val progressCalls = mutableListOf<ProgressCall>()
@@ -469,7 +472,12 @@ class DealFakeCloud(
     var progressUnsupported = false
 
     /** 照雲端：每一項自己帶版本，整個商機的版本跟著走。也給「另一台手機先改」用。 */
-    fun changeProgress(dealId: String, itemId: String, change: (DealProgressEntry.Builder) -> Unit) {
+    fun changeProgress(
+        dealId: String,
+        itemId: String,
+        recordedAtMs: Long = SEEDED_PROGRESS_MS,
+        change: (DealProgressEntry.Builder) -> Unit,
+    ) {
         val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
         val entries = current.entriesList.associateBy { it.itemId }.toMutableMap()
         val before = entries[itemId]
@@ -477,7 +485,7 @@ class DealFakeCloud(
         change(next)
         entries[itemId] = next
             .setRevision((before?.revision ?: 0) + 1)
-            .setRecordedAt(timestampFromEpochMillis(1_797_206_400_000L))
+            .setRecordedAt(timestampFromEpochMillis(recordedAtMs))
             .build()
         serverProgress[dealId] = current.toBuilder()
             .setRevision(current.revision + 1)
@@ -502,7 +510,10 @@ class DealFakeCloud(
         val before = serverProgress[dealId]?.entriesList?.firstOrNull { it.itemId == body.itemId }
         val applied = body.mutation.baseRevision == (before?.revision ?: 0L)
         if (applied) {
-            changeProgress(dealId, body.itemId) { entry ->
+            // 照雲端：改備註、取消勾選、按復原都留原本的完成日期，只有重新勾才記今天。
+            val keepsDate = before != null && body.hasCheck() && (before.done || body.check.restore)
+            val recordedAtMs = if (keepsDate) before!!.recordedAt.seconds * 1000 else SEEDED_PROGRESS_MS + 9 * 86_400_000L
+            changeProgress(dealId, body.itemId, recordedAtMs) { entry ->
                 when (body.changeCase) {
                     SetDealProgress.ChangeCase.CHECK -> entry.setDone(body.check.done).setNote(if (body.check.done) body.check.note else "")
                     SetDealProgress.ChangeCase.TERM -> entry.setValue(body.term)

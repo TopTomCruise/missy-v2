@@ -61,6 +61,31 @@ public object DealActionCheckKt {
     public fun clearNote() {
       _builder.clearNote()
     }
+
+    /**
+     * ```
+     * 復原剛剛的取消：沿用原本的完成日期
+     * ```
+     *
+     * `bool restore = 3 [json_name = "restore"];`
+     */
+    public var restore: kotlin.Boolean
+      @kotlin.jvm.JvmName("getRestore")
+        get() = _builder.restore
+      @kotlin.jvm.JvmName("setRestore")
+        set(value) {
+        _builder.restore = value
+      }
+    /**
+     * ```
+     * 復原剛剛的取消：沿用原本的完成日期
+     * ```
+     *
+     * `bool restore = 3 [json_name = "restore"];`
+     */
+    public fun clearRestore() {
+      _builder.clearRestore()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

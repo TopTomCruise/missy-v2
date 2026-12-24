@@ -27,4 +27,14 @@ public interface DealActionCheckOrBuilder extends
    */
   com.google.protobuf.ByteString
       getNoteBytes();
+
+  /**
+   * <pre>
+   * 復原剛剛的取消：沿用原本的完成日期
+   * </pre>
+   *
+   * <code>bool restore = 3 [json_name = "restore"];</code>
+   * @return The restore.
+   */
+  boolean getRestore();
 }

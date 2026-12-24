@@ -49,7 +49,7 @@ internal class DealProgressController(
     /** 勾或取消一項；勾著的時候改備註也走這裡。 */
     fun check(itemId: String, done: Boolean, note: String) {
         val before = openedDeal()?.progress?.entries?.get(itemId)
-        val restore = if (!done && before?.done == true) ProgressChange.Check(true, before.note) else null
+        val restore = if (!done && before?.done == true) ProgressChange.Check(true, before.note, restore = true) else null
         write(itemId, ProgressChange.Check(done, note), restore, "取消勾選了")
     }
 

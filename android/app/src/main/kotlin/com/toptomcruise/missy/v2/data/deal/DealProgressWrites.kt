@@ -17,7 +17,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** 一項要改成什麼。 */
 sealed interface ProgressChange {
-    data class Check(val done: Boolean, val note: String) : ProgressChange
+    /** [restore]：復原剛剛的取消，完成日期沿用原本的。 */
+    data class Check(val done: Boolean, val note: String, val restore: Boolean = false) : ProgressChange
     data class Term(val value: DealTermValue) : ProgressChange
     data object Clear : ProgressChange
 }
@@ -38,7 +39,8 @@ class DealProgressWrites(private val vault: Vault, private val api: CloudApi, pr
             .setItemId(itemId)
             .apply {
                 when (change) {
-                    is ProgressChange.Check -> setCheck(DealActionCheck.newBuilder().setDone(change.done).setNote(change.note))
+                    is ProgressChange.Check ->
+                        setCheck(DealActionCheck.newBuilder().setDone(change.done).setNote(change.note).setRestore(change.restore))
                     is ProgressChange.Term -> setTerm(change.value)
                     ProgressChange.Clear -> setClear(true)
                 }
