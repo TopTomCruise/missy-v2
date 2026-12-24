@@ -67,6 +67,11 @@ public final class ChatProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ChatDealCreate_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ChatTodoAdd_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ChatTodoAdd_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ChatAction_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -105,31 +110,40 @@ public final class ChatProto {
       "ny\022\033\n\010brand_id\030\007 \001(\tH\000R\007brandId\022.\n\022brand" +
       "_action_index\030\010 \001(\rH\000R\020brandActionIndex\022" +
       "\'\n\017allow_duplicate\030\t \001(\010R\016allowDuplicate" +
-      "B\007\n\005brand\"\256\001\n\016ChatDealCreate\022\035\n\nshort_na" +
+      "B\007\n\005brand\"\312\001\n\016ChatDealCreate\022\035\n\nshort_na" +
       "me\030\001 \001(\tR\tshortName\022\033\n\010brand_id\030\002 \001(\tH\000R" +
       "\007brandId\022.\n\022brand_action_index\030\003 \001(\rH\000R\020" +
       "brandActionIndex\022\'\n\017allow_duplicate\030\004 \001(" +
-      "\010R\016allowDuplicateB\007\n\005brand\"\312\003\n\nChatActio" +
-      "n\022\026\n\006action\030\001 \001(\tR\006action\022>\n\014brand_creat" +
-      "e\030\002 \001(\0132\031.missy.v2.ChatBrandCreateH\000R\013br" +
-      "andCreate\022G\n\017recording_start\030\003 \001(\0132\034.mis" +
-      "sy.v2.ChatRecordingStartH\000R\016recordingSta" +
-      "rt\022N\n\022deal_update_submit\030\004 \001(\0132\036.missy.v" +
-      "2.ChatDealUpdateSubmitH\000R\020dealUpdateSubm" +
-      "it\022>\n\014brand_rename\030\005 \001(\0132\031.missy.v2.Chat" +
-      "BrandRenameH\000R\013brandRename\022D\n\016contact_cr" +
-      "eate\030\006 \001(\0132\033.missy.v2.ChatContactCreateH" +
-      "\000R\rcontactCreate\022;\n\013deal_create\030\007 \001(\0132\030." +
-      "missy.v2.ChatDealCreateH\000R\ndealCreateB\010\n" +
-      "\006fields\"w\n\020ChatTurnResponse\022\035\n\nrequest_i" +
-      "d\030\001 \001(\tR\trequestId\022\024\n\005reply\030\002 \001(\tR\005reply" +
-      "\022.\n\007actions\030\003 \003(\0132\024.missy.v2.ChatActionR" +
-      "\007actions*N\n\010ChatRole\022\031\n\025CHAT_ROLE_UNSPEC" +
-      "IFIED\020\000\022\022\n\016CHAT_ROLE_USER\020\001\022\023\n\017CHAT_ROLE" +
-      "_MISSY\020\002Bg\n\031com.toptomcruise.missy.v2B\tC" +
-      "hatProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002" +
-      "\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto" +
-      "3"
+      "\010R\016allowDuplicate\022\032\n\010separate\030\005 \001(\010R\010sep" +
+      "arateB\007\n\005brand\"\252\002\n\013ChatTodoAdd\022\022\n\004text\030\001" +
+      " \001(\tR\004text\022\031\n\010due_date\030\002 \001(\tR\007dueDate\022\033\n" +
+      "\010brand_id\030\003 \001(\tH\000R\007brandId\022.\n\022brand_acti" +
+      "on_index\030\004 \001(\rH\000R\020brandActionIndex\022\033\n\tde" +
+      "al_name\030\005 \001(\tR\010dealName\022/\n\021deal_action_i" +
+      "ndex\030\006 \001(\rH\001R\017dealActionIndex\210\001\001\022\027\n\007deal" +
+      "_id\030\007 \001(\tR\006dealId\022\031\n\010new_deal\030\010 \001(\010R\007new" +
+      "DealB\007\n\005brandB\024\n\022_deal_action_index\"\376\003\n\n" +
+      "ChatAction\022\026\n\006action\030\001 \001(\tR\006action\022>\n\014br" +
+      "and_create\030\002 \001(\0132\031.missy.v2.ChatBrandCre" +
+      "ateH\000R\013brandCreate\022G\n\017recording_start\030\003 " +
+      "\001(\0132\034.missy.v2.ChatRecordingStartH\000R\016rec" +
+      "ordingStart\022N\n\022deal_update_submit\030\004 \001(\0132" +
+      "\036.missy.v2.ChatDealUpdateSubmitH\000R\020dealU" +
+      "pdateSubmit\022>\n\014brand_rename\030\005 \001(\0132\031.miss" +
+      "y.v2.ChatBrandRenameH\000R\013brandRename\022D\n\016c" +
+      "ontact_create\030\006 \001(\0132\033.missy.v2.ChatConta" +
+      "ctCreateH\000R\rcontactCreate\022;\n\013deal_create" +
+      "\030\007 \001(\0132\030.missy.v2.ChatDealCreateH\000R\ndeal" +
+      "Create\0222\n\010todo_add\030\010 \001(\0132\025.missy.v2.Chat" +
+      "TodoAddH\000R\007todoAddB\010\n\006fields\"w\n\020ChatTurn" +
+      "Response\022\035\n\nrequest_id\030\001 \001(\tR\trequestId\022" +
+      "\024\n\005reply\030\002 \001(\tR\005reply\022.\n\007actions\030\003 \003(\0132\024" +
+      ".missy.v2.ChatActionR\007actions*N\n\010ChatRol" +
+      "e\022\031\n\025CHAT_ROLE_UNSPECIFIED\020\000\022\022\n\016CHAT_ROL" +
+      "E_USER\020\001\022\023\n\017CHAT_ROLE_MISSY\020\002Bg\n\031com.top" +
+      "tomcruise.missy.v2B\tChatProtoP\001\242\002\003MXX\252\002\010" +
+      "Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetada" +
+      "ta\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -182,15 +196,21 @@ public final class ChatProto {
     internal_static_missy_v2_ChatDealCreate_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatDealCreate_descriptor,
-        new java.lang.String[] { "ShortName", "BrandId", "BrandActionIndex", "AllowDuplicate", "Brand", });
-    internal_static_missy_v2_ChatAction_descriptor =
+        new java.lang.String[] { "ShortName", "BrandId", "BrandActionIndex", "AllowDuplicate", "Separate", "Brand", });
+    internal_static_missy_v2_ChatTodoAdd_descriptor =
       getDescriptor().getMessageTypes().get(8);
+    internal_static_missy_v2_ChatTodoAdd_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ChatTodoAdd_descriptor,
+        new java.lang.String[] { "Text", "DueDate", "BrandId", "BrandActionIndex", "DealName", "DealActionIndex", "DealId", "NewDeal", "Brand", });
+    internal_static_missy_v2_ChatAction_descriptor =
+      getDescriptor().getMessageTypes().get(9);
     internal_static_missy_v2_ChatAction_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatAction_descriptor,
-        new java.lang.String[] { "Action", "BrandCreate", "RecordingStart", "DealUpdateSubmit", "BrandRename", "ContactCreate", "DealCreate", "Fields", });
+        new java.lang.String[] { "Action", "BrandCreate", "RecordingStart", "DealUpdateSubmit", "BrandRename", "ContactCreate", "DealCreate", "TodoAdd", "Fields", });
     internal_static_missy_v2_ChatTurnResponse_descriptor =
-      getDescriptor().getMessageTypes().get(9);
+      getDescriptor().getMessageTypes().get(10);
     internal_static_missy_v2_ChatTurnResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ChatTurnResponse_descriptor,

@@ -160,8 +160,12 @@ internal class DealNameController(
     }
 
     /** 跟面板的「建立」同一個資料動作；[mutationId] 由那一句話算出，重送不會多建。 */
-    suspend fun createFromChat(brandId: String, name: String, mutationId: String): DealWriteResult =
-        repository()?.createDeal(brandId, name, mutationId) ?: DealWriteResult.Failed(DealWriteResult.CREATE_FAILED)
+    suspend fun createFromChat(brandId: String, name: String, mutationId: String, reuseUnnamed: Boolean = false): DealWriteResult =
+        repository()?.createDeal(brandId, name, mutationId, reuseUnnamed) ?: DealWriteResult.Failed(DealWriteResult.CREATE_FAILED)
+
+    /** 對話卡片「復原」改名：跟面板的「改名」同一個資料動作。 */
+    suspend fun renameFromChat(dealId: String, name: String, base: Long, mutationId: String): DealWriteResult =
+        repository()?.renameDeal(dealId, name, base, mutationId) ?: DealWriteResult.Failed(DealWriteResult.RENAME_FAILED)
 
     suspend fun undoFromChat(dealId: String): BrandUndoResult =
         repository()?.undoCreateDeal(dealId) ?: BrandUndoResult.Failed(BrandUndoResult.UNAVAILABLE)

@@ -196,6 +196,30 @@ public object ChatActionKt {
     public fun hasDealCreate(): kotlin.Boolean {
       return _builder.hasDealCreate()
     }
+
+    /**
+     * `.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];`
+     */
+    public var todoAdd: com.toptomcruise.missy.v2.ChatTodoAdd
+      @kotlin.jvm.JvmName("getTodoAdd")
+        get() = _builder.todoAdd
+      @kotlin.jvm.JvmName("setTodoAdd")
+        set(value) {
+        _builder.todoAdd = value
+      }
+    /**
+     * `.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];`
+     */
+    public fun clearTodoAdd() {
+      _builder.clearTodoAdd()
+    }
+    /**
+     * `.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];`
+     * @return Whether the todoAdd field is set.
+     */
+    public fun hasTodoAdd(): kotlin.Boolean {
+      return _builder.hasTodoAdd()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -226,4 +250,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.contactCreateOrNull: co
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.dealCreateOrNull: com.toptomcruise.missy.v2.ChatDealCreate?
   get() = if (hasDealCreate()) getDealCreate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoAddOrNull: com.toptomcruise.missy.v2.ChatTodoAdd?
+  get() = if (hasTodoAdd()) getTodoAdd() else null
 

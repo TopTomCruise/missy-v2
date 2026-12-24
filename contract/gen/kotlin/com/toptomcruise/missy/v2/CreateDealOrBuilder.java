@@ -48,4 +48,14 @@ public interface CreateDealOrBuilder extends
    */
   com.google.protobuf.ByteString
       getShortNameBytes();
+
+  /**
+   * <pre>
+   * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+   * </pre>
+   *
+   * <code>bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];</code>
+   * @return The reuseUnnamed.
+   */
+  boolean getReuseUnnamed();
 }

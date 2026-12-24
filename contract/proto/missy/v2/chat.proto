@@ -74,6 +74,27 @@ message ChatDealCreate {
   }
   // 使用者看過「已經有同名的商機」之後仍要開
   bool allow_duplicate = 4;
+  // 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+  bool separate = 5;
+}
+
+// 加待辦（票 #375）。字取自使用者打過的話。
+message ChatTodoAdd {
+  string text = 1;
+  // YYYY-MM-DD，只收兩週日期表裡的；沒說或講得含糊就空
+  string due_date = 2;
+  // 掛在哪一家
+  oneof brand {
+    string brand_id = 3;
+    uint32 brand_action_index = 4; // 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+  }
+  // 他指名掛哪一個商機；沒指名就空
+  string deal_name = 5;
+  // 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+  optional uint32 deal_action_index = 6;
+  // 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+  string deal_id = 7; // 掛哪一個商機（他在卡片上點的，或已經決定的）
+  bool new_deal = 8; // 這件要順手開一個商機（或已經開了，deal_id 就是它）
 }
 
 message ChatAction {
@@ -86,6 +107,7 @@ message ChatAction {
     ChatBrandRename brand_rename = 5;
     ChatContactCreate contact_create = 6;
     ChatDealCreate deal_create = 7;
+    ChatTodoAdd todo_add = 8;
   }
 }
 

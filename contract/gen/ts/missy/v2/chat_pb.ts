@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIngKDkNoYXREZWFsQ3JlYXRlEhIKCnNob3J0X25hbWUYASABKAkSEgoIYnJhbmRfaWQYAiABKAlIABIcChJicmFuZF9hY3Rpb25faW5kZXgYAyABKA1IABIXCg9hbGxvd19kdXBsaWNhdGUYBCABKAhCBwoFYnJhbmQi6wIKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIAEIICgZmaWVsZHMiXAoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uKk4KCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESEwoPQ0hBVF9ST0xFX01JU1NZEAJCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJQ2hhdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSJoCg9DaGF0VHVyblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRInCghtZXNzYWdlcxgCIAMoCzIVLm1pc3N5LnYyLkNoYXRNZXNzYWdlEhgKEGN1cnJlbnRfYnJhbmRfaWQYAyABKAkiQQoPQ2hhdEJyYW5kQ3JlYXRlEhQKDGRpc3BsYXlfbmFtZRgBIAEoCRIYChBjcmVhdGVfZHVwbGljYXRlGAIgASgIIhQKEkNoYXRSZWNvcmRpbmdTdGFydCIWChRDaGF0RGVhbFVwZGF0ZVN1Ym1pdCJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIooBCg5DaGF0RGVhbENyZWF0ZRISCgpzaG9ydF9uYW1lGAEgASgJEhIKCGJyYW5kX2lkGAIgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAMgASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAQgASgIEhAKCHNlcGFyYXRlGAUgASgIQgcKBWJyYW5kItQBCgtDaGF0VG9kb0FkZBIMCgR0ZXh0GAEgASgJEhAKCGR1ZV9kYXRlGAIgASgJEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSAASEQoJZGVhbF9uYW1lGAUgASgJEh4KEWRlYWxfYWN0aW9uX2luZGV4GAYgASgNSAGIAQESDwoHZGVhbF9pZBgHIAEoCRIQCghuZXdfZGVhbBgIIAEoCEIHCgVicmFuZEIUChJfZGVhbF9hY3Rpb25faW5kZXgilgMKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIABIpCgh0b2RvX2FkZBgIIAEoCzIVLm1pc3N5LnYyLkNoYXRUb2RvQWRkSABCCAoGZmllbGRzIlwKEENoYXRUdXJuUmVzcG9uc2USEgoKcmVxdWVzdF9pZBgBIAEoCRINCgVyZXBseRgCIAEoCRIlCgdhY3Rpb25zGAMgAygLMhQubWlzc3kudjIuQ2hhdEFjdGlvbipOCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhMKD0NIQVRfUk9MRV9NSVNTWRACQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCUNoYXRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -274,6 +274,13 @@ export type ChatDealCreate = Message<"missy.v2.ChatDealCreate"> & {
    * @generated from field: bool allow_duplicate = 4;
    */
   allowDuplicate: boolean;
+
+  /**
+   * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+   *
+   * @generated from field: bool separate = 5;
+   */
+  separate: boolean;
 };
 
 /**
@@ -282,6 +289,83 @@ export type ChatDealCreate = Message<"missy.v2.ChatDealCreate"> & {
  */
 export const ChatDealCreateSchema: GenMessage<ChatDealCreate> = /*@__PURE__*/
   messageDesc(file_missy_v2_chat, 7);
+
+/**
+ * 加待辦（票 #375）。字取自使用者打過的話。
+ *
+ * @generated from message missy.v2.ChatTodoAdd
+ */
+export type ChatTodoAdd = Message<"missy.v2.ChatTodoAdd"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * YYYY-MM-DD，只收兩週日期表裡的；沒說或講得含糊就空
+   *
+   * @generated from field: string due_date = 2;
+   */
+  dueDate: string;
+
+  /**
+   * 掛在哪一家
+   *
+   * @generated from oneof missy.v2.ChatTodoAdd.brand
+   */
+  brand: {
+    /**
+     * @generated from field: string brand_id = 3;
+     */
+    value: string;
+    case: "brandId";
+  } | {
+    /**
+     * 這一則裡才要建的那一家：它是 actions 的第幾個（從 0 起）
+     *
+     * @generated from field: uint32 brand_action_index = 4;
+     */
+    value: number;
+    case: "brandActionIndex";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * 他指名掛哪一個商機；沒指名就空
+   *
+   * @generated from field: string deal_name = 5;
+   */
+  dealName: string;
+
+  /**
+   * 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
+   *
+   * @generated from field: optional uint32 deal_action_index = 6;
+   */
+  dealActionIndex?: number | undefined;
+
+  /**
+   * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+   *
+   * 掛哪一個商機（他在卡片上點的，或已經決定的）
+   *
+   * @generated from field: string deal_id = 7;
+   */
+  dealId: string;
+
+  /**
+   * 這件要順手開一個商機（或已經開了，deal_id 就是它）
+   *
+   * @generated from field: bool new_deal = 8;
+   */
+  newDeal: boolean;
+};
+
+/**
+ * Describes the message missy.v2.ChatTodoAdd.
+ * Use `create(ChatTodoAddSchema)` to create a new message.
+ */
+export const ChatTodoAddSchema: GenMessage<ChatTodoAdd> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 8);
 
 /**
  * @generated from message missy.v2.ChatAction
@@ -333,6 +417,12 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
      */
     value: ChatDealCreate;
     case: "dealCreate";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatTodoAdd todo_add = 8;
+     */
+    value: ChatTodoAdd;
+    case: "todoAdd";
   } | { case: undefined; value?: undefined };
 };
 
@@ -341,7 +431,7 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
  * Use `create(ChatActionSchema)` to create a new message.
  */
 export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 8);
+  messageDesc(file_missy_v2_chat, 9);
 
 /**
  * @generated from message missy.v2.ChatTurnResponse
@@ -372,7 +462,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 9);
+  messageDesc(file_missy_v2_chat, 10);
 
 /**
  * 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。

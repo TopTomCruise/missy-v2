@@ -55,6 +55,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
@@ -363,6 +364,7 @@ class T1Presenter(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
+        todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },
@@ -586,6 +588,7 @@ class T1Presenter(
         }.launchIn(jobs)
         source.brandListRead.onEach { rebuild() }.launchIn(jobs)
         source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
+        source.todoChanges().onEach { rebuild() }.launchIn(jobs)
         source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {

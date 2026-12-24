@@ -30,8 +30,40 @@ class PhoneMask {
         return "〔電話${index + 1}〕"
     }
 
-    private companion object {
-        val TOKEN = Regex("〔電話(\\d+)〕")
+    companion object {
+        private val TOKEN = Regex("〔電話(\\d+)〕")
+
+        /** 這段字裡的電話代號。 */
+        fun codes(text: String): Set<String> = TOKEN.findAll(text).map { it.value }.toSet()
+
+        /** 一個代號的位置；連著的幾組算一個。 */
+        private const val HOLE = "\u0001"
+        private val CODES = Regex("〔電話\\d+〕(?:\\s*(?:[、,，/]|或是?|和)?\\s*〔電話\\d+〕)*")
+        private val SPACED = Regex("[ \t　]*$HOLE[ \t　]*")
+        private const val LABEL = "(?:電話|手機|市話|號碼)"
+        private val BRACKETED = Regex("[（(](?:$LABEL[是:：]?)?$HOLE[)）]")
+        private val CALL_HIM = Regex("(?:打電話給|打給)$HOLE")
+        private val CALLED = Regex("(回電|致電|去電)給?$HOLE")
+        private val CALL = Regex("打電話|打給|回電|致電|去電|撥給|撥打")
+        private val APPENDED = Regex("[，,、:：；;]$LABEL?[是:：]?$HOLE$")
+        private val LABELLED = Regex("($LABEL)[是:：]?$HOLE|$HOLE($LABEL)")
+        private val TRAILING = Regex("(?<![打撥回到給用])$HOLE$")
+
+        /**
+         * 票 #375：待辦不存號碼。代號換成「電話」兩個字；句子裡已經寫了「電話」「手機」，
+         * 或號碼只是附在「打給誰」後面的，就整個拿掉。
+         */
+        fun withoutNumbers(text: String): String {
+            if (!TOKEN.containsMatchIn(text)) return text
+            var out = SPACED.replace(CODES.replace(text, HOLE), HOLE)
+            out = BRACKETED.replace(out, "")
+            out = CALL_HIM.replace(out, "打$HOLE")
+            out = CALLED.replace(out, "$1")
+            if (CALL.containsMatchIn(out)) out = APPENDED.replace(out, "")
+            out = LABELLED.replace(out) { it.groupValues[1] + it.groupValues[2] }
+            if (CALL.containsMatchIn(out)) out = TRAILING.replace(out, "")
+            return out.replace(HOLE, "電話")
+        }
 
         /** 全形轉半形；一個字換一個字，位置對得回原文。 */
         fun halfWidth(text: String): String = buildString(text.length) {

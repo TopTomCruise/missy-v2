@@ -225,6 +225,21 @@ private static final long serialVersionUID = 0L;
     return allowDuplicate_;
   }
 
+  public static final int SEPARATE_FIELD_NUMBER = 5;
+  private boolean separate_ = false;
+  /**
+   * <pre>
+   * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+   * </pre>
+   *
+   * <code>bool separate = 5 [json_name = "separate"];</code>
+   * @return The separate.
+   */
+  @java.lang.Override
+  public boolean getSeparate() {
+    return separate_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -252,6 +267,9 @@ private static final long serialVersionUID = 0L;
     if (allowDuplicate_ != false) {
       output.writeBool(4, allowDuplicate_);
     }
+    if (separate_ != false) {
+      output.writeBool(5, separate_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -276,6 +294,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(4, allowDuplicate_);
     }
+    if (separate_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(5, separate_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -295,6 +317,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getShortName())) return false;
     if (getAllowDuplicate()
         != other.getAllowDuplicate()) return false;
+    if (getSeparate()
+        != other.getSeparate()) return false;
     if (!getBrandCase().equals(other.getBrandCase())) return false;
     switch (brandCase_) {
       case 2:
@@ -324,6 +348,9 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + ALLOW_DUPLICATE_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAllowDuplicate());
+    hash = (37 * hash) + SEPARATE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getSeparate());
     switch (brandCase_) {
       case 2:
         hash = (37 * hash) + BRAND_ID_FIELD_NUMBER;
@@ -473,6 +500,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = 0;
       shortName_ = "";
       allowDuplicate_ = false;
+      separate_ = false;
       brandCase_ = 0;
       brand_ = null;
       return this;
@@ -515,6 +543,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000008) != 0)) {
         result.allowDuplicate_ = allowDuplicate_;
       }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.separate_ = separate_;
+      }
     }
 
     private void buildPartialOneofs(com.toptomcruise.missy.v2.ChatDealCreate result) {
@@ -541,6 +572,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getAllowDuplicate() != false) {
         setAllowDuplicate(other.getAllowDuplicate());
+      }
+      if (other.getSeparate() != false) {
+        setSeparate(other.getSeparate());
       }
       switch (other.getBrandCase()) {
         case BRAND_ID: {
@@ -604,6 +638,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000008;
               break;
             } // case 32
+            case 40: {
+              separate_ = input.readBool();
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 40
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -899,6 +938,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearAllowDuplicate() {
       bitField0_ = (bitField0_ & ~0x00000008);
       allowDuplicate_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean separate_ ;
+    /**
+     * <pre>
+     * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+     * </pre>
+     *
+     * <code>bool separate = 5 [json_name = "separate"];</code>
+     * @return The separate.
+     */
+    @java.lang.Override
+    public boolean getSeparate() {
+      return separate_;
+    }
+    /**
+     * <pre>
+     * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+     * </pre>
+     *
+     * <code>bool separate = 5 [json_name = "separate"];</code>
+     * @param value The separate to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSeparate(boolean value) {
+
+      separate_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+     * </pre>
+     *
+     * <code>bool separate = 5 [json_name = "separate"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSeparate() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      separate_ = false;
       onChanged();
       return this;
     }

@@ -1733,11 +1733,10 @@ class Vault(
             incoming
         }
         q.insertDealSnapshot(
-            deal_id = snapshot.deal.dealId,
-            workspace_id = snapshot.workspaceId,
-            payload_json = ProtoJson.write(snapshot),
-            fetched_at = fetchedAt,
+            deal_id = snapshot.deal.dealId, workspace_id = snapshot.workspaceId,
+            payload_json = ProtoJson.write(snapshot), fetched_at = fetchedAt,
         )
+        mirrorDraftlessTodos(snapshot)
     }
 
     /**

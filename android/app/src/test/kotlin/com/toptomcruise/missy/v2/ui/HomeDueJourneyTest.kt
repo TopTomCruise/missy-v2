@@ -603,6 +603,62 @@ class HomeDueJourneyTest {
         )
     }
 
+    @Test
+    fun 更新狀況新增的待辦到期當天出現在首頁只列一次完成後消失() {
+        vault.saveDealSnapshot(dealSnapshot())
+        // 雲端套用回應與下一次補拉商機各帶一次同一件。
+        vault.applyDealUpdateResult(
+            "deal_a",
+            com.toptomcruise.missy.v2.DealUpdateApplyResult.newBuilder().addTodos(dealTodo("todo_added")).build(),
+        )
+        vault.saveDealSnapshot(dealSnapshot(dealTodo("todo_added")))
+        show()
+        awaitRow("todo_added")
+        assertEquals(listOf("todo_added"), presenter.ui.value.home.dueTodos.map { it.todoId })
+
+        openRow("todo_added")
+        waitForText("寄出新版型錄")
+        compose.swipeCard(DUE_CARD, right = true)
+        waitForText("已完成")
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        rowGone("todo_added")
+
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        // 比本機舊的快照晚到：做完的那一件不能回到首頁。
+        vault.saveDealSnapshot(dealSnapshot(dealTodo("todo_added")))
+        awaitPresenter { presenter.ui.value.home.dueTodos.isEmpty() }
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_added")?.state)
+    }
+
+    @Test
+    fun 只從商機快照讀到的沒有草稿待辦也列在首頁() {
+        show()
+        vault.saveDealSnapshot(dealSnapshot(dealTodo("todo_pulled")))
+        awaitRow("todo_pulled")
+        // 提醒讀同一張表：換機、重裝後讀回來的也排得到。
+        assertEquals(listOf("todo_pulled"), vault.allTodos().map { it.todoId })
+    }
+
+    private fun dealTodo(todoId: String): TodoCard = todo(todoId, "寄出新版型錄").toBuilder()
+        .clearDraftId()
+        .setDealId("deal_a")
+        .build()
+
+    private fun dealSnapshot(vararg todos: TodoCard): com.toptomcruise.missy.v2.DealSnapshot =
+        com.toptomcruise.missy.v2.DealSnapshot.newBuilder()
+            .setWorkspaceId("ws_a")
+            .setDeal(
+                com.toptomcruise.missy.v2.Deal.newBuilder()
+                    .setWorkspaceId("ws_a")
+                    .setDealId("deal_a")
+                    .setBrandId("brand_a")
+                    .setShortName("週年慶")
+                    .setRevision(1),
+            )
+            .addAllTodos(todos.toList())
+            .build()
+
     private fun show() {
         compose.setContent {
             MissyTheme {

@@ -31,6 +31,7 @@ internal class ChatController(
     private val brandNames: BrandNameController,
     private val contacts: ChatContacts,
     private val deals: ChatDeals,
+    private val todos: ChatTodos,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -62,8 +63,10 @@ internal class ChatController(
         val data = repository() ?: return ChatView(online = online())
         val brands = brandNames.list()
         val rows = brands.rows.associateBy { it.brandId }
-        // 送出中的聯絡人、商機那一筆只是記號，不畫。
-        val entries = data.chat.log.entries().filterNot { it.state == ChatState.CONTACT_SENDING || it.state == ChatState.DEAL_SENDING }
+        // 送出中的記號、收掉之後沒字沒卡的那幾筆不畫。
+        val entries = data.chat.log.entries().filterNot {
+            it.state in MARKS || it.kind == ChatKind.MISSY && it.state == ChatState.DONE && it.text.isEmpty()
+        }
         val items = entries.map { entry ->
             when (entry.kind) {
                 ChatKind.USER -> {
@@ -95,6 +98,7 @@ internal class ChatController(
                     card = card(data, entry, rows, brands.ready),
                     contact = contacts.card(entry),
                     deal = deals.card(entry),
+                    todo = todos.card(data, entry),
                 )
             }
         }
@@ -111,7 +115,7 @@ internal class ChatController(
         )
     }
 
-    private fun childLabel(entry: ChatEntry): String? = contacts.label(entry) ?: deals.label(entry)
+    private fun childLabel(entry: ChatEntry): String? = contacts.label(entry) ?: deals.label(entry) ?: todos.label(entry)
 
     /** 改名卡下面那顆鈕；null＝沒有要他做的事。 */
     private fun renameLabel(entry: ChatEntry): String? = when (entry.state) {
@@ -193,6 +197,12 @@ internal class ChatController(
             work(data, entry.id) { again(data, entry, contacts) }
         } else if (deals.label(entry) != null) {
             work(data, entry.id) { again(data, entry, deals) }
+        } else if (todos.label(entry) != null) {
+            work(data, entry.id) {
+                // 掛在同一句要開的商機上、而那一步沒做成：先開好商機。
+                todos.failedDealStep(data, entry)?.let { again(data, it, deals) }
+                if (repository() === data) again(data, entry, todos)
+            }
         }
     }
 
@@ -214,7 +224,11 @@ internal class ChatController(
             return
         }
         if (card.kind == ChatCard.DEAL) {
-            if (entry.state == ChatState.DEAL_CREATED) work(data, entry.id) { notice = deals.undo(data, entry) }
+            if (deals.canUndo(entry)) work(data, entry.id) { notice = deals.undo(data, entry) }
+            return
+        }
+        if (card.kind == ChatCard.TODO) {
+            if (entry.state == ChatState.TODO_CREATED) work(data, entry.id) { notice = todos.undo(data, entry) }
             return
         }
         if (entry.state == ChatState.RENAMED) {
@@ -263,7 +277,7 @@ internal class ChatController(
                 return
             }
             if (repository() !== data) return
-            unmask(response, mask).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
+            unmask(response, mask, entry.text).also { data.chat.log.update(entry.copy(actions = ProtoJson.write(it))) }
         }
         execute(data, entry, plan)
     }
@@ -299,8 +313,10 @@ internal class ChatController(
             .build()
     }
 
-    private fun unmask(response: ChatTurnResponse, mask: PhoneMask): ChatTurnResponse {
-        val plan = response.toBuilder().setReply(mask.unmask(response.reply))
+    /** [said]＝這一次打的那句。 */
+    private fun unmask(response: ChatTurnResponse, mask: PhoneMask, said: String): ChatTurnResponse {
+        val reply = mask.unmask(response.reply) + if (numberNotKept(response, mask.mask(said))) PHONE_NOT_KEPT else ""
+        val plan = response.toBuilder().setReply(reply)
         response.actionsList.forEachIndexed { index, action ->
             if (action.hasBrandCreate()) {
                 val name = mask.unmask(action.brandCreate.displayName)
@@ -313,6 +329,12 @@ internal class ChatController(
             if (action.hasDealCreate()) {
                 val name = mask.unmask(action.dealCreate.shortName)
                 plan.setActions(index, action.toBuilder().setDealCreate(action.dealCreate.toBuilder().setShortName(name)))
+            }
+            if (action.hasTodoAdd()) {
+                val wanted = action.todoAdd
+                // 待辦不存號碼（票 #375）：代號不換回，改寫成「電話」才送雲端。
+                val restored = wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text)).setDealName(mask.unmask(wanted.dealName))
+                plan.setActions(index, action.toBuilder().setTodoAdd(restored))
             }
             if (action.hasContactCreate()) {
                 val said = action.contactCreate
@@ -328,6 +350,14 @@ internal class ChatController(
             }
         }
         return plan.build()
+    }
+
+    /** 這次要記待辦、而他打的號碼沒有一起加進某位聯絡人：要跟他說一聲。 */
+    private fun numberNotKept(response: ChatTurnResponse, said: String): Boolean {
+        val todos = response.actionsList.filter(ChatAction::hasTodoAdd)
+        if (todos.isEmpty()) return false
+        val saved = response.actionsList.filter(ChatAction::hasContactCreate).flatMap { it.contactCreate.phonesList }
+        return (PhoneMask.codes(said) + todos.flatMap { PhoneMask.codes(it.todoAdd.text) } - saved.toSet()).isNotEmpty()
     }
 
     private fun parse(json: String): ChatTurnResponse? = runCatching {
@@ -357,6 +387,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.DEAL_CREATE -> {
                     deals.create(data, entry.id, index, action.dealCreate)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.TODO_ADD -> {
+                    todos.create(data, entry.id, index, action.todoAdd)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
@@ -578,8 +612,10 @@ internal class ChatController(
         data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), actions, clock()))
 
     private companion object {
+        val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING)
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"
+        const val PHONE_NOT_KEPT = "號碼沒有存進待辦，要留的話跟我說加到誰的聯絡人。"
     }
 }
 
@@ -607,6 +643,7 @@ data class ChatItemView(
     val card: ChatBrandCardView? = null,
     val contact: ChatContactCardView? = null,
     val deal: ChatDealCardView? = null,
+    val todo: ChatTodoCardView? = null,
 )
 
 /** [row] 是 null＝那一列不能點，只寫 [note]。 */

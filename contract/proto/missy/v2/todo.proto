@@ -95,3 +95,26 @@ message TodoAction {
   // 只改文字，不改期限、狀態或來源。
   string text = 8;
 }
+
+// 對話加一件待辦（票 #375）：POST /v1/deals/:dealId/todos。只在連網時送。
+message CreateTodoRequest {
+  MutationRef mutation = 1; // entity_id 是 deal_id；同一個 client_mutation_id 重送拿回同一件
+  string text = 2; // 1–120 字
+  string due_date = 3; // YYYY-MM-DD；沒有期限就空
+}
+
+message TodoMutationResult {
+  Receipt receipt = 1;
+  TodoCard todo = 2;
+}
+
+// 收回剛建的那一件（POST /v1/todos/:todoId/undo-create）：還沒人動過才收。
+message UndoCreateTodoRequest {
+  // 這件建立時順手開的商機：沒改名、沒改階段、底下沒有別的東西才一起刪。
+  bool remove_deal = 1;
+}
+
+message UndoCreateTodoResult {
+  TodoCard todo = 1; // 收掉之後的樣子（DISMISSED）
+  string removed_deal_id = 2; // 一起刪掉的商機；沒刪就空
+}
