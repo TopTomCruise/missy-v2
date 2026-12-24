@@ -27,7 +27,6 @@ internal class ChatContacts(
         sending = ChatState.CONTACT_SENDING,
         unconfirmed = ChatState.CONTACT_UNCONFIRMED,
         same = ChatState.CONTACT_SAME,
-        pick = ChatState.CONTACT_PICK,
         failed = ChatState.CONTACT_FAILED,
     )
     override val sameLabel = "另外加一位"

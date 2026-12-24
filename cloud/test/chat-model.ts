@@ -29,8 +29,10 @@ export type Turn = (seen: Seen) => readonly ModelCall[] | FakeReply;
 
 export const callTool = (name: string, args: Record<string, unknown> = {}): ModelCall => ({ name, args });
 
-export const finish = (reply: string, extra: { cards?: readonly string[]; actions?: readonly unknown[] } = {}): ModelCall =>
-  callTool("finish", { reply, actions: extra.actions ?? [], cards: extra.cards ?? [] });
+export const finish = (
+  reply: string,
+  extra: { cards?: readonly string[]; actions?: readonly unknown[]; options?: readonly string[] } = {},
+): ModelCall => callTool("finish", { reply, actions: extra.actions ?? [], cards: extra.cards ?? [], ...(extra.options === undefined ? {} : { options: extra.options }) });
 
 export const USAGE = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
 

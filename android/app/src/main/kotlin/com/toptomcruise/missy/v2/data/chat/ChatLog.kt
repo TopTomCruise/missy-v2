@@ -26,6 +26,8 @@ enum class ChatKind { USER, MISSY, CARD }
  * 待辦（TODO_*）：TODO_CREATED、TODO_DEAL_PICK（等他點掛哪一案）、TODO_PICK（品牌同名）、TODO_FAILED、TODO_UNDONE、
  * TODO_KEPT、TODO_SENDING（不顯示）、TODO_UNCONFIRMED。
  * 查詢拿出的卡片（票 #419）：FOUND；[ChatEntry.actions] 放雲端給的定位（ChatCardRef），沒有「復原」。
+ * MISSY：ASKED＝一個選擇題（票 #436），[ChatEntry.actions] 放它的選項。
+ * RENAME_PICK、TODO_DEAL_PICK、*_PICK 是改成 ASKED 之前的舊紀錄。
  */
 enum class ChatState {
     SENDING, FAILED, DONE, CREATE_FAILED, CREATED, EXISTING, UNDONE, USED,
@@ -36,6 +38,7 @@ enum class ChatState {
     DEAL_SENDING, DEAL_UNCONFIRMED, DEAL_RENAMED_UNNAMED, DEAL_RENAME_UNDONE,
     TODO_CREATED, TODO_DEAL_PICK, TODO_PICK, TODO_FAILED, TODO_UNDONE, TODO_KEPT, TODO_SENDING, TODO_UNCONFIRMED,
     FOUND,
+    ASKED,
 }
 
 /** 對話裡一次改名：改哪一家、原名（復原用）、新名稱、改之前的版本。 */

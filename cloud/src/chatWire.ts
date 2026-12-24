@@ -1,0 +1,134 @@
+/**
+ * 對話的線路格式（票 #374、#436）：雲端聽懂的結果換成契約訊息，手機帶來的卡片換回內部型別。
+ */
+import { create } from "@bufbuild/protobuf";
+
+import {
+  ChatActionSchema,
+  ChatCardKind,
+  ChatTurnResponseSchema,
+  type ChatAction,
+  type ChatCardRef,
+  type ChatTurnResponse,
+} from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import type { ChatAnswer } from "./chatLoop";
+import { MAX_CHAT_MESSAGES, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
+import { MAX_CHAT_CARDS } from "./chatTools";
+
+function chatAction(planned: ChatPlannedAction): ChatAction {
+  const { action } = planned;
+  switch (planned.action) {
+    case "brand.create":
+      return create(ChatActionSchema, {
+        action,
+        fields: { case: "brandCreate", value: { displayName: planned.displayName, createDuplicate: planned.createDuplicate } },
+      });
+    case "brand.rename":
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "brandRename",
+          value: { brandIds: [...planned.brandIds], displayName: planned.displayName, allowDuplicate: planned.allowDuplicate },
+        },
+      });
+    case "recording.start":
+      return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
+    case "dealUpdate.submit":
+      return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: { dealId: planned.dealId } } });
+    case "todo.add": {
+      const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "todoAdd",
+          value: {
+            text,
+            dueDate,
+            dealName,
+            dealId,
+            ...(dealActionIndex === undefined ? {} : { dealActionIndex }),
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
+    case "deal.create": {
+      const { brand, shortName, allowDuplicate, separate } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "dealCreate",
+          value: {
+            shortName,
+            allowDuplicate,
+            separate,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
+    case "contact.create": {
+      const { brand, name, email, phones, title, lineName, company, allowDuplicate } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "contactCreate",
+          value: {
+            name,
+            email,
+            phones: [...phones],
+            title,
+            lineName,
+            company,
+            allowDuplicate,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
+  }
+}
+
+const CHAT_CARD_KINDS = {
+  todo: ChatCardKind.TODO,
+  brand: ChatCardKind.BRAND,
+  deal: ChatCardKind.DEAL,
+  contact: ChatCardKind.CONTACT,
+} as const;
+
+const cardRef = ({ kind, ...card }: ChatAnswer["cards"][number]) => ({ kind: CHAT_CARD_KINDS[kind], ...card });
+
+/** 手機帶來的卡片只當「指哪一筆」：查不查得到由帳號自己的資料決定。 */
+export function shownCards(cards: readonly ChatCardRef[]): ShownCard[] {
+  return cards.slice(0, MAX_CHAT_MESSAGES * MAX_CHAT_CARDS).flatMap((card) => shownCard(card) ?? []);
+}
+
+export function shownCard(card: ChatCardRef): ShownCard | null {
+  const kinds = Object.entries(CHAT_CARD_KINDS) as [ShownCard["kind"], ChatCardKind][];
+  const kind = kinds.find(([, value]) => value === card.kind)?.[0];
+  return kind === undefined || card.id === "" ? null : { kind, id: card.id, turnsAgo: card.turnsAgo };
+}
+
+export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
+  return create(ChatTurnResponseSchema, {
+    requestId,
+    reply: answer.reply,
+    doneReply: answer.doneReply,
+    notes: answer.notes,
+    actions: answer.actions.map(chatAction),
+    cards: answer.cards.map(cardRef),
+    total: answer.total,
+    options: answer.options.map((option) => ({
+      choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
+    })),
+  });
+}

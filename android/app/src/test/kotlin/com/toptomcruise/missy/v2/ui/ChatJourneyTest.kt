@@ -1017,8 +1017,8 @@ class ChatJourneyTest {
         compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(2)
         assertEquals(2, count("改這一個"))
 
-        // 第二張候選卡的編號結尾是 :1。
-        compose.onNode(retryEndingWith(":1")).performClick()
+        // 第二個選項的編號結尾是 #1。
+        compose.onNode(retryEndingWith("#1")).performClick()
         settle { count("改好了。") > 0 }
 
         assertEquals("山霧美業", api.brands.getValue("brand_a").displayName)
@@ -1057,7 +1057,7 @@ class ChatJourneyTest {
         openChat()
         say("把山霧改名成晴禾選品")
 
-        compose.onNode(retryEndingWith(":0")).performClick()
+        compose.onNode(retryEndingWith("#0")).performClick()
         settle { count("還是要用這個名稱嗎") > 0 }
 
         assertTrue(api.brandRenameCalls.isEmpty())
@@ -1569,7 +1569,7 @@ class ChatJourneyTest {
         say("新增山霧美業，窗口林經理")
         assertEquals(0, api.contactCreateCalls.size)
 
-        compose.onNode(retryEndingWith(":1")).performClick()
+        compose.onNode(retryEndingWith(":1:ask-brand#0")).performClick()
         settle { savedContacts().size == 1 }
 
         assertEquals(listOf("brand_a"), savedContacts().single().brandIds)

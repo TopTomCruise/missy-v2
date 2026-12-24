@@ -129,4 +129,31 @@ public interface ChatTurnRequestOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatCardRefOrBuilder getRecentCardsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   * @return Whether the picked field is set.
+   */
+  boolean hasPicked();
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   * @return The picked.
+   */
+  com.toptomcruise.missy.v2.ChatCardRef getPicked();
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPickedOrBuilder();
 }

@@ -342,6 +342,105 @@ public object ChatTurnResponseKt {
     public fun clearNotes() {
       _builder.clearNotes()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class OptionsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     */
+     public val options: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.optionsList
+      )
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     * @param value The options to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addOptions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.add(value: com.toptomcruise.missy.v2.ChatOption) {
+      _builder.addOptions(value)
+    }
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     * @param value The options to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignOptions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatOption) {
+      add(value)
+    }
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     * @param values The options to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllOptions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatOption>) {
+      _builder.addAllOptions(values)
+    }
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     * @param values The options to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllOptions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatOption>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     * @param index The index to set the value at.
+     * @param value The options to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setOptions")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatOption) {
+      _builder.setOptions(index, value)
+    }
+    /**
+     * ```
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * ```
+     *
+     * `repeated .missy.v2.ChatOption options = 8 [json_name = "options"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearOptions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatOption, OptionsProxy>.clear() {
+      _builder.clearOptions()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

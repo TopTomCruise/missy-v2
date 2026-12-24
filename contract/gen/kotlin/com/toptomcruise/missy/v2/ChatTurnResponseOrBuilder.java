@@ -179,4 +179,48 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getNotesBytes();
+
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.ChatOption> 
+      getOptionsList();
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatOption getOptions(int index);
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  int getOptionsCount();
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.ChatOptionOrBuilder> 
+      getOptionsOrBuilderList();
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatOptionOrBuilder getOptionsOrBuilder(
+      int index);
 }

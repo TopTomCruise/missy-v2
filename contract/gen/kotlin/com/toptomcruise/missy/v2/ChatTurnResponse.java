@@ -34,6 +34,7 @@ private static final long serialVersionUID = 0L;
     cards_ = java.util.Collections.emptyList();
     doneReply_ = "";
     notes_ = "";
+    options_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -366,6 +367,67 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int OPTIONS_FIELD_NUMBER = 8;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.ChatOption> options_;
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.ChatOption> getOptionsList() {
+    return options_;
+  }
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.ChatOptionOrBuilder> 
+      getOptionsOrBuilderList() {
+    return options_;
+  }
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  @java.lang.Override
+  public int getOptionsCount() {
+    return options_.size();
+  }
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatOption getOptions(int index) {
+    return options_.get(index);
+  }
+  /**
+   * <pre>
+   * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatOptionOrBuilder getOptionsOrBuilder(
+      int index) {
+    return options_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -401,6 +463,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(notes_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 7, notes_);
     }
+    for (int i = 0; i < options_.size(); i++) {
+      output.writeMessage(8, options_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -434,6 +499,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(notes_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(7, notes_);
     }
+    for (int i = 0; i < options_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(8, options_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -463,6 +532,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getDoneReply())) return false;
     if (!getNotes()
         .equals(other.getNotes())) return false;
+    if (!getOptionsList()
+        .equals(other.getOptionsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -492,6 +563,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getDoneReply().hashCode();
     hash = (37 * hash) + NOTES_FIELD_NUMBER;
     hash = (53 * hash) + getNotes().hashCode();
+    if (getOptionsCount() > 0) {
+      hash = (37 * hash) + OPTIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getOptionsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -642,6 +717,13 @@ private static final long serialVersionUID = 0L;
       total_ = 0;
       doneReply_ = "";
       notes_ = "";
+      if (optionsBuilder_ == null) {
+        options_ = java.util.Collections.emptyList();
+      } else {
+        options_ = null;
+        optionsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000080);
       return this;
     }
 
@@ -692,6 +774,15 @@ private static final long serialVersionUID = 0L;
         result.cards_ = cards_;
       } else {
         result.cards_ = cardsBuilder_.build();
+      }
+      if (optionsBuilder_ == null) {
+        if (((bitField0_ & 0x00000080) != 0)) {
+          options_ = java.util.Collections.unmodifiableList(options_);
+          bitField0_ = (bitField0_ & ~0x00000080);
+        }
+        result.options_ = options_;
+      } else {
+        result.options_ = optionsBuilder_.build();
       }
     }
 
@@ -801,6 +892,32 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000040;
         onChanged();
       }
+      if (optionsBuilder_ == null) {
+        if (!other.options_.isEmpty()) {
+          if (options_.isEmpty()) {
+            options_ = other.options_;
+            bitField0_ = (bitField0_ & ~0x00000080);
+          } else {
+            ensureOptionsIsMutable();
+            options_.addAll(other.options_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.options_.isEmpty()) {
+          if (optionsBuilder_.isEmpty()) {
+            optionsBuilder_.dispose();
+            optionsBuilder_ = null;
+            options_ = other.options_;
+            bitField0_ = (bitField0_ & ~0x00000080);
+            optionsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetOptionsFieldBuilder() : null;
+          } else {
+            optionsBuilder_.addAllMessages(other.options_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -878,6 +995,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000040;
               break;
             } // case 58
+            case 66: {
+              com.toptomcruise.missy.v2.ChatOption m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.ChatOption.parser(),
+                      extensionRegistry);
+              if (optionsBuilder_ == null) {
+                ensureOptionsIsMutable();
+                options_.add(m);
+              } else {
+                optionsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1909,6 +2039,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000040;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.ChatOption> options_ =
+      java.util.Collections.emptyList();
+    private void ensureOptionsIsMutable() {
+      if (!((bitField0_ & 0x00000080) != 0)) {
+        options_ = new java.util.ArrayList<com.toptomcruise.missy.v2.ChatOption>(options_);
+        bitField0_ |= 0x00000080;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatOption, com.toptomcruise.missy.v2.ChatOption.Builder, com.toptomcruise.missy.v2.ChatOptionOrBuilder> optionsBuilder_;
+
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatOption> getOptionsList() {
+      if (optionsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(options_);
+      } else {
+        return optionsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public int getOptionsCount() {
+      if (optionsBuilder_ == null) {
+        return options_.size();
+      } else {
+        return optionsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatOption getOptions(int index) {
+      if (optionsBuilder_ == null) {
+        return options_.get(index);
+      } else {
+        return optionsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder setOptions(
+        int index, com.toptomcruise.missy.v2.ChatOption value) {
+      if (optionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureOptionsIsMutable();
+        options_.set(index, value);
+        onChanged();
+      } else {
+        optionsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder setOptions(
+        int index, com.toptomcruise.missy.v2.ChatOption.Builder builderForValue) {
+      if (optionsBuilder_ == null) {
+        ensureOptionsIsMutable();
+        options_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        optionsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder addOptions(com.toptomcruise.missy.v2.ChatOption value) {
+      if (optionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureOptionsIsMutable();
+        options_.add(value);
+        onChanged();
+      } else {
+        optionsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder addOptions(
+        int index, com.toptomcruise.missy.v2.ChatOption value) {
+      if (optionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureOptionsIsMutable();
+        options_.add(index, value);
+        onChanged();
+      } else {
+        optionsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder addOptions(
+        com.toptomcruise.missy.v2.ChatOption.Builder builderForValue) {
+      if (optionsBuilder_ == null) {
+        ensureOptionsIsMutable();
+        options_.add(builderForValue.build());
+        onChanged();
+      } else {
+        optionsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder addOptions(
+        int index, com.toptomcruise.missy.v2.ChatOption.Builder builderForValue) {
+      if (optionsBuilder_ == null) {
+        ensureOptionsIsMutable();
+        options_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        optionsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder addAllOptions(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.ChatOption> values) {
+      if (optionsBuilder_ == null) {
+        ensureOptionsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, options_);
+        onChanged();
+      } else {
+        optionsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder clearOptions() {
+      if (optionsBuilder_ == null) {
+        options_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000080);
+        onChanged();
+      } else {
+        optionsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public Builder removeOptions(int index) {
+      if (optionsBuilder_ == null) {
+        ensureOptionsIsMutable();
+        options_.remove(index);
+        onChanged();
+      } else {
+        optionsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatOption.Builder getOptionsBuilder(
+        int index) {
+      return internalGetOptionsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatOptionOrBuilder getOptionsOrBuilder(
+        int index) {
+      if (optionsBuilder_ == null) {
+        return options_.get(index);  } else {
+        return optionsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.ChatOptionOrBuilder> 
+         getOptionsOrBuilderList() {
+      if (optionsBuilder_ != null) {
+        return optionsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(options_);
+      }
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatOption.Builder addOptionsBuilder() {
+      return internalGetOptionsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.ChatOption.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatOption.Builder addOptionsBuilder(
+        int index) {
+      return internalGetOptionsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.ChatOption.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.ChatOption options = 8 [json_name = "options"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.ChatOption.Builder> 
+         getOptionsBuilderList() {
+      return internalGetOptionsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.ChatOption, com.toptomcruise.missy.v2.ChatOption.Builder, com.toptomcruise.missy.v2.ChatOptionOrBuilder> 
+        internalGetOptionsFieldBuilder() {
+      if (optionsBuilder_ == null) {
+        optionsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.ChatOption, com.toptomcruise.missy.v2.ChatOption.Builder, com.toptomcruise.missy.v2.ChatOptionOrBuilder>(
+                options_,
+                ((bitField0_ & 0x00000080) != 0),
+                getParentForChildren(),
+                isClean());
+        options_ = null;
+      }
+      return optionsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

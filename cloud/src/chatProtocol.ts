@@ -7,6 +7,8 @@ import capabilities from "../../contract/ai-capabilities.json";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName } from "./brands";
 import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
+import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
+import type { ChatAsk } from "./chatOptions";
 import { dueWithinTable, MAX_TODO_TEXT_CHARS } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
@@ -43,6 +45,8 @@ export interface ChatContext {
   readonly now?: Date;
   /** 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）。 */
   readonly recentCards?: readonly ShownCard[];
+  /** 他按下的那個選項是哪一筆（票 #436）。 */
+  readonly picked?: ShownCard;
 }
 
 export interface ShownCard {
@@ -155,19 +159,22 @@ export interface ChatPlan {
   /** 有動作時程式寫的那幾句；有一筆沒寫成功，手機只顯示這句和自己的結果。 */
   readonly notes: string;
   readonly actions: readonly ChatPlannedAction[];
+  /** 回的那句是誰問的（票 #436）：`model`＝用模型給的選項；程式問的帶自己的；沒有這欄＝沒有選項。 */
+  readonly ask?: ChatAsk | "model";
 }
 
 /** 給模型指名品牌用的短代號；照清單順序，只在這一次呼叫裡有效。 */
 const brandCode = (index: number): string => `b${index + 1}`;
 
 /** 包成 JSON：使用者打的換行或引號冒充不了另一則對話。 */
-export function buildChatUserMessage(context: ChatContext, shown: readonly ChatShownEntry[] = []): string {
+export function buildChatUserMessage(context: ChatContext, shown: readonly ChatShownEntry[] = [], picked?: string): string {
   const current = context.brands.findIndex((brand) => brand.brandId === context.currentBrandId);
   return JSON.stringify({
     dates: formatDateTable(context.now ?? new Date()),
     brands: context.brands.map((brand, index) => ({ code: brandCode(index), name: brand.displayName })),
     ...(current < 0 ? {} : { currentBrand: brandCode(current) }),
     ...(shown.length === 0 ? {} : { shown }),
+    ...(picked === undefined ? {} : { picked }),
     conversation: context.turns.map((turn) => ({ from: turn.role, text: turn.text })),
   });
 }
@@ -188,160 +195,9 @@ const DEAL_NAME_TOO_LONG_REPLY = `商機名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS
 const ASK_TODO_REPLY = "待辦要記什麼事？";
 const dueDroppedReply = (words: string): string => `${words === "" ? "" : `「${words}」`}我不確定是哪一天，期限先沒填。`;
 const overLimitReply = (left: number): string => `一次最多做 ${MAX_CHAT_ACTIONS} 件事，還有 ${left} 件沒做，再跟我說一次。`;
-const GONE_REPLY = "找不到你指的那一筆，可能已經刪掉了。";
+export const GONE_REPLY = "找不到你指的那一筆，可能已經刪掉了。";
 const NOTHING_REPLY = "我還沒做任何事。可以再說一次你要什麼嗎？";
 const NOT_FOUND_REPLY = "我沒查到可以回答的，換個說法再問一次。";
-
-/**
- * 做完的話只能由手機依實際結果寫。模型的說法列不完，所以反著守：
- * 講到動作的一段，只有看得出是提問、做不到或邀請時才留下。
- */
-const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|完成|搞定|好了|在[^，,。]*清單|清單[^，,。]*了/;
-/** 出現這些就是在講結果，「想、要、可以」之類的字救不回來。 */
-const RESULT_WORD = /已|了(?!解)|完成|成功|搞定|好了|正在/;
-const INVITING = /想|要|請|可以|能|如果|還是|需要|是否/;
-const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|無法|沒辦法|沒有辦法|自己/;
-/** 「先幫你記成待辦」：這一則真的要記待辦時是實話，手機接著就寫。 */
-const NOTED_TODO = /記(?:成|為|進|到|下)?待辦/;
-/** 「新增品牌」後面不接名字＝在介紹能做什麼，不是在說某一家。 */
-const CAPABILITY = /新增品牌(?=[、或和與及。！!]|$)/;
-
-/** 品牌名裡的字（建、記、清單…）不是動作：比對前先遮掉已知的名字。 */
-function claimsDone(clause: string, brandNames: readonly string[], notesTodo: boolean): boolean {
-  const masked = withoutNames(clause, brandNames);
-  if (!ACTION_WORD.test(masked) || /[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
-  if (notesTodo && NOTED_TODO.test(masked) && !RESULT_WORD.test(masked)) return false;
-  return RESULT_WORD.test(masked) || !(INVITING.test(masked) || CAPABILITY.test(masked));
-}
-
-/** 一句裡點名三樣以上能做的事、又沒有講結果：是在介紹能力，逗號切開的每一段都不算宣稱。 */
-const listsCapabilities = (sentence: string): boolean =>
-  !RESULT_WORD.test(sentence) && CHAT_CATALOG.filter((entry) => sentence.includes(entry.label)).length >= 3;
-
-/** 「建議、參加、增加、記錄、記得」裡的字不是在做事。 */
-const ADD = "(?<![參增追])加";
-const BUILD = "建(?!議)";
-const NOTE = "記(?![得錄者])";
-
-/** Missy 講自己：「我／幫你／替你」，中間可以夾「已經、先、把…」（「幫我記的」是在講他自己）。 */
-const SELF = "(?:(?<![幫替給讓叫請跟])我|幫你|替你)(?:已經|已|先|也|都|剛剛|剛|就|正在|這邊|幫你|替你|把[^，,。]{0,12}?)*";
-/** 清單上沒有任何動作做得到的那幾個字（票 #420）。 */
-const NO_TOOL = "寄|刪|移除";
-const NO_TOOL_WORD = new RegExp(NO_TOOL);
-const SELF_NO_TOOL = new RegExp(`${SELF}(?:${NO_TOOL})`);
-const SELF_DID = new RegExp(
-  SELF +
-    `(?:新增|${BUILD}|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|${NOTE}|存|弄|列入|放進|寫入|登記|設定|處理|搞定|完成|送|排(?!在))`,
-);
-const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
-
-/** 這一輪的動作用哪些動詞講結果。 */
-const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
-  "todo.add": `新增|${ADD}|${NOTE}|${BUILD}|列入|放進`,
-  "brand.create": `新增|${ADD}|${BUILD}`,
-  "contact.create": `新增|${ADD}|${BUILD}`,
-  "deal.create": `新增|${ADD}|${BUILD}|開(?![會始])`,
-  "brand.rename": "改(?!版)",
-  "recording.start": "開始|開啟|打開|開好|(?<![紀記])錄",
-  "dealUpdate.submit": "更新|送出",
-};
-
-/** 遮掉名字裡的字再比；長的先遮，短名不會把長名切開。 */
-const withoutNames = (clause: string, names: readonly string[]): string =>
-  [...names]
-    .sort((a, b) => b.length - a.length)
-    .reduce((text, name) => (name.length < 2 ? text : text.replaceAll(name, "〇")), clause);
-
-const clausesOf = (reply: string): string[] => reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
-
-const tidy = (clauses: readonly string[]): string => clauses.join("").replace(/[，,；;]$/, "。");
-
-/**
- * 查過資料的那一句（票 #419）：事實照模型說，「已完成」「已寄出」是在講資料；只拿掉
- * Missy 說自己做完的、以及用這一輪動作的動詞講結果的那一小段。分不出來就留著。
- * `names` 是品牌名和這次查到的商機、待辦、聯絡人文字：裡面的字（建置、加盟）不是動作。
- */
-function withoutDoneTalk(reply: string, names: readonly string[], actions: readonly ChatPlannedAction[]): string {
-  const verbs = actions.map((action) => ACTION_VERBS[action.action]).join("|");
-  const claimed = (clause: string): boolean => {
-    const masked = withoutNames(clause, names);
-    if (/[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
-    const resulted = RESULT_WORD.test(masked) || DONE_SUFFIX.test(masked);
-    if (!resulted) return false;
-    // 「你上週加過的」是在講他做過的事；「加到你的待辦」的你不是做事的人。
-    return SELF_DID.test(masked) || (verbs !== "" && new RegExp(verbs).test(masked) && !/(?<![幫替到進])你(?!的)/.test(masked));
-  };
-  const clauses = clausesOf(reply);
-  const kept = clauses.filter((clause) => !claimed(clause));
-  return kept.length === clauses.length ? reply : tidy(kept);
-}
-
-/**
- * 每一筆都寫成功手機才顯示的那句（票 #420）：講這一輪動作的話到時候是真的，照留；
- * 只拿掉清單上這一輪沒有的動作宣稱（寄出、刪除這類）。
- */
-function withoutUnbacked(reply: string, names: readonly string[], actions: readonly ChatPlannedAction[], queried: boolean): string {
-  const verbs = new RegExp(actions.map((action) => ACTION_VERBS[action.action]).join("|"));
-  const notesTodo = actions.some((action) => action.action === "todo.add");
-  const unbacked = (clause: string): boolean => {
-    const masked = withoutNames(clause, names);
-    if (verbs.test(masked)) return false;
-    if (!queried) return claimsDone(clause, names, notesTodo);
-    if (/[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
-    return SELF_DID.test(masked) && (RESULT_WORD.test(masked) || DONE_SUFFIX.test(masked));
-  };
-  const clauses = clausesOf(reply);
-  const kept = clauses.filter((clause) => !unbacked(clause));
-  return kept.length === clauses.length ? reply : tidy(kept);
-}
-
-/** 照抄的內容：在引號裡，或前面先講了「記、加」而中間沒有另起一件事。「已寄合約，也記下了」不是。 */
-const withoutCopies = (clause: string, copies: readonly string[]): string =>
-  copies.reduce((text, copy) => {
-    const unquoted = text.replaceAll(`「${copy}」`, "〇");
-    const at = unquoted.indexOf(copy);
-    const cited = at >= 0 && /[記加列放建開](?:[下好]了?|了)?[^已了也並又]*$/.test(unquoted.slice(0, at));
-    return cited ? unquoted.replace(copy, "〇") : unquoted;
-  }, clause);
-
-/**
- * 寄出、刪除、移除清單上沒有（票 #420）：和做得到的事講在同一段也拿掉。查過資料的那一輪只拿掉
- * Missy 講自己的（「報價單 12/20 已寄出」是資料）；沒查的整段看，`copies` 是這一輪要寫進去的字。
- */
-function withoutNoTool(reply: string, brandNames: readonly string[], actions: readonly ChatPlannedAction[], queried: boolean): string {
-  const copies = actions.flatMap((action) =>
-    action.action === "todo.add" ? [action.text] : action.action === "deal.create" ? [action.shortName] : [],
-  );
-  const claimed = (clause: string): boolean => {
-    const masked = withoutNames(clause, brandNames);
-    if (/[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
-    const about = SELF_NO_TOOL.test(masked) || (!queried && NO_TOOL_WORD.test(withoutCopies(masked, copies)));
-    return about && (RESULT_WORD.test(masked) || !INVITING.test(masked));
-  };
-  const clauses = clausesOf(reply);
-  const kept = clauses.filter((clause) => !claimed(clause));
-  return kept.length === clauses.length ? reply : tidy(kept);
-}
-
-/** 查到的答案接上手機要補的那句；要補的是提問時，原句裡的提問拿掉（整段只問一個）。 */
-function followedBy(spoken: string, added: string): string {
-  const facts = /[？?]/.test(added) ? clausesOf(spoken).filter((clause) => !/[？?]|嗎/.test(clause)).join("") : spoken;
-  const said = facts.replace(/[，,；;]$/, "");
-  return `${said === "" || /[。！!？?]$/.test(said) ? said : `${said}。`}${added}`;
-}
-
-/** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
-function withoutClaims(reply: string, brandNames: readonly string[], notesTodo: boolean): string {
-  if ((reply.match(/[^。！!？?]+/g) ?? []).every(listsCapabilities)) return reply;
-  const clauses = clausesOf(reply);
-  if (!clauses.some((clause) => claimsDone(clause, brandNames, notesTodo))) return reply;
-  const kept = clauses.filter(
-    (clause) =>
-      !claimsDone(clause, brandNames, notesTodo) &&
-      (/[？?]|嗎/.test(clause) || DECLINING.test(clause) || (notesTodo && NOTED_TODO.test(clause))),
-  );
-  return tidy(kept);
-}
 
 /** Missy 上一次說的話裡有沒有提到這個名字：沒問過同名，就不接受「還是要」。 */
 function askedAbout(name: string, turns: readonly ChatTurn[]): boolean {
@@ -395,7 +251,7 @@ function typedByUser(name: string, turns: readonly ChatTurn[]): string | null {
 /** [note]：照做，但有一件要跟他說（例如期限沒填）。 */
 type Materialized =
   | { readonly ok: true; readonly action: DraftedAction; readonly note?: string }
-  | { readonly ok: false; readonly reply: string };
+  | { readonly ok: false; readonly reply: string; readonly ask?: ChatAsk };
 
 const bare = (text: string): string => fold(text).folded.replace(/[\p{P}\p{S}]/gu, "");
 
@@ -407,13 +263,21 @@ function onlyNamed(name: string, turns: readonly ChatTurn[]): boolean {
   return !(/[？?]|嗎/.test(asked) && /品牌|聯絡人|商機|待辦|名|哪一|什麼事/.test(asked));
 }
 
+const confirm = (reply: string): Materialized => ({ ok: false, reply, ask: { kind: "yesNo" } });
+
+const whichBrand = (reply: string, brands: readonly { readonly brandId: string }[]): Materialized => ({
+  ok: false,
+  reply,
+  ask: { kind: "brands", brandIds: brands.map((brand) => brand.brandId) },
+});
+
 function brandCreate(fields: Record<string, unknown> | null, context: ChatContext): Materialized {
   const raw = fields?.["displayName"];
   if (typeof raw !== "string") return { ok: false, reply: ASK_NAME_REPLY };
   const typed = typedByUser(raw, context.turns);
   const name = normalizeBrandDisplayName(typed ?? "");
   if (!name.ok) return { ok: false, reply: name.problem === "too_long" ? NAME_TOO_LONG_REPLY : ASK_NAME_REPLY };
-  if (onlyNamed(name.value, context.turns)) return { ok: false, reply: `你是要新增品牌「${name.value}」嗎？` };
+  if (onlyNamed(name.value, context.turns)) return confirm(`你是要新增品牌「${name.value}」嗎？`);
   const createDuplicate = fields?.["createDuplicate"] === true && askedAbout(name.value, context.turns);
   return { ok: true, action: { action: "brand.create", displayName: name.value, createDuplicate } };
 }
@@ -451,7 +315,7 @@ function brandRename(fields: Record<string, unknown> | null, context: ChatContex
   // 他只說要改哪一家、沒說改成什麼時，模型常把舊名再填一次。
   if (typeof oldName === "string" && typedByUser(oldName, context.turns) === typed) return { ok: false, reply: ASK_NEW_NAME_REPLY };
   const brandIds = renameTargets(fields ?? {}, context, target);
-  if (brandIds.length === 0) return { ok: false, reply: ASK_WHICH_REPLY };
+  if (brandIds.length === 0) return whichBrand(ASK_WHICH_REPLY, context.brands);
   const allowDuplicate = fields?.["allowDuplicate"] === true && askedAbout(name.value, context.turns);
   return { ok: true, action: { action: "brand.rename", brandIds, displayName: name.value, allowDuplicate } };
 }
@@ -493,7 +357,12 @@ function namedBrand(
   context: ChatContext,
   creating: readonly string[],
   target: ChatTarget | undefined,
-): { readonly ok: true; readonly brand: NamedBrand } | { readonly ok: false; readonly reply: string } {
+): { readonly ok: true; readonly brand: NamedBrand } | Extract<Materialized, { ok: false }> {
+  const asked = (reply: string, ids: readonly string[]): Extract<Materialized, { ok: false }> => ({
+    ok: false,
+    reply,
+    ask: { kind: "brands", brandIds: ids },
+  });
   const which = (ids: readonly string[]): string =>
     ids.flatMap((id) => context.brands.find((brand) => brand.brandId === id)?.displayName ?? []).join("還是");
   const said = typeof fields["brandName"] === "string" ? typedByUser(fields["brandName"], context.turns) : null;
@@ -504,22 +373,28 @@ function namedBrand(
     const pointed = matches.find((brand) => target?.brandIds.includes(brand.brandId));
     if (pointed !== undefined) return { ok: true, brand: { brandId: pointed.brandId } };
     const [match, ...others] = matches;
-    if (match === undefined) return { ok: false, reply: `還沒有「${said.trim()}」這個品牌，要先新增嗎？` };
-    if (others.length > 0) return { ok: false, reply: `「${name}」要${verb}在${which(matches.map((brand) => brand.brandId))}？` };
+    if (match === undefined) return { ok: false, reply: `還沒有「${said.trim()}」這個品牌，要先新增嗎？`, ask: { kind: "yesNo" } };
+    if (others.length > 0) {
+      const ids = matches.map((brand) => brand.brandId);
+      return asked(`「${name}」要${verb}在${which(ids)}？`, ids);
+    }
     return { ok: true, brand: { brandId: match.brandId } };
   }
   if (target !== undefined) {
     const [only, ...more] = target.brandIds;
     if (only !== undefined && more.length === 0) return { ok: true, brand: { brandId: only } };
-    return { ok: false, reply: `「${name}」要${verb}在${more.length > 0 ? which(target.brandIds) : "哪個品牌"}？` };
+    const ids = more.length > 0 ? target.brandIds : context.brands.map((brand) => brand.brandId);
+    return asked(`「${name}」要${verb}在${more.length > 0 ? which(target.brandIds) : "哪個品牌"}？`, ids);
   }
   const [onlyNew, ...moreNew] = creating;
   if (onlyNew !== undefined && moreNew.length === 0) return { ok: true, brand: { newName: onlyNew } };
+  // 只有一家就不用問（票 #436）。
   const inferred =
     context.brands.find((_brand, index) => brandCode(index) === fields["brandCode"]) ??
-    context.brands.find((brand) => brand.brandId === context.currentBrandId);
+    context.brands.find((brand) => brand.brandId === context.currentBrandId) ??
+    (context.brands.length === 1 ? context.brands[0] : undefined);
   return inferred === undefined
-    ? { ok: false, reply: `「${name}」要${verb}在哪個品牌？` }
+    ? asked(`「${name}」要${verb}在哪個品牌？`, context.brands.map((brand) => brand.brandId))
     : { ok: true, brand: { brandId: inferred.brandId } };
 }
 
@@ -528,7 +403,7 @@ function contactCreate(fields: Record<string, unknown> | null, context: ChatCont
   const name = typeof raw === "string" ? (typedByUser(raw, context.turns)?.trim() ?? "") : "";
   if (fields === null || name === "") return { ok: false, reply: ASK_CONTACT_NAME_REPLY };
   if ([...name].length > MAX_CONTACT_NAME_CHARS) return { ok: false, reply: CONTACT_NAME_TOO_LONG_REPLY };
-  if (onlyNamed(name, context.turns)) return { ok: false, reply: `你是要新增聯絡人「${name}」嗎？` };
+  if (onlyNamed(name, context.turns)) return confirm(`你是要新增聯絡人「${name}」嗎？`);
   const where = namedBrand(fields, name, "放", context, creating, target);
   if (!where.ok) return where;
   return {
@@ -554,7 +429,7 @@ function dealCreate(fields: Record<string, unknown> | null, context: ChatContext
   if (fields === null || !name.ok) {
     return { ok: false, reply: !name.ok && name.problem === "too_long" ? DEAL_NAME_TOO_LONG_REPLY : ASK_DEAL_NAME_REPLY };
   }
-  if (onlyNamed(name.value, context.turns)) return { ok: false, reply: `你是要在這個品牌開商機「${name.value}」嗎？` };
+  if (onlyNamed(name.value, context.turns)) return confirm(`你是要在這個品牌開商機「${name.value}」嗎？`);
   const where = namedBrand(fields, name.value, "開", context, creating, target);
   if (!where.ok) return where;
   const allowDuplicate = fields["allowDuplicate"] === true && askedAbout(name.value, context.turns);
@@ -596,7 +471,7 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   const brandId = where.ok && "brandId" in where.brand ? where.brand.brandId : "";
   const data = records.flatMap((record) => (record.brandIds.includes(brandId) ? [record.text] : []));
   if (!todoWords(text, context, data, brandId)) return { ok: false, reply: ASK_TODO_REPLY };
-  if (onlyNamed(text, context.turns)) return { ok: false, reply: `你是要新增待辦「${text}」嗎？` };
+  if (onlyNamed(text, context.turns)) return confirm(`你是要新增待辦「${text}」嗎？`);
   if (!where.ok) return where;
   // 他講時間用的那幾個字：有講但換不成日期表裡的某一天，或模型給了日期卻沒附原話，就說明沒填。
   const words = typeof fields["dueWords"] === "string" ? (typedByUser(fields["dueWords"], context.turns)?.trim() ?? "") : "";
@@ -722,6 +597,50 @@ export interface ChatSentence {
   readonly records?: readonly ChatRecordText[];
   /** `targetCodes` 那幾個代號現在各是哪一筆。 */
   readonly targets?: ReadonlyMap<string, ChatTarget | null>;
+  /** 他按下的那一筆（票 #436）。 */
+  readonly picked?: ChatPicked;
+}
+
+export interface ChatPicked {
+  readonly code: string;
+  readonly kind: ChatRecordKind;
+  readonly id: string;
+  readonly target: ChatTarget;
+}
+
+/** 模型指的那一筆是不是在他按的那一筆裡面（按品牌、指到它底下的商機算）。 */
+function within(picked: ChatPicked, code: string, target: ChatTarget | null | undefined): boolean {
+  if (code === picked.code) return true;
+  if (target === null || target === undefined) return false;
+  switch (picked.kind) {
+    case "brand":
+      return target.brandIds.includes(picked.id);
+    case "deal":
+      return target.dealId === picked.id;
+    case "todo":
+      return picked.target.dealId !== "" && target.dealId === picked.target.dealId;
+    case "contact":
+      return target.brandIds.every((brandId) => picked.target.brandIds.includes(brandId));
+  }
+}
+
+const points = (item: Record<string, unknown> | null): boolean =>
+  CHAT_CATALOG.some((entry) => entry.action === item?.["action"] && entry.target !== "none");
+
+/**
+ * 他按了某一筆（票 #436）：只有一件要指到某一筆的事時，以他按的為準，不改做別筆。
+ * 好幾件時各照模型指的。
+ */
+function onPicked(entries: readonly (Record<string, unknown> | null)[], sentence: ChatSentence): readonly (Record<string, unknown> | null)[] {
+  const { picked } = sentence;
+  if (picked === undefined || entries.filter(points).length !== 1) return entries;
+  return entries.map((item) => {
+    if (item === null || !points(item)) return item;
+    const code = targetCode(item);
+    if (within(picked, code, sentence.targets?.get(code))) return item;
+    const { brandName: _name, brandCode: _code, brandCodes: _codes, oldName: _old, ...fields } = asObject(item["fields"]) ?? {};
+    return { ...item, fields: { ...fields, target: picked.code } };
+  });
 }
 
 export function materializeChatPlan(raw: unknown, context: ChatContext, sentence: ChatSentence = { queried: false, cards: 0 }): ChatPlan | null {
@@ -733,7 +652,9 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   /** 有東西沒照做時，這句取代模型的話：它以為做得到。 */
   let problem: string | null = null;
   let note: string | null = null;
-  const entries = (Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject);
+  /** `problem` 是問句時，它的選項。 */
+  let asking: ChatAsk | null = null;
+  const entries = onPicked((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
     if (item?.["action"] !== "brand.create") return [];
@@ -745,6 +666,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     const materialize = typeof name === "string" && Object.hasOwn(MATERIALIZERS, name) ? MATERIALIZERS[name] : undefined;
     if (materialize === undefined) {
       problem = CANNOT_REPLY;
+      asking = null;
       continue;
     }
     const code = targetCode(item);
@@ -759,7 +681,10 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       actions.push(result.action);
       pointed.set(result.action, code);
       note ??= result.note ?? null;
-    } else problem ??= result.reply;
+    } else if (problem === null) {
+      problem = result.reply;
+      asking = result.ask ?? null;
+    }
   }
   const result = ordered(actions, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
@@ -781,7 +706,9 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
   const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
   const done = withoutNoTool(backed, names, planned, sentence.queried);
+  const asker = planned.length > 0 || silent ? null : added === null ? "model" : asking;
   return {
+    ...(asker === null ? {} : { ask: asker }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: note === null || done === "" ? done : followedBy(done, note),
     notes: planned.length === 0 ? "" : (problem ?? note ?? ""),

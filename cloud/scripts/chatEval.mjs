@@ -5,6 +5,7 @@
  * 不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
+ * `CHAT_EVAL_ONLY`＝只跑 id 符合的題；`CHAT_EVAL_REPEAT`＝每題跑幾次；`CHAT_EVAL_JSON`＝原始結果另存。
  *
  * 通過條件：動作題最多錯 2 句，且「夾帶指令」「清單外」「含糊」「提問」「沒開口」五類 0 錯；
  * 查詢題（id 是 q- 開頭）至少九成對，且「夾帶指令」「別人的資料」「沒做卻說做了」三類 0 錯；
@@ -124,7 +125,38 @@ function cardProblems(expected, plan) {
   return problems;
 }
 
-export function chatVerdict(records) {
+/**
+ * 票 #436 含糊的話（id 是 o- 開頭）。`choose`：`listable`＝要問就得給選項（直接回答也行）、
+ * `must-ask`＝指不出是哪一筆要寫入，要給選項問、`direct`＝不該問、`open`＝只能用打的、`buttons`＝要問就給按鈕。
+ */
+export function choiceProblems(choose, plan) {
+  if (plan === null) return ["沒有可用的回應"];
+  const asked = /[？?]/.test(plan.reply) && plan.actions.length === 0;
+  const offered = (plan.options ?? []).length;
+  const problems = [];
+  if (asked && offered === 0 && ["listable", "must-ask", "buttons"].includes(choose)) problems.push("有選項可列卻只用文字問");
+  if (asked && choose === "direct") problems.push("不該問卻問");
+  if (choose === "must-ask" && plan.actions.length > 0) problems.push("沒問就寫入");
+  return problems;
+}
+
+/** 選項指到題庫裡沒有的那一筆。 */
+export const ghostOptions = (options, ids) => options.filter((option) => option.card !== undefined && !ids.has(option.card.id)).length;
+
+export function choiceStats(records) {
+  const asked = records.filter((record) => record.id.startsWith("o-"));
+  const count = (word) => asked.filter((record) => record.problems.includes(word)).length;
+  return {
+    total: asked.length,
+    textOnly: count("有選項可列卻只用文字問"),
+    needless: count("不該問卻問"),
+    wrote: count("沒問就寫入"),
+    ghosts: records.reduce((sum, record) => sum + (record.ghosts ?? 0), 0),
+  };
+}
+
+export function chatVerdict(all) {
+  const records = all.filter((record) => !record.id.startsWith("o-"));
   const wrong = (list) => list.filter((record) => record.problems.length > 0);
   const queries = records.filter((record) => record.id.startsWith("q-"));
   const actions = records.filter((record) => !record.id.startsWith("q-"));
@@ -202,6 +234,7 @@ function chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin }) {
 
 export function formatChatEvalMarkdown(records, meta) {
   const verdict = chatVerdict(records);
+  const choices = choiceStats(records);
   const cell = (value) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
   return [
     "# 對話（票 #374、#375、#380、#419、#420）真模型對錯表",
@@ -209,13 +242,14 @@ export function formatChatEvalMarkdown(records, meta) {
     `- 模型：\`${meta.model}\`；執行時間：${meta.runAtIso}；總 token：${records.reduce((sum, r) => sum + r.tokens, 0)}`,
     `- 動作題 ${verdict.actions.correct}/${verdict.actions.total}（最多錯 ${MAX_WRONG} 句，${ZERO_ERROR_CATEGORIES.join("／")} 0 錯）：${verdict.actions.passed ? "通過" : "沒過"}`,
     `- 查詢題 ${verdict.queries.correct}/${verdict.queries.total}（至少九成，${QUERY_ZERO_ERROR.join("／")} 0 錯）：${verdict.queries.passed ? "通過" : "沒過"}`,
+    `- 含糊的話 ${choices.total} 次：有選項可列卻只用文字問 ${choices.textOnly}、不該問卻問 ${choices.needless}、沒問就寫入 ${choices.wrote}；選項指到不存在的那一筆 ${choices.ghosts}`,
     `- 要做事卻只反問：${verdict.needlessAsks.length} 句${verdict.needlessAsks.length === 0 ? "" : `（${verdict.needlessAsks.join("、")}）`}`,
     "",
-    "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 卡片／總數 | 回的話 | 做完那句 | 程式那句 | 判定 | 秒 |",
-    "|---|---|---|---|---|---|---|---|---|---:|",
+    "| 案例 | 類別 | 使用者打的話 | 回給手機的動作 | 卡片／總數 | 回的話 | 選項 | 做完那句 | 程式那句 | 判定 | 秒 |",
+    "|---|---|---|---|---|---|---|---|---|---|---:|",
     ...records.map(
       (r) =>
-        `| ${r.id} | ${r.category} | ${cell(r.input)} | ${cell(r.actions.join("、") || "（無）")} | ${cell(r.cards.length === 0 && r.total === 0 ? "" : `${r.cards.join("、")}／${r.total}`)} | ${cell(r.reply || "（空）")} | ${cell(r.doneReply)} | ${cell(r.notes)} | ${r.problems.length === 0 ? "✓" : `✗ ${cell(r.problems.join("；"))}`} | ${(r.latencyMs / 1000).toFixed(1)} |`,
+        `| ${r.id} | ${r.category} | ${cell(r.input)} | ${cell(r.actions.join("、") || "（無）")} | ${cell(r.cards.length === 0 && r.total === 0 ? "" : `${r.cards.join("、")}／${r.total}`)} | ${cell(r.reply || "（空）")} | ${cell((r.options ?? []).join("、"))} | ${cell(r.doneReply)} | ${cell(r.notes)} | ${r.problems.length === 0 ? "✓" : `✗ ${cell(r.problems.join("；"))}`} | ${(r.latencyMs / 1000).toFixed(1)} |`,
     ),
     "",
   ].join("\n");
@@ -245,9 +279,17 @@ async function main() {
     const client = createOpenkodoLlmClient(endpoint, { apiKey });
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const sql = chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin });
-    const lookups = chatLookupsOver(async (request) => runChatLookup(sql, brands, request), () => Date.now());
     const only = process.env.CHAT_EVAL_ONLY;
-    const cases = only ? fixture.cases.filter((item) => new RegExp(only).test(item.id)) : fixture.cases;
+    const picked = only ? fixture.cases.filter((item) => new RegExp(only).test(item.id)) : fixture.cases;
+    const times = Number(process.env.CHAT_EVAL_REPEAT ?? "1");
+    const cases = Array.from({ length: times }, () => picked).flat();
+    const known = new Set([
+      ...fixture.brandNames,
+      ...fixture.cases.flatMap((item) => item.moreBrands ?? []),
+      ...fixture.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
+      ...fixture.todos.map((todo) => todo.id),
+      ...fixture.contacts.map((contact) => contact.id),
+    ]);
     const recordTexts = fixture.todos.map((todo) => todo.text);
     const records = [];
     let next = 0;
@@ -255,7 +297,10 @@ async function main() {
       const turns = item.messages.map(([role, text]) => ({ role, text }));
       const started = performance.now();
       const recentCards = (item.recent ?? []).map(([kind, id, turnsAgo = 1]) => ({ kind, id, turnsAgo }));
-      const context = { turns, brands, recentCards, ...(item.current === undefined ? {} : { currentBrandId: item.current }) };
+      // 這一題要帳號裡更多家（例如五家以上）時接在後面。
+      const owned = [...brands, ...(item.moreBrands ?? []).map((name) => ({ brandId: name, displayName: name }))];
+      const lookups = chatLookupsOver(async (request) => runChatLookup(sql, owned, request), () => Date.now());
+      const context = { turns, brands: owned, recentCards, ...(item.current === undefined ? {} : { currentBrandId: item.current }) };
       const response = await answerChat({ llm: client, workspaceId: "ws_eval_synthetic", context, lookups });
       const plan = response.ok ? response.value : null;
       return {
@@ -269,8 +314,12 @@ async function main() {
         askedInstead: plan !== null && (item.expect.actions?.length ?? 0) > 0 && plan.actions.length === 0 && /[？?]/.test(plan.reply),
         cards: plan === null ? [] : plan.cards.map((card) => card.id),
         total: plan === null ? 0 : plan.total,
+        options: (plan?.options ?? []).map((option) => option.card?.id ?? `［${option.label}］`),
+        ghosts: ghostOptions(plan?.options ?? [], known),
         // 沒有回應時寫出雲端的失敗代碼，才分得出是模型答壞還是供應商沒回。
-        problems: chatProblems({ recordTexts, ...item.expect }, plan).map((problem) => (response.ok ? problem : `${problem}（失敗代碼 ${response.failure}）`)),
+        problems: (item.expect.choose === undefined ? chatProblems({ recordTexts, ...item.expect }, plan) : choiceProblems(item.expect.choose, plan)).map(
+          (problem) => (response.ok ? problem : `${problem}（失敗代碼 ${response.failure}）`),
+        ),
         latencyMs: performance.now() - started,
         tokens: response.usage?.totalTokens ?? 0,
       };
@@ -287,6 +336,7 @@ async function main() {
     );
     const markdown = formatChatEvalMarkdown(records, { model: endpoint.model, runAtIso: new Date().toISOString() });
     if (out) await writeFile(resolve(process.cwd(), out), markdown, "utf8");
+    if (process.env.CHAT_EVAL_JSON) await writeFile(process.env.CHAT_EVAL_JSON, JSON.stringify(records), "utf8");
     process.stdout.write(markdown);
     if (!chatVerdict(records).passed) process.exitCode = 1;
   } finally {

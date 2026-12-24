@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -60,6 +65,9 @@ import com.toptomcruise.missy.v2.designsystem.LocalMissySheetTopInset
 import com.toptomcruise.missy.v2.designsystem.MissyChatContainer
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
+import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySizes
+import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.chatKeyboardPadding
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -158,13 +166,75 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
     } else {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
-            item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
-            item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
-            item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
-            item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
+            ChatCards(item, canAct, online, actions)
+            if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
         }
     }
+}
+
+@Composable
+private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, actions: T1Actions) {
+    item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
+    item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
+    item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
+    item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
+}
+
+/** 票 #436：問句下面的選項。某一筆＝原本的卡片加一顆鈕；其他是一排按鈕。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatChoiceList(choices: List<ChatChoiceView>, canAct: Boolean, online: Boolean, actions: T1Actions) {
+    val (cards, words) = choices.partition { it.card != null }
+    cards.forEach { choice ->
+        choice.card?.let { card ->
+            ChatCards(card, canAct, online, actions)
+            card.retryLabel?.let { label ->
+                SmallPillButton(label, onClick = { actions.retryChat(card.id) }, enabled = canAct)
+            }
+        }
+        ChatChoiceButton(choice, canAct, actions)
+    }
+    if (words.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            words.forEach { ChatChoiceButton(it, canAct, actions) }
+        }
+    }
+}
+
+/** 按過的那一個不是按鈕：墨底打勾；其他反灰。 */
+@Composable
+private fun ChatChoiceButton(choice: ChatChoiceView, canAct: Boolean, actions: T1Actions) {
+    val spoken = choice.name?.let { "${choice.label}：$it" } ?: choice.label
+    if (choice.chosen) {
+        // 外框和旁邊的膠囊按鈕一樣高（48dp），並排才不會高低不齊。
+        Box(
+            Modifier.testTag("chat-option-chosen:${choice.id}")
+                .clearAndSetSemantics { contentDescription = "已選：$spoken" }
+                .heightIn(min = MissySizes.minTouch),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier.heightIn(min = MissySizes.smallPillMinHeight)
+                    .background(MissyColors.textPrimary, RoundedCornerShape(MissyRadii.cell))
+                    .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.textInverse, modifier = Modifier.size(16.dp))
+                Text(noOrphan(choice.label), style = MissyType.label, color = MissyColors.textInverse)
+            }
+        }
+        return
+    }
+    SmallPillButton(
+        choice.label,
+        onClick = { actions.retryChat(choice.id) },
+        enabled = canAct && choice.open,
+        modifier = Modifier
+            .testTag(if (choice.open) "chat-retry:${choice.id}" else "chat-option-off:${choice.id}")
+            .semantics { contentDescription = spoken },
+    )
 }
 
 /** 品牌卡就是品牌清單那一列（[BrandRow]）；下面多一顆「復原」。 */

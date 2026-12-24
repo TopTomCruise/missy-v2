@@ -54,6 +54,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
+    private val lines = ChatLines(brandNames, contacts, deals, todos, found, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null
     private var asking: String? = null
@@ -71,35 +72,7 @@ internal class ChatController(
 
     fun view(): ChatView {
         val data = repository() ?: return ChatView(online = online())
-        val brands = brandNames.list()
-        val rows = brands.rows.associateBy { it.brandId }
-        // 送出中的記號、收掉之後沒字沒卡的那幾筆不畫。
-        val entries = data.chat.log.entries().filterNot {
-            it.state in MARKS || it.kind == ChatKind.MISSY && it.state == ChatState.DONE && it.text.isEmpty()
-        }
-        val items = entries.map { entry ->
-            when (entry.kind) {
-                ChatKind.USER -> {
-                    // 還在送的只有 working 裡那一則；其他沒做完的（切走、被關掉）都能再送一次。
-                    val stuck = entry.state != ChatState.DONE && entry.id !in working
-                    ChatItemView(
-                        entry.id,
-                        mine = true,
-                        text = entry.text,
-                        failure = "沒送成功".takeIf { stuck },
-                        retryLabel = "再送一次".takeIf { stuck },
-                    )
-                }
-                ChatKind.MISSY -> ChatItemView(
-                    entry.id,
-                    mine = false,
-                    text = entry.text,
-                    retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
-                        ?.takeIf { entry.id !in working },
-                )
-                ChatKind.CARD -> cardItem(data, entry, rows, brands.ready)
-            }
-        }
+        val (entries, items) = lines.build(data, brandNames.list())
         return ChatView(
             items = items,
             draft = draft,
@@ -111,66 +84,6 @@ internal class ChatController(
             notice = notice,
             renaming = brandNames.chatPanelView(),
             renamingDeal = deals.renaming(),
-        )
-    }
-
-    /** 查到的卡（FOUND）照手機上那一份畫；其他是這段對話自己做的事。 */
-    private fun cardItem(data: MissyRepository, entry: ChatEntry, rows: Map<String, BrandRowView>, ready: Boolean): ChatItemView {
-        val looked = entry.state == ChatState.FOUND
-        val brand = if (looked) found.brand(data, entry, rows) else card(data, entry, rows, ready)
-        val contact = if (looked) found.contact(data, entry) else contacts.card(entry)
-        val deal = if (looked) found.deal(data, entry) else deals.card(entry)
-        val todo = if (looked) found.todo(data, entry) else todos.card(data, entry)
-        return ChatItemView(
-            entry.id,
-            mine = false,
-            text = entry.text,
-            // 「改到一半」要沒有任何事在做，才是真的卡住。
-            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry))?.takeIf {
-                entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
-            },
-            card = brand,
-            contact = contact,
-            deal = deal,
-            todo = todo,
-        )
-    }
-
-    private fun childLabel(entry: ChatEntry): String? = contacts.label(entry) ?: deals.label(entry) ?: todos.label(entry)
-
-    /** 改名卡下面那顆鈕；null＝沒有要他做的事。 */
-    private fun renameLabel(entry: ChatEntry): String? = when (entry.state) {
-        ChatState.RENAME_PICK -> "改這一個"
-        ChatState.RENAME_SAME -> "還是用這個名稱"
-        ChatState.RENAMING, ChatState.RENAME_FAILED -> "再試一次"
-        ChatState.RENAME_CONFLICT -> ChatRename.parse(entry.actions)?.let { "改成「${it.to}」" }
-        else -> null
-    }
-
-    private fun card(
-        data: MissyRepository,
-        entry: ChatEntry,
-        rows: Map<String, BrandRowView>,
-        ready: Boolean,
-    ): ChatBrandCardView? {
-        val id = entry.card?.takeIf { it.kind == ChatCard.BRAND }?.id ?: return null
-        if (entry.state == ChatState.UNDONE) return ChatBrandCardView(id, row = null, note = "已復原")
-        val row = rows[id]
-        return ChatBrandCardView(
-            brandId = id,
-            row = row,
-            note = when {
-                row == null -> if (ready) "已刪除" else "正在讀取品牌…"
-                entry.state == ChatState.RENAME_UNDONE -> "已復原"
-                entry.state == ChatState.USED -> BrandUndoResult.IN_USE
-                else -> null
-            },
-            canUndo = row != null && when (entry.state) {
-                ChatState.CREATED -> data.chat.brandUnused(id)
-                // 名稱還是這次改成的那個、之後也沒再改過（改回同名也算改過）。
-                ChatState.RENAMED -> ChatRename.parse(entry.actions)?.let { brandNames.seen(id) == BrandSeen(it.to, it.base + 1) } == true
-                else -> false
-            },
         )
     }
 
@@ -203,18 +116,22 @@ internal class ChatController(
 
     fun retry(entryId: String) {
         val data = repository() ?: return
-        val entry = data.chat.log.entry(entryId) ?: return
         if (working.isNotEmpty() || !online()) return
+        if ('#' in entryId) {
+            choose(data, entryId)
+            return
+        }
+        val entry = data.chat.log.entry(entryId) ?: return
         notice = null
         if (entry.state == ChatState.FOUND) {
             found.retry(entry)
         } else if (entry.kind == ChatKind.USER && entry.state != ChatState.DONE) {
             val again = entry.copy(state = ChatState.SENDING)
             data.chat.log.update(again)
-            work(data, entry.id) { turn(data, again) }
+            work(data, entry.id) { speak(data, again) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
-        } else if (renameLabel(entry) != null) {
+        } else if (lines.renameLabel(entry) != null) {
             work(data, entry.id) { applyRename(data, entry) }
         } else if (contacts.label(entry) != null) {
             work(data, entry.id) { again(data, entry, contacts) }
@@ -227,6 +144,75 @@ internal class ChatController(
                 if (repository() === data) again(data, entry, todos)
             }
         }
+    }
+
+    /** 票 #436：按選項＝他說了那句話。[optionId]＝題目編號#第幾個。 */
+    private fun choose(data: MissyRepository, optionId: String) {
+        if (optionId.startsWith(READ)) {
+            val (questionId, index) = optionId.removePrefix(READ).split('#').let { it[0] to it[1].toInt() }
+            val choice = ChatChoices.parse(data.chat.log.entry(questionId)?.actions).getOrNull(index) ?: return
+            lines.choiceCard(optionId.removePrefix(READ), choice)?.let(found::retry)
+            return
+        }
+        val questionId = optionId.substringBeforeLast('#')
+        val index = optionId.substringAfterLast('#').toIntOrNull() ?: return
+        val all = data.chat.log.entries()
+        val question = all.firstOrNull { it.id == questionId && it.state == ChatState.ASKED } ?: return
+        val choice = ChatChoices.parse(question.actions).getOrNull(index) ?: return
+        if (!ChatChoices.open(all, questionId)) return
+        notice = null
+        val card = lines.choiceCard(optionId, choice)
+        // 某一筆：他說的是那一筆現在的名字。
+        val name = card?.takeIf { choice.pending == null }?.let { lines.nameOf(data, it, brandNames.list()) }
+        val entry = ChatEntry(
+            id = ChatChoices.pickId(questionId, index),
+            kind = ChatKind.USER,
+            text = name ?: choice.label,
+            state = ChatState.SENDING,
+            card = card?.card,
+            createdAtMs = clock(),
+        )
+        data.chat.log.add(entry)
+        work(data, entry.id) { speak(data, entry) }
+    }
+
+    /** 他的一句話：打字或按選項。手機自己做得到的那種選項直接做，其他問雲端。 */
+    private suspend fun speak(data: MissyRepository, entry: ChatEntry) {
+        val picked = if (ChatChoices.isPick(entry.id)) ChatChoices.picked(data.chat.log.entries(), entry.id) else null
+        val choice = picked?.let { (question, index) -> ChatChoices.parse(question.actions).getOrNull(index) }
+        val pending = choice?.pending
+        if (picked == null || pending == null) {
+            turn(data, entry)
+            return
+        }
+        act(data, picked.first.id.substringBeforeLast(':'), pending)
+        if (repository() === data) data.chat.log.update(entry.copy(state = ChatState.DONE))
+    }
+
+    /** 做選好的那一件，結果寫在 [slot]；做到一半被關掉再送一次，只做還沒做完的。 */
+    private suspend fun act(data: MissyRepository, slot: String, pending: String) {
+        val known = data.chat.log.entry(slot)
+        val rename = ChatRename.parse(pending)
+        if (rename != null) {
+            val entry = known ?: ChatEntry(
+                slot, ChatKind.CARD, "", ChatState.RENAME_PICK, ChatCard(ChatCard.BRAND, rename.brandId), pending, clock(),
+            ).also(data.chat.log::add)
+            if (entry.state == ChatState.RENAME_PICK || entry.state == ChatState.RENAMING) applyRename(data, entry)
+            return
+        }
+        val child = when (parse(pending)?.actionsList?.firstOrNull()?.fieldsCase) {
+            ChatAction.FieldsCase.TODO_ADD -> todos
+            ChatAction.FieldsCase.CONTACT_CREATE -> contacts
+            ChatAction.FieldsCase.DEAL_CREATE -> deals
+            else -> return
+        }
+        val entry = when {
+            known == null -> ChatEntry(slot, ChatKind.MISSY, "", ChatState.DONE, actions = pending, createdAtMs = clock())
+            child.unfinished(known) -> known
+            else -> return
+        }
+        if (child === todos) todos.failedDealStep(data, entry)?.let { again(data, it, deals) }
+        if (repository() === data) again(data, entry, child)
     }
 
     /** 要先建的品牌沒建成就先重試那一步，再做這一件。 */
@@ -346,17 +332,25 @@ internal class ChatController(
             .addAllMessages(messages)
             .setCurrentBrandId(currentBrandId().orEmpty())
             .addAllRecentCards(recentCards(data, entry))
+            .apply { if (ChatChoices.isPick(entry.id)) entry.card?.let { cardRef(it, 0) }?.let(::setPicked) }
             .build()
     }
 
     /** 票 #420：最近幾則訊息拿出的卡片，照畫面順序；「第二個」「剛剛那家」指的是這些。 */
     private fun recentCards(data: MissyRepository, entry: ChatEntry): List<ChatCardRef> = data.chat.log.entries()
         .takeWhile { it.id != entry.id }
-        .filter { it.kind == ChatKind.CARD && it.card != null }
-        .groupBy { it.id.substringBefore(':') }
+        .flatMap { seen -> cardsOn(seen).map { seen.id.substringBefore(':') to it } }
+        .groupBy({ it.first }, { it.second })
         .values.reversed()
         .take(RECENT_CARD_MESSAGES)
-        .flatMapIndexed { ago, group -> group.mapNotNull { it.card?.let { card -> cardRef(card, ago + 1) } } }
+        .flatMapIndexed { ago, group -> group.distinct().mapNotNull { cardRef(it, ago + 1) } }
+
+    /** 這一筆紀錄畫面上拿出的卡片；選項卡片也算（票 #436）。 */
+    private fun cardsOn(entry: ChatEntry): List<ChatCard> = when {
+        entry.state == ChatState.ASKED -> ChatChoices.parse(entry.actions).mapNotNull { lines.choiceCard("", it)?.card }
+        entry.kind == ChatKind.CARD -> listOfNotNull(entry.card)
+        else -> emptyList()
+    }
 
     private fun cardRef(card: ChatCard, turnsAgo: Int): ChatCardRef? {
         val kind = FOUND_CARDS.entries.firstOrNull { it.value.first == card.kind }?.key ?: return null
@@ -372,6 +366,9 @@ internal class ChatController(
             .setReply(mask.unmask(response.reply) + lost)
             .setDoneReply(done)
             .setNotes(mask.unmask(response.notes) + lost)
+        response.optionsList.forEachIndexed { index, option ->
+            if (option.hasLabel()) plan.setOptions(index, option.toBuilder().setLabel(mask.unmask(option.label)))
+        }
         response.actionsList.forEachIndexed { index, action ->
             if (action.hasBrandCreate()) {
                 val name = mask.unmask(action.brandCreate.displayName)
@@ -422,10 +419,17 @@ internal class ChatController(
     private suspend fun execute(data: MissyRepository, entry: ChatEntry, plan: ChatTurnResponse) {
         // 票 #420：有寫入就先佔位，寫成了沒有要做完才知道，之前不顯示模型那句。
         val writes = plan.actionsList.indices.filter { plan.actionsList[it].fieldsCase in WRITES }
+        // 票 #436：問選擇題時選項跟著問句；有動作的回答沒有選項。
+        val choices = if (writes.isEmpty()) choicesIn(plan) else emptyList()
         if (writes.isNotEmpty() || plan.reply.isNotBlank()) {
-            say(data, "${entry.id}:reply", if (writes.isEmpty()) plan.reply else "", ChatState.DONE)
+            val text = if (writes.isEmpty()) plan.reply else ""
+            if (choices.size >= 2) {
+                say(data, "${entry.id}:reply", text, ChatState.ASKED, ChatChoices.write(choices))
+            } else {
+                say(data, "${entry.id}:reply", text, ChatState.DONE)
+            }
         }
-        showFound(data, entry.id, plan)
+        showFound(data, entry.id, plan, choices.mapNotNull { it.ref }.map { it.kind to it.id }.toSet())
         val saved = plan.toBuilder()
         val leaving = mutableListOf<ChatAction>()
         plan.actionsList.forEachIndexed { index, action ->
@@ -506,11 +510,18 @@ internal class ChatController(
     private fun written(data: MissyRepository, step: String): Boolean =
         listOf(step, "$step:ok", "$step:go").any { data.chat.log.entry(it)?.state in WRITTEN }
 
-    /** 票 #419：查詢拿出的卡片，一張一筆，只記是哪一筆。 */
-    private fun showFound(data: MissyRepository, userId: String, plan: ChatTurnResponse) {
+    /** 不認得的種類（更新的雲端）就不給按。 */
+    private fun choicesIn(plan: ChatTurnResponse): List<ChatChoice> = plan.optionsList.mapNotNull { option ->
+        if (!option.hasCard()) return@mapNotNull option.label.takeIf(String::isNotBlank)?.let { ChatChoice(it) }
+        PICK_WORDS[option.card.kind]?.let { ChatChoice.of(it, option.card) }
+    }
+
+    /** 票 #419：查詢拿出的卡片，一張一筆，只記是哪一筆。[asked]＝已經畫在選項上的那幾筆。 */
+    private fun showFound(data: MissyRepository, userId: String, plan: ChatTurnResponse, asked: Set<Pair<ChatCardKind, String>>) {
         // 不認得的種類（更新的雲端）就不畫。
         val refs = plan.cardsList.mapNotNull { ref -> FOUND_CARDS[ref.kind]?.let { it to ref } }
         refs.forEachIndexed { index, (found, ref) ->
+            if (ref.kind to ref.id in asked) return@forEachIndexed
             val card = ChatCard(found.first, ref.id)
             data.chat.log.add(
                 ChatEntry("$userId:card$index", ChatKind.CARD, "", ChatState.FOUND, card, ProtoJson.write(ref), clock()),
@@ -548,6 +559,8 @@ internal class ChatController(
                         brandId = row.brandId,
                     )
                 }
+                val choices = listOf(ChatChoice("另外建一個"), ChatChoice("不用了"))
+                say(data, "$id:ask-new", "", ChatState.ASKED, ChatChoices.write(choices))
                 return
             }
             onChecked(checked)
@@ -603,10 +616,8 @@ internal class ChatController(
             return
         }
         if (targets.size > 1) {
-            targets.forEachIndexed { at, target ->
-                val text = if (at == 0) "要改哪一個？" else ""
-                show(data, if (at == 0) id else "$id:$at", text, ChatState.RENAME_PICK, target.brandId, target.write())
-            }
+            val choices = targets.map { ChatChoice.of("改這一個", ChatCardKind.CHAT_CARD_KIND_BRAND, it.brandId, it.write()) }
+            say(data, "$id:ask-name", "要改哪一個？", ChatState.ASKED, ChatChoices.write(choices))
             return
         }
         val target = targets.single()
@@ -717,7 +728,6 @@ internal class ChatController(
         data.chat.log.add(ChatEntry(id, ChatKind.CARD, text, state, ChatCard(ChatCard.BRAND, brandId), actions, clock()))
 
     private companion object {
-        val MARKS = setOf(ChatState.CONTACT_SENDING, ChatState.DEAL_SENDING, ChatState.TODO_SENDING)
         /** 「剛剛那家」往回看幾則有卡片的訊息。 */
         const val RECENT_CARD_MESSAGES = 3
         const val RENAMED_TEXT = "改好了。"
@@ -742,47 +752,10 @@ internal class ChatController(
     }
 }
 
-/** 票 #374：對話畫面。[draftSeq] 變了＝控制器要輸入框換成 [draft]。 */
-data class ChatView(
-    val items: List<ChatItemView> = emptyList(),
-    val draft: String = "",
-    val draftSeq: Int = 0,
-    val online: Boolean = true,
-    val waiting: Boolean = false,
-    /** 等回覆時雲端說它正在查什麼。 */
-    val progress: String? = null,
-    /** 有一件事正在做（送、再試、復原）；這時其他鈕按了不會有反應，所以反灰。 */
-    val busy: Boolean = false,
-    val notice: String? = null,
-    /** 卡片上點名稱打開的改名面板。 */
-    val renaming: BrandNamePanelView? = null,
-    val renamingDeal: DealNamePanelView? = null,
-)
-
-data class ChatItemView(
-    val id: String,
-    val mine: Boolean,
-    val text: String,
-    val failure: String? = null,
-    val retryLabel: String? = null,
-    val card: ChatBrandCardView? = null,
-    val contact: ChatContactCardView? = null,
-    val deal: ChatDealCardView? = null,
-    val todo: ChatTodoCardView? = null,
-)
-
-/** 票 #419：雲端查到的卡片種類 → 對話紀錄裡的種類與量詞。 */
-private val FOUND_CARDS = mapOf(
-    ChatCardKind.CHAT_CARD_KIND_TODO to (ChatCard.TODO to "件"),
-    ChatCardKind.CHAT_CARD_KIND_BRAND to (ChatCard.BRAND to "家"),
-    ChatCardKind.CHAT_CARD_KIND_DEAL to (ChatCard.DEAL to "個"),
-    ChatCardKind.CHAT_CARD_KIND_CONTACT to (ChatCard.CONTACT to "位"),
-)
-
-/** [row] 是 null＝那一列不能點，只寫 [note]。 */
-data class ChatBrandCardView(
-    val brandId: String,
-    val row: BrandRowView?,
-    val note: String? = null,
-    val canUndo: Boolean = false,
+/** 選項卡片下面那顆鈕的字。 */
+private val PICK_WORDS = mapOf(
+    ChatCardKind.CHAT_CARD_KIND_TODO to "就這件",
+    ChatCardKind.CHAT_CARD_KIND_BRAND to "就這家",
+    ChatCardKind.CHAT_CARD_KIND_DEAL to "就這個",
+    ChatCardKind.CHAT_CARD_KIND_CONTACT to "就這位",
 )
