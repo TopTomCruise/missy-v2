@@ -11,7 +11,9 @@ import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.chatHiddenRecordings
 import com.toptomcruise.missy.v2.data.state.chatSourceThere
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Job
 
 /** 一句重點和它的出處。 */
@@ -38,6 +40,27 @@ private val BASIS_WORDS = mapOf(
     ChatSourceBasis.CHAT_SOURCE_BASIS_CUSTOMER_HOPE to "客戶希望",
 )
 
+/** 票 #421：出處 → 原本那一筆的畫面（和點卡片同一組動作）。 */
+internal fun openChatOrigin(source: ChatSource, screens: T1Actions, openNote: (dealId: String, noteId: String) -> Unit) {
+    screens.closeMissy()
+    val dealPage = { screens.openDealOf(source.brandId, source.dealId) }
+    when (source.kind) {
+        ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> screens.openDraftById(source.draftId, DraftTab.Meddic)
+        ChatSourceKind.CHAT_SOURCE_KIND_TODO -> screens.openTodoById(source.id)
+        ChatSourceKind.CHAT_SOURCE_KIND_NOTE -> {
+            dealPage()
+            openNote(source.dealId, source.id)
+        }
+        ChatSourceKind.CHAT_SOURCE_KIND_UPDATE -> {
+            dealPage()
+            screens.openUpdateRecord(source.id)
+        }
+        ChatSourceKind.CHAT_SOURCE_KIND_FACT, ChatSourceKind.CHAT_SOURCE_KIND_DEAL ->
+            if (source.dealId.isEmpty()) screens.openDraftById(source.draftId, DraftTab.Summary) else dealPage()
+        else -> screens.openDraftById(source.draftId, DraftTab.Summary)
+    }
+}
+
 /**
  * 票 #421：查往來紀錄的重點。跟那句回話存在同一筆對話紀錄裡；按出處先確認那一筆還在，才打開原本的畫面。
  */
@@ -48,7 +71,7 @@ internal class ChatSources(
     private val open: (ChatSource) -> Unit,
     private val launchBound: (suspend () -> Unit) -> Job,
     private val rebuild: () -> Unit,
-    private val today: () -> LocalDate,
+    private val clock: () -> Long,
 ) {
     private val notes = mutableMapOf<String, String>()
     /** 最後按的那一顆；晚到的前一顆不換畫面。 */
@@ -113,10 +136,11 @@ internal class ChatSources(
 
     private fun label(source: ChatSource, kind: String): String {
         val date = runCatching { LocalDate.parse(source.date) }.getOrNull()
+        val today = Instant.ofEpochMilli(clock()).atZone(ZoneId.systemDefault()).toLocalDate()
         val day = when (date) {
             null -> ""
-            today() -> "今天 "
-            today().plusDays(1) -> "明天 "
+            today -> "今天 "
+            today.plusDays(1) -> "明天 "
             else -> "${T1Format.date(date)} "
         }
         val basis = BASIS_WORDS[source.basis]?.let { "（$it）" }.orEmpty()

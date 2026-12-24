@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
-import com.toptomcruise.missy.v2.ChatSource
-import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
@@ -384,14 +382,7 @@ class T1Presenter(
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
         found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), brandNames, dealNames, contactEditor.cards, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
-        sources = ChatSources(
-            repository = { this.repository },
-            attended = { missyStep != null && foreground },
-            open = ::openChatOrigin,
-            launchBound = { block -> boundScope.launch { block() } },
-            rebuild = { rebuild() },
-            today = { java.time.Instant.ofEpochMilli(clock.nowMs()).atZone(java.time.ZoneId.systemDefault()).toLocalDate() },
-        ),
+        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
@@ -2325,28 +2316,6 @@ class T1Presenter(
     }
 
     override fun openChatSource(sourceId: String) = chat.openSource(sourceId)
-
-    /** 票 #421：對話的出處 → 原本那一筆的畫面。 */
-    private fun openChatOrigin(source: ChatSource) {
-        closeMissy()
-        val dealPage = { openDealOf(source.brandId, source.dealId) }
-        when (source.kind) {
-            ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> openDraftById(source.draftId, DraftTab.Meddic)
-            ChatSourceKind.CHAT_SOURCE_KIND_TODO -> openTodoById(source.id)
-            ChatSourceKind.CHAT_SOURCE_KIND_NOTE -> {
-                dealPage()
-                notes.openWhenLoaded(source.dealId, source.id)
-            }
-            ChatSourceKind.CHAT_SOURCE_KIND_UPDATE -> {
-                dealPage()
-                notes.openRecord(source.id)
-            }
-            ChatSourceKind.CHAT_SOURCE_KIND_FACT, ChatSourceKind.CHAT_SOURCE_KIND_DEAL ->
-                if (source.dealId.isEmpty()) openDraftById(source.draftId, DraftTab.Summary) else dealPage()
-            else -> openDraftById(source.draftId, DraftTab.Summary)
-        }
-    }
-
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)
