@@ -60,7 +60,7 @@ internal class ChatFound(
 
     fun contact(data: MissyRepository, entry: ChatEntry): ChatContactCardView? {
         val id = entry.idOf(ChatCard.CONTACT) ?: return null
-        val state = contacts.state(id) ?: return ChatContactCardView(id, card = null, note = missing(data, entry))
+        val state = contacts.cloudState(id) ?: return ChatContactCardView(id, card = null, note = missing(data, entry))
         here(entry)
         return ChatContactCardView(id, state)
     }

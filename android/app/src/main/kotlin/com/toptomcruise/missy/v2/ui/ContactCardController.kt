@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.data.contact.allowsBlankName
 import com.toptomcruise.missy.v2.data.contact.cloudBase
 import com.toptomcruise.missy.v2.data.contact.requiresContactMethod
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.localContactId
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,9 @@ internal class ContactCardController(
 
     /** 票 #419：查詢拿出的聯絡人手機沒有時，跟雲端重讀聯絡人。 */
     suspend fun fetch(data: MissyRepository): CloudRead = if (data.syncContacts()) CloudRead.DONE else CloudRead.FAILED
+
+    /** 查詢拿出的那一位（雲端 id）；手機上還沒有回 null。 */
+    fun cloudState(cloudId: String): ContactCardState? = repository()?.localContactId(cloudId)?.let(::state)
 
     fun contact(contactId: String): Contact? {
         val hidden = repository()?.contactCloud?.deletes?.hides(contactId) == true

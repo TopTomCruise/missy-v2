@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.merge
 /** 票 #375：對話裡的待辦讀寫。卡片讀的就是商機頁那一份。 */
 fun MissyRepository.localTodo(todoId: String): TodoCard? = vault.todo(todoId) ?: vault.snapshotTodo(todoId)
 
+/** 查詢拿出的聯絡人記的是雲端 id；手機上那一筆有自己的 id（票 #419）。 */
+fun MissyRepository.localContactId(cloudId: String): String? = vault.contactByCloudId(cloudId)?.id
+
 /** 對話裡的待辦卡要跟著重畫的訊號：卡片寫回、4 秒復原窗開始與結束。 */
 fun MissyRepository.todoChanges(): Flow<Unit> = merge(vault.allTodosFlow().map { }, editor.onlineRevision.map { })
 
