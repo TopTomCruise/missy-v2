@@ -223,4 +223,48 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatOptionOrBuilder getOptionsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.ChatPoint> 
+      getPointsList();
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatPoint getPoints(int index);
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  int getPointsCount();
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.ChatPointOrBuilder> 
+      getPointsOrBuilderList();
+  /**
+   * <pre>
+   * 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatPoint points = 9 [json_name = "points"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatPointOrBuilder getPointsOrBuilder(
+      int index);
 }

@@ -394,6 +394,8 @@ class FakeCloudApi : CloudApi {
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
+    /** 票 #421：讀草稿時雲端回這個狀態碼。 */
+    var getDraftFailureStatus: Int? = null
     /** 整理草稿要丟的錯；設著就每次都丟。 */
     var draftFailure: ApiException? = null
     var getDraftGate: CompletableDeferred<Unit>? = null
@@ -1046,6 +1048,7 @@ class FakeCloudApi : CloudApi {
             throw kotlinx.coroutines.CancellationException("worker replaced")
         }
         if (getDraftFailure) error("getDraft failed")
+        getDraftFailureStatus?.let { throw ApiException("not_found", it, "找不到這份草稿") }
         return draft ?: error("沒有設定草稿")
     }
 

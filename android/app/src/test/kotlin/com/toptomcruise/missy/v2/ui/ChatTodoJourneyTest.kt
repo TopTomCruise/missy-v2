@@ -1300,6 +1300,25 @@ class ChatTodoJourneyTest {
 
     private fun undoFor(todoId: String) = hasTag("chat-undo:") and hasAnyAncestor(hasTestTag("chat-todo:$todoId"))
 
+    /** 票 #421：「上次跟山霧談到哪？順便記得下週三前給他報價」。雲端回空的 reply、一句重點、一個待辦。 */
+    @Test
+    fun 一句又問又交代做事_重點和出處也看得到() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        val source = com.toptomcruise.missy.v2.ChatSource.newBuilder()
+            .setKind(com.toptomcruise.missy.v2.ChatSourceKind.CHAT_SOURCE_KIND_NOTE)
+            .setId("note_quote").setDate("2025-12-10").setDealId(deal).setBrandId(brand)
+        val point = com.toptomcruise.missy.v2.ChatPoint.newBuilder().setText("吳店長希望壓到 390 元").addSources(source)
+        api.fallback.chatModel = { plan(todo("給他報價", brand, due = "2025-12-24")).toBuilder().addPoints(point).build() }
+        show()
+        openChat()
+
+        say("上次跟山霧談到哪？順便記得下週三前給他報價")
+        createdTodo()
+
+        assertSays("吳店長希望壓到 390 元")
+        assertSays("12月10日（三） 往來紀錄")
+    }
+
     /** 等到雲端建好、待辦卡畫出來。 */
     private fun createdTodo(): String {
         fun made() = api.serverDeals.keys.flatMap(api::todosOf).firstOrNull()?.todoId

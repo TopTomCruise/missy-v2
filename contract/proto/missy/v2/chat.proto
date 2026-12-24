@@ -25,6 +25,8 @@ message ChatTurnRequest {
   repeated ChatCardRef recent_cards = 4;
   // 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
   ChatCardRef picked = 5;
+  // 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+  bool accepts_points = 6;
 }
 
 message ChatBrandCreate {
@@ -145,6 +147,45 @@ message ChatOption {
   }
 }
 
+// 重點出自哪一種紀錄（票 #421）。
+enum ChatSourceKind {
+  CHAT_SOURCE_KIND_UNSPECIFIED = 0;
+  CHAT_SOURCE_KIND_MEETING = 1; // 一場會議或通話整理出的重點；id 是草稿
+  CHAT_SOURCE_KIND_NOTE = 2; // 往來紀錄
+  CHAT_SOURCE_KIND_UPDATE = 3; // 套用過的更新狀況；id 是那份建議
+  CHAT_SOURCE_KIND_FACT = 4; // 案情
+  CHAT_SOURCE_KIND_PENDING = 5; // 待查
+  CHAT_SOURCE_KIND_MEDDIC = 6; // 小蛇卡依據
+  CHAT_SOURCE_KIND_TODO = 7;
+  CHAT_SOURCE_KIND_DEAL = 8; // 商機現在的階段與預期成交日
+}
+
+// 那一筆有多確定；程式依資料寫，不由模型判斷。一般紀錄是 UNSPECIFIED。
+enum ChatSourceBasis {
+  CHAT_SOURCE_BASIS_UNSPECIFIED = 0;
+  CHAT_SOURCE_BASIS_USER_CONFIRMED = 1; // 你確認過、你填的
+  CHAT_SOURCE_BASIS_MISSY_ESTIMATE = 2; // Missy 估的
+  CHAT_SOURCE_BASIS_UNCONFIRMED = 3; // 待確認
+  CHAT_SOURCE_BASIS_CUSTOMER_HOPE = 4; // 客戶希望，未確認
+}
+
+message ChatSource {
+  ChatSourceKind kind = 1;
+  string id = 2;
+  string date = 3; // YYYY-MM-DD；沒有日期是空字串
+  string deal_id = 4;
+  string draft_id = 5; // 出自哪一場（會議、案情、待查、小蛇卡、待辦）
+  string recording_id = 6; // 手機用來排除標成私人的錄音
+  string brand_id = 7;
+  ChatSourceBasis basis = 8;
+}
+
+// 回答裡的一句重點（票 #421）。沒有出處的不會出現。
+message ChatPoint {
+  string text = 1;
+  repeated ChatSource sources = 2; // 至少一個
+}
+
 message ChatTurnResponse {
   string request_id = 1;
   // 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
@@ -161,6 +202,8 @@ message ChatTurnResponse {
   string notes = 7;
   // reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
   repeated ChatOption options = 8;
+  // 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
+  repeated ChatPoint points = 9;
 }
 
 message ChatTurnFailure {

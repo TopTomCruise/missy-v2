@@ -160,7 +160,7 @@ describe("查幾次由模型決定，最多三輪", () => {
 
     const result = await ask(model.app, account, "把所有事情查清楚");
 
-    const all = ["search_todos", "search_brands", "search_deals", "search_contacts", "finish"];
+    const all = ["search_todos", "search_brands", "search_deals", "search_contacts", "read_history", "finish"];
     expect(model.seen.map((seen) => seen.tools)).toEqual([all, all, all, ["finish"]]);
     expect(model.seen[3]!.raw).toContain("查詢次數用完了");
     expect(result.body.reply).toBe("只查到寄報價這件。");

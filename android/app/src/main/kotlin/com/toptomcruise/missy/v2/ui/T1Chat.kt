@@ -166,6 +166,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
     } else {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
+            if (item.points.isNotEmpty()) ChatPoints(item.points, actions)
             ChatCards(item, canAct, online, actions)
             if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
@@ -179,6 +180,34 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
     item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
     item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
+}
+
+/** 票 #421：重點一句一句列，下面是它的出處；按了打開原本那一筆。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatPoints(points: List<ChatPointView>, actions: T1Actions) {
+    BrandCard {
+        points.forEachIndexed { index, point ->
+            if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(noOrphan(point.text), style = MissyType.body, color = MissyColors.textPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    point.sources.forEach { source ->
+                        SmallPillButton(
+                            source.label,
+                            onClick = { actions.openChatSource(source.id) },
+                            enabled = !source.gone,
+                            modifier = Modifier.testTag("chat-source:${source.id}"),
+                        )
+                    }
+                }
+                point.sources.forEach { source -> source.note?.let { Meta("${source.label}：$it") } }
+            }
+        }
+    }
 }
 
 /** 票 #436：問句下面的選項。某一筆＝原本的卡片加一顆鈕；其他是一排按鈕。 */

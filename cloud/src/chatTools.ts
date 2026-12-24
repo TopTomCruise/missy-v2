@@ -3,9 +3,11 @@
  * 參數給得寬鬆（全部選填），看不懂的值丟錯誤訊息給模型讓它改。
  */
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import type { ChatHistoryBasis, ChatHistoryEntry, ChatHistoryKind } from "./chatHistory";
 import type { BrandHit, BrandQuery, ChatRecord, ChatRecordKind, ChatRecordRef, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
-import type { TodoHit, TodoQuery } from "./chatLookups";
+import { fold, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { OptionLookup } from "./chatOptions";
+import { HISTORY_KIND_LABELS } from "./chatPoints";
 import type { ChatContext, ChatPicked, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
 import { maskPhones } from "./phoneMask";
 
@@ -24,6 +26,15 @@ export interface ChatLookups {
   contacts(query: ContactQuery): Promise<readonly ContactHit[]>;
   /** 照順序回每一筆現在的樣子；沒有的是 null。 */
   records(refs: readonly ChatRecordRef[]): Promise<readonly (ChatRecord | null)[]>;
+  /** 這一家的全部紀錄（票 #421）。 */
+  history(brandId: string): Promise<readonly ChatHistoryEntry[]>;
+}
+
+/** 看過紀錄的一家；`records` 是商機現況以外的筆數。 */
+export interface ChatHistoryBrand {
+  readonly brandId: string;
+  readonly name: string;
+  readonly records: number;
 }
 
 export interface ChatCardPick {
@@ -66,11 +77,20 @@ export interface ChatLookupSession extends OptionLookup {
   /** 代號指的那一筆現在的樣子；刪掉的是 null，不認得的代號不在裡面。 */
   targets(codes: readonly string[]): Promise<ReadonlyMap<string, ChatTarget | null>>;
   pick(codes: unknown): ChatPicks;
+  /** 這一句看過紀錄的那幾家（票 #421）。 */
+  historyBrands(): readonly ChatHistoryBrand[];
+  /** 重點出處的代號換回紀錄；收尾前重讀，刪掉的不在裡面。 */
+  sources(codes: readonly string[]): Promise<ReadonlyMap<string, ChatHistoryEntry>>;
+  /** 最近一次查到東西的查詢裡有哪幾家（票 #436、#421）。 */
+  foundBrands(): readonly string[];
 }
 
 export const MAX_CHAT_CARDS = 5;
 /** 一次查詢給模型看幾筆；總數另外寫。 */
 const MAX_LISTED = 20;
+/** 一次看紀錄給模型幾筆、一筆幾個字。 */
+const MAX_HISTORY = 60;
+const MAX_HISTORY_CHARS = 600;
 
 const text = { type: "string" } as const;
 
@@ -91,6 +111,19 @@ export const FINISH_TOOL: ChatToolSpec = {
       reply: { type: "string", description: "對他說的一句話；沒有要說的給空字串" },
       actions: { type: "array", items: { type: "object" }, description: '要做的動作：[{"action":"動作名稱","fields":{}}]；沒有就空陣列' },
       cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果或 shown 裡的代號（例如 t1、b2、d1、p1），最多 5 個；沒有就空陣列" },
+      points: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            text: { type: "string", description: "一句重點，金額、日期、人名照紀錄原文" },
+            from: { type: "array", items: text, description: "這句出自哪幾筆：read_history 的代號（s1、s2）" },
+          },
+          required: ["text", "from"],
+        },
+        description: "用 read_history 查到的回答寫在這裡，一句一個，最多 6 句；沒有就空陣列",
+      },
+      transcript: { type: "boolean", description: "他要逐字稿原話（原話怎麼說、他講了哪些字）時給 true" },
       options: {
         type: "array",
         items: text,
@@ -98,7 +131,7 @@ export const FINISH_TOOL: ChatToolSpec = {
       },
     },
     // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
-    required: ["reply", "actions", "cards", "options"],
+    required: ["reply", "actions", "cards", "options", "points"],
   },
 };
 
@@ -180,6 +213,32 @@ const SEARCH_CONTACTS: ChatToolSpec = {
   },
 };
 
+const HISTORY_TYPES = ["all", "meeting", "note", "update", "fact", "pending", "meddic", "todo", "deal"] as const;
+
+const BASIS_LABELS: Readonly<Record<ChatHistoryBasis, string>> = {
+  plain: "",
+  confirmed: "你確認過的",
+  estimate: "Missy 估的",
+  unconfirmed: "待確認",
+  hope: "客戶希望（未確認）",
+};
+
+const READ_HISTORY: ChatToolSpec = {
+  name: "read_history",
+  description:
+    "看某一家的來龍去脈：會議重點、往來紀錄、更新狀況、案情、待查、小蛇卡、待辦和商機現況。回傳 recordCount（這一家全部紀錄筆數）、total（符合條件的筆數）與最多 60 筆（代號 s1、s2…、date 日期、kind 哪一種、deal 商機、status 多確定、text 內容），新的在前。沒有逐字稿原話。",
+  parameters: {
+    type: "object",
+    properties: {
+      brandCode: { type: "string", description: "哪一家（brands 裡的代號）" },
+      type: { type: "string", description: `只看一種：${HISTORY_TYPES.slice(1).join("、")}；不給＝全部` },
+      keyword: { type: "string", description: "內容或商機名稱含這幾個字" },
+      before: { type: "string", description: "只看這一天以前的（YYYY-MM-DD，不含），紀錄太多時往前翻" },
+    },
+    required: ["brandCode"],
+  },
+};
+
 const brandCode = (index: number): string => `b${index + 1}`;
 
 const given = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -216,6 +275,11 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   /** 查到的名稱（待辦內容）→ 代號。 */
   const named = new Map<string, string>();
   let showed = false;
+  /** 紀錄代號 → 那一筆；種類＋id → 代號。 */
+  const entries = new Map<string, ChatHistoryEntry>();
+  const entryCodes = new Map<string, string>();
+  const read = new Map<string, ChatHistoryBrand>();
+  let latestBrands: readonly string[] = [];
   const sawBrands = (brandIds: readonly string[]): void => {
     for (const brandId of brandIds) {
       const index = context.brands.findIndex((brand) => brand.brandId === brandId);
@@ -247,6 +311,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   function found<T>(hits: readonly T[], brandsOf: (hit: T) => readonly string[], code: (hit: T) => string, row: (hit: T) => Record<string, unknown>) {
     const all = hits.map((hit) => ({ hit, code: code(hit) }));
     matches.push(new Set(all.map((entry) => entry.code)));
+    if (hits.length > 0) latestBrands = [...new Set(hits.flatMap((hit) => [...brandsOf(hit)]).filter((id) => id !== ""))];
     const listed = all.slice(0, MAX_LISTED).map((entry) => {
       const shown = row(entry.hit);
       sawBrands(brandsOf(entry.hit));
@@ -384,6 +449,44 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     },
   };
 
+  const entryKey = (entry: ChatHistoryEntry): string => `${entry.kind}:${entry.id}`;
+
+  const readHistory: ChatQueryTool = {
+    spec: READ_HISTORY,
+    progress: "正在查往來紀錄",
+    async run(args) {
+      const { brandId } = brandFilter(args);
+      if (brandId === undefined) throw new Error("brandCode 要給 brands 裡的 code");
+      const type = choice(args, "type", HISTORY_TYPES);
+      const keyword = fold(given(args["keyword"]));
+      const before = dateArg(args, "before");
+      const all = await lookups.history(brandId);
+      const name = context.brands.find((brand) => brand.brandId === brandId)?.displayName ?? "";
+      const records = all.filter((entry) => entry.kind !== "deal").length;
+      read.set(brandId, { brandId, name, records });
+      sawBrands([brandId]);
+      const hits = all
+        .filter((entry) => type === "all" || entry.kind === (type as ChatHistoryKind))
+        .filter((entry) => keyword === "" || fold(`${entry.text}\n${entry.dealName}`).includes(keyword))
+        .filter((entry) => before === undefined || (entry.date !== "" && entry.date < before));
+      const listed = hits.slice(0, MAX_HISTORY).map((entry) => {
+        const key = entryKey(entry);
+        const code = entryCodes.get(key) ?? `s${entryCodes.size + 1}`;
+        entryCodes.set(key, code);
+        entries.set(code, entry);
+        return {
+          code,
+          ...(entry.date === "" ? {} : { date: entry.date }),
+          kind: HISTORY_KIND_LABELS[entry.kind],
+          ...(entry.dealName === "" ? {} : { deal: maskPhones(entry.dealName) }),
+          ...(BASIS_LABELS[entry.basis] === "" ? {} : { status: BASIS_LABELS[entry.basis] }),
+          text: [...maskPhones(entry.text)].slice(0, MAX_HISTORY_CHARS).join(""),
+        };
+      });
+      return { brand: name, recordCount: records, total: hits.length, entries: listed };
+    },
+  };
+
   const current = async (codes: readonly string[]) => {
     const wanted = [...new Set(codes)].flatMap((code) => {
       const brand = context.brands.find((_brand, index) => brandCode(index) === code);
@@ -397,8 +500,8 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   const toTarget = (record: ChatRecord): ChatTarget => ({ brandIds: record.brandIds, dealId: record.dealId, dealName: record.dealName });
 
   return {
-    tools: [searchTodos, searchBrands, searchDeals, searchContacts],
-    looked: () => matches.length > 0 || showed,
+    tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory],
+    looked: () => matches.length > 0 || read.size > 0 || showed,
     // 品牌清單連代號本來就在給模型的資料裡，不用查也指得到。
     known: (code) => cards.has(code) || seenBrands.has(code) || context.brands.some((_brand, index) => brandCode(index) === code),
     onlyOne: () => matches.some((match) => match.size === 1) && matches.every((match) => match.size <= 1),
@@ -419,7 +522,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     async optionCards(codes) {
       return new Map((await current(codes)).flatMap(({ code, card, record }) => (record === null ? [] : [[code, card] as const])));
     },
-    queried: () => matches.length > 0,
+    queried: () => matches.length > 0 || read.size > 0,
     records: () => [...records.values()],
     async shown(wanted) {
       if (wanted.length === 0) return [];
@@ -463,5 +566,16 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       const total = picked.length < MAX_CHAT_CARDS ? picked.length : Math.max(picked.length, counted.size);
       return { cards: picked.flatMap((code) => cards.get(code) ?? []), total };
     },
+    historyBrands: () => [...read.values()],
+    async sources(codes) {
+      const wanted = codes.flatMap((code) => {
+        const entry = entries.get(code);
+        return entry === undefined ? [] : [{ code, entry }];
+      });
+      const brandIds = [...new Set(wanted.map(({ entry }) => entry.brandId))];
+      const now = new Set((await Promise.all(brandIds.map((brandId) => lookups.history(brandId)))).flat().map(entryKey));
+      return new Map(wanted.filter(({ entry }) => now.has(entryKey(entry))).map(({ code, entry }) => [code, entry] as const));
+    },
+    foundBrands: () => latestBrands,
   };
 }

@@ -6,11 +6,14 @@ import { create } from "@bufbuild/protobuf";
 import {
   ChatActionSchema,
   ChatCardKind,
+  ChatSourceBasis,
+  ChatSourceKind,
   ChatTurnResponseSchema,
   type ChatAction,
   type ChatCardRef,
   type ChatTurnResponse,
 } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import type { ChatHistoryEntry } from "./chatHistory";
 import type { ChatAnswer } from "./chatLoop";
 import { MAX_CHAT_MESSAGES, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
 import { MAX_CHAT_CARDS } from "./chatTools";
@@ -118,6 +121,31 @@ export function shownCard(card: ChatCardRef): ShownCard | null {
   return kind === undefined || card.id === "" ? null : { kind, id: card.id, turnsAgo: card.turnsAgo };
 }
 
+const CHAT_SOURCE_KINDS = {
+  meeting: ChatSourceKind.MEETING,
+  note: ChatSourceKind.NOTE,
+  update: ChatSourceKind.UPDATE,
+  fact: ChatSourceKind.FACT,
+  pending: ChatSourceKind.PENDING,
+  meddic: ChatSourceKind.MEDDIC,
+  todo: ChatSourceKind.TODO,
+  deal: ChatSourceKind.DEAL,
+} as const;
+
+const CHAT_SOURCE_BASES = {
+  plain: ChatSourceBasis.UNSPECIFIED,
+  confirmed: ChatSourceBasis.USER_CONFIRMED,
+  estimate: ChatSourceBasis.MISSY_ESTIMATE,
+  unconfirmed: ChatSourceBasis.UNCONFIRMED,
+  hope: ChatSourceBasis.CUSTOMER_HOPE,
+} as const;
+
+const chatSource = ({ kind, basis, text: _text, dealName: _dealName, ...source }: ChatHistoryEntry) => ({
+  kind: CHAT_SOURCE_KINDS[kind],
+  basis: CHAT_SOURCE_BASES[basis],
+  ...source,
+});
+
 export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
   return create(ChatTurnResponseSchema, {
     requestId,
@@ -127,6 +155,7 @@ export function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnRes
     actions: answer.actions.map(chatAction),
     cards: answer.cards.map(cardRef),
     total: answer.total,
+    points: answer.points.map((point) => ({ text: point.text, sources: point.sources.map(chatSource) })),
     options: answer.options.map((option) => ({
       choice: "label" in option ? { case: "label" as const, value: option.label } : { case: "card" as const, value: cardRef(option.card) },
     })),

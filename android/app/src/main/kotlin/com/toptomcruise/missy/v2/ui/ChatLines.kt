@@ -21,15 +21,18 @@ internal class ChatLines(
     private val deals: ChatDeals,
     private val todos: ChatTodos,
     private val found: ChatFound,
+    private val sources: ChatSources,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
     fun build(data: MissyRepository, brands: BrandListView): Pair<List<ChatEntry>, List<ChatItemView>> {
         val rows = brands.rows.associateBy { it.brandId }
         val all = data.chat.log.entries()
-        // 送出中的記號、收掉之後沒字沒卡的那幾筆不畫。
+        val hidden = sources.hidden(data)
+        // 送出中的記號、收掉之後沒字沒卡沒重點的那幾筆不畫。
         val entries = all.filterNot {
-            it.state in MARKS || it.kind == ChatKind.MISSY && it.text.isEmpty() && (it.state == ChatState.DONE || it.state in OLD_PICKS)
+            val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty()
+            it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state in OLD_PICKS)
         }
         val items = entries.map { entry ->
             if (entry.state == ChatState.ASKED) return@map asked(data, entry, all, rows, brands.ready)
@@ -51,6 +54,7 @@ internal class ChatLines(
                     text = entry.text,
                     retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
                         ?.takeIf { entry.id !in working },
+                    points = sources.views(entry, hidden),
                 )
                 ChatKind.CARD -> cardItem(data, entry, rows, brands.ready)
             }
@@ -193,6 +197,8 @@ data class ChatItemView(
     val todo: ChatTodoCardView? = null,
     /** 票 #436：這一句是選擇題時的選項。 */
     val choices: List<ChatChoiceView> = emptyList(),
+    /** 票 #421：查往來紀錄的重點。 */
+    val points: List<ChatPointView> = emptyList(),
 )
 
 /** 一個選項。[name]＝卡片上那一筆的名字（按鈕念出來用）；[open]＝這一題還能按。 */

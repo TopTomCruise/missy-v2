@@ -1279,6 +1279,7 @@ interface T1Actions {
     /** 票 #342：按下底部的 Missy，以及面板上的兩個選擇。 */
     fun openMissy() = Unit
     fun closeMissy() = Unit
+    fun openChatSource(sourceId: String) = Unit
     fun missyRecord() = Unit
     fun missyUpdateStatus() = Unit
     fun missyPickDeal(brandId: String, dealId: String) = Unit

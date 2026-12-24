@@ -382,6 +382,7 @@ class T1Presenter(
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
         found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), brandNames, dealNames, contactEditor.cards, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
+        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
@@ -2314,6 +2315,7 @@ class T1Presenter(
         _ui.value = _ui.value.copy(missy = null)
     }
 
+    override fun openChatSource(sourceId: String) = chat.openSource(sourceId)
     override fun setChatDraft(text: String) = chat.setDraft(text)
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)

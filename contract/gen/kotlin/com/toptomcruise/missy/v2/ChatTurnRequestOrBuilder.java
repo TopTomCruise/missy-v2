@@ -156,4 +156,14 @@ public interface ChatTurnRequestOrBuilder extends
    * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
    */
   com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPickedOrBuilder();
+
+  /**
+   * <pre>
+   * 手機畫得出重點和出處（票 #421）。沒帶（舊手機）時雲端把重點連日期寫進 reply。
+   * </pre>
+   *
+   * <code>bool accepts_points = 6 [json_name = "acceptsPoints"];</code>
+   * @return The acceptsPoints.
+   */
+  boolean getAcceptsPoints();
 }

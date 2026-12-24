@@ -36,6 +36,7 @@ internal class ChatController(
     private val deals: ChatDeals,
     private val todos: ChatTodos,
     private val found: ChatFound,
+    private val sources: ChatSources,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -54,7 +55,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
-    private val lines = ChatLines(brandNames, contacts, deals, todos, found, working)
+    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null
     private var asking: String? = null
@@ -68,7 +69,11 @@ internal class ChatController(
         asking = null
         progress = null
         found.reset()
+        sources.reset()
     }
+
+    /** 票 #421：按了一顆出處。 */
+    fun openSource(sourceId: String) = sources.open(sourceId)
 
     fun view(): ChatView {
         val data = repository() ?: return ChatView(online = online())
@@ -319,12 +324,17 @@ internal class ChatController(
     private fun request(data: MissyRepository, entry: ChatEntry, mask: PhoneMask): ChatTurnRequest {
         val before = data.chat.log.entries()
             .takeWhile { it.id != entry.id }
-            .filter { it.text.isNotBlank() && (it.kind != ChatKind.USER || it.state == ChatState.DONE) }
-        // 歷史每次送出前都重新遮蔽，同一份對照表。
-        val messages = (before + entry).takeLast(ChatLimits.MAX_MESSAGES).map {
+            .filter { it.kind != ChatKind.USER || it.state == ChatState.DONE }
+        // 歷史每次送出前都重新遮蔽，同一份對照表。重點跟著那句一起送（票 #421，接著問才聽得懂）。
+        val hidden = sources.hidden(data)
+        val spoken = (before + entry).mapNotNull {
+            val lines = listOf(it.text) + sources.visible(it, hidden).map { point -> point.text }
+            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> it.kind to said }
+        }
+        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said) ->
             ChatMessage.newBuilder()
-                .setRole(if (it.kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
-                .setText(mask.mask(it.text).take(ChatLimits.MAX_MESSAGE_CHARS))
+                .setRole(if (kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
+                .setText(mask.mask(said).take(ChatLimits.MAX_MESSAGE_CHARS))
                 .build()
         }
         return ChatTurnRequest.newBuilder()
@@ -332,6 +342,7 @@ internal class ChatController(
             .addAllMessages(messages)
             .setCurrentBrandId(currentBrandId().orEmpty())
             .addAllRecentCards(recentCards(data, entry))
+            .setAcceptsPoints(true)
             .apply { if (ChatChoices.isPick(entry.id)) entry.card?.let { cardRef(it, 0) }?.let(::setPicked) }
             .build()
     }
@@ -366,6 +377,7 @@ internal class ChatController(
             .setReply(mask.unmask(response.reply) + lost)
             .setDoneReply(done)
             .setNotes(mask.unmask(response.notes) + lost)
+        response.pointsList.forEachIndexed { index, point -> plan.setPoints(index, point.toBuilder().setText(mask.unmask(point.text))) }
         response.optionsList.forEachIndexed { index, option ->
             if (option.hasLabel()) plan.setOptions(index, option.toBuilder().setLabel(mask.unmask(option.label)))
         }
@@ -426,7 +438,7 @@ internal class ChatController(
             if (choices.size >= 2) {
                 say(data, "${entry.id}:reply", text, ChatState.ASKED, ChatChoices.write(choices))
             } else {
-                say(data, "${entry.id}:reply", text, ChatState.DONE)
+                say(data, "${entry.id}:reply", text, ChatState.DONE, sources.write(plan.pointsList))
             }
         }
         showFound(data, entry.id, plan, choices.mapNotNull { it.ref }.map { it.kind to it.id }.toSet())

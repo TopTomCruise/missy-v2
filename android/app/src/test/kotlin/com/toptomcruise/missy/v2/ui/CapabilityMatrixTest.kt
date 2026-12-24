@@ -202,6 +202,10 @@ class CapabilityMatrixTest {
             "android:T1Actions.openRecording",
             "android:T1Actions.openMissy",
             "android:T1Actions.closeMissy",
+            // 票 #421：對話的出處只確認那一筆還在、再打開原畫面。
+            "android:T1Actions.openChatSource",
+            "android:ChatController.openSource",
+            "android:NoteController.openWhenLoaded",
             "android:T1Actions.missyRecord",
             "android:T1Actions.missyUpdateStatus",
             "android:T1Actions.missyPickDeal",

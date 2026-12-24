@@ -5,6 +5,7 @@
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
+import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
 import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { ChatLookups } from "./chatTools";
 import { isClosedStage, readClose } from "./dealExpectedClose";
@@ -239,9 +240,10 @@ export type ChatLookupRequest =
   | { readonly of: "brands"; readonly query: BrandQuery; readonly nowMs: number }
   | { readonly of: "deals"; readonly query: DealQuery }
   | { readonly of: "contacts"; readonly query: ContactQuery }
-  | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] };
+  | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] }
+  | { readonly of: "history"; readonly brandId: string };
 
-export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | (ChatRecord | null)[];
+export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | (ChatRecord | null)[] | ChatHistoryEntry[];
 
 /** `brands` 是這個帳號的品牌清單（手機清單同一份）。 */
 export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], request: ChatLookupRequest): ChatLookupHits {
@@ -256,6 +258,9 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
       return queryContacts(sql, brands, request.query);
     case "records":
       return queryRecords(sql, brands, request.refs);
+    case "history":
+      // 不是這個帳號的品牌就什麼都沒有。
+      return brands.some((brand) => brand.brandId === request.brandId) ? queryHistory(sql, request.brandId) : [];
   }
 }
 
@@ -267,5 +272,6 @@ export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<Cha
     deals: async (query) => (await run({ of: "deals", query })) as DealHit[],
     contacts: async (query) => (await run({ of: "contacts", query })) as ContactHit[],
     records: async (refs) => (await run({ of: "records", refs })) as (ChatRecord | null)[],
+    history: async (brandId) => (await run({ of: "history", brandId })) as ChatHistoryEntry[],
   };
 }
