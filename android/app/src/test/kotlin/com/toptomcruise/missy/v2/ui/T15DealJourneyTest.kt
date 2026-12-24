@@ -1276,6 +1276,27 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 推進_忽略第一次送出失敗_又多完成幾項_再按忽略要成功() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+        waitForTag("progress-suggestion")
+
+        api.loseDismissResponse = true
+        clickScrolled("progress-dismiss")
+        awaitPresenter { presenter.ui.value.notice?.message == "推進清單沒有改成，再試一次" }
+        // 會後多了一場會議：那幾項自動算完成，清單版本沒有跟著走。
+        seedProspectMeeting()
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.first { it.dealId == dealA }?.progress?.done?.contains("first_sales_meeting") == true }
+
+        clickScrolled("progress-dismiss")
+
+        awaitPresenter { tagCount("progress-suggestion") == 0 }
+        assertEquals(9, api.dismissCalls.last().size)
+    }
+
+    @Test
     fun 推進_填了簽約日_建議進入成交_仍要自己按() {
         seedTwoDeals()
         openDealPage(dealA)

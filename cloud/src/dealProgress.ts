@@ -15,7 +15,15 @@ import {
   type DealTermValue,
   type SetDealProgress,
 } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import {
+  DealUpdateItemSchema,
+  DealUpdateSetProgressSchema,
+  type DealUpdateItem,
+} from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { ReceiptSchema, type MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+import type { DealUpdateProgressSnapshot } from "./dealUpdateProgress";
 import { isCloseDate } from "./dealExpectedClose";
 import type { DealWriteHost } from "./dealWriteHost";
 import { ApiError } from "./errors";
@@ -179,6 +187,69 @@ function recordedAt(current: Stored, next: Next, restore: boolean): string {
   return (keeps ? current.recordedAt : null) ?? new Date().toISOString();
 }
 
+/** 版本前進一格寫進去，忽略紀錄跟著完成狀態走。呼叫端包在交易裡。 */
+function storeEntry(sql: SqlExecutor, dealId: string, itemId: string, current: Stored, next: Next, restore: boolean): void {
+  sql.exec(
+    `INSERT INTO deal_progress (deal_id, item_id, done, note, value_json, revision, recorded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (deal_id, item_id) DO UPDATE SET done = excluded.done, note = excluded.note,
+       value_json = excluded.value_json, revision = excluded.revision, recorded_at = excluded.recorded_at`,
+    dealId,
+    itemId,
+    next.done ? 1 : 0,
+    next.note,
+    next.valueJson,
+    current.revision + 1,
+    recordedAt(current, next, restore),
+  );
+  saveState(sql, dealId, dismissedAfter(loadState(sql, dealId).dismissed, itemId, completed(current), completed(next)));
+}
+
+/** 「更新狀況」按完成、且手機點名的那一項；版本由套用的狀態機先核過。[value] 是 null＝勾完成。 */
+export function applySuggestedProgress(sql: SqlExecutor, dealId: string, itemId: string, valueJson: string | null): void {
+  const next: Next = { done: valueJson === null, note: "", valueJson };
+  storeEntry(sql, dealId, itemId, loadEntry(sql, dealId, itemId), next, false);
+}
+
+/** 產生建議前讀定的清單快照：未成交的不再建議。 */
+export function progressContext(sql: SqlExecutor, dealId: string, stage: DealStage): DealUpdateProgressSnapshot {
+  return {
+    lost: stage === DealStage.LOST,
+    entries: sql
+      .exec("SELECT * FROM deal_progress WHERE deal_id = ? ORDER BY rowid", dealId)
+      .toArray()
+      .map((row) => ({
+        itemId: maybeText(row, "item_id") ?? "",
+        done: num(row, "done") === 1,
+        valueJson: maybeText(row, "value_json"),
+        revision: num(row, "revision"),
+      })),
+  };
+}
+
+/** 套用狀態機要的兩件事：每一項現在的版本、手機點名了哪幾項。 */
+export function progressApplyInput(
+  sql: SqlExecutor,
+  dealId: string,
+  chosen: readonly number[],
+): { readonly revisions: ReadonlyMap<string, number>; readonly chosen: ReadonlySet<number> } {
+  const rows = sql.exec("SELECT item_id, revision FROM deal_progress WHERE deal_id = ?", dealId).toArray();
+  return {
+    revisions: new Map(rows.map((row) => [maybeText(row, "item_id") ?? "", num(row, "revision")])),
+    chosen: new Set(chosen),
+  };
+}
+
+export function progressItemMessage(item: Extract<DealUpdatePlanItem, { kind: "set_progress" }>): DealUpdateItem {
+  const value = create(DealUpdateSetProgressSchema, {
+    itemId: item.itemId,
+    ...(item.valueJson === null ? {} : { value: fromJson(DealTermValueSchema, JSON.parse(item.valueJson) as JsonValue) }),
+    quote: item.quote,
+    baseRevision: BigInt(item.baseRevision),
+  });
+  return create(DealUpdateItemSchema, { item: { case: "setProgress", value } });
+}
+
 /** 勾、取消、填值、清值。版本對不上就不改，帶回現在的樣子。 */
 export function writeDealProgress(
   host: DealWriteHost<ProgressOperation>,
@@ -200,20 +271,7 @@ export function writeDealProgress(
     const same = next.done === current.done && next.note === current.note && next.valueJson === current.valueJson;
     if (applied && !same) {
       revision += 1;
-      sql.exec(
-        `INSERT INTO deal_progress (deal_id, item_id, done, note, value_json, revision, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (deal_id, item_id) DO UPDATE SET done = excluded.done, note = excluded.note,
-           value_json = excluded.value_json, revision = excluded.revision, recorded_at = excluded.recorded_at`,
-        dealId,
-        item.id,
-        next.done ? 1 : 0,
-        next.note,
-        next.valueJson,
-        revision,
-        recordedAt(current, next, request.change.case === "check" && request.change.value.restore),
-      );
-      saveState(sql, dealId, dismissedAfter(loadState(sql, dealId).dismissed, item.id, completed(current), completed(next)));
+      storeEntry(sql, dealId, item.id, current, next, request.change.case === "check" && request.change.value.restore);
     }
     return host.save(
       "deal_progress_set",

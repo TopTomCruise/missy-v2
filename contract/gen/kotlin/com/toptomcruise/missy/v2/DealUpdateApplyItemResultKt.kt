@@ -95,7 +95,7 @@ public object DealUpdateApplyItemResultKt {
 
     /**
      * ```
-     * 只有 applied=false 時有值，且只會是上面五種原因之一。
+     * 只有 applied=false 時有值，且只會是上面六種原因之一。
      * ```
      *
      * `.missy.v2.DealUpdateApplySkipReason reason = 4 [json_name = "reason"];`
@@ -116,7 +116,7 @@ public object DealUpdateApplyItemResultKt {
       }
     /**
      * ```
-     * 只有 applied=false 時有值，且只會是上面五種原因之一。
+     * 只有 applied=false 時有值，且只會是上面六種原因之一。
      * ```
      *
      * `.missy.v2.DealUpdateApplySkipReason reason = 4 [json_name = "reason"];`

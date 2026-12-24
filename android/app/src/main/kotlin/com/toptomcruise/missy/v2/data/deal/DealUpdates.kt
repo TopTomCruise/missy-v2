@@ -60,7 +60,7 @@ internal fun dealUpdateRequestId(
     return "cm_su_$hex"
 }
 
-enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE }
+enum class DealUpdateOverlayKind { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE, SET_PROGRESS }
 
 /** 尚未送出成功、先照使用者動作顯示的建議項目（送出前不改本機資料）。 */
 data class DealUpdateOverlayItem(
@@ -105,6 +105,8 @@ data class StatusApplyAction(
     override val rejection: MutationRejection? = null,
     override val needsRefresh: Boolean = false,
     override val retried: Boolean = false,
+    /** 推進清單（票 #413）：只有列出的那幾項會套用。 */
+    val progressIndexes: List<Int> = emptyList(),
 ) : OnlineActionRecord<StatusApplyAction> {
     override val entityId: String get() = suggestionId
     override val draftId: String get() = dealId
@@ -214,6 +216,8 @@ internal class DealUpdates(
                     )
                     item.hasReviseLetter() -> Unit
                     item.hasRenameBrand() -> Unit
+                    // 推進清單等雲端回來才改，畫面不先顯示。
+                    item.hasSetProgress() -> Unit
                     item.hasSetExpectedClose() -> pending += DealUpdateOverlayItem(
                         action.suggestionId, index, DealUpdateOverlayKind.SET_EXPECTED_CLOSE, "",
                         item.setExpectedClose.date, item.setExpectedClose.quote, item.setExpectedClose.baseRevision, timeMs,
@@ -224,7 +228,7 @@ internal class DealUpdates(
         DealUpdateOverlay(pending, fresh, skippedNow)
     }
 
-    fun startApply(suggestionId: String, onlineNow: Boolean): String? {
+    fun startApply(suggestionId: String, onlineNow: Boolean, progressIndexes: List<Int> = emptyList()): String? {
         if (!onlineNow) return null
         val found = synchronized(lock) {
             suggestionsByDeal.entries.firstOrNull { (_, list) -> list.any { it.suggestionId == suggestionId } }
@@ -243,6 +247,7 @@ internal class DealUpdates(
                 suggestion = suggestion,
                 phase = OnlineActionPhase.WAITING_UNDO,
                 notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
+                progressIndexes = progressIndexes,
             )
             applyActions.start(started)
             synchronized(lock) {
@@ -312,7 +317,9 @@ internal class DealUpdates(
             .setEntityId(action.suggestionId)
             .setBaseRevision(0)
             .build()
-        val body = ProtoJson.write(ApplyDealUpdateRequest.newBuilder().setMutation(mutation).build())
+        val body = ProtoJson.write(
+            ApplyDealUpdateRequest.newBuilder().setMutation(mutation).addAllProgressIndexes(action.progressIndexes).build(),
+        )
         var result: DealUpdateApplyResult? = null
         val receipt = try {
             api.applyDealUpdate(action.dealId, action.suggestionId, body).also { result = it }.receipt
@@ -371,7 +378,10 @@ internal class DealUpdates(
                 // 只清掉這次沒套用的目標，有套用的留在原狀（還沒被 consumeStamp 消費的就繼續蓋到 800ms）。
                 freshClosedTodoIds.removeAll(action.closeTargets.toSet() - appliedClose)
                 skippedByDeal[action.dealId] = applied.itemsList.mapNotNull { itemResult ->
-                    if (itemResult.applied) return@mapNotNull null
+                    // 自己選「留目前」的不算沒套用。
+                    if (itemResult.applied || itemResult.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_NOT_CHOSEN) {
+                        return@mapNotNull null
+                    }
                     val item = itemOf(itemResult, action) ?: return@mapNotNull null
                     val kind: DealUpdateOverlayKind
                     val targetId: String
@@ -416,6 +426,11 @@ internal class DealUpdates(
                             kind = DealUpdateOverlayKind.SET_EXPECTED_CLOSE
                             targetId = ""
                             quote = item.setExpectedClose.quote
+                        }
+                        item.hasSetProgress() -> {
+                            kind = DealUpdateOverlayKind.SET_PROGRESS
+                            targetId = item.setProgress.itemId
+                            quote = item.setProgress.quote
                         }
                         else -> {
                             kind = DealUpdateOverlayKind.ADD_FACT

@@ -417,6 +417,7 @@ class T1AllActionsTest {
         override fun openStatusPager(dealId: String, suggestionId: String) = record("openStatusPager:$suggestionId")
         override fun openStatusPagerAt(index: Int) = record("openStatusPagerAt:$index")
         override fun closeStatusPager() = record("closeStatusPager")
+        override fun chooseStatusProgress(suggestionId: String, index: Int, useNew: Boolean) = record("chooseStatusProgress:$suggestionId:$index:$useNew")
         override fun completeStatusUpdate(dealId: String, suggestionId: String) = record("completeStatusUpdate:$suggestionId")
         override fun finishStatusStamp(todoId: String) = record("finishStatusStamp:$todoId")
         override fun retryStatusUpdateApply(clientMutationId: String): Boolean {

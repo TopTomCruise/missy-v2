@@ -475,6 +475,9 @@ class DealFakeCloud(
     val dismissCalls = mutableListOf<List<String>>()
     val serverProgress = mutableMapOf<String, DealProgress>()
     var progressUnsupported = false
+    /** 雲端記下了「忽略」，回應沒回到手機。 */
+    var loseDismissResponse = false
+    private val dismissReceipts = mutableMapOf<String, DealProgressMutationResult>()
 
     /** 照雲端：每一項自己帶版本，整個商機的版本跟著走。也給「另一台手機先改」用。 */
     fun changeProgress(
@@ -533,13 +536,21 @@ class DealFakeCloud(
         val body = DismissDealStageSuggestion.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         dismissCalls += body.completedItemIdsList.toList()
         if (offline) throw ApiException.network(IOException("offline"))
+        // 照雲端：同一個操作編號回原本那份回執，不再寫。
+        dismissReceipts[body.mutation.clientMutationId]?.let { return it }
         val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
         serverProgress[dealId] = current.toBuilder()
             .setRevision(current.revision + 1)
             .clearDismissedItemIds()
             .addAllDismissedItemIds(body.completedItemIdsList)
             .build()
-        return progressResult(dealId, body.mutation, true)
+        val result = progressResult(dealId, body.mutation, true)
+        dismissReceipts[body.mutation.clientMutationId] = result
+        if (loseDismissResponse) {
+            loseDismissResponse = false
+            throw ApiException.network(IOException("回應遺失"))
+        }
+        return result
     }
 
     override suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult {

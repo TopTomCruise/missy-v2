@@ -145,5 +145,20 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder getSetExpectedCloseOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   * @return Whether the setProgress field is set.
+   */
+  boolean hasSetProgress();
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   * @return The setProgress.
+   */
+  com.toptomcruise.missy.v2.DealUpdateSetProgress getSetProgress();
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder getSetProgressOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

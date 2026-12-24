@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/deal_progress.proto";
 import "missy/v2/expected_close.proto";
 import "missy/v2/letter.proto";
 import "missy/v2/mutation.proto";
@@ -10,7 +11,7 @@ import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
 // 更新狀況（票 #222／#223／#275／#285／#286／#287／#303）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
-// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿／品牌改名」，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查／調整未寄出的信稿／品牌改名／預期成交日／推進清單」，
 // 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
 // 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
 // 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -115,7 +116,18 @@ message DealUpdateSetExpectedClose {
   int64 base_revision = 3;
 }
 
-// 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 推進清單（票 #413）：訊息講到清單上某一項完成了，或某個條件的內容。item_id 是固定清單
+// （deal-progress-catalog.json）的勾選類或條件類；value 沒帶＝勾完成。base_revision 是產生建議時那一項的版本。
+// 套用要手機在 ApplyDealUpdateRequest.progress_indexes 點名：已經填過、又讀到不同的值時由人二選一，
+// 看不到這一種的舊手機不會套用到。
+message DealUpdateSetProgress {
+  string item_id = 1;
+  DealTermValue value = 2;
+  string quote = 3;
+  int64 base_revision = 4;
+}
+
+// 每一項只會是十種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
@@ -127,6 +139,7 @@ message DealUpdateItem {
     DealUpdateReviseLetter revise_letter = 7;
     DealUpdateRenameBrand rename_brand = 8;
     DealUpdateSetExpectedClose set_expected_close = 9;
+    DealUpdateSetProgress set_progress = 10;
   }
 }
 
@@ -168,6 +181,8 @@ message DealUpdateSuggestionList {
 // 不接受手機傳來的案情文字或項目（未知欄位忽略，不會用來改資料）。
 message ApplyDealUpdateRequest {
   MutationRef mutation = 1;
+  // 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+  repeated uint32 progress_indexes = 2;
 }
 
 // 沒套用的原因；其餘失敗整份拒絕、什麼都不改。
@@ -178,6 +193,7 @@ enum DealUpdateApplySkipReason {
   DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3; // 待查已被回答（手工或另一份建議）
   DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 4; // 信稿已寄出或已刪除，不能再改
   DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN = 5; // 新名稱跟另一個既有品牌同名
+  DEAL_UPDATE_APPLY_SKIP_REASON_NOT_CHOSEN = 6; // 推進清單建議沒被點名（留目前的值）
 }
 
 // 逐項結果，順序與 suggestion.items 相同，index 從 0 起算。
@@ -185,7 +201,7 @@ message DealUpdateApplyItemResult {
   uint32 index = 1;
   DealUpdateItem item = 2;
   bool applied = 3;
-  // 只有 applied=false 時有值，且只會是上面五種原因之一。
+  // 只有 applied=false 時有值，且只會是上面六種原因之一。
   DealUpdateApplySkipReason reason = 4;
   // 套用的 replace_fact：被取代前的舊案情（舊內容、舊來源、舊版本）；其他項目沒有。
   BrandFact previous_fact = 5;
@@ -200,4 +216,5 @@ message DealUpdateApplyResult {
   repeated TodoCard todos = 4;
   repeated Letter letters = 5;
   ExpectedClose expected_close = 6; // 票 #412：有改預期成交日時帶套用後的值
+  DealProgress progress = 7; // 票 #413：建議裡有推進清單項目時帶套用後的值
 }

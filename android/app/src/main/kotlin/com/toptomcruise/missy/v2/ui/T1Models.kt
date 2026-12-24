@@ -465,7 +465,7 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, ANSWER_PENDING, UPDATE_TODO, REVISE_LETTER, RENAME_BRAND, SET_EXPECTED_CLOSE, SET_PROGRESS }
 
 /** 預期成交日面板（票 #412）。[current] 是雲端目前的日期（YYYY-MM-DD，空字串＝未填）。 */
 data class ExpectedClosePanelView(
@@ -498,6 +498,11 @@ data class DealUpdateItemView(
     val previousDueLabel: String? = null,
     val reason: String? = null,
     val changes: List<DealUpdateFieldChangeView> = emptyList(),
+    /** 推進清單（票 #413）：雲端認的項目序號；填過不同的才需要選「用這次」。 */
+    val index: Int = 0,
+    val useNew: Boolean = false,
+    /** 別台改過、這台還沒讀到目前的值（票 #413）：讀到前不送出。 */
+    val stale: Boolean = false,
 )
 
 /** 案子頁上的 pending 建議卡（S23）：點逐項處理開限時動態逐項看。 */
@@ -531,6 +536,7 @@ data class StatusUpdatePagerView(
     val revisedLetters: List<DealUpdateItemView> = emptyList(),
     val renamedBrands: List<DealUpdateItemView> = emptyList(),
     val expectedCloses: List<DealUpdateItemView> = emptyList(),
+    val progressItems: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )
@@ -1463,6 +1469,7 @@ interface T1Actions {
     fun openStatusPagerAt(index: Int) = Unit
     fun closeStatusPager() = Unit
     fun completeStatusUpdate(dealId: String, suggestionId: String) = Unit
+    fun chooseStatusProgress(suggestionId: String, index: Int, useNew: Boolean) = Unit
     fun finishStatusStamp(todoId: String) = Unit
     fun retryStatusUpdateApply(clientMutationId: String): Boolean = false
     fun discardStatusUpdateApply(clientMutationId: String): Boolean = false

@@ -503,7 +503,7 @@ object DealProjection {
                             )
                         }
                     }
-                    DealUpdateOverlayKind.REVISE_LETTER, DealUpdateOverlayKind.RENAME_BRAND -> Unit
+                    DealUpdateOverlayKind.REVISE_LETTER, DealUpdateOverlayKind.RENAME_BRAND, DealUpdateOverlayKind.SET_PROGRESS -> Unit
                     // 套用中先照按下的樣子顯示（雲端套用後算使用者定的）。
                     DealUpdateOverlayKind.SET_EXPECTED_CLOSE -> expectedClose = expectedClose?.toBuilder()
                         ?.setDate(item.text)

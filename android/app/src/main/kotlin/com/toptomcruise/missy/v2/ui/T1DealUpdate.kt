@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -382,7 +383,7 @@ internal fun StatusUpdatePagerScreen(ui: T1Ui, actions: T1Actions, pager: Status
                 modifier = Modifier.weight(1f).padding(top = MissySpacing.x8),
                 tagPrefix = "status-pager-card",
             ) { page, _ ->
-                if (page == 0) StatusNoteSlide(pager) else StatusSuggestionSlide(pager)
+                if (page == 0) StatusNoteSlide(pager) else StatusSuggestionSlide(pager, actions)
             }
             // 翻頁只靠左右滑、點兩側與進度條（票 #372）；「完成」是送出，不是翻頁。
             if (pager.index == 1) {
@@ -446,7 +447,7 @@ private fun StatusNoteSlide(pager: StatusUpdatePagerView) {
 }
 
 @Composable
-private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
+private fun StatusSuggestionSlide(pager: StatusUpdatePagerView, actions: T1Actions) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = MissySpacing.x24)) {
         val shape = RoundedCornerShape(MissyRadii.card)
         Column(
@@ -466,6 +467,9 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
             pager.revisedLetters.forEachIndexed { index, item -> SuggestedReviseLetterCard(item, pager.timeLabel, index) }
             pager.renamedBrands.forEachIndexed { index, item -> SuggestedRenameBrandCard(item, pager.timeLabel, index) }
             pager.expectedCloses.forEachIndexed { index, item -> SuggestedExpectedCloseCard(item, pager.timeLabel, index) }
+            pager.progressItems.forEach { item ->
+                SuggestedProgressCard(item, pager.timeLabel) { useNew -> actions.chooseStatusProgress(pager.suggestionId, item.index, useNew) }
+            }
             T1Text("待辦", MissyType.label, MissyColors.textSecondary)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 pager.todos.forEach { todo ->
@@ -496,6 +500,33 @@ private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index
         T1Text(item.title, MissyType.titleCard)
         if (item.kind == DealUpdateItemKindUi.REPLACE_FACT && !item.targetText.isNullOrBlank()) {
             Meta("原本：${item.targetText}")
+        }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+/** 推進清單（票 #413）：已經填了不一樣的，兩個都列出來，沒選就留目前。 */
+@Composable
+private fun SuggestedProgressCard(item: DealUpdateItemView, timeLabel: String, onChoose: (useNew: Boolean) -> Unit) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-progress:${item.index}"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip(if (item.newText == null) "建議勾選" else "建議填寫", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        if (item.stale) Meta("這一項別處改過，正在讀目前的值")
+        item.targetText?.let { current ->
+            Meta("目前已經填了「$current」")
+            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                StageChoiceRow("留目前", !item.useNew, { onChoose(false) }, Modifier.testTag("status-progress-keep:${item.index}"))
+                StageChoiceRow("用這次", item.useNew, { onChoose(true) }, Modifier.testTag("status-progress-use:${item.index}"))
+            }
         }
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }

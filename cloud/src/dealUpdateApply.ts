@@ -11,7 +11,8 @@ export type DealUpdateApplySkipReason =
   | "target_not_in_deal"
   | "pending_already_answered"
   | "letter_unavailable"
-  | "brand_name_taken";
+  | "brand_name_taken"
+  | "not_chosen";
 
 /** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
 export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
@@ -142,7 +143,8 @@ export type ApplyChange =
       readonly quote: string;
       readonly renamedAt: string;
     }
-  | { readonly kind: "set_expected_close"; readonly date: string; readonly quote: string; readonly occurredAt: string };
+  | { readonly kind: "set_expected_close"; readonly date: string; readonly quote: string; readonly occurredAt: string }
+  | { readonly kind: "set_progress"; readonly itemId: string; readonly valueJson: string | null };
 
 export type DealUpdateApplyDecision =
   | { readonly kind: "expired" }
@@ -167,6 +169,8 @@ export interface DecideDealUpdateApplyInput {
   readonly letters?: readonly ApplyLetterSnapshot[];
   readonly brands?: readonly ApplyBrandSnapshot[];
   readonly expectedClose?: { readonly revision: number; readonly closed: boolean };
+  /** 推進清單每一項目前的版本，和手機點名要套用的建議項次。 */
+  readonly progress?: { readonly revisions: ReadonlyMap<string, number>; readonly chosen: ReadonlySet<number> };
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
   readonly timezone?: string;
@@ -375,6 +379,19 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           quote: item.quote,
           renamedAt: nowIso,
         });
+        break;
+      }
+      case "set_progress": {
+        if (input.progress?.chosen.has(index) !== true) {
+          results.push(skipped(index, "not_chosen"));
+          break;
+        }
+        if ((input.progress.revisions.get(item.itemId) ?? 0) !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({ kind: "set_progress", itemId: item.itemId, valueJson: item.valueJson });
         break;
       }
       case "set_expected_close": {
