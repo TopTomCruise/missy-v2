@@ -369,7 +369,8 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
         const at = { message: card.turnsAgo, order, kind: card.kind };
         const record = current[index] ?? null;
         const code = record === null ? null : recordCode(record);
-        if (record === null || code === null) return { ...at, deleted: true };
+        // 刪掉的也給代號、但解不回任何東西：模型照常指它，回話由程式寫。
+        if (record === null || code === null) return { ...at, code: `x${index + 1}`, deleted: true };
         const name = maskPhones(record.name);
         const deal = record.kind === "todo" ? maskPhones(record.dealName) : "";
         keep(name, record.brandIds);

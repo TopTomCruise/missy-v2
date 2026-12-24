@@ -5,6 +5,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -907,7 +909,9 @@ class ChatTodoJourneyTest {
         val undoable = ui().missy!!.chat.items.mapNotNull { item -> item.todo?.takeIf { it.canUndo } }
         assertEquals(4, undoable.size)
 
-        compose.onNode(undoFor(undoable.first().todoId)).performScrollTo().performClick()
+        compose.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasTestTag("chat-panel")))
+            .performScrollToNode(undoFor(undoable.first().todoId))
+        compose.onNode(undoFor(undoable.first().todoId)).performClick()
         settle { api.todosOf(deal).first().state == TodoState.TODO_STATE_DISMISSED }
         assertEquals(3, api.todosOf(deal).count { it.state == TodoState.TODO_STATE_ADDED })
     }

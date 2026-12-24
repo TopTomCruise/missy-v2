@@ -52,7 +52,7 @@ export interface ShownCard {
   readonly turnsAgo: number;
 }
 
-/** 給模型看的一張卡：刪掉的沒有代號。 */
+/** 給模型看的一張卡：刪掉的沒有名稱，代號解不回任何東西。 */
 export interface ChatShownEntry {
   readonly message: number;
   readonly order: number;

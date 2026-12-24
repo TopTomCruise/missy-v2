@@ -243,11 +243,11 @@ describe("「第二個」「剛剛那家」", () => {
     const mine = await twoBrands();
     const theirs = await account("別人家的公司");
     const secret = await todoOn(theirs, await dealIn(theirs, theirs.brands[0]!, "別人的商機"), "別人的機密待辦");
-    const model = scriptedModel(() => [finish("", { actions: [add("t1", "回電")] })]);
+    const model = scriptedModel((seen) => [finish("", { actions: [add(shownIn(seen)[0]?.code ?? "", "回電")] })]);
 
     const result = await ask(model.app, mine, "第一個加個待辦：回電", [todoCard(secret)]);
 
-    expect(shownIn(model.seen[0]!)).toEqual([{ message: 1, order: 1, kind: "todo", deleted: true }]);
+    expect(shownIn(model.seen[0]!)).toEqual([{ message: 1, order: 1, kind: "todo", code: "x1", deleted: true }]);
     expect(model.requests[0]?.body).not.toContain("別人的");
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.reply).toBe("找不到你指的那一筆，可能已經刪掉了。");
@@ -256,12 +256,14 @@ describe("「第二個」「剛剛那家」", () => {
   it("拿出之後被移除的：照實說，不改做別筆", async () => {
     const who = await twoBrands();
     await sqlOn(who, "UPDATE todo SET state = ? WHERE todo_id = ?", TodoState.DISMISSED, who.lanTodo);
-    const model = scriptedModel(() => [finish("", { actions: [add("t9", "回電")] })]);
+    // 模型照常指那一張；代號解不回任何東西，由程式回話。
+    const model = scriptedModel((seen) => [finish("", { actions: [add(shownIn(seen)[1]?.code ?? "", "回電")] })]);
 
     const result = await ask(model.app, who, "第二個加個待辦：回電", [todoCard(who.mistTodo), todoCard(who.lanTodo)]);
 
     expect(shownIn(model.seen[0]!)[1]).toMatchObject({ order: 2, deleted: true });
-    expect(shownIn(model.seen[0]!)[1]?.code).toBeUndefined();
+    expect(shownIn(model.seen[0]!)[1]?.name).toBeUndefined();
+    expect(result.body.reply).toBe("找不到你指的那一筆，可能已經刪掉了。");
     expect(result.body.actions ?? []).toEqual([]);
   });
 
