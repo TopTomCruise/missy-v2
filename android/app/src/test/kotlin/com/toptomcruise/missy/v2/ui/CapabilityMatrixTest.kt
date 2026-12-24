@@ -351,6 +351,7 @@ class CapabilityMatrixTest {
             "android:ContactCardController.reset",
             "android:ContactCardController.contact",
             "android:ContactCardController.state",
+            "android:ContactCardController.cloudState",
             "android:ContactCardController.sameName",
             "android:ContactCardController.duplicate",
             "android:ContactCardController.hasUnsaved",

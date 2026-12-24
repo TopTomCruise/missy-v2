@@ -113,7 +113,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object dealId_ = "";
   /**
    * <pre>
-   * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+   * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
    * </pre>
    *
    * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -134,7 +134,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+   * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
    * </pre>
    *
    * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -688,7 +688,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object dealId_ = "";
     /**
      * <pre>
-     * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+     * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
      * </pre>
      *
      * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -708,7 +708,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+     * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
      * </pre>
      *
      * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -729,7 +729,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+     * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
      * </pre>
      *
      * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -746,7 +746,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+     * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
      * </pre>
      *
      * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -760,7 +760,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+     * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
      * </pre>
      *
      * <code>string deal_id = 3 [json_name = "dealId"];</code>

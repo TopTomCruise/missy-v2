@@ -1556,14 +1556,15 @@ class DealCoordinator(
         }
     }
 
-    /** 票 #419：只補一案（對話查到、手機還沒有的那一筆）；讀不到就丟給呼叫端。 */
-    suspend fun refreshDeal(dealId: String) {
-        if (dealId in vault.pendingDealIds()) return
+    /** 票 #419：只補一案（對話查到、手機還沒有的那一筆）；讀不到就丟給呼叫端。false＝這一案還在送出，沒有讀。 */
+    suspend fun refreshDeal(dealId: String): Boolean {
+        if (dealId in vault.pendingDealIds()) return false
         val snapshot = api.dealSnapshot(dealId)
         vault.transaction {
             vault.saveDeal(snapshot.deal, pending = false)
             vault.saveDealSnapshot(snapshot)
         }
+        return true
     }
 
     suspend fun refreshDeals(brandId: String): Boolean {

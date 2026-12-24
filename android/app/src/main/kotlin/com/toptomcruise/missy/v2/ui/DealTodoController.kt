@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.state.DEAL_UNDO_OFFLINE
+import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.createDealTodo
@@ -81,8 +82,8 @@ internal class DealTodoController(
         }
     }
 
-    /** 票 #419：查詢拿出的那一筆手機沒有時跟雲端讀回來；false＝沒讀到。 */
-    suspend fun fetch(data: MissyRepository, dealId: String, draftId: String): Boolean = data.readChatTodo(dealId, draftId)
+    /** 票 #419：查詢拿出的那一筆手機沒有時跟雲端讀回來。 */
+    suspend fun fetch(data: MissyRepository, dealId: String, draftId: String): CloudRead = data.readChatTodo(dealId, draftId)
 
     fun seen(todoId: String, nowMs: Long): SeenTodo? {
         val data = repository() ?: return null

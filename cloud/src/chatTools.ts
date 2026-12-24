@@ -2,6 +2,8 @@
  * 票 #419：對話給模型的工具。查詢只讀；模型只看得到短代號，卡片由代號換回這次查到的那一筆。
  * 參數給得寬鬆（全部選填），看不懂的值丟錯誤訊息給模型讓它改。
  */
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import type { BrandHit, BrandQuery, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
 import type { TodoHit, TodoQuery } from "./chatLookups";
 import type { ChatContext } from "./chatProtocol";
 import { maskPhones } from "./phoneMask";
@@ -16,13 +18,17 @@ export interface ChatToolSpec {
 /** 讀取一律走已經綁好帳號的 WorkspaceDO；這裡拿不到帳號以外的東西。 */
 export interface ChatLookups {
   todos(query: TodoQuery): Promise<readonly TodoHit[]>;
+  brands(query: BrandQuery): Promise<readonly BrandHit[]>;
+  deals(query: DealQuery): Promise<readonly DealHit[]>;
+  contacts(query: ContactQuery): Promise<readonly ContactHit[]>;
 }
 
 export interface ChatCardPick {
-  readonly kind: "todo";
+  readonly kind: "todo" | "brand" | "deal" | "contact";
   readonly id: string;
-  readonly dealId: string;
-  readonly draftId: string;
+  /** 只有待辦卡帶：手機要靠它補讀那一筆。 */
+  readonly dealId?: string;
+  readonly draftId?: string;
 }
 
 export interface ChatPicks {
@@ -42,6 +48,8 @@ export interface ChatLookupSession {
   readonly tools: readonly ChatQueryTool[];
   /** 有沒有真的查到過資料（查成功一次就算）。 */
   queried(): boolean;
+  /** 查到的商機、待辦、聯絡人文字（模型看到的樣子）。 */
+  records(): readonly string[];
   pick(codes: unknown): ChatPicks;
 }
 
@@ -51,6 +59,14 @@ const MAX_LISTED = 20;
 
 const text = { type: "string" } as const;
 
+/** 舊版手機上的聯絡人沒有上雲：查不到不等於沒有這個人。 */
+const NO_CONTACT_NOTE = "雲端沒有這位聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這位聯絡人」，不要說沒有這個人。";
+const NO_BRAND_CONTACT_NOTE =
+  "雲端沒有這個品牌的聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這個品牌的聯絡人」，不要說這個品牌沒有窗口。";
+
+const NO_ANY_CONTACT_NOTE =
+  "雲端沒有任何聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端還沒有聯絡人」，不要說他沒有聯絡人。";
+
 export const FINISH_TOOL: ChatToolSpec = {
   name: "finish",
   description: "回答使用者、交出要做的動作與要拿出的卡片。不用查資料就直接呼叫這個；查完也用這個收尾。只能單獨呼叫。",
@@ -59,7 +75,7 @@ export const FINISH_TOOL: ChatToolSpec = {
     properties: {
       reply: { type: "string", description: "對他說的一句話；沒有要說的給空字串" },
       actions: { type: "array", items: { type: "object" }, description: '要做的動作：[{"action":"動作名稱","fields":{}}]；沒有就空陣列' },
-      cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果裡的代號（例如 t1），最多 5 個；沒有就空陣列" },
+      cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果裡的代號（例如 t1、b2、d1、p1），最多 5 個；沒有就空陣列" },
     },
     // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
     required: ["reply", "actions", "cards"],
@@ -83,6 +99,67 @@ const SEARCH_TODOS: ChatToolSpec = {
   },
 };
 
+const STAGES = {
+  prospect: { stage: DealStage.PROSPECT, label: "潛在" },
+  proposal: { stage: DealStage.PROPOSAL, label: "提案／報價" },
+  negotiation: { stage: DealStage.NEGOTIATION, label: "議價" },
+  won: { stage: DealStage.WON, label: "成交" },
+  lost: { stage: DealStage.LOST, label: "未成交" },
+} as const;
+
+type StageName = keyof typeof STAGES;
+
+const STAGE_NAMES = Object.keys(STAGES) as StageName[];
+
+const stageLabel = (stage: DealStage): string => Object.values(STAGES).find((entry) => entry.stage === stage)?.label ?? "潛在";
+
+const stageArg = { type: "string", description: "prospect（潛在）、proposal（提案／報價）、negotiation（議價）、won（成交）、lost（未成交）" } as const;
+
+const SEARCH_BRANDS: ChatToolSpec = {
+  name: "search_brands",
+  description:
+    "查使用者的品牌。條件全部選填。回傳 total、noContactRecord（其中沒有任何往來紀錄的家數）與前 20 家（代號、名稱、走到哪一階、lastContact 上次聯絡日；沒有 lastContact 是沒有紀錄）。預設最久沒聯絡的在前，沒紀錄的排最後。",
+  parameters: {
+    type: "object",
+    properties: {
+      keyword: { type: "string", description: "名稱含這幾個字" },
+      stage: stageArg,
+      order: { type: "string", description: "oldest（預設，最久沒聯絡在前）或 newest（最近聯絡在前）" },
+    },
+  },
+};
+
+const SEARCH_DEALS: ChatToolSpec = {
+  name: "search_deals",
+  description:
+    "查使用者的商機（品牌底下的一筆生意）。條件全部選填、可以組合。回傳 total 與前 20 筆（代號、名稱、品牌、階段、expectedClose 預期成交日、closeSetBy 那一天是「你定的」還是「Missy 估的」）。預設照預期成交日近的在前。",
+  parameters: {
+    type: "object",
+    properties: {
+      brandCode: { type: "string", description: "只看這個品牌（brands 裡的代號）" },
+      keyword: { type: "string", description: "商機名稱含這幾個字" },
+      stage: stageArg,
+      status: { type: "string", description: "all（預設）、open（還沒結束）或 closed（成交與未成交）" },
+      closeFrom: { type: "string", description: "預期成交日從這天起（YYYY-MM-DD，含）" },
+      closeTo: { type: "string", description: "預期成交日到這天為止（YYYY-MM-DD，含）" },
+      order: { type: "string", description: "close（預設，預期成交日近的在前）或 recent（最近改過的在前）" },
+    },
+  },
+};
+
+const SEARCH_CONTACTS: ChatToolSpec = {
+  name: "search_contacts",
+  description:
+    "查使用者的聯絡人（各品牌的窗口）。條件全部選填。回傳 total 與前 20 位（代號、姓名、職稱、在哪些品牌）。電話和信箱不在這裡，拿出卡片他就看得到。",
+  parameters: {
+    type: "object",
+    properties: {
+      brandCode: { type: "string", description: "只看這個品牌（brands 裡的代號）" },
+      keyword: { type: "string", description: "姓名或職稱含這幾個字" },
+    },
+  },
+};
+
 const brandCode = (index: number): string => `b${index + 1}`;
 
 const given = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -102,62 +179,163 @@ function choice<T extends string>(args: Record<string, unknown>, name: string, a
   return match;
 }
 
+/** 有給才篩。 */
+const stageFilter = (args: Record<string, unknown>): { readonly stage?: DealStage } =>
+  given(args["stage"]) === "" ? {} : { stage: STAGES[choice(args, "stage", STAGE_NAMES as [StageName, ...StageName[]])].stage };
+
+const keywordFilter = (args: Record<string, unknown>): { readonly keyword?: string } =>
+  given(args["keyword"]) === "" ? {} : { keyword: given(args["keyword"]) };
+
 export function chatLookupSession(context: ChatContext, lookups: ChatLookups): ChatLookupSession {
-  const codes = new Map<string, string>(); // todoId → 代號
+  const codes = new Map<string, string>(); // 種類＋id → 代號
   const cards = new Map<string, ChatCardPick>(); // 代號 → 卡片
   const matches: ReadonlySet<string>[] = []; // 每次查詢符合的全部代號
+  const records = new Set<string>();
 
-  const codeOf = (hit: TodoHit): string => {
-    const known = codes.get(hit.todoId);
+  /** 品牌的代號就是 brands 裡那一個；其他種類照查到的先後編號。 */
+  const codeOf = (prefix: "t" | "d" | "p", card: ChatCardPick): string => {
+    const key = `${card.kind}:${card.id}`;
+    const known = codes.get(key);
     if (known !== undefined) return known;
-    const code = `t${codes.size + 1}`;
-    codes.set(hit.todoId, code);
-    cards.set(code, { kind: "todo", id: hit.todoId, dealId: hit.dealId, draftId: hit.draftId });
+    const code = `${prefix}${[...cards.values()].filter((other) => other.kind === card.kind).length + 1}`;
+    codes.set(key, code);
+    cards.set(code, card);
     return code;
+  };
+  const brandHitCode = (hit: BrandHit): string => {
+    const code = brandCode(context.brands.findIndex((brand) => brand.brandId === hit.brandId));
+    cards.set(code, { kind: "brand", id: hit.brandId });
+    return code;
+  };
+
+  /** 記下這次符合的全部，回傳給模型看的前幾筆。 */
+  function found<T>(hits: readonly T[], code: (hit: T) => string, row: (hit: T) => Record<string, unknown>) {
+    const all = hits.map((hit) => ({ hit, code: code(hit) }));
+    matches.push(new Set(all.map((entry) => entry.code)));
+    const listed = all.slice(0, MAX_LISTED).map((entry) => ({ code: entry.code, ...row(entry.hit) }));
+    for (const entry of listed as readonly Record<string, unknown>[]) {
+      for (const value of [entry["name"], entry["text"], entry["deal"], entry["title"]]) {
+        if (typeof value === "string") records.add(value);
+      }
+    }
+    return { total: hits.length, listed };
+  }
+
+  const brandFilter = (args: Record<string, unknown>): { readonly brandId?: string } => {
+    const wanted = given(args["brandCode"]);
+    if (wanted === "") return {};
+    const brand = context.brands.find((_brand, index) => brandCode(index) === wanted);
+    if (brand === undefined) throw new Error(`沒有「${wanted}」這個品牌代號，要用 brands 裡的 code`);
+    return { brandId: brand.brandId };
   };
 
   const searchTodos: ChatQueryTool = {
     spec: SEARCH_TODOS,
     progress: "正在查待辦",
     async run(args) {
-      const wanted = given(args["brandCode"]);
-      const brand = context.brands.find((_brand, index) => brandCode(index) === wanted);
-      if (wanted !== "" && brand === undefined) throw new Error(`沒有「${wanted}」這個品牌代號，要用 brands 裡的 code`);
-      const keyword = given(args["keyword"]);
+      const brand = brandFilter(args);
       const dueFrom = dateArg(args, "dueFrom");
       const dueTo = dateArg(args, "dueTo");
       const hits = await lookups.todos({
-        ...(brand === undefined ? {} : { brandId: brand.brandId }),
-        ...(keyword === "" ? {} : { keyword }),
+        ...brand,
+        ...keywordFilter(args),
         ...(dueFrom === undefined ? {} : { dueFrom }),
         ...(dueTo === undefined ? {} : { dueTo }),
         status: choice(args, "status", ["open", "done"]),
         order: choice(args, "order", ["asc", "desc"]),
       });
-      matches.push(new Set(hits.map(codeOf)));
-      return {
-        total: hits.length,
-        todos: hits.slice(0, MAX_LISTED).map((hit) => ({
-          code: codeOf(hit),
+      const { total, listed } = found(
+        hits,
+        (hit) => codeOf("t", { kind: "todo", id: hit.todoId, dealId: hit.dealId, draftId: hit.draftId }),
+        (hit) => ({
           text: maskPhones(hit.text),
           ...(hit.dueDate === "" ? {} : { due: hit.dueDate }),
           ...(hit.brandName === "" ? {} : { brand: hit.brandName }),
           ...(hit.dealName === "" ? {} : { deal: maskPhones(hit.dealName) }),
           ...(hit.suggested ? { suggested: true } : {}),
-        })),
-      };
+        }),
+      );
+      return { total, todos: listed };
+    },
+  };
+
+  const searchBrands: ChatQueryTool = {
+    spec: SEARCH_BRANDS,
+    progress: "正在查品牌",
+    async run(args) {
+      const hits = await lookups.brands({
+        ...keywordFilter(args),
+        ...stageFilter(args),
+        order: choice(args, "order", ["oldest", "newest"]),
+      });
+      const { total, listed } = found(hits, brandHitCode, (hit) => ({
+        name: hit.name,
+        stage: stageLabel(hit.stage),
+        ...(hit.lastContact === "" ? {} : { lastContact: hit.lastContact }),
+      }));
+      return { total, noContactRecord: hits.filter((hit) => hit.lastContact === "").length, brands: listed };
+    },
+  };
+
+  const searchDeals: ChatQueryTool = {
+    spec: SEARCH_DEALS,
+    progress: "正在查商機",
+    async run(args) {
+      const closeFrom = dateArg(args, "closeFrom");
+      const closeTo = dateArg(args, "closeTo");
+      const hits = await lookups.deals({
+        ...brandFilter(args),
+        ...keywordFilter(args),
+        ...stageFilter(args),
+        ...(closeFrom === undefined ? {} : { closeFrom }),
+        ...(closeTo === undefined ? {} : { closeTo }),
+        status: choice(args, "status", ["all", "open", "closed"]),
+        order: choice(args, "order", ["close", "recent"]),
+      });
+      const { total, listed } = found(
+        hits,
+        (hit) => codeOf("d", { kind: "deal", id: hit.dealId }),
+        (hit) => ({
+          name: maskPhones(hit.name),
+          brand: hit.brandName,
+          stage: stageLabel(hit.stage),
+          ...(hit.closeDate === "" ? {} : { expectedClose: hit.closeDate, closeSetBy: hit.closeByHand ? "你定的" : "Missy 估的" }),
+        }),
+      );
+      return { total, deals: listed };
+    },
+  };
+
+  const searchContacts: ChatQueryTool = {
+    spec: SEARCH_CONTACTS,
+    progress: "正在查聯絡人",
+    async run(args) {
+      const hits = await lookups.contacts({ ...brandFilter(args), ...keywordFilter(args) });
+      const { total, listed } = found(
+        hits,
+        (hit) => codeOf("p", { kind: "contact", id: hit.contactId }),
+        (hit) => ({
+          name: maskPhones(hit.name),
+          ...(hit.title === "" ? {} : { title: maskPhones(hit.title) }),
+          brands: hit.brandNames,
+        }),
+      );
+      const unnamed = given(args["brandCode"]) === "" ? NO_ANY_CONTACT_NOTE : NO_BRAND_CONTACT_NOTE;
+      const note = given(args["keyword"]) === "" ? unnamed : NO_CONTACT_NOTE;
+      return { total, contacts: listed, ...(total === 0 ? { note } : {}) };
     },
   };
 
   return {
-    tools: [searchTodos],
+    tools: [searchTodos, searchBrands, searchDeals, searchContacts],
     queried: () => matches.length > 0,
+    records: () => [...records],
     pick(raw) {
       const wanted = Array.isArray(raw) ? raw.filter((code): code is string => typeof code === "string") : [];
       // 只認這次查到的代號；同一張只拿一次。
       const picked = [...new Set(wanted)].filter((code) => cards.has(code)).slice(0, MAX_CHAT_CARDS);
       // 總筆數看每張卡最後一次出現的那次查詢：模型先查寬、再縮小時以縮小的為準。
-      const counted = new Set(picked.flatMap((code) => [...([...matches].reverse().find((found) => found.has(code)) ?? [])]));
+      const counted = new Set(picked.flatMap((code) => [...([...matches].reverse().find((set) => set.has(code)) ?? [])]));
       // 防資料錯：模型查全部只挑一張時，不能寫成「一共 6 件，這裡列 1 件」。
       const total = picked.length < MAX_CHAT_CARDS ? picked.length : counted.size;
       return { cards: picked.flatMap((code) => cards.get(code) ?? []), total };

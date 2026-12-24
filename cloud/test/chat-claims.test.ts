@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
+import { callTool, finish, scriptedModel } from "./chat-model";
 
 /** 票 #374 驗收 3、6：走真正的端點，看手機實際收到的 reply。 */
 async function replyFor(text: string, raw: unknown) {
@@ -147,5 +148,110 @@ describe("做不到的事先記成待辦（票 #373 決定 9）", () => {
     });
 
     expect(body.reply).toBe("寄信我還做不到，先幫你記成待辦。「下個月」我不確定是哪一天，期限先沒填。");
+  });
+});
+
+/**
+ * 票 #419：又查又做的那一句。事實照模型說，做了什麼只由手機依實際結果寫。
+ * 查過資料的不整段過濾，只拿掉「說自己做完了」的那一小段；分不出是講資料還是講自己就保留。
+ */
+const NOT_FOUND = "我沒查到可以回答的，換個說法再問一次。";
+let lookupSequence = 0;
+
+async function replyAfterQuery(said: string, acts: boolean) {
+  const token = await tokenFor(uniqueWorkspace("ws_claims"));
+  await call(makeApp(), "POST", "/v1/brands", { token, json: { request_id: `req_claims_brand_${(lookupSequence += 1)}`, display_name: "山霧美業" } });
+  const actions = acts ? [{ action: "todo.add", fields: { brandName: "山霧", text: "寄樣品" } }] : [];
+  const model = scriptedModel(
+    () => [callTool("search_todos")],
+    () => [finish(said, { actions })],
+  );
+  const result = await call<{ reply?: string; actions?: { action: string }[] }>(model.app, "POST", "/v1/chat/turns", {
+    token,
+    json: { request_id: `req_claims_${(lookupSequence += 1)}`, messages: [{ role: "CHAT_ROLE_USER", text: "山霧有哪些待辦？順便記一個寄樣品" }] },
+  });
+  expect(result.status).toBe(200);
+  expect(result.body.actions?.length ?? 0).toBe(acts ? 1 : 0);
+  return result.body.reply ?? "";
+}
+
+describe("查了、有動作（票 #419）", () => {
+  it.each([
+    ["你有三件逾期，已經加好了。", "你有三件逾期。"],
+    ["山霧美業還有一件，寄樣品也加進去了。", "山霧美業還有一件。"],
+    ["已經幫你新增了。", ""],
+    ["我幫你寄出去了，你有三件逾期。", "你有三件逾期。"],
+  ])("拿掉講結果的那段：%s", async (said, shown) => {
+    expect(await replyAfterQuery(said, true)).toBe(shown);
+  });
+
+  it.each([
+    "報價單 12/20 已經寄出。",
+    "你有三件逾期。",
+    "你上週加過的那件已完成。",
+    "要不要我再加一件？",
+    // 字裡有動詞、其實在講資料。
+    "建議的那件已經逾期了。",
+    "客戶已經參加過展覽了。",
+    "通話記錄裡那件已經完成。",
+  ])(
+    "查到的事實照留：%s",
+    async (said) => {
+      expect(await replyAfterQuery(said, true)).toBe(said);
+    },
+  );
+});
+
+describe("查了、沒動作（票 #419）", () => {
+  it.each([
+    ["報價單已經寄出，我幫你加好了。", "報價單已經寄出。"],
+    ["我已經把寄樣品記下來了，山霧美業還有一件。", "山霧美業還有一件。"],
+    ["替你改好了。", NOT_FOUND],
+  ])("拿掉 Missy 說自己做完的：%s", async (said, shown) => {
+    expect(await replyAfterQuery(said, false)).toBe(shown);
+  });
+
+  it.each([
+    "寄報價那件已完成，樣品已寄出。",
+    "已經加好了。",
+    "我查到你有三件逾期。",
+    "我查好了：山霧美業還有一件。",
+    "我查到報價單 12/20 寄出了。",
+    "你幫我記的那件已經完成。",
+    "我還不能幫你寄信。",
+  ])("講資料的、分不出的照留：%s", async (said) => {
+    expect(await replyAfterQuery(said, false)).toBe(said);
+  });
+});
+
+describe("查到的事實不被手機要補的那句蓋掉（票 #419）", () => {
+  async function replyWith(message: string, said: string, fields: Record<string, unknown>) {
+    const token = await tokenFor(uniqueWorkspace("ws_claims"));
+    await call(makeApp(), "POST", "/v1/brands", { token, json: { request_id: `req_claims_brand_${(lookupSequence += 1)}`, display_name: "山霧美業" } });
+    const model = scriptedModel(
+      () => [callTool("search_todos")],
+      () => [finish(said, { actions: [{ action: "todo.add", fields }] })],
+    );
+    const result = await call<{ reply?: string }>(model.app, "POST", "/v1/chat/turns", {
+      token,
+      json: { request_id: `req_claims_${(lookupSequence += 1)}`, messages: [{ role: "CHAT_ROLE_USER", text: message }] },
+    });
+    return result.body.reply ?? "";
+  }
+
+  it("期限沒填：兩件都說", async () => {
+    const reply = await replyWith("山霧有哪些待辦？下個月要寄樣品，幫我記", "山霧美業還有一件", {
+      brandName: "山霧",
+      text: "寄樣品",
+      dueWords: "下個月",
+    });
+
+    expect(reply).toBe("山霧美業還有一件。「下個月」我不確定是哪一天，期限先沒填。");
+  });
+
+  it("有一件要反問：事實照留，整段只有一個問號", async () => {
+    const reply = await replyWith("山霧有哪些待辦？幫青川記寄樣品", "山霧美業還有一件。要我記嗎？", { brandName: "青川", text: "寄樣品" });
+
+    expect(reply).toBe("山霧美業還有一件。還沒有「青川」這個品牌，要先新增嗎？");
   });
 });

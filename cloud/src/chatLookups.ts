@@ -29,14 +29,14 @@ export interface TodoHit {
   readonly suggested: boolean;
 }
 
-type Row = Record<string, string | number | null>;
+export type Row = Record<string, string | number | null>;
 
-const textOf = (row: Row, column: string): string => {
+export const textOf = (row: Row, column: string): string => {
   const value = row[column];
   return typeof value === "string" ? value : "";
 };
 
-const taipeiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" });
+export const taipeiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" });
 
 function dueDateOf(row: Row): string {
   const date = textOf(row, "due_date");
@@ -45,7 +45,8 @@ function dueDateOf(row: Row): string {
   return at === "" ? "" : taipeiDay.format(new Date(at));
 }
 
-const fold = (value: string): string => value.normalize("NFKC").toLowerCase().replaceAll("臺", "台").replace(/\s/g, "");
+/** 比對關鍵字：全半形、大小寫、台／臺與空白不算差別。 */
+export const fold = (value: string): string => value.normalize("NFKC").toLowerCase().replaceAll("臺", "台").replace(/\s/g, "");
 
 function listed(row: Row, status: TodoQuery["status"], nowMs: number): boolean {
   const state = Number(row["state"]);

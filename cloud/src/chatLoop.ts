@@ -106,6 +106,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...tool.spec,
     label: tool.spec.name,
     async execute(_id, args) {
+      options.onProgress?.(tool.progress);
       return toolResult(await tool.run(args as Record<string, unknown>));
     },
   }));
@@ -177,21 +178,20 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
       model: MODEL,
       convertToLlm: (messages) =>
         messages.filter((message): message is Message => ["system", "user", "assistant", "toolResult"].includes(message.role)),
-      // 收尾要看過結果才算數：跟查詢同一輪送來的那一份不收。
-      beforeToolCall: async ({ assistantMessage, toolCall }) =>
-        toolCall.name === FINISH_TOOL.name && assistantMessage.content.filter((part) => part.type === "toolCall").length > 1
+      beforeToolCall: async ({ assistantMessage, toolCall }) => {
+        // 上限由程式擋：沒給查詢工具，模型硬叫也不執行。
+        if (isQuery(toolCall.name) && rounds > MAX_QUERY_ROUNDS) return { block: true, reason: ROUNDS_USED_NOTE };
+        // 收尾要看過結果才算數：跟查詢同一輪送來的那一份不收。
+        return toolCall.name === FINISH_TOOL.name && assistantMessage.content.filter((part) => part.type === "toolCall").length > 1
           ? { block: true, reason: "finish 要單獨呼叫：先看查詢結果，再回答。" }
-          : undefined,
+          : undefined;
+      },
       finishTurn: () => {
         turns += 1;
         return turns >= MAX_TURNS ? { action: "end" } : undefined;
       },
     },
-    (event) => {
-      if (event.type !== "tool_execution_start") return;
-      const tool = session.tools.find((candidate) => candidate.spec.name === event.toolName);
-      if (tool !== undefined) options.onProgress?.(tool.progress);
-    },
+    () => {},
     undefined,
     streamFn,
   );
@@ -201,7 +201,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const final = answer as Record<string, unknown> | null;
   if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const picks = session.pick(final["cards"]);
-  const plan = materializeChatPlan(final, context, { queried: session.queried(), cards: picks.cards.length });
+  const plan = materializeChatPlan(final, context, {
+    queried: session.queried(),
+    cards: picks.cards.length,
+    records: session.records(),
+  });
   if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   return { ok: true, value: { ...plan, reply: plan.reply.replaceAll(MASKED_PHONE, "電話"), ...picks }, ...usage() };
 }

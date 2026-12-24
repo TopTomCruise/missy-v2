@@ -25,6 +25,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatBrandCreate
 import com.toptomcruise.missy.v2.ChatCardKind
+import com.toptomcruise.missy.v2.ContactState
+import com.toptomcruise.missy.v2.Contact
 import com.toptomcruise.missy.v2.ChatCardRef
 import com.toptomcruise.missy.v2.ChatContactCreate
 import com.toptomcruise.missy.v2.ChatDealCreate
@@ -770,6 +772,101 @@ class ChatTodoJourneyTest {
         gate.complete(Unit)
         settle { count("沒有待辦。") > 0 }
         assertEquals(0, count("正在查待辦"))
+    }
+
+    // ---------------------------------------------------------------- 查品牌、商機、聯絡人（票 #419）
+
+    @Test
+    fun 查到品牌商機聯絡人_手機沒有就補讀_畫的是原本那一列() {
+        val brand = knownBrand("山霧美業")
+        show()
+        openChat()
+        compose.waitForIdle()
+        val farBrand = runBlocking { api.createBrand("seed_far", "山嵐茶行").brandId }
+        val dealId = seedDeal(brand, "門市導入", DealStage.DEAL_STAGE_NEGOTIATION)
+        cloudContact("contact_far", "林曉晴", brand)
+        api.fallback.chatModel = {
+            found(
+                "在這裡。",
+                card(ChatCardKind.CHAT_CARD_KIND_BRAND, farBrand),
+                card(ChatCardKind.CHAT_CARD_KIND_DEAL, dealId),
+                card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_far"),
+            )
+        }
+
+        say("山嵐、山霧的案子跟窗口")
+
+        settle { exists("chat-brand:$farBrand") && exists("chat-deal:$dealId") && count("林曉晴") > 0 }
+        assertSays("門市導入")
+        assertEquals(0, count("已刪除"))
+        assertEquals(0, count("正在讀取"))
+        compose.onAllNodes(hasTag("chat-undo:")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 查到的品牌商機聯絡人雲端也沒有_寫已刪除() {
+        show()
+        openChat()
+        api.fallback.chatModel = {
+            found(
+                "有 3 筆。",
+                card(ChatCardKind.CHAT_CARD_KIND_BRAND, "brand_gone"),
+                card(ChatCardKind.CHAT_CARD_KIND_DEAL, "deal_gone"),
+                card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_gone"),
+            )
+        }
+
+        say("列出來")
+
+        settle { count("已刪除") == 3 }
+        assertEquals(0, count("現在讀不到"))
+    }
+
+    @Test
+    fun 總數照種類寫量詞_混著拿寫筆() {
+        val brand = knownBrand("山霧美業")
+        val other = knownBrand("山嵐茶行")
+        val deal = seedDeal(brand, "週年慶")
+        show()
+        openChat()
+        api.fallback.chatModel = {
+            found("先看兩家。", card(ChatCardKind.CHAT_CARD_KIND_BRAND, brand), card(ChatCardKind.CHAT_CARD_KIND_BRAND, other))
+                .toBuilder().setTotal(7).build()
+        }
+        say("有哪些品牌最久沒聯絡")
+        settle { count("一共 7 家，這裡列 2 家。") > 0 }
+
+        api.fallback.chatModel = {
+            found("先看兩個。", card(ChatCardKind.CHAT_CARD_KIND_BRAND, brand), card(ChatCardKind.CHAT_CARD_KIND_DEAL, deal))
+                .toBuilder().setTotal(6).build()
+        }
+        say("品牌跟案子")
+
+        settle { count("一共 6 筆，這裡列 2 筆。") > 0 }
+    }
+
+    @Test
+    fun 商機還在送出_查到它的待辦不寫已刪除() {
+        show()
+        openChat()
+        val brand = knownBrand("山霧美業")
+        vault.saveDeal(
+            Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId("deal_sending").setBrandId(brand).setShortName("送出中").build(),
+            pending = true,
+        )
+        api.fallback.chatModel = { found("有 1 件。", ref("todo_far", "deal_sending")) }
+
+        say("有什麼待辦")
+
+        settle { count("還在送出") > 0 && !ui().missy!!.chat.busy }
+        assertEquals(0, count("已刪除"))
+    }
+
+    private fun card(kind: ChatCardKind, id: String): ChatCardRef = ChatCardRef.newBuilder().setKind(kind).setId(id).build()
+
+    private fun cloudContact(id: String, name: String, brandId: String) {
+        api.fallback.contacts[id] = Contact.newBuilder().setWorkspaceId(WORKSPACE).setContactId(id).setName(name)
+            .addBrandIds(brandId).setRevision(1).setState(ContactState.CONTACT_STATE_ACTIVE).build()
     }
 
     private fun serverTodo(id: String, dealId: String, text: String, due: String = "", draftId: String = ""): TodoCard =
