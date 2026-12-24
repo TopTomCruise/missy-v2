@@ -6,7 +6,7 @@
  * 模型只回行號；時間、講者與原話都由這裡查表，不信任模型自己編的時間碼。
  */
 
-import { DRAFT_PROGRESS_RULES, parseProgressSuggestion } from "./dealUpdateProgress";
+import { DRAFT_PROGRESS_RULES, parseDraftProgress } from "./dealUpdateProgress";
 
 export const MAX_SOURCE_EXCERPT_CHARS = 60;
 export const MEDDIC_FRAMEWORK_VERSION = 2;
@@ -278,7 +278,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "shortName": "",
   "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}],
   "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]},
-  "progress": [{"itemId": "", "value": null, "lines": [1]}]
+  "progress": [{"itemId": "", "value": null, "quote": "", "lines": [1]}]
 }
 pendingKey 對到 pending 的 key；信裡若有一段要等待查才能定，就標上它。全部用台灣繁體中文。`;
 
@@ -983,24 +983,26 @@ function parseExpectedClose(value: unknown, lines: readonly DraftTranscriptLine[
   return { date, sourceRef };
 }
 
-/** 和「更新狀況」同一套核對；原句是指到的那一行。收不下的只丟那一項。 */
+/** 和「更新狀況」同一套核對。收不下的只丟那一項。 */
 function parseProgress(value: unknown, lines: readonly DraftTranscriptLine[], dropped: DraftDrop[]): PlanProgress[] {
   const found: PlanProgress[] = [];
   for (const item of asArray(value) ?? []) {
-    const entry = asObject(item);
-    const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
-    if (entry === null || sourceRef === undefined) {
-      dropped.push({ kind: "progress", reason: "missing_source" });
-      continue;
-    }
+    const entry = asObject(item) ?? {};
+    const cited = (asArray(entry["lines"]) ?? []).flatMap((lineNo) => lines.filter((line) => line.lineNo === lineNo));
     const itemId = asText(entry["itemId"]) ?? "";
-    const taken = found.some((one) => one.itemId === itemId);
-    const parsed = parseProgressSuggestion(itemId, entry["value"], sourceRef.excerpt, { lost: false, entries: [] }, taken);
+    const parsed = parseDraftProgress(
+      { itemId, value: entry["value"], said: asText(entry["quote"]) ?? "" },
+      cited,
+      lines,
+      found.some((one) => one.itemId === itemId),
+      MAX_SOURCE_EXCERPT_CHARS,
+    );
     if (typeof parsed === "string") {
       dropped.push({ kind: "progress", reason: parsed });
       continue;
     }
-    found.push({ itemId, valueJson: parsed.valueJson, sourceRef });
+    const { startMs, endMs } = parsed.line;
+    found.push({ itemId, valueJson: parsed.valueJson, sourceRef: { startMs, endMs, excerpt: parsed.excerpt } });
   }
   return found;
 }

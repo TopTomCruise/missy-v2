@@ -34,6 +34,7 @@ import {
   dropReceiptCandidates,
   hasCandidates,
   purgeCandidateQuotes,
+  reopenCandidates,
   setCandidateState,
   storedTermValue,
   upsertCandidates,
@@ -224,6 +225,7 @@ export function recordDraftProgress(sql: SqlExecutor, draftId: string, dealId: s
 /** 草稿改歸別的商機（或退回未歸）：建議跟著走，兩邊版本都前進。 */
 export function moveDraftProgress(sql: SqlExecutor, draftId: string, from: string | null, to: string | null): void {
   if (from === to || !hasCandidates(sql, draftId)) return;
+  reopenCandidates(sql, draftId);
   for (const dealId of [from, to]) if (dealId !== null) bumpProgress(sql, dealId);
 }
 

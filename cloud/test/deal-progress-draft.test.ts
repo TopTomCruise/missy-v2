@@ -418,3 +418,41 @@ describe("會後草稿的推進建議：模型給的東西怎麼收", () => {
     ]);
   });
 });
+
+describe("會後草稿的推進建議：同一位講者的一長行", () => {
+  const lead = "好那我這邊跟大家同步一下今天早上跟客戶那邊開會的結論，他們財務跟採購都有到，前面先聊了門市裝機順序和教育訓練怎麼排，大家都沒有意見，";
+  const parse = (text: string, item: Record<string, unknown>) => {
+    const lines = compileDraftLines([{ speakerLabel: "講者 1", startMs: 0, endMs: 40_000, text }]);
+    const result = materializeDraftPlanWithDiagnostics(
+      { conclusion: "今天對了付款與簽約。", progress: [{ ...item, lines: [1] }] },
+      lines,
+      "Asia/Taipei",
+      [],
+    );
+    return { found: result.plan?.progress?.[0], reasons: result.dropped.filter((one) => one.kind === "progress").map((one) => one.reason) };
+  };
+
+  it("模型抄回的那一句就是附的那句：勾選類在長行後段也看得到", () => {
+    const item = { itemId: "contract_signed_back", quote: "簽好的合約今天寄回來了" };
+
+    expect(parse(`${lead}然後簽好的合約今天寄回來了。`, item).found?.sourceRef.excerpt).toBe("簽好的合約今天寄回來了");
+  });
+
+  it("模型抄的句子原文裡沒有：那一項丟掉", () => {
+    const item = { itemId: "contract_signed_back", quote: "合約已經簽回" };
+
+    expect(parse(`${lead}簽好的合約下週才寄。`, item)).toEqual({ found: undefined, reasons: ["quote_not_found"] });
+  });
+
+  it("同一行別句有別的日期：抄回「下週三」那句照收", () => {
+    const item = { itemId: "signing_date", value: "2026-12-30", quote: "下週三簽約" };
+
+    expect(parse("系統 3 月 1 日上線。合約下週三簽約。", item).found?.sourceRef.excerpt).toBe("下週三簽約");
+  });
+
+  it("抄回的句子沒帶日期、同一句寫的是別天：不收", () => {
+    const item = { itemId: "signing_date", value: "2027-01-18", quote: "簽約講定了" };
+
+    expect(parse("1 月 8 日那天，簽約講定了。", item)).toEqual({ found: undefined, reasons: ["invalid_value"] });
+  });
+});

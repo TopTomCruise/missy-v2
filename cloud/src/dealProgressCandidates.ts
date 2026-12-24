@@ -15,7 +15,7 @@ import { maybeText, num } from "./rows";
 
 const MAX_QUOTE_CHARS = 60;
 const QUOTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const { PENDING } = DealProgressCandidateState;
+const { PENDING, CONFIRMED, KEPT } = DealProgressCandidateState;
 
 export interface CandidateRow {
   readonly draftId: string;
@@ -103,6 +103,18 @@ export function setCandidateState(
     confirmedRevision,
     candidate.draftId,
     candidate.itemId,
+  );
+}
+
+/** 「已記到商機」「留目前」說的是原本那個商機的清單；草稿換了商機就回到待按。寫過的值留在原商機。 */
+export function reopenCandidates(sql: SqlExecutor, draftId: string): void {
+  sql.exec(
+    `UPDATE draft_progress_candidate SET state = ?, previous_json = NULL, confirmed_revision = 0
+      WHERE draft_id = ? AND state IN (?, ?)`,
+    PENDING,
+    draftId,
+    CONFIRMED,
+    KEPT,
   );
 }
 

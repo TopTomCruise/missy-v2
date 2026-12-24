@@ -5,7 +5,7 @@
     {"id": "identify_pain", "label": "痛點", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "I"},
     {"id": "metrics", "label": "指標", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "M"},
     {"id": "champion", "label": "支持者", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "C"},
-    {"id": "cross_department_briefing", "label": "跨部門提報", "stage": "DEAL_STAGE_PROSPECT", "kind": "action", "hint": "已經向客戶好幾個部門一起提報過。只約了還沒開、只和一個部門開會都不算。"},
+    {"id": "cross_department_briefing", "label": "跨部門提報", "stage": "DEAL_STAGE_PROSPECT", "kind": "action", "hint": "已經向客戶好幾個部門一起提報（簡報方案）過才算。開會討論或同步進度時剛好有兩個部門在場、只約了還沒開、只和一個部門開會都不算。"},
     {"id": "economic_buyer", "label": "決策者", "stage": "DEAL_STAGE_PROPOSAL", "kind": "meddic", "facet": "E"},
     {"id": "executive_value_restatement", "label": "高層會議重述價值", "stage": "DEAL_STAGE_PROPOSAL", "kind": "action", "hint": "已經向客戶高層再講過一次價值。和窗口或承辦開會不算。"},
     {"id": "proposal_and_quote_sent", "label": "方案設計與報價送出", "stage": "DEAL_STAGE_PROPOSAL", "kind": "action", "hint": "方案和報價都已經交給客戶。客戶只是要報價、我方還在做、只寄型錄或只寄其中一樣都不算。"},

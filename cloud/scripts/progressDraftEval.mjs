@@ -5,6 +5,7 @@
  * 案例與「更新狀況」那一側是同一份（`fixtures/progress-eval.json`）：每一句包成一場三行的會議
  * （業務向同事交代進度），交給 `draftEval.mjs`（正式的 prompt 與解析），比 `plan.progress`。
  * 草稿不知道清單現在勾了什麼（已經是那樣的由雲端在讀取時濾掉），所以案例可另寫 `draftExpect`。
+ * 長行案例另寫 `quoteHas`：附的那句話要看得到重點。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/progressDraftEval.mjs <暫存資料夾> [--concurrency 4]
  * 金鑰只由子行程從環境變數讀；資料全部虛構。
@@ -60,6 +61,9 @@ const stable = (value) =>
 const describe = (items) =>
   items.length === 0 ? "不建議" : items.map((item) => `${item.id}${item.value === null ? "" : ` ${stable(item.value)}`}`).join("；");
 
+const quoted = (item, result) =>
+  item.quoteHas === undefined || (result.plan?.progress ?? []).every((one) => one.sourceRef.excerpt.includes(item.quoteHas));
+
 async function evaluate(item) {
   const file = join(dir, `${item.id}.json`);
   await writeFile(file, JSON.stringify(meeting(item.text)), "utf8");
@@ -81,7 +85,7 @@ async function evaluate(item) {
     want: describe(want),
     got: describe(got),
     extra: extra.length > 0,
-    pass: reached && extra.length === 0 && got.length === want.length,
+    pass: reached && extra.length === 0 && got.length === want.length && quoted(item, result),
     failure: result.ok ? "" : result.failure,
     tokens: result.usage?.total_tokens ?? 0,
   };

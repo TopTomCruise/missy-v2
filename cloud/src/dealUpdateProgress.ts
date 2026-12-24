@@ -8,6 +8,7 @@ import { fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import catalog from "../../contract/deal-progress-catalog.json";
 import { DealTermValueSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { isCloseDate } from "./dealExpectedClose";
+import { findOriginalQuote } from "./quoteMatch";
 
 const TEXT_MAX = 200;
 const DAYS_MAX = 365;
@@ -68,7 +69,8 @@ export const PROGRESS_PROMPT_RULES = `推進清單（set_progress）：
 ${[...ITEMS.values()].map(describeItem).join("\n")}`;
 
 /** 會後草稿用的同一份清單（票 #413）。 */
-export const DRAFT_PROGRESS_RULES = `推進清單（progress）：逐字稿明講清單上那一項「已經做完」或那個條件「已經講定」，就列 {"itemId", "value", "lines"}，每一項最多一次；lines 第一個填講出它的那一行。
+export const DRAFT_PROGRESS_RULES = `推進清單（progress）：逐字稿明講清單上那一項「已經做完」或那個條件「已經講定」，就列 {"itemId", "value", "quote", "lines"}，每一項最多一次；lines 第一個填講出它的那一行。
+  quote 照抄那一行裡講出這件事的那一句（有講數字或日期就要含在裡面），不改字，不加行號和講者。
   清單上沒有完全對應的項目就不列，不要勾相近的。打算、預計、可能、希望、問句，以及我方提議而客戶沒回覆的，都不列。天數、日期和數字照原句；相對日期依會議當天換算。沒有就給空陣列。這只是多回一個欄位，不影響其他欄位怎麼整理。
   項目只有這些：
 ${[...ITEMS.values()].map(describeItem).join("\n")}`;
@@ -88,9 +90,13 @@ const METHOD_NAMES: Readonly<Record<string, string>> = {
 const nameOf = (names: Readonly<Record<string, string>>, value: string): string =>
   Object.keys(names).find((key) => names[key] === value) ?? value;
 
+/** 自己剛編碼或資料庫裡存的條件值（`DealTermValue` 的 proto JSON）。 */
+const readStored = (valueJson: string) =>
+  JSON.parse(valueJson) as { date?: string; text?: string; paymentTerms?: Record<string, JsonValue>; paymentMethod?: string };
+
 /** 存著的值換回模型看的寫法。 */
 function modelValue(valueJson: string): string {
-  const stored = JSON.parse(valueJson) as { date?: string; text?: string; paymentTerms?: Record<string, JsonValue>; paymentMethod?: string };
+  const stored = readStored(valueJson);
   if (stored.paymentTerms !== undefined) {
     const { option, ...rest } = stored.paymentTerms;
     return JSON.stringify({ option: nameOf(OPTION_NAMES, String(option)), ...rest });
@@ -239,4 +245,69 @@ export function parseProgressSuggestion(
   const valueJson = canonical(value);
   if (current?.valueJson != null && canonical(JSON.parse(current.valueJson) as JsonValue) === valueJson) return "unchanged";
   return { valueJson, baseRevision };
+}
+
+const SENTENCE_BREAK = /(?<=[。！？!?；;\n])/u;
+const CLAUSE_BREAK = /(?<=[，,。！？!?；;\n])/u;
+
+/** 付款天數或日期在這一小句的第幾個字；這個值不含數字、或沒講到就回 -1。 */
+function evidenceAt(clause: string, valueJson: string): number {
+  const { date, paymentTerms } = readStored(valueJson);
+  const [, month, day] = (date ?? "").split("-").map(Number);
+  const days = typeof paymentTerms?.["days"] === "number" ? paymentTerms["days"] : undefined;
+  const said =
+    days === undefined
+      ? datesIn(clause).some((one) => one.day === day && (one.month ?? month) === month)
+      : numbersIn(clause).has(days);
+  if (!said) return -1;
+  const runs = [...clause.matchAll(/\d+|[零〇一二兩三四五六七八九十百]+/g)];
+  return runs.filter((run) => numberOf(run[0]) === (days ?? day)).at(-1)?.index ?? 0;
+}
+
+/** 原句太長時，從講出值的那一小句起取 [max] 字；字照原文。 */
+function excerptOf(text: string, valueJson: string | null, max: number): string {
+  if ([...text].length <= max) return text;
+  let offset = 0;
+  let start = 0;
+  for (const clause of text.split(CLAUSE_BREAK)) {
+    const at = valueJson === null ? -1 : evidenceAt(clause, valueJson);
+    if (at >= 0) {
+      // 一小句本身就超長（沒斷句）時，往數字前面退一點就好。
+      start = offset + (at < max - 10 ? 0 : at - (max - 20));
+      break;
+    }
+    offset += clause.length;
+  }
+  return [...text.slice(start)].slice(0, max).join("").trim();
+}
+
+/**
+ * 會後草稿的一項建議。原句在指到的那幾行（找不到再找整場）裡比對，核對用整句、不先截短；
+ * 模型沒抄句子就拿指到的第一行。收不下回原因。
+ */
+export function parseDraftProgress<Line extends { readonly text: string }>(
+  item: { readonly itemId: string; readonly value: unknown; readonly said: string },
+  cited: readonly Line[],
+  lines: readonly Line[],
+  taken: boolean,
+  max: number,
+): string | { readonly valueJson: string | null; readonly line: Line; readonly excerpt: string } {
+  const [first] = cited;
+  if (first === undefined) return "missing_source";
+  let line = first;
+  let quote: string | null = null;
+  for (const candidate of item.said === "" ? [] : [...cited, ...lines]) {
+    quote = findOriginalQuote(candidate.text, item.said);
+    if (quote !== null) {
+      line = candidate;
+      break;
+    }
+  }
+  if (item.said !== "" && quote === null) return "quote_not_found";
+  const spoken = line.text.trim();
+  // 抄到的句子常只是半句（日期在前半），所以核對它所在的整句。
+  const around = quote === null ? spoken : (spoken.split(SENTENCE_BREAK).find((one) => one.includes(quote)) ?? spoken);
+  const parsed = parseProgressSuggestion(item.itemId, item.value, around, { lost: false, entries: [] }, taken);
+  if (typeof parsed === "string") return parsed;
+  return { valueJson: parsed.valueJson, line, excerpt: excerptOf((quote ?? spoken).trim(), parsed.valueJson, max) };
 }
