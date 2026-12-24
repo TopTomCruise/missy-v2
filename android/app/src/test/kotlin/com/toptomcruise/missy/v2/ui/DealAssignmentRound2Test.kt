@@ -247,6 +247,7 @@ class DealAssignmentRound2Test {
         waitForTag("deal-open-card:$dealId")
         clickTag("deal-open-card:$dealId")
         waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
         settleUi()
     }
 

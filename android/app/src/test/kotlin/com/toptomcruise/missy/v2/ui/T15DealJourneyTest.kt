@@ -301,6 +301,7 @@ class T15DealJourneyTest {
         presenter.openDeal(dealA)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
         waitForTag("missy-screen:Deal")
+        compose.waitForDealLoaded()
         val oldTexts = normalizedTexts("missy-screen:Deal")
         assertFalse("原案不該還看得到這場的待辦：$oldTexts", oldTexts.contains("整理 POS 欄位對照表寄給林經理"))
         assertFalse("原案不該還看得到這場的事實：$oldTexts", oldTexts.contains("預算由總部核准"))
@@ -2430,7 +2431,8 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A.toBuilder().setOccurredAt(timestampOf("2026-12-11T02:00:00Z")).build())
         val snapshots = CompletableDeferred<Unit>()
         api.snapshotGate = snapshots
-        openDealPage(dealA)
+        openBrandPage()
+        clickTag("deal-open-card:$dealA")
 
         // 事實和待辦一回來就長在這些上面：先出現的話，手指按下去時它已經被推走了。
         waitForTag("deal-data-loading")
@@ -2749,6 +2751,7 @@ class T15DealJourneyTest {
         openBrandPage()
         clickTag("deal-open-card:$dealId")
         waitForTag("stage-ladder")
+        compose.waitForDealLoaded()
     }
 
     private fun ladderOrNull(): String? = compose.onAllNodes(tagMatcher("stage-ladder"))

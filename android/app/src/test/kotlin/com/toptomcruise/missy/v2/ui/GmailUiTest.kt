@@ -779,6 +779,7 @@ class GmailUiTest {
         // 票 #367：客戶來信卡跟著事實與待辦放在商機頁。
         presenter.openDeal(dealId)
         awaitScreen(T1Screen.Deal)
+        compose.waitForDealLoaded()
     }
 
     private fun awaitScreen(screen: T1Screen) {

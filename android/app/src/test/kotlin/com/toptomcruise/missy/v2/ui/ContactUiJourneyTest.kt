@@ -3529,7 +3529,7 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
         presenter.openDeal(this.dealId)
         awaitPresenter { presenter.ui.value.dealPage != null }
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
     }
 
     private fun openMail() {

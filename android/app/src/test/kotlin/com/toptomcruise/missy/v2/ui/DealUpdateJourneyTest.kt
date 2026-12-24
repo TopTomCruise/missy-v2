@@ -561,7 +561,8 @@ class DealUpdateJourneyTest {
         waitText("已復原")
         clickTag("status-pager-close")
         waitGoneTag("status-pager")
-        assertFalse("復原後新待辦撤掉", existsTag("todo-row:pending_todo_sugg_1_0"))
+        // 「已復原」先出現；商機頁那一列要等資料流重算完才拿掉。
+        waitGoneTag("todo-row:pending_todo_sugg_1_0")
         assertEquals(3, vault.dealSnapshot(dealId)?.todosCount)
         clock.now += 4_000
         runBlocking { repository.flushStatusUpdateApplies() }
@@ -1093,7 +1094,7 @@ class DealUpdateJourneyTest {
         awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
         presenter.openDeal(dealId)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealId }
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
         openCompose()
         type(note)
         clickTag("status-submit")
@@ -1130,7 +1131,7 @@ class DealUpdateJourneyTest {
         awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
         presenter.openDeal(dealId)
         awaitPresenter { presenter.ui.value.dealPage?.dealId == dealId && presenter.ui.value.dealUpdates.isNotEmpty() }
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
         waitTag("deal-update-card:sugg_2")
         waitTag("todo-receipt:todo_fri")
         assertFalse("重開後不重複蓋章", existsTag("todo-stamp:todo_fri"))
@@ -2301,7 +2302,7 @@ class DealUpdateJourneyTest {
         presenter.openDeal(dealId)
         awaitPresenter { presenter.ui.value.screen == T1Screen.Deal && presenter.ui.value.dealPage?.dealId == dealId }
         compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Deal"), 10_000)
-        compose.waitForIdle()
+        compose.waitForDealLoaded()
     }
 
     private fun openCompose() {
