@@ -287,6 +287,9 @@
       "text": "上次那場跨部門提報辦得不錯。",
       "expect": {
         "items": []
+      },
+      "draftExpect": {
+        "items": [{ "kind": "set_progress", "targetId": "cross_department_briefing" }]
       }
     },
     {

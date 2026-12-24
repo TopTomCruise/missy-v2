@@ -30,7 +30,7 @@ public object DealProgressKt {
 
     /**
      * ```
-     * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+     * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
      * ```
      *
      * `int64 revision = 1 [json_name = "revision"];`
@@ -44,7 +44,7 @@ public object DealProgressKt {
       }
     /**
      * ```
-     * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+     * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
      * ```
      *
      * `int64 revision = 1 [json_name = "revision"];`
@@ -221,7 +221,106 @@ public object DealProgressKt {
 @kotlin.jvm.JvmName("setDismissedItemIds")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, DismissedItemIdsProxy>.clear() {
       _builder.clearDismissedItemIds()
-    }}
+    }
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class CandidatesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     */
+     public val candidates: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.candidatesList
+      )
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     * @param value The candidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.add(value: com.toptomcruise.missy.v2.DealProgressCandidate) {
+      _builder.addCandidates(value)
+    }
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     * @param value The candidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignCandidates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.plusAssign(value: com.toptomcruise.missy.v2.DealProgressCandidate) {
+      add(value)
+    }
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     * @param values The candidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealProgressCandidate>) {
+      _builder.addAllCandidates(values)
+    }
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     * @param values The candidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllCandidates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DealProgressCandidate>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     * @param index The index to set the value at.
+     * @param value The candidates to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setCandidates")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DealProgressCandidate) {
+      _builder.setCandidates(index, value)
+    }
+    /**
+     * ```
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * ```
+     *
+     * `repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealProgressCandidate, CandidatesProxy>.clear() {
+      _builder.clearCandidates()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.DealProgress.copy(block: `com.toptomcruise.missy.v2`.DealProgressKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.DealProgress =

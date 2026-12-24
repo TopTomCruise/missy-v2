@@ -65,7 +65,11 @@ import {
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { DismissDealStageSuggestionSchema, SetDealProgressSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import {
+  DecideDealProgressCandidateSchema,
+  DismissDealStageSuggestionSchema,
+  SetDealProgressSchema,
+} from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import {
   AttachmentEditAction,
@@ -190,12 +194,17 @@ import { receiptEntityId } from "./receiptEntity";
 import {
   applySuggestedProgress,
   dealProgress,
+  decideProgressCandidate,
   dismissStageSuggestion,
+  moveDraftProgress,
+  purgeExpiredProgressQuotes,
+  recordDraftProgress,
   progressApplyInput,
   progressContext,
   type ProgressOperation,
   writeDealProgress,
 } from "./dealProgress";
+import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
@@ -612,7 +621,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
-  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss",
+  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss", "deal_progress_decide",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -913,6 +922,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #222：到期先刪掉建議內容（含 mutation_claim 副本），只留下無內容的過期記號。
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
+    purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     if (rows.length > 0) {
@@ -1716,7 +1726,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (num(row, "attempts") > 0 && nowMs >= due) continue;
       earliest = earliest === null ? due : Math.min(earliest, due);
     }
-    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(this.sql())]) {
+    const sql = this.sql();
+    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -1844,6 +1855,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
+      recordDraftProgress(this.sql(), draftId, guess, input);
       input.plan.summary.points.forEach((point, index) => {
         const ref = sourceRef(point.sourceRef);
         this.sql().exec(
@@ -1978,7 +1990,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
     });
 
-    if (input.plan.expectedClose !== undefined) await this.scheduleEarliestAlarm();
+    if (input.plan.expectedClose !== undefined || input.plan.progress !== undefined) await this.scheduleEarliestAlarm();
     return { created: true, draftJson: this.draftJson(draftId) };
   }
 
@@ -3098,6 +3110,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.refitDraftRecipients(draftId, brand.brandId);
       const dealNow = restoreDeal !== null ? restoreDeal.dealId : brandChanged ? null : previousDealId;
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
+      moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
@@ -3486,6 +3499,15 @@ export class WorkspaceDO extends DurableObject<Env> {
     const request = openBody(SetDealProgressSchema, raw);
     return writeDealProgress(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(request.mutation), request);
   }
+  async decideProgressCandidate(
+    ctx: WorkspaceContext,
+    dealIdRaw: string,
+    raw: CheckedBody<typeof DecideDealProgressCandidateSchema>,
+  ): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(DecideDealProgressCandidateSchema, raw);
+    return decideProgressCandidate(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(request.mutation), request);
+  }
   async dismissStageSuggestion(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof DismissDealStageSuggestionSchema>): Promise<string> {
     this.authorize(ctx);
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
@@ -3632,6 +3654,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       );
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
+      moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
       this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));

@@ -129,6 +129,10 @@ class PrivateCloudDeletions internal constructor(
         }
         val builder = snapshot.toBuilder()
         if (snapshot.hasExpectedClose()) builder.expectedClose = withoutPrivateClose(snapshot.expectedClose, draftIds)
+        if (snapshot.hasProgress()) {
+            val kept = snapshot.progress.candidatesList.filterNot { it.draftId in draftIds }
+            builder.progress = snapshot.progress.toBuilder().clearCandidates().addAllCandidates(kept).build()
+        }
         return builder
             .clearFacts().addAllFacts(facts)
             .clearTodos().addAllTodos(todos)

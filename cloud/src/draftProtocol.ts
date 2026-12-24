@@ -1,10 +1,12 @@
 /**
  * 會後草稿的模型協定：prompt、逐字稿行表、以及模型輸出的逐項解析。
  *
- * 這個檔案刻意沒有任何 import：正式路徑（cloud/src/providers/openkodo.ts）與
- * `cloud/scripts/draftEval.mjs` 都直接引用同一份程式，避免 prompt／解析各複製一份。
+ * 正式路徑（cloud/src/providers/openkodo.ts）與 `cloud/scripts/draftEval.mjs`（經 vite 載入）
+ * 引用同一份程式，避免 prompt／解析各複製一份。
  * 模型只回行號；時間、講者與原話都由這裡查表，不信任模型自己編的時間碼。
  */
+
+import { DRAFT_PROGRESS_RULES, parseProgressSuggestion } from "./dealUpdateProgress";
 
 export const MAX_SOURCE_EXCERPT_CHARS = 60;
 export const MEDDIC_FRAMEWORK_VERSION = 2;
@@ -70,6 +72,13 @@ export interface PlanParagraph {
  */
 export interface PlanExpectedClose {
   readonly date: string;
+  readonly sourceRef: PlanSourceRef;
+}
+
+export interface PlanProgress {
+  readonly itemId: string;
+  /** null＝勾完成。 */
+  readonly valueJson: string | null;
   readonly sourceRef: PlanSourceRef;
 }
 
@@ -185,6 +194,8 @@ export interface DraftPlan {
   readonly terminologySuggestions: readonly PlanTerminologySuggestion[];
   /** 這場講到的預期成交日和那一行；沒講清楚就沒有。 */
   readonly expectedClose?: PlanExpectedClose;
+  /** 這場講定了清單上哪幾項（票 #413）；沒有就不帶。 */
+  readonly progress?: readonly PlanProgress[];
   /** 模型從這個帳號既有品牌選的那一個；留空＝猜不出來（第一次見的品牌）。 */
   readonly brandId?: string;
   /** 模型說「這是新品牌」時的名字建議；沒給就留空。 */
@@ -247,6 +258,8 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 
 - 預期成交日（expectedClose）：逐字稿明確講到這一案哪天成交、簽約或下單，就填日期和那一行：有日期照抄，「下個月中」是下個月 15 日，「一月底前」是一月最後一天，其他相對日期依會議當天換算。只講到月份、季度、年份、快了、再說，或否定、不確定，或是別的事的日期（上線、交貨、開會、寄件、付款），就填 null。這只是多回一個欄位，不影響其他欄位怎麼整理。
 
+- ${DRAFT_PROGRESS_RULES}
+
 依據用行號表示：lines 填支持這句話的行號，最直接講出這件事的那一行放第一個（是回答，不是提問）。沒有單一依據就給空陣列，不要湊。
 日期依會議當天換算；只說得出大概時間（例如「一月初」）就把 due 留 null，原話寫進文字裡。
 
@@ -264,7 +277,8 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "dealId": "",
   "shortName": "",
   "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}],
-  "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]}
+  "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]},
+  "progress": [{"itemId": "", "value": null, "lines": [1]}]
 }
 pendingKey 對到 pending 的 key；信裡若有一段要等待查才能定，就標上它。全部用台灣繁體中文。`;
 
@@ -969,6 +983,28 @@ function parseExpectedClose(value: unknown, lines: readonly DraftTranscriptLine[
   return { date, sourceRef };
 }
 
+/** 和「更新狀況」同一套核對；原句是指到的那一行。收不下的只丟那一項。 */
+function parseProgress(value: unknown, lines: readonly DraftTranscriptLine[], dropped: DraftDrop[]): PlanProgress[] {
+  const found: PlanProgress[] = [];
+  for (const item of asArray(value) ?? []) {
+    const entry = asObject(item);
+    const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
+    if (entry === null || sourceRef === undefined) {
+      dropped.push({ kind: "progress", reason: "missing_source" });
+      continue;
+    }
+    const itemId = asText(entry["itemId"]) ?? "";
+    const taken = found.some((one) => one.itemId === itemId);
+    const parsed = parseProgressSuggestion(itemId, entry["value"], sourceRef.excerpt, { lost: false, entries: [] }, taken);
+    if (typeof parsed === "string") {
+      dropped.push({ kind: "progress", reason: parsed });
+      continue;
+    }
+    found.push({ itemId, valueJson: parsed.valueJson, sourceRef });
+  }
+  return found;
+}
+
 function parseTerminologySuggestions(
   value: unknown,
   lines: readonly DraftTranscriptLine[],
@@ -1091,6 +1127,7 @@ export function materializeDraftPlanWithDiagnostics(
   const customerHopes = parseCustomerHopes(root["customerHopes"], lines, dropped);
   const terminologySuggestions = parseTerminologySuggestions(root["terminologySuggestions"], lines, rememberedTerms, dropped);
   const expectedClose = parseExpectedClose(root["expectedClose"], lines, dropped);
+  const progress = parseProgress(root["progress"], lines, dropped);
   // 模型猜的品牌、案子與兩個名稱建議：不合法就當作沒給（丢那一欄），不丢整份草稿。
   const brandId = asText(root["brandId"]) ?? "";
   const brandName = asText(root["brandName"]) ?? "";
@@ -1113,6 +1150,7 @@ export function materializeDraftPlanWithDiagnostics(
       customerHopes,
       terminologySuggestions,
       ...(expectedClose === undefined ? {} : { expectedClose }),
+      ...(progress.length === 0 ? {} : { progress }),
       // 品牌與案子只收字串，不判斷對不對：由雲端對這個帳號的品牌與品牌底下的案子驗。
       ...(brandId.length === 0 ? {} : { brandId: clip(brandId, 200) }),
       ...(brandName.length === 0 ? {} : { suggestedBrandName: clip(brandName, 200) }),

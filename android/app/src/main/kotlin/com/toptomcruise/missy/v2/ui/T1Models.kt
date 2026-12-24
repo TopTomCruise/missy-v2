@@ -808,6 +808,8 @@ data class DraftView(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
+    /** 這場建議勾的推進項目。 */
+    val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
     val callLabel: CallLabelView? = null,
     val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */
@@ -1436,6 +1438,15 @@ interface T1Actions {
     fun saveDealTerm(itemId: String, value: com.toptomcruise.missy.v2.DealTermValue?) = Unit
     fun confirmStageSuggestion() = Unit
     fun dismissStageSuggestion() = Unit
+
+    /** 草稿頁的推進建議：確認、不採用、留目前、復原。 */
+    fun decideProgressCandidate(
+        dealId: String,
+        draftId: String,
+        itemId: String,
+        decision: com.toptomcruise.missy.v2.DealProgressDecision,
+        baseRevision: Long,
+    ) = Unit
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     fun dismissDealStage() = Unit

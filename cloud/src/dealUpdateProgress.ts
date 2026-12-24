@@ -67,6 +67,12 @@ export const PROGRESS_PROMPT_RULES = `推進清單（set_progress）：
 - 項目只有這些：
 ${[...ITEMS.values()].map(describeItem).join("\n")}`;
 
+/** 會後草稿用的同一份清單（票 #413）。 */
+export const DRAFT_PROGRESS_RULES = `推進清單（progress）：逐字稿明講清單上那一項「已經做完」或那個條件「已經講定」，就列 {"itemId", "value", "lines"}，每一項最多一次；lines 第一個填講出它的那一行。
+  清單上沒有完全對應的項目就不列，不要勾相近的。打算、預計、可能、希望、問句，以及我方提議而客戶沒回覆的，都不列。天數、日期和數字照原句；相對日期依會議當天換算。沒有就給空陣列。這只是多回一個欄位，不影響其他欄位怎麼整理。
+  項目只有這些：
+${[...ITEMS.values()].map(describeItem).join("\n")}`;
+
 const OPTION_NAMES: Readonly<Record<string, string>> = {
   prepaid: "DEAL_PAYMENT_TERMS_OPTION_PREPAID",
   invoice_then_days: "DEAL_PAYMENT_TERMS_OPTION_INVOICE_THEN_DAYS",

@@ -603,7 +603,7 @@ class MissyRepository(
         editor.rewrites.inFlight,
         label = "draft",
         entityId = draftId,
-    ) { snapshotDraft(draftId) }.onStart {
+    ) { snapshotDraft(draftId)?.withDealProgress(vault, clock.nowMs()) }.refreshingProgress(scope, online, deals).onStart {
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) {
             runCatching { editor.refreshIfNeeded(draftId) }

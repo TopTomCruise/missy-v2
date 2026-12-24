@@ -3,6 +3,11 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.DealProgressCandidate
+import com.toptomcruise.missy.v2.DealProgressCandidateState
+import com.toptomcruise.missy.v2.DealProgressDecision
+import com.toptomcruise.missy.v2.DealTermValue
+import com.toptomcruise.missy.v2.DecideDealProgressCandidate
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
@@ -530,6 +535,47 @@ class DealFakeCloud(
             }
         }
         return progressResult(dealId, body.mutation, applied)
+    }
+
+    /** 照雲端：建議跟著清單一起帶；會後草稿多一項就前進一版。 */
+    fun suggestProgress(dealId: String, draftId: String, itemId: String, value: DealTermValue.Builder? = null, quote: String = "") {
+        val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
+        val candidate = DealProgressCandidate.newBuilder()
+            .setDraftId(draftId)
+            .setItemId(itemId)
+            .setQuote(quote)
+            .setOccurredAt(timestampFromEpochMillis(SEEDED_PROGRESS_MS))
+            .setState(DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING)
+        value?.let(candidate::setValue)
+        serverProgress[dealId] = current.toBuilder().setRevision(current.revision + 1).addCandidates(candidate).build()
+    }
+
+    /** 只認這裡用到的：確認看版本、不採用／留目前只改狀態、復原回待按。 */
+    override suspend fun decideDealProgressCandidate(dealId: String, bodyJson: String): DealProgressMutationResult {
+        val body = DecideDealProgressCandidate.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        if (offline) throw ApiException.network(IOException("offline"))
+        val current = serverProgress.getValue(dealId)
+        val candidate = current.candidatesList.first { it.draftId == body.draftId && it.itemId == body.itemId }
+        val entry = current.entriesList.firstOrNull { it.itemId == body.itemId }
+        val confirm = body.decision == DealProgressDecision.DEAL_PROGRESS_DECISION_CONFIRM
+        if (confirm && body.mutation.baseRevision != (entry?.revision ?: 0L)) return progressResult(dealId, body.mutation, false)
+        if (confirm) {
+            changeProgress(dealId, body.itemId) { next ->
+                if (candidate.hasValue()) next.setValue(candidate.value) else next.setDone(true)
+            }
+        }
+        val state = when (body.decision) {
+            DealProgressDecision.DEAL_PROGRESS_DECISION_CONFIRM -> DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED
+            DealProgressDecision.DEAL_PROGRESS_DECISION_REJECT -> DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_REJECTED
+            DealProgressDecision.DEAL_PROGRESS_DECISION_KEEP -> DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_KEPT
+            else -> DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING
+        }
+        val latest = serverProgress.getValue(dealId)
+        serverProgress[dealId] = latest.toBuilder()
+            .setRevision(latest.revision + 1)
+            .setCandidates(latest.candidatesList.indexOf(candidate), candidate.toBuilder().setState(state))
+            .build()
+        return progressResult(dealId, body.mutation, true)
     }
 
     override suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult {

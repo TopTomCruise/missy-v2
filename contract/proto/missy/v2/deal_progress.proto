@@ -49,11 +49,31 @@ message DealProgressEntry {
   google.protobuf.Timestamp recorded_at = 6;
 }
 
+enum DealProgressCandidateState {
+  DEAL_PROGRESS_CANDIDATE_STATE_UNSPECIFIED = 0;
+  DEAL_PROGRESS_CANDIDATE_STATE_PENDING = 1; // 待你按
+  DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED = 2; // 已記到品牌
+  DEAL_PROGRESS_CANDIDATE_STATE_REJECTED = 3; // 不採用
+  DEAL_PROGRESS_CANDIDATE_STATE_KEPT = 4; // 留目前的值
+}
+
+// 會後草稿讀到客戶講的事，建議勾一項或填一個條件；按了才算。一場同一項一筆。
+message DealProgressCandidate {
+  string draft_id = 1;
+  string item_id = 2;
+  DealTermValue value = 3; // 勾選類沒有
+  string quote = 4; // 空＝原文已刪
+  google.protobuf.Timestamp occurred_at = 5; // 那一場什麼時候
+  DealProgressCandidateState state = 6;
+}
+
 message DealProgress {
-  int64 revision = 1; // 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+  int64 revision = 1; // 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
   repeated DealProgressEntry entries = 2;
   // 按「忽略」當下已完成的項目。有值且目前完成的全在裡面時不再提階段建議。
   repeated string dismissed_item_ids = 3;
+  // 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+  repeated DealProgressCandidate candidates = 4;
 }
 
 message DealActionCheck {
@@ -77,6 +97,22 @@ message SetDealProgress {
 message DismissDealStageSuggestion {
   MutationRef mutation = 1;
   repeated string completed_item_ids = 2;
+}
+
+enum DealProgressDecision {
+  DEAL_PROGRESS_DECISION_UNSPECIFIED = 0;
+  DEAL_PROGRESS_DECISION_CONFIRM = 1; // 確認／用這次
+  DEAL_PROGRESS_DECISION_REJECT = 2; // 不採用
+  DEAL_PROGRESS_DECISION_KEEP = 3; // 留目前
+  DEAL_PROGRESS_DECISION_RESTORE = 4; // 復原剛剛那一下
+}
+
+// mutation.entity_id 是 deal_id；base_revision 是手機看到的那一項版本，只有 CONFIRM 看。
+message DecideDealProgressCandidate {
+  MutationRef mutation = 1;
+  string draft_id = 2;
+  string item_id = 3;
+  DealProgressDecision decision = 4;
 }
 
 // 版本對不上時 receipt 是 CONFLICT，progress 是現在的樣子。
