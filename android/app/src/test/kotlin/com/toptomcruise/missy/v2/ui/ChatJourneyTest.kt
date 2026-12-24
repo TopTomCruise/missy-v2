@@ -29,6 +29,11 @@ import com.toptomcruise.missy.v2.ChatAction
 import com.toptomcruise.missy.v2.ChatBrandCreate
 import com.toptomcruise.missy.v2.ChatBrandRename
 import com.toptomcruise.missy.v2.ChatDealUpdateSubmit
+import com.toptomcruise.missy.v2.ChatPoint
+import com.toptomcruise.missy.v2.ChatRole
+import com.toptomcruise.missy.v2.ChatSource
+import com.toptomcruise.missy.v2.ChatSourceBasis
+import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.ChatRecordingStart
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.FakeCloudApi
@@ -40,6 +45,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -1366,6 +1372,286 @@ class ChatJourneyTest {
         java.io.File(out, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    // ---------------------------------------------------------------- 票 #421：來龍去脈與出處
+
+    @Test
+    fun 重點附出處_點往來紀錄打開那一則() {
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+        api.chatModel = { history("「山霧美業」的紀錄整理如下。", point("對方希望壓到 390 元", noteSource("note_quote"))) }
+        show()
+        openChat()
+
+        say("上次跟山霧談到哪")
+
+        assertSays("對方希望壓到 390 元")
+        assertSays("12月10日（三） 往來紀錄")
+        assertTrue(api.chatCalls.single().acceptsPoints)
+        source(0, 0).performClick()
+        settle { exists("note-input") }
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+        assertEquals(DEAL, ui().dealPage?.dealId)
+        assertSays("吳店長說報價要壓到 390 元")
+    }
+
+    @Test
+    fun 出處那一筆後來被刪_點了寫已刪除_留在對話() {
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+        api.chatModel = { history("整理如下。", point("對方希望壓到 390 元", noteSource("note_quote"))) }
+        show()
+        openChat()
+        say("上次跟山霧談到哪")
+        noteDeal()
+
+        source(0, 0).performClick()
+        settle { count("已刪除") > 0 }
+
+        compose.onNodeWithTag("chat-panel").assertExists()
+        source(0, 0).assertIsNotEnabled()
+    }
+
+    @Test
+    fun 出處那一場雲端說沒有了_點了寫已刪除() {
+        meeting("draft_gone", "rec_gone")
+        api.chatModel = { history("整理如下。", point("預算由總部核准", meetingSource("draft_gone", "rec_gone"))) }
+        show()
+        openChat()
+        say("山霧誰能決定")
+        api.getDraftFailureStatus = 404
+
+        source(0, 0).performClick()
+        settle { count("已刪除") > 0 }
+
+        assertTrue(ui().screen != T1Screen.Draft)
+    }
+
+    @Test
+    fun 會議出處打開那一場_沒網路時開手機上那一份() {
+        meeting("draft_price", "rec_price")
+        api.chatModel = { history("整理如下。", point("預算由總部核准", meetingSource("draft_price", "rec_price"))) }
+        show()
+        openChat()
+        say("山霧誰能決定")
+        network.setOnline(false)
+
+        source(0, 0).performClick()
+        settle { ui().screen == T1Screen.Draft }
+
+        assertEquals("draft_price", ui().draft?.draftId)
+        compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 沒網路手機上又沒有那一場_寫現在讀不到_可以再按() {
+        knownBrand(BRAND, "山霧美業")
+        api.chatModel = { history("整理如下。", point("預算由總部核准", meetingSource("draft_far", "rec_far"))) }
+        show()
+        openChat()
+        say("山霧誰能決定")
+        network.setOnline(false)
+
+        source(0, 0).performClick()
+        settle { count("現在讀不到") > 0 }
+
+        assertNever("已刪除")
+        source(0, 0).assertIsEnabled()
+    }
+
+    @Test
+    fun 出處還在讀取就把對話收掉_讀完不替他換畫面() {
+        meeting("draft_price", "rec_price")
+        api.chatModel = { history("整理如下。", point("預算由總部核准", meetingSource("draft_price", "rec_price"))) }
+        show()
+        openChat()
+        say("山霧誰能決定")
+        val gate = CompletableDeferred<Unit>()
+        api.getDraftGate = gate
+        source(0, 0).performClick()
+        settle { count("正在讀取") > 0 }
+
+        closeChat()
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertTrue(ui().screen != T1Screen.Draft)
+    }
+
+    @Test
+    fun 接著問_上一輪的重點跟著送_重開對話出處還在() {
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+        api.chatModel = { history("「山霧美業」的紀錄整理如下。", point("對方希望壓到 390 元", noteSource("note_quote"))) }
+        show()
+        openChat()
+        say("上次跟山霧談到哪")
+        rebuildPresenter()
+        openChat()
+
+        assertSays("12月10日（三） 往來紀錄")
+        say("那報價呢")
+
+        val before = api.chatCalls.last().messagesList.first { it.role == ChatRole.CHAT_ROLE_MISSY }.text
+        assertTrue(before, "「山霧美業」的紀錄整理如下。" in before && "對方希望壓到 390 元" in before)
+    }
+
+    @Test
+    fun 手機上標成私人的那一場_整句不顯示_也不再送出去() {
+        meeting("draft_private", "rec_private")
+        meeting("draft_open", "rec_open")
+        api.chatModel = {
+            history(
+                "整理如下。",
+                point("私下聊的價格是 350 元", meetingSource("draft_private", "rec_private")),
+                point("預算由總部核准", meetingSource("draft_open", "rec_open")),
+            )
+        }
+        show()
+        openChat()
+        say("上次跟山霧談到哪")
+        vault.callSkips.skip("rec_private", clock.nowMs())
+        rebuildPresenter()
+        openChat()
+
+        assertNever("350 元")
+        assertSays("預算由總部核准")
+        say("那報價呢")
+
+        assertFalse(api.chatCalls.last().messagesList.any { "350 元" in it.text })
+    }
+
+    @Test
+    fun 出處寫得出是估的還是你確認過的() {
+        noteDeal()
+        api.chatModel = {
+            history(
+                "整理如下。",
+                point(
+                    "我估 1 月 15 日成交",
+                    noteSource("deal", ChatSourceKind.CHAT_SOURCE_KIND_DEAL, ChatSourceBasis.CHAT_SOURCE_BASIS_MISSY_ESTIMATE),
+                ),
+            )
+        }
+        show()
+        openChat()
+
+        say("山霧什麼時候成交")
+
+        assertSays("商機（Missy 估）")
+    }
+
+    @Test
+    fun 截圖_來龍去脈_360寬_100字級() = historyScreenshots(1f)
+
+    @Test
+    fun 截圖_來龍去脈_360寬_130字級() = historyScreenshots(1.3f)
+
+    private fun historyScreenshots(scale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(scale)
+        val out = java.io.File("build/reports/chat-history-421").apply { mkdirs() }
+        meeting("draft_price", "rec_price")
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元", "note_gone" to "寄了兩款內盒樣品")
+        show()
+        val suffix = (scale * 100).toInt()
+        val answer = history(
+            "「山霧美業」的紀錄整理如下，點出處看原本那一筆。",
+            point(
+                "上次談到報價每盒 420 元，吳店長希望壓到 390 元。",
+                meetingSource("draft_price", "rec_price"),
+                noteSource("note_quote"),
+            ),
+            point(
+                "超過 12 萬要老闆娘許小姐簽核。",
+                meetingSource("draft_price", "rec_price", ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC, ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+            ),
+            point("寄過兩款內盒樣品給吳店長。", noteSource("note_gone")),
+        )
+        shot(out, "answer-$suffix") {
+            api.chatModel = { answer }
+            say("上次跟山霧談到哪")
+        }
+        shot(out, "deleted-$suffix") {
+            api.chatModel = { answer }
+            say("上次跟山霧談到哪")
+            noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+            source(2, 0).performClick()
+            settle { count("已刪除") > 0 }
+        }
+        shot(out, "no-records-$suffix") {
+            api.chatModel = { history("「北川貿易」還沒有紀錄。") }
+            say("北川上次談到哪")
+        }
+        // 點出處之後：原本那一則往來紀錄。
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+        compose.runOnUiThread { presenter.value.closeMissy() }
+        repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
+        openChat()
+        api.chatModel = { answer }
+        say("上次跟山霧談到哪")
+        source(0, 1).performClick()
+        settle { exists("note-input") }
+        val view = compose.activity.window.decorView
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        java.io.File(out, "opened-$suffix.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** 雲端和手機上這一案現在有哪幾則往來紀錄（id to 內容）。 */
+    private fun noteDeal(vararg notes: Pair<String, String>) {
+        if (BRAND !in api.brands) knownBrand(BRAND, "山霧美業")
+        val deal = com.toptomcruise.missy.v2.Deal.newBuilder()
+            .setWorkspaceId(WORKSPACE).setDealId(DEAL).setBrandId(BRAND).setBrandDisplayName("山霧美業")
+            .setShortName("中秋禮盒").setRevision(1).build()
+        val snapshot = com.toptomcruise.missy.v2.DealSnapshot.newBuilder().setWorkspaceId(WORKSPACE).setDeal(deal)
+            .addAllNotes(
+                notes.map { (id, text) ->
+                    com.toptomcruise.missy.v2.DealNote.newBuilder()
+                        .setNoteId(id).setDealId(DEAL).setText(text).setOccurredOn("2025-12-10").setRevision(1).build()
+                },
+            ).build()
+        api.dealSnapshotReply = { snapshot }
+        if (vault.dealSnapshot(DEAL) == null) {
+            vault.saveDeal(deal)
+            vault.saveDealSnapshot(snapshot)
+        }
+    }
+
+    /** 手機上有這一場的整理，雲端也讀得到。 */
+    private fun meeting(draftId: String, recordingId: String) {
+        if (BRAND !in api.brands) knownBrand(BRAND, "山霧美業")
+        val draft = com.toptomcruise.missy.v2.Draft.newBuilder()
+            .setWorkspaceId(WORKSPACE).setDraftId(draftId).setRecordingId(recordingId).setBrandId(BRAND)
+            .setBrandDisplayName("山霧美業").setRevision(1)
+            .setSummary(com.toptomcruise.missy.v2.Summary.newBuilder().setConclusion("報價每盒 420 元，超過 12 萬要許小姐簽核。"))
+            .build()
+        vault.saveDraft(draft)
+        api.draft = draft
+    }
+
+    private fun source(point: Int, index: Int) = compose.onNode(
+        SemanticsMatcher("出處 $point:$index") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-source:") && it.endsWith(":$point:$index") } == true
+        },
+    )
+
+    private fun noteSource(
+        id: String,
+        kind: ChatSourceKind = ChatSourceKind.CHAT_SOURCE_KIND_NOTE,
+        basis: ChatSourceBasis = ChatSourceBasis.CHAT_SOURCE_BASIS_UNSPECIFIED,
+    ): ChatSource = ChatSource.newBuilder().setKind(kind).setId(if (id == "deal") DEAL else id).setDate("2025-12-10")
+        .setDealId(DEAL).setBrandId(BRAND).setBasis(basis).build()
+
+    private fun meetingSource(
+        draftId: String,
+        recordingId: String,
+        kind: ChatSourceKind = ChatSourceKind.CHAT_SOURCE_KIND_MEETING,
+        basis: ChatSourceBasis = ChatSourceBasis.CHAT_SOURCE_BASIS_UNSPECIFIED,
+    ): ChatSource = ChatSource.newBuilder().setKind(kind).setId(if (kind == ChatSourceKind.CHAT_SOURCE_KIND_MEETING) draftId else "e_$draftId")
+        .setDate("2025-12-05").setDraftId(draftId).setRecordingId(recordingId).setBrandId(BRAND).setBasis(basis).build()
+
+    private fun point(text: String, vararg sources: ChatSource): ChatPoint =
+        ChatPoint.newBuilder().setText(text).addAllSources(sources.asList()).build()
+
+    private fun history(reply: String, vararg points: ChatPoint): ChatTurnResponse =
+        ChatTurnResponse.newBuilder().setReply(reply).addAllPoints(points.asList()).build()
+
     // ---------------------------------------------------------------- 小工具
 
     private fun buildRepository(target: Vault, workspaceId: String) = MissyRepository(
@@ -1390,6 +1676,7 @@ class ChatJourneyTest {
         zone = { java.time.ZoneId.of("Asia/Taipei") },
         storageAvailableBytes = { storageBytes },
         cloudApi = api,
+        deals = DealCoordinator(vault = target, api = api, clock = clock),
     )
 
     private fun newPresenter(): T1Presenter {

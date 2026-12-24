@@ -159,6 +159,7 @@ function historyReply(
   brands: readonly ChatHistoryBrand[],
   points: readonly ChatAnswerPoint[],
   transcript: boolean,
+  cards: number,
 ): string {
   const tap = context.acceptsPoints === true;
   const hidden = transcript ? "原話只在這支手機上，我看不到。" : "";
@@ -172,6 +173,8 @@ function historyReply(
     const who = named(points.map((point) => point.sources[0].brandId));
     return `${who === "" ? "" : `${who}的紀錄`}整理如下${tap ? "，點出處看原本那一筆" : ""}。`;
   }
+  // 同一輪又查了別的、有卡片可看：不能說沒查到。
+  if (cards > 0) return `${hidden}查到的列在下面。`;
   const who = named(brands.map((brand) => brand.brandId));
   if (brands.every((brand) => brand.records === 0)) return `${hidden}${who === "" ? "這幾家" : who}還沒有紀錄。`;
   return `${hidden}${who}${who === "" ? "" : "的"}紀錄裡沒查到可以回答的內容。`;
@@ -333,7 +336,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
   const spoken =
     brandsRead.length > 0 && plan.actions.length === 0 && !asking
-      ? historyReply(context, brandsRead, points, final["transcript"] === true)
+      ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length)
       : plan.reply;
   const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),

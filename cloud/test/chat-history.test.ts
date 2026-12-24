@@ -11,7 +11,7 @@ import {
   type BrandJson,
   type DraftJson,
 } from "./support";
-import { callTool, finish, scriptedModel, type Seen } from "./chat-model";
+import { callTool, finish, scriptedModel, toolReply, type Seen } from "./chat-model";
 
 /**
  * 票 #421：問某一家的來龍去脈。Missy 查往來紀錄、會議重點、案情、待查、小蛇卡和待辦，
@@ -323,6 +323,20 @@ describe("沒有出處的重點不顯示", () => {
     expect(result.body.reply).toBe("「山嵐茶飲」的紀錄裡沒查到可以回答的內容。");
   });
 
+  it("查了紀錄又拿出卡片、沒有重點：不說沒查到，也不放模型的話", async () => {
+    const account = await workspaceWithBrand();
+    await todoOn(account, await dealIn(account), "寄報價");
+    const model = scriptedModel(
+      (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code }), callTool("search_todos")],
+      () => [finishWith([], { reply: "王經理很急。", cards: ["t1"] })],
+    );
+
+    const result = await ask(model.app, account, "山嵐有什麼要做的");
+
+    expect(result.body.reply).toBe("查到的列在下面。");
+    expect(result.body.cards).toHaveLength(1);
+  });
+
   it("這家沒有任何紀錄：說還沒有紀錄", async () => {
     const account = await workspaceWithBrand();
     await dealIn(account);
@@ -430,12 +444,12 @@ describe("私人、已刪除、別家、別的帳號的內容不出現", () => {
       (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code })],
       (seen) => {
         removal = inWorkspace(account, "DELETE FROM deal_note WHERE note_id = ?", noteId);
-        return [
-          finishWith([
-            { text: "會刪掉的那句", from: [codeOf(seen, "等一下會刪掉")] },
-            { text: "留著的那句", from: [codeOf(seen, "留著的話")] },
-          ]),
-        ];
+        const said = finishWith([
+          { text: "會刪掉的那句", from: [codeOf(seen, "等一下會刪掉")] },
+          { text: "留著的那句", from: [codeOf(seen, "留著的話")] },
+        ]);
+        // 回應晚一點到：刪除一定先做完，收尾的核對才看得到。
+        return { ...toolReply([said]), afterMs: 300 };
       },
     );
 

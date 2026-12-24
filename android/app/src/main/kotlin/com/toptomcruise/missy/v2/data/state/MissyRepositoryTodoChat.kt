@@ -1,14 +1,20 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.ChatSource
+import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.timeline.hiddenRecordings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withContext
 
 /** 票 #375：對話裡的待辦讀寫。卡片讀的就是商機頁那一份。 */
 fun MissyRepository.localTodo(todoId: String): TodoCard? = vault.todo(todoId) ?: vault.snapshotTodo(todoId)
@@ -61,6 +67,54 @@ private inline fun cloudRead(block: () -> Boolean): CloudRead = try {
     if (error.status == 404) CloudRead.DONE else CloudRead.FAILED
 } catch (_: Exception) {
     CloudRead.FAILED
+}
+
+/** 票 #421：手機上標成私人或略過的錄音；那幾場的內容不再拿出來。 */
+fun MissyRepository.chatHiddenRecordings(): Set<String> = hiddenRecordings(vault)
+
+private val FROM_MEETING = setOf(
+    ChatSourceKind.CHAT_SOURCE_KIND_MEETING,
+    ChatSourceKind.CHAT_SOURCE_KIND_PENDING,
+    ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC,
+)
+
+/**
+ * 票 #421：出處那一筆還在不在。連得上就先跟雲端讀一次；讀不到就看手機上那一份，手機上也沒有就下不了結論（null）。
+ */
+suspend fun MissyRepository.chatSourceThere(source: ChatSource): Boolean? {
+    val fromDeal = source.dealId.isNotEmpty() && source.kind !in FROM_MEETING
+    var fresh = false
+    if (connectivity.isOnlineNow()) {
+        try {
+            fresh = if (fromDeal) {
+                checkNotNull(deals).refreshDeal(source.dealId)
+            } else {
+                refreshDraft(source.draftId)
+                true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            if (error.status == 404) return false
+        } catch (_: Exception) {
+            // 讀不到就看手機上那一份。
+        }
+    }
+    val here = withContext(Dispatchers.IO) { holds(source) }
+    return if (here) true else if (fresh) false else null
+}
+
+private fun MissyRepository.holds(source: ChatSource): Boolean {
+    fun snapshot() = vault.dealSnapshot(source.dealId)
+    return when (source.kind) {
+        ChatSourceKind.CHAT_SOURCE_KIND_NOTE -> snapshot()?.notesList?.any { it.noteId == source.id } == true
+        ChatSourceKind.CHAT_SOURCE_KIND_UPDATE -> snapshot()?.appliedUpdatesList?.any { it.suggestionId == source.id } == true
+        ChatSourceKind.CHAT_SOURCE_KIND_FACT ->
+            if (source.dealId.isEmpty()) canOpenDraft(source.draftId) else snapshot()?.factsList?.any { it.brandFactId == source.id } == true
+        ChatSourceKind.CHAT_SOURCE_KIND_DEAL -> snapshot() != null
+        ChatSourceKind.CHAT_SOURCE_KIND_TODO -> shownTodo(source.id)?.let { it.state != TodoState.TODO_STATE_DISMISSED } == true
+        else -> source.kind in FROM_MEETING && canOpenDraft(source.draftId)
+    }
 }
 
 suspend fun MissyRepository.createDealTodo(dealId: String, text: String, dueDate: String, mutationId: String): TodoCard {

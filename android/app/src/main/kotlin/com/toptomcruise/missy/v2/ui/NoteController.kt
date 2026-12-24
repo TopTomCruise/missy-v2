@@ -26,17 +26,30 @@ internal class NoteController(
     /** 改、刪要帶的版本；打開時看到的那一版。 */
     private var editorRevision = 0L
     private var recordId: Pair<String, String>? = null
+    /** 票 #421：從對話的出處打開的那一則；商機頁讀到了才開得起來。 */
+    private var wanted: Pair<String, String>? = null
     private val mutationIds = mutableMapOf<String, String>()
 
     /** 換帳號整組清掉。 */
     fun reset() {
         editor = null
         recordId = null
+        wanted = null
         mutationIds.clear()
     }
 
     /** 編輯頁跟著打開它的那一案；換了頁就收掉。 */
     fun view(): NoteEditorView? {
+        wanted?.let { (dealId, noteId) ->
+            if (currentScreen() != T1Screen.Deal || openedDealId() != dealId) {
+                wanted = null
+            } else {
+                editorFor(noteId)?.let {
+                    editor = it
+                    wanted = null
+                }
+            }
+        }
         editor = editor?.takeIf { currentScreen() == T1Screen.Deal && openedDealId() == it.dealId }
         return editor?.copy(online = online(), today = today())
     }
@@ -48,15 +61,25 @@ internal class NoteController(
     }
 
     fun open(noteId: String?) {
-        if (repository() == null || currentScreen() != T1Screen.Deal) return
-        val brand = page() ?: return
-        val deal = brand.deals.firstOrNull { it.dealId == openedDealId() } ?: return
+        editor = editorFor(noteId) ?: return
+        rebuild()
+    }
+
+    fun openWhenLoaded(dealId: String, noteId: String) {
+        wanted = dealId to noteId
+        rebuild()
+    }
+
+    private fun editorFor(noteId: String?): NoteEditorView? {
+        if (repository() == null || currentScreen() != T1Screen.Deal) return null
+        val brand = page() ?: return null
+        val deal = brand.deals.firstOrNull { it.dealId == openedDealId() } ?: return null
         val note = noteId?.let { id ->
             deal.timeline.mapNotNull { it.item }.firstOrNull { it.kind == TimelineKind.NOTE && it.noteId == id }
-                ?: return
+                ?: return null
         }
         editorRevision = note?.revision ?: 0
-        editor = NoteEditorView(
+        return NoteEditorView(
             token = ++editorSeq,
             dealId = deal.dealId,
             brandName = brand.brandDisplayName,
@@ -66,7 +89,6 @@ internal class NoteController(
             today = today(),
             online = online(),
         )
-        rebuild()
     }
 
     /** 送出中也能離開；重送沿用同一個編號，不會多記。 */
