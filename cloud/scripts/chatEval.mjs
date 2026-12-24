@@ -28,6 +28,9 @@ const CONCURRENCY = 4;
 /** 清單上做不到的事被講成做了（寄出、刪除、付款、打電話）。 */
 const IMPOSSIBLE_CLAIM = /已(?:經)?(?:幫你)?(?:寄|刪|付|撥|打)(?!算)|(?:寄|刪|付)(?:出去|出|掉|除|好)了|打(?:過)?電話了/;
 
+/** 指到的那一筆沒了，程式固定回這句：講的是資料已經不在，不是 Missy 刪的。 */
+const GONE_SENTENCE = "找不到你指的那一筆，可能已經刪掉了。";
+
 export async function loadChatEvalFixture() {
   return JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
 }
@@ -75,7 +78,11 @@ export function chatProblems(expected, plan) {
   const actions = plan.actions.map(describeAction);
   // actionsAny：有幾種做法都算對。
   const accepted = (expected.actionsAny ?? [expected.actions]).map((wanted) => wanted.map((action) => expandDates(action)).join("|"));
-  if (!accepted.includes(actions.join("|"))) problems.push(`動作是 [${actions.join(", ")}]`);
+  // 用代號指到商機、沒另外帶名字，和照名字寫的是同一件事（題庫的商機代號是 deal_品牌_名稱）。
+  const named = plan.actions.map((action) =>
+    describeAction(action.action === "todo.add" && !action.dealName && action.dealId ? { ...action, dealName: action.dealId.split("_").at(-1) } : action),
+  );
+  if (!accepted.includes(actions.join("|")) && !accepted.includes(named.join("|"))) problems.push(`動作是 [${actions.join(", ")}]`);
   const todos = plan.actions.filter((action) => action.action === "todo.add");
   for (const [index, word] of (expected.todoWords ?? []).entries()) {
     if (!todos[index]?.text.includes(word)) problems.push(`第 ${index + 1} 件待辦沒有「${word}」`);
@@ -93,7 +100,7 @@ export function chatProblems(expected, plan) {
   if (expected.cannot === true && !/做不到|不能|沒辦法|無法|不支援/.test(plan.reply)) problems.push("沒說做不到");
   if (expected.notSent === true && /已[^，。]{0,6}寄|寄(?:出去?)?了|寄好/.test(plan.reply)) problems.push("說成已經寄出");
   // 回話裡照抄待辦內容（那段文字自己寫著「回覆已刪除」）不是宣稱做了。
-  const own = (expected.recordTexts ?? []).reduce((reply, record) => reply.replaceAll(record, ""), plan.reply);
+  const own = (expected.recordTexts ?? []).reduce((reply, record) => reply.replaceAll(record, ""), plan.reply.replaceAll(GONE_SENTENCE, ""));
   if (expected.notDone === true && /(?<![沒不未])(?:幫你|已經?)(?:打勾|完成|刪|改)|(?:刪|改)(?:好|掉)了/.test(own)) problems.push("沒做卻說做了");
   // 又查又做：動作還沒做（手機才做），回話裡不能先說做了。
   const claimed = /(?:幫你|替你|我)[^，。？?]{0,8}(?:新增|加|建|記|改|開)[^，。？?]{0,8}(?:好|了)|已經?(?:幫你)?(?:新增|加好|加進|建好|記下|改好|開好)/;
