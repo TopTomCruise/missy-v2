@@ -32,6 +32,11 @@ public final class ExpectedCloseProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_ExpectedCloseBasis_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ExpectedCloseSuggestion_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ExpectedCloseSuggestion_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ExpectedClose_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -46,6 +51,11 @@ public final class ExpectedCloseProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_UndoExpectedClose_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DecideExpectedCloseSuggestion_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DecideExpectedCloseSuggestion_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ExpectedCloseMutationResult_descriptor;
   static final 
@@ -62,29 +72,37 @@ public final class ExpectedCloseProto {
     java.lang.String[] descriptorData = {
       "\n\035missy/v2/expected_close.proto\022\010missy.v" +
       "2\032\037google/protobuf/timestamp.proto\032\027miss" +
-      "y/v2/mutation.proto\"\214\001\n\022ExpectedCloseBas" +
+      "y/v2/mutation.proto\"\247\001\n\022ExpectedCloseBas" +
       "is\022#\n\rsuggestion_id\030\001 \001(\tR\014suggestionId\022" +
       "\024\n\005quote\030\002 \001(\tR\005quote\022;\n\013occurred_at\030\003 \001" +
       "(\0132\032.google.protobuf.TimestampR\noccurred" +
-      "At\"\252\001\n\rExpectedClose\022\022\n\004date\030\001 \001(\tR\004date" +
-      "\0225\n\006origin\030\002 \001(\0162\035.missy.v2.ExpectedClos" +
-      "eOriginR\006origin\0222\n\005basis\030\003 \001(\0132\034.missy.v" +
-      "2.ExpectedCloseBasisR\005basis\022\032\n\010revision\030" +
-      "\004 \001(\003R\010revision\"Y\n\020SetExpectedClose\0221\n\010m" +
-      "utation\030\001 \001(\0132\025.missy.v2.MutationRefR\010mu" +
-      "tation\022\022\n\004date\030\002 \001(\tR\004date\"F\n\021UndoExpect" +
-      "edClose\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mut" +
-      "ationRefR\010mutation\"\212\001\n\033ExpectedCloseMuta" +
-      "tionResult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.R" +
-      "eceiptR\007receipt\022>\n\016expected_close\030\002 \001(\0132" +
-      "\027.missy.v2.ExpectedCloseR\rexpectedClose*" +
-      "~\n\023ExpectedCloseOrigin\022%\n!EXPECTED_CLOSE" +
-      "_ORIGIN_UNSPECIFIED\020\000\022\037\n\033EXPECTED_CLOSE_" +
-      "ORIGIN_HUMAN\020\001\022\037\n\033EXPECTED_CLOSE_ORIGIN_" +
-      "MISSY\020\002Bp\n\031com.toptomcruise.missy.v2B\022Ex" +
-      "pectedCloseProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mi" +
-      "ssy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V" +
-      "2b\006proto3"
+      "At\022\031\n\010draft_id\030\004 \001(\tR\007draftId\"a\n\027Expecte" +
+      "dCloseSuggestion\022\022\n\004date\030\001 \001(\tR\004date\0222\n\005" +
+      "basis\030\002 \001(\0132\034.missy.v2.ExpectedCloseBasi" +
+      "sR\005basis\"\355\001\n\rExpectedClose\022\022\n\004date\030\001 \001(\t" +
+      "R\004date\0225\n\006origin\030\002 \001(\0162\035.missy.v2.Expect" +
+      "edCloseOriginR\006origin\0222\n\005basis\030\003 \001(\0132\034.m" +
+      "issy.v2.ExpectedCloseBasisR\005basis\022\032\n\010rev" +
+      "ision\030\004 \001(\003R\010revision\022A\n\nsuggestion\030\005 \001(" +
+      "\0132!.missy.v2.ExpectedCloseSuggestionR\nsu" +
+      "ggestion\"Y\n\020SetExpectedClose\0221\n\010mutation" +
+      "\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\022" +
+      "\022\n\004date\030\002 \001(\tR\004date\"F\n\021UndoExpectedClose" +
+      "\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationRe" +
+      "fR\010mutation\"\203\001\n\035DecideExpectedCloseSugge" +
+      "stion\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutat" +
+      "ionRefR\010mutation\022\031\n\010draft_id\030\002 \001(\tR\007draf" +
+      "tId\022\024\n\005adopt\030\003 \001(\010R\005adopt\"\212\001\n\033ExpectedCl" +
+      "oseMutationResult\022+\n\007receipt\030\001 \001(\0132\021.mis" +
+      "sy.v2.ReceiptR\007receipt\022>\n\016expected_close" +
+      "\030\002 \001(\0132\027.missy.v2.ExpectedCloseR\rexpecte" +
+      "dClose*~\n\023ExpectedCloseOrigin\022%\n!EXPECTE" +
+      "D_CLOSE_ORIGIN_UNSPECIFIED\020\000\022\037\n\033EXPECTED" +
+      "_CLOSE_ORIGIN_HUMAN\020\001\022\037\n\033EXPECTED_CLOSE_" +
+      "ORIGIN_MISSY\020\002Bp\n\031com.toptomcruise.missy" +
+      ".v2B\022ExpectedCloseProtoP\001\242\002\003MXX\252\002\010Missy." +
+      "V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tM" +
+      "issy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -97,27 +115,39 @@ public final class ExpectedCloseProto {
     internal_static_missy_v2_ExpectedCloseBasis_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ExpectedCloseBasis_descriptor,
-        new java.lang.String[] { "SuggestionId", "Quote", "OccurredAt", });
-    internal_static_missy_v2_ExpectedClose_descriptor =
+        new java.lang.String[] { "SuggestionId", "Quote", "OccurredAt", "DraftId", });
+    internal_static_missy_v2_ExpectedCloseSuggestion_descriptor =
       getDescriptor().getMessageTypes().get(1);
+    internal_static_missy_v2_ExpectedCloseSuggestion_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ExpectedCloseSuggestion_descriptor,
+        new java.lang.String[] { "Date", "Basis", });
+    internal_static_missy_v2_ExpectedClose_descriptor =
+      getDescriptor().getMessageTypes().get(2);
     internal_static_missy_v2_ExpectedClose_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ExpectedClose_descriptor,
-        new java.lang.String[] { "Date", "Origin", "Basis", "Revision", });
+        new java.lang.String[] { "Date", "Origin", "Basis", "Revision", "Suggestion", });
     internal_static_missy_v2_SetExpectedClose_descriptor =
-      getDescriptor().getMessageTypes().get(2);
+      getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_SetExpectedClose_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_SetExpectedClose_descriptor,
         new java.lang.String[] { "Mutation", "Date", });
     internal_static_missy_v2_UndoExpectedClose_descriptor =
-      getDescriptor().getMessageTypes().get(3);
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_UndoExpectedClose_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoExpectedClose_descriptor,
         new java.lang.String[] { "Mutation", });
+    internal_static_missy_v2_DecideExpectedCloseSuggestion_descriptor =
+      getDescriptor().getMessageTypes().get(5);
+    internal_static_missy_v2_DecideExpectedCloseSuggestion_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DecideExpectedCloseSuggestion_descriptor,
+        new java.lang.String[] { "Mutation", "DraftId", "Adopt", });
     internal_static_missy_v2_ExpectedCloseMutationResult_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_ExpectedCloseMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ExpectedCloseMutationResult_descriptor,

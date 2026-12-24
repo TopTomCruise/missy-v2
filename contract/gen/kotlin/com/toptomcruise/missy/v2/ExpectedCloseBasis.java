@@ -7,7 +7,8 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+ * 日期依據的那一句：哪一份更新建議或哪一場草稿、短摘錄（上限 60 字）、什麼時候。
+ * quote 空字串＝原文已刪（逐字稿過 30 天或錄音標成私人），日期照留。
  * </pre>
  *
  * Protobuf type {@code missy.v2.ExpectedCloseBasis}
@@ -34,6 +35,7 @@ private static final long serialVersionUID = 0L;
   private ExpectedCloseBasis() {
     suggestionId_ = "";
     quote_ = "";
+    draftId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -154,6 +156,53 @@ private static final long serialVersionUID = 0L;
     return occurredAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : occurredAt_;
   }
 
+  public static final int DRAFT_ID_FIELD_NUMBER = 4;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object draftId_ = "";
+  /**
+   * <pre>
+   * 會後草稿估的才有
+   * </pre>
+   *
+   * <code>string draft_id = 4 [json_name = "draftId"];</code>
+   * @return The draftId.
+   */
+  @java.lang.Override
+  public java.lang.String getDraftId() {
+    java.lang.Object ref = draftId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      draftId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 會後草稿估的才有
+   * </pre>
+   *
+   * <code>string draft_id = 4 [json_name = "draftId"];</code>
+   * @return The bytes for draftId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDraftIdBytes() {
+    java.lang.Object ref = draftId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      draftId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -177,6 +226,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(3, getOccurredAt());
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 4, draftId_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -195,6 +247,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(3, getOccurredAt());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(4, draftId_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -220,6 +275,8 @@ private static final long serialVersionUID = 0L;
       if (!getOccurredAt()
           .equals(other.getOccurredAt())) return false;
     }
+    if (!getDraftId()
+        .equals(other.getDraftId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -239,6 +296,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + OCCURRED_AT_FIELD_NUMBER;
       hash = (53 * hash) + getOccurredAt().hashCode();
     }
+    hash = (37 * hash) + DRAFT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDraftId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -338,7 +397,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+   * 日期依據的那一句：哪一份更新建議或哪一場草稿、短摘錄（上限 60 字）、什麼時候。
+   * quote 空字串＝原文已刪（逐字稿過 30 天或錄音標成私人），日期照留。
    * </pre>
    *
    * Protobuf type {@code missy.v2.ExpectedCloseBasis}
@@ -387,6 +447,7 @@ private static final long serialVersionUID = 0L;
         occurredAtBuilder_.dispose();
         occurredAtBuilder_ = null;
       }
+      draftId_ = "";
       return this;
     }
 
@@ -433,6 +494,9 @@ private static final long serialVersionUID = 0L;
             : occurredAtBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.draftId_ = draftId_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -460,6 +524,11 @@ private static final long serialVersionUID = 0L;
       }
       if (other.hasOccurredAt()) {
         mergeOccurredAt(other.getOccurredAt());
+      }
+      if (!other.getDraftId().isEmpty()) {
+        draftId_ = other.draftId_;
+        bitField0_ |= 0x00000008;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -504,6 +573,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 34: {
+              draftId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 34
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -784,6 +858,98 @@ private static final long serialVersionUID = 0L;
         occurredAt_ = null;
       }
       return occurredAtBuilder_;
+    }
+
+    private java.lang.Object draftId_ = "";
+    /**
+     * <pre>
+     * 會後草稿估的才有
+     * </pre>
+     *
+     * <code>string draft_id = 4 [json_name = "draftId"];</code>
+     * @return The draftId.
+     */
+    public java.lang.String getDraftId() {
+      java.lang.Object ref = draftId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        draftId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿估的才有
+     * </pre>
+     *
+     * <code>string draft_id = 4 [json_name = "draftId"];</code>
+     * @return The bytes for draftId.
+     */
+    public com.google.protobuf.ByteString
+        getDraftIdBytes() {
+      java.lang.Object ref = draftId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        draftId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 會後草稿估的才有
+     * </pre>
+     *
+     * <code>string draft_id = 4 [json_name = "draftId"];</code>
+     * @param value The draftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDraftId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      draftId_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿估的才有
+     * </pre>
+     *
+     * <code>string draft_id = 4 [json_name = "draftId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDraftId() {
+      draftId_ = getDefaultInstance().getDraftId();
+      bitField0_ = (bitField0_ & ~0x00000008);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 會後草稿估的才有
+     * </pre>
+     *
+     * <code>string draft_id = 4 [json_name = "draftId"];</code>
+     * @param value The bytes for draftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDraftIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      draftId_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ExpectedCloseBasis)

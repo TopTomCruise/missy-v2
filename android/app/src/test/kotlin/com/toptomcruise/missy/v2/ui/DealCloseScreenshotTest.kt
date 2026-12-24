@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ExpectedClose
 import com.toptomcruise.missy.v2.ExpectedCloseBasis
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
+import com.toptomcruise.missy.v2.ExpectedCloseSuggestion
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -46,12 +49,29 @@ class DealCloseScreenshotTest {
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
     private val scale = mutableFloatStateOf(1f)
+    private val page = mutableStateOf("deal")
     private val sheet = mutableStateOf(false)
 
-    private val filled = ExpectedClose.newBuilder()
-        .setDate("2027-01-30")
-        .setRevision(1)
-        .setBasis(ExpectedCloseBasis.newBuilder().setQuote("林經理說董事會通過後，預計 1 月 30 日簽約"))
+    private fun basis(quote: String, draftId: String = "draft_shot") = ExpectedCloseBasis.newBuilder()
+        .setDraftId(draftId)
+        .setQuote(quote)
+        .setOccurredAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_796_868_000L))
+
+    private fun close(date: String, origin: ExpectedCloseOrigin, basis: ExpectedCloseBasis.Builder) =
+        ExpectedClose.newBuilder().setDate(date).setOrigin(origin).setRevision(1).setBasis(basis)
+
+    private val quote = "林經理說董事會通過後，預計 1 月 30 日簽約"
+    private val human = ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN
+    private val missy = ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY
+
+    private val filled = close("2027-01-30", human, basis(quote, draftId = "")).build()
+    private val estimate = close("2027-01-30", missy, basis(quote)).build()
+    private val deleted = close("2027-01-30", missy, basis("")).build()
+    private val suggested = ExpectedClose.newBuilder()
+        .setDate("2027-01-15")
+        .setOrigin(human)
+        .setRevision(2)
+        .setSuggestion(ExpectedCloseSuggestion.newBuilder().setDate("2027-01-30").setBasis(basis(quote)))
         .build()
 
     private fun deal(close: ExpectedClose) = DealSummaryView(
@@ -62,6 +82,11 @@ class DealCloseScreenshotTest {
         stage = DealPhase.PROPOSAL,
         expectedClose = close,
     )
+
+    @Composable
+    private fun Rows(vararg closes: ExpectedClose) = closes.forEach {
+        ExpectedCloseRow(deal(it), online = true, busy = false, actions = object : T1Actions {})
+    }
 
     @Test
     fun 三六零寬_百分百與一三零字級() {
@@ -74,12 +99,18 @@ class DealCloseScreenshotTest {
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
                     ) {
                         BrandStageLadder(DealPhase.PROPOSAL) {}
-                        ExpectedCloseRow(deal(filled)) {}
-                        ExpectedCloseRow(deal(ExpectedClose.getDefaultInstance())) {}
+                        when (page.value) {
+                            "deal" -> Rows(filled, ExpectedClose.getDefaultInstance())
+                            "estimate" -> Rows(estimate, deleted)
+                            else -> Rows(suggested)
+                        }
                     }
                     if (sheet.value) {
                         ExpectedCloseSheet(
-                            ExpectedClosePanelView(1, "deal_wudian", "2027-01-30", filled.basis.quote, LocalDate.of(2026, 12, 14), online = true),
+                            ExpectedClosePanelView(
+                                1, "deal_wudian", "2027-01-30", estimate.basis, missy = page.value == "estimate",
+                                today = LocalDate.of(2026, 12, 14), online = true,
+                            ),
                             object : T1Actions {},
                         )
                     }
@@ -90,12 +121,20 @@ class DealCloseScreenshotTest {
         for (fontScale in listOf(1f, 1.3f)) {
             val percent = (fontScale * 100).toInt()
             scale.floatValue = fontScale
-            sheet.value = false
-            compose.waitForIdle()
-            capture(out, "deal-$percent")
-            sheet.value = true
-            compose.waitForIdle()
-            capture(out, "sheet-$percent")
+            for ((name, shown, open) in listOf(
+                Triple("deal", "deal", false),
+                Triple("estimate", "estimate", false),
+                Triple("suggestion", "suggestion", false),
+                Triple("sheet", "deal", true),
+                Triple("sheet-adopt", "estimate", true),
+            )) {
+                sheet.value = false
+                compose.waitForIdle()
+                page.value = shown
+                sheet.value = open
+                compose.waitForIdle()
+                capture(out, "$name-$percent")
+            }
         }
     }
 

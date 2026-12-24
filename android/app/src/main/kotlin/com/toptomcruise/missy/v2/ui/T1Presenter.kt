@@ -55,6 +55,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.NextEventUi
@@ -694,6 +695,7 @@ class T1Presenter(
             dealNamePanel = dealNames.panelView(),
             dealStagePanel = dealStages.panelView(),
             expectedClosePanel = dealCloses.panelView(),
+            expectedCloseBusy = dealCloses.deciding,
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
@@ -1630,15 +1632,22 @@ class T1Presenter(
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
     }
 
-    override fun openMeddicSource(draftId: String) {
+    override fun openMeddicSource(draftId: String) = openSourceDraft(draftId) { DraftTab.Meddic }
+
+    // 票 #412：逐字稿在這台手機上就直接開逐字稿，否則開摘要。
+    override fun openExpectedCloseSource(draftId: String) = openSourceDraft(draftId) { data ->
+        if (data.hasLocalTranscript(draftId)) DraftTab.Transcript else DraftTab.Summary
+    }
+
+    private fun openSourceDraft(draftId: String, tab: (MissyRepository) -> DraftTab) {
         val data = repository ?: return
-        if (data.canOpenDraft(draftId)) return openDraftById(draftId, DraftTab.Meddic)
+        if (data.canOpenDraft(draftId)) return openDraftById(draftId, tab(data))
         // 換手機：來源在雲端快照裡、整份草稿還沒抓下來。抓到時人已經離開這個商機就不搶畫面。
         val dealId = _ui.value.dealPage?.dealId
         boundScope.launch {
             withContext(Dispatchers.IO) { runCatching { data.refreshDraft(draftId) } }
             if (_ui.value.screen == T1Screen.Deal && _ui.value.dealPage?.dealId == dealId) {
-                openDraftById(draftId, DraftTab.Meddic)
+                openDraftById(draftId, tab(data))
             }
         }
     }
@@ -2840,6 +2849,7 @@ class T1Presenter(
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
+    override fun decideExpectedClose(adopt: Boolean) = dealCloses.decide(adopt)
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)

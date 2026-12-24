@@ -224,6 +224,10 @@ interface CloudApi {
     suspend fun undoExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
         throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
 
+    /** 「改用」或「略過」會後草稿的建議日期。 */
+    suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
+        throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
+
     /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
     suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
 
@@ -471,6 +475,9 @@ class ApiClient(
 
     override suspend fun undoExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
         postExpectedClose("/v1/deals/$dealId/expected-close/undo", bodyJson)
+
+    override suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
+        postExpectedClose("/v1/deals/$dealId/expected-close/suggestion", bodyJson)
 
     private suspend fun postExpectedClose(path: String, bodyJson: String): ExpectedCloseMutationResult = withContext(Dispatchers.IO) {
         val response = try {

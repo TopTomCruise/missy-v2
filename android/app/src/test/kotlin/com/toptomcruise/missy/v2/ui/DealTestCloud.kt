@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.UndoExpectedClose
 import com.toptomcruise.missy.v2.SetExpectedClose
+import com.toptomcruise.missy.v2.DecideExpectedCloseSuggestion
 import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.ExpectedCloseMutationResult
 import com.toptomcruise.missy.v2.ExpectedClose
@@ -378,6 +379,11 @@ class DealFakeCloud(
 
     data class ExpectedCloseCall(val dealId: String, val date: String?, val baseRevision: Long)
 
+    /** 「改用」「略過」送出的那幾筆。 */
+    data class CloseDecision(val dealId: String, val draftId: String, val adopt: Boolean, val baseRevision: Long)
+
+    val closeDecisions = mutableListOf<CloseDecision>()
+
     /** date 為 null 的那幾筆是復原。 */
     val expectedCloseCalls = mutableListOf<ExpectedCloseCall>()
     val serverCloses = mutableMapOf<String, ExpectedClose>()
@@ -406,7 +412,13 @@ class DealFakeCloud(
         if (expectedCloseUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能改預期成交日")
         val applied = body.mutation.baseRevision == (serverCloses[dealId]?.revision ?: 0L)
         if (applied) {
-            val next = ExpectedClose.newBuilder().setDate(body.date)
+            val current = serverCloses[dealId] ?: ExpectedClose.getDefaultInstance()
+            // 同一天按在 Missy 估的上面＝就用這天：算你定的，依據留著。
+            val next = if (body.date == current.date && current.origin == ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY) {
+                current.toBuilder()
+            } else {
+                ExpectedClose.newBuilder().setDate(body.date)
+            }
             if (body.date.isNotEmpty()) next.origin = ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN
             changedClose(dealId, next.build())
         }
@@ -422,6 +434,21 @@ class DealFakeCloud(
         if (applied) {
             changedClose(dealId, previous!!)
             previousCloses.remove(dealId)
+        }
+        return closeResult(dealId, body.mutation, applied)
+    }
+
+    override suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult {
+        val body = DecideExpectedCloseSuggestion.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        closeDecisions += CloseDecision(dealId, body.draftId, body.adopt, body.mutation.baseRevision)
+        if (offline) throw ApiException.network(IOException("offline"))
+        val current = serverCloses[dealId] ?: ExpectedClose.getDefaultInstance()
+        val applied = body.mutation.baseRevision == current.revision &&
+            current.hasSuggestion() && current.suggestion.basis.draftId == body.draftId
+        if (applied) {
+            val next = current.toBuilder().clearSuggestion()
+            if (body.adopt) next.setDate(current.suggestion.date).setBasis(current.suggestion.basis)
+            changedClose(dealId, next.build())
         }
         return closeResult(dealId, body.mutation, applied)
     }

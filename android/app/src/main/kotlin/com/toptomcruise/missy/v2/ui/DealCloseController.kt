@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.data.deal.CloseWriteResult
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -32,8 +33,13 @@ internal class DealCloseController(
     /** 復原快訊還在的那幾次改動：商機與改完的版本。 */
     private val undoable = mutableMapOf<String, Pair<String, Long>>()
 
+    /** 「改用」「略過」送出中。 */
+    var deciding = false
+        private set
+
     /** 換帳號整組清掉。 */
     fun reset() {
+        deciding = false
         panel = null
         mutationIds.clear()
         undoable.clear()
@@ -51,7 +57,10 @@ internal class DealCloseController(
         if (currentScreen() != T1Screen.Deal) return
         // 版本認打開面板當下看到的；之後別處改過就會撞版本，不會蓋掉。
         panelRevision = close.revision
-        panel = ExpectedClosePanelView(++panelSeq, deal.dealId, close.date, close.basis.quote, today(), online())
+        panel = ExpectedClosePanelView(
+            ++panelSeq, deal.dealId, close.date, close.basis,
+            close.origin == ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY, today(), online(),
+        )
         rebuild()
     }
 
@@ -64,7 +73,9 @@ internal class DealCloseController(
     fun save(date: String) {
         val data = repository() ?: return
         val open = panel ?: return
-        if (open.busy || !online() || date == open.current) return
+        // 同一天按在 Missy 估的上面＝就用這天。
+        val adopting = open.missy && date.isNotEmpty() && date == open.current
+        if (open.busy || !online() || date == open.current && !adopting) return
         val writes = data.expectedCloseWrites() ?: return
         val base = panelRevision
         // 同一版改成同一天沿用同一個編號：回應遺失後再按不會改兩次。
@@ -82,7 +93,14 @@ internal class DealCloseController(
                 val token = DEAL_CLOSE_UNDO_PREFIX + mutationId
                 undoable[token] = open.dealId to result.close.revision
                 rebuild()
-                notifyUndo(if (date.isEmpty()) "清掉了" else "改成 ${T1Format.date(LocalDate.parse(date))}了", token)
+                notifyUndo(
+                    when {
+                        date.isEmpty() -> "清掉了"
+                        adopting -> "${T1Format.monthDay(LocalDate.parse(date))}，算你定的"
+                        else -> "改成 ${T1Format.date(LocalDate.parse(date))}了"
+                    },
+                    token,
+                )
                 return@launch
             }
             if (current == null) {
@@ -92,12 +110,53 @@ internal class DealCloseController(
             panel = when (result) {
                 is CloseWriteResult.Conflict -> {
                     panelRevision = result.close.revision
-                    current.copy(busy = false, current = result.close.date, quote = result.close.basis.quote, conflict = true)
+                    current.copy(
+                        busy = false,
+                        current = result.close.date,
+                        basis = result.close.basis,
+                        missy = result.close.origin == ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY,
+                        conflict = true,
+                    )
                 }
                 is CloseWriteResult.Failed -> current.copy(busy = false, error = result.message)
                 is CloseWriteResult.Saved -> null
             }
             rebuild()
+        }
+    }
+
+    /** 商機頁建議區的「改用」「略過」。 */
+    fun decide(adopt: Boolean) {
+        val data = repository() ?: return
+        val deal = page()?.deals?.firstOrNull { it.dealId == openedDealId() } ?: return
+        val close = deal.expectedClose?.takeIf { it.hasSuggestion() } ?: return
+        if (currentScreen() != T1Screen.Deal || deciding || !online()) return
+        val writes = data.expectedCloseWrites() ?: return
+        val draftId = close.suggestion.basis.draftId
+        val key = "${deal.dealId}|${close.revision}|$adopt|$draftId"
+        val mutationId = mutationIds.getOrPut(key) { newMutationId() }
+        deciding = true
+        rebuild()
+        launchBound launch@{
+            val result = writes.decide(deal.dealId, draftId, adopt, close.revision, mutationId)
+            if (repository() !== data) return@launch
+            deciding = false
+            if (result !is CloseWriteResult.Failed) mutationIds.remove(key)
+            rebuild()
+            when (result) {
+                is CloseWriteResult.Saved -> {
+                    val token = DEAL_CLOSE_UNDO_PREFIX + mutationId
+                    undoable[token] = deal.dealId to result.close.revision
+                    val message = if (adopt) {
+                        "改成 ${T1Format.date(LocalDate.parse(close.suggestion.date))}了"
+                    } else {
+                        "先不改，仍是 ${T1Format.date(LocalDate.parse(close.date))}"
+                    }
+                    notifyUndo(message, token)
+                }
+                is CloseWriteResult.Conflict -> notify("日期已更新，剛才的更改沒有套用")
+                is CloseWriteResult.Failed -> notify(result.message)
+            }
         }
     }
 

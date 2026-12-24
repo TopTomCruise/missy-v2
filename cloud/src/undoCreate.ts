@@ -49,7 +49,7 @@ export function dealInUse(sql: SqlExecutor, dealId: string, exceptTodoId = ""): 
                    AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
          UNION ALL SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1
          UNION ALL SELECT 1 FROM deal WHERE deal_id = ?1
-           AND (notes_revision > 0 OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1))
+           AND (notes_revision > 0 OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1 AND (date IS NOT NULL OR previous_json IS NOT NULL)))
          LIMIT 1`,
         dealId,
         exceptTodoId,

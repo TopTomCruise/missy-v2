@@ -385,6 +385,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.dismissDealStage",
             "android:T1Actions.openExpectedClose",
             "android:T1Actions.dismissExpectedClose",
+            "android:T1Actions.openExpectedCloseSource",
             "android:DealCloseController.open",
             "android:DealCloseController.close",
             "android:DealCloseController.panelView",

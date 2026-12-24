@@ -362,6 +362,17 @@
       ]
     },
     {
+      "action": "deal.decideExpectedCloseSuggestion",
+      "ai": "planned",
+      "ticket": "#412",
+      "evidence": "會後草稿（cloud/src/draftProtocol.ts 的 expectedClose）估的日期和你定的不同時放在下面；改用或略過目前只有畫面按鈕，對話裡還不能做。",
+      "sources": [
+        "android:T1Actions.decideExpectedClose",
+        "android:DealCloseController.decide",
+        "cloud:POST /v1/deals/:dealId/expected-close/suggestion"
+      ]
+    },
+    {
       "action": "draft.assignDeal",
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 挑案子（dealId）或給新案短名（shortName）；POST /v1/drafts/:draftId/assignments 儲存確認、改選與開新案。",

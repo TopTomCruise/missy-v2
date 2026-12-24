@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.DecideExpectedCloseSuggestion
 import com.toptomcruise.missy.v2.ExpectedClose
 import com.toptomcruise.missy.v2.ExpectedCloseMutationResult
 import com.toptomcruise.missy.v2.MutationRef
@@ -32,6 +33,22 @@ class ExpectedCloseWrites(private val vault: Vault, private val api: CloudApi, p
     suspend fun undo(dealId: String, baseRevision: Long, clientMutationId: String): CloseWriteResult {
         val body = UndoExpectedClose.newBuilder().setMutation(mutation(dealId, baseRevision, clientMutationId)).build()
         return write(dealId, UNDO_FAILED) { api.undoExpectedClose(dealId, ProtoJson.write(body)) }
+    }
+
+    /** 「改用」或「略過」畫面上那個建議；[draftId] 是它的依據。 */
+    suspend fun decide(
+        dealId: String,
+        draftId: String,
+        adopt: Boolean,
+        baseRevision: Long,
+        clientMutationId: String,
+    ): CloseWriteResult {
+        val body = DecideExpectedCloseSuggestion.newBuilder()
+            .setMutation(mutation(dealId, baseRevision, clientMutationId))
+            .setDraftId(draftId)
+            .setAdopt(adopt)
+            .build()
+        return write(dealId, SAVE_FAILED) { api.decideExpectedClose(dealId, ProtoJson.write(body)) }
     }
 
     private fun mutation(dealId: String, baseRevision: Long, clientMutationId: String): MutationRef =

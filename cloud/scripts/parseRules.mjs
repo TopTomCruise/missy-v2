@@ -5,7 +5,7 @@
 export const PARSE_BUDGET = {
   "src/app.ts": 2,
   "src/auth.ts": 1,
-  "src/dealExpectedClose.ts": 3, // 上一版欄位（資料庫）、自己寫的回執
+  "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
   "src/dealUpdateApply.ts": 1,
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,

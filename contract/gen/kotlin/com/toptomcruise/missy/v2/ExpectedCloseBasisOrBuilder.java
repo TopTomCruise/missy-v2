@@ -48,4 +48,24 @@ public interface ExpectedCloseBasisOrBuilder extends
    * <code>.google.protobuf.Timestamp occurred_at = 3 [json_name = "occurredAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getOccurredAtOrBuilder();
+
+  /**
+   * <pre>
+   * 會後草稿估的才有
+   * </pre>
+   *
+   * <code>string draft_id = 4 [json_name = "draftId"];</code>
+   * @return The draftId.
+   */
+  java.lang.String getDraftId();
+  /**
+   * <pre>
+   * 會後草稿估的才有
+   * </pre>
+   *
+   * <code>string draft_id = 4 [json_name = "draftId"];</code>
+   * @return The bytes for draftId.
+   */
+  com.google.protobuf.ByteString
+      getDraftIdBytes();
 }
