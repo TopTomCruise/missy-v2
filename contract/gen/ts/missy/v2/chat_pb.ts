@@ -500,7 +500,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
   cards: ChatCardRef[];
 
   /**
-   * 查到的總共幾筆（程式算的）；沒拿卡片就是 0。
+   * 被 5 張上限砍到時是查到的總筆數（程式算的），其他時候等於卡片數。
    *
    * @generated from field: uint32 total = 5;
    */

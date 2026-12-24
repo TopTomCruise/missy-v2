@@ -66,7 +66,7 @@ const TOOL_ACK_INSTRUCTION = `另外，每次呼叫工具，引數都要多一�
 const withAck = (parameters: Record<string, unknown>): Record<string, unknown> => ({
   ...parameters,
   properties: { ...asObject(parameters["properties"]), ack: { type: "string", description: "使用者訊息最後一行的核對碼" } },
-  required: ["ack"],
+  required: [...(Array.isArray(parameters["required"]) ? (parameters["required"] as unknown[]) : []), "ack"],
 });
 
 /** 對話歷史換成 OpenAI 相容格式；核對碼只放在使用者訊息最後一行。 */

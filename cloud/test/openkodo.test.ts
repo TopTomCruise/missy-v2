@@ -405,6 +405,20 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
     });
   });
 
+  // 真模型實測：必填清單沒送到，查完收尾常常只寫 reply，卡片和要新增的事都沒了。
+  it("對話：工具自己的必填欄位照樣送給模型，再加上核對碼", async () => {
+    const upstream = fakeUpstream((request) => toolReply([finish("好的")], checkCodeOf(request)));
+    const input = chatInput();
+
+    await client(upstream.fetch).chat({
+      ...input,
+      tools: [{ ...input.tools[0]!, parameters: { ...input.tools[0]!.parameters, required: ["reply"] } }],
+    });
+
+    const sent = JSON.parse(upstream.requests[0]?.body ?? "{}") as { tools: { function: { parameters: { required: string[] } } }[] };
+    expect(sent.tools[0]?.function.parameters.required).toEqual(["reply", "ack"]);
+  });
+
   it("ack 前後多了空白照收", async () => {
     const upstream = reading({ proposedText: "短一點" }, (code) => `  ${code}\n`);
 

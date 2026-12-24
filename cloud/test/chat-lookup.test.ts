@@ -298,6 +298,19 @@ describe("筆數、日期、排序由程式算", () => {
     expect(result.body.total).toBe(7);
   });
 
+  // 真模型問「要打電話的是哪一件」：查全部、只挑一件。總數寫 3 的話手機會說「一共 3 件，這裡列 1 件」。
+  it("沒被 5 張上限砍到時，總數就是拿出的張數", async () => {
+    const account = await workspaceWithBrand();
+    const dealId = await dealIn(account);
+    for (let index = 1; index <= 3; index += 1) await todoOn(account, dealId, `第${index}件`, `2027-01-0${index}`);
+    const model = searchThenShow({}, "要打電話的是這件。", () => ["t2"]);
+
+    const result = await ask(model.app, account, "要打電話的是哪一件");
+
+    expect(result.body.cards).toHaveLength(1);
+    expect(result.body.total).toBe(1);
+  });
+
   it("查不到：照模型的話回「沒有」，沒有卡片", async () => {
     const account = await workspaceWithBrand();
     const model = searchThenShow({ keyword: "不存在" }, "沒有找到這件待辦。", () => ["t1"]);

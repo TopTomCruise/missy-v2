@@ -27,7 +27,7 @@ export interface ChatCardPick {
 
 export interface ChatPicks {
   readonly cards: readonly ChatCardPick[];
-  /** 拿出的卡片所在那幾次查詢一共幾筆；沒拿卡片是 0。 */
+  /** 被卡片上限砍到：拿出的卡片所在那幾次查詢一共幾筆；否則就是拿出的張數。 */
   readonly total: number;
 }
 
@@ -158,7 +158,9 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       const picked = [...new Set(wanted)].filter((code) => cards.has(code)).slice(0, MAX_CHAT_CARDS);
       // 總筆數看每張卡最後一次出現的那次查詢：模型先查寬、再縮小時以縮小的為準。
       const counted = new Set(picked.flatMap((code) => [...([...matches].reverse().find((found) => found.has(code)) ?? [])]));
-      return { cards: picked.flatMap((code) => cards.get(code) ?? []), total: counted.size };
+      // 防資料錯：模型查全部只挑一張時，不能寫成「一共 6 件，這裡列 1 件」。
+      const total = picked.length < MAX_CHAT_CARDS ? picked.length : counted.size;
+      return { cards: picked.flatMap((code) => cards.get(code) ?? []), total };
     },
   };
 }
