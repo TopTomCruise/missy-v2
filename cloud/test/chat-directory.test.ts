@@ -326,6 +326,17 @@ describe("品牌沒有聯絡人", () => {
     expect(note).toContain("雲端沒有這個品牌的聯絡人");
     expect(note).not.toContain("這位");
   });
+
+  it("連品牌都沒指名：不說成某個品牌沒有", async () => {
+    const who = await account();
+    const model = searchThen(callTool("search_contacts"), "雲端還沒有聯絡人。");
+
+    await ask(model.app, who, "我有哪些聯絡人");
+
+    const note = resultAt<ContactList>(model.seen[1] as Seen).note ?? "";
+    expect(note).toContain("雲端沒有任何聯絡人");
+    expect(note).not.toContain("這個品牌");
+  });
 });
 
 describe("一句問好幾種", () => {

@@ -48,6 +48,8 @@ export interface ChatLookupSession {
   readonly tools: readonly ChatQueryTool[];
   /** 有沒有真的查到過資料（查成功一次就算）。 */
   queried(): boolean;
+  /** 查到的商機、待辦、聯絡人文字（模型看到的樣子）。 */
+  records(): readonly string[];
   pick(codes: unknown): ChatPicks;
 }
 
@@ -61,6 +63,9 @@ const text = { type: "string" } as const;
 const NO_CONTACT_NOTE = "雲端沒有這位聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這位聯絡人」，不要說沒有這個人。";
 const NO_BRAND_CONTACT_NOTE =
   "雲端沒有這個品牌的聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這個品牌的聯絡人」，不要說這個品牌沒有窗口。";
+
+const NO_ANY_CONTACT_NOTE =
+  "雲端沒有任何聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端還沒有聯絡人」，不要說他沒有聯絡人。";
 
 export const FINISH_TOOL: ChatToolSpec = {
   name: "finish",
@@ -185,6 +190,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   const codes = new Map<string, string>(); // 種類＋id → 代號
   const cards = new Map<string, ChatCardPick>(); // 代號 → 卡片
   const matches: ReadonlySet<string>[] = []; // 每次查詢符合的全部代號
+  const records = new Set<string>();
 
   /** 品牌的代號就是 brands 裡那一個；其他種類照查到的先後編號。 */
   const codeOf = (prefix: "t" | "d" | "p", card: ChatCardPick): string => {
@@ -206,7 +212,13 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   function found<T>(hits: readonly T[], code: (hit: T) => string, row: (hit: T) => Record<string, unknown>) {
     const all = hits.map((hit) => ({ hit, code: code(hit) }));
     matches.push(new Set(all.map((entry) => entry.code)));
-    return { total: hits.length, listed: all.slice(0, MAX_LISTED).map((entry) => ({ code: entry.code, ...row(entry.hit) })) };
+    const listed = all.slice(0, MAX_LISTED).map((entry) => ({ code: entry.code, ...row(entry.hit) }));
+    for (const entry of listed as readonly Record<string, unknown>[]) {
+      for (const value of [entry["name"], entry["text"], entry["deal"], entry["title"]]) {
+        if (typeof value === "string") records.add(value);
+      }
+    }
+    return { total: hits.length, listed };
   }
 
   const brandFilter = (args: Record<string, unknown>): { readonly brandId?: string } => {
@@ -308,7 +320,8 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
           brands: hit.brandNames,
         }),
       );
-      const note = given(args["keyword"]) === "" ? NO_BRAND_CONTACT_NOTE : NO_CONTACT_NOTE;
+      const unnamed = given(args["brandCode"]) === "" ? NO_ANY_CONTACT_NOTE : NO_BRAND_CONTACT_NOTE;
+      const note = given(args["keyword"]) === "" ? unnamed : NO_CONTACT_NOTE;
       return { total, contacts: listed, ...(total === 0 ? { note } : {}) };
     },
   };
@@ -316,6 +329,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   return {
     tools: [searchTodos, searchBrands, searchDeals, searchContacts],
     queried: () => matches.length > 0,
+    records: () => [...records],
     pick(raw) {
       const wanted = Array.isArray(raw) ? raw.filter((code): code is string => typeof code === "string") : [];
       // 只認這次查到的代號；同一張只拿一次。

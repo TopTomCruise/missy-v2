@@ -201,7 +201,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const final = answer as Record<string, unknown> | null;
   if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const picks = session.pick(final["cards"]);
-  const plan = materializeChatPlan(final, context, { queried: session.queried(), cards: picks.cards.length });
+  const plan = materializeChatPlan(final, context, {
+    queried: session.queried(),
+    cards: picks.cards.length,
+    records: session.records(),
+  });
   if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   return { ok: true, value: { ...plan, reply: plan.reply.replaceAll(MASKED_PHONE, "電話"), ...picks }, ...usage() };
 }

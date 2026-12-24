@@ -699,7 +699,6 @@ data class ChatItemView(
     val todo: ChatTodoCardView? = null,
 )
 
-/** [row] 是 null＝那一列不能點，只寫 [note]。 */
 /** 票 #419：雲端查到的卡片種類 → 對話紀錄裡的種類與量詞。 */
 private val FOUND_CARDS = mapOf(
     ChatCardKind.CHAT_CARD_KIND_TODO to (ChatCard.TODO to "件"),
@@ -708,6 +707,7 @@ private val FOUND_CARDS = mapOf(
     ChatCardKind.CHAT_CARD_KIND_CONTACT to (ChatCard.CONTACT to "位"),
 )
 
+/** [row] 是 null＝那一列不能點，只寫 [note]。 */
 data class ChatBrandCardView(
     val brandId: String,
     val row: BrandRowView?,

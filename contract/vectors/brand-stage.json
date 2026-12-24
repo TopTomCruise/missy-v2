@@ -1,0 +1,11 @@
+{
+  "name": "brand-stage",
+  "note": "品牌走到哪一階：雲端查詢與手機品牌清單用同一組案例（票 #419）。",
+  "cases": [
+    { "brand": "沒有商機", "deals": [], "expected": "PROSPECT" },
+    { "brand": "走最前面的", "deals": ["PROPOSAL", "NEGOTIATION", "PROSPECT"], "expected": "NEGOTIATION" },
+    { "brand": "還有沒結束的", "deals": ["WON", "PROSPECT"], "expected": "PROSPECT" },
+    { "brand": "都結束有成交", "deals": ["LOST", "WON"], "expected": "WON" },
+    { "brand": "都沒成交", "deals": ["LOST"], "expected": "LOST" }
+  ]
+}
