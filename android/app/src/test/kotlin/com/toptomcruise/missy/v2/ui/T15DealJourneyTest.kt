@@ -2410,6 +2410,24 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 商機內容還在讀時_會被推走的區塊先不出現_讀到後點得到() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A.toBuilder().setOccurredAt(timestampOf("2026-12-11T02:00:00Z")).build())
+        val snapshots = CompletableDeferred<Unit>()
+        api.snapshotGate = snapshots
+        openDealPage(dealA)
+
+        // 事實和待辦一回來就長在這些上面：先出現的話，手指按下去時它已經被推走了。
+        waitForTag("deal-data-loading")
+        listOf("timeline:draft_a", "status-update-open", "note-add", "progress-all").forEach { assertEquals(it, 0, tagCount(it)) }
+
+        snapshots.complete(Unit)
+        clickScrolled("timeline:draft_a")
+
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_a" }
+    }
+
+    @Test
     fun 系統猜的歸屬改到別的商機_往來節點跟著移走() {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)

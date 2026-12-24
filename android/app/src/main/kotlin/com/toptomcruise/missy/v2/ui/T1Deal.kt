@@ -904,6 +904,11 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
                 key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
+                // 第一次讀取時，下面每一塊都會被晚到的事實和待辦往下推：先只放骨架，免得手指按下去時已經換了位置。
+                if (deal.data == DealDataState.LOADING) {
+                    DealDataNotice(deal.data)
+                    return@Column
+                }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
                 DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 T1Text(
