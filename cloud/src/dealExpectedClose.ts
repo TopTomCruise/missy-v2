@@ -211,6 +211,11 @@ export function nextCloseQuoteExpiryMs(sql: SqlExecutor): number | null {
 
 export function presentClose(sql: SqlExecutor, dealId: string): PresentClose {
   purgeExpiredQuotes(sql, dealId, new Date().toISOString());
+  return readClose(sql, dealId);
+}
+
+/** 只讀：畫面上看到的那一份。到期原句的清理在 `presentClose` 與 alarm。 */
+export function readClose(sql: SqlExecutor, dealId: string): PresentClose {
   const stored = loadStored(sql, dealId);
   const closedAt = closedSince(sql, dealId);
   const estimate = visibleEstimate(sql, dealId, stored.setSeq, closedAt);

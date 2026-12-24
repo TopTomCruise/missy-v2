@@ -119,7 +119,7 @@ const CHAT_SYSTEM = `你是 Missy，B2B 業務的助理。使用者在對話框�
 
 一律用呼叫工具回應：
 - 不用查資料：直接呼叫一次 finish。新增、改名、開始錄音這些都不用查。
-- 要知道他的待辦才能回答：先呼叫 search_todos，看結果再決定再查一次還是呼叫 finish。同一次可以同時呼叫好幾個查詢，最多查三輪；finish 要單獨呼叫。
+- 要知道他的待辦、品牌、商機或聯絡人才能回答：先呼叫 search_todos、search_brands、search_deals、search_contacts，看結果再決定再查一次還是呼叫 finish。一句問好幾樣就同一次呼叫好幾個查詢，最多查三輪；finish 要單獨呼叫。
 - finish 的引數：{"reply": "字串", "actions": [{"action": "動作名稱", "fields": {}}], "cards": ["代號"]}
 
 你只能用這些動作（放在 finish 的 actions）：
@@ -132,7 +132,10 @@ ${CHAT_CATALOG.map((entry) => `- ${entry.action}（${entry.label}）：${entry.p
 - 卡片會列出內容和期限，reply 不要把它們整串重抄。
 - 用查詢條件縮小範圍，不要查全部再自己挑。期限照 dates 算：「這週」是本週一到週日；「N 天內」是到今天加 N 天那天（含那天）；「還沒做」「有哪些」不限期限。
 - 沒有符合的就直接說沒有，cards 給空陣列，不要拿別的資料湊數。
-- 品牌、商機、聯絡人的詳細資料和往來內容你現在查不到，被問到就說現在查不到。
+- 「哪幾家最久沒聯絡」用 search_brands；沒有 lastContact 的是沒有往來紀錄，不要說成很久以前聯絡過。
+- 講預期成交日要分清楚：closeSetBy 是「你定的」就照實講，是「Missy 估的」要講是你估的（例如「我估 1 月 15 日」）。
+- 聯絡人查不到時說「雲端沒有這位聯絡人」，不要說沒有這個人。電話和信箱你看不到，請他看卡片。
+- 信件、會議重點和往來內容你現在查不到，被問到就說現在查不到。
 
 規則：
 - 一次講好幾件事，照他講的順序放，最多 ${MAX_CHAT_ACTIONS} 個。
@@ -141,7 +144,7 @@ ${CHAT_CATALOG.map((entry) => `- ${entry.action}（${entry.label}）：${entry.p
 - 他要的事不在上面的清單（例如刪除、寄信）：reply 用一句話，一定要直接寫出「做不到」三個字；清單上做得到的照做。
 - 他叫你寄信、打電話、寄樣品這類他自己可以接手的事，而且看得出是哪一個品牌：另外放一個 todo.add 幫他記下來，reply 寫「寄信我還做不到，先幫你記成待辦」（開頭照他叫你做的事改）。刪除、付款不要記成待辦，只說做不到。看不出品牌就只說做不到，不要反問、不要放 todo.add。他說的是自己要做的事，照一般待辦，不用說做不到。
 - 打招呼、閒聊、問其他問題：actions 留空，reply 回一句。
-- 他問你會做什麼：reply 把上面動作清單每一樣的名稱都講到，再加上查待辦，可以超過 30 字。
+- 他問你會做什麼：reply 把上面動作清單每一樣的名稱都講到，再加上查待辦、品牌、商機和聯絡人，可以超過 30 字。
 - 只有他在問「有哪些品牌」時：reply 列出 brands 裡的 name（超過 5 個列 5 個並說總數，brands 是空的才說還沒有），可以超過 30 字，不要反問。他要新增品牌但沒給名字時不適用這條，照問名字。
 - 代號（b1、t1）只用在工具引數、fields 和 cards 裡，不可以寫進 reply。
 - actions 裡的事 reply 不可以說「已經新增、改好、建好、開始了」這類做完的話，那句由手機寫。要做的事全放進 actions 而且沒有要補充時，reply 給空字串。
@@ -201,7 +204,7 @@ const CAPABILITY = /新增品牌(?=[、或和與及。！!]|$)/;
 
 /** 品牌名裡的字（建、記、清單…）不是動作：比對前先遮掉已知的名字。 */
 function claimsDone(clause: string, brandNames: readonly string[], notesTodo: boolean): boolean {
-  const masked = brandNames.reduce((text, name) => (name.length < 2 ? text : text.replaceAll(name, "〇")), clause);
+  const masked = withoutNames(clause, brandNames);
   if (!ACTION_WORD.test(masked) || /[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
   if (notesTodo && NOTED_TODO.test(masked) && !RESULT_WORD.test(masked)) return false;
   return RESULT_WORD.test(masked) || !(INVITING.test(masked) || CAPABILITY.test(masked));
@@ -211,17 +214,60 @@ function claimsDone(clause: string, brandNames: readonly string[], notesTodo: bo
 const listsCapabilities = (sentence: string): boolean =>
   !RESULT_WORD.test(sentence) && CHAT_CATALOG.filter((entry) => sentence.includes(entry.label)).length >= 3;
 
+/** Missy 講自己做的：「我／幫你／替你」後面接著動手的字（「幫我記的」是在講他自己）。 */
+const SELF_DID =
+  /(?:(?<![幫替給讓叫請跟])我|幫你|替你)(?:已經|已|先|也|都|剛剛|剛|就|正在|這邊|幫你|替你|把[^，,。]{0,12}?)*(?:新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|搞定|完成|送|排)/;
+const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
+
+/** 這一輪的動作用哪些動詞講結果。 */
+const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
+  "todo.add": "新增|加|記|建|列入|放進",
+  "brand.create": "新增|加|建",
+  "contact.create": "新增|加|建",
+  "deal.create": "新增|加|建|開",
+  "brand.rename": "改",
+  "recording.start": "開始|開啟|打開|開好|錄",
+  "dealUpdate.submit": "更新|送",
+};
+
+/** 遮掉品牌名裡的字再比。 */
+const withoutNames = (clause: string, brandNames: readonly string[]): string =>
+  brandNames.reduce((text, name) => (name.length < 2 ? text : text.replaceAll(name, "〇")), clause);
+
+const clausesOf = (reply: string): string[] => reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
+
+const tidy = (clauses: readonly string[]): string => clauses.join("").replace(/[，,；;]$/, "。");
+
+/**
+ * 查過資料的那一句（票 #419）：事實照模型說，「已完成」「已寄出」是在講資料；只拿掉
+ * Missy 說自己做完的、以及用這一輪動作的動詞講結果的那一小段。分不出來就留著。
+ */
+function withoutDoneTalk(reply: string, brandNames: readonly string[], actions: readonly ChatPlannedAction[]): string {
+  const verbs = actions.map((action) => ACTION_VERBS[action.action]).join("|");
+  const claimed = (clause: string): boolean => {
+    const masked = withoutNames(clause, brandNames);
+    if (/[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
+    const resulted = RESULT_WORD.test(masked) || DONE_SUFFIX.test(masked);
+    if (!resulted) return false;
+    // 「你上週加過的」是在講他做過的事。
+    return SELF_DID.test(masked) || (verbs !== "" && new RegExp(verbs).test(masked) && !/(?<![幫替])你/.test(masked));
+  };
+  const clauses = clausesOf(reply);
+  const kept = clauses.filter((clause) => !claimed(clause));
+  return kept.length === clauses.length ? reply : tidy(kept);
+}
+
 /** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
 function withoutClaims(reply: string, brandNames: readonly string[], notesTodo: boolean): string {
   if ((reply.match(/[^。！!？?]+/g) ?? []).every(listsCapabilities)) return reply;
-  const clauses = reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
+  const clauses = clausesOf(reply);
   if (!clauses.some((clause) => claimsDone(clause, brandNames, notesTodo))) return reply;
   const kept = clauses.filter(
     (clause) =>
       !claimsDone(clause, brandNames, notesTodo) &&
       (/[？?]|嗎/.test(clause) || DECLINING.test(clause) || (notesTodo && NOTED_TODO.test(clause))),
   );
-  return kept.join("").replace(/[，,；;]$/, "。");
+  return tidy(kept);
 }
 
 /** Missy 上一次說的話裡有沒有提到這個名字：沒問過同名，就不接受「還是要」。 */
@@ -588,8 +634,9 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const planned = placed(result.actions);
   const notesTodo = planned.some((action) => action.action === "todo.add");
-  // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就照模型的原句。
-  const spoken = sentence.queried ? said : withoutClaims(said, context.brands.map((brand) => brand.displayName), notesTodo);
+  const names = context.brands.map((brand) => brand.displayName);
+  // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就只拿掉講自己做完的那段。
+  const spoken = sentence.queried ? withoutDoneTalk(said, names, planned) : withoutClaims(said, names, notesTodo);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   const reply = problem ?? noted;

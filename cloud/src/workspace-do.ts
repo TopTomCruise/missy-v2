@@ -144,7 +144,7 @@ import {
   type TodoCard,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
-import { queryTodos, type TodoHit, type TodoQuery } from "./chatLookups";
+import { runChatLookup, type ChatLookupHits, type ChatLookupRequest } from "./chatDirectory";
 import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
@@ -3009,10 +3009,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.brandRefs();
   }
 
-  /** 票 #419：對話查待辦（只讀）。條件與要不要列在 chatLookups.ts。 */
-  async chatTodos(ctx: WorkspaceContext, query: TodoQuery, nowMs: number): Promise<TodoHit[]> {
+  /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
+  async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {
     this.authorize(ctx);
-    return queryTodos(this.sql(), query, nowMs);
+    return runChatLookup(this.sql(), this.brandRefs(), request);
   }
 
   /** 給會後草稿模型的聯絡人（票 #294）：只有這個帳號的活躍聯絡人；挑幾位在 draftContacts.ts。 */
