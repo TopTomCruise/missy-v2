@@ -1,0 +1,15 @@
+{
+  "name": "todo-chat-listing",
+  "note": "問 Missy「還有什麼沒做」列哪些，跟手機商機頁同一套（TodoSnooze.visible）。snooze：future＝喚回時間還沒到、past＝已過、none＝沒有。雲端與手機用同一組案例測（票 #419）。",
+  "cases": [
+    { "text": "還沒按加入的建議", "state": "TODO_STATE_SUGGESTED", "snooze": "none", "listed": true },
+    { "text": "已加入", "state": "TODO_STATE_ADDED", "snooze": "none", "listed": true },
+    { "text": "已加入但稍後中", "state": "TODO_STATE_ADDED", "snooze": "future", "listed": false },
+    { "text": "已加入稍後時間到了", "state": "TODO_STATE_ADDED", "snooze": "past", "listed": true },
+    { "text": "建議稍後中", "state": "TODO_STATE_SNOOZED", "snooze": "future", "listed": false },
+    { "text": "建議稍後時間到了", "state": "TODO_STATE_SNOOZED", "snooze": "past", "listed": true },
+    { "text": "稍後但沒有喚回時間", "state": "TODO_STATE_SNOOZED", "snooze": "none", "listed": true },
+    { "text": "已完成", "state": "TODO_STATE_DONE", "snooze": "none", "listed": false },
+    { "text": "已移除", "state": "TODO_STATE_DISMISSED", "snooze": "none", "listed": false }
+  ]
+}

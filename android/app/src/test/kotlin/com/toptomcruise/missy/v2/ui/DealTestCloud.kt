@@ -750,6 +750,7 @@ class DealFakeCloud(
     override suspend fun dealSnapshot(dealId: String): DealSnapshot {
         if (offline) throw ApiException.network(IOException("offline"))
         snapshotGate?.await()
+        if (dealId !in serverDeals) throw ApiException("not_found", 404, "找不到這個商機")
         return snapshot(dealId)
     }
 

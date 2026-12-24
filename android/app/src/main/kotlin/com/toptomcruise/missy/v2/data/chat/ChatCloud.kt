@@ -19,8 +19,8 @@ class ChatCloud internal constructor(
     val log = ChatLog(vault, workspaceId)
 
     /** 只聽懂：要做什麼回來再走畫面上同一個動作。呼叫端已經把電話換成代號。 */
-    suspend fun turn(request: ChatTurnRequest): ChatTurnResponse =
-        (api ?: throw ApiException("unsupported_action", 400, "現在不能對話")).chatTurn(request)
+    suspend fun turn(request: ChatTurnRequest, onProgress: (String) -> Unit): ChatTurnResponse =
+        (api ?: throw ApiException("unsupported_action", 400, "現在不能對話")).chatTurn(request, onProgress)
 
     /** 剛建好、沒改過名、底下沒有商機、聯絡人、草稿（雲端復原時還會再守一次）。 */
     fun brandUnused(brandId: String): Boolean =

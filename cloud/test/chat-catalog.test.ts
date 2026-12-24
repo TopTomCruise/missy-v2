@@ -5,7 +5,8 @@ import { ChatActionSchema } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { createFakeProviders } from "../src/providers/index";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
-import { echoed, fakeUpstream, TEST_CODE } from "./fake-upstream";
+import { callTool, toolReply } from "./chat-model";
+import { fakeUpstream, TEST_CODE } from "./fake-upstream";
 import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
 
 /**
@@ -20,12 +21,10 @@ const rows = capabilities.actions.flatMap((row) =>
 const fieldName = (action: string): string => action.replace(/\.(\w)/g, (_match, letter: string) => letter.toUpperCase());
 
 /** 走正式的 OpenKodo client，記下送出去的請求本文。 */
-function appWithRealClient(content: unknown) {
+function appWithRealClient(answer: Record<string, unknown>) {
   const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
   if (!spec) throw new Error("白名單缺少 LLM");
-  const upstream = fakeUpstream(() => ({
-    sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: echoed(JSON.stringify(content)) } }] })}\n\n`, "data: [DONE]\n\n"],
-  }));
+  const upstream = fakeUpstream(() => toolReply([callTool("finish", { cards: [], ...answer })]));
   const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: "test-openkodo-key-not-real", fetch: upstream.fetch, random: () => TEST_CODE });
   return { app: makeApp({ providers: { ...createFakeProviders(), llm } }), upstream };
 }

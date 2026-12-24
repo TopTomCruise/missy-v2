@@ -162,6 +162,9 @@ interface CloudApi {
     suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse =
         throw ApiException("unsupported_action", 400, "這個版本還不能對話")
 
+    /** 票 #419：同一件事，雲端查資料時先回報正在查什麼。 */
+    suspend fun chatTurn(request: ChatTurnRequest, onProgress: (String) -> Unit): ChatTurnResponse = chatTurn(request)
+
     /** `POST /v1/brands/:brandId/renames`：只改顯示名稱；版本對不上回 CONFLICT 與目前的品牌。 */
     suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能改品牌名稱")
@@ -525,10 +528,27 @@ class ApiClient(
         UndoCreateTodoResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse = withContext(Dispatchers.IO) {
-        val response = execute(request("/v1/chat/turns").post(ProtoJson.write(request).toRequestBody(jsonMedia)))
-        ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
-    }
+    override suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse = chatTurn(request) {}
+
+    override suspend fun chatTurn(request: ChatTurnRequest, onProgress: (String) -> Unit): ChatTurnResponse =
+        withContext(Dispatchers.IO) {
+            val built = request("/v1/chat/turns").header("accept", EVENT_STREAM)
+                .post(ProtoJson.write(request).toRequestBody(jsonMedia)).build()
+            val response = try { http.newCall(built).execute() } catch (failure: IOException) { throw ioFailure(failure) }
+            // 舊雲端、以及開串流之前就被擋下的（額度、登入）照舊是一份 JSON。
+            if (response.body?.contentType()?.subtype != "event-stream") {
+                val text = readResponse(response, signedToken(built))
+                return@withContext ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(text, it) }.build()
+            }
+            try {
+                response.use {
+                    signedToken(built)?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
+                    readChatEvents(checkNotNull(it.body).source(), onProgress)
+                }
+            } catch (failure: IOException) {
+                throw ioFailure(failure)
+            }
+        }
 
     override suspend fun renameBrand(brandId: String, bodyJson: String): BrandMutationResult = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/renames").post(bodyJson.toRequestBody(jsonMedia)))

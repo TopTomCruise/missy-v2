@@ -144,6 +144,7 @@ import {
   type TodoCard,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
+import { queryTodos, type TodoHit, type TodoQuery } from "./chatLookups";
 import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
@@ -3006,6 +3007,12 @@ export class WorkspaceDO extends DurableObject<Env> {
   async brandCandidates(ctx: WorkspaceContext): Promise<PlanBrand[]> {
     this.authorize(ctx);
     return this.brandRefs();
+  }
+
+  /** 票 #419：對話查待辦（只讀）。條件與要不要列在 chatLookups.ts。 */
+  async chatTodos(ctx: WorkspaceContext, query: TodoQuery, nowMs: number): Promise<TodoHit[]> {
+    this.authorize(ctx);
+    return queryTodos(this.sql(), query, nowMs);
   }
 
   /** 給會後草稿模型的聯絡人（票 #294）：只有這個帳號的活躍聯絡人；挑幾位在 draftContacts.ts。 */

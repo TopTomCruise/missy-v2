@@ -171,13 +171,7 @@ internal class ChatTodos(
             dealName = seen.dealName,
             row = seen.row,
             deal = deal?.row?.let { ChatDealCardView(auto.dealId, deal.brandId, it) },
-            note = when {
-                seen.done -> "「${seen.text}」已完成。"
-                seen.dismissed -> "「${seen.text}」已移除。"
-                seen.row == null -> "「${seen.text}」稍後再看。"
-                entry.state == ChatState.TODO_KEPT -> "你改過「${seen.text}」了，留著沒收回。"
-                else -> null
-            },
+            note = seen.goneNote() ?: "你改過「${seen.text}」了，留著沒收回。".takeIf { entry.state == ChatState.TODO_KEPT },
             canUndo = entry.state == ChatState.TODO_CREATED && seen.row != null,
         )
     }

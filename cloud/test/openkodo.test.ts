@@ -9,6 +9,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { checkCodeOf, echoed, fakeUpstream, TEST_CODE, type FakeReply, type RecordedRequest } from "./fake-upstream";
+import { finish, toolReply } from "./chat-model";
 import {
   BRAND_QINGHE,
   call,
@@ -305,6 +306,10 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
   const chatInput = () => ({
     workspaceId: WORKSPACE,
     context: { turns: [{ role: "user" as const, text: "幫我新增山霧美業" }], brands: [] },
+    system: "你是 Missy。",
+    messages: [{ role: "user" as const, content: '{"turns":[{"role":"user","text":"幫我新增山霧美業"}]}' }],
+    tools: [{ name: "finish", description: "收尾", parameters: { type: "object", properties: { reply: { type: "string" } } } }],
+    deadlineAt: Date.now() + 60_000,
   });
 
   const systemOf = (request: RecordedRequest): string =>
@@ -315,7 +320,7 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
     fakeUpstream((request) => sseRaw(JSON.stringify({ ...fields, ack: ack(checkCodeOf(request)) })));
 
   /** 模型沒讀到時實際回過的內容；草稿的全空骨架本來就退，另加一份編出結論的。 */
-  const UNREAD: readonly [string, (llm: Client) => Promise<unknown>, string, number?][] = [
+  const UNREAD: readonly [string, (llm: Client) => Promise<unknown>, string | FakeReply, number?][] = [
     [
       "草稿（全空骨架）",
       (llm) => llm.draft(draftInput()),
@@ -326,11 +331,11 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
     ["更新狀況", (llm) => llm.dealUpdate(dealUpdateInput()), '{"items":[]}'],
     ["改期限", (llm) => llm.todoReply(todoReplyInput()), '{"due": "2026-06-15"}'],
     ["改寫", (llm) => llm.rewrite(rewriteInput()), '{"proposedText": "主旨：上週專案進度更新\\n\\n團隊好："}'],
-    ["對話", (llm) => llm.chat(chatInput()), '{"reply": "你目前還沒有任何品牌資料。", "actions": []}'],
+    ["對話", (llm) => llm.chat(chatInput()), toolReply([finish("你目前還沒有任何品牌資料。")], null)],
   ];
 
   it.each(UNREAD)("%s：抄不出本次核對碼就不收，打到上限後回現有失敗，用量是各次總和", async (_name, run, content, calls = 3) => {
-    const upstream = fakeUpstream(() => sseRaw(content));
+    const upstream = fakeUpstream(() => (typeof content === "string" ? sseRaw(content) : content));
 
     const result = await run(client(upstream.fetch));
 
@@ -378,7 +383,6 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
 
   it.each([
     ["改期限", (llm: Client) => llm.todoReply(todoReplyInput()), { due: "2026-12-18" }, { dueDate: "2026-12-18" }],
-    ["對話", (llm: Client) => llm.chat(chatInput()), { reply: "好的", actions: [] }, { reply: "好的", actions: [] }],
   ])("%s：讀到了就照原本的結果收，裡面沒有 ack", async (_name, run, fields, value) => {
     const upstream = reading(fields);
 
@@ -386,6 +390,33 @@ describe("沒讀到使用者內容的回應不會被收下（票 #398）", () =>
 
     expect(upstream.requests).toHaveLength(1);
     expect(result).toEqual({ ok: true, value, usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 } });
+  });
+
+  it("對話：讀到了就收下這一輪的工具呼叫，引數裡沒有 ack", async () => {
+    const upstream = fakeUpstream((request) => toolReply([finish("好的")], checkCodeOf(request)));
+
+    const result = await client(upstream.fetch).chat(chatInput());
+
+    expect(upstream.requests).toHaveLength(1);
+    expect(result).toEqual({
+      ok: true,
+      value: { toolCalls: [{ id: "call_0_finish", name: "finish", arguments: { reply: "好的", actions: [], cards: [] } }], reasoning: "" },
+      usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
+    });
+  });
+
+  // 真模型實測：必填清單沒送到，查完收尾常常只寫 reply，卡片和要新增的事都沒了。
+  it("對話：工具自己的必填欄位照樣送給模型，再加上核對碼", async () => {
+    const upstream = fakeUpstream((request) => toolReply([finish("好的")], checkCodeOf(request)));
+    const input = chatInput();
+
+    await client(upstream.fetch).chat({
+      ...input,
+      tools: [{ ...input.tools[0]!, parameters: { ...input.tools[0]!.parameters, required: ["reply"] } }],
+    });
+
+    const sent = JSON.parse(upstream.requests[0]?.body ?? "{}") as { tools: { function: { parameters: { required: string[] } } }[] };
+    expect(sent.tools[0]?.function.parameters.required).toEqual(["reply", "ack"]);
   });
 
   it("ack 前後多了空白照收", async () => {

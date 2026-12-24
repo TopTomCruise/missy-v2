@@ -1,5 +1,4 @@
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { buildChatUserMessage, chatSystemPrompt, materializeChatPlan } from "../chatProtocol";
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -11,7 +10,7 @@ import {
   type DraftTranscriptLine,
   type TokenUsage,
 } from "../draftProtocol";
-import type { DraftCallFailure, DraftRun, LlmClient, LlmFailure, LlmResult } from "./llm";
+import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, LlmClient, LlmFailure, LlmResult } from "./llm";
 import type { ZdrEndpoint } from "./zdr";
 
 /**
@@ -61,6 +60,81 @@ const TODO_REPLY_SYSTEM = `你是 Missy 的待辦期限解析器。使用者訊�
  */
 const ACK_INSTRUCTION = `另外，輸出的 JSON 物件要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
 
+/** 工具呼叫沒有整份 JSON 可放 `ack`：每個工具的參數多一欄（票 #419）。 */
+const TOOL_ACK_INSTRUCTION = `另外，每次呼叫工具，引數都要多一個欄位 "ack"：照抄使用者訊息最後一行的核對碼。`;
+
+const withAck = (parameters: Record<string, unknown>): Record<string, unknown> => ({
+  ...parameters,
+  properties: { ...asObject(parameters["properties"]), ack: { type: "string", description: "使用者訊息最後一行的核對碼" } },
+  required: [...(Array.isArray(parameters["required"]) ? (parameters["required"] as unknown[]) : []), "ack"],
+});
+
+/** 對話歷史換成 OpenAI 相容格式；核對碼只放在使用者訊息最後一行。 */
+function wireMessages(messages: readonly ChatStepMessage[], code: string): unknown[] {
+  return messages.map((message) => {
+    switch (message.role) {
+      case "user":
+        return { role: "user", content: `${message.content}\n核對碼：${code}` };
+      case "tool":
+        return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+      case "assistant":
+        return {
+          role: "assistant",
+          content: null,
+          ...(message.reasoning === "" ? {} : { reasoning_content: message.reasoning }),
+          tool_calls: message.toolCalls.map((call) => ({
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+          })),
+        };
+    }
+  });
+}
+
+interface WireToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+/** 上游回來的 JSON（串流事件、內容、工具引數）；不是合法 JSON 回 undefined。 */
+function modelJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 至少一個呼叫抄對核對碼、沒有任何一個抄錯，才算模型讀到了使用者訊息（票 #398、#419）；
+ * 回傳拿掉 `ack` 的呼叫。
+ */
+function acknowledgedCalls(
+  calls: readonly WireToolCall[],
+  code: string,
+  done: boolean,
+): { readonly ok: true; readonly value: ChatToolCall[] } | { readonly ok: false; readonly code: DraftCallFailure } {
+  const parsed: ChatToolCall[] = [];
+  let acknowledgedCount = 0;
+  for (const call of calls) {
+    const value = modelJson(call.arguments === "" ? "{}" : call.arguments);
+    if (value === undefined) return { ok: false, code: done ? "invalid_json" : "truncated" };
+    const object = asObject(value);
+    if (object === null) return { ok: false, code: "invalid_json" };
+    const { ack, ...args } = object;
+    if (ack !== undefined && ack !== "") {
+      if (asString(ack)?.trim() !== code) return { ok: false, code: "no_ack" };
+      acknowledgedCount += 1;
+    }
+    // 核對碼被抄進內容時整份不收：它不能流進任何結果。
+    if (JSON.stringify(args).includes(code)) return { ok: false, code: "no_ack" };
+    parsed.push({ id: call.id, name: call.name, arguments: args });
+  }
+  return acknowledgedCount > 0 ? { ok: true, value: parsed } : { ok: false, code: "no_ack" };
+}
+
 function randomHex(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -71,7 +145,14 @@ function randomHex(): string {
  * 那些都是已經花掉的錢，不能因為最後不是正常結束就當成沒發生（票 #164 第二輪退修）。
  */
 type StreamAttempt = { readonly usage?: TokenUsage; readonly thinkingTokens?: number } & (
-  | { readonly ok: true; readonly content: string; /** 有沒有收到 `[DONE]`：沒有就是中途被切掉。 */ readonly done: boolean }
+  | {
+      readonly ok: true;
+      readonly content: string;
+      readonly toolCalls: readonly WireToolCall[];
+      readonly reasoning: string;
+      /** 有沒有收到 `[DONE]`：沒有就是中途被切掉。 */
+      readonly done: boolean;
+    }
   | { readonly ok: false; readonly code: DraftCallFailure }
 );
 
@@ -127,6 +208,14 @@ function sleep(ms: number): Promise<void> {
   return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: DraftCallFailure };
+
+/** 一次嘗試要送什麼、收回來怎麼判定。 */
+interface Prepared<T> {
+  readonly request: Record<string, unknown>;
+  readonly judge: (streamed: Extract<StreamAttempt, { readonly ok: true }>) => Outcome<T>;
+}
+
 export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   if (options.apiKey.length === 0) throw new Error("openkodo client 缺少 OPENKODO_API_KEY");
@@ -143,7 +232,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   const random = options.random ?? randomHex;
 
   /** 一次 SSE 呼叫；送出請求就開始算 idle，headers 到與每個 chunk 都重設，總時間由呼叫端給。 */
-  async function streamOnce(system: string, user: string, totalMs: number, cancel: AbortSignal): Promise<StreamAttempt> {
+  async function streamOnce(request: Record<string, unknown>, totalMs: number, cancel: AbortSignal): Promise<StreamAttempt> {
     // 這一輪已經收到的用量。放在 try 外面：串流中途丟錯（error 事件、假 JSON、逾時中止）
     // 也要把它交回去，這正是上一輪漏掉的那個出口。
     let usage: TokenUsage | undefined;
@@ -151,7 +240,13 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     /** 這一輪的唯一出口：不論哪一種結果，都帶上這一輪已收到的用量。 */
     const attempt = (
       result:
-        | { readonly ok: true; readonly content: string; readonly done: boolean }
+        | {
+            readonly ok: true;
+            readonly content: string;
+            readonly toolCalls: readonly WireToolCall[];
+            readonly reasoning: string;
+            readonly done: boolean;
+          }
         | { readonly ok: false; readonly code: DraftCallFailure },
     ): StreamAttempt => ({
       ...result,
@@ -160,11 +255,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     });
     const body = {
       model: endpoint.model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      response_format: { type: "json_object" },
+      ...request,
       temperature: 0,
       reasoning_effort: "high",
       stream: true,
@@ -220,6 +311,8 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       const decoder = new TextDecoder();
       let buffer = "";
       let content = "";
+      let reasoning = "";
+      const toolCalls: (WireToolCall | undefined)[] = [];
       let done = false;
 
       const consumeEvent = (event: string): void => {
@@ -234,12 +327,8 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
           done = true;
           return;
         }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(payload) as unknown;
-        } catch {
-          throw broken("串流事件不是合法 JSON");
-        }
+        const parsed = modelJson(payload);
+        if (parsed === undefined) throw broken("串流事件不是合法 JSON");
         const chunk = asObject(parsed);
         if (chunk === null) throw broken("串流事件不是物件");
         // 先記用量再分流：同一個事件可能同時帶 usage 與 error，錢已經花了（票 #164 第三輪）。
@@ -255,6 +344,18 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         const messageContent = message === null ? null : asString(message["content"]);
         const text = deltaContent ?? messageContent;
         if (text !== null) content += text;
+        reasoning += asString(delta?.["reasoning_content"]) ?? "";
+        for (const raw of asArray(delta?.["tool_calls"]) ?? []) {
+          // 一個呼叫分好幾段送：用 index 接起來，名稱與引數逐段累加。
+          const piece = asObject(raw);
+          if (piece === null) continue;
+          const index = asTokenCount(piece["index"]) ?? 0;
+          const call = (toolCalls[index] ??= { id: "", name: "", arguments: "" });
+          const fn = asObject(piece["function"]);
+          call.id ||= asString(piece["id"]) ?? "";
+          call.name += asString(fn?.["name"]) ?? "";
+          call.arguments += asString(fn?.["arguments"]) ?? "";
+        }
       };
 
       const feed = (text: string): void => {
@@ -280,8 +381,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         if (buffer.trim().length > 0) consumeEvent(buffer);
       }
       await reader.cancel().catch(() => undefined);
-      if (content.trim().length === 0) return attempt({ ok: false, code: done ? "empty_content" : "truncated" });
-      return attempt({ ok: true, content, done });
+      const calls = toolCalls.flatMap((call) => (call === undefined ? [] : [call]));
+      if (content.trim().length === 0 && calls.length === 0) return attempt({ ok: false, code: done ? "empty_content" : "truncated" });
+      return attempt({ ok: true, content, toolCalls: calls, reasoning, done });
     } catch {
       // 串流中途丟錯（error 事件、壞掉的 JSON、逾時中止）：已收到的用量照樣交回去。
       return attempt({ ok: false, code: badEvent ? "stream_error" : controller.signal.aborted ? "timeout" : "network" });
@@ -292,6 +394,36 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     }
   }
 
+  /** 每一次呼叫各自的核對碼；第一次不加隨機行，指示快取才用得到。 */
+  const preparedCall = (call: number): { readonly code: string; readonly prefix: string } => {
+    const code = random();
+    return { code, prefix: call === 1 ? "" : `（批次 ${random()}）\n` };
+  };
+
+  /** 一問一答、整份回應是一個 JSON 物件的那幾種（草稿、改寫、待辦回覆、更新狀況）。 */
+  const jsonCall =
+    <T>(system: string, user: string, accept: (value: unknown) => T | null) =>
+    (call: number): Prepared<T> => {
+      const { code, prefix } = preparedCall(call);
+      return {
+        request: {
+          messages: [
+            { role: "system", content: `${prefix}${system}\n\n${ACK_INSTRUCTION}` },
+            { role: "user", content: `${user}\n核對碼：${code}` },
+          ],
+          response_format: { type: "json_object" },
+        },
+        judge(streamed) {
+          const parsed = modelJson(streamed.content);
+          if (parsed === undefined) return { ok: false, code: streamed.done ? "invalid_json" : "truncated" };
+          const content = acknowledged(parsed, code);
+          if (content === null) return { ok: false, code: "no_ack" };
+          const value = accept(content);
+          return value === null ? { ok: false, code: "unusable" } : { ok: true, value };
+        },
+      };
+    };
+
   /**
    * 第一輪同時送 `copies` 份、用先通過檢查的那份；之後一次重打一份。只有上游明確拒絕（400／422、
    * 401／403、轉址）不重試。重打與第二份一律改指示開頭：上游漏掉使用者訊息時，原樣重打會一直漏。
@@ -300,13 +432,11 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
    * 不能因為「這一輪內容不合格」就把上游已經回報的用量當成沒發生（票 #164 退修）。
    */
   async function complete<T>(
-    system: string,
-    user: string,
-    accept: (value: unknown) => T | null,
+    prepare: (call: number) => Prepared<T>,
     copies = 1,
+    deadlineAt = Date.now() + totalTimeoutMs,
   ): Promise<{ readonly result: LlmResult<T>; readonly run: DraftRun }> {
     // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
-    const deadlineAt = Date.now() + totalTimeoutMs;
     const remaining = (): number => deadlineAt - Date.now();
     const maxCalls = copies === 1 ? attempts : Math.min(MAX_DRAFT_CALLS, attempts + copies - 1);
     const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -337,26 +467,12 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       },
     });
 
-    type Outcome = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: DraftCallFailure };
-
-    async function once(call: number, cancel: AbortSignal): Promise<Outcome> {
-      const code = random();
-      // 第一次不加隨機行，指示快取才用得到。
-      const prefix = call === 1 ? "" : `（批次 ${random()}）\n`;
-      const streamed = await streamOnce(`${prefix}${system}\n\n${ACK_INSTRUCTION}`, `${user}\n核對碼：${code}`, remaining(), cancel);
+    async function once(call: number, cancel: AbortSignal): Promise<Outcome<T>> {
+      const prepared = prepare(call);
+      const streamed = await streamOnce(prepared.request, remaining(), cancel);
       // 每一次先記帳再判斷結果：內容不合格、串流中途出錯、逾時中止都一樣。
       record(streamed);
-      if (!streamed.ok) return streamed;
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(streamed.content) as unknown;
-      } catch {
-        return { ok: false, code: streamed.done ? "invalid_json" : "truncated" };
-      }
-      const content = acknowledged(parsed, code);
-      if (content === null) return { ok: false, code: "no_ack" };
-      const value = accept(content);
-      return value === null ? { ok: false, code: "unusable" } : { ok: true, value };
+      return streamed.ok ? prepared.judge(streamed) : streamed;
     }
 
     while (calls < maxCalls && remaining() > 0) {
@@ -396,11 +512,34 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
 
   /** 草稿以外的呼叫維持單份。 */
   const single = async <T>(system: string, user: string, accept: (value: unknown) => T | null): Promise<LlmResult<T>> =>
-    (await complete(system, user, accept)).result;
+    (await complete(jsonCall(system, user, accept))).result;
 
   return {
     async chat(request) {
-      return single(chatSystemPrompt(), buildChatUserMessage(request.context), (raw) => materializeChatPlan(raw, request.context));
+      const tools = request.tools.map((tool) => ({
+        type: "function",
+        function: { name: tool.name, description: tool.description, parameters: withAck(tool.parameters) },
+      }));
+      const step = (call: number): Prepared<ChatStep> => {
+        const { code, prefix } = preparedCall(call);
+        return {
+          request: {
+            messages: [
+              { role: "system", content: `${prefix}${request.system}\n\n${TOOL_ACK_INSTRUCTION}` },
+              ...wireMessages(request.messages, code),
+            ],
+            tools,
+            // 一定要叫工具：直接寫字的回應沒有地方放核對碼。
+            tool_choice: "required",
+          },
+          judge(streamed) {
+            if (streamed.toolCalls.length === 0) return { ok: false, code: "unusable" };
+            const calls = acknowledgedCalls(streamed.toolCalls, code, streamed.done);
+            return calls.ok ? { ok: true, value: { toolCalls: calls.value, reasoning: streamed.reasoning } } : calls;
+          },
+        };
+      };
+      return (await complete(step, 1, Math.min(request.deadlineAt, Date.now() + totalTimeoutMs))).result;
     },
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
@@ -416,9 +555,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
         request.contacts ?? [],
       );
       const { result, run } = await complete(
-        draftSystemPrompt(source),
-        user,
-        (raw) => materializeDraftPlan(raw, lines, request.timezone, rememberedTerms),
+        jsonCall(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone, rememberedTerms)),
         DRAFT_COPIES,
       );
       return { ...result, run };

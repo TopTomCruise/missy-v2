@@ -24,7 +24,7 @@ public interface ChatTurnResponseOrBuilder extends
 
   /**
    * <pre>
-   * 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+   * 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
    * </pre>
    *
    * <code>string reply = 2 [json_name = "reply"];</code>
@@ -33,7 +33,7 @@ public interface ChatTurnResponseOrBuilder extends
   java.lang.String getReply();
   /**
    * <pre>
-   * 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+   * 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
    * </pre>
    *
    * <code>string reply = 2 [json_name = "reply"];</code>
@@ -85,4 +85,58 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatActionOrBuilder getActionsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 最多 5 張（票 #419）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.ChatCardRef> 
+      getCardsList();
+  /**
+   * <pre>
+   * 最多 5 張（票 #419）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRef getCards(int index);
+  /**
+   * <pre>
+   * 最多 5 張（票 #419）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];</code>
+   */
+  int getCardsCount();
+  /**
+   * <pre>
+   * 最多 5 張（票 #419）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+      getCardsOrBuilderList();
+  /**
+   * <pre>
+   * 最多 5 張（票 #419）。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef cards = 4 [json_name = "cards"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRefOrBuilder getCardsOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 被 5 張上限砍到時是查到的總筆數（程式算的），其他時候等於卡片數。
+   * </pre>
+   *
+   * <code>uint32 total = 5 [json_name = "total"];</code>
+   * @return The total.
+   */
+  int getTotal();
 }

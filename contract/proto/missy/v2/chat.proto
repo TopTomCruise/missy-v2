@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package missy.v2;
 
-// 按 Missy 打開的對話（票 #374）。POST /v1/chat/turns 只聽懂：不寫任何業務資料、不存對話內容。
-// 雲端回「要做哪些動作」，由手機交給畫面按鈕用的同一個動作去做。
+// 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
+// 雲端回「要做哪些動作」與「拿哪幾張卡」，動作由手機交給畫面按鈕用的同一個動作去做。
 enum ChatRole {
   CHAT_ROLE_UNSPECIFIED = 0;
   CHAT_ROLE_USER = 1;
@@ -111,10 +111,44 @@ message ChatAction {
   }
 }
 
+enum ChatCardKind {
+  CHAT_CARD_KIND_UNSPECIFIED = 0;
+  CHAT_CARD_KIND_TODO = 1;
+}
+
+// 查到之後拿出的一張卡（票 #419）。只指出是哪一筆，內容由手機讀跟原畫面同一份資料。
+message ChatCardRef {
+  ChatCardKind kind = 1;
+  string id = 2;
+  // 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+  string deal_id = 3;
+  string draft_id = 4;
+}
+
 message ChatTurnResponse {
   string request_id = 1;
-  // 提問或「做不到什麼」的一句短話；永遠不宣稱做成了（那句由手機依實際結果寫）。可為空。
+  // 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
   string reply = 2;
   // 依執行順序，最多 5 個；開始收音一定排最後
   repeated ChatAction actions = 3;
+  // 最多 5 張（票 #419）。
+  repeated ChatCardRef cards = 4;
+  // 被 5 張上限砍到時是查到的總筆數（程式算的），其他時候等於卡片數。
+  uint32 total = 5;
+}
+
+message ChatTurnFailure {
+  string code = 1; // 跟一般錯誤回應同一組錯誤碼
+  string message = 2;
+  uint32 status = 3; // 沒走串流時會是的 HTTP 狀態碼
+}
+
+// 請求帶 Accept: text/event-stream 時（票 #419），每一行 `data:` 是一個事件；
+// 最後一個一定是 response 或 failure，沒收到就當這句沒送成功。
+message ChatTurnEvent {
+  oneof event {
+    string progress = 1; // 正在查什麼；字由程式依工具寫
+    ChatTurnResponse response = 2;
+    ChatTurnFailure failure = 3;
+  }
 }
