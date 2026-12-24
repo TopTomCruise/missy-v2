@@ -9,7 +9,7 @@ import {
   CalendarEventVerdict as CalendarEventVerdictEnum,
   type CalendarEventJudgementRequest,
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
-import { ChatActionSchema, ChatCardKind, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatCardRef, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import { ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import {
   CreateDraftRequestSchema,
@@ -39,12 +39,12 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
-import { answerChat, type ChatAnswer } from "./chatLoop";
+import { answerChat } from "./chatLoop";
 import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
 import { chatSystemPrompt } from "./chatPrompt";
-import { buildChatUserMessage, chatTurns, MAX_CHAT_MESSAGES, type ChatContext, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
-import { MAX_CHAT_CARDS } from "./chatTools";
+import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
+import { chatResponse, shownCard, shownCards } from "./chatWire";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
   MAX_EVENT_JUDGEMENT_EXAMPLES,
@@ -341,117 +341,6 @@ function mapEventJudgementFailure(failure: "upstream_unavailable" | "input_rejec
     return new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
   }
   return new ApiError("upstream_unavailable", "行程判斷服務暫時不可用，請稍後再送");
-}
-
-function chatAction(planned: ChatPlannedAction): ChatAction {
-  const { action } = planned;
-  switch (planned.action) {
-    case "brand.create":
-      return create(ChatActionSchema, {
-        action,
-        fields: { case: "brandCreate", value: { displayName: planned.displayName, createDuplicate: planned.createDuplicate } },
-      });
-    case "brand.rename":
-      return create(ChatActionSchema, {
-        action,
-        fields: {
-          case: "brandRename",
-          value: { brandIds: [...planned.brandIds], displayName: planned.displayName, allowDuplicate: planned.allowDuplicate },
-        },
-      });
-    case "recording.start":
-      return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
-    case "dealUpdate.submit":
-      return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: { dealId: planned.dealId } } });
-    case "todo.add": {
-      const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
-      return create(ChatActionSchema, {
-        action,
-        fields: {
-          case: "todoAdd",
-          value: {
-            text,
-            dueDate,
-            dealName,
-            dealId,
-            ...(dealActionIndex === undefined ? {} : { dealActionIndex }),
-            brand:
-              "brandId" in brand
-                ? { case: "brandId", value: brand.brandId }
-                : { case: "brandActionIndex", value: brand.brandActionIndex },
-          },
-        },
-      });
-    }
-    case "deal.create": {
-      const { brand, shortName, allowDuplicate, separate } = planned;
-      return create(ChatActionSchema, {
-        action,
-        fields: {
-          case: "dealCreate",
-          value: {
-            shortName,
-            allowDuplicate,
-            separate,
-            brand:
-              "brandId" in brand
-                ? { case: "brandId", value: brand.brandId }
-                : { case: "brandActionIndex", value: brand.brandActionIndex },
-          },
-        },
-      });
-    }
-    case "contact.create": {
-      const { brand, name, email, phones, title, lineName, company, allowDuplicate } = planned;
-      return create(ChatActionSchema, {
-        action,
-        fields: {
-          case: "contactCreate",
-          value: {
-            name,
-            email,
-            phones: [...phones],
-            title,
-            lineName,
-            company,
-            allowDuplicate,
-            brand:
-              "brandId" in brand
-                ? { case: "brandId", value: brand.brandId }
-                : { case: "brandActionIndex", value: brand.brandActionIndex },
-          },
-        },
-      });
-    }
-  }
-}
-
-const CHAT_CARD_KINDS = {
-  todo: ChatCardKind.TODO,
-  brand: ChatCardKind.BRAND,
-  deal: ChatCardKind.DEAL,
-  contact: ChatCardKind.CONTACT,
-} as const;
-
-/** 手機帶來的卡片只當「指哪一筆」：查不查得到由帳號自己的資料決定。 */
-function shownCards(cards: readonly ChatCardRef[]): ShownCard[] {
-  const kinds = Object.entries(CHAT_CARD_KINDS) as [ShownCard["kind"], ChatCardKind][];
-  return cards.slice(0, MAX_CHAT_MESSAGES * MAX_CHAT_CARDS).flatMap((card) => {
-    const kind = kinds.find(([, value]) => value === card.kind)?.[0];
-    return kind === undefined || card.id === "" ? [] : [{ kind, id: card.id, turnsAgo: card.turnsAgo }];
-  });
-}
-
-function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
-  return create(ChatTurnResponseSchema, {
-    requestId,
-    reply: answer.reply,
-    doneReply: answer.doneReply,
-    notes: answer.notes,
-    actions: answer.actions.map(chatAction),
-    cards: answer.cards.map(({ kind, ...card }) => ({ kind: CHAT_CARD_KINDS[kind], ...card })),
-    total: answer.total,
-  });
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -1321,7 +1210,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const brands = await durableObject(c).brandCandidates(ctx);
     const { currentBrandId, recentCards } = request;
-    const context: ChatContext = { turns: checked.turns, brands, currentBrandId, recentCards: shownCards(recentCards) };
+    const picked = request.picked === undefined ? null : shownCard(request.picked);
+    const context: ChatContext = {
+      turns: checked.turns,
+      brands,
+      currentBrandId,
+      recentCards: shownCards(recentCards),
+      ...(picked === null ? {} : { picked }),
+    };
 
     const providers = providersFor(c.env);
     const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));

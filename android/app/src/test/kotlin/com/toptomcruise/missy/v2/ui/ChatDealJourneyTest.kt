@@ -311,7 +311,7 @@ class ChatDealJourneyTest {
         settle { count("要開在原本那一家嗎？") > 0 }
         assertEquals(0, api.dealCreateCalls.size)
 
-        compose.onNode(retryEndingWith(":1")).performScrollTo().performClick()
+        compose.onNode(retryEndingWith(":1:ask-brand#0")).performScrollTo().performClick()
         val dealId = createdDeal()
 
         assertEquals(brand, api.serverDeals.getValue(dealId).brandId)

@@ -26,7 +26,6 @@ internal class ChatDeals(
         sending = ChatState.DEAL_SENDING,
         unconfirmed = ChatState.DEAL_UNCONFIRMED,
         same = ChatState.DEAL_SAME,
-        pick = ChatState.DEAL_PICK,
         failed = ChatState.DEAL_FAILED,
     )
     override val sameLabel = "另外開一個"

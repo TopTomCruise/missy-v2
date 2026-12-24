@@ -267,9 +267,51 @@ public object ChatTurnRequestKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.clear() {
       _builder.clearRecentCards()
     }
+
+    /**
+     * ```
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];`
+     */
+    public var picked: com.toptomcruise.missy.v2.ChatCardRef
+      @kotlin.jvm.JvmName("getPicked")
+        get() = _builder.picked
+      @kotlin.jvm.JvmName("setPicked")
+        set(value) {
+        _builder.picked = value
+      }
+    /**
+     * ```
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];`
+     */
+    public fun clearPicked() {
+      _builder.clearPicked()
+    }
+    /**
+     * ```
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * ```
+     *
+     * `.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];`
+     * @return Whether the picked field is set.
+     */
+    public fun hasPicked(): kotlin.Boolean {
+      return _builder.hasPicked()
+    }
+
+    public val ChatTurnRequestKt.Dsl.pickedOrNull: com.toptomcruise.missy.v2.ChatCardRef?
+      get() = _builder.pickedOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ChatTurnRequest.copy(block: `com.toptomcruise.missy.v2`.ChatTurnRequestKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ChatTurnRequest =
   `com.toptomcruise.missy.v2`.ChatTurnRequestKt.Dsl._create(this.toBuilder()).apply { block() }._build()
+
+public val com.toptomcruise.missy.v2.ChatTurnRequestOrBuilder.pickedOrNull: com.toptomcruise.missy.v2.ChatCardRef?
+  get() = if (hasPicked()) getPicked() else null
 

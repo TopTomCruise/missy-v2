@@ -85,10 +85,18 @@ class ChatTodoScreenshotTest {
 
     private val asked = arrayOf(
         ChatItemView("u2", mine = true, text = "山霧美業要寄樣品"),
-        ChatItemView("u2:0", mine = false, text = "「寄樣品」要掛在哪個商機？", retryLabel = "掛在「週年慶」"),
-        ChatItemView("u2:0:deal1", mine = false, text = "", retryLabel = "掛在「中秋禮盒與冬季包裝改版提案」"),
-        ChatItemView("u2:0:deal2", mine = false, text = "", retryLabel = "開新的"),
+        ChatItemView(
+            "u2:ask",
+            mine = false,
+            text = "「寄樣品」要掛在哪個商機？",
+            choices = listOf(dealChoice("週年慶"), dealChoice("中秋禮盒與冬季包裝改版提案"), ChatChoiceView("u2:ask#2", "開新的", null, null, true, false)),
+        ),
     )
+
+    private fun dealChoice(name: String): ChatChoiceView {
+        val card = ChatDealCardView(name, "brand_a", DealSummaryView(name, name, facts = emptyList(), todos = emptyList()))
+        return ChatChoiceView("u2:ask#$name", "掛在「$name」", name, ChatItemView("u2:ask#$name:card", mine = false, text = "", deal = card), true, false)
+    }
 
     private val noted = arrayOf(
         ChatItemView(

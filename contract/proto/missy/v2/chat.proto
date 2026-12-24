@@ -23,6 +23,8 @@ message ChatTurnRequest {
   string current_brand_id = 3;
   // 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
   repeated ChatCardRef recent_cards = 4;
+  // 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+  ChatCardRef picked = 5;
 }
 
 message ChatBrandCreate {
@@ -135,6 +137,14 @@ message ChatCardRef {
   uint32 turns_ago = 5;
 }
 
+// Missy 問選擇題時的一個選項（票 #436）。按下去等於使用者說了那句話。
+message ChatOption {
+  oneof choice {
+    ChatCardRef card = 1; // 某一筆：手機畫原本的卡片
+    string label = 2; // 其他（日期、要不要、哪一種）：按鈕上的字，也是他說的話
+  }
+}
+
 message ChatTurnResponse {
   string request_id = 1;
   // 回的一句話、提問或「做不到什麼」；做了動作的那一句永遠不宣稱做成了（由手機依實際結果寫）。可為空。
@@ -149,6 +159,8 @@ message ChatTurnResponse {
   string done_reply = 6;
   // 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
   string notes = 7;
+  // reply 是選擇題時（票 #436）：0 個或 2～4 個，不重複。
+  repeated ChatOption options = 8;
 }
 
 message ChatTurnFailure {

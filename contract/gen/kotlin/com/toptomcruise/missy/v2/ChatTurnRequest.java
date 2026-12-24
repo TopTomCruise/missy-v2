@@ -47,6 +47,7 @@ private static final long serialVersionUID = 0L;
             com.toptomcruise.missy.v2.ChatTurnRequest.class, com.toptomcruise.missy.v2.ChatTurnRequest.Builder.class);
   }
 
+  private int bitField0_;
   public static final int REQUEST_ID_FIELD_NUMBER = 1;
   @SuppressWarnings("serial")
   private volatile java.lang.Object requestId_ = "";
@@ -255,6 +256,44 @@ private static final long serialVersionUID = 0L;
     return recentCards_.get(index);
   }
 
+  public static final int PICKED_FIELD_NUMBER = 5;
+  private com.toptomcruise.missy.v2.ChatCardRef picked_;
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   * @return Whether the picked field is set.
+   */
+  @java.lang.Override
+  public boolean hasPicked() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   * @return The picked.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRef getPicked() {
+    return picked_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picked_;
+  }
+  /**
+   * <pre>
+   * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+   * </pre>
+   *
+   * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPickedOrBuilder() {
+    return picked_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picked_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -281,6 +320,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < recentCards_.size(); i++) {
       output.writeMessage(4, recentCards_.get(i));
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeMessage(5, getPicked());
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -303,6 +345,10 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < recentCards_.size(); i++) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, recentCards_.get(i));
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, getPicked());
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -327,6 +373,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getCurrentBrandId())) return false;
     if (!getRecentCardsList()
         .equals(other.getRecentCardsList())) return false;
+    if (hasPicked() != other.hasPicked()) return false;
+    if (hasPicked()) {
+      if (!getPicked()
+          .equals(other.getPicked())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -349,6 +400,10 @@ private static final long serialVersionUID = 0L;
     if (getRecentCardsCount() > 0) {
       hash = (37 * hash) + RECENT_CARDS_FIELD_NUMBER;
       hash = (53 * hash) + getRecentCardsList().hashCode();
+    }
+    if (hasPicked()) {
+      hash = (37 * hash) + PICKED_FIELD_NUMBER;
+      hash = (53 * hash) + getPicked().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -469,13 +524,21 @@ private static final long serialVersionUID = 0L;
 
     // Construct using com.toptomcruise.missy.v2.ChatTurnRequest.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetMessagesFieldBuilder();
+        internalGetRecentCardsFieldBuilder();
+        internalGetPickedFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
@@ -497,6 +560,11 @@ private static final long serialVersionUID = 0L;
         recentCardsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000008);
+      picked_ = null;
+      if (pickedBuilder_ != null) {
+        pickedBuilder_.dispose();
+        pickedBuilder_ = null;
+      }
       return this;
     }
 
@@ -558,6 +626,14 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.currentBrandId_ = currentBrandId_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.picked_ = pickedBuilder_ == null
+            ? picked_
+            : pickedBuilder_.build();
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -634,6 +710,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.hasPicked()) {
+        mergePicked(other.getPicked());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -696,6 +775,13 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 34
+            case 42: {
+              input.readMessage(
+                  internalGetPickedFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 42
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1499,6 +1585,163 @@ private static final long serialVersionUID = 0L;
         recentCards_ = null;
       }
       return recentCardsBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.ChatCardRef picked_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> pickedBuilder_;
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     * @return Whether the picked field is set.
+     */
+    public boolean hasPicked() {
+      return ((bitField0_ & 0x00000010) != 0);
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     * @return The picked.
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef getPicked() {
+      if (pickedBuilder_ == null) {
+        return picked_ == null ? com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picked_;
+      } else {
+        return pickedBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public Builder setPicked(com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (pickedBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        picked_ = value;
+      } else {
+        pickedBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public Builder setPicked(
+        com.toptomcruise.missy.v2.ChatCardRef.Builder builderForValue) {
+      if (pickedBuilder_ == null) {
+        picked_ = builderForValue.build();
+      } else {
+        pickedBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public Builder mergePicked(com.toptomcruise.missy.v2.ChatCardRef value) {
+      if (pickedBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0) &&
+          picked_ != null &&
+          picked_ != com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance()) {
+          getPickedBuilder().mergeFrom(value);
+        } else {
+          picked_ = value;
+        }
+      } else {
+        pickedBuilder_.mergeFrom(value);
+      }
+      if (picked_ != null) {
+        bitField0_ |= 0x00000010;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public Builder clearPicked() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      picked_ = null;
+      if (pickedBuilder_ != null) {
+        pickedBuilder_.dispose();
+        pickedBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRef.Builder getPickedBuilder() {
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return internalGetPickedFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatCardRefOrBuilder getPickedOrBuilder() {
+      if (pickedBuilder_ != null) {
+        return pickedBuilder_.getMessageOrBuilder();
+      } else {
+        return picked_ == null ?
+            com.toptomcruise.missy.v2.ChatCardRef.getDefaultInstance() : picked_;
+      }
+    }
+    /**
+     * <pre>
+     * 他按下的那個選項是哪一筆（票 #436）。雲端讀最新資料；那一筆沒了就說已刪除，不改做別筆。
+     * </pre>
+     *
+     * <code>.missy.v2.ChatCardRef picked = 5 [json_name = "picked"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+        internalGetPickedFieldBuilder() {
+      if (pickedBuilder_ == null) {
+        pickedBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatCardRef, com.toptomcruise.missy.v2.ChatCardRef.Builder, com.toptomcruise.missy.v2.ChatCardRefOrBuilder>(
+                getPicked(),
+                getParentForChildren(),
+                isClean());
+        picked_ = null;
+      }
+      return pickedBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnRequest)

@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -15,7 +16,6 @@ internal data class ChatChildStates(
     val sending: ChatState,
     val unconfirmed: ChatState,
     val same: ChatState,
-    val pick: ChatState,
     val failed: ChatState,
 )
 
@@ -67,12 +67,16 @@ internal abstract class ChatBrandChild<W : Any>(
         attempt(data, userId, index, wanted, slot = id, sent = sent, fromCard = false)
     }
 
+    /** 這一格還沒做完（送到一半、沒成功）。 */
+    fun unfinished(entry: ChatEntry) = entry.state == states.sending || entry.state == states.unconfirmed || entry.state == states.failed
+
     /** 按卡片上的鈕：照那張卡記的那一件再做一次。 */
     suspend fun retry(data: MissyRepository, entry: ChatEntry) {
         val wanted = pending(entry) ?: return
         val userId = entry.id.substringBefore(':')
         val index = entry.id.split(':').getOrNull(1)?.toIntOrNull() ?: return
-        attempt(data, userId, index, wanted, slot = entry.id, sent = entry.state == states.unconfirmed, fromCard = true)
+        val sent = entry.state == states.unconfirmed || entry.state == states.sending
+        attempt(data, userId, index, wanted, slot = entry.id, sent = sent, fromCard = true)
     }
 
     /** 還沒做成的那一件要先建品牌、而那一步失敗了：回傳那一步的紀錄，讓它先重試。 */
@@ -86,7 +90,6 @@ internal abstract class ChatBrandChild<W : Any>(
     open fun label(entry: ChatEntry): String? = when (entry.state) {
         states.failed, states.unconfirmed -> "再試一次"
         states.same -> sameLabel
-        states.pick -> pending(entry)?.let(::brandId)?.let(::brandName)?.let { "$pickVerb「$it」" }
         else -> null
     }
 
@@ -128,14 +131,17 @@ internal abstract class ChatBrandChild<W : Any>(
             return
         }
         // 品牌撞到同名、他還沒決定：列出那幾家讓他點。
-        same.forEachIndexed { at, brandId ->
-            val there = plan(withBrand(wanted, brandId))
-            if (at == 0) {
-                put(data, slot, ChatKind.MISSY, "「${name(wanted)}」要${pickVerb}原本那一家嗎？", states.pick, null, there)
-            } else {
-                add(data, "$slot:pick$at", ChatKind.MISSY, "", states.pick, null, there)
-            }
+        val choices = same.map { brandId ->
+            val label = "$pickVerb「${brandName(brandId) ?: "原本那一家"}」"
+            ChatChoice.of(label, ChatCardKind.CHAT_CARD_KIND_BRAND, brandId, plan(withBrand(wanted, brandId)))
         }
+        ask(data, "$slot:ask-brand", slot, "「${name(wanted)}」要${pickVerb}原本那一家嗎？", choices)
+    }
+
+    /** 票 #436：列出選項讓他點；做出來的結果寫回 [slot]。 */
+    protected fun ask(data: MissyRepository, id: String, slot: String, question: String, choices: List<ChatChoice>) {
+        data.chat.log.remove(slot)
+        add(data, id, ChatKind.MISSY, question, ChatState.ASKED, null, ChatChoices.write(choices))
     }
 
     /** 同名：列出現有的那幾筆；第一張帶「照樣新增」的鈕。 */
@@ -170,7 +176,7 @@ internal abstract class ChatBrandChild<W : Any>(
      * 同一則裡的其他動作是另一件事（兩個商機各加「回電」），不收。
      */
     protected fun settle(data: MissyRepository, at: ChatChildAttempt, name: String) {
-        val waiting = setOf(states.same, states.pick, states.failed, states.unconfirmed)
+        val waiting = setOf(states.same, states.failed, states.unconfirmed)
         data.chat.log.entries()
             .filter { it.id != at.slot && it.state in waiting }
             .filter { entry ->

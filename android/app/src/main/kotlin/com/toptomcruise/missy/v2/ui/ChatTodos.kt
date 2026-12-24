@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatAction
+import com.toptomcruise.missy.v2.ChatCardKind
 import com.toptomcruise.missy.v2.ChatTodoAdd
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -25,10 +26,9 @@ internal class ChatTodos(
         sending = ChatState.TODO_SENDING,
         unconfirmed = ChatState.TODO_UNCONFIRMED,
         same = ChatState.TODO_DEAL_PICK,
-        pick = ChatState.TODO_PICK,
         failed = ChatState.TODO_FAILED,
     )
-    override val sameLabel = "開新的"
+    override val sameLabel = NEW_DEAL
     override val pickVerb = "記在"
 
     override fun name(wanted: ChatTodoAdd): String = wanted.text
@@ -40,12 +40,8 @@ internal class ChatTodos(
 
     override fun wanted(action: ChatAction): ChatTodoAdd? = action.takeIf(ChatAction::hasTodoAdd)?.todoAdd
 
-    override fun label(entry: ChatEntry): String? {
-        if (entry.state != ChatState.TODO_DEAL_PICK) return super.label(entry)
-        val wanted = pending(entry) ?: return null
-        if (wanted.newDeal) return sameLabel
-        return todos.dealName(wanted.dealId)?.let { "掛在「$it」" }
-    }
+    /** 改成選項之前留下的舊紀錄沒有鈕。 */
+    override fun label(entry: ChatEntry): String? = if (entry.state == states.same) null else super.label(entry)
 
     /** 這一件要掛的商機是同一句要開的、而那一步沒做成：回傳那一步的紀錄，讓它先重試。 */
     fun failedDealStep(data: MissyRepository, entry: ChatEntry): ChatEntry? {
@@ -114,23 +110,18 @@ internal class ChatTodos(
         if (deals.isEmpty()) return wanted.toBuilder().setNewDeal(true).build()
         val open = deals.filter { it.open }
         if (open.size == 1 && wanted.dealName.isBlank()) return on(wanted, open.single().dealId)
-        ask(data, at, wanted, open.ifEmpty { deals }, offerNew = open.isEmpty())
+        askDeal(data, at, wanted, open.ifEmpty { deals }, offerNew = open.isEmpty())
         return null
     }
 
     private fun on(wanted: ChatTodoAdd, dealId: String): ChatTodoAdd = wanted.toBuilder().setDealId(dealId).build()
 
     /** 列出可以掛的案子；只剩成交、沒成交的舊案時，多一顆「開新的」。 */
-    private fun ask(data: MissyRepository, at: ChatChildAttempt, wanted: ChatTodoAdd, choices: List<TodoDealView>, offerNew: Boolean) {
-        val asked = choices.map { on(wanted, it.dealId) } +
-            if (offerNew) listOf(wanted.toBuilder().setNewDeal(true).build()) else emptyList()
-        asked.forEachIndexed { position, choice ->
-            if (position == 0) {
-                put(data, at.slot, ChatKind.MISSY, "「${wanted.text}」要掛在哪個商機？", states.same, null, plan(choice))
-            } else {
-                add(data, "${at.step}:deal$position", ChatKind.MISSY, "", states.same, null, plan(choice))
-            }
-        }
+    private fun askDeal(data: MissyRepository, at: ChatChildAttempt, wanted: ChatTodoAdd, deals: List<TodoDealView>, offerNew: Boolean) {
+        val choices = deals.take(if (offerNew) ChatChoices.MAX - 1 else ChatChoices.MAX).map {
+            ChatChoice.of("掛在「${it.name}」", ChatCardKind.CHAT_CARD_KIND_DEAL, it.dealId, plan(on(wanted, it.dealId)))
+        } + listOfNotNull(ChatChoice(NEW_DEAL, pending = plan(wanted.toBuilder().setNewDeal(true).build())).takeIf { offerNew })
+        ask(data, "${at.slot}:ask-deal", at.slot, "「${wanted.text}」要掛在哪個商機？", choices)
     }
 
     /** 這一則裡順手開了 [dealId] 的那一張待辦卡。 */
@@ -198,6 +189,7 @@ internal class ChatTodos(
     private fun sameDealName(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
 
     private companion object {
+        const val NEW_DEAL = "開新的"
         const val OPENED_DEAL = "先開了一個「$UNNAMED_DEAL_NAME」。"
         const val DEALS_UNREAD = "現在讀不到這家的商機"
         val DEAL_MADE = setOf(ChatState.DEAL_CREATED, ChatState.DEAL_RENAMED_UNNAMED)

@@ -7,24 +7,30 @@ import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-
 import { createAssistantMessageEventStream, type AssistantMessage, type JsonObject, type Message, type Model } from "@earendil-works/pi-ai";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { askObjection, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { chatSystemPrompt } from "./chatPrompt";
-import { buildChatUserMessage, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
-import { chatLookupSession, FINISH_TOOL, type ChatLookups, type ChatPicks, type ChatToolSpec } from "./chatTools";
+import { buildChatUserMessage, GONE_REPLY, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
+import { chatLookupSession, FINISH_TOOL, type ChatCardPick, type ChatLookups, type ChatLookupSession, type ChatPicks, type ChatToolSpec } from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
 import type { WorkspaceId } from "./ids";
 import { MASKED_PHONE } from "./phoneMask";
 import type { ChatStepMessage, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
+import { toTaiwanTraditional } from "./providers/opencc";
 
 /** 查詢最多幾輪；用完下一次只給收尾工具。 */
 export const MAX_QUERY_ROUNDS = 3;
 /** 模型一直不收尾（參數一直錯、只寫字）時的硬上限。 */
 const MAX_TURNS = 6;
+const WHICH_BRAND = /哪一?家/u;
 /** 整句話（含每一輪、每一次重試）共用的時限。 */
 export const CHAT_DEADLINE_MS = 240_000;
 
 const ROUNDS_USED_NOTE = "查詢次數用完了：現在只能呼叫 finish，照已經查到的回答，並說還缺什麼。";
 
-export type ChatAnswer = ChatPlan & ChatPicks;
+/** 一個選項：查到的那一筆，或按鈕上的字。 */
+export type ChatOption = { readonly card: ChatCardPick } | { readonly label: string };
+
+export type ChatAnswer = Omit<ChatPlan, "ask"> & ChatPicks & { readonly options: readonly ChatOption[] };
 
 export interface ChatLoopOptions {
   readonly llm: LlmClient;
@@ -86,6 +92,33 @@ function stepMessages(messages: readonly Message[]): ChatStepMessage[] {
   });
 }
 
+/** 回的那句是誰問的，就用誰的選項；程式問哪一家而品牌超過 4 家時，只能從模型挑的裡面出。 */
+async function chatOptions(
+  session: ChatLookupSession,
+  context: ChatContext,
+  ask: ChatAsk | "model" | undefined,
+  reply: string,
+  modelOptions: readonly RawOption[],
+): Promise<readonly ChatOption[]> {
+  if (ask === undefined) return [];
+  if (ask !== "model" && ask.kind === "yesNo") return offered(reply, YES_NO_LABELS.map((label) => ({ label })));
+  const brandCards =
+    ask === "model" ? [] : ask.brandIds.map((id): ChatOption => ({ card: { kind: "brand", id } }));
+  if (ask !== "model" && brandCards.length <= MAX_CHAT_OPTIONS) return offered(reply, brandCards);
+  const cards = await session.optionCards(modelOptions.flatMap((option) => ("code" in option ? [option.code] : [])));
+  const resolved = modelOptions.flatMap((option): ChatOption[] => {
+    if ("label" in option) return [option];
+    const card = cards.get(option.code);
+    return card === undefined ? [] : [{ card }];
+  });
+  // 問「哪一家」退回過還是沒給選項：帳號裡的品牌本來就是查得到的那幾筆，四家以內直接列。
+  if (ask === "model" && resolved.length === 0 && WHICH_BRAND.test(reply) && context.brands.length <= MAX_CHAT_OPTIONS) {
+    return offered(reply, context.brands.map(({ brandId }): ChatOption => ({ card: { kind: "brand", id: brandId } })));
+  }
+  if (ask === "model") return offered(reply, resolved);
+  return offered(reply, resolved.filter((option) => "card" in option && option.card.kind === "brand" && ask.brandIds.includes(option.card.id)));
+}
+
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {
   const { llm, workspaceId, context } = options;
   const session = chatLookupSession(context, options.lookups);
@@ -98,7 +131,14 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   let rounds = 0;
   let turns = 0;
   let answer: Record<string, unknown> | null = null;
+  /** 被退回去先查的那一份（票 #436）：後來沒收到新的就照它回。 */
+  let objected: Record<string, unknown> | null = null;
   const shown = await session.shown(context.recentCards ?? []);
+  const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
+  // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
+  if (picked === null) {
+    return { ok: true, value: { reply: GONE_REPLY, doneReply: "", notes: "", actions: [], cards: [], total: 0, options: [] }, usage: spent };
+  }
 
   const isQuery = (name: string): boolean => session.tools.some((tool) => tool.spec.name === name);
   const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
@@ -115,6 +155,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const finishTool: AgentTool = {
     ...FINISH_TOOL,
     label: FINISH_TOOL.name,
+    // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
+    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], ...args } : {}),
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };
@@ -174,7 +216,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   };
 
   await runAgentLoop(
-    [{ role: "user", content: buildChatUserMessage(context, shown), timestamp: Date.now() }],
+    [{ role: "user", content: buildChatUserMessage(context, shown, picked?.code), timestamp: Date.now() }],
     { messages: [], tools: [...queryTools, finishTool] },
     {
       model: MODEL,
@@ -184,9 +226,15 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
         // 上限由程式擋：沒給查詢工具，模型硬叫也不執行。
         if (isQuery(toolCall.name) && rounds > MAX_QUERY_ROUNDS) return { block: true, reason: ROUNDS_USED_NOTE };
         // 收尾要看過結果才算數：跟查詢同一輪送來的那一份不收。
-        return toolCall.name === FINISH_TOOL.name && assistantMessage.content.filter((part) => part.type === "toolCall").length > 1
-          ? { block: true, reason: "finish 要單獨呼叫：先看查詢結果，再回答。" }
-          : undefined;
+        if (toolCall.name !== FINISH_TOOL.name) return undefined;
+        if (assistantMessage.content.filter((part) => part.type === "toolCall").length > 1) {
+          return { block: true, reason: "finish 要單獨呼叫：先看查詢結果，再回答。" };
+        }
+        // 只退一次，還要留得下再查一次和收尾的回合。
+        const why = objected !== null || turns >= MAX_TURNS - 2 ? null : askObjection(toolCall.arguments, session);
+        if (why === null) return undefined;
+        objected = toolCall.arguments as Record<string, unknown>;
+        return { block: true, reason: why };
       },
       finishTurn: () => {
         turns += 1;
@@ -200,18 +248,23 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
 
   if (thrown !== undefined) throw thrown;
   // TypeScript 看不到回呼裡的指派，這裡重新標型別。
-  const final = answer as Record<string, unknown> | null;
+  const final = (answer ?? objected) as Record<string, unknown> | null;
   if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const picks = session.pick(final["cards"]);
-  const targets = await session.targets(targetCodes(final));
-  const plan = materializeChatPlan(final, context, {
+  const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);
+  const materialized = materializeChatPlan(final, context, {
     queried: session.queried(),
     cards: picks.cards.length,
     records: session.records(),
     targets,
+    ...(picked === undefined ? {} : { picked }),
   });
-  if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  if (materialized === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
+  const { ask, ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
-  const value = { ...plan, reply: readable(plan.reply), doneReply: readable(plan.doneReply), notes: readable(plan.notes), ...picks };
+  const choices = (await chatOptions(session, context, ask, plan.reply, rawOptions(final["options"], session))).map(
+    (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
+  );
+  const value = { ...plan, reply: readable(plan.reply), doneReply: readable(plan.doneReply), notes: readable(plan.notes), ...picks, options: choices };
   return { ok: true, value, ...usage() };
 }
