@@ -152,7 +152,7 @@ async function chatOptions(
 }
 
 /**
- * 看過紀錄、沒有要做事的回答（票 #421）：只顯示附出處的重點，開頭那句由程式寫——模型自己講的沒有出處。
+ * 看過紀錄的回答（票 #421）：只顯示附出處的重點，開頭那句由程式寫——模型自己講的沒有出處。
  */
 function historyReply(
   context: ChatContext,
@@ -328,26 +328,30 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...(picked === undefined ? {} : { picked }),
   });
   if (materialized === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
-  const { ask, ...plan } = materialized;
+  const { ask, program = "", ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions);
   const brandsRead = session.historyBrands();
   const asking = points.length === 0 && isQuestion(plan.reply) && [...plan.reply].length <= MAX_ASK_CHARS;
-  const spoken =
-    brandsRead.length > 0 && plan.actions.length === 0 && !asking
-      ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length)
-      : plan.reply;
+  // 查過紀錄：整句由程式寫（開頭句＋程式要交代的那句），同一句又交代做事也一樣。
+  const ownWords = brandsRead.length === 0 || asking;
+  // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
+  const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
+  const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";
+  const spoken = ownWords ? plan.reply : `${lead}${program}`;
   const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
   const listed = context.acceptsPoints === true ? "" : points.map((point) => `\n・${point.text}（${sourceLabel(point.sources[0])}）`).join("");
+  const reply = `${readable(spoken)}${listed}`;
   const value = {
     ...plan,
-    reply: `${readable(spoken)}${listed}`,
-    doneReply: plan.doneReply === "" ? "" : `${readable(plan.doneReply)}${listed}`,
-    notes: readable(plan.notes),
+    reply,
+    doneReply: !ownWords || plan.doneReply === "" ? "" : `${readable(plan.doneReply)}${listed}`,
+    // 有一筆沒寫成時手機顯示這句：查到的重點照樣要看得到。
+    notes: ownWords ? readable(plan.notes) : plan.actions.length === 0 ? "" : reply,
     ...picks,
     options: choices,
     points: context.acceptsPoints === true ? points : [],

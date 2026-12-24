@@ -31,6 +31,7 @@ interface SourceJson {
 
 interface TurnJson {
   reply?: string;
+  notes?: string;
   points?: { text: string; sources: SourceJson[] }[];
   cards?: { kind: string; id: string }[];
   options?: { label?: string; card?: { kind: string; id: string } }[];
@@ -364,6 +365,54 @@ describe("沒有出處的重點不顯示", () => {
       ["12 月 10 日說交期 2 週", "2026-12-10"],
       ["12 月 20 日說交期 4 週", "2026-12-20"],
     ]);
+  });
+
+  it("一句又問又交代做事：模型在回話裡自己講的事一樣不顯示，只留附出處的重點", async () => {
+    const account = await workspaceWithBrand();
+    await noteOn(account, await dealIn(account), "王經理要樣品", "2026-12-18");
+    const model = readThenSay((seen) => [{ text: "王經理要樣品", from: [codeOf(seen, "要樣品")] }], {
+      reply: "王經理已經答應下週簽 30 萬。",
+      actions: [{ action: "todo.add", fields: { brandName: "山嵐茶飲", text: "寄報價" } }],
+    });
+
+    const result = await ask(model.app, account, "上次跟山嵐談到哪？順便幫我記得寄報價");
+
+    expect(result.body.actions).toHaveLength(1);
+    expect(textsOf(result.body)).toEqual(["王經理要樣品"]);
+    expect(JSON.stringify(result.body)).not.toContain("30 萬");
+  });
+
+  it("一句又問又交代做事：有一筆沒寫成時顯示的那句也帶開頭句，舊手機的重點併在裡面", async () => {
+    const account = await workspaceWithBrand();
+    await noteOn(account, await dealIn(account), "王經理要樣品", "2026-12-18");
+    const model = () =>
+      readThenSay((seen) => [{ text: "王經理要樣品", from: [codeOf(seen, "要樣品")] }], {
+        actions: [{ action: "todo.add", fields: { brandName: "山嵐茶飲", text: "寄報價" } }],
+      });
+
+    const tap = await ask(model().app, account, "上次跟山嵐談到哪？順便幫我記得寄報價");
+    const old = await ask(model().app, account, "上次跟山嵐談到哪？順便幫我記得寄報價", { acceptsPoints: false });
+
+    const lead = "「山嵐茶飲」的紀錄整理如下";
+    expect(tap.body.reply).toContain(lead);
+    expect(tap.body.notes).toContain(lead);
+    expect(old.body.reply).toContain("王經理要樣品（12月18日 往來紀錄）");
+    expect(old.body.notes).toContain("王經理要樣品（12月18日 往來紀錄）");
+  });
+
+  it("一句又問又交代做事、那件事做不了：查到的重點照給，也照樣說沒做", async () => {
+    const account = await workspaceWithBrand();
+    await noteOn(account, await dealIn(account), "王經理要樣品", "2026-12-18");
+    const model = readThenSay((seen) => [{ text: "王經理要樣品", from: [codeOf(seen, "要樣品")] }], {
+      actions: [{ action: "mail.send", fields: {} }],
+    });
+
+    const result = await ask(model.app, account, "上次跟山嵐談到哪？順便把報價寄給他");
+
+    expect(result.body.actions ?? []).toHaveLength(0);
+    expect(textsOf(result.body)).toEqual(["王經理要樣品"]);
+    expect(result.body.reply).toContain("「山嵐茶飲」的紀錄整理如下");
+    expect(result.body.reply).toContain("這件事我還做不到");
   });
 });
 

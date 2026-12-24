@@ -160,6 +160,8 @@ export interface ChatPlan {
   readonly doneReply: string;
   /** 有動作時程式寫的那幾句；有一筆沒寫成功，手機只顯示這句和自己的結果。 */
   readonly notes: string;
+  /** 程式自己要交代的那句（沒照做、期限沒填），不含模型的任何字（票 #421）。 */
+  readonly program?: string;
   readonly actions: readonly ChatPlannedAction[];
   /** 回的那句是誰問的（票 #436）：`model`＝用模型給的選項；程式問的帶自己的；沒有這欄＝沒有選項。 */
   readonly ask?: ChatAsk | "model";
@@ -714,6 +716,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: note === null || done === "" ? done : followedBy(done, note),
     notes: planned.length === 0 ? "" : (problem ?? note ?? ""),
+    ...(added === null ? {} : { program: added }),
     actions: planned,
   };
 }

@@ -28,11 +28,12 @@ internal class ChatLines(
     fun build(data: MissyRepository, brands: BrandListView): Pair<List<ChatEntry>, List<ChatItemView>> {
         val rows = brands.rows.associateBy { it.brandId }
         val all = data.chat.log.entries()
-        // 送出中的記號、收掉之後沒字沒卡的那幾筆不畫。
-        val entries = all.filterNot {
-            it.state in MARKS || it.kind == ChatKind.MISSY && it.text.isEmpty() && (it.state == ChatState.DONE || it.state in OLD_PICKS)
-        }
         val hidden = sources.hidden(data)
+        // 送出中的記號、收掉之後沒字沒卡沒重點的那幾筆不畫。
+        val entries = all.filterNot {
+            val bare = it.text.isEmpty() && sources.visible(it, hidden).isEmpty()
+            it.state in MARKS || it.kind == ChatKind.MISSY && bare && (it.state == ChatState.DONE || it.state in OLD_PICKS)
+        }
         val items = entries.map { entry ->
             if (entry.state == ChatState.ASKED) return@map asked(data, entry, all, rows, brands.ready)
             when (entry.kind) {

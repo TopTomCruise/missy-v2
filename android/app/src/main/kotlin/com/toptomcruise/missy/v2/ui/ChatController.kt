@@ -324,13 +324,16 @@ internal class ChatController(
     private fun request(data: MissyRepository, entry: ChatEntry, mask: PhoneMask): ChatTurnRequest {
         val before = data.chat.log.entries()
             .takeWhile { it.id != entry.id }
-            .filter { it.text.isNotBlank() && (it.kind != ChatKind.USER || it.state == ChatState.DONE) }
+            .filter { it.kind != ChatKind.USER || it.state == ChatState.DONE }
         // 歷史每次送出前都重新遮蔽，同一份對照表。重點跟著那句一起送（票 #421，接著問才聽得懂）。
         val hidden = sources.hidden(data)
-        val messages = (before + entry).takeLast(ChatLimits.MAX_MESSAGES).map {
-            val said = (listOf(it.text) + sources.visible(it, hidden).map { point -> point.text }).joinToString("\n")
+        val spoken = (before + entry).mapNotNull {
+            val lines = listOf(it.text) + sources.visible(it, hidden).map { point -> point.text }
+            lines.filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotEmpty)?.let { said -> it.kind to said }
+        }
+        val messages = spoken.takeLast(ChatLimits.MAX_MESSAGES).map { (kind, said) ->
             ChatMessage.newBuilder()
-                .setRole(if (it.kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
+                .setRole(if (kind == ChatKind.USER) ChatRole.CHAT_ROLE_USER else ChatRole.CHAT_ROLE_MISSY)
                 .setText(mask.mask(said).take(ChatLimits.MAX_MESSAGE_CHARS))
                 .build()
         }
