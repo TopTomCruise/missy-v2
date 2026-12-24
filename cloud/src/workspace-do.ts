@@ -924,6 +924,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const nowIso = new Date(nowMs).toISOString();
     // 票 #222：到期先刪掉建議內容（含 mutation_claim 副本），只留下無內容的過期記號。
     this.expireDealUpdateSuggestions(nowMs);
+    dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     if (rows.length > 0) {
@@ -1829,9 +1830,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (num(row, "attempts") > 0 && nowMs >= due) continue;
       earliest = earliest === null ? due : Math.min(earliest, due);
     }
-    const nextSuggestionExpiry = this.nextDealUpdateExpiryMs();
-    if (nextSuggestionExpiry !== null) {
-      earliest = earliest === null ? nextSuggestionExpiry : Math.min(earliest, nextSuggestionExpiry);
+    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(this.sql())]) {
+      if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
     const current = await this.ctx.storage.getAlarm();
@@ -2092,6 +2092,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
     });
 
+    if (input.plan.expectedClose !== undefined) await this.scheduleEarliestAlarm();
     return { created: true, draftJson: this.draftJson(draftId) };
   }
 

@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { materializeDraftPlan } from "../src/draftProtocol";
@@ -117,7 +117,10 @@ async function setup() {
     runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace)), (_instance, state) =>
       run(state.storage.sql as unknown as SqlExecutor),
     );
-  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, sqlOf, mutation };
+  const stub = () => env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  const alarmAt = () => runInDurableObject(stub(), (_instance, state) => state.storage.getAlarm());
+  const runAlarm = () => runDurableObjectAlarm(stub());
+  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, sqlOf, mutation, alarmAt, runAlarm };
 }
 
 const Q1 = "下個月中可以簽約";
@@ -379,6 +382,38 @@ describe("會後草稿估成交日", () => {
     expect(close.basis?.quote ?? "").toBe("");
     const stored = await sqlOf((sql) => sql.exec("SELECT quote FROM draft_close_estimate").one());
     expect(stored).toEqual({ quote: "" });
+  });
+
+  it("整理完就排好：30 天後叫醒，清掉那句話", async () => {
+    const { meeting, alarmAt } = await setup();
+    const before = Date.now();
+
+    await meeting("rec_est_1", "2030-01-15", Q1);
+
+    const month = 30 * 24 * 60 * 60 * 1000;
+    const at = await alarmAt();
+    expect(at).not.toBeNull();
+    expect(at!).toBeGreaterThanOrEqual(before + month);
+    expect(at!).toBeLessThanOrEqual(Date.now() + month);
+  });
+
+  it("滿 30 天沒人打開商機：alarm 一樣清掉原句，復原用的上一版也是", async () => {
+    const { meeting, set, sqlOf, runAlarm } = await setup();
+    await meeting("rec_est_1", "2030-01-15", Q1);
+    await set("2030-03-01");
+    await sqlOf((sql) => {
+      sql.exec("UPDATE draft_close_estimate SET expires_at = '2000-01-01T00:00:00.000Z'");
+      sql.exec(`UPDATE deal_expected_close SET previous_json = replace(previous_json, '"expiresAt":"20', '"expiresAt":"19')`);
+    });
+
+    expect(await runAlarm()).toBe(true);
+
+    const kept = await sqlOf((sql) => ({
+      estimate: sql.exec("SELECT quote FROM draft_close_estimate").one(),
+      hand: sql.exec("SELECT previous_json FROM deal_expected_close").toArray(),
+    }));
+    expect(kept.estimate).toEqual({ quote: "" });
+    expect(JSON.stringify(kept.hand)).not.toContain(Q1);
   });
 
   it("別的帳號：404", async () => {

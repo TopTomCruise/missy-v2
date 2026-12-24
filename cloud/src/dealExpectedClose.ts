@@ -148,6 +148,26 @@ function scrubPrevious(sql: SqlExecutor, dealId: string, matches: (basis: CloseB
   sql.exec("UPDATE deal_expected_close SET previous_json = ? WHERE deal_id = ?", JSON.stringify(scrubbed), dealId);
 }
 
+/** alarm 用：沒人打開商機，到期的原句也要清掉。 */
+export function purgeAllExpiredCloseQuotes(sql: SqlExecutor, nowIso: string): void {
+  const rows = sql.exec("SELECT deal_id FROM deal_expected_close WHERE previous_json IS NOT NULL").toArray();
+  for (const row of rows) purgeExpiredQuotes(sql, maybeText(row, "deal_id") ?? "", nowIso);
+  purgeExpiredQuotes(sql, "", nowIso);
+}
+
+/** 下一句原文什麼時候到期；沒有就 null。 */
+export function nextCloseQuoteExpiryMs(sql: SqlExecutor): number | null {
+  const row = sql
+    .exec(
+      `SELECT MIN(at) AS at FROM
+        (SELECT expires_at AS at FROM draft_close_estimate WHERE quote <> ''
+         UNION ALL SELECT basis_expires_at FROM deal_expected_close WHERE basis_quote <> '')`,
+    )
+    .one();
+  const at = maybeText(row, "at");
+  return at === null ? null : Date.parse(at);
+}
+
 export function presentClose(sql: SqlExecutor, dealId: string): PresentClose {
   purgeExpiredQuotes(sql, dealId, new Date().toISOString());
   const stored = loadStored(sql, dealId);
