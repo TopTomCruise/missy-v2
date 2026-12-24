@@ -120,5 +120,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatDealCreateOrBuilder getDealCreateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   * @return Whether the todoAdd field is set.
+   */
+  boolean hasTodoAdd();
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   * @return The todoAdd.
+   */
+  com.toptomcruise.missy.v2.ChatTodoAdd getTodoAdd();
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatTodoAddOrBuilder getTodoAddOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

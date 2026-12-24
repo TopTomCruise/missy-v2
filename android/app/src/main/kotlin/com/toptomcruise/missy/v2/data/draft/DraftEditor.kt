@@ -2193,7 +2193,7 @@ class DraftEditor(
         selfApplied: Boolean,
     ): Boolean {
         val server = try {
-            api.getDraft(draftId)
+            if (draftId.isEmpty()) dealTodosOf(entityId) else api.getDraft(draftId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             // Worker 被取消（App 被關掉）：佇列那一列還在，但先把記號落地，重開才會主動補。
             markRefreshNeeded(draftId)
@@ -2263,6 +2263,12 @@ class DraftEditor(
             }
         }
         return true
+    }
+
+    /** 沒有草稿的待辦（對話、更新狀況建的，票 #375）：雲端內容在它那一案的快照裡。 */
+    private suspend fun dealTodosOf(todoId: String): Draft {
+        val dealId = (vault.todo(todoId) ?: vault.snapshotTodo(todoId))?.dealId.orEmpty()
+        return Draft.newBuilder().addAllTodos(api.dealSnapshot(dealId).todosList).build()
     }
 
     /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */
@@ -2343,7 +2349,8 @@ class DraftEditor(
         vault.legacyWrite(clientMutationId)?.let { draftIdOf(it) }
 
     fun markRefreshNeeded(draftId: String) {
-        if (vault.isDraftDeleted(draftId)) return
+        // 沒有草稿的待辦沒有可補拉的草稿。
+        if (draftId.isEmpty() || vault.isDraftDeleted(draftId)) return
         vault.setSetting(refreshKey(draftId), "1")
     }
 

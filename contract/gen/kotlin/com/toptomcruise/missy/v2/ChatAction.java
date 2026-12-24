@@ -56,6 +56,7 @@ private static final long serialVersionUID = 0L;
     BRAND_RENAME(5),
     CONTACT_CREATE(6),
     DEAL_CREATE(7),
+    TODO_ADD(8),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -79,6 +80,7 @@ private static final long serialVersionUID = 0L;
         case 5: return BRAND_RENAME;
         case 6: return CONTACT_CREATE;
         case 7: return DEAL_CREATE;
+        case 8: return TODO_ADD;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -327,6 +329,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatDealCreate.getDefaultInstance();
   }
 
+  public static final int TODO_ADD_FIELD_NUMBER = 8;
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   * @return Whether the todoAdd field is set.
+   */
+  @java.lang.Override
+  public boolean hasTodoAdd() {
+    return fieldsCase_ == 8;
+  }
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   * @return The todoAdd.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoAdd getTodoAdd() {
+    if (fieldsCase_ == 8) {
+       return (com.toptomcruise.missy.v2.ChatTodoAdd) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoAddOrBuilder getTodoAddOrBuilder() {
+    if (fieldsCase_ == 8) {
+       return (com.toptomcruise.missy.v2.ChatTodoAdd) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -361,6 +394,9 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 7) {
       output.writeMessage(7, (com.toptomcruise.missy.v2.ChatDealCreate) fields_);
+    }
+    if (fieldsCase_ == 8) {
+      output.writeMessage(8, (com.toptomcruise.missy.v2.ChatTodoAdd) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -397,6 +433,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 7) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, (com.toptomcruise.missy.v2.ChatDealCreate) fields_);
+    }
+    if (fieldsCase_ == 8) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(8, (com.toptomcruise.missy.v2.ChatTodoAdd) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -441,6 +481,10 @@ private static final long serialVersionUID = 0L;
         if (!getDealCreate()
             .equals(other.getDealCreate())) return false;
         break;
+      case 8:
+        if (!getTodoAdd()
+            .equals(other.getTodoAdd())) return false;
+        break;
       case 0:
       default:
     }
@@ -481,6 +525,10 @@ private static final long serialVersionUID = 0L;
       case 7:
         hash = (37 * hash) + DEAL_CREATE_FIELD_NUMBER;
         hash = (53 * hash) + getDealCreate().hashCode();
+        break;
+      case 8:
+        hash = (37 * hash) + TODO_ADD_FIELD_NUMBER;
+        hash = (53 * hash) + getTodoAdd().hashCode();
         break;
       case 0:
       default:
@@ -635,6 +683,9 @@ private static final long serialVersionUID = 0L;
       if (dealCreateBuilder_ != null) {
         dealCreateBuilder_.clear();
       }
+      if (todoAddBuilder_ != null) {
+        todoAddBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -703,6 +754,10 @@ private static final long serialVersionUID = 0L;
           dealCreateBuilder_ != null) {
         result.fields_ = dealCreateBuilder_.build();
       }
+      if (fieldsCase_ == 8 &&
+          todoAddBuilder_ != null) {
+        result.fields_ = todoAddBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -745,6 +800,10 @@ private static final long serialVersionUID = 0L;
         }
         case DEAL_CREATE: {
           mergeDealCreate(other.getDealCreate());
+          break;
+        }
+        case TODO_ADD: {
+          mergeTodoAdd(other.getTodoAdd());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -824,6 +883,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 7;
               break;
             } // case 58
+            case 66: {
+              input.readMessage(
+                  internalGetTodoAddFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 8;
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1798,6 +1864,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 7;
       onChanged();
       return dealCreateBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoAdd, com.toptomcruise.missy.v2.ChatTodoAdd.Builder, com.toptomcruise.missy.v2.ChatTodoAddOrBuilder> todoAddBuilder_;
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     * @return Whether the todoAdd field is set.
+     */
+    @java.lang.Override
+    public boolean hasTodoAdd() {
+      return fieldsCase_ == 8;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     * @return The todoAdd.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoAdd getTodoAdd() {
+      if (todoAddBuilder_ == null) {
+        if (fieldsCase_ == 8) {
+          return (com.toptomcruise.missy.v2.ChatTodoAdd) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 8) {
+          return todoAddBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    public Builder setTodoAdd(com.toptomcruise.missy.v2.ChatTodoAdd value) {
+      if (todoAddBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        todoAddBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    public Builder setTodoAdd(
+        com.toptomcruise.missy.v2.ChatTodoAdd.Builder builderForValue) {
+      if (todoAddBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        todoAddBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    public Builder mergeTodoAdd(com.toptomcruise.missy.v2.ChatTodoAdd value) {
+      if (todoAddBuilder_ == null) {
+        if (fieldsCase_ == 8 &&
+            fields_ != com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoAdd.newBuilder((com.toptomcruise.missy.v2.ChatTodoAdd) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 8) {
+          todoAddBuilder_.mergeFrom(value);
+        } else {
+          todoAddBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 8;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    public Builder clearTodoAdd() {
+      if (todoAddBuilder_ == null) {
+        if (fieldsCase_ == 8) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 8) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        todoAddBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatTodoAdd.Builder getTodoAddBuilder() {
+      return internalGetTodoAddFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoAddOrBuilder getTodoAddOrBuilder() {
+      if ((fieldsCase_ == 8) && (todoAddBuilder_ != null)) {
+        return todoAddBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 8) {
+          return (com.toptomcruise.missy.v2.ChatTodoAdd) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoAdd todo_add = 8 [json_name = "todoAdd"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoAdd, com.toptomcruise.missy.v2.ChatTodoAdd.Builder, com.toptomcruise.missy.v2.ChatTodoAddOrBuilder> 
+        internalGetTodoAddFieldBuilder() {
+      if (todoAddBuilder_ == null) {
+        if (!(fieldsCase_ == 8)) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
+        }
+        todoAddBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatTodoAdd, com.toptomcruise.missy.v2.ChatTodoAdd.Builder, com.toptomcruise.missy.v2.ChatTodoAddOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatTodoAdd) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 8;
+      onChanged();
+      return todoAddBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

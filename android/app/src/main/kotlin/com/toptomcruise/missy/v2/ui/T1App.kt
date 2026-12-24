@@ -70,27 +70,33 @@ fun T1App(
                     }
                 }
                 ui.privatePrompt?.let { PrivateCallSheet(it, presenter) }
-                ui.missy?.let { MissySheet(it, presenter) }
-                if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
+                // 同一條提示列：平常浮在頁面上；對話打開時它是另一個視窗，提示要畫在面板裡才看得到。
+                val noticeBar: @Composable () -> Unit = {
                     ui.notice?.let { notice ->
+                        MissyNoticeBar(
+                            message = notice.message,
+                            actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
+                            onAction = {
+                                notice.undo?.let { presenter.undo(it.clientMutationId) }
+                            },
+                            reasons = notice.reasons,
+                            onReason = { reason ->
+                                val mapped = suppressionReasonOfLabel(reason)
+                                val undo = notice.undo
+                                if (undo == null || mapped == null ||
+                                    !presenter.recordTodoRemovalReason(undo.clientMutationId, mapped)
+                                ) {
+                                    presenter.notice("已記下原因：$reason")
+                                }
+                            },
+                        )
+                    }
+                }
+                ui.missy?.let { MissySheet(it, presenter, noticeBar) }
+                if (ui.missy == null && ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
+                    ui.notice?.let {
                         MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.BrandList || ui.screen == T1Screen.Brand) {
-                            MissyNoticeBar(
-                                message = notice.message,
-                                actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
-                                onAction = {
-                                    notice.undo?.let { presenter.undo(it.clientMutationId) }
-                                },
-                                reasons = notice.reasons,
-                                onReason = { reason ->
-                                    val mapped = suppressionReasonOfLabel(reason)
-                                    val undo = notice.undo
-                                    if (undo == null || mapped == null ||
-                                        !presenter.recordTodoRemovalReason(undo.clientMutationId, mapped)
-                                    ) {
-                                        presenter.notice("已記下原因：$reason")
-                                    }
-                                },
-                            )
+                            noticeBar()
                         }
                     }
                 }

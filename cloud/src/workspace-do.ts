@@ -137,6 +137,10 @@ import {
   TodoDueSource,
   TodoDueState,
   TodoState,
+  CreateTodoRequestSchema,
+  TodoMutationResultSchema,
+  UndoCreateTodoRequestSchema,
+  UndoCreateTodoResultSchema,
   type TodoCard,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
@@ -144,6 +148,8 @@ import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, dealInUse, undoOnce } from "./undoCreate";
+import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
+import { dismissedTodosByDeal } from "./dismissedTodos";
 import {
   CONTACT_STATE_ACTIVE,
   MAX_CONTACT_BRANDS,
@@ -187,20 +193,7 @@ import {
   type DealUpdateDealContext,
   type DealUpdatePlanItem,
 } from "./dealUpdateProtocol";
-import {
-  applyExpectedCloseSuggestion,
-  changeExpectedClose,
-  closeContext,
-  closeItemMessage,
-  expectedCloseMessage,
-  expectedCloseResultJson,
-  isCloseDate,
-  isClosedStage,
-  loadExpectedClose,
-  setExpectedCloseByHand,
-  undoExpectedClose,
-  type StoredClose,
-} from "./dealExpectedClose";
+import * as dealClose from "./dealExpectedClose";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
@@ -246,7 +239,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanDismissedTodo, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanDismissedTodo, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -589,6 +582,7 @@ type ReceiptOperation =
   | "letter_edit"
   | "letter_attachment_edit"
   | "deal_create"
+  | "todo_create"
   | "deal_rename"
   | "deal_stage"
   | "deal_close_set" | "deal_close_undo"
@@ -1321,7 +1315,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         pendings,
         letters,
         brands,
-        expectedClose: { revision: loadExpectedClose(this.sql(), dealId).revision, closed: isClosedStage(deal.stage) },
+        expectedClose: { revision: dealClose.loadExpectedClose(this.sql(), dealId).revision, closed: dealClose.isClosedStage(deal.stage) },
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1436,7 +1430,7 @@ export class WorkspaceDO extends DurableObject<Env> {
               break;
             }
             case "set_expected_close":
-              applyExpectedCloseSuggestion(this.sql(), dealId, change.date, { suggestionId, quote: change.quote, at: change.occurredAt });
+              dealClose.applyExpectedCloseSuggestion(this.sql(), dealId, change.date, { suggestionId, quote: change.quote, at: change.occurredAt });
               break;
             case "revise_letter": {
               const current = this.loadLetter(LetterId.trust(change.letterId));
@@ -1492,7 +1486,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
             letters: lettersAfter,
-            expectedClose: expectedCloseMessage(loadExpectedClose(this.sql(), dealId)),
+            expectedClose: dealClose.expectedCloseMessage(dealClose.loadExpectedClose(this.sql(), dealId)),
           }),
         ),
       );
@@ -1593,7 +1587,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         TodoState.DISMISSED,
       )
       .toArray();
-    const dismissedTodos = this.dismissedTodosByDeal(deal.brandId).get(deal.dealId) ?? [];
+    const dismissedTodos = dismissedTodosByDeal(this.sql(), deal.brandId).get(deal.dealId) ?? [];
     const pendingRows = this.sql()
       .exec(
         `SELECT p.pending_id, p.reason FROM pending p
@@ -1607,7 +1601,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
-      expectedClose: closeContext(this.sql(), deal.dealId, deal.stage),
+      expectedClose: dealClose.closeContext(this.sql(), deal.dealId, deal.stage),
       ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
@@ -1768,7 +1762,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           },
         });
       case "set_expected_close":
-        return closeItemMessage(item);
+        return dealClose.closeItemMessage(item);
       default: {
         const _exhaustive: never = item;
         throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
@@ -3248,45 +3242,6 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 案子
 
-  /** 這一案最近被刪、原因是「以後別推這類」的待辦（內容＋原因，最新在前，最多 10 筆）。 */
-  private dismissedTodosByDeal(brandId: BrandId | null): Map<string, PlanDismissedTodo[]> {
-    const rows =
-      brandId === null
-        ? this.sql()
-            .exec(
-              `SELECT todo.deal_id AS deal_id, todo.text AS text
-                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
-                WHERE todo.state = ? AND todo.removal_reason = ?
-                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
-                         todo.removed_at DESC, todo.rowid DESC`,
-              TodoState.DISMISSED,
-              SuppressionReason.DONT_SUGGEST_THIS_KIND,
-            )
-            .toArray()
-        : this.sql()
-            .exec(
-              `SELECT todo.deal_id AS deal_id, todo.text AS text
-                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
-                WHERE deal.brand_id = ? AND todo.state = ? AND todo.removal_reason = ?
-                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
-                         todo.removed_at DESC, todo.rowid DESC`,
-              brandId,
-              TodoState.DISMISSED,
-              SuppressionReason.DONT_SUGGEST_THIS_KIND,
-            )
-            .toArray();
-    const byDeal = new Map<string, PlanDismissedTodo[]>();
-    for (const row of rows) {
-      const dealId = text(row, "deal_id");
-      const list = byDeal.get(dealId) ?? [];
-      const content = text(row, "text").trim();
-      if (list.length >= MAX_DISMISSED_TODOS || content.length === 0) continue;
-      list.push({ text: content, reason: "dont_suggest_this_kind" });
-      byDeal.set(dealId, list);
-    }
-    return byDeal;
-  }
-
   /**
    * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實與「以後別推這類」的已刪待辦。
    * - 手機已指定品牌：只給那個品牌的案子；
@@ -3338,7 +3293,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       factsByDeal.set(dealId, facts);
     }
-    const dismissedByDeal = this.dismissedTodosByDeal(brandId);
+    const dismissedByDeal = dismissedTodosByDeal(this.sql(), brandId);
     return rows.map((row) => {
       const dealId = text(row, "deal_id");
       const dismissedTodos = dismissedByDeal.get(dealId) ?? [];
@@ -3418,7 +3373,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           notes: noteMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
-          expectedClose: expectedCloseMessage(loadExpectedClose(this.sql(), dealId)),
+          expectedClose: dealClose.expectedCloseMessage(dealClose.loadExpectedClose(this.sql(), dealId)),
         }),
       ),
     );
@@ -3459,7 +3414,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 案子只能掛在這個帳號真的有的品牌底下：客戶端說一個沒建立過的 id 不會長出品牌或孤兒案。
     if (this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
     return this.ctx.storage.transactionSync(() => {
-      const deal = this.insertDeal(brandId, shortName);
+      const taken = request.reuseUnnamed ? takeUnnamedDeal(this.sql(), brandId, shortName) : null;
+      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
   }
@@ -3476,6 +3432,42 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (deal.revision !== 1 || dealInUse(this.sql(), dealId)) throw ApiError.conflict("這個商機已經用過，不能復原");
         this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
         return JSON.stringify(toJson(UndoCreateDealResultSchema, create(UndoCreateDealResultSchema, { dealId })));
+      }),
+    );
+  }
+
+  /** 票 #375：對話在商機上加一件待辦（沒有草稿）；同一個編號重送拿回同一件。 */
+  async createDealTodo(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateTodoRequestSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(CreateTodoRequestSchema, raw);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId || mutation.entityId !== dealId) throw ApiError.badRequest("deal_id 格式不正確或與內容不一致");
+    const words = todoWords(request.text, request.dueDate);
+    const replayed = this.replayReceipt("todo_create", mutation);
+    if (replayed !== null) return replayed;
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      const todoId = TodoId.trust(mintId("todo"));
+      this.insertTodo({ ...words, todoId, draftId: "", dealId, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.ADDED, acceptsInput: true, quickReplies: [], sourceRefJson: null, reminderTitle: "" });
+      const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one();
+      const result = create(TodoMutationResultSchema, { receipt: this.receiptOf(this.appliedReceipt(mutation, 1)), todo: this.todoMessage(row, "") });
+      return this.saveReceipt("todo_create", mutation, JSON.stringify(toJson(TodoMutationResultSchema, result)));
+    });
+  }
+
+  /** 票 #375：收回對話剛建的那一件；順手開的商機也沒人動過才一起刪。 */
+  async undoCreateTodo(ctx: WorkspaceContext, todoIdRaw: string, raw: CheckedBody<typeof UndoCreateTodoRequestSchema>): Promise<string> {
+    this.authorize(ctx);
+    const { removeDeal } = openBody(UndoCreateTodoRequestSchema, raw);
+    const todoId = TodoId.parse(todoIdRaw);
+    if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
+    return this.ctx.storage.transactionSync(() =>
+      undoOnce(this.sql(), `undo-create/${todoId}`, "todo_undo_create", () => {
+        const removedDealId = undoTodo(this.sql(), todoId, removeDeal);
+        const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one();
+        const result = create(UndoCreateTodoResultSchema, { removedDealId, todo: this.todoMessage(row, text(row, "draft_id")) });
+        return JSON.stringify(toJson(UndoCreateTodoResultSchema, result));
       }),
     );
   }
@@ -3564,9 +3556,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const request = openBody(SetExpectedCloseSchema, raw);
     const date = request.date === "" ? null : request.date;
-    if (date !== null && !isCloseDate(date)) throw ApiError.badRequest("date 要是 YYYY-MM-DD 或空字串");
+    if (date !== null && !dealClose.isCloseDate(date)) throw ApiError.badRequest("date 要是 YYYY-MM-DD 或空字串");
     return this.writeExpectedClose("deal_close_set", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
-      setExpectedCloseByHand(this.sql(), dealId, current, date),
+      dealClose.setExpectedCloseByHand(this.sql(), dealId, current, date),
     );
   }
 
@@ -3574,7 +3566,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const request = openBody(UndoExpectedCloseSchema, raw);
     return this.writeExpectedClose("deal_close_undo", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
-      undoExpectedClose(this.sql(), dealId, current),
+      dealClose.undoExpectedClose(this.sql(), dealId, current),
     );
   }
 
@@ -3583,7 +3575,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     operation: ReceiptOperation,
     dealIdRaw: string,
     mutation: MutationRef,
-    change: (dealId: DealId, current: StoredClose) => StoredClose | null,
+    change: (dealId: DealId, current: dealClose.StoredClose) => dealClose.StoredClose | null,
   ): string {
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
@@ -3592,9 +3584,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (replayed !== null) return replayed;
     if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
     return this.ctx.storage.transactionSync(() => {
-      const { applied, close } = changeExpectedClose(this.sql(), dealId, mutation.baseRevision, (current) => change(dealId, current));
+      const { applied, close } = dealClose.changeExpectedClose(this.sql(), dealId, mutation.baseRevision, (current) => change(dealId, current));
       const receipt = applied ? this.appliedReceipt(mutation, close.revision) : this.staleReceipt(mutation, "expected_close", close.revision);
-      return this.saveReceipt(operation, mutation, expectedCloseResultJson(receipt, close));
+      return this.saveReceipt(operation, mutation, dealClose.expectedCloseResultJson(receipt, close));
     });
   }
 
@@ -4265,12 +4257,16 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 會改案子的回應：回執加上這次用到或新開的那一案。
    * 重放時整包（不是只有 Receipt）就不能變：要把同一張回執一字不差回給手機。
    */
+  private receiptOf(receiptJson: string): Receipt {
+    return fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue);
+  }
+
   private dealMutationResult(receiptJson: string, deal: DealRow | null): string {
     return JSON.stringify(
       toJson(
         DealMutationResultSchema,
         create(DealMutationResultSchema, {
-          receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+          receipt: this.receiptOf(receiptJson),
           ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
         }),
       ),
@@ -4283,7 +4279,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       toJson(
         BrandMutationResultSchema,
         create(BrandMutationResultSchema, {
-          receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+          receipt: this.receiptOf(receiptJson),
           brand: this.brandMessage(brand),
         }),
       ),

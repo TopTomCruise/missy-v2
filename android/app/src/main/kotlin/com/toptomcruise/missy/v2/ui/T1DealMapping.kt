@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
+import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 
@@ -33,23 +34,24 @@ internal fun dealSummaryView(
         appliedUpdates = summary.appliedUpdates,
         meddic = summary.meddic,
         facts = ordered,
-        todos = summary.todos.map { todo ->
-            DealTodoView(
-                todoId = todo.todoId,
-                text = todo.text,
-                dueLabel = dueLabelOf(todo.dueDate),
-                dueDate = todo.dueDate,
-                done = todo.done,
-                closedByUpdate = todo.closeSource != null,
-                justClosedByUpdate = todo.justClosedByUpdate,
-                revision = todo.revision,
-                actions = todo.actions,
-                sync = todo.sync?.let(toSync),
-                hasWakeTime = todo.hasWakeTime,
-            )
-        },
+        todos = summary.todos.map { dealTodoView(it, toSync) },
     )
 }
+
+/** 一件待辦轉成商機頁那一列要的資料（對話卡片也用這一份）。 */
+internal fun dealTodoView(todo: DealTodoUi, toSync: (MutationSyncUi) -> MutationSyncView): DealTodoView = DealTodoView(
+    todoId = todo.todoId,
+    text = todo.text,
+    dueLabel = dueLabelOf(todo.dueDate),
+    dueDate = todo.dueDate,
+    done = todo.done,
+    closedByUpdate = todo.closeSource != null,
+    justClosedByUpdate = todo.justClosedByUpdate,
+    revision = todo.revision,
+    actions = todo.actions,
+    sync = todo.sync?.let(toSync),
+    hasWakeTime = todo.hasWakeTime,
+)
 
 /** 一項更新建議轉成畫面的樣子：建議卡、逐項看與往來上的紀錄（票 #396）共用。 */
 internal fun dealUpdateItemView(

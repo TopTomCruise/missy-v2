@@ -45,6 +45,8 @@ export type RouteName =
   | "brand_create"
   | "brand_undo_create"
   | "deal_undo_create"
+  | "todo_create"
+  | "todo_undo_create"
   | "contact_list"
   | "contact_create"
   | "contact_edit"

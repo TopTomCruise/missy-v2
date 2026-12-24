@@ -157,6 +157,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int REUSE_UNNAMED_FIELD_NUMBER = 4;
+  private boolean reuseUnnamed_ = false;
+  /**
+   * <pre>
+   * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+   * </pre>
+   *
+   * <code>bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];</code>
+   * @return The reuseUnnamed.
+   */
+  @java.lang.Override
+  public boolean getReuseUnnamed() {
+    return reuseUnnamed_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -180,6 +195,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(shortName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, shortName_);
     }
+    if (reuseUnnamed_ != false) {
+      output.writeBool(4, reuseUnnamed_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -198,6 +216,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(shortName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(3, shortName_);
+    }
+    if (reuseUnnamed_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(4, reuseUnnamed_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -223,6 +245,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getBrandId())) return false;
     if (!getShortName()
         .equals(other.getShortName())) return false;
+    if (getReuseUnnamed()
+        != other.getReuseUnnamed()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -242,6 +266,9 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getBrandId().hashCode();
     hash = (37 * hash) + SHORT_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getShortName().hashCode();
+    hash = (37 * hash) + REUSE_UNNAMED_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getReuseUnnamed());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -393,6 +420,7 @@ private static final long serialVersionUID = 0L;
       }
       brandId_ = "";
       shortName_ = "";
+      reuseUnnamed_ = false;
       return this;
     }
 
@@ -439,6 +467,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.shortName_ = shortName_;
       }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.reuseUnnamed_ = reuseUnnamed_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -466,6 +497,9 @@ private static final long serialVersionUID = 0L;
         shortName_ = other.shortName_;
         bitField0_ |= 0x00000004;
         onChanged();
+      }
+      if (other.getReuseUnnamed() != false) {
+        setReuseUnnamed(other.getReuseUnnamed());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -510,6 +544,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 32: {
+              reuseUnnamed_ = input.readBool();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -788,6 +827,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       shortName_ = value;
       bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private boolean reuseUnnamed_ ;
+    /**
+     * <pre>
+     * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+     * </pre>
+     *
+     * <code>bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];</code>
+     * @return The reuseUnnamed.
+     */
+    @java.lang.Override
+    public boolean getReuseUnnamed() {
+      return reuseUnnamed_;
+    }
+    /**
+     * <pre>
+     * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+     * </pre>
+     *
+     * <code>bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];</code>
+     * @param value The reuseUnnamed to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReuseUnnamed(boolean value) {
+
+      reuseUnnamed_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
+     * </pre>
+     *
+     * <code>bool reuse_unnamed = 4 [json_name = "reuseUnnamed"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearReuseUnnamed() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      reuseUnnamed_ = false;
       onChanged();
       return this;
     }

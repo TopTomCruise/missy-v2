@@ -83,7 +83,7 @@ internal abstract class ChatBrandChild<W : Any>(
     }
 
     /** 這張卡下面那顆鈕；null＝不是這一種，或沒有要他做的事。 */
-    fun label(entry: ChatEntry): String? = when (entry.state) {
+    open fun label(entry: ChatEntry): String? = when (entry.state) {
         states.failed, states.unconfirmed -> "再試一次"
         states.same -> sameLabel
         states.pick -> pending(entry)?.let(::brandId)?.let(::brandName)?.let { "$pickVerb「$it」" }
@@ -177,12 +177,13 @@ internal abstract class ChatBrandChild<W : Any>(
             .forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }
     }
 
-    private fun pending(entry: ChatEntry): W? = runCatching {
+    /** 那張卡記的是哪一件。 */
+    protected fun pending(entry: ChatEntry): W? = runCatching {
         ChatTurnResponse.newBuilder().also { ProtoJson.parseInto(checkNotNull(entry.actions), it) }
             .build().actionsList.first().let(::wanted)
     }.getOrNull()
 
-    private fun plan(wanted: W): String = ProtoJson.write(ChatTurnResponse.newBuilder().addActions(action(wanted)))
+    protected fun plan(wanted: W): String = ProtoJson.write(ChatTurnResponse.newBuilder().addActions(action(wanted)))
 
     /** 寫在這個位置：原本有一張（沒成功、在等他點）就換掉。 */
     protected fun put(data: MissyRepository, slot: String, kind: ChatKind, text: String, state: ChatState, cardId: String?, actions: String? = null) {
@@ -190,6 +191,6 @@ internal abstract class ChatBrandChild<W : Any>(
         add(data, slot, kind, text, state, cardId, actions)
     }
 
-    private fun add(data: MissyRepository, id: String, kind: ChatKind, text: String, state: ChatState, cardId: String?, actions: String? = null) =
+    protected fun add(data: MissyRepository, id: String, kind: ChatKind, text: String, state: ChatState, cardId: String?, actions: String? = null) =
         data.chat.log.add(ChatEntry(id, kind, text, state, cardId?.let { ChatCard(states.card, it) }, actions, clock()))
 }

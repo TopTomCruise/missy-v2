@@ -1154,7 +1154,7 @@ class MissyRepository(
         val todo = editor.displayTodo(source)
         val draftId = vault.todoDraftId(todoId) ?: return null
         // 草稿列不在（換帳號留下的舊通知、或雲端收掉了）：這一頁沒有東西可顯示。
-        if (vault.draftRow(draftId) == null) return null
+        if (draftId.isNotBlank() && vault.draftRow(draftId) == null) return null
         val now = clock.nowMs()
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
         val dueDate = DueReminder.dueDateOf(todo, zone())
@@ -2185,7 +2185,7 @@ class MissyRepository(
     /**
      * 首頁「今天到期」與單件頁「還有 N 件今天到期」唯一的一份清單：今天或更早、要列出的到期待辦。
      * - 本機已加入、喚回時間已到；或本機已完成但那一筆完成被拒絕停住（要留在首頁才有地方重送或放棄）。
-     * - 草稿列已經不在的不列（跟單件頁 dueTarget 打不開同一個條件）。
+     * - 草稿列已經不在的不列（跟單件頁 dueTarget 打不開同一個條件）；本來就沒有草稿的照列。
      * - 期限只認 [DueReminder.dueDateOf]（只有 due_at 的也一樣），跟提醒、單件頁同一套。
      * - 換帳號不會混到別人：只讀這一組自己的 Vault。
      * 今天的在前，過期的由近到遠。畫面只照這一份排。
@@ -2196,7 +2196,7 @@ class MissyRepository(
         val byEntity = vault.legacyWrites().groupBy { vault.syncEntityId(it) }
         return vault.allTodos()
             .mapNotNull { todo ->
-                if (todo.draftId !in draftIds) return@mapNotNull null
+                if (todo.draftId.isNotBlank() && todo.draftId !in draftIds) return@mapNotNull null
                 // 4 秒復原窗與送出中算使用者的動作；狀態動作（完成／稍後／移除／加入）先當卡片已收起，
                 // 只改文字沒有換狀態，列要照常留著並顯示新文字。
                 val shown = editor.displayTodo(todo)
@@ -2560,7 +2560,7 @@ class MissyRepository(
      * 回覆不同：按下就開始等（期限還沒改），且被拒時要留原文、再送一次與放棄，
      * 所以回覆不畫成只有一顆重試圖示的連網狀態列。
      */
-    private fun todoSync(todoId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(todoId)): MutationSyncUi {
+    internal fun todoSync(todoId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(todoId)): MutationSyncUi {
         val online = editor.onlineTodoAction(todoId)
         if (online != null) {
             val reply = online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
@@ -2792,8 +2792,8 @@ class MissyRepository(
     fun brandList(): List<BrandListEntry> = brandListRows(vault, brandCatalog, clock.nowMs(), zone())
 
     /** 品牌頁手動新增商機（票 #367）：只走連網。 */
-    suspend fun createDeal(brandId: String, name: String, clientMutationId: String): DealWriteResult =
-        deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId)
+    suspend fun createDeal(brandId: String, name: String, clientMutationId: String, reuseUnnamed: Boolean = false): DealWriteResult =
+        deals?.takeIf { connectivity.isOnlineNow() }?.createDeal(workspaceId, brandId, name, clientMutationId, reuseUnnamed)
             ?: DealWriteResult.Failed(DealWriteResult.OFFLINE)
 
     suspend fun renameDeal(dealId: String, name: String, baseRevision: Long, clientMutationId: String): DealWriteResult =

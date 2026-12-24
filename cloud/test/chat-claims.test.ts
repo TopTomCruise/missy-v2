@@ -116,3 +116,33 @@ describe("問「我有哪些品牌」「你會做什麼」：回答照原句", (
     expect(await replyWithBrands("新增山霧美業", claim)).toBe("我還沒做任何事。可以再說一次你要什麼嗎？");
   });
 });
+
+describe("做不到的事先記成待辦（票 #373 決定 9）", () => {
+  const said = "新增晨光咖啡，順便寄報價單給他們";
+  const brandOnly = { action: "brand.create", fields: { displayName: "晨光咖啡" } };
+  const noted = { action: "todo.add", fields: { text: "寄報價單", brandName: "晨光咖啡" } };
+
+  it("這一則真的要記待辦：「先幫你記成待辦」那半句留著", async () => {
+    const body = await replyFor(said, { reply: "寄信我還做不到，先幫你記成待辦", actions: [brandOnly, noted] });
+
+    expect(body.reply).toBe("寄信我還做不到，先幫你記成待辦");
+  });
+
+  it.each([
+    ["沒有待辦可記", "寄信我還做不到，先幫你記成待辦", [brandOnly]],
+    ["講成已經寄出", "寄信我還做不到，已經幫你寄出並記成待辦", [brandOnly, noted]],
+  ])("%s：只留做不到那半句", async (_case, reply, actions) => {
+    const body = await replyFor(said, { reply, actions });
+
+    expect(body.reply).toBe("寄信我還做不到。");
+  });
+
+  it("期限講得含糊：寄不了和期限沒填兩件都要讓他知道", async () => {
+    const body = await replyFor("晨光咖啡下個月要寄報價單給他們", {
+      reply: "寄信我還做不到，先幫你記成待辦。",
+      actions: [brandOnly, { action: "todo.add", fields: { text: "寄報價單", brandName: "晨光咖啡", dueWords: "下個月" } }],
+    });
+
+    expect(body.reply).toBe("寄信我還做不到，先幫你記成待辦。「下個月」我不確定是哪一天，期限先沒填。");
+  });
+});

@@ -14,6 +14,8 @@ import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.CreateContact
 import com.toptomcruise.missy.v2.DeleteContact
+import com.toptomcruise.missy.v2.TodoMutationResult
+import com.toptomcruise.missy.v2.UndoCreateTodoResult
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
@@ -74,6 +76,7 @@ data class GoogleSession(
 
 private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備註"
 private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來"
+private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
 private const val EXPECTED_CLOSE_UNSUPPORTED = "這個版本的雲端還不能改預期成交日"
 
@@ -145,6 +148,14 @@ interface CloudApi {
 
     /** `POST /v1/deals/:dealId/undo-create`：收回剛建立、還沒被用過的商機；用過回 409。 */
     suspend fun undoCreateDeal(dealId: String): Unit =
+        throw ApiException("unsupported_action", 400, "這個版本還不能復原")
+
+    /** `POST /v1/deals/:dealId/todos`：對話加一件待辦（票 #375）；同一個編號重送拿回同一件。 */
+    suspend fun createTodo(dealId: String, bodyJson: String): TodoMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能新增待辦")
+
+    /** `POST /v1/todos/:todoId/undo-create`：收回剛建、沒人動過的待辦；動過回 409。 */
+    suspend fun undoCreateTodo(todoId: String, bodyJson: String): UndoCreateTodoResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能復原")
 
     /** `POST /v1/chat/turns`：只聽懂，不寫資料。電話要在呼叫前換成代號。 */
@@ -495,6 +506,16 @@ class ApiClient(
     override suspend fun undoCreateDeal(dealId: String): Unit = withContext(Dispatchers.IO) {
         execute(request("/v1/deals/$dealId/undo-create").post("".toRequestBody(jsonMedia)))
         Unit
+    }
+
+    override suspend fun createTodo(dealId: String, bodyJson: String): TodoMutationResult = withContext(Dispatchers.IO) {
+        val response = postNew("/v1/deals/$dealId/todos", bodyJson, OLD_CLOUD_TODO)
+        TodoMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun undoCreateTodo(todoId: String, bodyJson: String): UndoCreateTodoResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/todos/$todoId/undo-create").post(bodyJson.toRequestBody(jsonMedia)))
+        UndoCreateTodoResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun chatTurn(request: ChatTurnRequest): ChatTurnResponse = withContext(Dispatchers.IO) {

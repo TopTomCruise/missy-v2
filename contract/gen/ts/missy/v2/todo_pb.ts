@@ -10,7 +10,7 @@ import type { SuppressionReason } from "./card_pb.js";
 import { file_missy_v2_card } from "./card_pb.js";
 import type { LocalSourceRef } from "./local_source_pb.js";
 import { file_missy_v2_local_source } from "./local_source_pb.js";
-import type { MutationRef } from "./mutation_pb.js";
+import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/todo.proto.
  */
 export const file_missy_v2_todo: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi90b2RvLnByb3RvEghtaXNzeS52MiKXAQoHVG9kb0R1ZRIlCgVzdGF0ZRgBIAEoDjIWLm1pc3N5LnYyLlRvZG9EdWVTdGF0ZRIqCgZkdWVfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBnNvdXJjZRgDIAEoDjIXLm1pc3N5LnYyLlRvZG9EdWVTb3VyY2USEAoIZHVlX2RhdGUYBCABKAkiZgoPVG9kb0Nsb3NlU291cmNlEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLQoJY2xvc2VkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKQAwoIVG9kb0NhcmQSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3RvZG9faWQYAiABKAkSEAoIZHJhZnRfaWQYAyABKAkSDAoEdGV4dBgEIAEoCRIeCgNkdWUYBSABKAsyES5taXNzeS52Mi5Ub2RvRHVlEiwKCnNvdXJjZV9yZWYYBiABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhIiCgVzdGF0ZRgHIAEoDjITLm1pc3N5LnYyLlRvZG9TdGF0ZRIxCg1zbm9vemVkX3VudGlsGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hY2NlcHRzX2lucHV0GAkgASgIEhUKDXF1aWNrX3JlcGxpZXMYCiADKAkSEAoIcmV2aXNpb24YCyABKAMSFgoOcmVtaW5kZXJfdGl0bGUYDCABKAkSDwoHZGVhbF9pZBgNIAEoCRIvCgxjbG9zZV9zb3VyY2UYDiABKAsyGS5taXNzeS52Mi5Ub2RvQ2xvc2VTb3VyY2UiqAIKClRvZG9BY3Rpb24SJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhImCgRraW5kGAIgASgOMhgubWlzc3kudjIuVG9kb0FjdGlvbktpbmQSMAoMc25vb3plX3VudGlsGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpyZXBseV90ZXh0GAQgASgJEjMKDnJlbW92YWxfcmVhc29uGAUgASgOMhsubWlzc3kudjIuU3VwcHJlc3Npb25SZWFzb24SLgoKcmVwbGllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIdGltZXpvbmUYByABKAkSDAoEdGV4dBgIIAEoCSqeAQoJVG9kb1N0YXRlEhoKFlRPRE9fU1RBVEVfVU5TUEVDSUZJRUQQABIYChRUT0RPX1NUQVRFX1NVR0dFU1RFRBABEhQKEFRPRE9fU1RBVEVfQURERUQQAhIWChJUT0RPX1NUQVRFX1NOT09aRUQQAxITCg9UT0RPX1NUQVRFX0RPTkUQBBIYChRUT0RPX1NUQVRFX0RJU01JU1NFRBAFKmQKDFRvZG9EdWVTdGF0ZRIeChpUT0RPX0RVRV9TVEFURV9VTlNQRUNJRklFRBAAEhoKFlRPRE9fRFVFX1NUQVRFX1BFTkRJTkcQARIYChRUT0RPX0RVRV9TVEFURV9GSVhFRBACKpEBCg1Ub2RvRHVlU291cmNlEh8KG1RPRE9fRFVFX1NPVVJDRV9VTlNQRUNJRklFRBAAEhkKFVRPRE9fRFVFX1NPVVJDRV9BR0VOVBABEhkKFVRPRE9fRFVFX1NPVVJDRV9IVU1BThACEikKJVRPRE9fRFVFX1NPVVJDRV9BR0VOVF9GUk9NX1VTRVJfUkVQTFkQAyrjAQoOVG9kb0FjdGlvbktpbmQSIAocVE9ET19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEhgKFFRPRE9fQUNUSU9OX0tJTkRfQUREEAESGwoXVE9ET19BQ1RJT05fS0lORF9TTk9PWkUQAhIbChdUT0RPX0FDVElPTl9LSU5EX1JFTU9WRRADEhoKFlRPRE9fQUNUSU9OX0tJTkRfUkVQTFkQBBIdChlUT0RPX0FDVElPTl9LSU5EX0NPTVBMRVRFEAUSIAocVE9ET19BQ1RJT05fS0lORF9VUERBVEVfVEVYVBAGQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCVRvZG9Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_card, file_missy_v2_local_source, file_missy_v2_mutation]);
+  fileDesc("ChNtaXNzeS92Mi90b2RvLnByb3RvEghtaXNzeS52MiKXAQoHVG9kb0R1ZRIlCgVzdGF0ZRgBIAEoDjIWLm1pc3N5LnYyLlRvZG9EdWVTdGF0ZRIqCgZkdWVfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBnNvdXJjZRgDIAEoDjIXLm1pc3N5LnYyLlRvZG9EdWVTb3VyY2USEAoIZHVlX2RhdGUYBCABKAkiZgoPVG9kb0Nsb3NlU291cmNlEhUKDXN1Z2dlc3Rpb25faWQYASABKAkSDQoFcXVvdGUYAiABKAkSLQoJY2xvc2VkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKQAwoIVG9kb0NhcmQSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3RvZG9faWQYAiABKAkSEAoIZHJhZnRfaWQYAyABKAkSDAoEdGV4dBgEIAEoCRIeCgNkdWUYBSABKAsyES5taXNzeS52Mi5Ub2RvRHVlEiwKCnNvdXJjZV9yZWYYBiABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhIiCgVzdGF0ZRgHIAEoDjITLm1pc3N5LnYyLlRvZG9TdGF0ZRIxCg1zbm9vemVkX3VudGlsGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hY2NlcHRzX2lucHV0GAkgASgIEhUKDXF1aWNrX3JlcGxpZXMYCiADKAkSEAoIcmV2aXNpb24YCyABKAMSFgoOcmVtaW5kZXJfdGl0bGUYDCABKAkSDwoHZGVhbF9pZBgNIAEoCRIvCgxjbG9zZV9zb3VyY2UYDiABKAsyGS5taXNzeS52Mi5Ub2RvQ2xvc2VTb3VyY2UiqAIKClRvZG9BY3Rpb24SJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhImCgRraW5kGAIgASgOMhgubWlzc3kudjIuVG9kb0FjdGlvbktpbmQSMAoMc25vb3plX3VudGlsGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpyZXBseV90ZXh0GAQgASgJEjMKDnJlbW92YWxfcmVhc29uGAUgASgOMhsubWlzc3kudjIuU3VwcHJlc3Npb25SZWFzb24SLgoKcmVwbGllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIdGltZXpvbmUYByABKAkSDAoEdGV4dBgIIAEoCSJcChFDcmVhdGVUb2RvUmVxdWVzdBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEgwKBHRleHQYAiABKAkSEAoIZHVlX2RhdGUYAyABKAkiWgoSVG9kb011dGF0aW9uUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0EiAKBHRvZG8YAiABKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZCIsChVVbmRvQ3JlYXRlVG9kb1JlcXVlc3QSEwoLcmVtb3ZlX2RlYWwYASABKAgiUQoUVW5kb0NyZWF0ZVRvZG9SZXN1bHQSIAoEdG9kbxgBIAEoCzISLm1pc3N5LnYyLlRvZG9DYXJkEhcKD3JlbW92ZWRfZGVhbF9pZBgCIAEoCSqeAQoJVG9kb1N0YXRlEhoKFlRPRE9fU1RBVEVfVU5TUEVDSUZJRUQQABIYChRUT0RPX1NUQVRFX1NVR0dFU1RFRBABEhQKEFRPRE9fU1RBVEVfQURERUQQAhIWChJUT0RPX1NUQVRFX1NOT09aRUQQAxITCg9UT0RPX1NUQVRFX0RPTkUQBBIYChRUT0RPX1NUQVRFX0RJU01JU1NFRBAFKmQKDFRvZG9EdWVTdGF0ZRIeChpUT0RPX0RVRV9TVEFURV9VTlNQRUNJRklFRBAAEhoKFlRPRE9fRFVFX1NUQVRFX1BFTkRJTkcQARIYChRUT0RPX0RVRV9TVEFURV9GSVhFRBACKpEBCg1Ub2RvRHVlU291cmNlEh8KG1RPRE9fRFVFX1NPVVJDRV9VTlNQRUNJRklFRBAAEhkKFVRPRE9fRFVFX1NPVVJDRV9BR0VOVBABEhkKFVRPRE9fRFVFX1NPVVJDRV9IVU1BThACEikKJVRPRE9fRFVFX1NPVVJDRV9BR0VOVF9GUk9NX1VTRVJfUkVQTFkQAyrjAQoOVG9kb0FjdGlvbktpbmQSIAocVE9ET19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEhgKFFRPRE9fQUNUSU9OX0tJTkRfQUREEAESGwoXVE9ET19BQ1RJT05fS0lORF9TTk9PWkUQAhIbChdUT0RPX0FDVElPTl9LSU5EX1JFTU9WRRADEhoKFlRPRE9fQUNUSU9OX0tJTkRfUkVQTFkQBBIdChlUT0RPX0FDVElPTl9LSU5EX0NPTVBMRVRFEAUSIAocVE9ET19BQ1RJT05fS0lORF9VUERBVEVfVEVYVBAGQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCVRvZG9Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_card, file_missy_v2_local_source, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.TodoDue
@@ -258,6 +258,110 @@ export type TodoAction = Message<"missy.v2.TodoAction"> & {
  */
 export const TodoActionSchema: GenMessage<TodoAction> = /*@__PURE__*/
   messageDesc(file_missy_v2_todo, 3);
+
+/**
+ * 對話加一件待辦（票 #375）：POST /v1/deals/:dealId/todos。只在連網時送。
+ *
+ * @generated from message missy.v2.CreateTodoRequest
+ */
+export type CreateTodoRequest = Message<"missy.v2.CreateTodoRequest"> & {
+  /**
+   * entity_id 是 deal_id；同一個 client_mutation_id 重送拿回同一件
+   *
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * 1–120 字
+   *
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * YYYY-MM-DD；沒有期限就空
+   *
+   * @generated from field: string due_date = 3;
+   */
+  dueDate: string;
+};
+
+/**
+ * Describes the message missy.v2.CreateTodoRequest.
+ * Use `create(CreateTodoRequestSchema)` to create a new message.
+ */
+export const CreateTodoRequestSchema: GenMessage<CreateTodoRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 4);
+
+/**
+ * @generated from message missy.v2.TodoMutationResult
+ */
+export type TodoMutationResult = Message<"missy.v2.TodoMutationResult"> & {
+  /**
+   * @generated from field: missy.v2.Receipt receipt = 1;
+   */
+  receipt?: Receipt | undefined;
+
+  /**
+   * @generated from field: missy.v2.TodoCard todo = 2;
+   */
+  todo?: TodoCard | undefined;
+};
+
+/**
+ * Describes the message missy.v2.TodoMutationResult.
+ * Use `create(TodoMutationResultSchema)` to create a new message.
+ */
+export const TodoMutationResultSchema: GenMessage<TodoMutationResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 5);
+
+/**
+ * 收回剛建的那一件（POST /v1/todos/:todoId/undo-create）：還沒人動過才收。
+ *
+ * @generated from message missy.v2.UndoCreateTodoRequest
+ */
+export type UndoCreateTodoRequest = Message<"missy.v2.UndoCreateTodoRequest"> & {
+  /**
+   * 這件建立時順手開的商機：沒改名、沒改階段、底下沒有別的東西才一起刪。
+   *
+   * @generated from field: bool remove_deal = 1;
+   */
+  removeDeal: boolean;
+};
+
+/**
+ * Describes the message missy.v2.UndoCreateTodoRequest.
+ * Use `create(UndoCreateTodoRequestSchema)` to create a new message.
+ */
+export const UndoCreateTodoRequestSchema: GenMessage<UndoCreateTodoRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 6);
+
+/**
+ * @generated from message missy.v2.UndoCreateTodoResult
+ */
+export type UndoCreateTodoResult = Message<"missy.v2.UndoCreateTodoResult"> & {
+  /**
+   * 收掉之後的樣子（DISMISSED）
+   *
+   * @generated from field: missy.v2.TodoCard todo = 1;
+   */
+  todo?: TodoCard | undefined;
+
+  /**
+   * 一起刪掉的商機；沒刪就空
+   *
+   * @generated from field: string removed_deal_id = 2;
+   */
+  removedDealId: string;
+};
+
+/**
+ * Describes the message missy.v2.UndoCreateTodoResult.
+ * Use `create(UndoCreateTodoResultSchema)` to create a new message.
+ */
+export const UndoCreateTodoResultSchema: GenMessage<UndoCreateTodoResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_todo, 7);
 
 /**
  * @generated from enum missy.v2.TodoState

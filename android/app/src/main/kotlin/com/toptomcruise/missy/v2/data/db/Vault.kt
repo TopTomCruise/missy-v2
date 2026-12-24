@@ -1724,11 +1724,10 @@ class Vault(
     fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
         val snapshot = keepNewerParts(dealSnapshot(incoming.deal.dealId), incoming)
         q.insertDealSnapshot(
-            deal_id = snapshot.deal.dealId,
-            workspace_id = snapshot.workspaceId,
-            payload_json = ProtoJson.write(snapshot),
-            fetched_at = fetchedAt,
+            deal_id = snapshot.deal.dealId, workspace_id = snapshot.workspaceId,
+            payload_json = ProtoJson.write(snapshot), fetched_at = fetchedAt,
         )
+        mirrorDraftlessTodos(snapshot)
     }
 
     /**

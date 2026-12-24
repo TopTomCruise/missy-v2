@@ -133,6 +133,31 @@ public object ChatDealCreateKt {
     public fun clearAllowDuplicate() {
       _builder.clearAllowDuplicate()
     }
+
+    /**
+     * ```
+     * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+     * ```
+     *
+     * `bool separate = 5 [json_name = "separate"];`
+     */
+    public var separate: kotlin.Boolean
+      @kotlin.jvm.JvmName("getSeparate")
+        get() = _builder.separate
+      @kotlin.jvm.JvmName("setSeparate")
+        set(value) {
+        _builder.separate = value
+      }
+    /**
+     * ```
+     * 使用者明講「另外開一個」：不拿沒人取過名的「未命名商機」改名
+     * ```
+     *
+     * `bool separate = 5 [json_name = "separate"];`
+     */
+    public fun clearSeparate() {
+      _builder.clearSeparate()
+    }
     public val brandCase: com.toptomcruise.missy.v2.ChatDealCreate.BrandCase
     @kotlin.jvm.JvmName("getBrandCase")
       get() = _builder.getBrandCase()

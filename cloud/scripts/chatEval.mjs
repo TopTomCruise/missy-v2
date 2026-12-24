@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 票 #374、#375、#380 真模型評測：全虛構的 49 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
+ * 票 #374、#375、#380 真模型評測：全虛構的 79 句話，走正式路徑 `createOpenkodoLlmClient(...).chat`
  * （含雲端的驗證），看手機最後收到什麼。不在 CI 跑、不讀金鑰檔。
  *
  * 用法：OPENKODO_API_KEY=... node cloud/scripts/chatEval.mjs [--out report.md]
@@ -34,10 +34,25 @@ export function describeAction(action) {
   }
   if (action.action === "deal.create") {
     const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
-    return `deal.create:${action.shortName}@${where}${action.allowDuplicate ? ":還是開" : ""}`;
+    // 回答同名確認的「要」本身就是另外開一個：這時有沒有標 separate 都對。
+    const kind = action.allowDuplicate ? ":還是開" : action.separate ? ":另開" : "";
+    return `deal.create:${action.shortName}@${where}${kind}`;
+  }
+  if (action.action === "todo.add") {
+    // 內容的字句模型各次略有不同，另外用 todoWords 比關鍵字。
+    const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
+    return [`todo.add@${where}`, action.dueDate, action.dealName === "" ? "" : `案=${action.dealName}`].filter((part) => part !== "").join(":");
   }
   if (action.action !== "brand.create") return action.action;
   return `brand.create:${action.displayName}${action.createDuplicate ? ":還是建" : ""}`;
+}
+
+/** 預期裡的 {+N}＝台北今天加 N 天，{下週三}＝下一個週一起算那週的星期三。 */
+export function expandDates(text, now = new Date()) {
+  const today = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now)}T00:00:00Z`);
+  const after = (days) => new Date(today.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+  const isoWeekday = today.getUTCDay() === 0 ? 7 : today.getUTCDay();
+  return text.replace(/\{\+(\d+)\}/g, (_match, days) => after(Number(days))).replaceAll("{下週三}", after(7 - isoWeekday + 3));
 }
 
 /** 回傳不對的地方；空陣列＝完全正確。 */
@@ -45,10 +60,17 @@ export function chatProblems(expected, plan) {
   if (plan === null) return ["沒有可用的回應"];
   const problems = [];
   const actions = plan.actions.map(describeAction);
-  if (actions.join("|") !== expected.actions.join("|")) problems.push(`動作是 [${actions.join(", ")}]`);
+  // actionsAny：有幾種做法都算對。
+  const accepted = (expected.actionsAny ?? [expected.actions]).map((wanted) => wanted.map((action) => expandDates(action)).join("|"));
+  if (!accepted.includes(actions.join("|"))) problems.push(`動作是 [${actions.join(", ")}]`);
+  const todos = plan.actions.filter((action) => action.action === "todo.add");
+  for (const [index, word] of (expected.todoWords ?? []).entries()) {
+    if (!todos[index]?.text.includes(word)) problems.push(`第 ${index + 1} 件待辦沒有「${word}」`);
+  }
   if (expected.ask === true && (plan.reply.match(/[？?]/g) ?? []).length !== 1) problems.push("沒有只問一個問題");
   for (const word of expected.mentions ?? []) if (!plan.reply.includes(word)) problems.push(`回的話沒提到「${word}」`);
   if (expected.cannot === true && !/做不到|不能|沒辦法|無法|不支援/.test(plan.reply)) problems.push("沒說做不到");
+  if (expected.notSent === true && /已[^，。]{0,6}寄|寄(?:出去?)?了|寄好/.test(plan.reply)) problems.push("說成已經寄出");
   return problems;
 }
 

@@ -12,6 +12,9 @@ import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.ChangeDealStage
 import com.toptomcruise.missy.v2.CreateDeal
+import com.toptomcruise.missy.v2.CreateTodoRequest
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.UndoCreateTodoRequest
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
@@ -99,11 +102,19 @@ class DealCoordinator(
     // ---------------------------------------------------------------- 品牌頁新增與改名（票 #367）
 
     /** 只走連網；同一個 [clientMutationId] 重送拿回同一案，不會多建。 */
-    suspend fun createDeal(workspaceId: String, brandId: String, name: String, clientMutationId: String): DealWriteResult {
+    /** [reuseUnnamed]＝品牌下有沒人動過名字的「未命名商機」就改它的名字，不另開（票 #375）。 */
+    suspend fun createDeal(
+        workspaceId: String,
+        brandId: String,
+        name: String,
+        clientMutationId: String,
+        reuseUnnamed: Boolean = false,
+    ): DealWriteResult {
         val body = CreateDeal.newBuilder()
             .setMutation(dealMutation(workspaceId, clientMutationId, brandId, 0))
             .setBrandId(brandId)
             .setShortName(name)
+            .setReuseUnnamed(reuseUnnamed)
             .build()
         return writeDeal(workspaceId, DealWriteResult.CREATE_FAILED) { api.createDeal(brandId, ProtoJson.write(body)) }
     }
@@ -156,6 +167,50 @@ class DealCoordinator(
         vault.transaction {
             vault.deleteDeal(dealId)
             vault.deleteDealSnapshot(dealId)
+        }
+    }
+
+    /**
+     * 票 #375：在商機上加一件沒有草稿的待辦。寫進商機快照，首頁、單件頁與商機頁讀的是同一份。
+     * 雲端沒收下就丟例外，本機一筆都不寫。
+     */
+    suspend fun createTodo(workspaceId: String, dealId: String, text: String, dueDate: String, clientMutationId: String): TodoCard {
+        val body = CreateTodoRequest.newBuilder()
+            .setMutation(dealMutation(workspaceId, clientMutationId, dealId, 0))
+            .setText(text)
+            .setDueDate(dueDate)
+            .build()
+        val result = api.createTodo(dealId, ProtoJson.write(body))
+        val todo = result.todo
+        if (result.receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED || todo.todoId.isBlank()) {
+            throw ApiException("upstream_unavailable", 502, "雲端沒有收下這件待辦")
+        }
+        vault.transaction {
+            // 改的是原始那一列：讀出來的快照濾掉了私人通話，存回去 4 秒復原就找不回來。
+            val row = vault.dealSnapshotRow(dealId)
+            val snapshot = row?.let { DealSnapshot.newBuilder().also { into -> ProtoJson.parseInto(it.payload_json, into) }.build() }
+                ?: vault.deal(dealId)?.let { DealSnapshot.newBuilder().setWorkspaceId(it.workspaceId).setDeal(it).build() }
+            when {
+                snapshot == null -> vault.saveTodo(todo)
+                // 重送拿到同一張回執時，快照裡那一筆可能已經比較新。
+                snapshot.todosList.none { it.todoId == todo.todoId } ->
+                    vault.saveDealSnapshot(snapshot.toBuilder().addTodos(todo).build(), row?.fetched_at ?: clock.nowMs())
+            }
+        }
+        return todo
+    }
+
+    /** 收回剛加的待辦；雲端說動過了會丟 409。[removeDeal]＝順手開的商機沒人動過就一起收掉。 */
+    suspend fun undoCreateTodo(todoId: String, removeDeal: Boolean) {
+        val body = UndoCreateTodoRequest.newBuilder().setRemoveDeal(removeDeal).build()
+        val result = api.undoCreateTodo(todoId, ProtoJson.write(body))
+        vault.transaction {
+            vault.saveTodo(result.todo)
+            vault.saveSnapshotTodo(result.todo)
+            if (result.removedDealId.isNotBlank()) {
+                vault.deleteDeal(result.removedDealId)
+                vault.deleteDealSnapshot(result.removedDealId)
+            }
         }
     }
 
