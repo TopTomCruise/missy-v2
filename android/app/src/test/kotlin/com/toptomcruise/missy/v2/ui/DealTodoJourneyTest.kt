@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -230,7 +231,7 @@ class DealTodoJourneyTest {
         showDealPage()
         waitTag("todo-row:todo_open")
 
-        assertFalse(composeHasText("已完成"))
+        assertFalse(todosHaveText("已完成"))
         assertFalse(composeHasText("已移除"))
         assertFalse(composeHasText("晚點再做"))
 
@@ -631,7 +632,7 @@ class DealTodoJourneyTest {
             compose.waitUntilAtLeastOneExists(hasTestTag("todo-row:${item.todoId}"), 10_000)
         }
         // S27 示意稿只有三件、沒有「看全部」或上限：有幾件就列幾件。
-        assertFalse("示意稿沒有看全部入口", composeHasText("看全部"))
+        assertFalse("示意稿沒有看全部入口", todosHaveText("看全部"))
     }
 
     @Test
@@ -943,7 +944,7 @@ class DealTodoJourneyTest {
         waitTag("todo-row:todo_a")
         compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
-        assertFalse("不跳已完成", composeHasText("已完成"))
+        assertFalse("不跳已完成", todosHaveText("已完成"))
         assertFalse("不跳已移到稍後", composeHasText("已移到稍後"))
         assertTrue("不送任何動作", api.sentMutations.isEmpty())
     }
@@ -1021,7 +1022,7 @@ class DealTodoJourneyTest {
         waitText("整理 POS 欄位對照表")
         val failedId = requireNotNull(api.sentMutations.firstOrNull()?.clientMutationId)
 
-        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performClick()
+        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performScrollTo().performClick()
         compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "失敗也要留住的新內容" }
         waitText("失敗也要留住的新內容")
         assertEquals("同一個 id 重送", listOf(failedId, failedId), api.sentMutations.map { it.clientMutationId })
@@ -1066,7 +1067,7 @@ class DealTodoJourneyTest {
         waitText("這裡在別處改過。再送一次會用你的內容，放棄就換成最新的。")
 
         api.conflictEveryThing = false
-        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performClick()
+        compose.onAllNodes(textMatcher("再送一次") and hasClickAction())[0].performScrollTo().performClick()
         compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "我手動改的新內容" }
         waitText("我手動改的新內容")
         assertEquals(2, api.sentMutations.size)
@@ -1509,6 +1510,12 @@ class DealTodoJourneyTest {
 
     private fun composeHasText(needle: String): Boolean =
         compose.onAllNodes(textMatcher(needle)).fetchSemanticsNodes().isNotEmpty()
+
+    /** 待辦自己的字：「推進」區塊（票 #413）有自己的「看全部階段」與「已完成」，不算。 */
+    private fun todosHaveText(needle: String): Boolean = compose
+        .onAllNodes(textMatcher(needle) and !hasAnyAncestor(hasTestTag("deal-progress")))
+        .fetchSemanticsNodes()
+        .isNotEmpty()
 
     private fun waitText(text: String) {
         compose.waitUntil(10_000) { composeHasText(text) }

@@ -591,8 +591,7 @@ type ReceiptOperation =
   | "todo_create"
   | "deal_rename"
   | "deal_stage"
-  | CloseOperation
-  | ProgressOperation
+  | CloseOperation | ProgressOperation
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -615,8 +614,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
-  "deal_close_set", "deal_close_undo", "deal_close_decide",
-  "deal_progress_set", "deal_progress_dismiss",
+  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -3587,15 +3585,11 @@ export class WorkspaceDO extends DurableObject<Env> {
       transaction: (run) => this.ctx.storage.transactionSync(run),
     };
   }
-
-  // ---------------------------------------------------------------- 推進清單（票 #413）
-
   async setDealProgress(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetDealProgressSchema>): Promise<string> {
     this.authorize(ctx);
     const request = openBody(SetDealProgressSchema, raw);
     return writeDealProgress(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(request.mutation), request);
   }
-
   async dismissStageSuggestion(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof DismissDealStageSuggestionSchema>): Promise<string> {
     this.authorize(ctx);
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
