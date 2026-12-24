@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是十種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -247,6 +247,30 @@ public object DealUpdateItemKt {
     public fun hasSetExpectedClose(): kotlin.Boolean {
       return _builder.hasSetExpectedClose()
     }
+
+    /**
+     * `.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];`
+     */
+    public var setProgress: com.toptomcruise.missy.v2.DealUpdateSetProgress
+      @kotlin.jvm.JvmName("getSetProgress")
+        get() = _builder.setProgress
+      @kotlin.jvm.JvmName("setSetProgress")
+        set(value) {
+        _builder.setProgress = value
+      }
+    /**
+     * `.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];`
+     */
+    public fun clearSetProgress() {
+      _builder.clearSetProgress()
+    }
+    /**
+     * `.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];`
+     * @return Whether the setProgress field is set.
+     */
+    public fun hasSetProgress(): kotlin.Boolean {
+      return _builder.hasSetProgress()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -286,4 +310,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.renameBrandOrNull: 
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.setExpectedCloseOrNull: com.toptomcruise.missy.v2.DealUpdateSetExpectedClose?
   get() = if (hasSetExpectedClose()) getSetExpectedClose() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.setProgressOrNull: com.toptomcruise.missy.v2.DealUpdateSetProgress?
+  get() = if (hasSetProgress()) getSetProgress() else null
 

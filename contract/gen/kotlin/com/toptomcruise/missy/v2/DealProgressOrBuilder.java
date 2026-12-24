@@ -12,7 +12,7 @@ public interface DealProgressOrBuilder extends
 
   /**
    * <pre>
-   * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+   * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
    * </pre>
    *
    * <code>int64 revision = 1 [json_name = "revision"];</code>
@@ -84,4 +84,48 @@ public interface DealProgressOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDismissedItemIdsBytes(int index);
+
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate> 
+      getCandidatesList();
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  com.toptomcruise.missy.v2.DealProgressCandidate getCandidates(int index);
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  int getCandidatesCount();
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder> 
+      getCandidatesOrBuilderList();
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder getCandidatesOrBuilder(
+      int index);
 }

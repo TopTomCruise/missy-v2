@@ -472,6 +472,9 @@ class ApiClient(
     override suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult =
         postDealProgress("/v1/deals/$dealId/progress/dismiss-suggestion", bodyJson)
 
+    override suspend fun decideDealProgressCandidate(dealId: String, bodyJson: String): DealProgressMutationResult =
+        postDealProgress("/v1/deals/$dealId/progress/candidates", bodyJson)
+
     /** 舊雲端沒有這個端點時照 [unsupported] 說（同改階段）。 */
     private suspend fun <B : com.google.protobuf.Message.Builder> postNewer(path: String, bodyJson: String, unsupported: String, into: B): B =
         withContext(Dispatchers.IO) {

@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是十種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -62,6 +62,7 @@ private static final long serialVersionUID = 0L;
     REVISE_LETTER(7),
     RENAME_BRAND(8),
     SET_EXPECTED_CLOSE(9),
+    SET_PROGRESS(10),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -88,6 +89,7 @@ private static final long serialVersionUID = 0L;
         case 7: return REVISE_LETTER;
         case 8: return RENAME_BRAND;
         case 9: return SET_EXPECTED_CLOSE;
+        case 10: return SET_PROGRESS;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -382,6 +384,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
   }
 
+  public static final int SET_PROGRESS_FIELD_NUMBER = 10;
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   * @return Whether the setProgress field is set.
+   */
+  @java.lang.Override
+  public boolean hasSetProgress() {
+    return itemCase_ == 10;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   * @return The setProgress.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSetProgress getSetProgress() {
+    if (itemCase_ == 10) {
+       return (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder getSetProgressOrBuilder() {
+    if (itemCase_ == 10) {
+       return (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -422,6 +455,9 @@ private static final long serialVersionUID = 0L;
     }
     if (itemCase_ == 9) {
       output.writeMessage(9, (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_);
+    }
+    if (itemCase_ == 10) {
+      output.writeMessage(10, (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -467,6 +503,10 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 9) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(9, (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_);
+    }
+    if (itemCase_ == 10) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -521,6 +561,10 @@ private static final long serialVersionUID = 0L;
         if (!getSetExpectedClose()
             .equals(other.getSetExpectedClose())) return false;
         break;
+      case 10:
+        if (!getSetProgress()
+            .equals(other.getSetProgress())) return false;
+        break;
       case 0:
       default:
     }
@@ -571,6 +615,10 @@ private static final long serialVersionUID = 0L;
       case 9:
         hash = (37 * hash) + SET_EXPECTED_CLOSE_FIELD_NUMBER;
         hash = (53 * hash) + getSetExpectedClose().hashCode();
+        break;
+      case 10:
+        hash = (37 * hash) + SET_PROGRESS_FIELD_NUMBER;
+        hash = (53 * hash) + getSetProgress().hashCode();
         break;
       case 0:
       default:
@@ -674,7 +722,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是十種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -736,6 +784,9 @@ private static final long serialVersionUID = 0L;
       }
       if (setExpectedCloseBuilder_ != null) {
         setExpectedCloseBuilder_.clear();
+      }
+      if (setProgressBuilder_ != null) {
+        setProgressBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -814,6 +865,10 @@ private static final long serialVersionUID = 0L;
           setExpectedCloseBuilder_ != null) {
         result.item_ = setExpectedCloseBuilder_.build();
       }
+      if (itemCase_ == 10 &&
+          setProgressBuilder_ != null) {
+        result.item_ = setProgressBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -863,6 +918,10 @@ private static final long serialVersionUID = 0L;
         }
         case SET_EXPECTED_CLOSE: {
           mergeSetExpectedClose(other.getSetExpectedClose());
+          break;
+        }
+        case SET_PROGRESS: {
+          mergeSetProgress(other.getSetProgress());
           break;
         }
         case ITEM_NOT_SET: {
@@ -958,6 +1017,13 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 9;
               break;
             } // case 74
+            case 82: {
+              input.readMessage(
+                  internalGetSetProgressFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 10;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2266,6 +2332,148 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 9;
       onChanged();
       return setExpectedCloseBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSetProgress, com.toptomcruise.missy.v2.DealUpdateSetProgress.Builder, com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder> setProgressBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     * @return Whether the setProgress field is set.
+     */
+    @java.lang.Override
+    public boolean hasSetProgress() {
+      return itemCase_ == 10;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     * @return The setProgress.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateSetProgress getSetProgress() {
+      if (setProgressBuilder_ == null) {
+        if (itemCase_ == 10) {
+          return (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+      } else {
+        if (itemCase_ == 10) {
+          return setProgressBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    public Builder setSetProgress(com.toptomcruise.missy.v2.DealUpdateSetProgress value) {
+      if (setProgressBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        setProgressBuilder_.setMessage(value);
+      }
+      itemCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    public Builder setSetProgress(
+        com.toptomcruise.missy.v2.DealUpdateSetProgress.Builder builderForValue) {
+      if (setProgressBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        setProgressBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    public Builder mergeSetProgress(com.toptomcruise.missy.v2.DealUpdateSetProgress value) {
+      if (setProgressBuilder_ == null) {
+        if (itemCase_ == 10 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateSetProgress.newBuilder((com.toptomcruise.missy.v2.DealUpdateSetProgress) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 10) {
+          setProgressBuilder_.mergeFrom(value);
+        } else {
+          setProgressBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    public Builder clearSetProgress() {
+      if (setProgressBuilder_ == null) {
+        if (itemCase_ == 10) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 10) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        setProgressBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSetProgress.Builder getSetProgressBuilder() {
+      return internalGetSetProgressFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder getSetProgressOrBuilder() {
+      if ((itemCase_ == 10) && (setProgressBuilder_ != null)) {
+        return setProgressBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 10) {
+          return (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetProgress set_progress = 10 [json_name = "setProgress"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSetProgress, com.toptomcruise.missy.v2.DealUpdateSetProgress.Builder, com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder> 
+        internalGetSetProgressFieldBuilder() {
+      if (setProgressBuilder_ == null) {
+        if (!(itemCase_ == 10)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateSetProgress.getDefaultInstance();
+        }
+        setProgressBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateSetProgress, com.toptomcruise.missy.v2.DealUpdateSetProgress.Builder, com.toptomcruise.missy.v2.DealUpdateSetProgressOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateSetProgress) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 10;
+      onChanged();
+      return setProgressBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

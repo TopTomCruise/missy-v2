@@ -31,6 +31,7 @@ private static final long serialVersionUID = 0L;
     entries_ = java.util.Collections.emptyList();
     dismissedItemIds_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    candidates_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -50,7 +51,7 @@ private static final long serialVersionUID = 0L;
   private long revision_ = 0L;
   /**
    * <pre>
-   * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+   * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
    * </pre>
    *
    * <code>int64 revision = 1 [json_name = "revision"];</code>
@@ -155,6 +156,67 @@ private static final long serialVersionUID = 0L;
     return dismissedItemIds_.getByteString(index);
   }
 
+  public static final int CANDIDATES_FIELD_NUMBER = 4;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate> candidates_;
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate> getCandidatesList() {
+    return candidates_;
+  }
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder> 
+      getCandidatesOrBuilderList() {
+    return candidates_;
+  }
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  @java.lang.Override
+  public int getCandidatesCount() {
+    return candidates_.size();
+  }
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgressCandidate getCandidates(int index) {
+    return candidates_.get(index);
+  }
+  /**
+   * <pre>
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder getCandidatesOrBuilder(
+      int index) {
+    return candidates_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -177,6 +239,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < dismissedItemIds_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, dismissedItemIds_.getRaw(i));
+    }
+    for (int i = 0; i < candidates_.size(); i++) {
+      output.writeMessage(4, candidates_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -203,6 +268,10 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getDismissedItemIdsList().size();
     }
+    for (int i = 0; i < candidates_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(4, candidates_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -224,6 +293,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getEntriesList())) return false;
     if (!getDismissedItemIdsList()
         .equals(other.getDismissedItemIdsList())) return false;
+    if (!getCandidatesList()
+        .equals(other.getCandidatesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -245,6 +316,10 @@ private static final long serialVersionUID = 0L;
     if (getDismissedItemIdsCount() > 0) {
       hash = (37 * hash) + DISMISSED_ITEM_IDS_FIELD_NUMBER;
       hash = (53 * hash) + getDismissedItemIdsList().hashCode();
+    }
+    if (getCandidatesCount() > 0) {
+      hash = (37 * hash) + CANDIDATES_FIELD_NUMBER;
+      hash = (53 * hash) + getCandidatesList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -387,6 +462,13 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000002);
       dismissedItemIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      if (candidatesBuilder_ == null) {
+        candidates_ = java.util.Collections.emptyList();
+      } else {
+        candidates_ = null;
+        candidatesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000008);
       return this;
     }
 
@@ -428,6 +510,15 @@ private static final long serialVersionUID = 0L;
         result.entries_ = entries_;
       } else {
         result.entries_ = entriesBuilder_.build();
+      }
+      if (candidatesBuilder_ == null) {
+        if (((bitField0_ & 0x00000008) != 0)) {
+          candidates_ = java.util.Collections.unmodifiableList(candidates_);
+          bitField0_ = (bitField0_ & ~0x00000008);
+        }
+        result.candidates_ = candidates_;
+      } else {
+        result.candidates_ = candidatesBuilder_.build();
       }
     }
 
@@ -493,6 +584,32 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
+      if (candidatesBuilder_ == null) {
+        if (!other.candidates_.isEmpty()) {
+          if (candidates_.isEmpty()) {
+            candidates_ = other.candidates_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+          } else {
+            ensureCandidatesIsMutable();
+            candidates_.addAll(other.candidates_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.candidates_.isEmpty()) {
+          if (candidatesBuilder_.isEmpty()) {
+            candidatesBuilder_.dispose();
+            candidatesBuilder_ = null;
+            candidates_ = other.candidates_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+            candidatesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetCandidatesFieldBuilder() : null;
+          } else {
+            candidatesBuilder_.addAllMessages(other.candidates_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -543,6 +660,19 @@ private static final long serialVersionUID = 0L;
               dismissedItemIds_.add(s);
               break;
             } // case 26
+            case 34: {
+              com.toptomcruise.missy.v2.DealProgressCandidate m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DealProgressCandidate.parser(),
+                      extensionRegistry);
+              if (candidatesBuilder_ == null) {
+                ensureCandidatesIsMutable();
+                candidates_.add(m);
+              } else {
+                candidatesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 34
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -563,7 +693,7 @@ private static final long serialVersionUID = 0L;
     private long revision_ ;
     /**
      * <pre>
-     * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+     * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
      * </pre>
      *
      * <code>int64 revision = 1 [json_name = "revision"];</code>
@@ -575,7 +705,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+     * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
      * </pre>
      *
      * <code>int64 revision = 1 [json_name = "revision"];</code>
@@ -591,7 +721,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+     * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
      * </pre>
      *
      * <code>int64 revision = 1 [json_name = "revision"];</code>
@@ -989,6 +1119,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000004;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate> candidates_ =
+      java.util.Collections.emptyList();
+    private void ensureCandidatesIsMutable() {
+      if (!((bitField0_ & 0x00000008) != 0)) {
+        candidates_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DealProgressCandidate>(candidates_);
+        bitField0_ |= 0x00000008;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgressCandidate, com.toptomcruise.missy.v2.DealProgressCandidate.Builder, com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder> candidatesBuilder_;
+
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate> getCandidatesList() {
+      if (candidatesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(candidates_);
+      } else {
+        return candidatesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public int getCandidatesCount() {
+      if (candidatesBuilder_ == null) {
+        return candidates_.size();
+      } else {
+        return candidatesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressCandidate getCandidates(int index) {
+      if (candidatesBuilder_ == null) {
+        return candidates_.get(index);
+      } else {
+        return candidatesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder setCandidates(
+        int index, com.toptomcruise.missy.v2.DealProgressCandidate value) {
+      if (candidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCandidatesIsMutable();
+        candidates_.set(index, value);
+        onChanged();
+      } else {
+        candidatesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder setCandidates(
+        int index, com.toptomcruise.missy.v2.DealProgressCandidate.Builder builderForValue) {
+      if (candidatesBuilder_ == null) {
+        ensureCandidatesIsMutable();
+        candidates_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        candidatesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder addCandidates(com.toptomcruise.missy.v2.DealProgressCandidate value) {
+      if (candidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCandidatesIsMutable();
+        candidates_.add(value);
+        onChanged();
+      } else {
+        candidatesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder addCandidates(
+        int index, com.toptomcruise.missy.v2.DealProgressCandidate value) {
+      if (candidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCandidatesIsMutable();
+        candidates_.add(index, value);
+        onChanged();
+      } else {
+        candidatesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder addCandidates(
+        com.toptomcruise.missy.v2.DealProgressCandidate.Builder builderForValue) {
+      if (candidatesBuilder_ == null) {
+        ensureCandidatesIsMutable();
+        candidates_.add(builderForValue.build());
+        onChanged();
+      } else {
+        candidatesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder addCandidates(
+        int index, com.toptomcruise.missy.v2.DealProgressCandidate.Builder builderForValue) {
+      if (candidatesBuilder_ == null) {
+        ensureCandidatesIsMutable();
+        candidates_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        candidatesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder addAllCandidates(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DealProgressCandidate> values) {
+      if (candidatesBuilder_ == null) {
+        ensureCandidatesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, candidates_);
+        onChanged();
+      } else {
+        candidatesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder clearCandidates() {
+      if (candidatesBuilder_ == null) {
+        candidates_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000008);
+        onChanged();
+      } else {
+        candidatesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public Builder removeCandidates(int index) {
+      if (candidatesBuilder_ == null) {
+        ensureCandidatesIsMutable();
+        candidates_.remove(index);
+        onChanged();
+      } else {
+        candidatesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressCandidate.Builder getCandidatesBuilder(
+        int index) {
+      return internalGetCandidatesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder getCandidatesOrBuilder(
+        int index) {
+      if (candidatesBuilder_ == null) {
+        return candidates_.get(index);  } else {
+        return candidatesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder> 
+         getCandidatesOrBuilderList() {
+      if (candidatesBuilder_ != null) {
+        return candidatesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(candidates_);
+      }
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressCandidate.Builder addCandidatesBuilder() {
+      return internalGetCandidatesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DealProgressCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressCandidate.Builder addCandidatesBuilder(
+        int index) {
+      return internalGetCandidatesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DealProgressCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DealProgressCandidate candidates = 4 [json_name = "candidates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DealProgressCandidate.Builder> 
+         getCandidatesBuilderList() {
+      return internalGetCandidatesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgressCandidate, com.toptomcruise.missy.v2.DealProgressCandidate.Builder, com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder> 
+        internalGetCandidatesFieldBuilder() {
+      if (candidatesBuilder_ == null) {
+        candidatesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DealProgressCandidate, com.toptomcruise.missy.v2.DealProgressCandidate.Builder, com.toptomcruise.missy.v2.DealProgressCandidateOrBuilder>(
+                candidates_,
+                ((bitField0_ & 0x00000008) != 0),
+                getParentForChildren(),
+                isClean());
+        candidates_ = null;
+      }
+      return candidatesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealProgress)

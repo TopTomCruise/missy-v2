@@ -240,6 +240,7 @@ class CapabilityMatrixTest {
             "android:T1Actions.discardStatusUpdate",
             "android:T1Actions.openStatusPager",
             "android:T1Actions.openStatusPagerAt",
+            "android:T1Actions.chooseStatusProgress",
             "android:T1Actions.closeStatusPager",
             "android:T1Actions.finishStatusStamp",
             "android:T1Actions.openCalendarSettings",

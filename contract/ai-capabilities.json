@@ -356,16 +356,27 @@
     },
     {
       "action": "deal.setProgress",
-      "ai": "planned",
-      "ticket": "#413",
-      "evidence": "推進清單的勾選、備註與條件填值目前只有畫面操作；「更新狀況」與會後草稿的建議在同一張票的第二段。",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 set_progress 建議只在訊息明講清單上那一項做完或條件講定時提出；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 套用手機點名的項目，已經填過不同值的要你選「用這次」。備註與手動勾填走 progress 端點；會後草稿（cloud/src/draftProtocol.ts 的 progress）的建議另見 deal.decideProgressCandidate。",
       "sources": [
         "android:T1Actions.checkDealProgress",
         "android:T1Actions.saveDealTerm",
         "android:DealProgressController.check",
         "android:DealProgressController.saveTerm",
         "android:DealProgressController.undo",
-        "cloud:POST /v1/deals/:dealId/progress"
+        "cloud:POST /v1/deals/:dealId/progress",
+        "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"
+      ]
+    },
+    {
+      "action": "deal.decideProgressCandidate",
+      "ai": "planned",
+      "ticket": "#413",
+      "evidence": "會後草稿（cloud/src/draftProtocol.ts 的 progress）建議勾哪一項或填哪個條件；確認、不採用、留目前與復原只有畫面按鈕，對話裡還不能做。",
+      "sources": [
+        "android:T1Actions.decideProgressCandidate",
+        "android:DealProgressController.decide",
+        "cloud:POST /v1/deals/:dealId/progress/candidates"
       ]
     },
     {

@@ -31,7 +31,11 @@ import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { DismissDealStageSuggestionSchema, SetDealProgressSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import {
+  DecideDealProgressCandidateSchema,
+  DismissDealStageSuggestionSchema,
+  SetDealProgressSchema,
+} from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
@@ -1363,6 +1367,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/progress", name: "deal_progress_set" }, async (c) => {
     const raw = await checkedBody(c, SetDealProgressSchema);
     const result = await durableObject(c).setDealProgress(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/progress/candidates", name: "deal_progress_decide" }, async (c) => {
+    const raw = await checkedBody(c, DecideDealProgressCandidateSchema);
+    const result = await durableObject(c).decideProgressCandidate(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

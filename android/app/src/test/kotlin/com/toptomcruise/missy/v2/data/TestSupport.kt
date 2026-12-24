@@ -1322,12 +1322,18 @@ class FakeCloudApi : CloudApi {
         val letters: MutableList<com.toptomcruise.missy.v2.Letter> = mutableListOf(),
         /** 票 #412：雲端目前的預期成交日。 */
         var expectedClose: com.toptomcruise.missy.v2.ExpectedClose = com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance(),
+        /** 票 #413：雲端目前的推進清單。 */
+        var progress: com.toptomcruise.missy.v2.DealProgress = com.toptomcruise.missy.v2.DealProgress.getDefaultInstance(),
     )
 
     data class UpdateCreateCall(val dealId: String, val text: String, val clientMutationId: String)
     data class UpdateApplyCall(val dealId: String, val suggestionId: String, val clientMutationId: String, val bodyJson: String)
 
     val updateDeals = LinkedHashMap<String, UpdateDealState>()
+    /** 票 #413：要補讀案子的測試才接上；沒接上照舊回 404。 */
+    var dealSnapshotReply: ((String) -> com.toptomcruise.missy.v2.DealSnapshot)? = null
+    override suspend fun dealSnapshot(dealId: String): com.toptomcruise.missy.v2.DealSnapshot =
+        dealSnapshotReply?.invoke(dealId) ?: super.dealSnapshot(dealId)
     val updateCreateCalls = mutableListOf<UpdateCreateCall>()
     val updateModelCalls = mutableListOf<UpdateCreateCall>()
     val updateSuggestions = LinkedHashMap<String, DealUpdateSuggestion>()
@@ -1698,6 +1704,36 @@ class FakeCloudApi : CloudApi {
                             .apply { if (changed) setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED) }
                             .build()
                     }
+                    item.hasSetProgress() -> {
+                        // 照雲端：只套手機點名的那幾項；版本對不上的不蓋。
+                        val wanted = item.setProgress
+                        val entries = state.progress.entriesList.associateBy { it.itemId }.toMutableMap()
+                        val current = entries[wanted.itemId]
+                        val skip = when {
+                            index !in body.progressIndexesList -> DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_NOT_CHOSEN
+                            (current?.revision ?: 0L) != wanted.baseRevision -> DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED
+                            else -> null
+                        }
+                        if (skip == null) {
+                            entries[wanted.itemId] = com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
+                                .setItemId(wanted.itemId)
+                                .apply { if (wanted.hasValue()) value = wanted.value else done = true }
+                                .setRevision(wanted.baseRevision + 1)
+                                .setRecordedAt(timestampFromEpochMillis(now))
+                                .build()
+                            state.progress = state.progress.toBuilder()
+                                .setRevision(state.progress.revision + 1)
+                                .clearEntries()
+                                .addAllEntries(entries.values)
+                                .build()
+                        }
+                        results += DealUpdateApplyItemResult.newBuilder()
+                            .setIndex(index)
+                            .setItem(item)
+                            .setApplied(skip == null)
+                            .apply { if (skip != null) setReason(skip) }
+                            .build()
+                    }
                     item.hasAnswerPending() -> {
                         val skip = answerPendingInState(
                             state,
@@ -1804,6 +1840,7 @@ class FakeCloudApi : CloudApi {
             .addAllTodos(state.todos)
             .addAllLetters(updatedLetters)
             .setExpectedClose(state.expectedClose)
+            .apply { if (state.progress.revision > 0) progress = state.progress }
             .build()
         updateAppliedBySuggestion[suggestionId] = result
         updateApplyReceipts[clientId] = result

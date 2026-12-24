@@ -3,8 +3,9 @@
  * 會後草稿評測：吃一份「逐字稿行＋會議時間」JSON，跑一次真的 OpenKodo，
  * 印出耗時、用量、各區塊數量與被丟掉的原因。
  *
- * 這個檔案刻意直接 import 正式路徑的 `draftProtocol.ts`：prompt、行號查表、
+ * 這個檔案刻意直接載入正式路徑的 `draftProtocol.ts`：prompt、行號查表、
  * 逐項解析與 production 是同一份程式，不在評測腳本裡另外複製。
+ * 它讀推進清單（JSON）與契約產生碼，所以跟 `dealUpdateEval.mjs` 一樣經 vite 載入。
  *
  * 用法：
  *   OPENKODO_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
@@ -16,16 +17,25 @@
  */
 import { readFile } from "node:fs/promises";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 
-import { resolveDraftRecipients, selectDraftContacts } from "../src/draftContacts.ts";
-import {
+const server = await createServer({
+  root: fileURLToPath(new URL("..", import.meta.url)),
+  configFile: false,
+  server: { middlewareMode: true, ws: false, watch: null },
+  appType: "custom",
+  logLevel: "error",
+});
+const { resolveDraftRecipients, selectDraftContacts } = await server.ssrLoadModule("/src/draftContacts.ts");
+const {
   buildDraftUserMessage,
   draftSystemPrompt,
   compileDraftLines,
   estimateDraftTokens,
   materializeDraftPlanWithDiagnostics,
-} from "../src/draftProtocol.ts";
-import { whitelistedSpecs } from "../src/providers/zdr.ts";
+} = await server.ssrLoadModule("/src/draftProtocol.ts");
+const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
 
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
@@ -403,7 +413,9 @@ async function main() {
   process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = 1;
-});
+main()
+  .catch((error) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  })
+  .finally(() => server.close());

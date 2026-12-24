@@ -3,6 +3,7 @@ import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
+import { forgetDraftProgress } from "./dealProgress";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -21,6 +22,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   evidence: "delete", // MEDDIC 依據
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
   draft_close_estimate: "delete", // 這場估的成交日與那句話
+  draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
 };
 
 type Row = Record<string, string | number | null>;
@@ -80,7 +82,9 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   for (const letterId of letterIds) sql.exec("DELETE FROM suggestion WHERE letter_id = ?", letterId);
 
   // 你採用過的成交日留著、原句清掉；要在刪估計之前做，才知道哪一案的版本要前進。
-  forgetDraftQuotes(sql, draftId, typeof draft["deal_id"] === "string" ? draft["deal_id"] : null);
+  const assignedDealId = typeof draft["deal_id"] === "string" ? draft["deal_id"] : null;
+  forgetDraftQuotes(sql, draftId, assignedDealId);
+  forgetDraftProgress(sql, draftId, assignedDealId); // 回執裡的建議要在下面整張刪回執之前拿掉
 
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);
@@ -152,6 +156,7 @@ function targetOf(item: DealUpdatePlanItem): string {
     case "rename_brand":
     // 依據是業務在「更新狀況」打的字，不是錄音整理出的。
     case "set_expected_close":
+    case "set_progress":
       return "";
   }
 }

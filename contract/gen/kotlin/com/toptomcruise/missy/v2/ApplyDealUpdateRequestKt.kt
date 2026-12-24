@@ -60,7 +60,100 @@ public object ApplyDealUpdateRequestKt {
 
     public val ApplyDealUpdateRequestKt.Dsl.mutationOrNull: com.toptomcruise.missy.v2.MutationRef?
       get() = _builder.mutationOrNull
-  }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class ProgressIndexesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     */
+     public val progressIndexes: com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.progressIndexesList
+      )
+    /**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     * @param value The progressIndexes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addProgressIndexes")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.add(value: kotlin.Int) {
+      _builder.addProgressIndexes(value)
+    }/**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     * @param value The progressIndexes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignProgressIndexes")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.plusAssign(value: kotlin.Int) {
+      add(value)
+    }/**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     * @param values The progressIndexes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllProgressIndexes")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.addAll(values: kotlin.collections.Iterable<kotlin.Int>) {
+      _builder.addAllProgressIndexes(values)
+    }/**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     * @param values The progressIndexes to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllProgressIndexes")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.plusAssign(values: kotlin.collections.Iterable<kotlin.Int>) {
+      addAll(values)
+    }/**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     * @param index The index to set the value at.
+     * @param value The progressIndexes to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setProgressIndexes")
+    public operator fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.set(index: kotlin.Int, value: kotlin.Int) {
+      _builder.setProgressIndexes(index, value)
+    }/**
+     * ```
+     * 要套用的推進清單建議是第幾項（0 起算）；沒點名的 set_progress 不套用。
+     * ```
+     *
+     * `repeated uint32 progress_indexes = 2 [json_name = "progressIndexes"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearProgressIndexes")
+    public fun com.google.protobuf.kotlin.DslList<kotlin.Int, ProgressIndexesProxy>.clear() {
+      _builder.clearProgressIndexes()
+    }}
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.ApplyDealUpdateRequest.copy(block: `com.toptomcruise.missy.v2`.ApplyDealUpdateRequestKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.ApplyDealUpdateRequest =

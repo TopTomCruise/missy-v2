@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal_progress.proto.
  */
 export const file_missy_v2_deal_progress: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi9kZWFsX3Byb2dyZXNzLnByb3RvEghtaXNzeS52MiJvChBEZWFsUGF5bWVudFRlcm1zEjAKBm9wdGlvbhgBIAEoDjIgLm1pc3N5LnYyLkRlYWxQYXltZW50VGVybXNPcHRpb24SEQoEZGF5cxgCIAEoBUgAiAEBEg0KBW90aGVyGAMgASgJQgcKBV9kYXlzIqoBCg1EZWFsVGVybVZhbHVlEg4KBGRhdGUYASABKAlIABIOCgR0ZXh0GAIgASgJSAASMwoNcGF5bWVudF90ZXJtcxgDIAEoCzIaLm1pc3N5LnYyLkRlYWxQYXltZW50VGVybXNIABI7Cg5wYXltZW50X21ldGhvZBgEIAEoDjIhLm1pc3N5LnYyLkRlYWxQYXltZW50TWV0aG9kT3B0aW9uSABCBwoFdmFsdWUiqwEKEURlYWxQcm9ncmVzc0VudHJ5Eg8KB2l0ZW1faWQYASABKAkSDAoEZG9uZRgCIAEoCBIMCgRub3RlGAMgASgJEiYKBXZhbHVlGAQgASgLMhcubWlzc3kudjIuRGVhbFRlcm1WYWx1ZRIQCghyZXZpc2lvbhgFIAEoAxIvCgtyZWNvcmRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiagoMRGVhbFByb2dyZXNzEhAKCHJldmlzaW9uGAEgASgDEiwKB2VudHJpZXMYAiADKAsyGy5taXNzeS52Mi5EZWFsUHJvZ3Jlc3NFbnRyeRIaChJkaXNtaXNzZWRfaXRlbV9pZHMYAyADKAkiPgoPRGVhbEFjdGlvbkNoZWNrEgwKBGRvbmUYASABKAgSDAoEbm90ZRgCIAEoCRIPCgdyZXN0b3JlGAMgASgIIrsBCg9TZXREZWFsUHJvZ3Jlc3MSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIPCgdpdGVtX2lkGAIgASgJEioKBWNoZWNrGAMgASgLMhkubWlzc3kudjIuRGVhbEFjdGlvbkNoZWNrSAASJwoEdGVybRgEIAEoCzIXLm1pc3N5LnYyLkRlYWxUZXJtVmFsdWVIABIPCgVjbGVhchgFIAEoCEgAQggKBmNoYW5nZSJhChpEaXNtaXNzRGVhbFN0YWdlU3VnZ2VzdGlvbhInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhoKEmNvbXBsZXRlZF9pdGVtX2lkcxgCIAMoCSJqChpEZWFsUHJvZ3Jlc3NNdXRhdGlvblJlc3VsdBIiCgdyZWNlaXB0GAEgASgLMhEubWlzc3kudjIuUmVjZWlwdBIoCghwcm9ncmVzcxgCIAEoCzIWLm1pc3N5LnYyLkRlYWxQcm9ncmVzcyr0AQoWRGVhbFBheW1lbnRUZXJtc09wdGlvbhIpCiVERUFMX1BBWU1FTlRfVEVSTVNfT1BUSU9OX1VOU1BFQ0lGSUVEEAASJQohREVBTF9QQVlNRU5UX1RFUk1TX09QVElPTl9QUkVQQUlEEAESLworREVBTF9QQVlNRU5UX1RFUk1TX09QVElPTl9JTlZPSUNFX1RIRU5fREFZUxACEjIKLkRFQUxfUEFZTUVOVF9URVJNU19PUFRJT05fQUNDRVBUQU5DRV9USEVOX0RBWVMQAxIjCh9ERUFMX1BBWU1FTlRfVEVSTVNfT1BUSU9OX09USEVSEAQqwAEKF0RlYWxQYXltZW50TWV0aG9kT3B0aW9uEioKJkRFQUxfUEFZTUVOVF9NRVRIT0RfT1BUSU9OX1VOU1BFQ0lGSUVEEAASLAooREVBTF9QQVlNRU5UX01FVEhPRF9PUFRJT05fQkFOS19UUkFOU0ZFUhABEiUKIURFQUxfUEFZTUVOVF9NRVRIT0RfT1BUSU9OX0NIRVFVRRACEiQKIERFQUxfUEFZTUVOVF9NRVRIT0RfT1BUSU9OX09USEVSEANCdQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIRRGVhbFByb2dyZXNzUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
+  fileDesc("ChxtaXNzeS92Mi9kZWFsX3Byb2dyZXNzLnByb3RvEghtaXNzeS52MiJvChBEZWFsUGF5bWVudFRlcm1zEjAKBm9wdGlvbhgBIAEoDjIgLm1pc3N5LnYyLkRlYWxQYXltZW50VGVybXNPcHRpb24SEQoEZGF5cxgCIAEoBUgAiAEBEg0KBW90aGVyGAMgASgJQgcKBV9kYXlzIqoBCg1EZWFsVGVybVZhbHVlEg4KBGRhdGUYASABKAlIABIOCgR0ZXh0GAIgASgJSAASMwoNcGF5bWVudF90ZXJtcxgDIAEoCzIaLm1pc3N5LnYyLkRlYWxQYXltZW50VGVybXNIABI7Cg5wYXltZW50X21ldGhvZBgEIAEoDjIhLm1pc3N5LnYyLkRlYWxQYXltZW50TWV0aG9kT3B0aW9uSABCBwoFdmFsdWUiqwEKEURlYWxQcm9ncmVzc0VudHJ5Eg8KB2l0ZW1faWQYASABKAkSDAoEZG9uZRgCIAEoCBIMCgRub3RlGAMgASgJEiYKBXZhbHVlGAQgASgLMhcubWlzc3kudjIuRGVhbFRlcm1WYWx1ZRIQCghyZXZpc2lvbhgFIAEoAxIvCgtyZWNvcmRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi1wEKFURlYWxQcm9ncmVzc0NhbmRpZGF0ZRIQCghkcmFmdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJEiYKBXZhbHVlGAMgASgLMhcubWlzc3kudjIuRGVhbFRlcm1WYWx1ZRINCgVxdW90ZRgEIAEoCRIvCgtvY2N1cnJlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoFc3RhdGUYBiABKA4yJC5taXNzeS52Mi5EZWFsUHJvZ3Jlc3NDYW5kaWRhdGVTdGF0ZSKfAQoMRGVhbFByb2dyZXNzEhAKCHJldmlzaW9uGAEgASgDEiwKB2VudHJpZXMYAiADKAsyGy5taXNzeS52Mi5EZWFsUHJvZ3Jlc3NFbnRyeRIaChJkaXNtaXNzZWRfaXRlbV9pZHMYAyADKAkSMwoKY2FuZGlkYXRlcxgEIAMoCzIfLm1pc3N5LnYyLkRlYWxQcm9ncmVzc0NhbmRpZGF0ZSI+Cg9EZWFsQWN0aW9uQ2hlY2sSDAoEZG9uZRgBIAEoCBIMCgRub3RlGAIgASgJEg8KB3Jlc3RvcmUYAyABKAgiuwEKD1NldERlYWxQcm9ncmVzcxInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEg8KB2l0ZW1faWQYAiABKAkSKgoFY2hlY2sYAyABKAsyGS5taXNzeS52Mi5EZWFsQWN0aW9uQ2hlY2tIABInCgR0ZXJtGAQgASgLMhcubWlzc3kudjIuRGVhbFRlcm1WYWx1ZUgAEg8KBWNsZWFyGAUgASgISABCCAoGY2hhbmdlImEKGkRpc21pc3NEZWFsU3RhZ2VTdWdnZXN0aW9uEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSGgoSY29tcGxldGVkX2l0ZW1faWRzGAIgAygJIpsBChtEZWNpZGVEZWFsUHJvZ3Jlc3NDYW5kaWRhdGUSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIQCghkcmFmdF9pZBgCIAEoCRIPCgdpdGVtX2lkGAMgASgJEjAKCGRlY2lzaW9uGAQgASgOMh4ubWlzc3kudjIuRGVhbFByb2dyZXNzRGVjaXNpb24iagoaRGVhbFByb2dyZXNzTXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSKAoIcHJvZ3Jlc3MYAiABKAsyFi5taXNzeS52Mi5EZWFsUHJvZ3Jlc3Mq9AEKFkRlYWxQYXltZW50VGVybXNPcHRpb24SKQolREVBTF9QQVlNRU5UX1RFUk1TX09QVElPTl9VTlNQRUNJRklFRBAAEiUKIURFQUxfUEFZTUVOVF9URVJNU19PUFRJT05fUFJFUEFJRBABEi8KK0RFQUxfUEFZTUVOVF9URVJNU19PUFRJT05fSU5WT0lDRV9USEVOX0RBWVMQAhIyCi5ERUFMX1BBWU1FTlRfVEVSTVNfT1BUSU9OX0FDQ0VQVEFOQ0VfVEhFTl9EQVlTEAMSIwofREVBTF9QQVlNRU5UX1RFUk1TX09QVElPTl9PVEhFUhAEKsABChdEZWFsUGF5bWVudE1ldGhvZE9wdGlvbhIqCiZERUFMX1BBWU1FTlRfTUVUSE9EX09QVElPTl9VTlNQRUNJRklFRBAAEiwKKERFQUxfUEFZTUVOVF9NRVRIT0RfT1BUSU9OX0JBTktfVFJBTlNGRVIQARIlCiFERUFMX1BBWU1FTlRfTUVUSE9EX09QVElPTl9DSEVRVUUQAhIkCiBERUFMX1BBWU1FTlRfTUVUSE9EX09QVElPTl9PVEhFUhADKvcBChpEZWFsUHJvZ3Jlc3NDYW5kaWRhdGVTdGF0ZRItCilERUFMX1BST0dSRVNTX0NBTkRJREFURV9TVEFURV9VTlNQRUNJRklFRBAAEikKJURFQUxfUFJPR1JFU1NfQ0FORElEQVRFX1NUQVRFX1BFTkRJTkcQARIrCidERUFMX1BST0dSRVNTX0NBTkRJREFURV9TVEFURV9DT05GSVJNRUQQAhIqCiZERUFMX1BST0dSRVNTX0NBTkRJREFURV9TVEFURV9SRUpFQ1RFRBADEiYKIkRFQUxfUFJPR1JFU1NfQ0FORElEQVRFX1NUQVRFX0tFUFQQBCrKAQoURGVhbFByb2dyZXNzRGVjaXNpb24SJgoiREVBTF9QUk9HUkVTU19ERUNJU0lPTl9VTlNQRUNJRklFRBAAEiIKHkRFQUxfUFJPR1JFU1NfREVDSVNJT05fQ09ORklSTRABEiEKHURFQUxfUFJPR1JFU1NfREVDSVNJT05fUkVKRUNUEAISHwobREVBTF9QUk9HUkVTU19ERUNJU0lPTl9LRUVQEAMSIgoeREVBTF9QUk9HUkVTU19ERUNJU0lPTl9SRVNUT1JFEARCdQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIRRGVhbFByb2dyZXNzUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.DealPaymentTerms
@@ -145,11 +145,61 @@ export const DealProgressEntrySchema: GenMessage<DealProgressEntry> = /*@__PURE_
   messageDesc(file_missy_v2_deal_progress, 2);
 
 /**
+ * 會後草稿讀到客戶講的事，建議勾一項或填一個條件；按了才算。一場同一項一筆。
+ *
+ * @generated from message missy.v2.DealProgressCandidate
+ */
+export type DealProgressCandidate = Message<"missy.v2.DealProgressCandidate"> & {
+  /**
+   * @generated from field: string draft_id = 1;
+   */
+  draftId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+
+  /**
+   * 勾選類沒有
+   *
+   * @generated from field: missy.v2.DealTermValue value = 3;
+   */
+  value?: DealTermValue | undefined;
+
+  /**
+   * 空＝原文已刪
+   *
+   * @generated from field: string quote = 4;
+   */
+  quote: string;
+
+  /**
+   * 那一場什麼時候
+   *
+   * @generated from field: google.protobuf.Timestamp occurred_at = 5;
+   */
+  occurredAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: missy.v2.DealProgressCandidateState state = 6;
+   */
+  state: DealProgressCandidateState;
+};
+
+/**
+ * Describes the message missy.v2.DealProgressCandidate.
+ * Use `create(DealProgressCandidateSchema)` to create a new message.
+ */
+export const DealProgressCandidateSchema: GenMessage<DealProgressCandidate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal_progress, 3);
+
+/**
  * @generated from message missy.v2.DealProgress
  */
 export type DealProgress = Message<"missy.v2.DealProgress"> & {
   /**
-   * 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+   * 這個商機的推進資料版本，任何一項、忽略紀錄或建議變動就前進
    *
    * @generated from field: int64 revision = 1;
    */
@@ -166,6 +216,13 @@ export type DealProgress = Message<"missy.v2.DealProgress"> & {
    * @generated from field: repeated string dismissed_item_ids = 3;
    */
   dismissedItemIds: string[];
+
+  /**
+   * 現在歸在這個商機的那些場次的建議；和上面的現值同一次讀出來。
+   *
+   * @generated from field: repeated missy.v2.DealProgressCandidate candidates = 4;
+   */
+  candidates: DealProgressCandidate[];
 };
 
 /**
@@ -173,7 +230,7 @@ export type DealProgress = Message<"missy.v2.DealProgress"> & {
  * Use `create(DealProgressSchema)` to create a new message.
  */
 export const DealProgressSchema: GenMessage<DealProgress> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_progress, 3);
+  messageDesc(file_missy_v2_deal_progress, 4);
 
 /**
  * @generated from message missy.v2.DealActionCheck
@@ -202,7 +259,7 @@ export type DealActionCheck = Message<"missy.v2.DealActionCheck"> & {
  * Use `create(DealActionCheckSchema)` to create a new message.
  */
 export const DealActionCheckSchema: GenMessage<DealActionCheck> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_progress, 4);
+  messageDesc(file_missy_v2_deal_progress, 5);
 
 /**
  * mutation.entity_id 是 deal_id；base_revision 是那一項的版本（沒動過填 0）。
@@ -251,7 +308,7 @@ export type SetDealProgress = Message<"missy.v2.SetDealProgress"> & {
  * Use `create(SetDealProgressSchema)` to create a new message.
  */
 export const SetDealProgressSchema: GenMessage<SetDealProgress> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_progress, 5);
+  messageDesc(file_missy_v2_deal_progress, 6);
 
 /**
  * 按「忽略」。mutation.entity_id 是 deal_id；base_revision 不看。
@@ -275,7 +332,41 @@ export type DismissDealStageSuggestion = Message<"missy.v2.DismissDealStageSugge
  * Use `create(DismissDealStageSuggestionSchema)` to create a new message.
  */
 export const DismissDealStageSuggestionSchema: GenMessage<DismissDealStageSuggestion> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_progress, 6);
+  messageDesc(file_missy_v2_deal_progress, 7);
+
+/**
+ * mutation.entity_id 是 deal_id；base_revision 是手機看到的那一項版本，只有 CONFIRM 看。
+ *
+ * @generated from message missy.v2.DecideDealProgressCandidate
+ */
+export type DecideDealProgressCandidate = Message<"missy.v2.DecideDealProgressCandidate"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: string draft_id = 2;
+   */
+  draftId: string;
+
+  /**
+   * @generated from field: string item_id = 3;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: missy.v2.DealProgressDecision decision = 4;
+   */
+  decision: DealProgressDecision;
+};
+
+/**
+ * Describes the message missy.v2.DecideDealProgressCandidate.
+ * Use `create(DecideDealProgressCandidateSchema)` to create a new message.
+ */
+export const DecideDealProgressCandidateSchema: GenMessage<DecideDealProgressCandidate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_deal_progress, 8);
 
 /**
  * 版本對不上時 receipt 是 CONFLICT，progress 是現在的樣子。
@@ -299,7 +390,7 @@ export type DealProgressMutationResult = Message<"missy.v2.DealProgressMutationR
  * Use `create(DealProgressMutationResultSchema)` to create a new message.
  */
 export const DealProgressMutationResultSchema: GenMessage<DealProgressMutationResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_deal_progress, 7);
+  messageDesc(file_missy_v2_deal_progress, 9);
 
 /**
  * @generated from enum missy.v2.DealPaymentTermsOption
@@ -377,4 +468,92 @@ export enum DealPaymentMethodOption {
  */
 export const DealPaymentMethodOptionSchema: GenEnum<DealPaymentMethodOption> = /*@__PURE__*/
   enumDesc(file_missy_v2_deal_progress, 1);
+
+/**
+ * @generated from enum missy.v2.DealProgressCandidateState
+ */
+export enum DealProgressCandidateState {
+  /**
+   * @generated from enum value: DEAL_PROGRESS_CANDIDATE_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 待你按
+   *
+   * @generated from enum value: DEAL_PROGRESS_CANDIDATE_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * 已記到品牌
+   *
+   * @generated from enum value: DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED = 2;
+   */
+  CONFIRMED = 2,
+
+  /**
+   * 不採用
+   *
+   * @generated from enum value: DEAL_PROGRESS_CANDIDATE_STATE_REJECTED = 3;
+   */
+  REJECTED = 3,
+
+  /**
+   * 留目前的值
+   *
+   * @generated from enum value: DEAL_PROGRESS_CANDIDATE_STATE_KEPT = 4;
+   */
+  KEPT = 4,
+}
+
+/**
+ * Describes the enum missy.v2.DealProgressCandidateState.
+ */
+export const DealProgressCandidateStateSchema: GenEnum<DealProgressCandidateState> = /*@__PURE__*/
+  enumDesc(file_missy_v2_deal_progress, 2);
+
+/**
+ * @generated from enum missy.v2.DealProgressDecision
+ */
+export enum DealProgressDecision {
+  /**
+   * @generated from enum value: DEAL_PROGRESS_DECISION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 確認／用這次
+   *
+   * @generated from enum value: DEAL_PROGRESS_DECISION_CONFIRM = 1;
+   */
+  CONFIRM = 1,
+
+  /**
+   * 不採用
+   *
+   * @generated from enum value: DEAL_PROGRESS_DECISION_REJECT = 2;
+   */
+  REJECT = 2,
+
+  /**
+   * 留目前
+   *
+   * @generated from enum value: DEAL_PROGRESS_DECISION_KEEP = 3;
+   */
+  KEEP = 3,
+
+  /**
+   * 復原剛剛那一下
+   *
+   * @generated from enum value: DEAL_PROGRESS_DECISION_RESTORE = 4;
+   */
+  RESTORE = 4,
+}
+
+/**
+ * Describes the enum missy.v2.DealProgressDecision.
+ */
+export const DealProgressDecisionSchema: GenEnum<DealProgressDecision> = /*@__PURE__*/
+  enumDesc(file_missy_v2_deal_progress, 3);
 

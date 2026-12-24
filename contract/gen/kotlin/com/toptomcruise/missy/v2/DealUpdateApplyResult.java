@@ -281,6 +281,44 @@ private static final long serialVersionUID = 0L;
     return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
   }
 
+  public static final int PROGRESS_FIELD_NUMBER = 7;
+  private com.toptomcruise.missy.v2.DealProgress progress_;
+  /**
+   * <pre>
+   * 票 #413：建議裡有推進清單項目時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+   * @return Whether the progress field is set.
+   */
+  @java.lang.Override
+  public boolean hasProgress() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <pre>
+   * 票 #413：建議裡有推進清單項目時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+   * @return The progress.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgress getProgress() {
+    return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+  }
+  /**
+   * <pre>
+   * 票 #413：建議裡有推進清單項目時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder() {
+    return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -312,6 +350,9 @@ private static final long serialVersionUID = 0L;
     }
     if (((bitField0_ & 0x00000002) != 0)) {
       output.writeMessage(6, getExpectedClose());
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeMessage(7, getProgress());
     }
     getUnknownFields().writeTo(output);
   }
@@ -346,6 +387,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(6, getExpectedClose());
     }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, getProgress());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -378,6 +423,11 @@ private static final long serialVersionUID = 0L;
     if (hasExpectedClose()) {
       if (!getExpectedClose()
           .equals(other.getExpectedClose())) return false;
+    }
+    if (hasProgress() != other.hasProgress()) return false;
+    if (hasProgress()) {
+      if (!getProgress()
+          .equals(other.getProgress())) return false;
     }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
@@ -413,6 +463,10 @@ private static final long serialVersionUID = 0L;
     if (hasExpectedClose()) {
       hash = (37 * hash) + EXPECTED_CLOSE_FIELD_NUMBER;
       hash = (53 * hash) + getExpectedClose().hashCode();
+    }
+    if (hasProgress()) {
+      hash = (37 * hash) + PROGRESS_FIELD_NUMBER;
+      hash = (53 * hash) + getProgress().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -555,6 +609,7 @@ private static final long serialVersionUID = 0L;
         internalGetTodosFieldBuilder();
         internalGetLettersFieldBuilder();
         internalGetExpectedCloseFieldBuilder();
+        internalGetProgressFieldBuilder();
       }
     }
     @java.lang.Override
@@ -598,6 +653,11 @@ private static final long serialVersionUID = 0L;
       if (expectedCloseBuilder_ != null) {
         expectedCloseBuilder_.dispose();
         expectedCloseBuilder_ = null;
+      }
+      progress_ = null;
+      if (progressBuilder_ != null) {
+        progressBuilder_.dispose();
+        progressBuilder_ = null;
       }
       return this;
     }
@@ -684,6 +744,12 @@ private static final long serialVersionUID = 0L;
             ? expectedClose_
             : expectedCloseBuilder_.build();
         to_bitField0_ |= 0x00000002;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.progress_ = progressBuilder_ == null
+            ? progress_
+            : progressBuilder_.build();
+        to_bitField0_ |= 0x00000004;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -810,6 +876,9 @@ private static final long serialVersionUID = 0L;
       if (other.hasExpectedClose()) {
         mergeExpectedClose(other.getExpectedClose());
       }
+      if (other.hasProgress()) {
+        mergeProgress(other.getProgress());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -902,6 +971,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 50
+            case 58: {
+              input.readMessage(
+                  internalGetProgressFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2155,6 +2231,163 @@ private static final long serialVersionUID = 0L;
         expectedClose_ = null;
       }
       return expectedCloseBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.DealProgress progress_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder> progressBuilder_;
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     * @return Whether the progress field is set.
+     */
+    public boolean hasProgress() {
+      return ((bitField0_ & 0x00000040) != 0);
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     * @return The progress.
+     */
+    public com.toptomcruise.missy.v2.DealProgress getProgress() {
+      if (progressBuilder_ == null) {
+        return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+      } else {
+        return progressBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public Builder setProgress(com.toptomcruise.missy.v2.DealProgress value) {
+      if (progressBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        progress_ = value;
+      } else {
+        progressBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public Builder setProgress(
+        com.toptomcruise.missy.v2.DealProgress.Builder builderForValue) {
+      if (progressBuilder_ == null) {
+        progress_ = builderForValue.build();
+      } else {
+        progressBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public Builder mergeProgress(com.toptomcruise.missy.v2.DealProgress value) {
+      if (progressBuilder_ == null) {
+        if (((bitField0_ & 0x00000040) != 0) &&
+          progress_ != null &&
+          progress_ != com.toptomcruise.missy.v2.DealProgress.getDefaultInstance()) {
+          getProgressBuilder().mergeFrom(value);
+        } else {
+          progress_ = value;
+        }
+      } else {
+        progressBuilder_.mergeFrom(value);
+      }
+      if (progress_ != null) {
+        bitField0_ |= 0x00000040;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public Builder clearProgress() {
+      bitField0_ = (bitField0_ & ~0x00000040);
+      progress_ = null;
+      if (progressBuilder_ != null) {
+        progressBuilder_.dispose();
+        progressBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgress.Builder getProgressBuilder() {
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return internalGetProgressFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder() {
+      if (progressBuilder_ != null) {
+        return progressBuilder_.getMessageOrBuilder();
+      } else {
+        return progress_ == null ?
+            com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #413：建議裡有推進清單項目時帶套用後的值
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 7 [json_name = "progress"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder> 
+        internalGetProgressFieldBuilder() {
+      if (progressBuilder_ == null) {
+        progressBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder>(
+                getProgress(),
+                getParentForChildren(),
+                isClean());
+        progress_ = null;
+      }
+      return progressBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateApplyResult)

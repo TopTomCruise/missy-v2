@@ -603,7 +603,7 @@ class MissyRepository(
         editor.rewrites.inFlight,
         label = "draft",
         entityId = draftId,
-    ) { snapshotDraft(draftId) }.onStart {
+    ) { snapshotDraft(draftId)?.withDealProgress(vault, clock.nowMs()) }.refreshingProgress(scope, online, deals).onStart {
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) {
             runCatching { editor.refreshIfNeeded(draftId) }
@@ -695,8 +695,8 @@ class MissyRepository(
                 com.toptomcruise.missy.v2.data.deal.DealUpdateFailure.OTHER,
             )
 
-    fun startStatusUpdateApply(suggestionId: String): String? =
-        deals?.startOnlineStatusApply(suggestionId, connectivity.isOnlineNow())
+    fun startStatusUpdateApply(suggestionId: String, progressIndexes: List<Int> = emptyList()): String? =
+        deals?.startOnlineStatusApply(suggestionId, connectivity.isOnlineNow(), progressIndexes)
 
     fun undoStatusUpdateApply(clientMutationId: String): com.toptomcruise.missy.v2.data.deal.StatusApplyUndo? =
         deals?.undoOnlineStatusApply(clientMutationId)

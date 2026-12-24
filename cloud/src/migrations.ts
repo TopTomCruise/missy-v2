@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 interface Migration {
   readonly version: number;
@@ -497,6 +497,22 @@ const V24: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 會後草稿建議勾推進清單（票 #413）：一場同一項一筆。 */
+const V25: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS draft_progress_candidate (
+     draft_id TEXT NOT NULL,
+     item_id TEXT NOT NULL,
+     value_json TEXT,
+     quote TEXT NOT NULL,
+     occurred_at TEXT NOT NULL,
+     expires_at TEXT NOT NULL,
+     state INTEGER NOT NULL,
+     previous_json TEXT,
+     confirmed_revision INTEGER NOT NULL,
+     PRIMARY KEY (draft_id, item_id)
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -522,6 +538,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 22, statements: V22 },
   { version: 23, statements: V23 },
   { version: 24, statements: V24 },
+  { version: 25, statements: V25 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

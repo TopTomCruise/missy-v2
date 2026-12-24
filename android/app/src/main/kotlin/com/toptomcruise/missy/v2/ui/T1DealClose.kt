@@ -134,7 +134,6 @@ private fun CloseSuggestion(close: ExpectedClose, online: Boolean, busy: Boolean
                 "改用 ${T1Format.monthDay(day)}",
                 onClick = { actions.decideExpectedClose(true) },
                 modifier = Modifier.testTag("close-suggestion-adopt"),
-                filled = true,
                 enabled = online && !busy,
             )
             SmallPillButton(

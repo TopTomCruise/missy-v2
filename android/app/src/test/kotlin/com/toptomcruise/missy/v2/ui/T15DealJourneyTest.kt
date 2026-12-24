@@ -1123,6 +1123,94 @@ class T15DealJourneyTest {
 
     // ------------------------------------------------------------ 票 #413 推進清單
 
+    // 會後草稿建議勾哪一項、填哪個條件。
+
+    private fun openDraftWithSuggestions(seed: () -> Unit) {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        seed()
+        show()
+        openDraft("draft_a")
+        waitForTag("draft-progress")
+    }
+
+    private fun suggestSigning() = api.suggestProgress(
+        dealA,
+        "draft_a",
+        "signing_date",
+        com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate("2027-01-08"),
+        "一月八號簽約",
+    )
+
+    private fun card(itemId: String): String = normalizedTexts("draft-progress:$itemId")
+
+    @Test
+    fun 草稿建議_開草稿就讀到_按確認寫進清單_收成已記到商機_可以復原() {
+        openDraftWithSuggestions { suggestSigning() }
+        assertTrue(card("signing_date"), card("signing_date").contains("簽約日") && card("signing_date").contains("「一月八號簽約」"))
+
+        clickScrolled("draft-progress:signing_date:yes")
+
+        awaitPresenter { card("signing_date").contains("已記到商機") }
+        assertEquals("2027-01-08", api.serverProgress[dealA]!!.entriesList.single().value.date)
+
+        clickScrolled("draft-progress:signing_date:restore")
+
+        awaitPresenter { tagCount("draft-progress:signing_date:yes") == 1 }
+    }
+
+    @Test
+    fun 草稿建議_不採用收起來_清單不動() {
+        openDraftWithSuggestions { api.suggestProgress(dealA, "draft_a", "contract_signed_back", quote = "合約寄回來了") }
+
+        clickScrolled("draft-progress:contract_signed_back:no")
+
+        awaitPresenter { card("contract_signed_back").contains("不採用") && tagCount("draft-progress:contract_signed_back:yes") == 0 }
+        assertEquals(0, api.serverProgress[dealA]!!.entriesCount)
+    }
+
+    @Test
+    fun 草稿建議_你填過不同的日期_兩個都列出來_留目前就不動() {
+        openDraftWithSuggestions {
+            api.changeProgress(dealA, "signing_date") {
+                it.setValue(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate("2027-02-01"))
+            }
+            suggestSigning()
+        }
+        assertTrue(card("signing_date"), card("signing_date").contains("目前") && card("signing_date").contains("這次"))
+        assertTrue(card("signing_date").contains("留目前") && card("signing_date").contains("用這次"))
+
+        clickScrolled("draft-progress:signing_date:no")
+
+        awaitPresenter { card("signing_date").contains("留目前的值") }
+        assertEquals("2027-02-01", api.serverProgress[dealA]!!.entriesList.single().value.date)
+    }
+
+    @Test
+    fun 草稿建議_別台剛改過_按確認不蓋掉_換成兩個一起列() {
+        openDraftWithSuggestions { suggestSigning() }
+        api.changeProgress(dealA, "signing_date") {
+            it.setValue(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate("2027-02-01"))
+        }
+
+        clickScrolled("draft-progress:signing_date:yes")
+
+        awaitPresenter { presenter.ui.value.notice?.message == "剛在別處改過，先顯示最新的" && card("signing_date").contains("用這次") }
+        assertEquals("2027-02-01", api.serverProgress[dealA]!!.entriesList.single().value.date)
+    }
+
+    @Test
+    fun 草稿建議_沒網路看得到不能按() {
+        openDraftWithSuggestions { suggestSigning() }
+
+        network.setOnline(false)
+
+        awaitPresenter { card("signing_date").isNotEmpty() && !presenter.ui.value.sync.online }
+        compose.onNodeWithTag("draft-progress:signing_date:yes").assertIsNotEnabled()
+        compose.onNodeWithTag("draft-progress:signing_date:no").assertIsNotEnabled()
+        assertTrue(normalizedTexts("draft-progress").contains("沒有網路，連上後才能改"))
+    }
+
     @Test
     fun 推進_勾完成再加一句備註_雲端記下_畫面寫完成與日期() {
         seedTwoDeals()
@@ -1273,6 +1361,27 @@ class T15DealJourneyTest {
         clickScrolled("progress-contract_signed_back")
 
         awaitPresenter { tagCount("progress-suggestion") == 1 }
+    }
+
+    @Test
+    fun 推進_忽略第一次送出失敗_又多完成幾項_再按忽略要成功() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+        waitForTag("progress-suggestion")
+
+        api.loseDismissResponse = true
+        clickScrolled("progress-dismiss")
+        awaitPresenter { presenter.ui.value.notice?.message == "推進清單沒有改成，再試一次" }
+        // 會後多了一場會議：那幾項自動算完成，清單版本沒有跟著走。
+        seedProspectMeeting()
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.first { it.dealId == dealA }?.progress?.done?.contains("first_sales_meeting") == true }
+
+        clickScrolled("progress-dismiss")
+
+        awaitPresenter { tagCount("progress-suggestion") == 0 }
+        assertEquals(9, api.dismissCalls.last().size)
     }
 
     @Test

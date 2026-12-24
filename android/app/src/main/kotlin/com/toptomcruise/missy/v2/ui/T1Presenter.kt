@@ -56,6 +56,7 @@ import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
+import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.NextEventUi
@@ -217,6 +218,8 @@ class T1Presenter(
     private var statusPager: StatusPagerState? = null
     private val statusDrafts = mutableMapOf<String, StatusDraft>()
     private val statusSending = mutableMapOf<String, StatusSending>()
+    /** 票 #413：建議和你填的不一樣時，按了「用這次」的項目序號。 */
+    private val statusUseNew = mutableMapOf<String, Set<Int>>()
     private val statusEpoch = mutableMapOf<String, Int>()
     private var statusRequestSeq = 0L
     /** 票 #340：上一頁紀錄；換帳號整份丟掉。 */
@@ -442,6 +445,7 @@ class T1Presenter(
         history.clear()
         statusDrafts.clear()
         statusSending.clear()
+        statusUseNew.clear()
         statusEpoch.clear()
         statusRequestSeq = 0
         contactEditor.reset()
@@ -683,7 +687,7 @@ class T1Presenter(
         if (pagerState != null && pagerView == null) statusPager = null
         // 跟案情同一份投影；另外讀記憶體會配上還沒重畫的舊案情（票 #328）。
         val skipped = brandPage?.deals?.firstOrNull { it.dealId == currentDealId }?.updateSkipped.orEmpty()
-        val skippedViews = dealUpdateSkippedViews(skipped, dealView)
+        val skippedViews = dealUpdateSkippedViews(skipped, dealView, repository)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
             missy = missyView(),
@@ -2614,7 +2618,8 @@ class T1Presenter(
                         it.kind == DealUpdateItemKindUi.UPDATE_TODO ||
                         it.kind == DealUpdateItemKindUi.REVISE_LETTER ||
                         it.kind == DealUpdateItemKindUi.RENAME_BRAND ||
-                        it.kind == DealUpdateItemKindUi.SET_EXPECTED_CLOSE
+                        it.kind == DealUpdateItemKindUi.SET_EXPECTED_CLOSE ||
+                        it.kind == DealUpdateItemKindUi.SET_PROGRESS
                 }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
@@ -2630,58 +2635,14 @@ class T1Presenter(
         }
     }
 
-    private fun dealUpdateSkippedViews(
-        skipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem>,
-        deal: DealSummaryView?,
-    ): List<DealUpdateSkippedView> =
-        skipped.map { item ->
-            val text = when (item.kind) {
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REPLACE_FACT ->
-                    deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO,
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO ->
-                    deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.ANSWER_PENDING ->
-                    repository?.pendingQuestion(item.targetId) ?: item.quote.ifBlank { "一則待查" }
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ->
-                    repository?.letterForDealUpdate(item.targetId)?.let(::statusLetterLabel) ?: "一封信稿"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ->
-                    repository?.knownBrands()?.firstOrNull { it.id == item.targetId }?.name ?: "品牌名稱"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.SET_EXPECTED_CLOSE -> "預期成交日"
-                else -> item.quote.ifBlank { "一項新案情" }
-            }
-            val targetPresent =
-                item.targetId.isNotEmpty() && deal?.todos?.any { it.todoId == item.targetId } == true
-            val reason = when {
-                item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
-                    "這件待辦已經不在了"
-                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
-                    if (item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REVISE_LETTER ||
-                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.RENAME_BRAND ||
-                        item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.SET_EXPECTED_CLOSE
-                    ) {
-                        "你已經改過，以你的版本為準，這次沒有套用"
-                    } else {
-                        "已經在別處改過，這次沒有套用"
-                    }
-                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
-                    "已經不在這個商機，這次沒有套用"
-                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED ->
-                    "這個待查已經回答過了"
-                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE ->
-                    "這封信已經不能改了"
-                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_BRAND_NAME_TAKEN ->
-                    "已經有同名的品牌"
-                else -> "這次沒有套用"
-            }
-            DealUpdateSkippedView(text, reason)
-        }
-
     private fun statusPagerView(state: StatusPagerState, deal: DealSummaryView?, brandName: String): StatusUpdatePagerView? {
         val current = deal ?: return null
         val suggestion = repository?.dealUpdateSuggestions(state.dealId)
             ?.firstOrNull { it.suggestionId == state.suggestionId } ?: return null
-        val items = suggestion.itemsList.map { dealUpdateItemView(it, current, repository) }
+        val chosen = statusUseNew[state.suggestionId].orEmpty()
+        val items = suggestion.itemsList.mapIndexed { index, item ->
+            dealUpdateItemView(item, current, repository).copy(index = index, useNew = index in chosen)
+        }
         val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
         val closeIds = suggestion.itemsList.mapNotNull { if (it.hasCloseTodo()) it.closeTodo.todoId else null }.toSet()
         val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
@@ -2701,6 +2662,7 @@ class T1Presenter(
             revisedLetters = items.filter { it.kind == DealUpdateItemKindUi.REVISE_LETTER },
             renamedBrands = items.filter { it.kind == DealUpdateItemKindUi.RENAME_BRAND },
             expectedCloses = items.filter { it.kind == DealUpdateItemKindUi.SET_EXPECTED_CLOSE },
+            progressItems = items.filter { it.kind == DealUpdateItemKindUi.SET_PROGRESS },
             todos = current.todos,
             closeTodoIds = closeIds,
         )
@@ -2712,6 +2674,19 @@ class T1Presenter(
         statusComposeDealId = null
         statusPager = StatusPagerState(dealId, suggestionId, 0)
         rebuild()
+        if (staleProgress(suggestionId)) catchUpDeal(dealId)
+    }
+
+    private fun staleProgress(suggestionId: String): Boolean =
+        _ui.value.statusPager?.takeIf { it.suggestionId == suggestionId }?.progressItems.orEmpty().any { it.stale }
+
+    /** 建議看得到別台改過的值、這台還沒有（票 #413）：補讀這一案。 */
+    private fun catchUpDeal(dealId: String) {
+        val data = repository ?: return
+        boundScope.launch {
+            data.readChatDeal(dealId)
+            if (repository === data) rebuild()
+        }
     }
 
     override fun openStatusPagerAt(index: Int) {
@@ -2725,9 +2700,24 @@ class T1Presenter(
         rebuild()
     }
 
+    override fun chooseStatusProgress(suggestionId: String, index: Int, useNew: Boolean) {
+        val chosen = statusUseNew[suggestionId].orEmpty()
+        statusUseNew[suggestionId] = if (useNew) chosen + index else chosen - index
+        rebuild()
+    }
+
     override fun completeStatusUpdate(dealId: String, suggestionId: String) {
         val data = repository ?: return
-        val id = data.startStatusUpdateApply(suggestionId)
+        if (staleProgress(suggestionId)) {
+            notice("推進清單別處改過，讀到目前的值再按一次")
+            catchUpDeal(dealId)
+            return
+        }
+        // 推進清單只套看得到、沒被填過不同值的，加上你選了「用這次」的。
+        val progress = _ui.value.statusPager?.takeIf { it.suggestionId == suggestionId }?.progressItems.orEmpty()
+            .filter { it.targetText == null || it.useNew }
+            .map { it.index }
+        val id = data.startStatusUpdateApply(suggestionId, progress)
         if (id == null) {
             notice(if (_ui.value.sync.online) "這次現在不能完成" else "現在連不上，等一下再按")
             return
@@ -2861,6 +2851,13 @@ class T1Presenter(
     override fun saveDealTerm(itemId: String, value: com.toptomcruise.missy.v2.DealTermValue?) = dealProgressEdits.saveTerm(itemId, value)
     override fun confirmStageSuggestion() = dealProgressEdits.confirmSuggestion()
     override fun dismissStageSuggestion() = dealProgressEdits.dismiss()
+    override fun decideProgressCandidate(
+        dealId: String,
+        draftId: String,
+        itemId: String,
+        decision: com.toptomcruise.missy.v2.DealProgressDecision,
+        baseRevision: Long,
+    ) = dealProgressEdits.decide(dealId, draftId, itemId, decision, baseRevision)
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
@@ -4269,6 +4266,7 @@ class T1Presenter(
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
+            progress = ui.progress,
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,

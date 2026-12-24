@@ -271,8 +271,8 @@ class DealCoordinator(
 
     fun dealUpdateOverlay(dealId: String): DealUpdateOverlay = updates.overlay(dealId)
 
-    fun startOnlineStatusApply(suggestionId: String, onlineNow: Boolean): String? =
-        updates.startApply(suggestionId, onlineNow)
+    fun startOnlineStatusApply(suggestionId: String, onlineNow: Boolean, progressIndexes: List<Int> = emptyList()): String? =
+        updates.startApply(suggestionId, onlineNow, progressIndexes)
 
     fun statusApplyActive(suggestionId: String): Boolean = updates.applyActive(suggestionId)
 

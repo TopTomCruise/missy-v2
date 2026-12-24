@@ -13,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -27,6 +29,7 @@ import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -88,8 +91,42 @@ class DealCloseScreenshotTest {
         ExpectedCloseRow(deal(it), online = true, busy = false, actions = object : T1Actions {})
     }
 
+    /** DESIGN §1：一屏一顆實心主鈕。商機頁那顆是階段建議的「確認」，成交日建議的「改用」固定是次要樣式。 */
+    @Test
+    fun 成交日建議的改用不是實心鈕() {
+        page.value = "suggestion"
+        show()
+        val bounds = compose.onNodeWithTag("close-suggestion-adopt").fetchSemanticsNode().boundsInWindow
+        // 膠囊左緣往內一點：還沒到文字，讀到的就是按鈕底色。
+        val background = draw().getPixel((bounds.left + 6 * compose.density.density).toInt(), bounds.center.y.toInt())
+        assertNotEquals(MissyColors.textPrimary.toArgb(), background)
+    }
+
     @Test
     fun 三六零寬_百分百與一三零字級() {
+        show()
+        val out = File("build/reports/deal-close").apply { mkdirs() }
+        for (fontScale in listOf(1f, 1.3f)) {
+            val percent = (fontScale * 100).toInt()
+            scale.floatValue = fontScale
+            for ((name, shown, open) in listOf(
+                Triple("deal", "deal", false),
+                Triple("estimate", "estimate", false),
+                Triple("suggestion", "suggestion", false),
+                Triple("sheet", "deal", true),
+                Triple("sheet-adopt", "estimate", true),
+            )) {
+                sheet.value = false
+                compose.waitForIdle()
+                page.value = shown
+                sheet.value = open
+                compose.waitForIdle()
+                capture(out, "$name-$percent")
+            }
+        }
+    }
+
+    private fun show() {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
@@ -117,31 +154,18 @@ class DealCloseScreenshotTest {
                 }
             }
         }
-        val out = File("build/reports/deal-close").apply { mkdirs() }
-        for (fontScale in listOf(1f, 1.3f)) {
-            val percent = (fontScale * 100).toInt()
-            scale.floatValue = fontScale
-            for ((name, shown, open) in listOf(
-                Triple("deal", "deal", false),
-                Triple("estimate", "estimate", false),
-                Triple("suggestion", "suggestion", false),
-                Triple("sheet", "deal", true),
-                Triple("sheet-adopt", "estimate", true),
-            )) {
-                sheet.value = false
-                compose.waitForIdle()
-                page.value = shown
-                sheet.value = open
-                compose.waitForIdle()
-                capture(out, "$name-$percent")
-            }
-        }
     }
 
     private fun capture(out: File, name: String) {
         compose.waitForIdle()
+        val bitmap = draw()
+        File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun draw(): Bitmap {
+        compose.waitForIdle()
         val view = compose.activity.window.decorView
-        assertTrue("$name 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+        assertTrue("畫面還沒有尺寸", view.width > 0 && view.height > 0)
         val dialog = ShadowDialog.getLatestDialog()?.takeIf { sheet.value && it.isShowing }?.window?.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         compose.runOnUiThread {
@@ -149,6 +173,6 @@ class DealCloseScreenshotTest {
             view.draw(canvas)
             dialog?.draw(canvas)
         }
-        File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bitmap
     }
 }

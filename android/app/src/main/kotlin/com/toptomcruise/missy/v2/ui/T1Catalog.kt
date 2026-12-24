@@ -332,6 +332,17 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                         ),
                     ),
                 ),
+                progressItems = listOf(
+                    DealUpdateItemView(DealUpdateItemKindUi.SET_PROGRESS, "勾選「議價結果」", CATALOG_UPDATE_NOTE, index = 3),
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.SET_PROGRESS,
+                        "付款方式：匯款",
+                        CATALOG_UPDATE_NOTE,
+                        newText = "匯款",
+                        targetText = "支票",
+                        index = 4,
+                    ),
+                ),
                 todos = todos,
                 closeTodoIds = setOf("todo_wudian_2"),
             )
