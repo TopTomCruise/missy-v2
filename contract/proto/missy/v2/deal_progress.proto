@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+
+// 推進清單（票 #413）。項目是固定清單，見 contract/deal-progress-catalog.json。
+// 雲端只存你勾的與填的；會議與 MEDDIC 那幾項由手機從同一份商機快照算，不另存。
+
+enum DealPaymentTermsOption {
+  DEAL_PAYMENT_TERMS_OPTION_UNSPECIFIED = 0;
+  DEAL_PAYMENT_TERMS_OPTION_PREPAID = 1; // 先付款
+  DEAL_PAYMENT_TERMS_OPTION_INVOICE_THEN_DAYS = 2; // 先開發票後 N 天
+  DEAL_PAYMENT_TERMS_OPTION_ACCEPTANCE_THEN_DAYS = 3; // 驗收後 N 天
+  DEAL_PAYMENT_TERMS_OPTION_OTHER = 4;
+}
+
+enum DealPaymentMethodOption {
+  DEAL_PAYMENT_METHOD_OPTION_UNSPECIFIED = 0;
+  DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER = 1; // 匯款
+  DEAL_PAYMENT_METHOD_OPTION_CHEQUE = 2; // 支票
+  DEAL_PAYMENT_METHOD_OPTION_OTHER = 3;
+}
+
+message DealPaymentTerms {
+  DealPaymentTermsOption option = 1;
+  optional int32 days = 2; // 只有「後 N 天」兩種帶，0～365
+  string other = 3; // 只有 OTHER 帶，最多 200 字
+}
+
+// 條件類項目填的值；哪一項收哪一種由固定清單決定。
+message DealTermValue {
+  oneof value {
+    string date = 1; // YYYY-MM-DD
+    string text = 2; // 最多 200 字
+    DealPaymentTerms payment_terms = 3;
+    DealPaymentMethodOption payment_method = 4;
+  }
+}
+
+// 一個項目你動過的樣子。取消勾選或清掉值之後這一列還在（done=false、沒有 value），版本照樣前進。
+message DealProgressEntry {
+  string item_id = 1;
+  bool done = 2; // 勾選類
+  string note = 3; // 勾選類的一句備註，最多 100 字
+  DealTermValue value = 4; // 條件類
+  int64 revision = 5;
+  google.protobuf.Timestamp recorded_at = 6;
+}
+
+message DealProgress {
+  int64 revision = 1; // 這個商機的推進資料版本，任何一項或忽略紀錄變動就前進
+  repeated DealProgressEntry entries = 2;
+  // 按「忽略」當下已完成的項目。有值且目前完成的全在裡面時不再提階段建議。
+  repeated string dismissed_item_ids = 3;
+}
+
+message DealActionCheck {
+  bool done = 1;
+  string note = 2;
+}
+
+// mutation.entity_id 是 deal_id；base_revision 是那一項的版本（沒動過填 0）。
+message SetDealProgress {
+  MutationRef mutation = 1;
+  string item_id = 2;
+  oneof change {
+    DealActionCheck check = 3;
+    DealTermValue term = 4;
+    bool clear = 5; // 清掉條件類的值
+  }
+}
+
+// 按「忽略」。mutation.entity_id 是 deal_id；base_revision 不看。
+message DismissDealStageSuggestion {
+  MutationRef mutation = 1;
+  repeated string completed_item_ids = 2;
+}
+
+// 版本對不上時 receipt 是 CONFLICT，progress 是現在的樣子。
+message DealProgressMutationResult {
+  Receipt receipt = 1;
+  DealProgress progress = 2;
+}

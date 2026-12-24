@@ -623,6 +623,45 @@ public object DealSnapshotKt {
 
     public val DealSnapshotKt.Dsl.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
       get() = _builder.expectedCloseOrNull
+
+    /**
+     * ```
+     * 票 #413：舊雲端不回，手機當都沒填
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 10 [json_name = "progress"];`
+     */
+    public var progress: com.toptomcruise.missy.v2.DealProgress
+      @kotlin.jvm.JvmName("getProgress")
+        get() = _builder.progress
+      @kotlin.jvm.JvmName("setProgress")
+        set(value) {
+        _builder.progress = value
+      }
+    /**
+     * ```
+     * 票 #413：舊雲端不回，手機當都沒填
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 10 [json_name = "progress"];`
+     */
+    public fun clearProgress() {
+      _builder.clearProgress()
+    }
+    /**
+     * ```
+     * 票 #413：舊雲端不回，手機當都沒填
+     * ```
+     *
+     * `.missy.v2.DealProgress progress = 10 [json_name = "progress"];`
+     * @return Whether the progress field is set.
+     */
+    public fun hasProgress(): kotlin.Boolean {
+      return _builder.hasProgress()
+    }
+
+    public val DealSnapshotKt.Dsl.progressOrNull: com.toptomcruise.missy.v2.DealProgress?
+      get() = _builder.progressOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -634,4 +673,7 @@ public val com.toptomcruise.missy.v2.DealSnapshotOrBuilder.dealOrNull: com.topto
 
 public val com.toptomcruise.missy.v2.DealSnapshotOrBuilder.expectedCloseOrNull: com.toptomcruise.missy.v2.ExpectedClose?
   get() = if (hasExpectedClose()) getExpectedClose() else null
+
+public val com.toptomcruise.missy.v2.DealSnapshotOrBuilder.progressOrNull: com.toptomcruise.missy.v2.DealProgress?
+  get() = if (hasProgress()) getProgress() else null
 
