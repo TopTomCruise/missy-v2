@@ -451,6 +451,21 @@ class T15DealJourneyTest {
     }
 
     @Test
+    fun 讀失敗的商機頁_不當成讀取中_其餘區塊照舊() {
+        seedTwoDeals()
+        api.offline = true
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
+        waitForText("還沒讀到下一步")
+
+        presenter.openDeal(dealA)
+
+        waitForText("還沒讀到商機資料")
+        waitForTag("status-update-open")
+    }
+
+    @Test
     fun 讀到了而案子本來就是空的_照舊寫還沒有() {
         seedDeal(dealA, "五店擴點")
         show()
