@@ -395,6 +395,52 @@ class PrivateCloudDeletionTest : AccountSwitchTestBase() {
     }
 
     @Test
+    fun `標成私人後手機快取的成交日收掉那一場估的與建議，你定的日期留著，復原回得來`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val vault = account.vault
+        val call = app.privateCall("close", dealId = "deal_close")
+        val basis = com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder().setDraftId(call.draftId).setQuote("一月底簽約")
+        fun save(dealId: String, close: com.toptomcruise.missy.v2.ExpectedClose.Builder) = vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(WORKSPACE)
+                .setDeal(Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId(dealId).setBrandId("brand_1").setRevision(1))
+                .setExpectedClose(close.setRevision(1))
+                .build(),
+        )
+        fun close(dealId: String) = vault.dealSnapshot(dealId)!!.expectedClose
+        save(
+            "deal_close",
+            com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+                .setDate("2027-01-31")
+                .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY)
+                .setBasis(basis),
+        )
+        save(
+            "deal_human",
+            com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+                .setDate("2027-01-15")
+                .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+                .setBasis(basis)
+                .setSuggestion(
+                    com.toptomcruise.missy.v2.ExpectedCloseSuggestion.newBuilder().setDate("2027-01-31").setBasis(basis),
+                ),
+        )
+
+        val token = requireNotNull(account.repository.markPrivateCall(call.draftId))
+
+        assertEquals("", close("deal_close").date)
+        assertEquals("", close("deal_close").basis.quote)
+        assertEquals("2027-01-15", close("deal_human").date)
+        assertEquals("", close("deal_human").basis.quote)
+        assertEquals(false, close("deal_human").hasSuggestion())
+
+        assertTrue(account.repository.restorePrivateCall(token))
+        assertEquals("2027-01-31", close("deal_close").date)
+        assertEquals("一月底簽約", close("deal_human").suggestion.basis.quote)
+    }
+
+    @Test
     fun `更新狀況新增、掛在這場草稿下的待辦不跟著刪`() = runBlocking {
         val app = launchApp().signedInApp()
         val account = app.currentAccount()

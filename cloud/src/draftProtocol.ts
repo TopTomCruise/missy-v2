@@ -68,6 +68,11 @@ export interface PlanParagraph {
  * 客戶希望：客戶表達希望、要求或期待的那一句。來源由雲端拿行號查表，不信任模型給的時間碼。
  * 模型只能寫這一種事實；已確認永遠只能由人的 BrandFactAction 寫入。
  */
+export interface PlanExpectedClose {
+  readonly date: string;
+  readonly sourceRef: PlanSourceRef;
+}
+
 export interface PlanCustomerHope {
   readonly text: string;
   readonly sourceRef?: PlanSourceRef;
@@ -178,6 +183,8 @@ export interface DraftPlan {
   readonly customerHopes: readonly PlanCustomerHope[];
   /** 建議記住的詞；沒有建議時是空陣列（手機不顯示卡片）。 */
   readonly terminologySuggestions: readonly PlanTerminologySuggestion[];
+  /** 這場講到的預期成交日和那一行；沒講清楚就沒有。 */
+  readonly expectedClose?: PlanExpectedClose;
   /** 模型從這個帳號既有品牌選的那一個；留空＝猜不出來（第一次見的品牌）。 */
   readonly brandId?: string;
   /** 模型說「這是新品牌」時的名字建議；沒給就留空。 */
@@ -238,6 +245,8 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 - 已刪除待辦：商機底下若列出「已刪除（以後別推這類）」的項目，是使用者刪卡時說過這類不要再建議；只採用你挑中的那一案，新的待辦與重點不要再提同一類的事。其他刪除原因不會列出。
 - 記住的詞：只在逐字稿明顯聽錯專有名詞（品牌、產品、人名、公司名）時，建議使用者記住正確寫法。只建議專有名詞，不要建議一般用語；逐字稿聽得合理就不要建議。最多 3 個；使用者訊息「已記住的詞」清單裡有的不要重複建議。每筆給 term（正確寫法）、heardAs（逐字稿裡聽到／聽錯的寫法，必須出現在逐字稿）、line（寫出 heardAs 的那一行行號）；term 與 heardAs 不能一樣。
 
+- 預期成交日（expectedClose）：逐字稿明確講到這一案哪天成交、簽約或下單，就填日期和那一行：有日期照抄，「下個月中」是下個月 15 日，「一月底前」是一月最後一天，其他相對日期依會議當天換算。只講到月份、季度、年份、快了、再說，或否定、不確定，或是別的事的日期（上線、交貨、開會、寄件、付款），就填 null。這只是多回一個欄位，不影響其他欄位怎麼整理。
+
 依據用行號表示：lines 填支持這句話的行號，最直接講出這件事的那一行放第一個（是回答，不是提問）。沒有單一依據就給空陣列，不要湊。
 日期依會議當天換算；只說得出大概時間（例如「一月初」）就把 due 留 null，原話寫進文字裡。
 
@@ -254,7 +263,8 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "brandName": "",
   "dealId": "",
   "shortName": "",
-  "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}]
+  "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}],
+  "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]}
 }
 pendingKey 對到 pending 的 key；信裡若有一段要等待查才能定，就標上它。全部用台灣繁體中文。`;
 
@@ -943,6 +953,22 @@ function parseCustomerHopes(
   return hopes;
 }
 
+/** 日期格式不對或指不到那一行就當作沒估到，不擋整份草稿。 */
+function parseExpectedClose(value: unknown, lines: readonly DraftTranscriptLine[], dropped: DraftDrop[]): PlanExpectedClose | undefined {
+  const entry = asObject(value);
+  if (entry === null) return undefined;
+  const date = asText(entry["date"]) ?? "";
+  if (date === "") return undefined;
+  const sourceRef = firstRef(entry["lines"], lines);
+  const day = new Date(`${date}T00:00:00Z`);
+  const onCalendar = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(day.getTime()) && day.toISOString().startsWith(date);
+  if (!onCalendar || sourceRef === undefined) {
+    dropped.push({ kind: "expected_close", reason: sourceRef === undefined ? "missing_source" : "invalid_due" });
+    return undefined;
+  }
+  return { date, sourceRef };
+}
+
 function parseTerminologySuggestions(
   value: unknown,
   lines: readonly DraftTranscriptLine[],
@@ -1064,6 +1090,7 @@ export function materializeDraftPlanWithDiagnostics(
   const evidence = parseEvidence(root["meddic"], lines, knownPending, dropped);
   const customerHopes = parseCustomerHopes(root["customerHopes"], lines, dropped);
   const terminologySuggestions = parseTerminologySuggestions(root["terminologySuggestions"], lines, rememberedTerms, dropped);
+  const expectedClose = parseExpectedClose(root["expectedClose"], lines, dropped);
   // 模型猜的品牌、案子與兩個名稱建議：不合法就當作沒給（丢那一欄），不丢整份草稿。
   const brandId = asText(root["brandId"]) ?? "";
   const brandName = asText(root["brandName"]) ?? "";
@@ -1085,6 +1112,7 @@ export function materializeDraftPlanWithDiagnostics(
       evidence,
       customerHopes,
       terminologySuggestions,
+      ...(expectedClose === undefined ? {} : { expectedClose }),
       // 品牌與案子只收字串，不判斷對不對：由雲端對這個帳號的品牌與品牌底下的案子驗。
       ...(brandId.length === 0 ? {} : { brandId: clip(brandId, 200) }),
       ...(brandName.length === 0 ? {} : { suggestedBrandName: clip(brandName, 200) }),

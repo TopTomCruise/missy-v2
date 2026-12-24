@@ -11,7 +11,8 @@ public inline fun expectedCloseBasis(block: com.toptomcruise.missy.v2.ExpectedCl
   com.toptomcruise.missy.v2.ExpectedCloseBasisKt.Dsl._create(com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 日期依據的那一句：哪一份更新建議、短摘錄（上限 60 字）、什麼時候。不是客戶原話。
+ * 日期依據的那一句：哪一份更新建議或哪一場草稿、短摘錄（上限 60 字）、什麼時候。
+ * quote 空字串＝原文已刪（逐字稿過 30 天或錄音標成私人），日期照留。
  * ```
  *
  * Protobuf type `missy.v2.ExpectedCloseBasis`
@@ -92,6 +93,31 @@ public object ExpectedCloseBasisKt {
 
     public val ExpectedCloseBasisKt.Dsl.occurredAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.occurredAtOrNull
+
+    /**
+     * ```
+     * 會後草稿估的才有
+     * ```
+     *
+     * `string draft_id = 4 [json_name = "draftId"];`
+     */
+    public var draftId: kotlin.String
+      @kotlin.jvm.JvmName("getDraftId")
+        get() = _builder.draftId
+      @kotlin.jvm.JvmName("setDraftId")
+        set(value) {
+        _builder.draftId = value
+      }
+    /**
+     * ```
+     * 會後草稿估的才有
+     * ```
+     *
+     * `string draft_id = 4 [json_name = "draftId"];`
+     */
+    public fun clearDraftId() {
+      _builder.clearDraftId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
