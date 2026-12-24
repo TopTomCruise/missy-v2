@@ -373,7 +373,7 @@ class T1Presenter(
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
-        found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
+        found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), brandNames, dealNames, contactEditor.cards, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { (this.repository?.brandsWithDeals()?.isNotEmpty() == true).also { if (it) missyUpdateStatus() } },

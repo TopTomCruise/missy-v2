@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -36,19 +37,27 @@ fun MissyRepository.looseTodoRow(todoId: String, nowMs: Long): DealTodoUi? {
     return DealProjection.todoRow(visible, ::todoActions) { id -> todoSync(id).takeIf { it != MutationSyncUi.Synced } }
 }
 
-/**
- * 票 #419：手機沒有查詢指到的那一筆時，用現有的讀取方法補（案子快照，或沒掛案子的就讀草稿）。
- * 回 false＝沒讀到，不能當成刪掉了；雲端說沒有（404）算讀到了。
- */
-suspend fun MissyRepository.readChatTodo(dealId: String, draftId: String): Boolean = try {
-    if (dealId.isEmpty()) refreshDraft(draftId) else checkNotNull(deals).refreshDeal(dealId)
-    true
+/** 票 #419：查詢拿出的待辦或商機手機沒有時跟雲端讀回來。 */
+suspend fun MissyRepository.readChatTodo(dealId: String, draftId: String): CloudRead = cloudRead {
+    if (dealId.isEmpty()) {
+        refreshDraft(draftId)
+        true
+    } else {
+        checkNotNull(deals).refreshDeal(dealId)
+    }
+}
+
+suspend fun MissyRepository.readChatDeal(dealId: String): CloudRead = cloudRead { checkNotNull(deals).refreshDeal(dealId) }
+
+/** [block] 回 false＝還在送出；404 也算讀到了（就是沒有了）。 */
+private inline fun cloudRead(block: () -> Boolean): CloudRead = try {
+    if (block()) CloudRead.DONE else CloudRead.SENDING
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: ApiException) {
-    error.status == 404
+    if (error.status == 404) CloudRead.DONE else CloudRead.FAILED
 } catch (_: Exception) {
-    false
+    CloudRead.FAILED
 }
 
 suspend fun MissyRepository.createDealTodo(dealId: String, text: String, dueDate: String, mutationId: String): TodoCard {

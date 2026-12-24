@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import org.junit.Rule
@@ -20,8 +21,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.time.LocalDate
 
-/** 票 #419：查詢中、5 張卡、查不到、已刪除，360dp 寬、100% 與 130%。 */
+/** 票 #419：查詢中、5 張卡、查不到、已刪除、品牌商機聯絡人卡，360dp 寬、100% 與 130%。 */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -50,6 +52,27 @@ class ChatLookupScreenshotTest {
         todo = ChatTodoCardView(id, dealName = deal, row = DealTodoView(id, text, due, actions = actions)),
     )
 
+    private fun card(id: String, brand: ChatBrandCardView? = null, deal: ChatDealCardView? = null, contact: ChatContactCardView? = null) =
+        ChatItemView("u:card$id", mine = false, text = "", card = brand, deal = deal, contact = contact)
+
+    private val brandRow = BrandRowView(
+        "b1", "山嵐茶行有限公司台中門市", dealCount = 2, stage = DealPhase.NEGOTIATION, lastContact = LocalDate.parse("2026-10-25"),
+    )
+
+    private val dealRow = DealSummaryView("d1", "中秋禮盒與冬季包裝改版提案", facts = emptyList(), todos = emptyList(), stage = DealPhase.PROPOSAL)
+
+    private val contactCard = ContactCardState(
+        "c1",
+        values = mapOf(
+            ContactField.NAME to "林曉晴",
+            ContactField.TITLE to "採購經理",
+            ContactField.EMAIL to "xiaoqing.lin@example.com",
+            ContactField.PHONE to "0900-000-000",
+        ),
+        brandIds = listOf("b1"),
+        knownBrands = listOf(KnownBrandView("b1", "山嵐茶行")),
+    )
+
     private val states = listOf(
         "querying" to chat(said("u", "這週有哪些待辦"), waiting = true, progress = "正在查待辦"),
         "five-cards" to chat(
@@ -76,6 +99,15 @@ class ChatLookupScreenshotTest {
                 todo = ChatTodoCardView("t3", note = "現在讀不到"),
             ),
         ),
+        "kinds" to chat(
+            said("u", "山嵐最久沒聯絡的是哪家、案子跟窗口呢"),
+            missy("u:reply", "山嵐茶行 10 月 25 日之後沒聯絡，有一案在提案，窗口是林曉晴。"),
+            card("0", brand = ChatBrandCardView("b1", brandRow)),
+            card("1", deal = ChatDealCardView("d1", "b1", dealRow)),
+            card("2", contact = ChatContactCardView("c1", contactCard)),
+            card("3", deal = ChatDealCardView("d2", "", null, note = "還在送出")),
+            missy("u:total", "一共 6\u00A0筆，這裡列 4\u00A0筆。"),
+        ),
     )
 
     @Test
@@ -93,7 +125,7 @@ class ChatLookupScreenshotTest {
 
     private fun captureWholeList(fontScale: Float) {
         RuntimeEnvironment.setQualifiers("w360dp-h2000dp-xhdpi")
-        captureAll(fontScale, states.filter { it.first == "five-cards" }, suffix = "-all")
+        captureAll(fontScale, states.filter { it.first == "five-cards" || it.first == "kinds" }, suffix = "-all")
     }
 
     private fun captureAll(fontScale: Float, wanted: List<Pair<String, MissyView>> = states, suffix: String = "") {

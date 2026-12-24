@@ -96,19 +96,7 @@ internal class ChatController(
                     retryLabel = ("再試一次".takeIf { entry.state == ChatState.CREATE_FAILED } ?: childLabel(entry))
                         ?.takeIf { entry.id !in working },
                 )
-                ChatKind.CARD -> ChatItemView(
-                    entry.id,
-                    mine = false,
-                    text = entry.text,
-                    // 「改到一半」要沒有任何事在做，才是真的卡住。
-                    retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry))?.takeIf {
-                        entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
-                    },
-                    card = card(data, entry, rows, brands.ready),
-                    contact = contacts.card(entry),
-                    deal = deals.card(entry),
-                    todo = if (entry.state == ChatState.FOUND) found.card(data, entry) else todos.card(data, entry),
-                )
+                ChatKind.CARD -> cardItem(data, entry, rows, brands.ready)
             }
         }
         return ChatView(
@@ -122,6 +110,28 @@ internal class ChatController(
             notice = notice,
             renaming = brandNames.chatPanelView(),
             renamingDeal = deals.renaming(),
+        )
+    }
+
+    /** 查到的卡（FOUND）照手機上那一份畫；其他是這段對話自己做的事。 */
+    private fun cardItem(data: MissyRepository, entry: ChatEntry, rows: Map<String, BrandRowView>, ready: Boolean): ChatItemView {
+        val looked = entry.state == ChatState.FOUND
+        val brand = if (looked) found.brand(data, entry, rows) else card(data, entry, rows, ready)
+        val contact = if (looked) found.contact(data, entry) else contacts.card(entry)
+        val deal = if (looked) found.deal(data, entry) else deals.card(entry)
+        val todo = if (looked) found.todo(data, entry) else todos.card(data, entry)
+        return ChatItemView(
+            entry.id,
+            mine = false,
+            text = entry.text,
+            // 「改到一半」要沒有任何事在做，才是真的卡住。
+            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry))?.takeIf {
+                entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
+            },
+            card = brand,
+            contact = contact,
+            deal = deal,
+            todo = todo,
         )
     }
 
@@ -444,15 +454,17 @@ internal class ChatController(
 
     /** 票 #419：查詢拿出的卡片，一張一筆，只記是哪一筆。 */
     private fun showFound(data: MissyRepository, userId: String, plan: ChatTurnResponse) {
-        val refs = plan.cardsList.filter { it.kind == ChatCardKind.CHAT_CARD_KIND_TODO }
-        refs.forEachIndexed { index, ref ->
-            val card = ChatCard(ChatCard.TODO, ref.id)
+        // 不認得的種類（更新的雲端）就不畫。
+        val refs = plan.cardsList.mapNotNull { ref -> FOUND_CARDS[ref.kind]?.let { it to ref } }
+        refs.forEachIndexed { index, (found, ref) ->
+            val card = ChatCard(found.first, ref.id)
             data.chat.log.add(
                 ChatEntry("$userId:card$index", ChatKind.CARD, "", ChatState.FOUND, card, ProtoJson.write(ref), clock()),
             )
         }
         if (refs.isNotEmpty() && plan.total > refs.size) {
-            say(data, "$userId:total", "一共 ${numberWithUnit(plan.total, "件")}，這裡列 ${numberWithUnit(refs.size, "件")}。", ChatState.DONE)
+            val unit = refs.map { it.first.second }.distinct().singleOrNull() ?: "筆"
+            say(data, "$userId:total", "一共 ${numberWithUnit(plan.total, unit)}，這裡列 ${numberWithUnit(refs.size, unit)}。", ChatState.DONE)
         }
     }
 
@@ -688,6 +700,14 @@ data class ChatItemView(
 )
 
 /** [row] 是 null＝那一列不能點，只寫 [note]。 */
+/** 票 #419：雲端查到的卡片種類 → 對話紀錄裡的種類與量詞。 */
+private val FOUND_CARDS = mapOf(
+    ChatCardKind.CHAT_CARD_KIND_TODO to (ChatCard.TODO to "件"),
+    ChatCardKind.CHAT_CARD_KIND_BRAND to (ChatCard.BRAND to "家"),
+    ChatCardKind.CHAT_CARD_KIND_DEAL to (ChatCard.DEAL to "個"),
+    ChatCardKind.CHAT_CARD_KIND_CONTACT to (ChatCard.CONTACT to "位"),
+)
+
 data class ChatBrandCardView(
     val brandId: String,
     val row: BrandRowView?,

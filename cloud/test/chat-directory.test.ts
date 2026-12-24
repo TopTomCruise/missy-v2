@@ -314,6 +314,20 @@ describe("查聯絡人", () => {
   });
 });
 
+describe("品牌沒有聯絡人", () => {
+  it("沒指名哪一位：說雲端沒有這個品牌的聯絡人", async () => {
+    const who = await account();
+    await brand(who, "山嵐茶行");
+    const model = searchThen(callTool("search_contacts", { brandCode: "b1" }), "雲端沒有山嵐茶行的聯絡人。");
+
+    await ask(model.app, who, "山嵐的窗口是誰");
+
+    const note = resultAt<ContactList>(model.seen[1] as Seen).note ?? "";
+    expect(note).toContain("雲端沒有這個品牌的聯絡人");
+    expect(note).not.toContain("這位");
+  });
+});
+
 describe("一句問好幾種", () => {
   it("同一輪查商機和聯絡人：卡片可以混著拿", async () => {
     const who = await account();

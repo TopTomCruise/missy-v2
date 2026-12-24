@@ -59,6 +59,8 @@ const text = { type: "string" } as const;
 
 /** 舊版手機上的聯絡人沒有上雲：查不到不等於沒有這個人。 */
 const NO_CONTACT_NOTE = "雲端沒有這位聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這位聯絡人」，不要說沒有這個人。";
+const NO_BRAND_CONTACT_NOTE =
+  "雲端沒有這個品牌的聯絡人（舊版手機上的聯絡人沒有上雲）。回答說「雲端沒有這個品牌的聯絡人」，不要說這個品牌沒有窗口。";
 
 export const FINISH_TOOL: ChatToolSpec = {
   name: "finish",
@@ -306,7 +308,8 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
           brands: hit.brandNames,
         }),
       );
-      return { total, contacts: listed, ...(total === 0 ? { note: NO_CONTACT_NOTE } : {}) };
+      const note = given(args["keyword"]) === "" ? NO_BRAND_CONTACT_NOTE : NO_CONTACT_NOTE;
+      return { total, contacts: listed, ...(total === 0 ? { note } : {}) };
     },
   };
 

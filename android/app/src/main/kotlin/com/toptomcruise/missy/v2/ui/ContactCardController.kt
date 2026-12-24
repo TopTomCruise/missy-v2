@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
+import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
@@ -62,6 +63,9 @@ internal class ContactCardController(
         focused = null
         restoredFor = null
     }
+
+    /** 票 #419：查詢拿出的聯絡人手機沒有時，跟雲端重讀聯絡人。 */
+    suspend fun fetch(data: MissyRepository): CloudRead = if (data.syncContacts()) CloudRead.DONE else CloudRead.FAILED
 
     fun contact(contactId: String): Contact? {
         val hidden = repository()?.contactCloud?.deletes?.hides(contactId) == true

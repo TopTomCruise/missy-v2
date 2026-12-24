@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
+import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
@@ -9,6 +10,7 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.dealSummary
 import com.toptomcruise.missy.v2.data.state.localDeal
 import com.toptomcruise.missy.v2.data.state.localDeals
+import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
 import com.toptomcruise.missy.v2.data.state.undoCreateDeal
 import java.util.UUID
@@ -138,6 +140,9 @@ internal class DealNameController(
     // ------------------------------------------------------------ 票 #375：對話開商機、復原也走這裡
 
     /** 對話卡片看到的一案：跟品牌頁同一份本機資料。 */
+    /** 票 #419：查詢拿出的那一案手機沒有時跟雲端讀回來。 */
+    suspend fun fetch(data: MissyRepository, dealId: String): CloudRead = data.readChatDeal(dealId)
+
     fun seen(dealId: String, nowMs: Long): SeenDeal? {
         val data = repository() ?: return null
         val saved = data.localDeal(dealId) ?: return null

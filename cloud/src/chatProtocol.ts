@@ -219,14 +219,18 @@ const SELF_DID =
   /(?:(?<![幫替給讓叫請跟])我|幫你|替你)(?:已經|已|先|也|都|剛剛|剛|就|正在|這邊|幫你|替你|把[^，,。]{0,12}?)*(?:新增|建|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|記|存|弄|列入|放進|寫入|登記|設定|處理|搞定|完成|送|排)/;
 const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
 
+/** 「建議、參加、增加、記錄、記得」裡的字不是在做事。 */
+const ADD = "(?<![參增追])加";
+const BUILD = "建(?!議)";
+
 /** 這一輪的動作用哪些動詞講結果。 */
 const ACTION_VERBS: Readonly<Record<ChatPlannedAction["action"], string>> = {
-  "todo.add": "新增|加|記|建|列入|放進",
-  "brand.create": "新增|加|建",
-  "contact.create": "新增|加|建",
-  "deal.create": "新增|加|建|開",
-  "brand.rename": "改",
-  "recording.start": "開始|開啟|打開|開好|錄",
+  "todo.add": `新增|${ADD}|記(?![得錄者])|${BUILD}|列入|放進`,
+  "brand.create": `新增|${ADD}|${BUILD}`,
+  "contact.create": `新增|${ADD}|${BUILD}`,
+  "deal.create": `新增|${ADD}|${BUILD}|開(?![會始])`,
+  "brand.rename": "改(?!版)",
+  "recording.start": "開始|開啟|打開|開好|(?<![紀記])錄",
   "dealUpdate.submit": "更新|送",
 };
 
@@ -255,6 +259,13 @@ function withoutDoneTalk(reply: string, brandNames: readonly string[], actions: 
   const clauses = clausesOf(reply);
   const kept = clauses.filter((clause) => !claimed(clause));
   return kept.length === clauses.length ? reply : tidy(kept);
+}
+
+/** 查到的答案接上手機要補的那句；要補的是提問時，原句裡的提問拿掉（整段只問一個）。 */
+function followedBy(spoken: string, added: string): string {
+  const facts = /[？?]/.test(added) ? clausesOf(spoken).filter((clause) => !/[？?]|嗎/.test(clause)).join("") : spoken;
+  const said = facts.replace(/[，,；;]$/, "");
+  return `${said === "" || /[。！!？?]$/.test(said) ? said : `${said}。`}${added}`;
 }
 
 /** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
@@ -639,7 +650,9 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const spoken = sentence.queried ? withoutDoneTalk(said, names, planned) : withoutClaims(said, names, notesTodo);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
-  const reply = problem ?? noted;
+  // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
+  const added = problem ?? note;
+  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem ?? noted);
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   return { reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply, actions: planned };
 }
