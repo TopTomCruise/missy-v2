@@ -50,6 +50,8 @@ export interface ChatQueryTool {
 export interface ChatLookupSession extends OptionLookup {
   /** 查過資料或畫面上有拿出過的卡片（票 #436：問哪一個之前要先看過）。 */
   looked(): boolean;
+  /** 查過、而且每次查詢最多只有一筆。 */
+  onlyOne(): boolean;
   /** 他按下的那一筆現在的樣子；沒了（或不是這個帳號的）是 null。 */
   picked(card: ShownCard): Promise<ChatPicked | null>;
   /** 選項代號換回卡片定位；收尾前重讀，刪掉的不在裡面。 */
@@ -397,7 +399,9 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   return {
     tools: [searchTodos, searchBrands, searchDeals, searchContacts],
     looked: () => matches.length > 0 || showed,
-    known: (code) => cards.has(code) || seenBrands.has(code),
+    // 品牌清單連代號本來就在給模型的資料裡，不用查也指得到。
+    known: (code) => cards.has(code) || seenBrands.has(code) || context.brands.some((_brand, index) => brandCode(index) === code),
+    onlyOne: () => matches.some((match) => match.size === 1) && matches.every((match) => match.size <= 1),
     codeNamed(name) {
       const wanted = bare(name);
       const index = context.brands.findIndex((brand) => bare(brand.displayName) === wanted);

@@ -133,6 +133,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   let answer: Record<string, unknown> | null = null;
   /** 被退回去先查的那一份（票 #436）：後來沒收到新的就照它回。 */
   let objected: Record<string, unknown> | null = null;
+  /** 退回的那一份連一筆可按的都沒有。 */
+  let blind = false;
   const shown = await session.shown(context.recentCards ?? []);
   const picked = context.picked === undefined ? undefined : await session.picked(context.picked);
   // 他按的那一筆沒了：程式直接說，不問模型，也不改做別筆。
@@ -234,6 +236,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
         const why = objected !== null || turns >= MAX_TURNS - 2 ? null : askObjection(toolCall.arguments, session);
         if (why === null) return undefined;
         objected = toolCall.arguments as Record<string, unknown>;
+        blind = !rawOptions(objected["options"], session).some((option) => "code" in option);
         return { block: true, reason: why };
       },
       finishTurn: () => {
@@ -248,7 +251,10 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
 
   if (thrown !== undefined) throw thrown;
   // TypeScript 看不到回呼裡的指派，這裡重新標型別。
-  const final = (answer ?? objected) as Record<string, unknown> | null;
+  // 退回是要它給選項，不是叫它用猜的：原本在問、退回後改成寫入，又不是只查到一筆，就照原本那句問。
+  const written = (answer as Record<string, unknown> | null)?.["actions"];
+  const guessed = blind && Array.isArray(written) && written.length > 0 && !session.onlyOne();
+  const final = (guessed ? objected : (answer ?? objected)) as Record<string, unknown> | null;
   if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const picks = session.pick(final["cards"]);
   const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);

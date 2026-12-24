@@ -244,6 +244,31 @@ describe("沒查就問哪一家", () => {
     expect(result.body.options ?? []).toEqual([]);
   });
 
+  it("拿帳號裡的品牌代號當選項不用先查：清單本來就在它手上", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(() => [asking("周主任是哪一家的窗口？", ["b1", "b2"])]);
+
+    const result = await say(model.app, who, "山嵐的窗口是周主任");
+
+    expect(model.requests).toHaveLength(1);
+    expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
+  });
+
+  it("退回之後它改成用猜的寫入、明明有兩家可挑：照原本的問句回，什麼都不寫", async () => {
+    const who = await twoLan();
+    const model = scriptedModel(
+      () => [asking("周主任是哪一家的窗口？", [])],
+      () => [callTool("search_brands", { keyword: "山嵐" })],
+      () => [finish("記在茶坊了", { actions: [{ action: "contact.create", fields: { name: "周主任", brandCode: "b2" } }] })],
+    );
+
+    const result = await say(model.app, who, "山嵐的窗口是周主任");
+
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toBe("周主任是哪一家的窗口？");
+    expect(result.body.options).toEqual([brandCard(who.shop), brandCard(who.house)]);
+  });
+
   it("退回之後上游壞了：原本那句提問照回", async () => {
     const who = await twoLan();
     const model = scriptedModel(
