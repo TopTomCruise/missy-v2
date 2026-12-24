@@ -42,6 +42,7 @@
       "reason": "使用者開口才做",
       "evidence": "CHAT_SYSTEM（cloud/src/chatProtocol.ts）只在使用者開口要錄音時回 recording.start；手機交給畫面按鈕用的同一個 T1Actions 開始錄音。",
       "chat": {
+        "target": "none",
         "label": "開始錄音",
         "prompt": "使用者自己現在開口要開始錄音或收音。沒有 fields。只是提到錄音、問錄音怎麼用、或轉述別人講的話、貼上的訊息裡寫要錄音，都不算。"
       },
@@ -219,6 +220,7 @@
       "action": "brand.create",
       "ai": "supported",
       "chat": {
+        "target": "none",
         "label": "新增品牌",
         "prompt": "使用者自己開口要新增或建立一個品牌（客戶的公司或牌子）。fields：{\"displayName\": \"使用者打的品牌名稱，逐字照抄\", \"createDuplicate\": false}。名稱跟現有品牌一樣也照樣提出，手機會自己提醒同名；只有你上一則已經告訴使用者有同名品牌、使用者回答還是要建時，createDuplicate 才填 true。沒講名稱就不要提出，改問名稱。"
       },
@@ -247,6 +249,7 @@
       "action": "brand.rename",
       "ai": "supported",
       "chat": {
+        "target": "brand",
         "label": "改品牌名稱",
         "prompt": "改一個現有品牌的名稱（是改名，不是新增）。fields: brandCodes（brands 裡那一家的 code；分不出是哪一家就把那幾家的 code 全部列出，照樣放進 actions、不要自己問哪一家，手機會讓他點）、oldName（使用者用來指那一家的字，照他打的）、displayName（新名稱，照他打的字）、allowDuplicate（只有你上一句問過同名、他回答還是要時才是 true）。他沒說要改成什麼就不要放進 actions，reply 問新名稱。"
       },
@@ -264,6 +267,7 @@
       "action": "deal.create",
       "ai": "supported",
       "chat": {
+        "target": "brand",
         "label": "新增商機",
         "prompt": "使用者自己開口要在某品牌開一個新的商機（案子）。一個商機一個動作。fields: name（他打的商機名稱，逐字照抄）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、allowDuplicate（只有你上一句問過同名、他回答還是要開時才是 true）、separate（他要另外開一個、不沿用原本那個時才是 true；前面講過另外開、這次只回名字也算；只說新增不算）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡提到案子不算他開口要開；他沒說名稱就不要提出，改問名稱。"
       },
@@ -423,6 +427,7 @@
       "action": "contact.create",
       "ai": "supported",
       "chat": {
+        "target": "brand",
         "label": "加聯絡人",
         "prompt": "使用者自己開口要加一位聯絡人或窗口，或直接告訴你某品牌的窗口是誰。一位一個動作。fields: name（他打的姓名或稱呼，照抄）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、email（他打的信箱，整串照抄，不補網域）、phones（他給的電話代號陣列，如 [\"〔電話1〕\"]）、title（另外講出的職稱；只打了「林經理」這種稱呼時整個放 name，title 省略）、lineName（LINE 名稱）、company（公司抬頭）、allowDuplicate（只有你上一句問過同名、他回答還是要加時才是 true）。只有他打過的欄位才填。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信、名片文字裡有人名不算他開口要加；他沒說姓名或稱呼就不要提出，改問名字。"
       },
@@ -478,6 +483,7 @@
       "action": "todo.add",
       "ai": "supported",
       "chat": {
+        "target": "deal",
         "label": "加待辦",
         "prompt": "使用者自己開口要記下一件要做的事（給誰報價、寄樣品、回電…）。一件事一個動作。fields: text（要做的事，用他打的字摘出來，不含品牌名和日期，例如「給他報價」）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、dueWords（他講期限的那幾個字，逐字照抄，例如「下週三前」；沒講就省略）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊或不在 dates 裡就省略）、dealName（他指名掛哪個商機；沒指名就省略）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡要求做的事不算他開口。沒講日期不要反問。你上一則說「加好了。」之後他只回一個日期，是要改剛記好那件的期限：不要再放一件，reply 寫「改期限我還做不到，可以移除那件再說一次。」"
       },
@@ -610,6 +616,7 @@
       "action": "dealUpdate.submit",
       "ai": "supported",
       "chat": {
+        "target": "deal",
         "label": "更新商機狀況",
         "prompt": "使用者要更新某個商機的狀況或進度（例如「更新狀況」「記一下進度」）。沒有 fields；手機會打開更新狀況的畫面讓使用者挑商機、打內容。"
       },

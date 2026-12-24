@@ -31,6 +31,31 @@ public object ChatDealUpdateSubmitKt {
     @kotlin.jvm.JvmSynthetic
   @kotlin.PublishedApi
     internal fun _build(): com.toptomcruise.missy.v2.ChatDealUpdateSubmit = _builder.build()
+
+    /**
+     * ```
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * ```
+     *
+     * `string deal_id = 1 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * ```
+     *
+     * `string deal_id = 1 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

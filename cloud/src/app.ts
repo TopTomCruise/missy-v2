@@ -9,7 +9,7 @@ import {
   CalendarEventVerdict as CalendarEventVerdictEnum,
   type CalendarEventJudgementRequest,
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
-import { ChatActionSchema, ChatCardKind, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
+import { ChatActionSchema, ChatCardKind, ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatAction, type ChatCardRef, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import {
   CreateDraftRequestSchema,
@@ -42,7 +42,8 @@ import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } fr
 import { answerChat, type ChatAnswer } from "./chatLoop";
 import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
-import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlannedAction } from "./chatProtocol";
+import { buildChatUserMessage, chatSystemPrompt, chatTurns, MAX_CHAT_MESSAGES, type ChatContext, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
+import { MAX_CHAT_CARDS } from "./chatTools";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
   MAX_EVENT_JUDGEMENT_EXAMPLES,
@@ -360,9 +361,9 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
     case "recording.start":
       return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
     case "dealUpdate.submit":
-      return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: {} } });
+      return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: { dealId: planned.dealId } } });
     case "todo.add": {
-      const { brand, text, dueDate, dealName, dealActionIndex } = planned;
+      const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
       return create(ChatActionSchema, {
         action,
         fields: {
@@ -371,6 +372,7 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
             text,
             dueDate,
             dealName,
+            dealId,
             ...(dealActionIndex === undefined ? {} : { dealActionIndex }),
             brand:
               "brandId" in brand
@@ -430,10 +432,21 @@ const CHAT_CARD_KINDS = {
   contact: ChatCardKind.CONTACT,
 } as const;
 
+/** 手機帶來的卡片只當「指哪一筆」：查不查得到由帳號自己的資料決定。 */
+function shownCards(cards: readonly ChatCardRef[]): ShownCard[] {
+  const kinds = Object.entries(CHAT_CARD_KINDS) as [ShownCard["kind"], ChatCardKind][];
+  return cards.slice(0, MAX_CHAT_MESSAGES * MAX_CHAT_CARDS).flatMap((card) => {
+    const kind = kinds.find(([, value]) => value === card.kind)?.[0];
+    return kind === undefined || card.id === "" ? [] : [{ kind, id: card.id, turnsAgo: card.turnsAgo }];
+  });
+}
+
 function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
   return create(ChatTurnResponseSchema, {
     requestId,
     reply: answer.reply,
+    doneReply: answer.doneReply,
+    notes: answer.notes,
     actions: answer.actions.map(chatAction),
     cards: answer.cards.map(({ kind, ...card }) => ({ kind: CHAT_CARD_KINDS[kind], ...card })),
     total: answer.total,
@@ -1306,7 +1319,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
     const brands = await durableObject(c).brandCandidates(ctx);
-    const context: ChatContext = { turns: checked.turns, brands, currentBrandId: request.currentBrandId };
+    const { currentBrandId, recentCards } = request;
+    const context: ChatContext = { turns: checked.turns, brands, currentBrandId, recentCards: shownCards(recentCards) };
 
     const providers = providersFor(c.env);
     const reservedTokens = estimateTextTokens(chatSystemPrompt() + buildChatUserMessage(context));

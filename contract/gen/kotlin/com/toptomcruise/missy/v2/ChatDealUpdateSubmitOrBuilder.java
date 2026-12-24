@@ -9,4 +9,24 @@ package com.toptomcruise.missy.v2;
 public interface ChatDealUpdateSubmitOrBuilder extends
     // @@protoc_insertion_point(interface_extends:missy.v2.ChatDealUpdateSubmit)
     com.google.protobuf.MessageOrBuilder {
+
+  /**
+   * <pre>
+   * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+   * </pre>
+   *
+   * <code>string deal_id = 1 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+   * </pre>
+   *
+   * <code>string deal_id = 1 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
 }

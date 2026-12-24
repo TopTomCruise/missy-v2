@@ -197,7 +197,7 @@ public object ChatTodoAddKt {
 
     /**
      * ```
-     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * 掛哪一個商機：他指的那一筆掛的那個（票 #420）、他在卡片上點的，或手機已經決定的。
      * ```
      *
      * `string deal_id = 7 [json_name = "dealId"];`
@@ -211,7 +211,7 @@ public object ChatTodoAddKt {
       }
     /**
      * ```
-     * 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
+     * 掛哪一個商機：他指的那一筆掛的那個（票 #420）、他在卡片上點的，或手機已經決定的。
      * ```
      *
      * `string deal_id = 7 [json_name = "dealId"];`

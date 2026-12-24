@@ -23,6 +23,7 @@ export interface TodoHit {
   readonly text: string;
   /** YYYY-MM-DD；沒期限是空字串。 */
   readonly dueDate: string;
+  readonly brandId: string;
   readonly brandName: string;
   readonly dealName: string;
   /** 還沒按「加入待辦」的建議。 */
@@ -58,32 +59,39 @@ function listed(row: Row, status: TodoQuery["status"], nowMs: number): boolean {
   return !(waits && snoozed !== "" && Date.parse(snoozed) > nowMs);
 }
 
+const TODO_ROWS = `SELECT t.todo_id, t.draft_id, t.text, t.due_at, t.due_date, t.state, t.snoozed_until, t.deal_id,
+       deal.short_name AS deal_name, brand.brand_id AS brand_id, brand.display_name AS brand_name
+  FROM todo t
+  LEFT JOIN draft ON draft.draft_id = t.draft_id
+  LEFT JOIN deal ON deal.deal_id = t.deal_id
+  LEFT JOIN brand ON brand.brand_id = COALESCE(deal.brand_id, draft.brand_id)`;
+
+const todoHit = (row: Row): TodoHit => ({
+  todoId: textOf(row, "todo_id"),
+  dealId: textOf(row, "deal_id"),
+  draftId: textOf(row, "draft_id"),
+  text: textOf(row, "text"),
+  dueDate: dueDateOf(row),
+  brandId: textOf(row, "brand_id"),
+  brandName: textOf(row, "brand_name"),
+  dealName: textOf(row, "deal_name"),
+  suggested: Number(row["state"]) === TodoState.SUGGESTED,
+});
+
+/** 指名那一件（票 #420）：完成的、稍後中的都還在；移除的當沒有。 */
+export function todoById(sql: SqlExecutor, todoId: string): (TodoHit & { readonly done: boolean }) | null {
+  const row = (sql.exec(`${TODO_ROWS} WHERE t.todo_id = ?`, todoId).toArray() as Row[])[0];
+  if (row === undefined || Number(row["state"]) === TodoState.DISMISSED) return null;
+  return { ...todoHit(row), done: Number(row["state"]) === TodoState.DONE };
+}
+
 export function queryTodos(sql: SqlExecutor, query: TodoQuery, nowMs: number): TodoHit[] {
-  const rows = sql
-    .exec(
-      `SELECT t.todo_id, t.draft_id, t.text, t.due_at, t.due_date, t.state, t.snoozed_until, t.deal_id,
-              deal.short_name AS deal_name, brand.brand_id AS brand_id, brand.display_name AS brand_name
-         FROM todo t
-         LEFT JOIN draft ON draft.draft_id = t.draft_id
-         LEFT JOIN deal ON deal.deal_id = t.deal_id
-         LEFT JOIN brand ON brand.brand_id = COALESCE(deal.brand_id, draft.brand_id)
-        ORDER BY t.rowid`,
-    )
-    .toArray() as Row[];
+  const rows = sql.exec(`${TODO_ROWS} ORDER BY t.rowid`).toArray() as Row[];
   const keyword = fold(query.keyword ?? "");
   const hits = rows
     .filter((row) => listed(row, query.status, nowMs))
     .filter((row) => query.brandId === undefined || textOf(row, "brand_id") === query.brandId)
-    .map((row) => ({
-      todoId: textOf(row, "todo_id"),
-      dealId: textOf(row, "deal_id"),
-      draftId: textOf(row, "draft_id"),
-      text: textOf(row, "text"),
-      dueDate: dueDateOf(row),
-      brandName: textOf(row, "brand_name"),
-      dealName: textOf(row, "deal_name"),
-      suggested: Number(row["state"]) === TodoState.SUGGESTED,
-    }))
+    .map(todoHit)
     .filter((hit) => keyword === "" || fold(`${hit.text}\n${hit.dealName}`).includes(keyword))
     .filter((hit) => query.dueFrom === undefined || (hit.dueDate !== "" && hit.dueDate >= query.dueFrom))
     .filter((hit) => query.dueTo === undefined || (hit.dueDate !== "" && hit.dueDate <= query.dueTo));

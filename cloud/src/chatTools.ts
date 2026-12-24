@@ -3,9 +3,9 @@
  * 參數給得寬鬆（全部選填），看不懂的值丟錯誤訊息給模型讓它改。
  */
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import type { BrandHit, BrandQuery, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
+import type { BrandHit, BrandQuery, ChatRecord, ChatRecordKind, ChatRecordRef, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
 import type { TodoHit, TodoQuery } from "./chatLookups";
-import type { ChatContext } from "./chatProtocol";
+import type { ChatContext, ChatRecordText, ChatShownEntry, ChatTarget, ShownCard } from "./chatProtocol";
 import { maskPhones } from "./phoneMask";
 
 export interface ChatToolSpec {
@@ -21,10 +21,12 @@ export interface ChatLookups {
   brands(query: BrandQuery): Promise<readonly BrandHit[]>;
   deals(query: DealQuery): Promise<readonly DealHit[]>;
   contacts(query: ContactQuery): Promise<readonly ContactHit[]>;
+  /** 照順序回每一筆現在的樣子；沒有的是 null。 */
+  records(refs: readonly ChatRecordRef[]): Promise<readonly (ChatRecord | null)[]>;
 }
 
 export interface ChatCardPick {
-  readonly kind: "todo" | "brand" | "deal" | "contact";
+  readonly kind: ChatRecordKind;
   readonly id: string;
   /** 只有待辦卡帶：手機要靠它補讀那一筆。 */
   readonly dealId?: string;
@@ -48,8 +50,12 @@ export interface ChatLookupSession {
   readonly tools: readonly ChatQueryTool[];
   /** 有沒有真的查到過資料（查成功一次就算）。 */
   queried(): boolean;
-  /** 查到的商機、待辦、聯絡人文字（模型看到的樣子）。 */
-  records(): readonly string[];
+  /** 查到與畫面上的名稱、待辦內容（模型看到的樣子），各自屬於哪幾家。 */
+  records(): readonly ChatRecordText[];
+  /** 把手機帶來的卡片換成代號（票 #420）；問模型之前叫。 */
+  shown(cards: readonly ShownCard[]): Promise<readonly ChatShownEntry[]>;
+  /** 代號指的那一筆現在的樣子；刪掉的是 null，不認得的代號不在裡面。 */
+  targets(codes: readonly string[]): Promise<ReadonlyMap<string, ChatTarget | null>>;
   pick(codes: unknown): ChatPicks;
 }
 
@@ -75,7 +81,7 @@ export const FINISH_TOOL: ChatToolSpec = {
     properties: {
       reply: { type: "string", description: "對他說的一句話；沒有要說的給空字串" },
       actions: { type: "array", items: { type: "object" }, description: '要做的動作：[{"action":"動作名稱","fields":{}}]；沒有就空陣列' },
-      cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果裡的代號（例如 t1、b2、d1、p1），最多 5 個；沒有就空陣列" },
+      cards: { type: "array", items: text, description: "要拿出的卡片：查詢結果或 shown 裡的代號（例如 t1、b2、d1、p1），最多 5 個；沒有就空陣列" },
     },
     // 防資料錯：不必填時真模型會整個漏掉 actions（要新增的事就沒了）或 cards。
     required: ["reply", "actions", "cards"],
@@ -190,7 +196,10 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   const codes = new Map<string, string>(); // 種類＋id → 代號
   const cards = new Map<string, ChatCardPick>(); // 代號 → 卡片
   const matches: ReadonlySet<string>[] = []; // 每次查詢符合的全部代號
-  const records = new Set<string>();
+  const records = new Map<string, ChatRecordText>();
+  const keep = (text: unknown, brandIds: readonly string[]): void => {
+    if (typeof text === "string" && text !== "") records.set(`${brandIds.join()}\n${text}`, { brandIds, text });
+  };
 
   /** 品牌的代號就是 brands 裡那一個；其他種類照查到的先後編號。 */
   const codeOf = (prefix: "t" | "d" | "p", card: ChatCardPick): string => {
@@ -209,17 +218,34 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   };
 
   /** 記下這次符合的全部，回傳給模型看的前幾筆。 */
-  function found<T>(hits: readonly T[], code: (hit: T) => string, row: (hit: T) => Record<string, unknown>) {
+  function found<T>(hits: readonly T[], brandsOf: (hit: T) => readonly string[], code: (hit: T) => string, row: (hit: T) => Record<string, unknown>) {
     const all = hits.map((hit) => ({ hit, code: code(hit) }));
     matches.push(new Set(all.map((entry) => entry.code)));
-    const listed = all.slice(0, MAX_LISTED).map((entry) => ({ code: entry.code, ...row(entry.hit) }));
-    for (const entry of listed as readonly Record<string, unknown>[]) {
-      for (const value of [entry["name"], entry["text"], entry["deal"], entry["title"]]) {
-        if (typeof value === "string") records.add(value);
-      }
-    }
+    const listed = all.slice(0, MAX_LISTED).map((entry) => {
+      const shown = row(entry.hit);
+      for (const value of [shown["name"], shown["text"], shown["deal"], shown["title"]]) keep(value, brandsOf(entry.hit));
+      return { code: entry.code, ...shown };
+    });
     return { total: hits.length, listed };
   }
+
+  /** 指名的那一筆換代號；品牌清單裡沒有的當沒有。 */
+  const recordCode = (record: ChatRecord): string | null => {
+    switch (record.kind) {
+      case "brand": {
+        const index = context.brands.findIndex((brand) => brand.brandId === record.id);
+        if (index < 0) return null;
+        cards.set(brandCode(index), { kind: "brand", id: record.id });
+        return brandCode(index);
+      }
+      case "todo":
+        return codeOf("t", { kind: "todo", id: record.id, dealId: record.dealId, draftId: record.draftId });
+      case "deal":
+        return codeOf("d", { kind: "deal", id: record.id });
+      case "contact":
+        return codeOf("p", { kind: "contact", id: record.id });
+    }
+  };
 
   const brandFilter = (args: Record<string, unknown>): { readonly brandId?: string } => {
     const wanted = given(args["brandCode"]);
@@ -246,6 +272,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       });
       const { total, listed } = found(
         hits,
+        (hit) => [hit.brandId],
         (hit) => codeOf("t", { kind: "todo", id: hit.todoId, dealId: hit.dealId, draftId: hit.draftId }),
         (hit) => ({
           text: maskPhones(hit.text),
@@ -268,7 +295,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
         ...stageFilter(args),
         order: choice(args, "order", ["oldest", "newest"]),
       });
-      const { total, listed } = found(hits, brandHitCode, (hit) => ({
+      const { total, listed } = found(hits, (hit) => [hit.brandId], brandHitCode, (hit) => ({
         name: hit.name,
         stage: stageLabel(hit.stage),
         ...(hit.lastContact === "" ? {} : { lastContact: hit.lastContact }),
@@ -294,6 +321,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       });
       const { total, listed } = found(
         hits,
+        (hit) => [hit.brandId],
         (hit) => codeOf("d", { kind: "deal", id: hit.dealId }),
         (hit) => ({
           name: maskPhones(hit.name),
@@ -313,6 +341,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
       const hits = await lookups.contacts({ ...brandFilter(args), ...keywordFilter(args) });
       const { total, listed } = found(
         hits,
+        (hit) => hit.brandIds,
         (hit) => codeOf("p", { kind: "contact", id: hit.contactId }),
         (hit) => ({
           name: maskPhones(hit.name),
@@ -329,15 +358,56 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   return {
     tools: [searchTodos, searchBrands, searchDeals, searchContacts],
     queried: () => matches.length > 0,
-    records: () => [...records],
+    records: () => [...records.values()],
+    async shown(wanted) {
+      if (wanted.length === 0) return [];
+      const current = await lookups.records(wanted);
+      const counts = new Map<number, number>();
+      return wanted.map((card, index): ChatShownEntry => {
+        const order = (counts.get(card.turnsAgo) ?? 0) + 1;
+        counts.set(card.turnsAgo, order);
+        const at = { message: card.turnsAgo, order, kind: card.kind };
+        const record = current[index] ?? null;
+        const code = record === null ? null : recordCode(record);
+        if (record === null || code === null) return { ...at, deleted: true };
+        const name = maskPhones(record.name);
+        const deal = record.kind === "todo" ? maskPhones(record.dealName) : "";
+        keep(name, record.brandIds);
+        keep(deal, record.brandIds);
+        return {
+          ...at,
+          code,
+          name,
+          ...(record.kind === "brand" || record.brandNames.length === 0 ? {} : { brand: record.brandNames.join("、") }),
+          ...(deal === "" ? {} : { deal }),
+          ...(record.kind === "todo" && record.due !== "" ? { due: record.due } : {}),
+          ...(record.done ? { done: true } : {}),
+        };
+      });
+    },
+    async targets(codes) {
+      const wanted = [...new Set(codes)].flatMap((code) => {
+        const brand = context.brands.find((_brand, index) => brandCode(index) === code);
+        const card: ChatRecordRef | undefined = brand === undefined ? cards.get(code) : { kind: "brand", id: brand.brandId };
+        return card === undefined ? [] : [{ code, ref: { kind: card.kind, id: card.id } }];
+      });
+      // 收尾前重讀一次：查到之後被改的用最新的，刪掉的就是沒了。
+      const current = wanted.length === 0 ? [] : await lookups.records(wanted.map((entry) => entry.ref));
+      return new Map(
+        wanted.map((entry, index): [string, ChatTarget | null] => {
+          const record = current[index] ?? null;
+          return [entry.code, record === null ? null : { brandIds: record.brandIds, dealId: record.dealId, dealName: record.dealName }];
+        }),
+      );
+    },
     pick(raw) {
       const wanted = Array.isArray(raw) ? raw.filter((code): code is string => typeof code === "string") : [];
-      // 只認這次查到的代號；同一張只拿一次。
+      // 只認這次查到或畫面上拿出過的代號；同一張只拿一次。
       const picked = [...new Set(wanted)].filter((code) => cards.has(code)).slice(0, MAX_CHAT_CARDS);
       // 總筆數看每張卡最後一次出現的那次查詢：模型先查寬、再縮小時以縮小的為準。
       const counted = new Set(picked.flatMap((code) => [...([...matches].reverse().find((set) => set.has(code)) ?? [])]));
       // 防資料錯：模型查全部只挑一張時，不能寫成「一共 6 件，這裡列 1 件」。
-      const total = picked.length < MAX_CHAT_CARDS ? picked.length : counted.size;
+      const total = picked.length < MAX_CHAT_CARDS ? picked.length : Math.max(picked.length, counted.size);
       return { cards: picked.flatMap((code) => cards.get(code) ?? []), total };
     },
   };

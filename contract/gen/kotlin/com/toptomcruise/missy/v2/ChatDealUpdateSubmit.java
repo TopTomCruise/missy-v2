@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private ChatDealUpdateSubmit() {
+    dealId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -45,6 +46,53 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatProto.internal_static_missy_v2_ChatDealUpdateSubmit_fieldAccessorTable
         .ensureFieldAccessorsInitialized(
             com.toptomcruise.missy.v2.ChatDealUpdateSubmit.class, com.toptomcruise.missy.v2.ChatDealUpdateSubmit.Builder.class);
+  }
+
+  public static final int DEAL_ID_FIELD_NUMBER = 1;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealId_ = "";
+  /**
+   * <pre>
+   * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+   * </pre>
+   *
+   * <code>string deal_id = 1 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  @java.lang.Override
+  public java.lang.String getDealId() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+   * </pre>
+   *
+   * <code>string deal_id = 1 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealIdBytes() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
   }
 
   private byte memoizedIsInitialized = -1;
@@ -61,6 +109,9 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   public void writeTo(com.google.protobuf.CodedOutputStream output)
                       throws java.io.IOException {
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 1, dealId_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -70,6 +121,9 @@ private static final long serialVersionUID = 0L;
     if (size != -1) return size;
 
     size = 0;
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(1, dealId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -85,6 +139,8 @@ private static final long serialVersionUID = 0L;
     }
     com.toptomcruise.missy.v2.ChatDealUpdateSubmit other = (com.toptomcruise.missy.v2.ChatDealUpdateSubmit) obj;
 
+    if (!getDealId()
+        .equals(other.getDealId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -96,6 +152,8 @@ private static final long serialVersionUID = 0L;
     }
     int hash = 41;
     hash = (19 * hash) + getDescriptor().hashCode();
+    hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDealId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -230,6 +288,8 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public Builder clear() {
       super.clear();
+      bitField0_ = 0;
+      dealId_ = "";
       return this;
     }
 
@@ -256,8 +316,16 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.ChatDealUpdateSubmit buildPartial() {
       com.toptomcruise.missy.v2.ChatDealUpdateSubmit result = new com.toptomcruise.missy.v2.ChatDealUpdateSubmit(this);
+      if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartial0(com.toptomcruise.missy.v2.ChatDealUpdateSubmit result) {
+      int from_bitField0_ = bitField0_;
+      if (((from_bitField0_ & 0x00000001) != 0)) {
+        result.dealId_ = dealId_;
+      }
     }
 
     @java.lang.Override
@@ -272,6 +340,11 @@ private static final long serialVersionUID = 0L;
 
     public Builder mergeFrom(com.toptomcruise.missy.v2.ChatDealUpdateSubmit other) {
       if (other == com.toptomcruise.missy.v2.ChatDealUpdateSubmit.getDefaultInstance()) return this;
+      if (!other.getDealId().isEmpty()) {
+        dealId_ = other.dealId_;
+        bitField0_ |= 0x00000001;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -298,6 +371,11 @@ private static final long serialVersionUID = 0L;
             case 0:
               done = true;
               break;
+            case 10: {
+              dealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000001;
+              break;
+            } // case 10
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -311,6 +389,99 @@ private static final long serialVersionUID = 0L;
       } finally {
         onChanged();
       } // finally
+      return this;
+    }
+    private int bitField0_;
+
+    private java.lang.Object dealId_ = "";
+    /**
+     * <pre>
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * </pre>
+     *
+     * <code>string deal_id = 1 [json_name = "dealId"];</code>
+     * @return The dealId.
+     */
+    public java.lang.String getDealId() {
+      java.lang.Object ref = dealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * </pre>
+     *
+     * <code>string deal_id = 1 [json_name = "dealId"];</code>
+     * @return The bytes for dealId.
+     */
+    public com.google.protobuf.ByteString
+        getDealIdBytes() {
+      java.lang.Object ref = dealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * </pre>
+     *
+     * <code>string deal_id = 1 [json_name = "dealId"];</code>
+     * @param value The dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealId_ = value;
+      bitField0_ |= 0x00000001;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * </pre>
+     *
+     * <code>string deal_id = 1 [json_name = "dealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealId() {
+      dealId_ = getDefaultInstance().getDealId();
+      bitField0_ = (bitField0_ & ~0x00000001);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+     * </pre>
+     *
+     * <code>string deal_id = 1 [json_name = "dealId"];</code>
+     * @param value The bytes for dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealId_ = value;
+      bitField0_ |= 0x00000001;
+      onChanged();
       return this;
     }
 

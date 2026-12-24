@@ -32,6 +32,8 @@ private static final long serialVersionUID = 0L;
     reply_ = "";
     actions_ = java.util.Collections.emptyList();
     cards_ = java.util.Collections.emptyList();
+    doneReply_ = "";
+    notes_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -270,6 +272,100 @@ private static final long serialVersionUID = 0L;
     return total_;
   }
 
+  public static final int DONE_REPLY_FIELD_NUMBER = 6;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object doneReply_ = "";
+  /**
+   * <pre>
+   * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+   * </pre>
+   *
+   * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+   * @return The doneReply.
+   */
+  @java.lang.Override
+  public java.lang.String getDoneReply() {
+    java.lang.Object ref = doneReply_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      doneReply_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+   * </pre>
+   *
+   * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+   * @return The bytes for doneReply.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDoneReplyBytes() {
+    java.lang.Object ref = doneReply_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      doneReply_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int NOTES_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object notes_ = "";
+  /**
+   * <pre>
+   * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+   * </pre>
+   *
+   * <code>string notes = 7 [json_name = "notes"];</code>
+   * @return The notes.
+   */
+  @java.lang.Override
+  public java.lang.String getNotes() {
+    java.lang.Object ref = notes_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      notes_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+   * </pre>
+   *
+   * <code>string notes = 7 [json_name = "notes"];</code>
+   * @return The bytes for notes.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getNotesBytes() {
+    java.lang.Object ref = notes_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      notes_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -299,6 +395,12 @@ private static final long serialVersionUID = 0L;
     if (total_ != 0) {
       output.writeUInt32(5, total_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(doneReply_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 6, doneReply_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(notes_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 7, notes_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -326,6 +428,12 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeUInt32Size(5, total_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(doneReply_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(6, doneReply_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(notes_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(7, notes_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -351,6 +459,10 @@ private static final long serialVersionUID = 0L;
         .equals(other.getCardsList())) return false;
     if (getTotal()
         != other.getTotal()) return false;
+    if (!getDoneReply()
+        .equals(other.getDoneReply())) return false;
+    if (!getNotes()
+        .equals(other.getNotes())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -376,6 +488,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + TOTAL_FIELD_NUMBER;
     hash = (53 * hash) + getTotal();
+    hash = (37 * hash) + DONE_REPLY_FIELD_NUMBER;
+    hash = (53 * hash) + getDoneReply().hashCode();
+    hash = (37 * hash) + NOTES_FIELD_NUMBER;
+    hash = (53 * hash) + getNotes().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -524,6 +640,8 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000008);
       total_ = 0;
+      doneReply_ = "";
+      notes_ = "";
       return this;
     }
 
@@ -587,6 +705,12 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.total_ = total_;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.doneReply_ = doneReply_;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.notes_ = notes_;
       }
     }
 
@@ -667,6 +791,16 @@ private static final long serialVersionUID = 0L;
       if (other.getTotal() != 0) {
         setTotal(other.getTotal());
       }
+      if (!other.getDoneReply().isEmpty()) {
+        doneReply_ = other.doneReply_;
+        bitField0_ |= 0x00000020;
+        onChanged();
+      }
+      if (!other.getNotes().isEmpty()) {
+        notes_ = other.notes_;
+        bitField0_ |= 0x00000040;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -734,6 +868,16 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 40
+            case 50: {
+              doneReply_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 50
+            case 58: {
+              notes_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1579,6 +1723,190 @@ private static final long serialVersionUID = 0L;
     public Builder clearTotal() {
       bitField0_ = (bitField0_ & ~0x00000010);
       total_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object doneReply_ = "";
+    /**
+     * <pre>
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * </pre>
+     *
+     * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+     * @return The doneReply.
+     */
+    public java.lang.String getDoneReply() {
+      java.lang.Object ref = doneReply_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        doneReply_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * </pre>
+     *
+     * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+     * @return The bytes for doneReply.
+     */
+    public com.google.protobuf.ByteString
+        getDoneReplyBytes() {
+      java.lang.Object ref = doneReply_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        doneReply_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * </pre>
+     *
+     * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+     * @param value The doneReply to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDoneReply(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      doneReply_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * </pre>
+     *
+     * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDoneReply() {
+      doneReply_ = getDefaultInstance().getDoneReply();
+      bitField0_ = (bitField0_ & ~0x00000020);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+     * </pre>
+     *
+     * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+     * @param value The bytes for doneReply to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDoneReplyBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      doneReply_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object notes_ = "";
+    /**
+     * <pre>
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * </pre>
+     *
+     * <code>string notes = 7 [json_name = "notes"];</code>
+     * @return The notes.
+     */
+    public java.lang.String getNotes() {
+      java.lang.Object ref = notes_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        notes_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * </pre>
+     *
+     * <code>string notes = 7 [json_name = "notes"];</code>
+     * @return The bytes for notes.
+     */
+    public com.google.protobuf.ByteString
+        getNotesBytes() {
+      java.lang.Object ref = notes_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        notes_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * </pre>
+     *
+     * <code>string notes = 7 [json_name = "notes"];</code>
+     * @param value The notes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNotes(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      notes_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * </pre>
+     *
+     * <code>string notes = 7 [json_name = "notes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNotes() {
+      notes_ = getDefaultInstance().getNotes();
+      bitField0_ = (bitField0_ & ~0x00000040);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+     * </pre>
+     *
+     * <code>string notes = 7 [json_name = "notes"];</code>
+     * @param value The bytes for notes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNotesBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      notes_ = value;
+      bitField0_ |= 0x00000040;
       onChanged();
       return this;
     }
