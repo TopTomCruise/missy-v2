@@ -320,6 +320,120 @@ class DealUpdateJourneyTest {
         assertEquals("以你的版本為準", false, progressEntry("negotiation_outcome")?.done)
     }
 
+    /** 頁面開著時，另一台手機先把付款方式填成支票；雲端的建議看得到（baseRevision = 1），這台的快照還是舊的。 */
+    @Test
+    fun 推進建議_另一台先填了不同的_這台還沒讀到_不能不問就蓋掉() {
+        seedDeal()
+        api.updateModel = { _, text ->
+            listOf(
+                dealUpdateItem {
+                    setProgress = dealUpdateSetProgress {
+                        itemId = "payment_method"
+                        value = dealTermValue { paymentMethod = DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER }
+                        quote = text
+                        baseRevision = 1
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        val server = requireNotNull(api.updateDeals[dealId])
+        server.progress = dealProgress {
+            revision = 1
+            entries += dealProgressEntry {
+                itemId = "payment_method"
+                value = dealTermValue { paymentMethod = DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_CHEQUE }
+                revision = 1
+            }
+        }
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-seg:1")
+        waitTag("status-progress:0")
+
+        // 沒有選「用這次」就按完成。
+        clickTag("status-pager-complete")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+
+        assertEquals(
+            "另一台填的支票不能被蓋掉",
+            DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_CHEQUE,
+            server.progress.entriesList.single { it.itemId == "payment_method" }.value.paymentMethod,
+        )
+    }
+
+    /** 頁面開著時，另一台手機把付款方式填成支票；雲端的建議看得到（baseRevision = 1），這台的快照還是舊的。 */
+    private fun openSuggestionAfterAnotherPhoneFilledCheque() {
+        seedDeal()
+        api.updateModel = { _, text ->
+            listOf(
+                dealUpdateItem {
+                    setProgress = dealUpdateSetProgress {
+                        itemId = "payment_method"
+                        value = dealTermValue { paymentMethod = DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER }
+                        quote = text
+                        baseRevision = 1
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        requireNotNull(api.updateDeals[dealId]).progress = dealProgress {
+            revision = 1
+            entries += dealProgressEntry {
+                itemId = "payment_method"
+                value = dealTermValue { paymentMethod = DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_CHEQUE }
+                revision = 1
+            }
+        }
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-seg:1")
+        waitTag("status-progress:0")
+    }
+
+    private fun serverPaymentMethod() = requireNotNull(api.updateDeals[dealId]).progress.entriesList
+        .single { it.itemId == "payment_method" }.value.paymentMethod
+
+    @Test
+    fun 推進建議_另一台先填了不同的_讀到後兩個值都列出來_選用這次才換() {
+        api.dealSnapshotReply = { id ->
+            requireNotNull(vault.dealSnapshot(id)).toBuilder().setProgress(api.updateDeals.getValue(id).progress).build()
+        }
+        openSuggestionAfterAnotherPhoneFilledCheque()
+
+        waitText("目前已經填了「支票」")
+        clickTag("status-progress-use:0")
+        clickTag("status-pager-complete")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+
+        assertEquals(DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER, serverPaymentMethod())
+    }
+
+    @Test
+    fun 推進建議_目前的值還讀不到_按完成不送出_照實說() {
+        openSuggestionAfterAnotherPhoneFilledCheque()
+
+        waitText("這一項別處改過，正在讀目前的值")
+        clickTag("status-pager-complete")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+
+        assertEquals("推進清單別處改過，讀到目前的值再按一次", presenter.ui.value.notice?.message)
+        assertTrue("讀不到目前的值就不送", api.updateApplyCalls.isEmpty())
+        assertTag("status-pager")
+    }
+
     private fun progressEntry(itemId: String) =
         vault.dealSnapshot(dealId)?.progress?.entriesList?.firstOrNull { it.itemId == itemId }
 

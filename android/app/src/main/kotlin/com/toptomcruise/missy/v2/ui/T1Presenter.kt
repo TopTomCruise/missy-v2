@@ -56,6 +56,7 @@ import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
+import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.NextEventUi
@@ -2673,6 +2674,19 @@ class T1Presenter(
         statusComposeDealId = null
         statusPager = StatusPagerState(dealId, suggestionId, 0)
         rebuild()
+        if (staleProgress(suggestionId)) catchUpDeal(dealId)
+    }
+
+    private fun staleProgress(suggestionId: String): Boolean =
+        _ui.value.statusPager?.takeIf { it.suggestionId == suggestionId }?.progressItems.orEmpty().any { it.stale }
+
+    /** 建議看得到別台改過的值、這台還沒有（票 #413）：補讀這一案。 */
+    private fun catchUpDeal(dealId: String) {
+        val data = repository ?: return
+        boundScope.launch {
+            data.readChatDeal(dealId)
+            if (repository === data) rebuild()
+        }
     }
 
     override fun openStatusPagerAt(index: Int) {
@@ -2694,6 +2708,11 @@ class T1Presenter(
 
     override fun completeStatusUpdate(dealId: String, suggestionId: String) {
         val data = repository ?: return
+        if (staleProgress(suggestionId)) {
+            notice("推進清單別處改過，讀到目前的值再按一次")
+            catchUpDeal(dealId)
+            return
+        }
         // 推進清單只套看得到、沒被填過不同值的，加上你選了「用這次」的。
         val progress = _ui.value.statusPager?.takeIf { it.suggestionId == suggestionId }?.progressItems.orEmpty()
             .filter { it.targetText == null || it.useNew }

@@ -165,13 +165,17 @@ private fun progressItemView(
 ): DealUpdateItemView {
     val label = progressLabel(wanted.itemId)
     val next = if (wanted.hasValue()) termText(wanted.value) else null
-    val current = deal?.progress?.entries?.get(wanted.itemId)?.takeIf { next != null && it.hasValue() && it.value != wanted.value }
+    val local = deal?.progress?.entries?.get(wanted.itemId)
+    // 建議帶的版本比本機新：別台改過、這台還沒讀到。不能當成沒填過，不然會不問就蓋掉。
+    val stale = next != null && (local?.revision ?: 0L) < wanted.baseRevision
+    val current = local?.takeIf { !stale && next != null && it.hasValue() && it.value != wanted.value }
     return DealUpdateItemView(
         DealUpdateItemKindUi.SET_PROGRESS,
         if (next == null) "勾選「$label」" else "$label：$next",
         wanted.quote,
         newText = next,
         targetText = current?.let { termText(it.value) },
+        stale = stale,
     )
 }
 

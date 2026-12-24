@@ -137,6 +137,49 @@ function copied(text: string, quote: string): boolean {
   return (text.normalize("NFKC").match(/\d+/g) ?? []).every((digits) => said.has(Number(digits)));
 }
 
+const AR = "\\d{1,2}";
+const ZH = "[一二兩三四五六七八九十]{1,3}";
+const YEAR = "(?:(?<year>\\d{4})\\s*[年/.-]\\s*)?";
+/** 「3 月 15」「三月十五日」「2027/4/8」。中文日子要帶日或號，免得把「三月一起」讀成 3 月 1 日。 */
+const MONTH_DAY: readonly RegExp[] = [
+  new RegExp(`${YEAR}(?<month>${AR}|${ZH})\\s*月\\s*(?:(?<day>${AR})(?![\\d個次天週周萬%])(?:\\s*[日號])?|(?<zhDay>${ZH})\\s*[日號])`, "g"),
+  new RegExp(`(?<![\\d/])${YEAR}(?<month>${AR})/(?<day>${AR})(?![\\d/])`, "g"),
+];
+/** 只寫日子：「下個月 15 號」「25 號上線」。 */
+const DAY_ONLY = new RegExp(`(?:(?:個|本|這|下)月\\s*(?<after>${AR}|${ZH})\\s*[日號]|(?<![\\d第型])(?<day>${AR}|${ZH})\\s*號(?![倉廠機樓櫃碼線館]))`, "g");
+
+const numberOf = (text: string): number => (/^\d/.test(text) ? Number(text) : chineseNumber(text));
+
+interface SaidDate {
+  readonly year?: number;
+  readonly month?: number;
+  readonly day: number;
+}
+
+function datesIn(quote: string): SaidDate[] {
+  let rest = quote.normalize("NFKC");
+  const said: SaidDate[] = [];
+  for (const pattern of MONTH_DAY) {
+    rest = rest.replace(pattern, (...args) => {
+      const { year, month, day, zhDay } = args.at(-1) as Record<string, string | undefined>;
+      said.push({ ...(year === undefined ? {} : { year: Number(year) }), month: numberOf(month ?? ""), day: numberOf(day ?? zhDay ?? "") });
+      return " ";
+    });
+  }
+  for (const match of rest.matchAll(DAY_ONLY)) said.push({ day: numberOf(match.groups?.after ?? match.groups?.day ?? "") });
+  return said.filter((date) => date.day >= 1 && date.day <= 31 && (date.month === undefined || (date.month >= 1 && date.month <= 12)));
+}
+
+/** 原句寫了月日的，日期要是其中一個；「下週三」這種沒寫的照收。 */
+function dateCopied(date: string, quote: string): boolean {
+  const [year, month, day] = date.split("-").map(Number);
+  const said = datesIn(quote);
+  return (
+    said.length === 0 ||
+    said.some((one) => one.day === day && (one.month ?? month) === month && (one.year ?? year) === year)
+  );
+}
+
 function shortText(raw: unknown, quote: string): string | null {
   const value = typeof raw === "string" ? raw.trim() : "";
   return value === "" || value.length > TEXT_MAX || !copied(value, quote) ? null : value;
@@ -162,7 +205,7 @@ function termValue(term: string, raw: unknown, quote: string): JsonValue | null 
     const name = typeof raw === "string" ? METHOD_NAMES[raw] : undefined;
     return name === undefined ? null : { paymentMethod: name };
   }
-  if (term === "date") return typeof raw === "string" && isCloseDate(raw) ? { date: raw } : null;
+  if (term === "date") return typeof raw === "string" && isCloseDate(raw) && dateCopied(raw, quote) ? { date: raw } : null;
   const text = shortText(raw, quote);
   return text === null ? null : { text };
 }

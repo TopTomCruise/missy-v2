@@ -1330,6 +1330,10 @@ class FakeCloudApi : CloudApi {
     data class UpdateApplyCall(val dealId: String, val suggestionId: String, val clientMutationId: String, val bodyJson: String)
 
     val updateDeals = LinkedHashMap<String, UpdateDealState>()
+    /** 票 #413：要補讀案子的測試才接上；沒接上照舊回 404。 */
+    var dealSnapshotReply: ((String) -> com.toptomcruise.missy.v2.DealSnapshot)? = null
+    override suspend fun dealSnapshot(dealId: String): com.toptomcruise.missy.v2.DealSnapshot =
+        dealSnapshotReply?.invoke(dealId) ?: super.dealSnapshot(dealId)
     val updateCreateCalls = mutableListOf<UpdateCreateCall>()
     val updateModelCalls = mutableListOf<UpdateCreateCall>()
     val updateSuggestions = LinkedHashMap<String, DealUpdateSuggestion>()

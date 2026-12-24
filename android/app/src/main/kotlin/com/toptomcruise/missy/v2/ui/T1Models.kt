@@ -501,6 +501,8 @@ data class DealUpdateItemView(
     /** 推進清單（票 #413）：雲端認的項目序號；填過不同的才需要選「用這次」。 */
     val index: Int = 0,
     val useNew: Boolean = false,
+    /** 別台改過、這台還沒讀到目前的值（票 #413）：讀到前不送出。 */
+    val stale: Boolean = false,
 )
 
 /** 案子頁上的 pending 建議卡（S23）：點逐項處理開限時動態逐項看。 */

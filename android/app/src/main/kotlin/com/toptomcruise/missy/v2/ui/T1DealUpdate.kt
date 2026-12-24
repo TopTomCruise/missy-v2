@@ -520,6 +520,7 @@ private fun SuggestedProgressCard(item: DealUpdateItemView, timeLabel: String, o
             Chip(if (item.newText == null) "建議勾選" else "建議填寫", MissyColors.sunken, MissyColors.textPrimary)
         }
         T1Text(item.title, MissyType.titleCard)
+        if (item.stale) Meta("這一項別處改過，正在讀目前的值")
         item.targetText?.let { current ->
             Meta("目前已經填了「$current」")
             Column(Modifier.fillMaxWidth().selectableGroup()) {
