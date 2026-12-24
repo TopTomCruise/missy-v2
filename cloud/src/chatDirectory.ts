@@ -107,7 +107,7 @@ function standing(stages: readonly DealStage[]): DealStage {
 }
 
 /** 每個品牌最後一次聯絡：會議與手動紀錄，今天以後的不算。 */
-function lastContacts(sql: SqlExecutor, nowMs: number): Map<string, string> {
+export function lastContacts(sql: SqlExecutor, nowMs: number): Map<string, string> {
   const today = taipeiDay.format(nowMs);
   const last = new Map<string, string>();
   const touch = (brandId: string, day: string): void => {

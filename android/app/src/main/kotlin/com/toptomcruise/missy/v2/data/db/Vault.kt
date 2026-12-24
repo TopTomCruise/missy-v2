@@ -578,6 +578,9 @@ class Vault(
         return synchronized(privateDeletionsLock) { privateDeletions.values.mapTo(HashSet()) { it.snapshot.draft.draft_id } }
     }
 
+    /** 私人刪除的指紋：變了就代表先前從雲端讀回來、存著要顯示的整理可能含刪掉的內容（票 #431）。 */
+    fun privateDeletionMark(): Int = (deletedIdentifiers() + undoableDraftIds()).toSet().hashCode()
+
     private fun hasDeletedDraft(draftId: String): Boolean =
         draftId.isNotBlank() && q.selectDeletedDraft(draftId).executeAsOneOrNull() != null
 

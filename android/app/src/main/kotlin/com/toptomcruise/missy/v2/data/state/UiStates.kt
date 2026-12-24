@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.calendar.OccurrenceKey
 import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
+import com.toptomcruise.missy.v2.data.brief.HomeBriefUi
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
@@ -64,6 +65,8 @@ data class HomeUi(
     val handledEarlier: List<DraftCardUi>,
     /** 今天或更早到期、已加入的待辦；今天的在前，過期的由近到遠。 */
     val dueTodos: List<HomeDueUi> = emptyList(),
+    /** 票 #431：首頁最上面的「今天先追」。 */
+    val brief: HomeBriefUi = HomeBriefUi(),
     /** 這份快照的當地日期（手機時區）；畫面拿它跟 [dueTodos] 的日期比。 */
     val todayIso: String = "",
     /** 這份快照所用的時鐘；畫面格式化「今天／明天」用。 */

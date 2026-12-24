@@ -79,7 +79,7 @@ private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備�
 private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來"
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
-interface CloudApi : DealPlanningApi {
+interface CloudApi : DealPlanningApi, MorningBriefApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */
@@ -720,6 +720,7 @@ class ApiClient(
         Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
+    override suspend fun briefCall(path: String, bodyJson: String?): String = withContext(Dispatchers.IO) { execute(request(path).apply { bodyJson?.let { post(it.toRequestBody(jsonMedia)) } }) }
     private fun request(path: String): Request.Builder {
         // 規則：拿不到這一組的 token 就不送。帶音檔或草稿的請求不能以「沒帶身分」的
         // 形式出去（雲端只會 401，但內容已在路上了）。

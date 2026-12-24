@@ -44,6 +44,7 @@ const PARAM_VALUES: Record<string, string> = {
   todoId: "todo_bad_body",
   brandFactId: "bfact_bad_body",
   suggestionId: "sugg_bad_body",
+  itemId: "brief_bad_body",
 };
 
 const ROUTES = makeApp()

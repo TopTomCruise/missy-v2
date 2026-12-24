@@ -3,6 +3,7 @@ import type { ChatContext } from "../chatProtocol";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
+import type { BriefCandidate, BriefPick } from "../briefPlan";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, WorkspaceId } from "../ids";
@@ -168,6 +169,17 @@ export interface ChatRequest {
 export interface ChatStep {
   readonly toolCalls: readonly ChatToolCall[];
   readonly reasoning: string;
+}
+
+export interface MorningBriefRequest {
+  /** YYYY-MM-DD（台北）。 */
+  readonly today: string;
+  readonly candidates: readonly BriefCandidate[];
+}
+
+/** 「今天先追」挑哪幾家（票 #431）。只有半夜的鬧鐘用，回傳還要經過 `materializeBrief` 對事實。 */
+export interface BriefClient {
+  morningBrief(request: MorningBriefRequest): Promise<LlmResult<readonly BriefPick[]>>;
 }
 
 export interface LlmClient {

@@ -1,5 +1,13 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.TodoMutationResult
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoDue
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.MorningBriefAction
+import com.toptomcruise.missy.v2.MorningBrief
+import com.toptomcruise.missy.v2.CreateTodoRequest
 import com.toptomcruise.missy.v2.BrandMutationResult
 import com.toptomcruise.missy.v2.RenameBrand
 import com.toptomcruise.missy.v2.WorkspaceDeals
@@ -406,6 +414,65 @@ class FakeCloudApi : CloudApi {
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
+
+    // ---------------------------------------------------------------- 票 #431 今天先追（假雲端）
+
+    /** 雲端今天那一份；處理過的那一張照雲端的樣子拿掉。 */
+    @Volatile var brief: MorningBrief = MorningBrief.getDefaultInstance()
+    var briefActionFailure: ApiException? = null
+    val briefActions = mutableListOf<MorningBriefAction>()
+    /** `POST /v1/deals/:dealId/todos` 收到的請求；同一個編號拿回同一件。 */
+    val createdTodos = mutableListOf<CreateTodoRequest>()
+    private val createdByKey = mutableMapOf<String, TodoCard>()
+
+    /** 讀了幾次今天那一份。 */
+    @Volatile var briefReads = 0
+
+    override suspend fun morningBrief(): MorningBrief {
+        failIfExpired()
+        briefReads++
+        return brief
+    }
+
+    override suspend fun morningBriefAction(itemId: String, bodyJson: String): Receipt {
+        failIfExpired()
+        val action = MorningBriefAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        briefActions += action
+        briefActionFailure?.let { throw it }
+        dropBriefItem(itemId)
+        return Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED).build()
+    }
+
+    override suspend fun createTodo(dealId: String, bodyJson: String): TodoMutationResult {
+        failIfExpired()
+        val request = CreateTodoRequest.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        createdTodos += request
+        val key = request.mutation.clientMutationId
+        val todo = createdByKey.getOrPut(key) {
+            TodoCard.newBuilder()
+                .setWorkspaceId(request.mutation.workspaceId)
+                .setTodoId("todo_made_${createdByKey.size + 1}")
+                .setDealId(dealId)
+                .setText(request.text)
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setRevision(1)
+                .setDue(
+                    TodoDue.newBuilder()
+                        .setState(TodoDueState.TODO_DUE_STATE_FIXED)
+                        .setDueDate(request.dueDate),
+                )
+                .build()
+        }
+        dropBriefItem(key.removePrefix("brief-add:"))
+        return TodoMutationResult.newBuilder()
+            .setReceipt(Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED))
+            .setTodo(todo)
+            .build()
+    }
+
+    private fun dropBriefItem(itemId: String) {
+        brief = brief.toBuilder().clearItems().addAllItems(brief.itemsList.filter { it.itemId != itemId }).build()
+    }
 
     // ---------------------------------------------------------------- 票 #246 品牌目錄（假雲端）
     data class BrandCreateCall(val requestId: String, val displayName: String)

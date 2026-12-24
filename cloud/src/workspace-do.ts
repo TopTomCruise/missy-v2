@@ -146,6 +146,9 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, dealInUse, undoOnce } from "./undoCreate";
 import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
+import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
+import { runMorningBrief } from "./briefRun";
+import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
   MAX_CONTACT_BRANDS,
@@ -611,7 +614,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion";
+  | "deal_update_apply" | "private_deletion" | "brief_action";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -634,7 +637,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion",
+  "deal_update_apply", "private_deletion", "brief_action",
 ]);
 
 /**
@@ -909,6 +912,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     let retryDeadline: number | null = null;
     try {
       retryDeadline = await this.runAlarmWork();
+      // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
+      const store = { sql: this.sql(), transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work) };
+      await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
     } finally {
       // 清掉旗標後才排下一次：若新待刪檔剛好在最後排程的 await 期間進來，它會自己排程。
       this.#alarmRunning = false;
@@ -1727,7 +1733,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       earliest = earliest === null ? due : Math.min(earliest, due);
     }
     const sql = this.sql();
-    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql)]) {
+    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -1735,6 +1741,44 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 目前已有更早的喚醒時間就原樣保留（不是延後）；同一時間也重寫一次，
     // 確保在 alarm handler 執行中呼叫時，結束後不會被系統清掉。
     await this.ctx.storage.setAlarm(current === null ? earliest : Math.min(earliest, current));
+  }
+
+  /** 票 #431：首頁「今天先追」。第一次讀到就排下一個半夜的整理。 */
+  async getMorningBrief(ctx: WorkspaceContext, nowMs: number): Promise<string> {
+    this.authorize(ctx);
+    ensureBriefScheduled(this.sql(), nowMs);
+    await this.scheduleEarliestAlarm();
+    const { cards, snoozedTodoIds } = readBrief(this.sql(), nowMs);
+    const items = cards.map(({ todoId, ...card }) => {
+      if (todoId === "") return card;
+      const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one();
+      return { ...card, todo: this.todoMessage(row, text(row, "draft_id")) };
+    });
+    const brief = create(MorningBriefSchema, { workspaceId: this.#workspaceId, day: briefDay(nowMs), items, snoozedTodoIds });
+    return JSON.stringify(toJson(MorningBriefSchema, brief));
+  }
+
+  /** 票 #431：左滑「明天再提」與移除。移除記成一筆移除掉的待辦，跟待辦移除同一份紀錄。 */
+  async applyBriefAction(ctx: WorkspaceContext, itemId: string, raw: CheckedBody<typeof MorningBriefActionSchema>, nowMs: number): Promise<string> {
+    this.authorize(ctx);
+    const { mutation: ref, kind, removalReason } = openBody(MorningBriefActionSchema, raw);
+    const mutation = this.mutationOf(ref);
+    if (mutation.entityId !== itemId) throw ApiError.badRequest("mutation.entity_id 必須等於 item_id");
+    if (kind !== MorningBriefActionKind.SNOOZE && kind !== MorningBriefActionKind.REMOVE) throw ApiError.badRequest("不支援的動作");
+    const replayed = this.replayReceipt("brief_action", mutation);
+    if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => {
+      const { applied, dismiss } = actOnBrief(this.sql(), itemId, kind === MorningBriefActionKind.REMOVE ? "remove" : "snooze");
+      if (dismiss !== null) {
+        const todoId = TodoId.trust(mintId("todo"));
+        this.insertTodo({ ...dismiss, todoId, draftId: "", dueDate: undefined, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.DISMISSED, acceptsInput: false, quickReplies: [], sourceRefJson: null, reminderTitle: "" });
+        const reason = removalReason === SuppressionReason.UNSPECIFIED ? null : removalReason;
+        this.sql().exec("UPDATE todo SET removal_reason = ?, removed_at = ? WHERE todo_id = ?", reason, new Date(nowMs).toISOString(), todoId);
+        this.sql().exec("INSERT INTO morning_brief_removed (todo_id) VALUES (?)", todoId);
+      }
+      const receipt = applied ? this.appliedReceipt(mutation, 0, nowMs) : this.staleReceipt(mutation, "state", 0);
+      return this.saveReceipt("brief_action", mutation, receipt);
+    });
   }
 
   /** 票 #415：刪掉私人通話那一場。刪除與回執同一個交易，同一個編號重送回同一張回執。 */

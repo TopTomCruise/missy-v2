@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/card.proto";
+import "missy/v2/mutation.proto";
+import "missy/v2/todo.proto";
+
+// 首頁「今天先追」（票 #431）：雲端半夜整理一次，早上最多 3 家。
+// 右滑不另開指令：todo 有值走既有的待辦動作；沒有值走 POST /v1/deals/:dealId/todos
+// （client_mutation_id 固定用 "brief-add:<item_id>"，兩台手機滑同一張只會有一筆）。
+
+message MorningBriefItem {
+  string item_id = 1;
+  string deal_id = 2;
+  string brand_id = 3;
+  string brand_name = 4;
+  string deal_name = 5;
+  string reason = 6; // 為什麼要追
+  string next_step = 7;
+  TodoCard todo = 8; // 下一步本來就是一件待辦時才有
+}
+
+// GET /v1/brief 的回應。items 只放今天整理好、現在還成立的。
+message MorningBrief {
+  string workspace_id = 1;
+  string day = 2; // YYYY-MM-DD（Asia/Taipei）
+  repeated MorningBriefItem items = 3;
+  repeated string snoozed_todo_ids = 4; // 今天按了「明天再提」的待辦：首頁的待辦清單也不列
+}
+
+enum MorningBriefActionKind {
+  MORNING_BRIEF_ACTION_KIND_UNSPECIFIED = 0;
+  MORNING_BRIEF_ACTION_KIND_SNOOZE = 1; // 左滑：明天早上再提，不改待辦期限
+  MORNING_BRIEF_ACTION_KIND_REMOVE = 2; // 只給沒有 todo 的卡；有 todo 的走既有的移除待辦
+}
+
+// POST /v1/brief/items/:itemId/actions，回 Receipt。
+message MorningBriefAction {
+  MutationRef mutation = 1; // entity_id 是 item_id
+  MorningBriefActionKind kind = 2;
+  SuppressionReason removal_reason = 3; // 選填；只有 REMOVE 用
+}

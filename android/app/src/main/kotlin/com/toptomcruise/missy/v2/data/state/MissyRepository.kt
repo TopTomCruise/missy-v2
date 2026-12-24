@@ -410,6 +410,7 @@ class MissyRepository(
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
     private val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
+    private val briefRevision = deals?.brief?.revision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
@@ -522,6 +523,9 @@ class MissyRepository(
                 vault.legacyWritesFlow(),
                 editor.onlineRevision,
                 homeRevision,
+                briefRevision,
+                vault.dealRowsFlow(), // 票 #431：商機結案、有新紀錄或成交日，「今天先追」要跟著收
+                vault.dealSnapshotsFlow(),
                 vault.callSkips.skippedFlow(),
                 calendarCoordinator.changes,
                 armedRecording.revision,
@@ -1527,6 +1531,9 @@ class MissyRepository(
      */
     private val flushing = Mutex()
 
+    /** 票 #431：「今天先追」的右滑、左滑、移除。 */
+    suspend fun flushBriefActions(): Long? = deals?.brief?.flush()
+
     /**
      * 送出復原窗已過的所有連網動作，回傳下一筆還要幾毫秒（null＝沒有在等的）。
      * App 內計時與背景工作共用這一個；一次只有一邊在送，後到的等它送完才回報（背景工作因此撐住程序）。
@@ -1541,6 +1548,7 @@ class MissyRepository(
             flushOnlineAssignments(),
             flushOnlineFactActions(),
             flushStatusUpdateApplies(),
+            flushBriefActions(),
         ).minOrNull()
     }
 
@@ -1716,6 +1724,7 @@ class MissyRepository(
             if (cross != null) clearCallMatchChoiceFor(cross)
             return true
         }
+        if (deals?.brief?.undo(clientMutationId) == true) return true
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
         // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
@@ -2159,6 +2168,7 @@ class MissyRepository(
             .map { snapshotProcessing(it.recording_id) }
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         val armedPage = armedRecording.page(nowMs)
+        val brief = homeBrief(scope, online.value)
         return HomeUi(
             nextEvent = nextEventUi(nowMs),
             armed = armedPage,
@@ -2171,7 +2181,8 @@ class MissyRepository(
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
-            dueTodos = dueTodos(today, nowMs),
+            brief = brief,
+            dueTodos = dueTodos(today, nowMs).filterNot { it.todoId in brief.hiddenTodoIds },
             todayIso = today.toString(),
             nowMs = nowMs,
             online = online.value,
@@ -2239,24 +2250,6 @@ class MissyRepository(
             // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
             .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
     }
-
-    private fun LegacyWrite.todoActionKind(): TodoActionKind? = if (route != MutationRoute.TODO_ACTION) {
-        null
-    } else {
-        runCatching { TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind }.getOrNull()
-    }
-
-    /** 佇列那一筆是不是「完成」；同一實體的改期限、移除、稍後都不算。 */
-    private fun LegacyWrite.isComplete(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_COMPLETE
-
-    private fun LegacyWrite.isRemove(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REMOVE
-
-    private fun LegacyWrite.isSnooze(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_SNOOZE
-
-    /** 已確認內容（preimage）原本是不是已加入；用來分辨首頁要接回的拒絕。 */
-    private fun LegacyWrite.preimageTodoState(): TodoState? = runCatching {
-        TodoCard.newBuilder().also { ProtoJson.parseInto(preImageJson, it) }.build().state
-    }.getOrNull()
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null

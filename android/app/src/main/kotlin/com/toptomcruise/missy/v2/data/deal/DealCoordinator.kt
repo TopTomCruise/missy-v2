@@ -27,6 +27,7 @@ import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.RenameDeal
 import com.toptomcruise.missy.v2.data.bumpRevision
+import com.toptomcruise.missy.v2.data.brief.MorningBriefCoordinator
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.draftRefreshKey
@@ -98,6 +99,9 @@ class DealCoordinator(
         scheduleFlush(delayMs)
         onScheduled(delayMs)
     }
+
+    /** 票 #431：首頁「今天先追」。 */
+    val brief = MorningBriefCoordinator(vault, api, clock, ids, ::scheduleSend, ::createTodo)
 
     // ---------------------------------------------------------------- 品牌頁新增與改名（票 #367）
 
@@ -931,6 +935,7 @@ class DealCoordinator(
         }
         if (cross.isNotEmpty()) bumpCross()
         return cross +
+            brief.expireUndoWindows() +
             assignments.expireUndoWindows() +
             factActions.expireUndoWindows() +
             updates.expireUndoWindows()

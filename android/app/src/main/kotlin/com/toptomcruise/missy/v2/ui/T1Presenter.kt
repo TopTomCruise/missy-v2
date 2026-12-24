@@ -376,6 +376,8 @@ class T1Presenter(
         recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
     override val contactCards: ContactCardActions get() = contactEditor.cards
+    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo)
+    override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope)
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
@@ -3117,6 +3119,7 @@ class T1Presenter(
         val text = due?.takeIf { it.todoId == todoId }?.text
             ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: _ui.value.home.brief.firstOrNull { it.card.todo?.todoId == todoId }?.card?.nextStep
             ?: return "這件待辦"
         if (text.codePointCount(0, text.length) <= NOTICE_TODO_CHARS) return text
         return text.substring(0, text.offsetByCodePoints(0, NOTICE_TODO_CHARS)) + "…"
@@ -3127,7 +3130,7 @@ class T1Presenter(
         reason: com.toptomcruise.missy.v2.SuppressionReason,
     ): Boolean {
         val data = repository ?: return false
-        if (!data.setTodoRemovalReason(clientMutationId, reason)) return false
+        if (!data.setTodoRemovalReason(clientMutationId, reason) && data.deals?.brief?.setRemovalReason(clientMutationId, reason) != true) return false
         val notice = _ui.value.notice
         if (notice?.undo?.clientMutationId == clientMutationId) {
             val label = removalReasonLabel(reason)
@@ -4137,6 +4140,7 @@ class T1Presenter(
                 )
             },
             processings = ui.processings.map { toProcessing(it) },
+            brief = ui.brief.cards.map { BriefCardView(it, it.todo?.let { todo -> repository?.todoSync(todo.todoId)?.let(::toSync) }) },
             drafts = ui.drafts.map { card(it) },
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },

@@ -44,6 +44,8 @@ export type RouteName =
   | "deal_update_list"
   | "deal_update_apply"
   | "draft_assign"
+  | "brief_get"
+  | "brief_action"
   | "chat_turn"
   | "brand_list"
   | "brand_create"
@@ -146,5 +148,17 @@ export interface UpstreamCleanupStuckEvent {
 }
 
 export function logUpstreamCleanupStuck(event: UpstreamCleanupStuckEvent): void {
+  console.log(JSON.stringify(event));
+}
+
+/** 半夜整理「今天先追」的結果（票 #431）：只有固定代碼與計數。 */
+export interface MorningBriefEvent {
+  readonly evt: "morning_brief";
+  readonly workspaceId: WorkspaceId;
+  readonly outcome: "stored" | "no_candidates" | "quota" | "model_failed" | "error";
+  readonly tokens: number | null;
+}
+
+export function logMorningBrief(event: MorningBriefEvent): void {
   console.log(JSON.stringify(event));
 }

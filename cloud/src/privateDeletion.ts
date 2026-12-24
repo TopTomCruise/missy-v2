@@ -4,6 +4,7 @@ import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
+import { forgetBrandBrief } from "./morningBrief";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -38,7 +39,7 @@ function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | n
 function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
   sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
-  const draft = rows(sql, "SELECT draft_id, brand_id, deal_id FROM draft WHERE recording_id = ?", recordingId)[0];
+  const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);
   const brandId = String(draft["brand_id"]);
@@ -91,6 +92,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   }
 
   pruneDealUpdates(sql, deletedIds);
+  forgetBrandBrief(sql, brandId, String(draft["created_at"])); // 「今天先追」的理由可能寫到這場的事
 
   const mentionsDeleted = (json: string): boolean => [...deletedIds].some((id) => json.includes(JSON.stringify(id)));
   // 回執與處理記號裡存的整包回應也是副本；純回執沒有內容，不用動。

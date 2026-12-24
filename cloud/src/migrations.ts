@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 interface Migration {
   readonly version: number;
@@ -513,6 +513,29 @@ const V25: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 首頁「今天先追」（票 #431）：排程狀態一列，今天整理出的最多 3 張。 */
+const V26: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS morning_brief_run (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     day TEXT NOT NULL,
+     attempts INTEGER NOT NULL,
+     next_at INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS morning_brief_item (
+     item_id TEXT PRIMARY KEY,
+     day TEXT NOT NULL,
+     rank INTEGER NOT NULL,
+     deal_id TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     next_step TEXT NOT NULL,
+     todo_id TEXT NOT NULL,
+     basis_json TEXT NOT NULL,
+     state TEXT NOT NULL
+   )`,
+  // 哪些移除紀錄是「今天先追」產生的：文字是模型寫的，標私人時要能跟著刪。
+  `CREATE TABLE IF NOT EXISTS morning_brief_removed (todo_id TEXT PRIMARY KEY)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -539,6 +562,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 23, statements: V23 },
   { version: 24, statements: V24 },
   { version: 25, statements: V25 },
+  { version: 26, statements: V26 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

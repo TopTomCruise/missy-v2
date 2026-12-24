@@ -19,6 +19,9 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.MorningBrief
+import com.toptomcruise.missy.v2.MorningBriefAction
+import com.toptomcruise.missy.v2.MorningBriefItem
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Receipt
@@ -33,6 +36,7 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.brief.BriefActionKind
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
@@ -140,6 +144,14 @@ class OnlineActionFailureRuleTest {
             "OnlineContactDelete", null,
             { repository.contactCloud.deletes.start(contact, 1) },
             { repository.contactCloud.deletes.retry(contact.id) },
+        ),
+        Action(
+            "BriefAction", "flushBriefActions",
+            {
+                runBlocking { brief.refresh() }
+                brief.start("brief_a", BriefActionKind.SNOOZE)
+            },
+            { brief.retry(it) },
         ),
     )
 
@@ -275,6 +287,7 @@ class OnlineActionFailureRuleTest {
             deals = deals,
             cloudApi = cloud,
         )
+        val brief = deals.brief
         val contact = (
             vault.createContact(
                 ContactDraft(
@@ -388,6 +401,15 @@ class OnlineActionFailureRuleTest {
         }
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt = reject(mutation.clientMutationId)
+
+        override suspend fun morningBrief(): MorningBrief = MorningBrief.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDay("2026-12-14")
+            .addItems(MorningBriefItem.newBuilder().setItemId("brief_a").setDealId("deal_a").setBrandId("brand_a"))
+            .build()
+
+        override suspend fun morningBriefAction(itemId: String, bodyJson: String): Receipt =
+            reject(MorningBriefAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.mutation.clientMutationId)
 
         override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
             reject(AssignDraft.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.mutation.clientMutationId)
