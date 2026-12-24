@@ -60,6 +60,7 @@ import {
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { MorningBriefActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
 import {
   MAX_REMEMBERED_TERMS_IN_DRAFT,
@@ -1290,6 +1291,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const raw = await checkedBody(c, AssignDraftBrandSchema);
     const result = await durableObject(c).assignDraftBrand(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
+  });
+
+  // ---------------------------------------------------------------- 今天先追（票 #431）
+
+  registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => {
+    const brief = await durableObject(c).getMorningBrief(workspace(c), deps.now());
+    return jsonResponse(JSON.parse(brief), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/brief/items/:itemId/actions", name: "brief_action" }, async (c) => {
+    const raw = await checkedBody(c, MorningBriefActionSchema);
+    const receipt = await durableObject(c).applyBriefAction(workspace(c), c.req.param("itemId"), raw, deps.now());
+    return jsonResponse(JSON.parse(receipt), 200);
   });
 
   // ---------------------------------------------------------------- 案子

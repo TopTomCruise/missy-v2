@@ -74,6 +74,7 @@ const PARAM_VALUES: Record<string, string> = {
   pendingId: "pending_auth_first",
   todoId: "todo_auth_first",
   brandFactId: "bfact_auth_first",
+  itemId: "brief_auth_first",
   suggestionId: "sugg_auth_first",
 };
 
@@ -415,6 +416,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/todos/:todoId/actions": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_todo", "todo_auth_first"), kind: "TODO_ACTION_KIND_ADD" }),
+  },
+  "POST /v1/brief/items/:itemId/actions": {
+    body: JSON.stringify({ mutation: mutationBody("cm_slow_brief", "brief_auth_first"), kind: "MORNING_BRIEF_ACTION_KIND_SNOOZE" }),
   },
   "POST /v1/facts/:brandFactId/actions": {
     body: JSON.stringify({

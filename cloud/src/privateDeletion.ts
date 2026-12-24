@@ -4,6 +4,7 @@ import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
+import { forgetBrandBrief } from "./morningBrief";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
 import type { SqlExecutor } from "./migrations";
@@ -91,6 +92,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
   }
 
   pruneDealUpdates(sql, deletedIds);
+  forgetBrandBrief(sql, brandId); // 「今天先追」的理由可能寫到這場的事
 
   const mentionsDeleted = (json: string): boolean => [...deletedIds].some((id) => json.includes(JSON.stringify(id)));
   // 回執與處理記號裡存的整包回應也是副本；純回執沒有內容，不用動。

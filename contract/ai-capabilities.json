@@ -491,6 +491,22 @@
       ]
     },
     {
+      "action": "brief.snooze",
+      "ai": "human-only",
+      "reason": "「今天先追」要不要延到明天由使用者自己決定，AI 沒有建議入口。",
+      "sources": [
+        "cloud:POST /v1/brief/items/:itemId/actions"
+      ]
+    },
+    {
+      "action": "brief.remove",
+      "ai": "human-only",
+      "reason": "移除「今天先追」的卡與原因由使用者決定；「以後別推這類」會帶進下次整理。",
+      "sources": [
+        "cloud:POST /v1/brief/items/:itemId/actions"
+      ]
+    },
+    {
       "action": "todo.add",
       "ai": "supported",
       "chat": {
