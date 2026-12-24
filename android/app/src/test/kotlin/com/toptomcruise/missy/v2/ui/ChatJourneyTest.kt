@@ -835,6 +835,19 @@ class ChatJourneyTest {
     }
 
     @Test
+    fun 指著某個商機說有新進度_直接開那一個_不用再挑() {
+        seedDeal(DEAL, BRAND, "返回測試品牌")
+        seedDeal("deal_other", "brand_other", "另一個品牌")
+        api.chatModel = { plan(updateStatus("deal_other")) }
+        show()
+        openChat()
+
+        say("剛剛那家有新進度")
+
+        settle { ui().statusCompose?.dealId == "deal_other" && ui().dealPage != null }
+    }
+
+    @Test
     fun 在品牌頁挑別的品牌的商機_返回回原本那個品牌() {
         seedDeal(DEAL, BRAND, "返回測試品牌")
         seedDeal("deal_other", "brand_other", "另一個品牌")
@@ -2048,9 +2061,9 @@ class ChatJourneyTest {
         .setRecordingStart(ChatRecordingStart.getDefaultInstance())
         .build()
 
-    private fun updateStatus(): ChatAction = ChatAction.newBuilder()
+    private fun updateStatus(dealId: String = ""): ChatAction = ChatAction.newBuilder()
         .setAction("dealUpdate.submit")
-        .setDealUpdateSubmit(ChatDealUpdateSubmit.getDefaultInstance())
+        .setDealUpdateSubmit(ChatDealUpdateSubmit.newBuilder().setDealId(dealId))
         .build()
 
     private fun rename(name: String, vararg brandIds: String, allowDuplicate: Boolean = false): ChatAction = ChatAction.newBuilder()

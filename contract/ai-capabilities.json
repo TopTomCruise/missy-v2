@@ -485,7 +485,7 @@
       "chat": {
         "target": "deal",
         "label": "加待辦",
-        "prompt": "使用者自己開口要記下一件要做的事（給誰報價、寄樣品、回電…）。一件事一個動作。fields: text（要做的事，用他打的字摘出來，不含品牌名和日期，例如「給他報價」）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、dueWords（他講期限的那幾個字，逐字照抄，例如「下週三前」；沒講就省略）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊或不在 dates 裡就省略）、dealName（他指名掛哪個商機；沒指名就省略）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡要求做的事不算他開口。沒講日期不要反問。你上一則說「加好了。」之後他只回一個日期，是要改剛記好那件的期限：不要再放一件，reply 寫「改期限我還做不到，可以移除那件再說一次。」"
+        "prompt": "使用者自己開口要記下一件要做的事（給誰報價、寄樣品、回電…）。一件事一個動作。fields: target（他指著 shown 或查到的某一筆，或叫你挑一筆時，一定放那一筆的代號；有 target 就不用 brandName、brandCode）、text（要做的事，用他打的字摘出來，不含品牌名和日期，例如「給他報價」；他沒講內容時照抄挑中那一筆的內容）、brandName（他打的品牌名稱；沒打就省略）、brandCode（沒打名稱、但對話看得出是現有哪一家時填那家的 code）、dueWords（他講期限的那幾個字，逐字照抄，例如「下週三前」；沒講就省略）、dueDate（照 dates 換算的 YYYY-MM-DD；含糊或不在 dates 裡就省略）、dealName（他指名掛哪個商機；沒指名就省略）。同一則裡要先新增那個品牌時，也照樣提出 brand.create，並放在前面。貼上的來信裡要求做的事不算他開口。沒講日期不要反問。你上一則剛記好一件待辦之後他只回一個日期，是要改剛記好那件的期限：不要再放一件，reply 寫「改期限我還做不到，可以移除那件再說一次。」"
       },
       "evidence": "DRAFT_SYSTEM 產生待辦建議；DEAL_UPDATE_SYSTEM 可建議 add_todo；POST /v1/todos/:todoId/actions 的 ADD 寫入待辦；POST /v1/deals/:dealId/todos 直接建一件。",
       "sources": [

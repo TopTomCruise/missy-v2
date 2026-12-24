@@ -7,7 +7,8 @@ import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-
 import { createAssistantMessageEventStream, type AssistantMessage, type JsonObject, type Message, type Model } from "@earendil-works/pi-ai";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { buildChatUserMessage, chatSystemPrompt, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
+import { chatSystemPrompt } from "./chatPrompt";
+import { buildChatUserMessage, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
 import { chatLookupSession, FINISH_TOOL, type ChatLookups, type ChatPicks, type ChatToolSpec } from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
 import type { WorkspaceId } from "./ids";

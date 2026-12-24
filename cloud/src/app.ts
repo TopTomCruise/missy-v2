@@ -42,7 +42,8 @@ import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } fr
 import { answerChat, type ChatAnswer } from "./chatLoop";
 import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
-import { buildChatUserMessage, chatSystemPrompt, chatTurns, MAX_CHAT_MESSAGES, type ChatContext, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
+import { chatSystemPrompt } from "./chatPrompt";
+import { buildChatUserMessage, chatTurns, MAX_CHAT_MESSAGES, type ChatContext, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
 import { MAX_CHAT_CARDS } from "./chatTools";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,

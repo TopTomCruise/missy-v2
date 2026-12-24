@@ -42,6 +42,9 @@ internal class ChatContacts(
 
     override fun wanted(action: ChatAction): ChatContactCreate? = action.takeIf(ChatAction::hasContactCreate)?.contactCreate
 
+    /** 雲端認得的編號；查到的卡片本來就是雲端編號。 */
+    fun cloudId(contactId: String): String = cards.cloudId(contactId) ?: contactId
+
     fun card(entry: ChatEntry): ChatContactCardView? {
         val id = entry.card?.takeIf { it.kind == ChatCard.CONTACT }?.id ?: return null
         if (entry.state == ChatState.CONTACT_UNDONE) return ChatContactCardView(id, card = null, note = "已復原")
