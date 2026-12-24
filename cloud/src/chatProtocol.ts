@@ -223,9 +223,14 @@ const ADD = "(?<![參增追])加";
 const BUILD = "建(?!議)";
 const NOTE = "記(?![得錄者])";
 
-/** Missy 講自己做的：「我／幫你／替你」後面接著動手的字（「幫我記的」是在講他自己）。 */
+/** Missy 講自己：「我／幫你／替你」，中間可以夾「已經、先、把…」（「幫我記的」是在講他自己）。 */
+const SELF = "(?:(?<![幫替給讓叫請跟])我|幫你|替你)(?:已經|已|先|也|都|剛剛|剛|就|正在|這邊|幫你|替你|把[^，,。]{0,12}?)*";
+/** 清單上沒有任何動作做得到的那幾個字（票 #420）。 */
+const NO_TOOL = "寄|刪|移除";
+const NO_TOOL_WORD = new RegExp(NO_TOOL);
+const SELF_NO_TOOL = new RegExp(`${SELF}(?:${NO_TOOL})`);
 const SELF_DID = new RegExp(
-  "(?:(?<![幫替給讓叫請跟])我|幫你|替你)(?:已經|已|先|也|都|剛剛|剛|就|正在|這邊|幫你|替你|把[^，,。]{0,12}?)*" +
+  SELF +
     `(?:新增|${BUILD}|加|開始|開啟|開好|打開|錄|收音|更新|刪|移除|改|寄|${NOTE}|存|弄|列入|放進|寫入|登記|設定|處理|搞定|完成|送|排(?!在))`,
 );
 const DONE_SUFFIX = /[加建記改開弄](?:好|進去|下來)/;
@@ -287,6 +292,34 @@ function withoutUnbacked(reply: string, names: readonly string[], actions: reado
   };
   const clauses = clausesOf(reply);
   const kept = clauses.filter((clause) => !unbacked(clause));
+  return kept.length === clauses.length ? reply : tidy(kept);
+}
+
+/** 照抄的內容：在引號裡，或前面先講了「記、加」而中間沒有另起一件事。「已寄合約，也記下了」不是。 */
+const withoutCopies = (clause: string, copies: readonly string[]): string =>
+  copies.reduce((text, copy) => {
+    const unquoted = text.replaceAll(`「${copy}」`, "〇");
+    const at = unquoted.indexOf(copy);
+    const cited = at >= 0 && /[記加列放建開](?:[下好]了?|了)?[^已了也並又]*$/.test(unquoted.slice(0, at));
+    return cited ? unquoted.replace(copy, "〇") : unquoted;
+  }, clause);
+
+/**
+ * 寄出、刪除、移除清單上沒有（票 #420）：和做得到的事講在同一段也拿掉。查過資料的那一輪只拿掉
+ * Missy 講自己的（「報價單 12/20 已寄出」是資料）；沒查的整段看，`copies` 是這一輪要寫進去的字。
+ */
+function withoutNoTool(reply: string, brandNames: readonly string[], actions: readonly ChatPlannedAction[], queried: boolean): string {
+  const copies = actions.flatMap((action) =>
+    action.action === "todo.add" ? [action.text] : action.action === "deal.create" ? [action.shortName] : [],
+  );
+  const claimed = (clause: string): boolean => {
+    const masked = withoutNames(clause, brandNames);
+    if (/[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
+    const about = SELF_NO_TOOL.test(masked) || (!queried && NO_TOOL_WORD.test(withoutCopies(masked, copies)));
+    return about && (RESULT_WORD.test(masked) || !INVITING.test(masked));
+  };
+  const clauses = clausesOf(reply);
+  const kept = clauses.filter((clause) => !claimed(clause));
   return kept.length === clauses.length ? reply : tidy(kept);
 }
 
@@ -736,7 +769,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const names = context.brands.map((brand) => brand.displayName);
   // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就只拿掉講自己做完的那段。
   const known = [...names, ...(sentence.records ?? []).map((record) => record.text)];
-  const spoken = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
+  const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
+  const spoken = withoutNoTool(filtered, names, planned, sentence.queried);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
@@ -744,7 +778,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem ?? noted);
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
-  const done = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
+  const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
+  const done = withoutNoTool(backed, names, planned, sentence.queried);
   return {
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: note === null || done === "" ? done : followedBy(done, note),

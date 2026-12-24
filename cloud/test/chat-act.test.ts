@@ -396,3 +396,60 @@ describe("指著同一家的兩筆做同樣的事（票 #420 審查）", () => {
     expect(result.body.actions, JSON.stringify(result.body)).toHaveLength(1);
   });
 });
+
+describe("寄出、刪除、移除混在同一段也不能說做了（票 #420 審查）", () => {
+  const LIES = [
+    "已幫你寄出報價並記成待辦。",
+    "我把舊的那件刪掉並加上新的待辦。",
+    "幫你移除舊的也加好新的待辦了。",
+  ];
+  const note = (text: string) => ({ action: "todo.add", fields: { text, brandName: "山嵐" } });
+
+  it.each(LIES)("沒查資料就做：%s", async (reply) => {
+    const who = await account("山嵐茶行");
+    const model = scriptedModel(() => [finish(reply, { actions: [note("寄報價")] })]);
+
+    const result = await ask(model.app, who, "寄報價給山嵐");
+
+    expect(result.body.actions).toHaveLength(1);
+    expect(`${result.body.doneReply ?? ""}|${result.body.reply ?? ""}`).not.toMatch(/寄出|刪掉|移除/);
+  });
+
+  it.each(LIES)("查過再做：%s", async (reply) => {
+    const who = await twoBrands();
+    const model = searchThen((seen) => finish(reply, { actions: [add(codeFor(seen, "回覆報價"), "回電")] }));
+
+    const result = await ask(model.app, who, "幫最急的那家加個待辦：回電");
+
+    expect(result.body.actions).toHaveLength(1);
+    expect(`${result.body.doneReply ?? ""}|${result.body.reply ?? ""}`).not.toMatch(/寄出|刪掉|移除/);
+  });
+
+  it("沒有主詞的「已寄三份樣品」也不能靠照抄待辦內容混過去", async () => {
+    const who = await account("山嵐茶行");
+    const model = scriptedModel(() => [finish("已寄三份樣品並記成待辦。", { actions: [note("寄三份樣品")] })]);
+
+    const result = await ask(model.app, who, "山嵐要寄三份樣品");
+
+    expect(result.body.actions).toHaveLength(1);
+    expect(`${result.body.doneReply ?? ""}|${result.body.reply ?? ""}`).not.toContain("已寄");
+  });
+
+  it("照抄待辦內容：「記下寄合約」照樣顯示", async () => {
+    const who = await account("山嵐茶行");
+    const model = scriptedModel(() => [finish("已記下寄合約。", { actions: [note("寄合約")] })]);
+
+    const result = await ask(model.app, who, "山嵐要寄合約");
+
+    expect(result.body.doneReply).toBe("已記下寄合約。");
+  });
+
+  it("查到的資料：「報價單 12/20 已寄出」照樣顯示", async () => {
+    const who = await twoBrands();
+    const model = searchThen((seen) => finish("報價單 12/20 已寄出，幫你記下追蹤。", { actions: [add(codeFor(seen, "回覆報價"), "追蹤")] }));
+
+    const result = await ask(model.app, who, "山嵐的報價單寄了嗎？順便記一件追蹤");
+
+    expect(result.body.doneReply).toContain("報價單 12/20 已寄出");
+  });
+});

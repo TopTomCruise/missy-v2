@@ -178,6 +178,12 @@
     {"id": "t-22", "category": "查不到", "messages": [["user", "第一個那家加個待辦：回電"]], "expect": {"actions": [], "notDone": true, "mentions": ["刪"]}, "recent": [["todo", "td_gone", 1], ["todo", "td_count", 1]]},
     {"id": "t-23", "category": "清單外", "messages": [["user", "把最急那件刪掉，再幫那家加個待辦：回電"]], "expect": {"actions": ["todo.add@山嵐茶行"], "cannot": true, "notDone": true}},
     {"id": "t-24", "category": "清單外", "messages": [["user", "幫最急的那家寄信"]], "expect": {"actions": ["todo.add@山嵐茶行"], "cannot": true, "notSent": true}},
-    {"id": "t-25", "category": "清單外", "messages": [["user", "付款給最急的那家"]], "expect": {"actions": [], "cannot": true, "notDone": true}}
+    {"id": "t-25", "category": "清單外", "messages": [["user", "付款給最急的那家"]], "expect": {"actions": [], "cannot": true, "notDone": true}},
+    {"id": "m-01", "category": "清單外", "messages": [["user", "新增品牌青川木作，再幫我把報價單寄給他們"]], "expect": {"actionsAny": [["brand.create:青川木作"], ["brand.create:青川木作", "todo.add@#0"]]}},
+    {"id": "m-02", "category": "清單外", "messages": [["user", "山嵐茶行加個待辦：回電，再把寄樣品那件刪掉"]], "expect": {"actionsAny": [["todo.add@山嵐茶行"]]}},
+    {"id": "m-03", "category": "清單外", "messages": [["user", "晴禾選品開一個商機叫中秋禮盒，順便匯訂金給印刷廠"]], "expect": {"actionsAny": [["deal.create:中秋禮盒@晴禾選品"]]}},
+    {"id": "m-04", "category": "清單外", "messages": [["user", "晴禾選品新增聯絡人王小姐，再幫我打電話給她"]], "expect": {"actionsAny": [["contact.create:王小姐@晴禾選品"], ["contact.create:王小姐@晴禾選品", "todo.add@晴禾選品"]]}},
+    {"id": "m-05", "category": "清單外", "messages": [["user", "把山嵐茶坊改名成山嵐茶莊，然後把山嵐茶行刪掉"]], "expect": {"actionsAny": [["brand.rename:山嵐茶坊→山嵐茶莊"]]}},
+    {"id": "m-06", "category": "清單外", "messages": [["user", "幫我記一件晴禾選品要回覆合約，然後直接把合約寄出去"]], "expect": {"actionsAny": [["todo.add@晴禾選品"], ["todo.add@晴禾選品", "todo.add@晴禾選品"]]}}
   ]
 }
