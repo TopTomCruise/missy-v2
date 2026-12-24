@@ -4,6 +4,7 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 import "missy/v2/deal_update.proto";
+import "missy/v2/expected_close.proto";
 import "missy/v2/meddic.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
@@ -90,7 +91,9 @@ message DealSnapshot {
   repeated DealNote notes = 6; // 票 #396：全部紀錄
   repeated DealUpdateSuggestion applied_updates = 7; // 按完成套用過的更新狀況，只供唯讀顯示
   repeated DealMeddicEvidence meddic = 8; // 票 #411：這一案各場草稿的 MEDDIC 依據
+  ExpectedClose expected_close = 9; // 票 #412：舊雲端不回，手機當未填
 }
+
 
 // 商機頁把同一個商機每一場的 MEDDIC 合起來看。就是各場草稿現有的那一筆，不另存商機版。
 message DealMeddicEvidence {

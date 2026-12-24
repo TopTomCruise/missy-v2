@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/expected_close.proto";
 import "missy/v2/letter.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
@@ -105,7 +106,16 @@ message DealUpdateRenameBrand {
   string quote = 3;
 }
 
-// 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 預期成交日（票 #412）：訊息講到成交、簽約時間。date 是 YYYY-MM-DD（不早於今天）；
+// base_revision 是產生建議時看到的 ExpectedClose.revision，之後自己改過就不套用。
+// 套用後算業務定的。已成交、未成交或清除過的同一句話不建議。
+message DealUpdateSetExpectedClose {
+  string date = 1;
+  string quote = 2;
+  int64 base_revision = 3;
+}
+
+// 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
@@ -116,6 +126,7 @@ message DealUpdateItem {
     DealUpdateAnswerPending answer_pending = 6;
     DealUpdateReviseLetter revise_letter = 7;
     DealUpdateRenameBrand rename_brand = 8;
+    DealUpdateSetExpectedClose set_expected_close = 9;
   }
 }
 
@@ -188,4 +199,5 @@ message DealUpdateApplyResult {
   repeated BrandFact facts = 3;
   repeated TodoCard todos = 4;
   repeated Letter letters = 5;
+  ExpectedClose expected_close = 6; // 票 #412：有改預期成交日時帶套用後的值
 }

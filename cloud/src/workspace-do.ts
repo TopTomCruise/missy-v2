@@ -75,6 +75,7 @@ import {
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import {
   AttachmentEditAction,
   AttachmentState,
@@ -186,6 +187,20 @@ import {
   type DealUpdateDealContext,
   type DealUpdatePlanItem,
 } from "./dealUpdateProtocol";
+import {
+  applyExpectedCloseSuggestion,
+  changeExpectedClose,
+  closeContext,
+  closeItemMessage,
+  expectedCloseMessage,
+  expectedCloseResultJson,
+  isCloseDate,
+  isClosedStage,
+  loadExpectedClose,
+  setExpectedCloseByHand,
+  undoExpectedClose,
+  type StoredClose,
+} from "./dealExpectedClose";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
@@ -576,6 +591,7 @@ type ReceiptOperation =
   | "deal_create"
   | "deal_rename"
   | "deal_stage"
+  | "deal_close_set" | "deal_close_undo"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -598,6 +614,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
+  "deal_close_set", "deal_close_undo",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -1304,6 +1321,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         pendings,
         letters,
         brands,
+        expectedClose: { revision: loadExpectedClose(this.sql(), dealId).revision, closed: isClosedStage(deal.stage) },
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1417,6 +1435,9 @@ export class WorkspaceDO extends DurableObject<Env> {
               }
               break;
             }
+            case "set_expected_close":
+              applyExpectedCloseSuggestion(this.sql(), dealId, change.date, { suggestionId, quote: change.quote, at: change.occurredAt });
+              break;
             case "revise_letter": {
               const current = this.loadLetter(LetterId.trust(change.letterId));
               if (current === null) throw new Error("調整信稿時目標已不存在");
@@ -1471,6 +1492,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
             letters: lettersAfter,
+            expectedClose: expectedCloseMessage(loadExpectedClose(this.sql(), dealId)),
           }),
         ),
       );
@@ -1585,6 +1607,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
+      expectedClose: closeContext(this.sql(), deal.dealId, deal.stage),
       ...(brand === null ? {} : { brand: { brandId: brand.brandId, displayName: brand.displayName, revision: brand.revision } }),
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
@@ -1744,6 +1767,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             }),
           },
         });
+      case "set_expected_close":
+        return closeItemMessage(item);
       default: {
         const _exhaustive: never = item;
         throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
@@ -3393,6 +3418,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           notes: noteMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
+          expectedClose: expectedCloseMessage(loadExpectedClose(this.sql(), dealId)),
         }),
       ),
     );
@@ -3529,6 +3555,46 @@ export class WorkspaceDO extends DurableObject<Env> {
         DealStageActor.HUMAN,
       );
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
+  // ---------------------------------------------------------------- 預期成交日（票 #412）
+
+  async setExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetExpectedCloseSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(SetExpectedCloseSchema, raw);
+    const date = request.date === "" ? null : request.date;
+    if (date !== null && !isCloseDate(date)) throw ApiError.badRequest("date 要是 YYYY-MM-DD 或空字串");
+    return this.writeExpectedClose("deal_close_set", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
+      setExpectedCloseByHand(this.sql(), dealId, current, date),
+    );
+  }
+
+  async undoExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof UndoExpectedCloseSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(UndoExpectedCloseSchema, raw);
+    return this.writeExpectedClose("deal_close_undo", dealIdRaw, this.mutationOf(request.mutation), (dealId, current) =>
+      undoExpectedClose(this.sql(), dealId, current),
+    );
+  }
+
+  /** 版本對不上（或沒有可撤的）回 CONFLICT 帶目前的值；改動與回執同一個交易。 */
+  private writeExpectedClose(
+    operation: ReceiptOperation,
+    dealIdRaw: string,
+    mutation: MutationRef,
+    change: (dealId: DealId, current: StoredClose) => StoredClose | null,
+  ): string {
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const replayed = this.replayReceipt(operation, mutation);
+    if (replayed !== null) return replayed;
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
+    return this.ctx.storage.transactionSync(() => {
+      const { applied, close } = changeExpectedClose(this.sql(), dealId, mutation.baseRevision, (current) => change(dealId, current));
+      const receipt = applied ? this.appliedReceipt(mutation, close.revision) : this.staleReceipt(mutation, "expected_close", close.revision);
+      return this.saveReceipt(operation, mutation, expectedCloseResultJson(receipt, close));
     });
   }
 

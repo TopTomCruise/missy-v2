@@ -141,7 +141,8 @@ export type ApplyChange =
       readonly displayName: string;
       readonly quote: string;
       readonly renamedAt: string;
-    };
+    }
+  | { readonly kind: "set_expected_close"; readonly date: string; readonly quote: string; readonly occurredAt: string };
 
 export type DealUpdateApplyDecision =
   | { readonly kind: "expired" }
@@ -165,6 +166,7 @@ export interface DecideDealUpdateApplyInput {
   readonly pendings: readonly ApplyPendingSnapshot[];
   readonly letters?: readonly ApplyLetterSnapshot[];
   readonly brands?: readonly ApplyBrandSnapshot[];
+  readonly expectedClose?: { readonly revision: number; readonly closed: boolean };
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
   readonly timezone?: string;
@@ -373,6 +375,16 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           quote: item.quote,
           renamedAt: nowIso,
         });
+        break;
+      }
+      case "set_expected_close": {
+        const current = input.expectedClose;
+        if (current === undefined || current.closed || current.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({ kind: "set_expected_close", date: item.date, quote: item.quote, occurredAt: nowIso });
         break;
       }
       case "update_todo": {

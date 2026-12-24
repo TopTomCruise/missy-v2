@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -61,6 +61,7 @@ private static final long serialVersionUID = 0L;
     ANSWER_PENDING(6),
     REVISE_LETTER(7),
     RENAME_BRAND(8),
+    SET_EXPECTED_CLOSE(9),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -86,6 +87,7 @@ private static final long serialVersionUID = 0L;
         case 6: return ANSWER_PENDING;
         case 7: return REVISE_LETTER;
         case 8: return RENAME_BRAND;
+        case 9: return SET_EXPECTED_CLOSE;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -349,6 +351,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateRenameBrand.getDefaultInstance();
   }
 
+  public static final int SET_EXPECTED_CLOSE_FIELD_NUMBER = 9;
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   * @return Whether the setExpectedClose field is set.
+   */
+  @java.lang.Override
+  public boolean hasSetExpectedClose() {
+    return itemCase_ == 9;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   * @return The setExpectedClose.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSetExpectedClose getSetExpectedClose() {
+    if (itemCase_ == 9) {
+       return (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder getSetExpectedCloseOrBuilder() {
+    if (itemCase_ == 9) {
+       return (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -386,6 +419,9 @@ private static final long serialVersionUID = 0L;
     }
     if (itemCase_ == 8) {
       output.writeMessage(8, (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_);
+    }
+    if (itemCase_ == 9) {
+      output.writeMessage(9, (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -427,6 +463,10 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 8) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(8, (com.toptomcruise.missy.v2.DealUpdateRenameBrand) item_);
+    }
+    if (itemCase_ == 9) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -477,6 +517,10 @@ private static final long serialVersionUID = 0L;
         if (!getRenameBrand()
             .equals(other.getRenameBrand())) return false;
         break;
+      case 9:
+        if (!getSetExpectedClose()
+            .equals(other.getSetExpectedClose())) return false;
+        break;
       case 0:
       default:
     }
@@ -523,6 +567,10 @@ private static final long serialVersionUID = 0L;
       case 8:
         hash = (37 * hash) + RENAME_BRAND_FIELD_NUMBER;
         hash = (53 * hash) + getRenameBrand().hashCode();
+        break;
+      case 9:
+        hash = (37 * hash) + SET_EXPECTED_CLOSE_FIELD_NUMBER;
+        hash = (53 * hash) + getSetExpectedClose().hashCode();
         break;
       case 0:
       default:
@@ -626,7 +674,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是八種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是九種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -685,6 +733,9 @@ private static final long serialVersionUID = 0L;
       }
       if (renameBrandBuilder_ != null) {
         renameBrandBuilder_.clear();
+      }
+      if (setExpectedCloseBuilder_ != null) {
+        setExpectedCloseBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -759,6 +810,10 @@ private static final long serialVersionUID = 0L;
           renameBrandBuilder_ != null) {
         result.item_ = renameBrandBuilder_.build();
       }
+      if (itemCase_ == 9 &&
+          setExpectedCloseBuilder_ != null) {
+        result.item_ = setExpectedCloseBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -804,6 +859,10 @@ private static final long serialVersionUID = 0L;
         }
         case RENAME_BRAND: {
           mergeRenameBrand(other.getRenameBrand());
+          break;
+        }
+        case SET_EXPECTED_CLOSE: {
+          mergeSetExpectedClose(other.getSetExpectedClose());
           break;
         }
         case ITEM_NOT_SET: {
@@ -892,6 +951,13 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 8;
               break;
             } // case 66
+            case 74: {
+              input.readMessage(
+                  internalGetSetExpectedCloseFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 9;
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2058,6 +2124,148 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 8;
       onChanged();
       return renameBrandBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSetExpectedClose, com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.Builder, com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder> setExpectedCloseBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     * @return Whether the setExpectedClose field is set.
+     */
+    @java.lang.Override
+    public boolean hasSetExpectedClose() {
+      return itemCase_ == 9;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     * @return The setExpectedClose.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateSetExpectedClose getSetExpectedClose() {
+      if (setExpectedCloseBuilder_ == null) {
+        if (itemCase_ == 9) {
+          return (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+      } else {
+        if (itemCase_ == 9) {
+          return setExpectedCloseBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    public Builder setSetExpectedClose(com.toptomcruise.missy.v2.DealUpdateSetExpectedClose value) {
+      if (setExpectedCloseBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        setExpectedCloseBuilder_.setMessage(value);
+      }
+      itemCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    public Builder setSetExpectedClose(
+        com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.Builder builderForValue) {
+      if (setExpectedCloseBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        setExpectedCloseBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    public Builder mergeSetExpectedClose(com.toptomcruise.missy.v2.DealUpdateSetExpectedClose value) {
+      if (setExpectedCloseBuilder_ == null) {
+        if (itemCase_ == 9 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.newBuilder((com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 9) {
+          setExpectedCloseBuilder_.mergeFrom(value);
+        } else {
+          setExpectedCloseBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    public Builder clearSetExpectedClose() {
+      if (setExpectedCloseBuilder_ == null) {
+        if (itemCase_ == 9) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 9) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        setExpectedCloseBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.Builder getSetExpectedCloseBuilder() {
+      return internalGetSetExpectedCloseFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder getSetExpectedCloseOrBuilder() {
+      if ((itemCase_ == 9) && (setExpectedCloseBuilder_ != null)) {
+        return setExpectedCloseBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 9) {
+          return (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateSetExpectedClose, com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.Builder, com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder> 
+        internalGetSetExpectedCloseFieldBuilder() {
+      if (setExpectedCloseBuilder_ == null) {
+        if (!(itemCase_ == 9)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.getDefaultInstance();
+        }
+        setExpectedCloseBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateSetExpectedClose, com.toptomcruise.missy.v2.DealUpdateSetExpectedClose.Builder, com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateSetExpectedClose) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 9;
+      onChanged();
+      return setExpectedCloseBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

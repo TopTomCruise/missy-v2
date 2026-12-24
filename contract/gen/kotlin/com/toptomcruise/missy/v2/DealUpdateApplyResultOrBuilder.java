@@ -120,4 +120,31 @@ public interface DealUpdateApplyResultOrBuilder extends
    */
   com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return Whether the expectedClose field is set.
+   */
+  boolean hasExpectedClose();
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return The expectedClose.
+   */
+  com.toptomcruise.missy.v2.ExpectedClose getExpectedClose();
+  /**
+   * <pre>
+   * 票 #412：有改預期成交日時帶套用後的值
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   */
+  com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder();
 }

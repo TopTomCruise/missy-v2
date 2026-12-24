@@ -130,5 +130,20 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateRenameBrandOrBuilder getRenameBrandOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   * @return Whether the setExpectedClose field is set.
+   */
+  boolean hasSetExpectedClose();
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   * @return The setExpectedClose.
+   */
+  com.toptomcruise.missy.v2.DealUpdateSetExpectedClose getSetExpectedClose();
+  /**
+   * <code>.missy.v2.DealUpdateSetExpectedClose set_expected_close = 9 [json_name = "setExpectedClose"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateSetExpectedCloseOrBuilder getSetExpectedCloseOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

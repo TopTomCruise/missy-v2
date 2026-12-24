@@ -31,6 +31,7 @@ import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
@@ -1363,6 +1364,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/stage", name: "deal_stage" }, async (c) => {
     const raw = await checkedBody(c, ChangeDealStageSchema);
     const result = await durableObject(c).changeDealStage(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 預期成交日（票 #412）：自己填或清除，以及 4 秒內復原；只走連網。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/expected-close", name: "deal_close_set" }, async (c) => {
+    const raw = await checkedBody(c, SetExpectedCloseSchema);
+    const result = await durableObject(c).setExpectedClose(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/expected-close/undo", name: "deal_close_undo" }, async (c) => {
+    const raw = await checkedBody(c, UndoExpectedCloseSchema);
+    const result = await durableObject(c).undoExpectedClose(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

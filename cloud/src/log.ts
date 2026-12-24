@@ -31,6 +31,8 @@ export type RouteName =
   | "deal_get"
   | "deal_rename"
   | "deal_stage"
+  | "deal_close_set"
+  | "deal_close_undo"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
