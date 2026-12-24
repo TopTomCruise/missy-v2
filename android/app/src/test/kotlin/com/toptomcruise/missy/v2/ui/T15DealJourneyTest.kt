@@ -1462,6 +1462,159 @@ class T15DealJourneyTest {
         awaitPresenter { closeRowOrNull()?.contains("12月1日") == true }
     }
 
+    @Test
+    fun 預期成交日_Missy估的標Missy估_就用這天之後灰標收掉_依據留著_可以復原() {
+        seedTwoDeals()
+        seedEstimate(dealA, "2027-01-15", "下個月中可以簽約")
+        openDealPage(dealA)
+        awaitPresenter { closeRow().contains("1月15日") }
+        assertTrue(closeRow(), closeRow().contains("Missy 估"))
+        assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("下個月中可以簽約"))
+        assertTrue(normalizedTexts("close-basis").contains("會後草稿"))
+
+        openCloseSheet("close-adopt")
+        clickTag("close-adopt")
+
+        awaitPresenter { presenter.ui.value.expectedClosePanel == null && !closeRow().contains("Missy 估") }
+        assertEquals("1月15日，算你定的", presenter.ui.value.notice?.message?.let(::normalize))
+        assertTrue(normalizedTexts("close-basis"), normalizedTexts("close-basis").contains("下個月中可以簽約"))
+        assertEquals(listOf<String?>("2027-01-15"), api.expectedCloseCalls.map { it.date })
+
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+        awaitPresenter { closeRow().contains("Missy 估") }
+    }
+
+    @Test
+    fun 預期成交日_你定過日期又估另一天_建議放下面_改用之後換日期_可以復原() {
+        seedTwoDeals()
+        seedSuggestion(dealA, current = "2027-01-15", suggested = "2027-01-31", quote = "一月底前把合約簽掉")
+        openDealPage(dealA)
+        waitForTag("close-suggestion")
+        val block = normalizedTexts("close-suggestion")
+        assertTrue(block, block.contains("1月31日"))
+        assertTrue(block, block.contains("Missy 建議"))
+        assertTrue(block, block.contains("晚 16 天"))
+        assertTrue(block, block.contains("一月底前把合約簽掉"))
+        assertTrue("原來的日期留在原位", closeRow().contains("1月15日"))
+
+        clickScrolled("close-suggestion-adopt")
+
+        awaitPresenter { closeRow().contains("1月31日") }
+        awaitPresenter { compose.onAllNodes(tagMatcher("close-suggestion")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("改成 1月31日（日）了", presenter.ui.value.notice?.message?.let(::normalize))
+        assertEquals(listOf(true), api.closeDecisions.map { it.adopt })
+
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+        waitForTag("close-suggestion")
+        awaitPresenter { closeRow().contains("1月15日") }
+    }
+
+    @Test
+    fun 預期成交日_建議按略過_日期不動_建議收掉() {
+        seedTwoDeals()
+        seedSuggestion(dealA, current = "2027-01-15", suggested = "2027-01-05", quote = "五號就能下單")
+        openDealPage(dealA)
+        waitForTag("close-suggestion")
+        assertTrue(normalizedTexts("close-suggestion"), normalizedTexts("close-suggestion").contains("早 10 天"))
+
+        clickScrolled("close-suggestion-dismiss")
+
+        awaitPresenter { presenter.ui.value.notice?.message?.let(::normalize) == "先不改，仍是 1月15日（五）" }
+        awaitPresenter { compose.onAllNodes(tagMatcher("close-suggestion")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(closeRow(), closeRow().contains("1月15日"))
+        assertEquals("2027-01-15", api.serverCloses[dealA]!!.date)
+        assertEquals(listOf(false), api.closeDecisions.map { it.adopt })
+    }
+
+    @Test
+    fun 預期成交日_建議被別台先改掉_不蓋掉_顯示最新() {
+        seedTwoDeals()
+        seedSuggestion(dealA, current = "2027-01-15", suggested = "2027-01-31", quote = "一月底前把合約簽掉")
+        openDealPage(dealA)
+        waitForTag("close-suggestion")
+        seedClose(dealA, "2027-02-15")
+
+        clickScrolled("close-suggestion-adopt")
+
+        awaitPresenter { closeRow().contains("2月15日") }
+        assertEquals("日期已更新，剛才的更改沒有套用", presenter.ui.value.notice?.message)
+        assertEquals("2027-02-15", api.serverCloses[dealA]!!.date)
+    }
+
+    @Test
+    fun 預期成交日_沒有網路建議看得到不能按() {
+        seedTwoDeals()
+        seedSuggestion(dealA, current = "2027-01-15", suggested = "2027-01-31", quote = "一月底前把合約簽掉")
+        openDealPage(dealA)
+        waitForTag("close-suggestion")
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+
+        compose.onNodeWithTag("close-suggestion-adopt").assertIsNotEnabled()
+        compose.onNodeWithTag("close-suggestion-dismiss").assertIsNotEnabled()
+        assertTrue(normalizedTexts("close-suggestion"), normalizedTexts("close-suggestion").contains("沒有網路"))
+        assertEquals(0, api.closeDecisions.size)
+    }
+
+    @Test
+    fun 預期成交日_原文已刪_日期留著寫原文已刪() {
+        seedTwoDeals()
+        seedEstimate(dealA, "2027-01-15", "")
+        openDealPage(dealA)
+        awaitPresenter { closeRow().contains("1月15日") }
+
+        assertTrue(closeRow(), closeRow().contains("Missy 估"))
+        val basis = normalizedTexts("close-basis")
+        assertTrue(basis, basis.contains("原文已刪"))
+        assertTrue(basis, basis.contains("逐字稿 · 12月24日"))
+    }
+
+    @Test
+    fun 預期成交日_點依據那句話_打開那一場的草稿() {
+        seedTwoDeals()
+        seedMeddicDraft()
+        seedEstimate(dealA, "2027-01-15", "下個月中可以簽約", draftId = meddicDraft().draftId)
+        openDealPage(dealA)
+        awaitPresenter { closeRow().contains("1月15日") }
+
+        clickScrolled("close-basis")
+
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Draft }
+        assertEquals(meddicDraft().draftId, presenter.ui.value.draft?.draftId)
+    }
+
+    private fun closeBasisOf(draftId: String, quote: String) = com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
+        .setDraftId(draftId)
+        .setQuote(quote)
+        .setOccurredAt(timestampOf("2026-12-24T02:00:00Z"))
+
+    private fun seedEstimate(dealId: String, date: String, quote: String, draftId: String = "draft_estimate") {
+        api.changedClose(
+            dealId,
+            com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+                .setDate(date)
+                .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY)
+                .setBasis(closeBasisOf(draftId, quote))
+                .build(),
+        )
+    }
+
+    private fun seedSuggestion(dealId: String, current: String, suggested: String, quote: String) {
+        api.changedClose(
+            dealId,
+            com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+                .setDate(current)
+                .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+                .setSuggestion(
+                    com.toptomcruise.missy.v2.ExpectedCloseSuggestion.newBuilder()
+                        .setDate(suggested)
+                        .setBasis(closeBasisOf("draft_suggestion", quote)),
+                )
+                .build(),
+        )
+    }
+
     private fun seedClose(dealId: String, date: String, quote: String? = null) {
         val close = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
             .setDate(date)
@@ -1477,9 +1630,9 @@ class T15DealJourneyTest {
 
     private fun closeRow(): String = closeRowOrNull().orEmpty()
 
-    private fun openCloseSheet() {
+    private fun openCloseSheet(button: String = "close-save") {
         clickScrolled("expected-close")
-        waitForTag("close-save")
+        waitForTag(button)
     }
 
     private fun pickCloseDay(day: String) {

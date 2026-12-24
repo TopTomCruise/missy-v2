@@ -204,6 +204,7 @@ enum class T1StateId(val group: String, val label: String) {
     K33("K", "品牌清單・階段長條與分區"),
     S34("S", "商機・階段紀錄"),
     S35("S", "商機・預期成交日"),
+    S36("S", "商機・成交日建議"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
@@ -470,7 +471,9 @@ data class ExpectedClosePanelView(
     val token: Int,
     val dealId: String,
     val current: String,
-    val quote: String,
+    val basis: com.toptomcruise.missy.v2.ExpectedCloseBasis,
+    /** 目前這一天是 Missy 估的：按「就用這天」就算你定的。 */
+    val missy: Boolean,
     val today: java.time.LocalDate,
     val online: Boolean,
     val busy: Boolean = false,
@@ -1415,6 +1418,10 @@ interface T1Actions {
     fun dismissExpectedClose() = Unit
     /** [date] 是 YYYY-MM-DD；空字串＝清除。 */
     fun saveExpectedClose(date: String) = Unit
+    /** 會後草稿的建議日期：[adopt] 是「改用」，否則「略過」。 */
+    fun decideExpectedClose(adopt: Boolean) = Unit
+    /** 點依據那句話：打開那一場的草稿。 */
+    fun openExpectedCloseSource(draftId: String) = Unit
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     fun dismissDealStage() = Unit
@@ -1550,6 +1557,8 @@ data class T1Ui(
     /** 票 #395：「階段紀錄」面板；null＝沒開。 */
     val dealStagePanel: DealStagePanelView? = null,
     val expectedClosePanel: ExpectedClosePanelView? = null,
+    /** 「改用」「略過」送出中。 */
+    val expectedCloseBusy: Boolean = false,
     val noteEditor: NoteEditorView? = null,
     val brandNotePanel: BrandNotePanelView? = null,
     val updateRecord: UpdateRecordView? = null,

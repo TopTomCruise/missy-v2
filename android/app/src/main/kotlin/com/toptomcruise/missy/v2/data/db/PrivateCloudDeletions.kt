@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.ExpectedClose
+import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.TodoCard
@@ -125,13 +127,29 @@ class PrivateCloudDeletions internal constructor(
                 .addAllItems(suggestion.itemsList.filterNot { targetOf(it) in ids })
                 .build()
         }
-        return snapshot.toBuilder()
+        val builder = snapshot.toBuilder()
+        if (snapshot.hasExpectedClose()) builder.expectedClose = withoutPrivateClose(snapshot.expectedClose, draftIds)
+        return builder
             .clearFacts().addAllFacts(facts)
             .clearTodos().addAllTodos(todos)
             .clearDraftIds().addAllDraftIds(snapshot.draftIdsList.filterNot { it in draftIds })
             .clearAppliedUpdates().addAllAppliedUpdates(applied)
             .clearMeddic().addAllMeddic(snapshot.meddicList.filterNot { it.evidence.draftId in draftIds })
             .build()
+    }
+
+    /** 成交日：那一場估的日期與建議整個收掉；你定過的日期留著，只清掉那句話（和雲端刪完一樣）。 */
+    private fun withoutPrivateClose(close: ExpectedClose, draftIds: Set<String>): ExpectedClose {
+        val builder = close.toBuilder()
+        if (close.hasSuggestion() && close.suggestion.basis.draftId in draftIds) builder.clearSuggestion()
+        if (close.basis.draftId in draftIds) {
+            if (close.origin == ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY) {
+                builder.clearDate().clearOrigin().clearBasis()
+            } else {
+                builder.setBasis(close.basis.toBuilder().clearQuote())
+            }
+        }
+        return builder.build()
     }
 
     /** 「更新狀況」的一項改的是哪一筆；新增類沒有目標。 */

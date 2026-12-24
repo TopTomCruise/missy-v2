@@ -11,6 +11,10 @@ fun MissyRepository.localDeal(dealId: String): Deal? = vault.deal(dealId)
 
 fun MissyRepository.localDeals(brandId: String): List<Deal> = vault.dealsForBrand(brandId)
 
+/** 票 #412：這場的逐字稿在不在這台手機上（換手機只有同步草稿）。 */
+fun MissyRepository.hasLocalTranscript(draftId: String): Boolean =
+    runCatching { vault.session(vault.draft(draftId).recordingId) != null }.getOrDefault(false)
+
 fun MissyRepository.dealSummary(brandId: String, dealId: String, nowMs: Long): DealSummaryUi? =
     DealProjection.summaries(vault, brandId, nowMs, displayTodo = editor::displayTodo).firstOrNull { it.dealId == dealId }
 

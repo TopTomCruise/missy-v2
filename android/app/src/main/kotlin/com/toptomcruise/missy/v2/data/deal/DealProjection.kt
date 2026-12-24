@@ -488,6 +488,7 @@ object DealProjection {
                         ?.setDate(item.text)
                         ?.setOrigin(ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
                         ?.setBasis(ExpectedCloseBasis.newBuilder().setSuggestionId(item.suggestionId).setQuote(item.quote))
+                        ?.clearSuggestion()
                         ?.build()
                 }
             }

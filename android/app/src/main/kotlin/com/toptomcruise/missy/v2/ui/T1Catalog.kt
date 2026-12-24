@@ -178,7 +178,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
-                T1StateId.S34, T1StateId.S35,
+                T1StateId.S34, T1StateId.S35, T1StateId.S36,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -254,7 +254,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.K33 -> BrandListView(catalogStagedBrands, ready = true, loading = false)
             else -> null
         },
-        dealPage = if (id == T1StateId.S34 || id == T1StateId.S35) catalogStagedDeal else dealDetailFixture(id),
+        dealPage = when (id) {
+            T1StateId.S34, T1StateId.S35 -> catalogStagedDeal
+            T1StateId.S36 -> catalogSuggestedDeal
+            else -> dealDetailFixture(id)
+        },
         dealStagePanel = if (id == T1StateId.S34) {
             DealStagePanelView(token = 1, dealId = "deal_wudian", current = DealPhase.PROPOSAL, online = true)
         } else {
@@ -262,7 +266,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         expectedClosePanel = if (id == T1StateId.S35) {
             ExpectedClosePanelView(
-                token = 1, dealId = "deal_wudian", current = "2027-01-30", quote = "一月底簽約",
+                token = 1, dealId = "deal_wudian", current = "2027-01-30", basis = catalogCloseBasis, missy = true,
                 today = java.time.LocalDate.of(2026, 12, 24), online = true,
             )
         } else {
@@ -1135,6 +1139,12 @@ internal val catalogMeddic: List<MeddicCell> by lazy {
     )
 }
 
+private val catalogCloseBasis = com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
+    .setDraftId("draft_catalog")
+    .setQuote("預計 ${numberWithUnit(1, "月")} ${numberWithUnit(30, "日")}簽約")
+    .setOccurredAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_797_465_600L))
+    .build()
+
 private val catalogStagedDeal = DealSummaryView(
     dealId = "deal_wudian",
     shortName = "五店擴點",
@@ -1146,10 +1156,23 @@ private val catalogStagedDeal = DealSummaryView(
     ),
     expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
         .setDate("2027-01-30")
+        .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY)
         .setRevision(1)
-        .setBasis(com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder().setQuote("預計 ${numberWithUnit(1, "月")} ${numberWithUnit(30, "日")}簽約"))
+        .setBasis(catalogCloseBasis)
         .build(),
     meddic = catalogMeddic,
+)
+
+/** 票 #412：你定過日期、Missy 又估另一天。 */
+private val catalogSuggestedDeal = catalogStagedDeal.copy(
+    expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
+        .setDate("2027-01-15")
+        .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_HUMAN)
+        .setRevision(2)
+        .setSuggestion(
+            com.toptomcruise.missy.v2.ExpectedCloseSuggestion.newBuilder().setDate("2027-01-30").setBasis(catalogCloseBasis),
+        )
+        .build(),
 )
 
 /** 票 #396：往來的三種列（會議、人工紀錄、更新狀況），讓整頁按鈕掃描按得到。 */
