@@ -441,6 +441,37 @@ class PrivateCloudDeletionTest : AccountSwitchTestBase() {
     }
 
     @Test
+    fun `標成私人後手機快取的推進建議收掉那一場的，別場的留著，復原回得來`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val vault = account.vault
+        val call = app.privateCall("progress", dealId = "deal_progress")
+        fun candidate(draftId: String) = com.toptomcruise.missy.v2.DealProgressCandidate.newBuilder()
+            .setDraftId(draftId)
+            .setItemId("contract_signed_back")
+            .setQuote("合約寄回來了")
+        vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(WORKSPACE)
+                .setDeal(Deal.newBuilder().setWorkspaceId(WORKSPACE).setDealId("deal_progress").setBrandId("brand_1").setRevision(1))
+                .setProgress(
+                    com.toptomcruise.missy.v2.DealProgress.newBuilder()
+                        .setRevision(1)
+                        .addCandidates(candidate(call.draftId))
+                        .addCandidates(candidate("draft_other")),
+                )
+                .build(),
+        )
+        fun drafts() = vault.dealSnapshot("deal_progress")!!.progress.candidatesList.map { it.draftId }
+
+        val token = requireNotNull(account.repository.markPrivateCall(call.draftId))
+
+        assertEquals(listOf("draft_other"), drafts())
+        assertTrue(account.repository.restorePrivateCall(token))
+        assertEquals(listOf(call.draftId, "draft_other"), drafts())
+    }
+
+    @Test
     fun `更新狀況新增、掛在這場草稿下的待辦不跟著刪`() = runBlocking {
         val app = launchApp().signedInApp()
         val account = app.currentAccount()

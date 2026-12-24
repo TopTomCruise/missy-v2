@@ -2,8 +2,10 @@ package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.DealActionCheck
 import com.toptomcruise.missy.v2.DealProgress
+import com.toptomcruise.missy.v2.DealProgressDecision
 import com.toptomcruise.missy.v2.DealProgressMutationResult
 import com.toptomcruise.missy.v2.DealTermValue
+import com.toptomcruise.missy.v2.DecideDealProgressCandidate
 import com.toptomcruise.missy.v2.DismissDealStageSuggestion
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
@@ -56,6 +58,24 @@ class DealProgressWrites(private val vault: Vault, private val api: CloudApi, pr
             .addAllCompletedItemIds(completedIds)
             .build()
         return write(dealId) { api.dismissDealStageSuggestion(dealId, ProtoJson.write(body)) }
+    }
+
+    /** 草稿建議的確認、不採用、留目前、復原。[baseRevision] 是那一項目前的版本。 */
+    suspend fun decide(
+        dealId: String,
+        draftId: String,
+        itemId: String,
+        decision: DealProgressDecision,
+        baseRevision: Long,
+        clientMutationId: String,
+    ): ProgressWriteResult {
+        val body = DecideDealProgressCandidate.newBuilder()
+            .setMutation(mutation(dealId, baseRevision, clientMutationId))
+            .setDraftId(draftId)
+            .setItemId(itemId)
+            .setDecision(decision)
+            .build()
+        return write(dealId) { api.decideDealProgressCandidate(dealId, ProtoJson.write(body)) }
     }
 
     private fun mutation(dealId: String, baseRevision: Long, clientMutationId: String): MutationRef =

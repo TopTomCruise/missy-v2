@@ -464,6 +464,8 @@ data class DraftUi(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
     val deal: DraftDealUi? = null,
+    /** 這場建議勾的推進項目（票 #413）。 */
+    val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
     val callLabel: CallLabelUi? = null,
     val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */

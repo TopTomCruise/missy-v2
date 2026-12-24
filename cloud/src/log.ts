@@ -36,6 +36,7 @@ export type RouteName =
   | "deal_close_decide"
   | "deal_progress_set"
   | "deal_progress_dismiss"
+  | "deal_progress_decide"
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"

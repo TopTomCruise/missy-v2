@@ -24,10 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.DealPaymentTerms
 import com.toptomcruise.missy.v2.DealPaymentTermsOption
+import com.toptomcruise.missy.v2.DealProgressCandidateState
 import com.toptomcruise.missy.v2.DealProgressEntry
 import com.toptomcruise.missy.v2.DealTermValue
 import com.toptomcruise.missy.v2.ExpectedClose
 import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.deal.DraftProgressRow
 import com.toptomcruise.missy.v2.data.domain.StageSuggestion
 import com.toptomcruise.missy.v2.data.domain.meddicCells
 import com.toptomcruise.missy.v2.data.state.DealProgressUi
@@ -146,6 +148,43 @@ class DealProgressScreenshotTest {
                 if (name == "editor") compose.onNodeWithTag("progress-payment_terms").performClick()
                 capture(out, "$name-$percent")
             }
+        }
+    }
+
+    /** 會後草稿的建議卡：待按、兩個值並列、已記下、不採用。 */
+    @Test
+    fun 會後草稿建議_百分百與一三零字級() {
+        val pending = DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING
+        fun date(value: String) = DealTermValue.newBuilder().setDate(value).build()
+        fun row(
+            itemId: String,
+            term: DealTermValue? = null,
+            current: DealTermValue? = null,
+            quote: String,
+            state: DealProgressCandidateState = pending,
+        ) = DraftProgressRow("deal_wudian", itemId, term, current, quote, state, 1)
+        val rows = listOf(
+            row("contract_signed_back", quote = "王經理簽好的合約今天寄回來了"),
+            row("signing_date", date("2027-01-08"), date("2027-01-15"), "那就 1 月 8 號簽約"),
+            row("launch_date", date("2027-03-01"), date("2027-03-01"), "上線日定在 3 月 1 日", DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED),
+            row("negotiation_outcome", quote = "價格就照第二版", state = DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_REJECTED),
+        )
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme {
+                    key(scale.floatValue) {
+                        Column(Modifier.fillMaxSize().background(MissyColors.canvas).padding(horizontal = 16.dp)) {
+                            DraftProgressSection("draft_a", rows, enabled = true, online = true, actions = object : T1Actions {})
+                        }
+                    }
+                }
+            }
+        }
+        val out = File("build/reports/deal-progress").apply { mkdirs() }
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
+            capture(out, "draft-${(fontScale * 100).toInt()}")
         }
     }
 

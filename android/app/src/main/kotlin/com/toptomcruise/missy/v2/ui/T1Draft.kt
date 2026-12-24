@@ -803,6 +803,7 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         T1Text("結論", MissyType.micro, MissyColors.textInverse.copy(alpha = 0.72f))
         T1Text(draft.summary.conclusion, MissyType.titleCard, MissyColors.textInverse)
     }
+    DraftProgressSection(draft.draftId, draft.progress, ui.sync.online && !ui.dealProgressBusy, ui.sync.online, actions)
     Spacer(Modifier.height(MissySpacing.x16))
     val total = draft.framework.facets.size
     val basis = facetBasis(draft)

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.DealProgressDecision
 import com.toptomcruise.missy.v2.DealTermValue
 import com.toptomcruise.missy.v2.data.deal.DealProgressWrites
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
@@ -88,6 +89,7 @@ internal class DealProgressController(
     private fun send(
         key: String,
         call: suspend (DealProgressWrites, String) -> ProgressWriteResult,
+        conflict: String = "剛在別處改過，先顯示最新的",
         after: (ProgressWriteResult, String) -> Unit = { _, _ -> },
     ) {
         val data = repository() ?: return
@@ -104,10 +106,21 @@ internal class DealProgressController(
             rebuild()
             when (result) {
                 is ProgressWriteResult.Saved -> after(result, mutationId)
-                is ProgressWriteResult.Conflict -> notify("剛在別處改過，先顯示最新的")
+                is ProgressWriteResult.Conflict -> notify(conflict)
                 is ProgressWriteResult.Failed -> notify(result.message)
             }
         }
+    }
+
+    /** 草稿頁的建議按了哪一顆；和手動勾填同一條寫入路。 */
+    fun decide(dealId: String, draftId: String, itemId: String, decision: DealProgressDecision, baseRevision: Long) {
+        val key = "$dealId|candidate|$draftId|$itemId|$decision|$baseRevision"
+        val conflict = if (decision == DealProgressDecision.DEAL_PROGRESS_DECISION_RESTORE) {
+            "沒有復原：後面已經改過"
+        } else {
+            "剛在別處改過，先顯示最新的"
+        }
+        send(key, { writes, id -> writes.decide(dealId, draftId, itemId, decision, baseRevision, id) }, conflict)
     }
 
     /** 「建議進入下一階」按「確認」：走原本改階段那一條。 */

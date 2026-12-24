@@ -27,4 +27,7 @@ interface DealPlanningApi {
     /** 按掉「建議進入下一階」。 */
     suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult =
         throw ApiException("unsupported_action", 400, PROGRESS_UNSUPPORTED)
+
+    suspend fun decideDealProgressCandidate(dealId: String, bodyJson: String): DealProgressMutationResult =
+        throw ApiException("unsupported_action", 400, PROGRESS_UNSUPPORTED)
 }

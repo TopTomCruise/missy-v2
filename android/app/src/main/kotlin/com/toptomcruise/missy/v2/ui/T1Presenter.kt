@@ -2851,6 +2851,13 @@ class T1Presenter(
     override fun saveDealTerm(itemId: String, value: com.toptomcruise.missy.v2.DealTermValue?) = dealProgressEdits.saveTerm(itemId, value)
     override fun confirmStageSuggestion() = dealProgressEdits.confirmSuggestion()
     override fun dismissStageSuggestion() = dealProgressEdits.dismiss()
+    override fun decideProgressCandidate(
+        dealId: String,
+        draftId: String,
+        itemId: String,
+        decision: com.toptomcruise.missy.v2.DealProgressDecision,
+        baseRevision: Long,
+    ) = dealProgressEdits.decide(dealId, draftId, itemId, decision, baseRevision)
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
@@ -4259,6 +4266,7 @@ class T1Presenter(
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
+            progress = ui.progress,
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,

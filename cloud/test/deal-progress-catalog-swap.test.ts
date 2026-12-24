@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEAL_UPDATE_SYSTEM } from "../src/dealUpdateProtocol";
+import { compileDraftLines, draftSystemPrompt, materializeDraftPlanWithDiagnostics } from "../src/draftProtocol";
 import { createFakeProviders } from "../src/providers";
 import { call, createDeal, makeApp, resetGlobalUsage, tokenFor, uniqueWorkspace } from "./support";
 
@@ -33,6 +34,18 @@ describe("推進清單多一個項目", () => {
 
   it("提示詞跟著列出代號、名稱和判斷說明", () => {
     expect(DEAL_UPDATE_SYSTEM).toContain("site_survey（現場場勘，勾選類，不填 value）：已經到客戶現場量過尺寸。只約了時間不算。");
+  });
+
+  it("會後草稿的提示詞和核對也認得", () => {
+    expect(draftSystemPrompt()).toContain("site_survey（現場場勘，勾選類，不填 value）");
+    const lines = compileDraftLines([{ speakerLabel: "業務", startMs: 0, endMs: 1000, text: "昨天去現場量過尺寸了。" }]);
+    const parsed = materializeDraftPlanWithDiagnostics(
+      { conclusion: "場勘做完。", progress: [{ itemId: "site_survey", lines: [1] }] },
+      lines,
+      "Asia/Taipei",
+      [],
+    );
+    expect(parsed.plan?.progress?.map((one) => one.itemId)).toEqual(["site_survey"]);
   });
 
   it("模型提了就收得下，按了之後清單真的勾上", async () => {

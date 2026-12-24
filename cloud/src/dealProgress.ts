@@ -7,10 +7,13 @@ import catalog from "../../contract/deal-progress-catalog.json";
 import {
   DealPaymentMethodOption,
   DealPaymentTermsOption,
+  DealProgressCandidateState,
+  DealProgressDecision,
   DealProgressEntrySchema,
   DealProgressMutationResultSchema,
   DealProgressSchema,
   DealTermValueSchema,
+  type DecideDealProgressCandidate,
   type DealProgress,
   type DealTermValue,
   type SetDealProgress,
@@ -25,13 +28,26 @@ import { ReceiptSchema, type MutationRef } from "../../contract/gen/ts/missy/v2/
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { DealUpdateProgressSnapshot } from "./dealUpdateProgress";
 import { isCloseDate } from "./dealExpectedClose";
+import {
+  candidateMessage,
+  candidatesOfDeal,
+  dropReceiptCandidates,
+  hasCandidates,
+  purgeCandidateQuotes,
+  reopenCandidates,
+  setCandidateState,
+  storedTermValue,
+  upsertCandidates,
+  type CandidateRow,
+  type DraftProgressInput,
+} from "./dealProgressCandidates";
 import type { DealWriteHost } from "./dealWriteHost";
 import { ApiError } from "./errors";
 import { DealId } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
-export type ProgressOperation = "deal_progress_set" | "deal_progress_dismiss";
+export type ProgressOperation = "deal_progress_set" | "deal_progress_dismiss" | "deal_progress_decide";
 
 interface CatalogItem {
   readonly id: string;
@@ -158,12 +174,71 @@ export function dealProgress(sql: SqlExecutor, dealId: string): DealProgress {
         itemId: maybeText(row, "item_id") ?? "",
         done: num(row, "done") === 1,
         note: maybeText(row, "note") ?? "",
-        ...(value === null ? {} : { value: fromJson(DealTermValueSchema, JSON.parse(value) as JsonValue) }),
+        ...(value === null ? {} : { value: storedTermValue(value) }),
         revision: BigInt(num(row, "revision")),
         recordedAt: timestampFromDate(new Date(maybeText(row, "recorded_at") ?? 0)),
       });
     });
-  return create(DealProgressSchema, { revision: BigInt(state.revision), entries, dismissedItemIds: [...state.dismissed] });
+  return create(DealProgressSchema, {
+    revision: BigInt(state.revision),
+    entries,
+    dismissedItemIds: [...state.dismissed],
+    candidates: visibleCandidates(sql, dealId).map((row) => candidateMessage(row, new Date().toISOString())),
+  });
+}
+
+/** 兩邊都走一次契約編碼，才能直接比「是不是同一個值」。 */
+const canonical = (valueJson: string): string => JSON.stringify(toJson(DealTermValueSchema, storedTermValue(valueJson)));
+
+/** 清單上現在就是這樣了：勾選類已勾、條件類同一個值。 */
+function already(entry: Stored, valueJson: string | null): boolean {
+  if (valueJson === null) return entry.done;
+  return entry.valueJson !== null && canonical(entry.valueJson) === canonical(valueJson);
+}
+
+/** 按過的一直看得到（能復原）；待按的在未成交、或清單已經是那樣時不提。 */
+function visibleCandidates(sql: SqlExecutor, dealId: string): CandidateRow[] {
+  const rows = candidatesOfDeal(sql, dealId);
+  if (rows.length === 0) return rows;
+  const deal = sql.exec("SELECT stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+  const lost = deal !== undefined && (num(deal, "stage") as DealStage) === DealStage.LOST;
+  return rows.filter(
+    (row) => row.state !== DealProgressCandidateState.PENDING || (!lost && !already(loadEntry(sql, dealId, row.itemId), row.valueJson)),
+  );
+}
+
+/** 建議變了：整個商機的版本前進，忽略紀錄照舊。 */
+function bumpProgress(sql: SqlExecutor, dealId: string): number {
+  return saveState(sql, dealId, loadState(sql, dealId).dismissed);
+}
+
+const dealOfDraft = (sql: SqlExecutor, draftId: string): string | null => {
+  const row = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+  return row === undefined ? null : maybeText(row, "deal_id");
+};
+
+/** 整理出草稿時記下建議。 */
+export function recordDraftProgress(sql: SqlExecutor, draftId: string, dealId: string | null, input: DraftProgressInput): void {
+  if (upsertCandidates(sql, draftId, input) && dealId !== null) bumpProgress(sql, dealId);
+}
+
+/** 草稿改歸別的商機（或退回未歸）：建議跟著走，兩邊版本都前進。 */
+export function moveDraftProgress(sql: SqlExecutor, draftId: string, from: string | null, to: string | null): void {
+  if (from === to || !hasCandidates(sql, draftId)) return;
+  reopenCandidates(sql, draftId);
+  for (const dealId of [from, to]) if (dealId !== null) bumpProgress(sql, dealId);
+}
+
+/** 這場標成私人：要在刪列之前做。 */
+export function forgetDraftProgress(sql: SqlExecutor, draftId: string, dealId: string | null): void {
+  moveDraftProgress(sql, draftId, dealId, null);
+  dropReceiptCandidates(sql, draftId);
+}
+
+/** alarm 用：逐字稿到期的原句清掉。 */
+export function purgeExpiredProgressQuotes(sql: SqlExecutor, nowIso: string): void {
+  const deals = new Set(purgeCandidateQuotes(sql, nowIso).map((draftId) => dealOfDraft(sql, draftId)));
+  for (const dealId of deals) if (dealId !== null) bumpProgress(sql, dealId);
 }
 
 function resultJson(receiptJson: string, progress: DealProgress): string {
@@ -243,7 +318,7 @@ export function progressApplyInput(
 export function progressItemMessage(item: Extract<DealUpdatePlanItem, { kind: "set_progress" }>): DealUpdateItem {
   const value = create(DealUpdateSetProgressSchema, {
     itemId: item.itemId,
-    ...(item.valueJson === null ? {} : { value: fromJson(DealTermValueSchema, JSON.parse(item.valueJson) as JsonValue) }),
+    ...(item.valueJson === null ? {} : { value: storedTermValue(item.valueJson) }),
     quote: item.quote,
     baseRevision: BigInt(item.baseRevision),
   });
@@ -310,6 +385,65 @@ export function dismissStageSuggestion(
       "deal_progress_dismiss",
       mutation,
       resultJson(host.receipt(mutation, true, revision), dealProgress(host.sql, dealId)),
+    );
+  });
+}
+
+/** 復原確認用：確認前那一項的樣子。 */
+function restoreEntry(sql: SqlExecutor, dealId: string, candidate: CandidateRow): boolean {
+  const current = loadEntry(sql, dealId, candidate.itemId);
+  // 確認之後又有人改過：不蓋掉。
+  if (candidate.previousJson === null || current.revision !== candidate.confirmedRevision) return false;
+  storeEntry(sql, dealId, candidate.itemId, current, JSON.parse(candidate.previousJson) as Next, true);
+  return true;
+}
+
+/** 現在的狀態容不容得下這個決定；容得下就做，回 true。 */
+function decide(sql: SqlExecutor, dealId: string, candidate: CandidateRow, decision: DealProgressDecision, baseRevision: bigint): boolean {
+  const { PENDING, CONFIRMED, REJECTED, KEPT } = DealProgressCandidateState;
+  if (decision === DealProgressDecision.RESTORE) {
+    if (candidate.state === PENDING) return false;
+    if (candidate.state === CONFIRMED && !restoreEntry(sql, dealId, candidate)) return false;
+    setCandidateState(sql, candidate, PENDING);
+    return true;
+  }
+  if (candidate.state !== PENDING) return false;
+  if (decision !== DealProgressDecision.CONFIRM) {
+    setCandidateState(sql, candidate, decision === DealProgressDecision.REJECT ? REJECTED : KEPT);
+    return true;
+  }
+  if (!visibleCandidates(sql, dealId).some((row) => row.draftId === candidate.draftId && row.itemId === candidate.itemId)) return false;
+  const current = loadEntry(sql, dealId, candidate.itemId);
+  if (baseRevision !== BigInt(current.revision)) return false;
+  const previous: Next = { done: current.done, note: current.note, valueJson: current.valueJson };
+  applySuggestedProgress(sql, dealId, candidate.itemId, candidate.valueJson);
+  setCandidateState(sql, candidate, CONFIRMED, JSON.stringify(previous), current.revision + 1);
+  return true;
+}
+
+/** 確認、不採用、留目前、復原。版本或狀態對不上就不改，帶回現在的樣子。 */
+export function decideProgressCandidate(
+  host: DealWriteHost<ProgressOperation>,
+  dealIdRaw: string,
+  mutation: MutationRef,
+  request: DecideDealProgressCandidate,
+): string {
+  const dealId = dealOf(dealIdRaw, mutation);
+  const { draftId, itemId, decision } = request;
+  if (decision === DealProgressDecision.UNSPECIFIED) reject("decision 要指定");
+  const replayed = host.replay("deal_progress_decide", mutation);
+  if (replayed !== null) return replayed;
+  if (!host.dealExists(dealId)) throw ApiError.notFound("找不到這個商機");
+  return host.transaction(() => {
+    const { sql } = host;
+    const candidate = candidatesOfDeal(sql, dealId).find((row) => row.draftId === draftId && row.itemId === itemId);
+    if (candidate === undefined) throw ApiError.notFound("找不到這項建議");
+    const applied = decide(sql, dealId, candidate, decision, mutation.baseRevision);
+    if (applied) bumpProgress(sql, dealId);
+    return host.save(
+      "deal_progress_decide",
+      mutation,
+      resultJson(host.receipt(mutation, applied, loadEntry(sql, dealId, itemId).revision), dealProgress(sql, dealId)),
     );
   });
 }

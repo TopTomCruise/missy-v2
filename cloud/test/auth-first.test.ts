@@ -389,6 +389,7 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/deals/:dealId/expected-close/suggestion": { body: JSON.stringify(mutationBody("cm_slow_close_decide", "deal_auth_first")) },
   "POST /v1/deals/:dealId/progress": { body: JSON.stringify(mutationBody("cm_slow_progress", "deal_auth_first")) },
   "POST /v1/deals/:dealId/progress/dismiss-suggestion": { body: JSON.stringify(mutationBody("cm_slow_progress_dismiss", "deal_auth_first")) },
+  "POST /v1/deals/:dealId/progress/candidates": { body: JSON.stringify(mutationBody("cm_slow_progress_decide", "deal_auth_first")) },
   "POST /v1/brands/:brandId/note": { body: JSON.stringify(mutationBody("cm_slow_brand_note", "brand_auth_first")) },
   "POST /v1/deals/:dealId/notes": { body: JSON.stringify(mutationBody("cm_slow_note_add", "deal_auth_first")) },
   "POST /v1/deals/:dealId/todos": { body: JSON.stringify(mutationBody("cm_slow_todo_add", "deal_auth_first")) },
