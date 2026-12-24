@@ -345,7 +345,34 @@
       "sources": [
         "android:T1Actions.submitDealStage",
         "android:DealStageController.submit",
+        "android:T1Actions.confirmStageSuggestion",
+        "android:DealProgressController.confirmSuggestion",
         "cloud:POST /v1/deals/:dealId/stage"
+      ]
+    },
+    {
+      "action": "deal.setProgress",
+      "ai": "planned",
+      "ticket": "#413",
+      "evidence": "推進清單的勾選、備註與條件填值目前只有畫面操作；「更新狀況」與會後草稿的建議在同一張票的第二段。",
+      "sources": [
+        "android:T1Actions.checkDealProgress",
+        "android:T1Actions.saveDealTerm",
+        "android:DealProgressController.check",
+        "android:DealProgressController.saveTerm",
+        "android:DealProgressController.undo",
+        "cloud:POST /v1/deals/:dealId/progress"
+      ]
+    },
+    {
+      "action": "deal.dismissStageSuggestion",
+      "ai": "planned",
+      "ticket": "#413",
+      "evidence": "「建議進入下一階」由手機照推進清單算；忽略目前只有畫面按鈕。",
+      "sources": [
+        "android:T1Actions.dismissStageSuggestion",
+        "android:DealProgressController.dismiss",
+        "cloud:POST /v1/deals/:dealId/progress/dismiss-suggestion"
       ]
     },
     {

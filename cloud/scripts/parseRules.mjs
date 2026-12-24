@@ -6,6 +6,7 @@ export const PARSE_BUDGET = {
   "src/app.ts": 2,
   "src/auth.ts": 1,
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
+  "src/dealProgress.ts": 5, // 資料庫欄位（條件的值、忽略清單）、自己寫的回執
   "src/dealUpdateApply.ts": 1,
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
@@ -13,7 +14,8 @@ export const PARSE_BUDGET = {
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,
-  "src/workspace-do.ts": 34,
+  "src/receiptEntity.ts": 1, // 自己寫的回執
+  "src/workspace-do.ts": 33,
 };
 
 // 每條路由把 DO 回的 JSON 原樣轉出去的固定寫法，不算（解析的是自己寫出去的東西）。

@@ -31,6 +31,7 @@ import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { DismissDealStageSuggestionSchema, SetDealProgressSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
@@ -1436,6 +1437,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/expected-close/suggestion", name: "deal_close_decide" }, async (c) => {
     const raw = await checkedBody(c, DecideExpectedCloseSuggestionSchema);
     const result = await durableObject(c).decideExpectedClose(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 推進清單（票 #413）：勾選、填值，與忽略階段建議；只走連網。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/progress", name: "deal_progress_set" }, async (c) => {
+    const raw = await checkedBody(c, SetDealProgressSchema);
+    const result = await durableObject(c).setDealProgress(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/progress/dismiss-suggestion", name: "deal_progress_dismiss" }, async (c) => {
+    const raw = await checkedBody(c, DismissDealStageSuggestionSchema);
+    const result = await durableObject(c).dismissStageSuggestion(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

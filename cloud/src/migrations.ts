@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 interface Migration {
   readonly version: number;
@@ -478,6 +478,25 @@ const V23: readonly MigrationStep[] = [
   ...addColumn("deal_expected_close", "basis_expires_at", "ALTER TABLE deal_expected_close ADD COLUMN basis_expires_at TEXT"),
 ];
 
+// v24（票 #413）：推進清單你勾的與填的，逐項帶版本；整個商機另記版本與忽略過的階段建議。
+const V24: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS deal_progress (
+     deal_id TEXT NOT NULL,
+     item_id TEXT NOT NULL,
+     done INTEGER NOT NULL,
+     note TEXT NOT NULL,
+     value_json TEXT,
+     revision INTEGER NOT NULL,
+     recorded_at TEXT NOT NULL,
+     PRIMARY KEY (deal_id, item_id)
+   )`,
+  `CREATE TABLE IF NOT EXISTS deal_progress_state (
+     deal_id TEXT PRIMARY KEY,
+     revision INTEGER NOT NULL,
+     dismissed_json TEXT NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -502,6 +521,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 21, statements: V21 },
   { version: 22, statements: V22 },
   { version: 23, statements: V23 },
+  { version: 24, statements: V24 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
