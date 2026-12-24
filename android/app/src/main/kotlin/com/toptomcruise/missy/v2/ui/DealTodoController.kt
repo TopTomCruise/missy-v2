@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.state.dealTodoRow
 import com.toptomcruise.missy.v2.data.state.localDeal
 import com.toptomcruise.missy.v2.data.state.localDeals
 import com.toptomcruise.missy.v2.data.state.looseTodoRow
+import com.toptomcruise.missy.v2.data.state.readChatTodo
 import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
 import com.toptomcruise.missy.v2.data.state.shownTodo
 import com.toptomcruise.missy.v2.data.state.undoCreateTodo
@@ -79,6 +80,9 @@ internal class DealTodoController(
             TodoAddResult.Failed(ADD_FAILED)
         }
     }
+
+    /** 票 #419：查詢拿出的那一筆手機沒有時跟雲端讀回來；false＝沒讀到。 */
+    suspend fun fetch(data: MissyRepository, dealId: String, draftId: String): Boolean = data.readChatTodo(dealId, draftId)
 
     fun seen(todoId: String, nowMs: Long): SeenTodo? {
         val data = repository() ?: return null

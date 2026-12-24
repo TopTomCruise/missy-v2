@@ -5,7 +5,6 @@ import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
-import com.toptomcruise.missy.v2.data.state.readChatTodo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.yield
 
@@ -65,7 +64,7 @@ internal class ChatFound(
         launchBound {
             // 現在正在組畫面：讓這一輪畫完再讀、再重畫。
             yield()
-            val done = data.readChatTodo(ref.dealId, ref.draftId)
+            val done = todos.fetch(data, ref.dealId, ref.draftId)
             reading -= id
             if (repository() !== data) return@launchBound
             if (done) read += id else unread += id
