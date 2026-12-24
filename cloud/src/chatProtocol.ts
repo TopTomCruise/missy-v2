@@ -770,7 +770,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就只拿掉講自己做完的那段。
   const known = [...names, ...(sentence.records ?? []).map((record) => record.text)];
   const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
-  const spoken = withoutNoTool(filtered, names, planned, sentence.queried);
+  // 沒有動作就是在回答：答案裡的「寄」多半是資料（待辦原文），照原本的過濾就好。
+  const spoken = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。

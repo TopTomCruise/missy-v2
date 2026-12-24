@@ -453,3 +453,18 @@ describe("寄出、刪除、移除混在同一段也不能說做了（票 #420 �
     expect(result.body.doneReply).toContain("報價單 12/20 已寄出");
   });
 });
+
+describe("只是回答畫面上那張卡（票 #420 審查第 2 輪）", () => {
+  it.each([
+    "第二個是山霧美業的寄樣品照片，3 月 1 日到期。",
+    "第二個是「寄樣品照片」，山霧美業的。",
+    "第二個是山霧美業的寄樣品照片。",
+  ])("沒有動作時，待辦原文裡的「寄」照樣顯示：%s", async (reply) => {
+    const who = await twoBrands();
+    const model = scriptedModel(() => [finish(reply)]);
+
+    const result = await ask(model.app, who, "第二個是哪一家的什麼事？", [todoCard(who.lanTodo), todoCard(who.mistTodo)]);
+
+    expect(result.body.reply).toBe(reply);
+  });
+});
