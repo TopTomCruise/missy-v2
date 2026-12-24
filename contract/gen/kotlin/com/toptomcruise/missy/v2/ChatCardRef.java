@@ -194,6 +194,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int TURNS_AGO_FIELD_NUMBER = 5;
+  private int turnsAgo_ = 0;
+  /**
+   * <pre>
+   * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+   * </pre>
+   *
+   * <code>uint32 turns_ago = 5 [json_name = "turnsAgo"];</code>
+   * @return The turnsAgo.
+   */
+  @java.lang.Override
+  public int getTurnsAgo() {
+    return turnsAgo_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -220,6 +235,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 4, draftId_);
     }
+    if (turnsAgo_ != 0) {
+      output.writeUInt32(5, turnsAgo_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -241,6 +259,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(4, draftId_);
+    }
+    if (turnsAgo_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeUInt32Size(5, turnsAgo_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -264,6 +286,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getDealId())) return false;
     if (!getDraftId()
         .equals(other.getDraftId())) return false;
+    if (getTurnsAgo()
+        != other.getTurnsAgo()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -283,6 +307,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getDealId().hashCode();
     hash = (37 * hash) + DRAFT_ID_FIELD_NUMBER;
     hash = (53 * hash) + getDraftId().hashCode();
+    hash = (37 * hash) + TURNS_AGO_FIELD_NUMBER;
+    hash = (53 * hash) + getTurnsAgo();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -422,6 +448,7 @@ private static final long serialVersionUID = 0L;
       id_ = "";
       dealId_ = "";
       draftId_ = "";
+      turnsAgo_ = 0;
       return this;
     }
 
@@ -467,6 +494,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000008) != 0)) {
         result.draftId_ = draftId_;
       }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.turnsAgo_ = turnsAgo_;
+      }
     }
 
     @java.lang.Override
@@ -498,6 +528,9 @@ private static final long serialVersionUID = 0L;
         draftId_ = other.draftId_;
         bitField0_ |= 0x00000008;
         onChanged();
+      }
+      if (other.getTurnsAgo() != 0) {
+        setTurnsAgo(other.getTurnsAgo());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -545,6 +578,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000008;
               break;
             } // case 34
+            case 40: {
+              turnsAgo_ = input.readUInt32();
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 40
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -845,6 +883,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       draftId_ = value;
       bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+
+    private int turnsAgo_ ;
+    /**
+     * <pre>
+     * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+     * </pre>
+     *
+     * <code>uint32 turns_ago = 5 [json_name = "turnsAgo"];</code>
+     * @return The turnsAgo.
+     */
+    @java.lang.Override
+    public int getTurnsAgo() {
+      return turnsAgo_;
+    }
+    /**
+     * <pre>
+     * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+     * </pre>
+     *
+     * <code>uint32 turns_ago = 5 [json_name = "turnsAgo"];</code>
+     * @param value The turnsAgo to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTurnsAgo(int value) {
+
+      turnsAgo_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+     * </pre>
+     *
+     * <code>uint32 turns_ago = 5 [json_name = "turnsAgo"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearTurnsAgo() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      turnsAgo_ = 0;
       onChanged();
       return this;
     }

@@ -165,13 +165,16 @@ internal abstract class ChatBrandChild<W : Any>(
     protected fun createdText(data: MissyRepository, at: ChatChildAttempt): String =
         if (data.chat.log.entries().any { it.id.startsWith("${at.userId}:") && it.text.startsWith(CREATED_TEXT) }) "" else CREATED_TEXT
 
-    /** 做成了：同一件事的其他鈕、以及之前為同一家同名留著的鈕一起收掉（別家的同名不動）。 */
+    /**
+     * 做成了：這一件的其他鈕、以及之前的訊息為同一家同名留著的鈕一起收掉（別家的同名不動）。
+     * 同一則裡的其他動作是另一件事（兩個商機各加「回電」），不收。
+     */
     protected fun settle(data: MissyRepository, at: ChatChildAttempt, name: String) {
         val waiting = setOf(states.same, states.pick, states.failed, states.unconfirmed)
         data.chat.log.entries()
             .filter { it.id != at.slot && it.state in waiting }
             .filter { entry ->
-                entry.id == at.step || entry.id.startsWith("${at.step}:") ||
+                entry.id == at.step || entry.id.startsWith("${at.step}:") || !entry.id.startsWith("${at.userId}:") &&
                     pending(entry).let { it != null && name(it) == name && brandId(it) == at.brandId }
             }
             .forEach { data.chat.log.update(it.copy(state = ChatState.DONE)) }

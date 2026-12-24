@@ -7,7 +7,8 @@ import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-
 import { createAssistantMessageEventStream, type AssistantMessage, type JsonObject, type Message, type Model } from "@earendil-works/pi-ai";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { buildChatUserMessage, chatSystemPrompt, materializeChatPlan, type ChatContext, type ChatPlan } from "./chatProtocol";
+import { chatSystemPrompt } from "./chatPrompt";
+import { buildChatUserMessage, materializeChatPlan, targetCodes, type ChatContext, type ChatPlan } from "./chatProtocol";
 import { chatLookupSession, FINISH_TOOL, type ChatLookups, type ChatPicks, type ChatToolSpec } from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
 import type { WorkspaceId } from "./ids";
@@ -97,6 +98,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   let rounds = 0;
   let turns = 0;
   let answer: Record<string, unknown> | null = null;
+  const shown = await session.shown(context.recentCards ?? []);
 
   const isQuery = (name: string): boolean => session.tools.some((tool) => tool.spec.name === name);
   const usage = (): { readonly usage?: TokenUsage } => (reported ? { usage: { ...spent } } : {});
@@ -172,7 +174,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   };
 
   await runAgentLoop(
-    [{ role: "user", content: buildChatUserMessage(context), timestamp: Date.now() }],
+    [{ role: "user", content: buildChatUserMessage(context, shown), timestamp: Date.now() }],
     { messages: [], tools: [...queryTools, finishTool] },
     {
       model: MODEL,
@@ -201,11 +203,15 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const final = answer as Record<string, unknown> | null;
   if (final === null) return { ok: false, failure: failure ?? SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   const picks = session.pick(final["cards"]);
+  const targets = await session.targets(targetCodes(final));
   const plan = materializeChatPlan(final, context, {
     queried: session.queried(),
     cards: picks.cards.length,
     records: session.records(),
+    targets,
   });
   if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
-  return { ok: true, value: { ...plan, reply: plan.reply.replaceAll(MASKED_PHONE, "電話"), ...picks }, ...usage() };
+  const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
+  const value = { ...plan, reply: readable(plan.reply), doneReply: readable(plan.doneReply), notes: readable(plan.notes), ...picks };
+  return { ok: true, value, ...usage() };
 }

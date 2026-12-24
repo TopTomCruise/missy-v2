@@ -139,4 +139,44 @@ public interface ChatTurnResponseOrBuilder extends
    * @return The total.
    */
   int getTotal();
+
+  /**
+   * <pre>
+   * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+   * </pre>
+   *
+   * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+   * @return The doneReply.
+   */
+  java.lang.String getDoneReply();
+  /**
+   * <pre>
+   * 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+   * </pre>
+   *
+   * <code>string done_reply = 6 [json_name = "doneReply"];</code>
+   * @return The bytes for doneReply.
+   */
+  com.google.protobuf.ByteString
+      getDoneReplyBytes();
+
+  /**
+   * <pre>
+   * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+   * </pre>
+   *
+   * <code>string notes = 7 [json_name = "notes"];</code>
+   * @return The notes.
+   */
+  java.lang.String getNotes();
+  /**
+   * <pre>
+   * 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+   * </pre>
+   *
+   * <code>string notes = 7 [json_name = "notes"];</code>
+   * @return The bytes for notes.
+   */
+  com.google.protobuf.ByteString
+      getNotesBytes();
 }

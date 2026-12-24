@@ -22,6 +22,8 @@ describe("新名稱和舊名只差大小寫、空格、台／臺：照他打的�
   ])("%s", (_label, brand, oldName, displayName, turns) => {
     expect(plan(brand, oldName, displayName, turns)).toEqual({
       reply: "",
+      doneReply: "",
+      notes: "",
       actions: [{ action: "brand.rename", brandIds: ["brand_a"], displayName, allowDuplicate: false }],
     });
   });

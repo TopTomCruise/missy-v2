@@ -21,6 +21,8 @@ message ChatTurnRequest {
   repeated ChatMessage messages = 2;
   // 打開對話時所在的品牌（票 #375）：沒說品牌時用它。
   string current_brand_id = 3;
+  // 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+  repeated ChatCardRef recent_cards = 4;
 }
 
 message ChatBrandCreate {
@@ -34,7 +36,10 @@ message ChatBrandCreate {
 message ChatRecordingStart {}
 
 // 打開「更新狀況」現有畫面；不帶內容
-message ChatDealUpdateSubmit {}
+message ChatDealUpdateSubmit {
+  // 他指的是哪一個商機（票 #420）；沒指就空，手機讓他挑。
+  string deal_id = 1;
+}
 
 // 改名（票 #380）。
 message ChatBrandRename {
@@ -92,8 +97,8 @@ message ChatTodoAdd {
   string deal_name = 5;
   // 這一則同時要開、這件要掛上去的那一個商機：它是 actions 的第幾個（從 0 起）
   optional uint32 deal_action_index = 6;
-  // 以下兩欄雲端不填，手機把「做到哪」記在同一份動作上。
-  string deal_id = 7; // 掛哪一個商機（他在卡片上點的，或已經決定的）
+  // 掛哪一個商機：他指的那一筆掛的那個（票 #420）、他在卡片上點的，或手機已經決定的。
+  string deal_id = 7;
   bool new_deal = 8; // 這件要順手開一個商機（或已經開了，deal_id 就是它）
 }
 
@@ -126,6 +131,8 @@ message ChatCardRef {
   // 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
   string deal_id = 3;
   string draft_id = 4;
+  // 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+  uint32 turns_ago = 5;
 }
 
 message ChatTurnResponse {
@@ -138,6 +145,10 @@ message ChatTurnResponse {
   repeated ChatCardRef cards = 4;
   // 被 5 張上限砍到時是查到的總筆數（程式算的），其他時候等於卡片數。
   uint32 total = 5;
+  // 有動作時（票 #420）：模型講做了什麼、為什麼的那句。手機只在每一筆都寫成功後才顯示它，取代 reply。
+  string done_reply = 6;
+  // 有動作時：程式寫的那幾句（期限沒填、要問哪一家）。有任何一筆沒寫成功，手機只顯示這句和自己的結果。
+  string notes = 7;
 }
 
 message ChatTurnFailure {

@@ -177,7 +177,7 @@ describe("一次講好幾件事", () => {
       "丁四",
       "recording.start",
     ]);
-    expect(result.body.reply).toBe("一次最多做 5 件事，剩下的再跟我說一次。");
+    expect(result.body.reply).toBe("一次最多做 5 件事，還有 1 件沒做，再跟我說一次。");
   });
 });
 

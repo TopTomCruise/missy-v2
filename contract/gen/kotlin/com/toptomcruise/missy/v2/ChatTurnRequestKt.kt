@@ -168,6 +168,105 @@ public object ChatTurnRequestKt {
     public fun clearCurrentBrandId() {
       _builder.clearCurrentBrandId()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class RecentCardsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     */
+     public val recentCards: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.recentCardsList
+      )
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     * @param value The recentCards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addRecentCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.add(value: com.toptomcruise.missy.v2.ChatCardRef) {
+      _builder.addRecentCards(value)
+    }
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     * @param value The recentCards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignRecentCards")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.plusAssign(value: com.toptomcruise.missy.v2.ChatCardRef) {
+      add(value)
+    }
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     * @param values The recentCards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllRecentCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatCardRef>) {
+      _builder.addAllRecentCards(values)
+    }
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     * @param values The recentCards to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllRecentCards")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.ChatCardRef>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     * @param index The index to set the value at.
+     * @param value The recentCards to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setRecentCards")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.ChatCardRef) {
+      _builder.setRecentCards(index, value)
+    }
+    /**
+     * ```
+     * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+     * ```
+     *
+     * `repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearRecentCards")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.ChatCardRef, RecentCardsProxy>.clear() {
+      _builder.clearRecentCards()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

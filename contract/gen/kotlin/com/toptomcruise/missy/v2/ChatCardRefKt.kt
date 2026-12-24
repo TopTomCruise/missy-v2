@@ -114,6 +114,31 @@ public object ChatCardRefKt {
     public fun clearDraftId() {
       _builder.clearDraftId()
     }
+
+    /**
+     * ```
+     * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+     * ```
+     *
+     * `uint32 turns_ago = 5 [json_name = "turnsAgo"];`
+     */
+    public var turnsAgo: kotlin.Int
+      @kotlin.jvm.JvmName("getTurnsAgo")
+        get() = _builder.turnsAgo
+      @kotlin.jvm.JvmName("setTurnsAgo")
+        set(value) {
+        _builder.turnsAgo = value
+      }
+    /**
+     * ```
+     * 只有 recent_cards 帶（票 #420）：幾則訊息之前拿出的，1＝最近一次。
+     * ```
+     *
+     * `uint32 turns_ago = 5 [json_name = "turnsAgo"];`
+     */
+    public fun clearTurnsAgo() {
+      _builder.clearTurnsAgo()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

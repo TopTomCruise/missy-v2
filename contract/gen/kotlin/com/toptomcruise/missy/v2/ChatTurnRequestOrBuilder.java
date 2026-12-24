@@ -85,4 +85,48 @@ public interface ChatTurnRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getCurrentBrandIdBytes();
+
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.ChatCardRef> 
+      getRecentCardsList();
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRef getRecentCards(int index);
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  int getRecentCardsCount();
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.ChatCardRefOrBuilder> 
+      getRecentCardsOrBuilderList();
+  /**
+   * <pre>
+   * 最近幾則訊息裡的卡片，照畫面由上到下（票 #420）：「第二個」「剛剛那家」指的是它們。雲端讀最新資料。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.ChatCardRef recent_cards = 4 [json_name = "recentCards"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatCardRefOrBuilder getRecentCardsOrBuilder(
+      int index);
 }
