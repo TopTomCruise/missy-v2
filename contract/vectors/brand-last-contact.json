@@ -1,0 +1,13 @@
+{
+  "name": "brand-last-contact",
+  "note": "問 Missy「哪幾家最久沒聯絡」的「上次聯絡」，跟手機品牌清單同一套（brandLastContact）：會議與手動紀錄最新的一天，今天以後的不算。雲端與手機用同一組案例測（票 #419）。",
+  "today": "2026-12-24",
+  "cases": [
+    { "brand": "只開過會", "meetings": ["2026-12-10", "2026-12-20"], "notes": [], "expected": "2026-12-20" },
+    { "brand": "只有紀錄", "meetings": [], "notes": ["2026-12-01"], "expected": "2026-12-01" },
+    { "brand": "紀錄比會議新", "meetings": ["2026-11-30"], "notes": ["2026-12-15"], "expected": "2026-12-15" },
+    { "brand": "未來的不算", "meetings": ["2026-12-25"], "notes": ["2026-12-24"], "expected": "2026-12-24" },
+    { "brand": "只有未來的", "meetings": ["2026-12-30"], "notes": [], "expected": "" },
+    { "brand": "什麼都沒有", "meetings": [], "notes": [], "expected": "" }
+  ]
+}

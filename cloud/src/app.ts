@@ -40,6 +40,7 @@ import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken,
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat, type ChatAnswer } from "./chatLoop";
+import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
 import { buildChatUserMessage, chatSystemPrompt, chatTurns, type ChatContext, type ChatPlannedAction } from "./chatProtocol";
 import {
@@ -422,12 +423,19 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
   }
 }
 
+const CHAT_CARD_KINDS = {
+  todo: ChatCardKind.TODO,
+  brand: ChatCardKind.BRAND,
+  deal: ChatCardKind.DEAL,
+  contact: ChatCardKind.CONTACT,
+} as const;
+
 function chatResponse(requestId: string, answer: ChatAnswer): ChatTurnResponse {
   return create(ChatTurnResponseSchema, {
     requestId,
     reply: answer.reply,
     actions: answer.actions.map(chatAction),
-    cards: answer.cards.map(({ id, dealId, draftId }) => ({ kind: ChatCardKind.TODO, id, dealId, draftId })),
+    cards: answer.cards.map(({ kind, ...card }) => ({ kind: CHAT_CARD_KINDS[kind], ...card })),
     total: answer.total,
   });
 }
@@ -1311,7 +1319,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
           context,
-          lookups: { todos: (query) => durableObject(c).chatTodos(ctx, query, deps.now()) },
+          lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
         });
         actualTokens = understood.usage?.totalTokens ?? null;

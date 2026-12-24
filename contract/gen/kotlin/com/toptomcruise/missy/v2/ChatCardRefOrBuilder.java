@@ -35,7 +35,7 @@ public interface ChatCardRefOrBuilder extends
 
   /**
    * <pre>
-   * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+   * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
    * </pre>
    *
    * <code>string deal_id = 3 [json_name = "dealId"];</code>
@@ -44,7 +44,7 @@ public interface ChatCardRefOrBuilder extends
   java.lang.String getDealId();
   /**
    * <pre>
-   * 手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
+   * 只有待辦卡帶（票 #419）。手機還沒有那一筆時從哪裡讀：待辦掛的商機；沒掛商機就是那一場的草稿。
    * </pre>
    *
    * <code>string deal_id = 3 [json_name = "dealId"];</code>

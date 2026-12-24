@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
+import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -142,6 +143,9 @@ internal class BrandNameController(
     /** 票 #374：對話建立品牌走這裡；編號由那則訊息算出來，重送不會多建。 */
     suspend fun createFromChat(requestId: String, rawName: String): BrandCreateResult =
         repository()?.createBrand(requestId, rawName) ?: BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+
+    /** 票 #419：查詢拿出的品牌手機清單上沒有時，跟雲端重讀品牌清單。 */
+    suspend fun fetch(data: MissyRepository): CloudRead = if (data.refreshBrandCatalog()) CloudRead.DONE else CloudRead.FAILED
 
     /** 票 #380：手機現在看到的名稱與版本；清單或版本還沒有就是 null。 */
     fun seen(brandId: String): BrandSeen? {
