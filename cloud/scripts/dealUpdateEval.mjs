@@ -5,7 +5,7 @@
  *
  * 本次不自動在 CI 跑，也不讀金鑰檔；需要明確設定環境變數 OPENKODO_API_KEY。
  * 用法：
- *   OPENKODO_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
+ *   OPENKODO_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--fixture expected-close-eval] [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
  *
  * 預估費用：10 個合成案例每個約 1,300–1,900 prompt tokens、最多 400 completion tokens，
  * 總計約 1.5–2.3 萬 tokens；金額依 OpenKodo 現行 deepseek-v4.1-flash-1214 費率換算，--max-tokens 封頂。
@@ -16,11 +16,11 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FIXTURE_PATH = resolve(HERE, "fixtures", "deal-update-eval.json");
 const CLOUD_ROOT = resolve(HERE, "..");
 
-export async function loadDealUpdateEvalFixture() {
-  const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
+/** 案例檔放在 fixtures/；預設是更新狀況那一份，`expected-close-eval` 是預期成交日（票 #412）。 */
+export async function loadDealUpdateEvalFixture(name = "deal-update-eval") {
+  const fixture = JSON.parse(await readFile(resolve(HERE, "fixtures", `${name}.json`), "utf8"));
   if (typeof fixture !== "object" || fixture === null || !Array.isArray(fixture.cases)) {
     throw new Error("評測案例檔必須有 cases 陣列");
   }
@@ -28,11 +28,12 @@ export async function loadDealUpdateEvalFixture() {
 }
 
 function describeItem(item) {
-  return `${item.kind}${item.factId ? `:${item.factId}` : item.todoId ? `:${item.todoId}` : ""}${item.text ? `「${item.text}」` : ""}`;
+  return `${item.kind}${item.factId ? `:${item.factId}` : item.todoId ? `:${item.todoId}` : ""}${item.text ? `「${item.text}」` : ""}${item.date ? `:${item.date}` : ""}`;
 }
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
+  if (expected.date !== undefined && expected.date !== actual.date) return false;
   if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => (actual.text ?? "").includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => actual.quote.includes(word))) return false;
@@ -40,11 +41,12 @@ function matchesExpected(expected, actual) {
 }
 
 /** 逐案評分：先檢查建議原句真的在輸入裡且不超過 60 字，再配對期望項目。 */
-export function classifyDealUpdate(item, plan) {
+export function classifyDealUpdate(item, plan, only) {
   if (plan === null || !Array.isArray(plan.items)) {
     return { verdict: "format_error", missing: [], falsePositive: [], invalidQuotes: 0, actual: [] };
   }
-  const actual = plan.items;
+  // 案例檔指定 only 時，只評那幾種；同一句順手記的其他建議不算對也不算錯。
+  const actual = only === undefined ? plan.items : plan.items.filter((entry) => only.includes(entry.kind));
   const invalidQuotes = actual.filter(
     (entry) => entry.quote.trim().length === 0 || !item.text.includes(entry.quote) || [...entry.quote].length > 60,
   ).length;
@@ -132,7 +134,7 @@ export async function runDealUpdateEval(client, fixture, options = {}) {
       const record = response.ok
         ? {
             item,
-            ...classifyDealUpdate(item, response.value),
+            ...classifyDealUpdate(item, response.value, fixture.only),
             latencyMs,
             usage,
             failure: null,
@@ -221,6 +223,7 @@ function usage() {
   process.stderr.write(
     [
       "用法：node cloud/scripts/dealUpdateEval.mjs [選項]",
+      "  --fixture <name>    fixtures/ 下的案例檔名（預設 deal-update-eval）",
       "  --out <path>        Markdown 報告寫入檔案",
       "  --json <path>       原始結果寫入 JSON",
       "  --case <id>         只跑指定案例（可重複）",
@@ -236,10 +239,11 @@ function usage() {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const options = { out: null, json: null, cases: [], categories: [], concurrency: 2, maxTokens: 30_000, help: false };
+  const options = { out: null, json: null, cases: [], categories: [], fixture: undefined, concurrency: 2, maxTokens: 30_000, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg === "--fixture") options.fixture = argv[++i];
     else if (arg === "--out") options.out = argv[++i] ?? null;
     else if (arg === "--json") options.json = argv[++i] ?? null;
     else if (arg === "--case") options.cases.push(argv[++i]);
@@ -264,7 +268,7 @@ async function main() {
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const fixture = await loadDealUpdateEvalFixture();
+    const fixture = await loadDealUpdateEvalFixture(options.fixture);
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
     if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
     const endpoint = ZdrEndpoint.approve(spec);
