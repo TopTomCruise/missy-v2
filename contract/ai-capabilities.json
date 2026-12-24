@@ -495,6 +495,8 @@
       "ai": "human-only",
       "reason": "「今天先追」要不要延到明天由使用者自己決定，AI 沒有建議入口。",
       "sources": [
+        "android:T1Actions.startBrief",
+        "android:T1Actions.retryBrief",
         "cloud:POST /v1/brief/items/:itemId/actions"
       ]
     },
@@ -503,6 +505,9 @@
       "ai": "human-only",
       "reason": "移除「今天先追」的卡與原因由使用者決定；「以後別推這類」會帶進下次整理。",
       "sources": [
+        "android:T1Actions.startBrief",
+        "android:T1Actions.retryBrief",
+        "android:T1Actions.recordTodoRemovalReason",
         "cloud:POST /v1/brief/items/:itemId/actions"
       ]
     },
@@ -516,6 +521,8 @@
       },
       "evidence": "DRAFT_SYSTEM 產生待辦建議；DEAL_UPDATE_SYSTEM 可建議 add_todo；POST /v1/todos/:todoId/actions 的 ADD 寫入待辦；POST /v1/deals/:dealId/todos 直接建一件。",
       "sources": [
+        "android:T1Actions.startBrief",
+        "android:T1Actions.retryBrief",
         "android:T1Actions.todo",
         "cloud:POST /v1/todos/:todoId/actions",
         "cloud:POST /v1/deals/:dealId/todos",

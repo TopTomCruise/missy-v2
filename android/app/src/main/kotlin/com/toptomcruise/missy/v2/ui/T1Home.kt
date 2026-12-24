@@ -145,6 +145,7 @@ fun HomeScreen(
                 if (home.armedPrompt && home.recording == null && !ui.armed.enabled) ArmedPromptRow(actions)
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
+                HomeBriefSection(home.brief, home.online, actions)
                 if (home.processings.isNotEmpty()) {
                     HomeSection(title = "正在處理")
                     home.processings.forEach { processing ->
@@ -444,7 +445,7 @@ private fun OneLiner(text: String) {
 }
 
 @Composable
-private fun HomeSection(title: String, meta: String? = null) {
+internal fun HomeSection(title: String, meta: String? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = MissySpacing.x12),
         verticalAlignment = Alignment.CenterVertically,

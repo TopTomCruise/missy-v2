@@ -75,8 +75,9 @@ import kotlin.math.roundToInt
 fun SwipeCard(
     rightLabel: String? = null,
     onRight: (() -> Unit)? = null,
-    /** 左滑在每張卡都是「稍後」（票 #372），所以呼叫端只給動作、不給字。 */
+    /** 左滑在每張卡都是「稍後」（票 #372）；「今天先追」的稍後講明是明天（[leftLabel]，票 #431）。 */
     onLeft: (() -> Unit)? = null,
+    leftLabel: String = SWIPE_LEFT_LABEL,
     /** 票 #87：手勢還在，但沒網路時拉不動（回彈），鬆手叫 [onGestureBlocked] 閃一下離線圖示。 */
     rightBlocked: Boolean = false,
     leftBlocked: Boolean = false,
@@ -226,7 +227,7 @@ fun SwipeCard(
 
     val talkBackActions = buildList {
         if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
-        if (leftEnabled) add(CustomAccessibilityAction(SWIPE_LEFT_LABEL) { onLeft?.invoke(); true })
+        if (leftEnabled) add(CustomAccessibilityAction(leftLabel) { onLeft?.invoke(); true })
         addAll(extraActions)
     }
 
@@ -280,7 +281,7 @@ fun SwipeCard(
                 Box(Modifier.weight(1f))
                 if (leftEnabled) {
                     TrayAction(
-                        label = SWIPE_LEFT_LABEL,
+                        label = leftLabel,
                         icon = leftIcon,
                         background = MissyColors.sunken,
                         ink = MissyColors.textPrimary,

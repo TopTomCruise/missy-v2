@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Missy 早報</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--background,#fff);color:var(--foreground,#171717);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.55}
+.step{margin:0 0 36px}.step h3{font-size:19px;margin:0 0 4px}.step>p{margin:0 0 12px;font-size:16px}
+.ph{width:100%;max-width:400px;background:#E9EBEC;color:#26222F;border-radius:28px;padding:20px 16px 24px;border:1px solid #D3D7D9;overflow:hidden}
+.sky{background:linear-gradient(#E3DDF2,#EFE3EA 150px,#E9EBEC 330px)}
+.lock{background:linear-gradient(#3b3550,#6d6385);color:#fff;text-align:center;padding-bottom:28px}
+.clock{font-size:60px;font-weight:500;line-height:1.1;margin-top:10px;font-variant-numeric:tabular-nums}
+.noti{background:#fff;color:#26222F;border-radius:20px;padding:14px 16px;text-align:left;margin-top:20px}
+.noti small{display:block;font-size:14px;color:#595D61}.noti b{display:block;font-size:17px;font-weight:600}
+.ttl{font-size:28px;font-weight:500;margin:0 0 14px}
+.card{background:#fff;border-radius:20px;padding:16px}
+.next{border-radius:24px;box-shadow:0 6px 18px #26222f1f}
+.org{font-size:14px;font-weight:700;color:#B23C0B}
+.nm{font-size:22px;font-weight:500;line-height:1.35;margin:4px 0 14px}
+.rec{background:#D32F27;color:#fff;text-align:center;border-radius:99px;padding:12px;font-size:16px;font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 10px}.sec b{font-size:18px;font-weight:600}.sec span{font-size:14px;color:#595D61}
+.wrap{position:relative;margin-bottom:12px}
+.under{position:absolute;inset:0;border-radius:20px;background:#DDE0E2;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-weight:600;font-size:16px}
+.sw{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.rowt{display:flex;gap:12px;align-items:flex-start}
+.mo{flex:none;width:40px;height:40px;border-radius:50%;background:#E3F0E8;color:#3B7354;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px}
+.bn{font-size:14px;color:#595D61}.why{font-size:16px;font-weight:600}
+.do{font-size:19px;font-weight:500;line-height:1.4;margin:12px 0 0}
+.ft{display:flex;justify-content:flex-end;margin-top:12px;min-height:44px}
+button{font:inherit;color:#26222F;background:#fff;border:1.5px solid #D3D7D9;border-radius:99px;padding:8px 18px;min-height:44px;font-weight:600;cursor:pointer}
+button:focus-visible{outline:3px solid #3560D4;outline-offset:2px}
+.done{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffffffcc;border-radius:16px;padding:10px 14px;font-size:16px}
+.why3{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.why3 button{padding:6px 14px;font-size:15px}
+.st{text-align:right;font-size:14px;color:#595D61}
+</style></head><body>
+
+<div class="step"><h3>1. 早上 7:30，手機響一次</h3><p>跟現在的待辦提醒合成同一則。沒有要追的就不響。</p>
+<div class="ph lock"><div style="font-size:16px">12月25日 星期五</div><div class="clock">7:30</div>
+<div class="noti"><small>Missy</small><b>今天先追 3 家</b><div>山霧美業 6 天沒回，先打給林經理。</div></div></div></div>
+
+<div class="step"><h3>2. 點進來就是首頁</h3><p>這三張可以直接滑：<b>右滑</b>加入待辦（第二張本來就是待辦，右滑是完成），<b>左滑</b>明天再提。最多 3 家，不洗版。</p>
+<div class="ph sky"><div class="ttl">下一步</div>
+<div class="card next"><div class="org">下一場 10:30</div><div class="nm">晴禾選品　門市導入討論</div><div class="rec">開始錄音</div></div>
+<div class="sec"><b>今天先追</b><span id="left">3 家</span></div><div id="list"></div></div></div>
+
+<div class="step"><h3>3. 白天只有急事才另外響</h3><p>例如客戶回信，而且在等你回覆。其他變化留到隔天早上。</p>
+<div class="ph lock"><div style="font-size:16px">12月25日 星期五</div><div class="clock">14:12</div>
+<div class="noti"><small>Missy</small><b>山霧美業回信了，在等你</b><div>林經理問能不能分兩期付款。</div></div></div></div>
+
+<script>
+const data=[
+{m:'山',b:'山霧美業・會員系統',w:'報價 12/19 寄出，6 天沒回',d:'打給林經理，問報價看得怎麼樣',r:'加入待辦',ok:'已加入今天的待辦'},
+{m:'晨',b:'晨光髮藝・線上預約',w:'答應週三給案例，逾期 2 天',d:'寄兩個同規模的案例給陳店長',r:'完成',ok:'完成了'},
+{m:'島',b:'小島餐飲・POS 導入',w:'談到議價，但沒有下一步',d:'約下週和老闆談價格與上線日',r:'加入待辦',ok:'已加入今天的待辦'}];
+const list=document.getElementById('list'),left=document.getElementById('left');let open=data.map(()=>true);
+const count=()=>{const n=open.filter(Boolean).length;left.textContent=n?n+' 家':'都處理了'};
+function card(i){const x=data[i],w=document.createElement('div');w.className='wrap';open[i]=true;count();
+w.innerHTML=`<div class="under"><span>${x.r}</span><span>明天再提</span></div><div class="card sw"><div class="rowt"><div class="mo">${x.m}</div><div><div class="bn">${x.b}</div><div class="why">${x.w}</div></div></div><div class="do">${x.d}</div><div class="ft"><button type="button">移除</button></div></div>`;
+const c=w.querySelector('.sw');let sx=null,dx=0;
+const go=(t,why)=>{open[i]=false;count();const p=document.createElement('div');p.className='wrap';p.innerHTML=`<div class="done"><span>${t}</span><button type="button">復原</button></div>`+(why?'<div class="why3"><button type="button">已私下處理</button><button type="button">時機太早</button><button type="button">以後別推這類</button></div>':'');
+p.querySelector('.done button').onclick=()=>p.replaceWith(card(i));p.querySelectorAll('.why3 button').forEach(b=>b.onclick=()=>{p.querySelector('.why3').remove();p.querySelector('.done span').textContent='記住了：'+b.textContent});w.replaceWith(p)};
+w.querySelector('button').onclick=()=>go('移除了',true);
+c.onpointerdown=e=>{if(e.target.tagName==='BUTTON')return;sx=e.clientX;dx=0;c.setPointerCapture(e.pointerId);c.style.transition='none'};
+c.onpointermove=e=>{if(sx===null)return;dx=e.clientX-sx;c.style.transform=`translateX(${dx}px)`};
+c.onpointerup=()=>{if(sx===null)return;sx=null;c.style.transition='transform .2s';if(dx>c.offsetWidth*.4)go(x.ok);else if(dx<-c.offsetWidth*.4)go('明天早上再提');else c.style.transform=''};
+c.onpointercancel=()=>{sx=null;c.style.transition='transform .2s';c.style.transform=''};
+if(i===0&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&c.animate)setTimeout(()=>c.animate([{transform:'none'},{transform:'translateX(100px)',offset:.2},{transform:'translateX(100px)',offset:.45},{transform:'translateX(-100px)',offset:.65},{transform:'translateX(-100px)',offset:.85},{transform:'none'}],{duration:2600,easing:'ease-in-out'}),900);
+return w}
+data.forEach((_,i)=>list.append(card(i)));
+</script></body></html>
