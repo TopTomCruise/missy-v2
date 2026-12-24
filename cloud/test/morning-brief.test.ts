@@ -356,3 +356,37 @@ describe("額度", () => {
     expect((await context.brief()).items ?? []).toEqual([]);
   });
 });
+
+it.each(["報價寄出後還沒收到回覆", "報價寄出 6 天，尚未收到回覆", "寄出報價後沒有收到回信", "寄出報價後對方沒有任何回應"])(
+  "沒有證據就不說對方沒回：%s → 換成程式的事實句",
+  async (reason) => {
+    const context = await setup();
+    const quiet = await context.deal("山霧美業", "會員系統");
+    await context.note(quiet.dealId, "寄出報價單", "2030-03-04");
+    stubModel(() => [{ dealId: quiet.dealId, reason, nextStep: "打電話問報價看得如何" }]);
+
+    await overnight(context);
+
+    expect((await context.brief()).items?.map((item) => item.reason)).toEqual(["6 天沒有新往來"]);
+  },
+);
+
+it("移除的卡寫到那場通話，之後標私人：雲端不再留那句話，下次整理也不交給模型", async () => {
+  const context = await setup();
+  const deal = await context.deal("山霧美業", "會員系統");
+  await context.privateCall(deal, "rec_removed_private", "離婚官司");
+  const model = stubModel(() => [{ dealId: deal.dealId, reason: "還沒有下一步", nextStep: "打電話問離婚官司進度" }]);
+  await overnight(context);
+  const card = (await context.brief()).items?.[0];
+  if (card === undefined) throw new Error("應該有一張");
+  await context.act(card.itemId, "REMOVE");
+
+  await context.deletePrivate("rec_removed_private", "privdel_removed");
+
+  const page = await call(context.app, "GET", `/v1/deals/${deal.dealId}`, { token: context.token });
+  expect.soft(JSON.stringify(page.body)).not.toContain("離婚官司");
+  vi.setSystemTime(at("2030-03-11T03:00:05"));
+  await context.alarm();
+  expect(model.prompts).toHaveLength(2);
+  expect(model.prompts.at(-1)).not.toContain("離婚官司");
+});

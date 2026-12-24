@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.brief
 
+import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.MorningBrief
 import com.toptomcruise.missy.v2.MorningBriefAction
 import com.toptomcruise.missy.v2.MorningBriefActionKind
@@ -9,6 +10,7 @@ import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.ClientIds
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 
 /** 右滑加入待辦、左滑明天再提、移除。本來就是待辦的卡，完成、加入、移除走待辦自己的那一套。 */
 enum class BriefActionKind { ADD, SNOOZE, REMOVE }
@@ -120,7 +123,9 @@ class MorningBriefCoordinator(
             for (item in brief.itemsList) {
                 if (item.hasTodo() && item.todo.revision > (vault.todo(item.todo.todoId)?.revision ?: 0L)) vault.saveTodo(item.todo)
             }
-            store(brief, vault.privateDeletionMark())
+            val marks = JSONObject()
+            brief.itemsList.filterNot { it.hasTodo() }.forEach { marks.put(it.itemId, dealMark(it.dealId)) }
+            store(Cached(brief, marks))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -133,26 +138,53 @@ class MorningBriefCoordinator(
     private fun deletionUnsettled(): Boolean =
         vault.cloudDeletions.hasUndoable() || vault.cloudDeletions.pending().isNotEmpty()
 
-    private fun store(brief: MorningBrief, mark: Int) {
-        val value = "$mark\n${ProtoJson.write(brief)}"
+    /** [marks]：「沒有待辦」的卡抓回來當下，那個商機在手機上的樣子。 */
+    private class Cached(val brief: MorningBrief, val marks: JSONObject)
+
+    /**
+     * 雲端整理那種卡時看的事實，手機上看得到的這一半：階段、紀錄、成交日、會議、還沒做完的待辦。
+     * 之後變了就先收起、回雲端問還算不算。
+     */
+    private fun dealMark(dealId: String): String {
+        val deal = vault.deal(dealId)
+        val snapshot = vault.dealSnapshot(dealId)
+        val open = vault.allTodos()
+            .filter { it.dealId == dealId && it.state in OPEN_STATES }
+            .map { it.todoId }
+            .sorted()
+        return listOf(
+            deal?.stageValue ?: 0,
+            deal?.notesRevision ?: 0L,
+            snapshot?.expectedClose?.date.orEmpty(),
+            snapshot?.appliedUpdatesCount ?: 0,
+            snapshot?.draftIdsCount ?: 0,
+            open,
+        ).joinToString("|")
+    }
+
+    private fun store(cached: Cached) {
+        val value = "${vault.privateDeletionMark()}\n${cached.marks}\n${ProtoJson.write(cached.brief)}"
         if (value == vault.setting(KEY)) return
         vault.setSetting(KEY, value)
         changed()
     }
 
     /** 本機記的今天那一份；不是今天的、或之後又刪過私人通話的都不算。 */
-    private fun cached(): MorningBrief? {
+    private fun cached(): Cached? {
         val value = vault.setting(KEY) ?: return null
         if (value.substringBefore('\n').toIntOrNull() != vault.privateDeletionMark()) return null
-        val brief = runCatching {
-            MorningBrief.newBuilder().also { ProtoJson.parseInto(value.substringAfter('\n'), it) }.build()
+        val rest = value.substringAfter('\n')
+        val cached = runCatching {
+            val brief = MorningBrief.newBuilder().also { ProtoJson.parseInto(rest.substringAfter('\n'), it) }.build()
+            Cached(brief, JSONObject(rest.substringBefore('\n')))
         }.getOrNull()
-        return brief?.takeIf { it.day == today() }
+        return cached?.takeIf { it.brief.day == today() }
     }
 
     /** 畫面上的那一份。[shown] 回這件待辦現在畫面上的樣子（含 4 秒復原窗裡還沒送出的動作）。 */
     fun snapshot(shown: (todoId: String) -> TodoCard?): HomeBriefUi {
-        val brief = cached() ?: return HomeBriefUi()
+        val cached = cached() ?: return HomeBriefUi()
+        val brief = cached.brief
         val hidden = brief.snoozedTodoIdsList.toMutableSet()
         val cards = brief.itemsList.mapNotNull { item ->
             val action = engine.current(item.itemId)
@@ -161,8 +193,14 @@ class MorningBriefCoordinator(
                 if (action.kind == BriefActionKind.SNOOZE && item.hasTodo()) hidden += item.todo.todoId
                 return@mapNotNull null
             }
+            // 商機在手機上已經結案：不等雲端。
+            if (vault.deal(item.dealId)?.stage in CLOSED_STAGES) return@mapNotNull null
             var nextStep = item.nextStep
             var todo: TodoCard? = null
+            if (!item.hasTodo() && cached.marks.optString(item.itemId) != dealMark(item.dealId)) {
+                fetchedAtMs = null
+                return@mapNotNull null
+            }
             if (item.hasTodo()) {
                 val now = shown(item.todo.todoId) ?: item.todo
                 // 做完、移除、稍後（不管在哪裡按的）就不再是今天要追的那件事。
@@ -188,7 +226,7 @@ class MorningBriefCoordinator(
 
     /** 按下右滑、左滑或移除。這張已經有一筆在路上就回 null。 */
     fun start(itemId: String, kind: BriefActionKind): String? {
-        val brief = cached() ?: return null
+        val brief = cached()?.brief ?: return null
         val item = brief.itemsList.firstOrNull { it.itemId == itemId } ?: return null
         return engine.locked {
             if (engine.busy(itemId)) return@locked null
@@ -262,10 +300,11 @@ class MorningBriefCoordinator(
     private fun settle(action: BriefAction) {
         // 在途的舊回應可能把這張帶回來：下一輪快照再跟雲端對一次。
         fetchedAtMs = null
-        val brief = cached() ?: return
+        val cached = cached() ?: return
+        val brief = cached.brief
         val next = brief.toBuilder().clearItems().addAllItems(brief.itemsList.filter { it.itemId != action.item.itemId })
         if (action.kind == BriefActionKind.SNOOZE && action.item.hasTodo()) next.addSnoozedTodoIds(action.item.todo.todoId)
-        store(next.build(), vault.privateDeletionMark())
+        store(Cached(next.build(), cached.marks))
     }
 
     private fun body(action: BriefAction): String {
@@ -291,6 +330,8 @@ class MorningBriefCoordinator(
         const val KEY = "morning_brief"
         const val MAX_CARDS = 3
         const val REFRESH_AFTER_MS = 5 * 60_000L
+        val OPEN_STATES = setOf(TodoState.TODO_STATE_ADDED, TodoState.TODO_STATE_SUGGESTED)
+        val CLOSED_STAGES = setOf(DealStage.DEAL_STAGE_WON, DealStage.DEAL_STAGE_LOST)
         val TAIPEI: ZoneId = ZoneId.of("Asia/Taipei")
     }
 }

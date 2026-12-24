@@ -425,8 +425,12 @@ class FakeCloudApi : CloudApi {
     val createdTodos = mutableListOf<CreateTodoRequest>()
     private val createdByKey = mutableMapOf<String, TodoCard>()
 
+    /** 讀了幾次今天那一份。 */
+    @Volatile var briefReads = 0
+
     override suspend fun morningBrief(): MorningBrief {
         failIfExpired()
+        briefReads++
         return brief
     }
 

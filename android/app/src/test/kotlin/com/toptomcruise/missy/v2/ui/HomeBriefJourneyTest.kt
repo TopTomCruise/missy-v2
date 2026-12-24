@@ -42,6 +42,7 @@ import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.createDealTodo
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
@@ -408,6 +409,60 @@ class HomeBriefJourneyTest {
 
         cardGone("brief_a")
         compose.onAllNodes(textContains("今天先追")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 在商機頁加好下一步回到首頁那張不再顯示() {
+        show()
+        awaitCard("brief_c")
+        // 雲端看到那一案有了待辦，就不再回這一張（cloud/test/morning-brief.test.ts「那一案多了待辦」）。
+        api.brief = brief(api.brief.getItems(0), api.brief.getItems(1))
+        runBlocking { repository.createDealTodo("deal_c", "約老闆週五談價格", "2026-12-18", "cm_deal_page") }
+        presenter.refreshHome()
+
+        cardGone("brief_c")
+        awaitCard("brief_a")
+    }
+
+    @Test
+    fun 商機改成未成交回到首頁那張不再顯示() {
+        show()
+        awaitCard("brief_c")
+        api.brief = brief(api.brief.getItems(0), api.brief.getItems(1))
+        val deal = requireNotNull(vault.deal("deal_c"))
+        vault.saveDeal(deal.toBuilder().setStage(com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_LOST).setRevision(2).build())
+        presenter.refreshHome()
+
+        cardGone("brief_c")
+        awaitCard("brief_a")
+    }
+
+    @Test
+    fun 寫了往來紀錄回到首頁那張不再顯示() {
+        show()
+        awaitCard("brief_c")
+        api.brief = brief(api.brief.getItems(0), api.brief.getItems(1))
+        val deal = requireNotNull(vault.deal("deal_c"))
+        vault.saveDeal(deal.toBuilder().setNotesRevision(1).setLastNoteOn("2026-12-14").build())
+
+        cardGone("brief_c")
+        awaitCard("brief_a")
+    }
+
+    @Test
+    fun 改了預期成交日而雲端說還要追那張會回來() {
+        show()
+        awaitCard("brief_c")
+        val before = api.briefReads
+        val snapshot = requireNotNull(vault.dealSnapshot("deal_c"))
+        vault.saveDealSnapshot(
+            snapshot.toBuilder()
+                .setExpectedClose(com.toptomcruise.missy.v2.ExpectedClose.newBuilder().setDate("2027-01-31").setRevision(1))
+                .build(),
+        )
+
+        awaitPresenter { api.briefReads > before }
+        awaitCard("brief_c")
     }
 
     // ---------------------------------------------------------------- 旅程駕駛

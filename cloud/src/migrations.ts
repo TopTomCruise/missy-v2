@@ -532,6 +532,8 @@ const V26: readonly MigrationStep[] = [
      basis_json TEXT NOT NULL,
      state TEXT NOT NULL
    )`,
+  // 哪些移除紀錄是「今天先追」產生的：文字是模型寫的，標私人時要能跟著刪。
+  `CREATE TABLE IF NOT EXISTS morning_brief_removed (todo_id TEXT PRIMARY KEY)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [

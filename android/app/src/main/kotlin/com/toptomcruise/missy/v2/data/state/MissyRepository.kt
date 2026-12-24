@@ -524,6 +524,8 @@ class MissyRepository(
                 editor.onlineRevision,
                 homeRevision,
                 briefRevision,
+                vault.dealRowsFlow(), // 票 #431：商機結案、有新紀錄或成交日，「今天先追」要跟著收
+                vault.dealSnapshotsFlow(),
                 vault.callSkips.skippedFlow(),
                 calendarCoordinator.changes,
                 armedRecording.revision,

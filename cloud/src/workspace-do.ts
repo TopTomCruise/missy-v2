@@ -1774,6 +1774,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.insertTodo({ ...dismiss, todoId, draftId: "", dueDate: undefined, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.DISMISSED, acceptsInput: false, quickReplies: [], sourceRefJson: null, reminderTitle: "" });
         const reason = removalReason === SuppressionReason.UNSPECIFIED ? null : removalReason;
         this.sql().exec("UPDATE todo SET removal_reason = ?, removed_at = ? WHERE todo_id = ?", reason, new Date(nowMs).toISOString(), todoId);
+        this.sql().exec("INSERT INTO morning_brief_removed (todo_id) VALUES (?)", todoId);
       }
       const receipt = applied ? this.appliedReceipt(mutation, 0, nowMs) : this.staleReceipt(mutation, "state", 0);
       return this.saveReceipt("brief_action", mutation, receipt);

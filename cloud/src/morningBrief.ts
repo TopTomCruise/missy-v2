@@ -317,7 +317,17 @@ export function actOnBrief(
   return { applied: true, dismiss: { dealId: item.dealId, text: item.nextStep } };
 }
 
-/** 刪掉私人通話時：這個品牌的卡可能寫到那場的事，一起拿掉。 */
-export function forgetBrandBrief(sql: SqlExecutor, brandId: string): void {
+/**
+ * 刪掉私人通話時：這個品牌的卡可能寫到那場的事，一起拿掉。
+ * [since] 是那場草稿建立的時間：之後移除的卡，下一步那句可能出自那場，紀錄也刪；更早的照留。
+ */
+export function forgetBrandBrief(sql: SqlExecutor, brandId: string, since: string): void {
   sql.exec("DELETE FROM morning_brief_item WHERE deal_id IN (SELECT deal_id FROM deal WHERE brand_id = ?)", brandId);
+  sql.exec(
+    `DELETE FROM todo WHERE todo_id IN (SELECT todo_id FROM morning_brief_removed)
+       AND removed_at >= ? AND deal_id IN (SELECT deal_id FROM deal WHERE brand_id = ?)`,
+    since,
+    brandId,
+  );
+  sql.exec("DELETE FROM morning_brief_removed WHERE todo_id NOT IN (SELECT todo_id FROM todo)");
 }
