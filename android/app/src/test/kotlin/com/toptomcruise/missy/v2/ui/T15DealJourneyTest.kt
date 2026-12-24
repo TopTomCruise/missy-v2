@@ -1105,6 +1105,322 @@ class T15DealJourneyTest {
         api.seedDraft(draft)
     }
 
+    // ------------------------------------------------------------ 票 #413 推進清單
+
+    @Test
+    fun 推進_勾完成再加一句備註_雲端記下_畫面寫完成與日期() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        waitForTag("deal-progress")
+        assertTrue(progressRow("cross_department_briefing"), progressRow("cross_department_briefing").contains("未完成"))
+        assertTrue("推進要在預期成交日下面", top("expected-close") < top("deal-progress"))
+        // 痛點、指標、支持者、決策者只在小蛇卡。
+        assertEquals(0, tagCount("progress-identify_pain"))
+
+        clickScrolled("progress-cross_department_briefing")
+
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 · 12月") }
+        typeInto("progress-note-cross_department_briefing", "研發與行銷都到了")
+        clickScrolled("progress-note-save-cross_department_briefing")
+
+        awaitPresenter { tagCount("progress-note-save-cross_department_briefing") == 0 }
+        assertEquals("研發與行銷都到了", api.serverProgress[dealA]!!.entriesList.single().note)
+        assertEquals(listOf(0L, 1L), api.progressCalls.map { it.baseRevision })
+    }
+
+    @Test
+    fun 推進_取消勾選_四秒內復原_勾和備註都回來() {
+        seedTwoDeals()
+        api.changeProgress(dealA, "cross_department_briefing") { it.setDone(true).setNote("研發也到了") }
+        openDealPage(dealA)
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 ·") }
+
+        clickScrolled("progress-cross_department_briefing")
+
+        awaitPresenter { progressRow("cross_department_briefing").contains("未完成") }
+        assertEquals("取消勾選了", presenter.ui.value.notice?.message)
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 ·") }
+        assertEquals("研發也到了", api.serverProgress[dealA]!!.entriesList.single().note)
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 · 12月14日") }
+    }
+
+    @Test
+    fun 推進_付款條件選驗收後_天數超出範圍先擋下_改對了照著寫_清掉可以復原() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        openDealPage(dealA)
+        awaitPresenter { progressRow("payment_terms").contains("未設定") }
+
+        clickScrolled("progress-payment_terms")
+        clickChoice("驗收後")
+        typeInto("progress-days", "400")
+        clickScrolled("progress-save")
+
+        waitForTag("progress-error")
+        assertTrue(normalizedTexts("progress-error"), normalizedTexts("progress-error").contains("天數要在 0 到 365 之間"))
+        assertEquals(0, api.progressCalls.size)
+
+        typeInto("progress-days", "30")
+        clickScrolled("progress-save")
+
+        awaitPresenter { progressRow("payment_terms").contains("驗收後 30 天") && tagCount("progress-editor") == 0 }
+
+        clickScrolled("progress-payment_terms")
+        clickScrolled("progress-clear")
+
+        awaitPresenter { progressRow("payment_terms").contains("未設定") }
+        compose.onNode(hasExactText("復原") and hasClickable()).performClick()
+        awaitPresenter { progressRow("payment_terms").contains("驗收後 30 天") }
+    }
+
+    @Test
+    fun 推進_文字條件和付款方式_存好畫面照著寫() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        openDealPage(dealA)
+
+        clickScrolled("progress-seal_process_timeline")
+        typeInto("progress-text", "十二月底用印")
+        clickScrolled("progress-save")
+        awaitPresenter { progressRow("seal_process_timeline").contains("十二月底用印") }
+
+        clickScrolled("progress-payment_method")
+        clickChoice("支票")
+        clickScrolled("progress-save")
+        awaitPresenter { progressRow("payment_method").contains("支票") }
+    }
+
+    @Test
+    fun 推進_看全部階段_每階寫做了幾項() {
+        seedTwoDeals()
+        api.changeProgress(dealA, "executive_value_restatement") { it.setDone(true) }
+        openDealPage(dealA)
+        assertEquals(0, tagCount("progress-stage-PROPOSAL"))
+
+        clickScrolled("progress-all")
+
+        awaitPresenter { tagCount("progress-stage-PROPOSAL") == 1 }
+        assertTrue(normalizedTexts("progress-stage-PROPOSAL"), normalizedTexts("progress-stage-PROPOSAL").contains("1／2"))
+        assertTrue(normalizedTexts("progress-stage-NEGOTIATION").contains("0／5"))
+        assertTrue(normalizedTexts("progress-stage-WON").contains("0／4"))
+        // 目前這一階已經在上面，不再列一次。
+        assertEquals(0, tagCount("progress-stage-PROSPECT"))
+
+        clickScrolled("progress-stage-PROPOSAL")
+
+        awaitPresenter { progressRow("executive_value_restatement").contains("完成 ·") }
+    }
+
+    @Test
+    fun 推進_小蛇卡有依據加上開過會_都算_勾完這一階建議下一階_按確認才改() {
+        seedTwoDeals()
+        seedProspectMeeting()
+        openDealPage(dealA)
+        awaitPresenter { progressRow("first_sales_meeting").contains("已完成") }
+        assertEquals(0, tagCount("progress-suggestion"))
+
+        clickScrolled("progress-cross_department_briefing")
+
+        awaitPresenter { tagCount("progress-suggestion") == 1 }
+        assertTrue(normalizedTexts("progress-suggestion").contains("建議進入：提案／報價"))
+        assertEquals("還沒按確認，階段不動", "階段：潛在", ladder())
+        assertEquals(0, api.dealStageCalls.size)
+
+        clickScrolled("progress-confirm")
+
+        awaitPresenter { ladderOrNull() == "階段：提案／報價" && tagCount("progress-suggestion") == 0 }
+        assertEquals(listOf(DealStage.DEAL_STAGE_PROPOSAL), api.dealStageCalls.map { it.stage })
+    }
+
+    @Test
+    fun 推進_按忽略就收起_重開也不出現_多做完一項才再提() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+        waitForTag("progress-suggestion")
+
+        clickScrolled("progress-dismiss")
+
+        awaitPresenter { tagCount("progress-suggestion") == 0 }
+        assertEquals(5, api.dismissCalls.single().size)
+        assertEquals("階段：議價", ladder())
+
+        presenter.goBack()
+        clickTag("deal-open-card:$dealA")
+        waitForTag("deal-progress")
+        assertEquals(0, tagCount("progress-suggestion"))
+
+        clickScrolled("progress-all")
+        clickScrolled("progress-stage-WON")
+        clickScrolled("progress-contract_signed_back")
+
+        awaitPresenter { tagCount("progress-suggestion") == 1 }
+    }
+
+    @Test
+    fun 推進_填了簽約日_建議進入成交_仍要自己按() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        clickScrolled("progress-all")
+        clickScrolled("progress-stage-WON")
+        clickScrolled("progress-signing_date")
+        clickScrolled("progress-date")
+        waitForText("確定")
+        compose.onNode(androidx.compose.ui.test.hasText("December 30", substring = true) and hasClickable()).performClick()
+        compose.onNode(hasExactText("確定") and hasClickable()).performClick()
+        clickScrolled("progress-save")
+
+        awaitPresenter { tagCount("progress-suggestion") == 1 }
+        assertTrue(normalizedTexts("progress-suggestion").contains("建議進入：成交"))
+        assertTrue(progressRow("signing_date"), progressRow("signing_date").contains("12月30日"))
+        assertEquals("2026-12-30", api.serverProgress[dealA]!!.entriesList.single().value.date)
+        assertEquals("階段：潛在", ladder())
+    }
+
+    @Test
+    fun 推進_退回前一階_勾過的還在() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        api.changeProgress(dealA, "negotiation_outcome") { it.setDone(true) }
+        openDealPage(dealA)
+        awaitPresenter { progressRow("negotiation_outcome").contains("完成 ·") }
+
+        changeStageTo("PROPOSAL")
+        awaitPresenter { ladderOrNull() == "階段：提案／報價" }
+
+        clickScrolled("progress-all")
+        clickScrolled("progress-stage-NEGOTIATION")
+        awaitPresenter { progressRow("negotiation_outcome").contains("完成 ·") }
+    }
+
+    @Test
+    fun 推進_未成交_清單看得到_不再建議_填了簽約日除外() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_LOST)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+        waitForTag("deal-progress")
+
+        clickScrolled("progress-all")
+
+        awaitPresenter { tagCount("progress-stage-PROSPECT") == 1 && tagCount("progress-stage-WON") == 1 }
+        assertEquals(0, tagCount("progress-suggestion"))
+
+        clickScrolled("progress-stage-WON")
+        clickScrolled("progress-signing_date")
+        clickScrolled("progress-save")
+
+        awaitPresenter { tagCount("progress-suggestion") == 1 }
+    }
+
+    @Test
+    fun 推進_另一台先改過_後到的不蓋掉_先顯示最新的() {
+        seedTwoDeals()
+        openDealPage(dealA)
+        waitForTag("deal-progress")
+        api.changeProgress(dealA, "cross_department_briefing") { it.setDone(true).setNote("另一台寫的") }
+
+        clickScrolled("progress-cross_department_briefing")
+
+        awaitPresenter { presenter.ui.value.notice?.message == "剛在別處改過，先顯示最新的" }
+        awaitPresenter { progressRow("cross_department_briefing").contains("完成 ·") }
+        assertEquals("另一台寫的", api.serverProgress[dealA]!!.entriesList.single().note)
+        assertEquals(1L, api.serverProgress[dealA]!!.entriesList.single().revision)
+    }
+
+    @Test
+    fun 推進_沒有網路_看得到不能改_什麼都沒送() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+        waitForTag("progress-suggestion")
+        network.setOnline(false)
+        api.offline = true
+        awaitPresenter { !presenter.ui.value.sync.online }
+
+        waitForTag("progress-offline")
+        compose.onNodeWithTag("progress-negotiation_outcome").assertIsNotEnabled()
+        compose.onNodeWithTag("progress-payment_terms").assertIsNotEnabled()
+        compose.onNodeWithTag("progress-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("progress-dismiss").assertIsNotEnabled()
+        assertEquals(0, api.progressCalls.size)
+    }
+
+    @Test
+    fun 推進_雲端還沒部署_說這個版本還不能() {
+        seedTwoDeals()
+        api.progressUnsupported = true
+        openDealPage(dealA)
+
+        clickScrolled("progress-cross_department_briefing")
+
+        awaitPresenter { presenter.ui.value.notice?.message == "這個版本的雲端還不能記推進清單" }
+        assertTrue(progressRow("cross_department_briefing").contains("未完成"))
+    }
+
+    private fun tagCount(tag: String): Int = compose.onAllNodes(tagMatcher(tag)).fetchSemanticsNodes().size
+
+    private fun progressRow(id: String): String = if (tagCount("progress-$id") == 0) "" else normalizedTexts("progress-$id")
+
+    private fun clickChoice(label: String) {
+        waitForText(label)
+        compose.onNode(hasExactText(label) and hasClickable()).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun seedStage(dealId: String, stage: DealStage) {
+        val deal = api.changedStage(vault.deal(dealId)!!, stage)
+        vault.saveDeal(deal)
+        api.seedDeal(deal)
+    }
+
+    private fun seedNegotiationDone(dealId: String) {
+        api.changeProgress(dealId, "negotiation_outcome") { it.setDone(true) }
+        listOf("cooperation_and_launch_timeline", "seal_process_timeline").forEach { id ->
+            api.changeProgress(dealId, id) { it.setValue(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setText("已談定")) }
+        }
+        api.changeProgress(dealId, "payment_terms") {
+            it.setValue(
+                com.toptomcruise.missy.v2.DealTermValue.newBuilder().setPaymentTerms(
+                    com.toptomcruise.missy.v2.DealPaymentTerms.newBuilder()
+                        .setOption(com.toptomcruise.missy.v2.DealPaymentTermsOption.DEAL_PAYMENT_TERMS_OPTION_PREPAID),
+                ),
+            )
+        }
+        api.changeProgress(dealId, "payment_method") {
+            it.setValue(
+                com.toptomcruise.missy.v2.DealTermValue.newBuilder()
+                    .setPaymentMethod(com.toptomcruise.missy.v2.DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_CHEQUE),
+            )
+        }
+    }
+
+    /** 一場歸到五店擴點的會議：痛點、指標、支持者都有原話。 */
+    private fun seedProspectMeeting() {
+        val draft = draftLabel("draft_p", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .toBuilder()
+            .setOccurredAt(timestampOf("2026-12-10T02:00:00Z"))
+            .addAllEvidence(
+                listOf("I", "M", "C").map { key ->
+                    com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                        .setEvidenceId("ev_p_$key")
+                        .setDraftId("draft_p")
+                        .setFacetKey(key)
+                        .setPoint("重點 $key")
+                        .setRevision(1)
+                        .setStatus(com.toptomcruise.missy.v2.FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE)
+                        .addSourceRefs(com.toptomcruise.missy.v2.LocalSourceRef.newBuilder().setExcerpt("客戶原話 $key"))
+                        .build()
+                },
+            )
+            .build()
+        vault.saveDraft(draft)
+        api.seedDraft(draft)
+    }
+
     // ---------------------------------------------------------------- 旅程駕駛
 
     private fun buildRepository(

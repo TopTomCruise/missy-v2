@@ -1,0 +1,22 @@
+{
+  "note": "推進清單（票 #413）的固定項目，順序就是畫面順序；編號沿用 V0 ProgressCatalog。雲端照它收寫入，手機的清單由測試比對這一份。kind：meeting＝有會議就完成；meddic＝小蛇卡那一格有依據就完成，清單裡不重複列；action＝勾選；term＝填值。",
+  "items": [
+    {"id": "first_sales_meeting", "label": "約到第一場業務會議", "stage": "DEAL_STAGE_PROSPECT", "kind": "meeting"},
+    {"id": "identify_pain", "label": "痛點", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "I"},
+    {"id": "metrics", "label": "指標", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "M"},
+    {"id": "champion", "label": "支持者", "stage": "DEAL_STAGE_PROSPECT", "kind": "meddic", "facet": "C"},
+    {"id": "cross_department_briefing", "label": "跨部門提報", "stage": "DEAL_STAGE_PROSPECT", "kind": "action"},
+    {"id": "economic_buyer", "label": "決策者", "stage": "DEAL_STAGE_PROPOSAL", "kind": "meddic", "facet": "E"},
+    {"id": "executive_value_restatement", "label": "高層會議重述價值", "stage": "DEAL_STAGE_PROPOSAL", "kind": "action"},
+    {"id": "proposal_and_quote_sent", "label": "方案設計與報價送出", "stage": "DEAL_STAGE_PROPOSAL", "kind": "action"},
+    {"id": "negotiation_outcome", "label": "議價結果", "stage": "DEAL_STAGE_NEGOTIATION", "kind": "action"},
+    {"id": "cooperation_and_launch_timeline", "label": "合作與上線時程", "stage": "DEAL_STAGE_NEGOTIATION", "kind": "term", "term": "text"},
+    {"id": "payment_terms", "label": "付款條件", "stage": "DEAL_STAGE_NEGOTIATION", "kind": "term", "term": "payment_terms"},
+    {"id": "payment_method", "label": "付款方式", "stage": "DEAL_STAGE_NEGOTIATION", "kind": "term", "term": "payment_method"},
+    {"id": "seal_process_timeline", "label": "用印流程時程", "stage": "DEAL_STAGE_NEGOTIATION", "kind": "term", "term": "text"},
+    {"id": "signing_date", "label": "簽約日", "stage": "DEAL_STAGE_WON", "kind": "term", "term": "date"},
+    {"id": "contract_signed_back", "label": "合約與報價簽回", "stage": "DEAL_STAGE_WON", "kind": "action"},
+    {"id": "launch_date", "label": "上線日", "stage": "DEAL_STAGE_WON", "kind": "term", "term": "date"},
+    {"id": "payment_date", "label": "付款日", "stage": "DEAL_STAGE_WON", "kind": "term", "term": "date"}
+  ]
+}

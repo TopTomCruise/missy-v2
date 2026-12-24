@@ -6,6 +6,8 @@ import com.toptomcruise.missy.v2.data.timeline.TimelineKind
 import com.toptomcruise.missy.v2.data.timeline.TimelineItem
 import com.toptomcruise.missy.v2.data.deal.BrandSection
 import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.domain.StageSuggestion
+import com.toptomcruise.missy.v2.data.state.DealProgressUi
 import com.toptomcruise.missy.v2.data.domain.MeddicCell
 import com.toptomcruise.missy.v2.data.domain.MeddicSource
 import com.toptomcruise.missy.v2.data.domain.MeddicState
@@ -178,7 +180,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
-                T1StateId.S34, T1StateId.S35, T1StateId.S36,
+                T1StateId.S34, T1StateId.S35, T1StateId.S36, T1StateId.S37,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -257,6 +259,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         dealPage = when (id) {
             T1StateId.S34, T1StateId.S35 -> catalogStagedDeal
             T1StateId.S36 -> catalogSuggestedDeal
+            T1StateId.S37 -> catalogProgressDeal
             else -> dealDetailFixture(id)
         },
         dealStagePanel = if (id == T1StateId.S34) {
@@ -1173,6 +1176,27 @@ private val catalogSuggestedDeal = catalogStagedDeal.copy(
             com.toptomcruise.missy.v2.ExpectedCloseSuggestion.newBuilder().setDate("2027-01-30").setBasis(catalogCloseBasis),
         )
         .build(),
+)
+
+/** 票 #413：這一階做完了、有建議；勾選類帶備註、條件類有填值。 */
+private val catalogProgressDeal = catalogStagedDeal.copy(
+    stage = DealPhase.NEGOTIATION,
+    progress = DealProgressUi(
+        revision = 3,
+        entries = listOf(
+            com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
+                .setItemId("negotiation_outcome").setDone(true).setNote("折扣談定").setRevision(1)
+                .setRecordedAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_797_465_600L)),
+            com.toptomcruise.missy.v2.DealProgressEntry.newBuilder()
+                .setItemId("payment_method").setRevision(1).setValue(
+                    com.toptomcruise.missy.v2.DealTermValue.newBuilder()
+                        .setPaymentMethod(com.toptomcruise.missy.v2.DealPaymentMethodOption.DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER),
+                ),
+        ).map { it.build() }.associateBy { it.itemId },
+        done = setOf("negotiation_outcome", "payment_method"),
+        suggestion = StageSuggestion(DealPhase.WON, listOf("negotiation_outcome", "payment_method")),
+        today = LocalDate.of(2026, 12, 15),
+    ),
 )
 
 /** 票 #396：往來的三種列（會議、人工紀錄、更新狀況），讓整頁按鈕掃描按得到。 */

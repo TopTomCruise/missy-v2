@@ -288,6 +288,18 @@ data class DealSummaryUi(
     /** 票 #411：這一案各場合起來的 MEDDIC 六格。 */
     val meddic: List<com.toptomcruise.missy.v2.data.domain.MeddicCell> =
         com.toptomcruise.missy.v2.data.domain.meddicCells(emptyList()),
+    /** 票 #413：推進清單；null＝這個商機的快照還沒讀到。 */
+    val progress: DealProgressUi? = null,
+)
+
+/** [entries] 是雲端存的勾與值（項目編號 → 那一項），[done] 再加上會議與小蛇卡算出來的。 */
+data class DealProgressUi(
+    val revision: Long = 0,
+    val entries: Map<String, com.toptomcruise.missy.v2.DealProgressEntry> = emptyMap(),
+    val done: Set<String> = emptySet(),
+    val suggestion: com.toptomcruise.missy.v2.data.domain.StageSuggestion? = null,
+    /** 日期欄沒填時從今天開始（V0 同）。 */
+    val today: java.time.LocalDate = java.time.LocalDate.EPOCH,
 )
 
 /**

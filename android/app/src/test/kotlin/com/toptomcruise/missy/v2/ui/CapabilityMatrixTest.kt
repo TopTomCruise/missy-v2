@@ -394,6 +394,8 @@ class CapabilityMatrixTest {
             "android:DealStageController.panelView",
             "android:DealStageController.open",
             "android:DealStageController.close",
+            // DealProgressController：換帳號清掉送出中的狀態（票 #413）
+            "android:DealProgressController.reset",
             // 票 #396：往來紀錄編輯頁、更新狀況唯讀面板、備註面板的開關與畫面投影
             "android:T1Actions.openNote",
             "android:T1Actions.closeNote",

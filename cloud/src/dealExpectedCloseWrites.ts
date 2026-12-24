@@ -9,21 +9,12 @@ import {
   undoExpectedClose,
   type PresentClose,
 } from "./dealExpectedClose";
+import type { DealWriteHost } from "./dealWriteHost";
 import { ApiError } from "./errors";
 import { DealId } from "./ids";
 import type { SqlExecutor } from "./migrations";
 
 export type CloseOperation = "deal_close_set" | "deal_close_undo" | "deal_close_decide";
-
-/** Durable Object 提供的回執與交易；這裡不碰它的私有狀態。 */
-export interface CloseWriteHost {
-  readonly sql: SqlExecutor;
-  replay(operation: CloseOperation, mutation: MutationRef): string | null;
-  save(operation: CloseOperation, mutation: MutationRef, json: string): string;
-  receipt(mutation: MutationRef, applied: boolean, revision: number): string;
-  dealExists(dealId: DealId): boolean;
-  transaction(run: () => string): string;
-}
 
 export type CloseEdit =
   | { readonly kind: "set"; readonly date: string }
@@ -47,7 +38,7 @@ function apply(sql: SqlExecutor, dealId: DealId, current: PresentClose, edit: Cl
   }
 }
 
-export function writeExpectedClose(host: CloseWriteHost, dealIdRaw: string, mutation: MutationRef, edit: CloseEdit): string {
+export function writeExpectedClose(host: DealWriteHost<CloseOperation>, dealIdRaw: string, mutation: MutationRef, edit: CloseEdit): string {
   if (edit.kind === "set" && edit.date !== "" && !isCloseDate(edit.date)) {
     throw ApiError.badRequest("date 要是 YYYY-MM-DD 或空字串");
   }

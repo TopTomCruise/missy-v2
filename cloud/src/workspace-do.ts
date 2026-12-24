@@ -75,6 +75,7 @@ import {
   WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { DismissDealStageSuggestionSchema, SetDealProgressSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import {
   AttachmentEditAction,
@@ -195,6 +196,9 @@ import {
   type DealUpdatePlanItem,
 } from "./dealUpdateProtocol";
 import * as dealClose from "./dealExpectedClose";
+import { receiptEntityId } from "./receiptEntity";
+import { dealProgress, dismissStageSuggestion, writeDealProgress, type ProgressOperation } from "./dealProgress";
+import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
@@ -587,7 +591,7 @@ type ReceiptOperation =
   | "todo_create"
   | "deal_rename"
   | "deal_stage"
-  | CloseOperation
+  | CloseOperation | ProgressOperation
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
@@ -610,7 +614,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_create",
   "deal_rename",
   "deal_stage",
-  "deal_close_set", "deal_close_undo", "deal_close_decide",
+  "deal_close_set", "deal_close_undo", "deal_close_decide", "deal_progress_set", "deal_progress_dismiss",
   "deal_note_create",
   "deal_note_edit",
   "deal_note_delete",
@@ -667,21 +671,6 @@ export const CLAIM_RETENTION_MS = 24 * 60 * 60_000;
  * 第一筆往往幾秒就做完，等到的卻是 5 分鐘後才再問。
  */
 export const CLAIM_POLL_MS = 1_000;
-
-/** 回執內文裡的實體 id：純回執在頂層，DealMutationResult 包在 receipt 裡。 */
-function receiptEntityId(receiptJson: string): string | null {
-  try {
-    const root = JSON.parse(receiptJson) as Record<string, unknown>;
-    const inner = root["receipt"];
-    const holder = typeof inner === "object" && inner !== null ? (inner as Record<string, unknown>) : root;
-    const mutation = holder["mutation"];
-    if (typeof mutation !== "object" || mutation === null) return null;
-    const entityId = (mutation as Record<string, unknown>)["entityId"];
-    return typeof entityId === "string" ? entityId : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * 每個 Workspace 一個 DO：業務狀態只在這裡的 SQLite，租戶隔離靠「名字就是 workspace id」。
@@ -3385,6 +3374,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           notes: noteMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
+          progress: dealProgress(this.sql(), dealId),
           expectedClose: dealClose.expectedCloseMessage(dealClose.presentClose(this.sql(), dealId)),
         }),
       ),
@@ -3582,16 +3572,28 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private editExpectedClose(dealIdRaw: string, mutation: MutationRef | undefined, edit: CloseEdit): string {
-    const host = {
+    return writeExpectedClose(this.dealWriteHost("expected_close"), dealIdRaw, this.mutationOf(mutation), edit);
+  }
+
+  private dealWriteHost(field: string): DealWriteHost<ReceiptOperation> {
+    return {
       sql: this.sql(),
-      replay: (operation: CloseOperation, ref: MutationRef) => this.replayReceipt(operation, ref),
-      save: (operation: CloseOperation, ref: MutationRef, json: string) => this.saveReceipt(operation, ref, json),
-      receipt: (ref: MutationRef, applied: boolean, revision: number) =>
-        applied ? this.appliedReceipt(ref, revision) : this.staleReceipt(ref, "expected_close", revision),
-      dealExists: (dealId: DealId) => this.loadDeal(dealId) !== null,
-      transaction: (run: () => string) => this.ctx.storage.transactionSync(run),
+      replay: (operation, ref) => this.replayReceipt(operation, ref),
+      save: (operation, ref, json) => this.saveReceipt(operation, ref, json),
+      receipt: (ref, applied, revision) => (applied ? this.appliedReceipt(ref, revision) : this.staleReceipt(ref, field, revision)),
+      dealExists: (dealId) => this.loadDeal(dealId) !== null,
+      transaction: (run) => this.ctx.storage.transactionSync(run),
     };
-    return writeExpectedClose(host, dealIdRaw, this.mutationOf(mutation), edit);
+  }
+  async setDealProgress(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetDealProgressSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(SetDealProgressSchema, raw);
+    return writeDealProgress(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(request.mutation), request);
+  }
+  async dismissStageSuggestion(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof DismissDealStageSuggestionSchema>): Promise<string> {
+    this.authorize(ctx);
+    const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
+    return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
   }
 
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
