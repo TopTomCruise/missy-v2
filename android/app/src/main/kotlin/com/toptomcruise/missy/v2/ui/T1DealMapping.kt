@@ -23,6 +23,7 @@ internal fun dealSummaryView(
         data = summary.data,
         stage = summary.stage,
         expectedClose = summary.expectedClose,
+        progress = summary.progress,
         stageHistory = summary.stageHistory.asReversed().map { change ->
             DealStageChangeView(
                 from = change.fromStage.toPhase(),

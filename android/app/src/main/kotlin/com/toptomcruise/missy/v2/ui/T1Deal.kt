@@ -905,6 +905,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
                 key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
+                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 T1Text(
                     "最新事實",
                     MissyType.label,

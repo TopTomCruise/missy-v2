@@ -326,6 +326,11 @@ class T1Presenter(
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
         notifyUndo = { message, token -> noticeWithUndo(message, token) },
     )
+    private val dealProgressEdits = DealProgressController(
+        repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
+        openedDealId = { openedDealId }, online = { sync.online }, launchBound = { block -> boundScope.launch { block() } },
+        rebuild = { rebuild() }, notify = { notice(it) }, notifyUndo = { message, token -> noticeWithUndo(message, token) },
+    )
     private val notes = NoteController(
         repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
         openedDealId = { openedDealId }, online = { sync.online },
@@ -428,6 +433,7 @@ class T1Presenter(
         dealNames.reset()
         dealStages.reset()
         dealCloses.reset()
+        dealProgressEdits.reset()
         notes.reset()
         brandNotes.reset()
         openedDealId = null
@@ -696,6 +702,7 @@ class T1Presenter(
             dealStagePanel = dealStages.panelView(),
             expectedClosePanel = dealCloses.panelView(),
             expectedCloseBusy = dealCloses.deciding,
+            dealProgressBusy = dealProgressEdits.busy,
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
@@ -2850,6 +2857,10 @@ class T1Presenter(
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
     override fun decideExpectedClose(adopt: Boolean) = dealCloses.decide(adopt)
+    override fun checkDealProgress(itemId: String, done: Boolean, note: String) = dealProgressEdits.check(itemId, done, note)
+    override fun saveDealTerm(itemId: String, value: com.toptomcruise.missy.v2.DealTermValue?) = dealProgressEdits.saveTerm(itemId, value)
+    override fun confirmStageSuggestion() = dealProgressEdits.confirmSuggestion()
+    override fun dismissStageSuggestion() = dealProgressEdits.dismiss()
     override fun openDealStage() = dealStages.open()
     override fun dismissDealStage() = dealStages.close()
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
@@ -3352,6 +3363,11 @@ class T1Presenter(
                 noticeJob?.cancel()
                 _ui.value = _ui.value.copy(notice = null)
             }
+            return
+        }
+        if (clientMutationId.startsWith(DEAL_PROGRESS_UNDO_PREFIX)) {
+            clearNotice()
+            dealProgressEdits.undo(clientMutationId)
             return
         }
         if (clientMutationId.startsWith(DEAL_CLOSE_UNDO_PREFIX)) {

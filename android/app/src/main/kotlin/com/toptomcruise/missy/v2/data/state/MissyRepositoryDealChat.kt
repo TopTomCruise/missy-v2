@@ -42,3 +42,6 @@ suspend fun MissyRepository.undoCreateDeal(dealId: String): BrandUndoResult {
 }
 
 const val DEAL_UNDO_OFFLINE = "沒有復原，請連上網路後再按一次。"
+
+/** 推進清單（票 #413）：只走連網。 */
+fun MissyRepository.progressWrites() = deals?.takeIf { connectivity.isOnlineNow() }?.progressWrites(workspaceId)

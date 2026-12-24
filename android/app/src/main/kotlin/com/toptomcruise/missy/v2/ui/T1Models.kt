@@ -205,6 +205,7 @@ enum class T1StateId(val group: String, val label: String) {
     S34("S", "商機・階段紀錄"),
     S35("S", "商機・預期成交日"),
     S36("S", "商機・成交日建議"),
+    S37("S", "商機・推進"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
@@ -545,6 +546,8 @@ data class DealSummaryView(
     val stageHistory: List<DealStageChangeView> = emptyList(),
     /** 票 #412：預期成交日；null＝快照還沒讀到。 */
     val expectedClose: com.toptomcruise.missy.v2.ExpectedClose? = null,
+    /** 票 #413：推進清單。 */
+    val progress: com.toptomcruise.missy.v2.data.state.DealProgressUi? = null,
     /** 票 #396：往來脊與套用過的更新狀況。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
@@ -1422,6 +1425,11 @@ interface T1Actions {
     fun decideExpectedClose(adopt: Boolean) = Unit
     /** 點依據那句話：打開那一場的草稿。 */
     fun openExpectedCloseSource(draftId: String) = Unit
+    /** 票 #413：推進清單。[note] 只在勾著的時候有意義；[value] 是 null＝清掉。 */
+    fun checkDealProgress(itemId: String, done: Boolean, note: String) = Unit
+    fun saveDealTerm(itemId: String, value: com.toptomcruise.missy.v2.DealTermValue?) = Unit
+    fun confirmStageSuggestion() = Unit
+    fun dismissStageSuggestion() = Unit
     fun openDealStage() = Unit
     fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     fun dismissDealStage() = Unit
@@ -1559,6 +1567,8 @@ data class T1Ui(
     val expectedClosePanel: ExpectedClosePanelView? = null,
     /** 「改用」「略過」送出中。 */
     val expectedCloseBusy: Boolean = false,
+    /** 推進清單有一筆送出中（票 #413）。 */
+    val dealProgressBusy: Boolean = false,
     val noteEditor: NoteEditorView? = null,
     val brandNotePanel: BrandNotePanelView? = null,
     val updateRecord: UpdateRecordView? = null,

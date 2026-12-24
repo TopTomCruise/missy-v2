@@ -1,9 +1,10 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.DealProgress
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.ExpectedClose
 
-/** 比手機上舊的快照（補拉比寫入早出發）不能把剛寫的蓋掉：紀錄與預期成交日各看自己的版本（票 #396、#412）。 */
+/** 比手機上舊的快照（補拉比寫入早出發）不能把剛寫的蓋掉：紀錄、預期成交日與推進清單各看自己的版本（票 #396、#412、#413）。 */
 internal fun keepNewerParts(existing: DealSnapshot?, incoming: DealSnapshot): DealSnapshot {
     if (existing == null) return incoming
     val merged = incoming.toBuilder()
@@ -13,6 +14,7 @@ internal fun keepNewerParts(existing: DealSnapshot?, incoming: DealSnapshot): De
             .setDeal(incoming.deal.toBuilder().setNotesRevision(existing.deal.notesRevision).setLastNoteOn(existing.deal.lastNoteOn))
     }
     if (existing.expectedClose.revision > incoming.expectedClose.revision) merged.expectedClose = existing.expectedClose
+    if (existing.progress.revision > incoming.progress.revision) merged.progress = existing.progress
     return merged.build()
 }
 
@@ -20,4 +22,10 @@ internal fun keepNewerParts(existing: DealSnapshot?, incoming: DealSnapshot): De
 internal fun Vault.saveExpectedClose(dealId: String, close: ExpectedClose) = transaction {
     val existing = dealSnapshot(dealId) ?: return@transaction
     if (close.revision >= existing.expectedClose.revision) saveDealSnapshot(existing.toBuilder().setExpectedClose(close).build())
+}
+
+/** 推進清單（票 #413）：同預期成交日。 */
+internal fun Vault.saveDealProgress(dealId: String, progress: DealProgress) = transaction {
+    val existing = dealSnapshot(dealId) ?: return@transaction
+    if (progress.revision >= existing.progress.revision) saveDealSnapshot(existing.toBuilder().setProgress(progress).build())
 }

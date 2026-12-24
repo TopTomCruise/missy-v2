@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealProgressMutationResult
 import com.toptomcruise.missy.v2.ExpectedCloseMutationResult
 import com.toptomcruise.missy.v2.DealNoteMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
@@ -79,6 +80,7 @@ private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
 private const val EXPECTED_CLOSE_UNSUPPORTED = "這個版本的雲端還不能改預期成交日"
+private const val PROGRESS_UNSUPPORTED = "這個版本的雲端還不能記推進清單"
 
 interface CloudApi {
     suspend fun devSession(workspaceId: String): String
@@ -227,6 +229,14 @@ interface CloudApi {
     /** 「改用」或「略過」會後草稿的建議日期。 */
     suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
         throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
+
+    /** `POST /v1/deals/:dealId/progress`（票 #413）：勾、取消、填或清掉推進清單的一項。 */
+    suspend fun setDealProgress(dealId: String, bodyJson: String): DealProgressMutationResult =
+        throw ApiException("unsupported_action", 400, PROGRESS_UNSUPPORTED)
+
+    /** 按掉「建議進入下一階」。 */
+    suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult =
+        throw ApiException("unsupported_action", 400, PROGRESS_UNSUPPORTED)
 
     /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
     suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
@@ -479,18 +489,29 @@ class ApiClient(
     override suspend fun decideExpectedClose(dealId: String, bodyJson: String): ExpectedCloseMutationResult =
         postExpectedClose("/v1/deals/$dealId/expected-close/suggestion", bodyJson)
 
-    private suspend fun postExpectedClose(path: String, bodyJson: String): ExpectedCloseMutationResult = withContext(Dispatchers.IO) {
-        val response = try {
-            execute(request(path).post(bodyJson.toRequestBody(jsonMedia)))
-        } catch (failure: ApiException) {
-            // 舊雲端沒有這個端點（同改階段）。
-            if (failure.status == 404 && failure.code != "not_found") {
-                throw ApiException("unsupported_action", 400, EXPECTED_CLOSE_UNSUPPORTED)
+    override suspend fun setDealProgress(dealId: String, bodyJson: String): DealProgressMutationResult =
+        postDealProgress("/v1/deals/$dealId/progress", bodyJson)
+
+    override suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult =
+        postDealProgress("/v1/deals/$dealId/progress/dismiss-suggestion", bodyJson)
+
+    /** 舊雲端沒有這個端點時照 [unsupported] 說（同改階段）。 */
+    private suspend fun <B : com.google.protobuf.Message.Builder> postNewer(path: String, bodyJson: String, unsupported: String, into: B): B =
+        withContext(Dispatchers.IO) {
+            val response = try {
+                execute(request(path).post(bodyJson.toRequestBody(jsonMedia)))
+            } catch (failure: ApiException) {
+                if (failure.status == 404 && failure.code != "not_found") throw ApiException("unsupported_action", 400, unsupported)
+                throw failure
             }
-            throw failure
+            into.also { ProtoJson.parseInto(response, it) }
         }
-        ExpectedCloseMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
-    }
+
+    private suspend fun postExpectedClose(path: String, bodyJson: String): ExpectedCloseMutationResult =
+        postNewer(path, bodyJson, EXPECTED_CLOSE_UNSUPPORTED, ExpectedCloseMutationResult.newBuilder()).build()
+
+    private suspend fun postDealProgress(path: String, bodyJson: String): DealProgressMutationResult =
+        postNewer(path, bodyJson, PROGRESS_UNSUPPORTED, DealProgressMutationResult.newBuilder()).build()
 
     override suspend fun listBrands(): BrandList = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands").get())

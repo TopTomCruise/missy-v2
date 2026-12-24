@@ -19,6 +19,11 @@ import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealProgress
+import com.toptomcruise.missy.v2.DealProgressEntry
+import com.toptomcruise.missy.v2.DealProgressMutationResult
+import com.toptomcruise.missy.v2.DismissDealStageSuggestion
+import com.toptomcruise.missy.v2.SetDealProgress
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.UndoExpectedClose
 import com.toptomcruise.missy.v2.SetExpectedClose
@@ -453,6 +458,74 @@ class DealFakeCloud(
         return closeResult(dealId, body.mutation, applied)
     }
 
+    // ------------------------------------------------------------ 推進清單（票 #413）
+
+    data class ProgressCall(val dealId: String, val itemId: String, val baseRevision: Long)
+
+    val progressCalls = mutableListOf<ProgressCall>()
+    /** 「忽略」送出的已完成項目。 */
+    val dismissCalls = mutableListOf<List<String>>()
+    val serverProgress = mutableMapOf<String, DealProgress>()
+    var progressUnsupported = false
+
+    /** 照雲端：每一項自己帶版本，整個商機的版本跟著走。也給「另一台手機先改」用。 */
+    fun changeProgress(dealId: String, itemId: String, change: (DealProgressEntry.Builder) -> Unit) {
+        val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
+        val entries = current.entriesList.associateBy { it.itemId }.toMutableMap()
+        val before = entries[itemId]
+        val next = DealProgressEntry.newBuilder().setItemId(itemId)
+        change(next)
+        entries[itemId] = next
+            .setRevision((before?.revision ?: 0) + 1)
+            .setRecordedAt(timestampFromEpochMillis(1_797_206_400_000L))
+            .build()
+        serverProgress[dealId] = current.toBuilder()
+            .setRevision(current.revision + 1)
+            .clearEntries()
+            .addAllEntries(entries.values)
+            .build()
+    }
+
+    private fun progressResult(dealId: String, mutation: MutationRef, applied: Boolean): DealProgressMutationResult {
+        val status = if (applied) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT
+        return DealProgressMutationResult.newBuilder()
+            .setReceipt(Receipt.newBuilder().setMutation(mutation).setStatus(status))
+            .setProgress(serverProgress[dealId] ?: DealProgress.getDefaultInstance())
+            .build()
+    }
+
+    override suspend fun setDealProgress(dealId: String, bodyJson: String): DealProgressMutationResult {
+        val body = SetDealProgress.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        progressCalls += ProgressCall(dealId, body.itemId, body.mutation.baseRevision)
+        if (offline) throw ApiException.network(IOException("offline"))
+        if (progressUnsupported) throw ApiException("unsupported_action", 400, "這個版本的雲端還不能記推進清單")
+        val before = serverProgress[dealId]?.entriesList?.firstOrNull { it.itemId == body.itemId }
+        val applied = body.mutation.baseRevision == (before?.revision ?: 0L)
+        if (applied) {
+            changeProgress(dealId, body.itemId) { entry ->
+                when (body.changeCase) {
+                    SetDealProgress.ChangeCase.CHECK -> entry.setDone(body.check.done).setNote(if (body.check.done) body.check.note else "")
+                    SetDealProgress.ChangeCase.TERM -> entry.setValue(body.term)
+                    else -> Unit
+                }
+            }
+        }
+        return progressResult(dealId, body.mutation, applied)
+    }
+
+    override suspend fun dismissDealStageSuggestion(dealId: String, bodyJson: String): DealProgressMutationResult {
+        val body = DismissDealStageSuggestion.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        dismissCalls += body.completedItemIdsList.toList()
+        if (offline) throw ApiException.network(IOException("offline"))
+        val current = serverProgress[dealId] ?: DealProgress.getDefaultInstance()
+        serverProgress[dealId] = current.toBuilder()
+            .setRevision(current.revision + 1)
+            .clearDismissedItemIds()
+            .addAllDismissedItemIds(body.completedItemIdsList)
+            .build()
+        return progressResult(dealId, body.mutation, true)
+    }
+
     override suspend fun changeDealStage(dealId: String, bodyJson: String): DealMutationResult {
         val body = com.toptomcruise.missy.v2.ChangeDealStage.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val clientId = body.mutation.clientMutationId
@@ -651,6 +724,7 @@ class DealFakeCloud(
             .addAllNotes(sortedNotes(dealId))
             .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
             .apply { serverCloses[dealId]?.let { expectedClose = it } }
+            .apply { serverProgress[dealId]?.let { progress = it } }
             .build()
     }
 
