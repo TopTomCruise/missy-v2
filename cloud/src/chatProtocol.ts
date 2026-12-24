@@ -127,6 +127,7 @@ ${CHAT_CATALOG.map((entry) => `- ${entry.action}（${entry.label}）：${entry.p
 - 你上一則在問缺的那一項（品牌、商機名稱、聯絡人姓名、待辦內容、日期），他這次只回一個名字或日期：那就是答案，跟他前面講的合起來直接放進 actions，不要再問一次。
 - 講得不清楚、分不出要做哪一件、缺名稱：actions 留空，reply 只問一個問題（整段只能有一個問號，問完就停，不要再接第二問；也不要用逗號接第二問，例如問了是哪一家就停，不接著問想做什麼）。不要猜。
 - 他要的事不在上面的清單（例如刪除、寄信）：reply 用一句話，一定要直接寫出「做不到」三個字；清單上做得到的照做。
+- 他叫你寄信、打電話、寄樣品這類他自己可以接手的事，而且看得出是哪一個品牌：另外放一個 todo.add 幫他記下來，reply 寫「寄信我還做不到，先幫你記成待辦」（開頭照他叫你做的事改）。刪除、付款不要記成待辦，只說做不到。看不出品牌就只說做不到，不要反問、不要放 todo.add。他說的是自己要做的事，照一般待辦，不用說做不到。
 - 打招呼、閒聊、問問題：actions 留空，reply 回一句。
 - 他問你會做什麼：reply 把上面動作清單每一樣的名稱都講到，可以超過 30 字。
 - 只有他在問「有哪些品牌」時：reply 列出 brands 裡的 name（超過 5 個列 5 個並說總數，brands 是空的才說還沒有），可以超過 30 字，不要反問。他要新增品牌但沒給名字時不適用這條，照問名字。
@@ -180,21 +181,28 @@ const ACTION_WORD = /新增|建|加|開始|開啟|開好|打開|錄|收音|更�
 const RESULT_WORD = /已|了(?!解)|完成|成功|搞定|好了|正在/;
 const INVITING = /想|要|請|可以|能|如果|還是|需要|是否/;
 const DECLINING = /不能|不會|不行|不了|不到|不在|不支援|還不|無法|沒辦法|沒有辦法|自己/;
+/** 「先幫你記成待辦」：這一則真的要記待辦時是實話，手機接著就寫。 */
+const NOTED_TODO = /記(?:成|為|進|到|下)?待辦/;
 /** 「新增品牌」後面不接名字＝在介紹能做什麼，不是在說某一家。 */
 const CAPABILITY = /新增品牌(?=[、或和與及。！!]|$)/;
 
 /** 品牌名裡的字（建、記、清單…）不是動作：比對前先遮掉已知的名字。 */
-function claimsDone(clause: string, brandNames: readonly string[]): boolean {
+function claimsDone(clause: string, brandNames: readonly string[], notesTodo: boolean): boolean {
   const masked = brandNames.reduce((text, name) => (name.length < 2 ? text : text.replaceAll(name, "〇")), clause);
   if (!ACTION_WORD.test(masked) || /[？?]$|嗎/.test(masked) || DECLINING.test(masked)) return false;
+  if (notesTodo && NOTED_TODO.test(masked) && !RESULT_WORD.test(masked)) return false;
   return RESULT_WORD.test(masked) || !(INVITING.test(masked) || CAPABILITY.test(masked));
 }
 
 /** 沒有宣稱就照原句；有的話只留下提問與做不到，連「好的」這類附和也一起拿掉。 */
-function withoutClaims(reply: string, brandNames: readonly string[]): string {
+function withoutClaims(reply: string, brandNames: readonly string[], notesTodo: boolean): string {
   const clauses = reply.match(/[^，,。！!？?；;\n]+[，,。！!？?；;]*/g) ?? [];
-  if (!clauses.some((clause) => claimsDone(clause, brandNames))) return reply;
-  const kept = clauses.filter((clause) => !claimsDone(clause, brandNames) && (/[？?]|嗎/.test(clause) || DECLINING.test(clause)));
+  if (!clauses.some((clause) => claimsDone(clause, brandNames, notesTodo))) return reply;
+  const kept = clauses.filter(
+    (clause) =>
+      !claimsDone(clause, brandNames, notesTodo) &&
+      (/[？?]|嗎/.test(clause) || DECLINING.test(clause) || (notesTodo && NOTED_TODO.test(clause))),
+  );
   return kept.join("").replace(/[，,；;]$/, "。");
 }
 
@@ -553,7 +561,11 @@ export function materializeChatPlan(raw: unknown, context: ChatContext): ChatPla
   const result = ordered(actions);
   if (result.overflow) problem ??= OVER_LIMIT_REPLY;
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
-  const reply = problem ?? note ?? withoutClaims(said, context.brands.map((brand) => brand.displayName));
   const planned = placed(result.actions);
+  const notesTodo = planned.some((action) => action.action === "todo.add");
+  const spoken = withoutClaims(said, context.brands.map((brand) => brand.displayName), notesTodo);
+  // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
+  const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
+  const reply = problem ?? noted;
   return { reply: reply === "" && planned.length === 0 ? NOTHING_REPLY : reply, actions: planned };
 }
