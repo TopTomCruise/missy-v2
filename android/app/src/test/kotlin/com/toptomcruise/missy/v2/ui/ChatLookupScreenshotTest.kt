@@ -60,7 +60,7 @@ class ChatLookupScreenshotTest {
             found("t3", "給最終報價", "12月30日（三）", "週年慶"),
             found("t4", "確認到貨數量", "12月31日（四）", "春季補貨"),
             found("t5", "約下次拜訪", "期限待確認", "春季補貨"),
-            missy("u:total", "一共 7 件，這裡列 5 件。"),
+            missy("u:total", "一共 7\u00A0件，這裡列 5\u00A0件。"),
         ),
         "not-found" to chat(said("u", "青川木作有什麼待辦"), missy("u:reply", "青川木作目前沒有待辦。")),
         "deleted" to chat(

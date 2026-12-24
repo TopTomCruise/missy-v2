@@ -19,6 +19,7 @@ import com.toptomcruise.missy.v2.data.chat.PhoneMask
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -451,7 +452,7 @@ internal class ChatController(
             )
         }
         if (refs.isNotEmpty() && plan.total > refs.size) {
-            say(data, "$userId:total", "一共 ${plan.total} 件，這裡列 ${refs.size} 件。", ChatState.DONE)
+            say(data, "$userId:total", "一共 ${numberWithUnit(plan.total, "件")}，這裡列 ${numberWithUnit(refs.size, "件")}。", ChatState.DONE)
         }
     }
 
