@@ -370,3 +370,29 @@ describe("清單裡指向某一筆的動作都收得下代號", () => {
     expect(result.body.reply).toMatch(/^「回電」要記在.+還是.+？$/);
   });
 });
+
+describe("指著同一家的兩筆做同樣的事（票 #420 審查）", () => {
+  it("指著同一家的兩位聯絡人各加一件：兩件都做", async () => {
+    const who = await twoBrands();
+    const people: string[] = [];
+    for (const name of ["王志豪", "林小美"]) people.push(await addContact(setup, who.token, who.workspace, { name, brandIds: [who.lan] }));
+    const model = scriptedModel((seen) => [finish("兩位都加好了。", { actions: shownIn(seen).map((card) => add(card.code ?? "", "回電")) })]);
+
+    const result = await ask(model.app, who, "這兩位都加個待辦：回電", people.map((id) => ({ kind: "CHAT_CARD_KIND_CONTACT", id, turns_ago: 1 })));
+
+    expect(result.body.actions, JSON.stringify(result.body)).toHaveLength(2);
+  });
+
+  it("同一筆、同樣的字指了兩次：只做一件", async () => {
+    const who = await twoBrands();
+    const person = await addContact(setup, who.token, who.workspace, { name: "王志豪", brandIds: [who.lan] });
+    const model = scriptedModel((seen) => {
+      const code = shownIn(seen)[0]?.code ?? "";
+      return [finish("", { actions: [add(code, "回電"), add(code, "回電")] })];
+    });
+
+    const result = await ask(model.app, who, "幫這位加個待辦：回電", [{ kind: "CHAT_CARD_KIND_CONTACT", id: person, turns_ago: 1 }]);
+
+    expect(result.body.actions, JSON.stringify(result.body)).toHaveLength(1);
+  });
+});

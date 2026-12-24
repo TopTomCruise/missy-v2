@@ -971,6 +971,45 @@ class ChatTodoJourneyTest {
         )
     }
 
+    @Test
+    fun 同一家兩個商機各加一件同樣的字_第一件沒寫成_再試一次還在() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.dropNextTodoResponse = true
+        api.fallback.chatModel = { done("", "兩個都加好了。", onDeal("回電", brand, first), onDeal("回電", brand, second)) }
+        show()
+        openChat()
+
+        say("這兩個商機都加個待辦：回電")
+        settle { count("「回電」還沒加") > 0 && !ui().missy!!.chat.busy }
+
+        val failed = ui().missy!!.chat.items.single { "「回電」還沒加" in it.text }
+        assertEquals("再試一次", failed.retryLabel)
+    }
+
+    @Test
+    fun 同一家兩位聯絡人各加一件同樣的字_點了第一件的商機_第二件還能點() {
+        val (brand, _) = brandWithDeal("週年慶")
+        seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { done("", "兩件都加好了。", todo("回電", brand), todo("回電", brand)) }
+        show()
+        openChat()
+
+        say("這兩位都加個待辦：回電")
+        settle { ui().missy!!.chat.items.count { "要掛在哪個商機" in it.text } == 2 && !ui().missy!!.chat.busy }
+        val firstPick = ui().missy!!.chat.items.first { it.retryLabel != null }.id
+        compose.runOnUiThread { presenter.value.retryChat(firstPick) }
+        createdTodo()
+        settle { !ui().missy!!.chat.busy }
+
+        assertTrue(ui().missy!!.chat.items.toString(), ui().missy!!.chat.items.any { it.retryLabel != null })
+    }
+
+    private fun onDeal(text: String, brandId: String, dealId: String): ChatAction = ChatAction.newBuilder()
+        .setAction("todo.add")
+        .setTodoAdd(ChatTodoAdd.newBuilder().setText(text).setBrandId(brandId).setDealId(dealId))
+        .build()
+
     private fun done(reply: String, doneReply: String, vararg actions: ChatAction, notes: String = ""): ChatTurnResponse =
         plan(*actions).toBuilder().setReply(reply).setDoneReply(doneReply).setNotes(notes).build()
 

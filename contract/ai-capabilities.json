@@ -40,7 +40,7 @@
       "action": "recording.start",
       "ai": "supported",
       "reason": "使用者開口才做",
-      "evidence": "CHAT_SYSTEM（cloud/src/chatProtocol.ts）只在使用者開口要錄音時回 recording.start；手機交給畫面按鈕用的同一個 T1Actions 開始錄音。",
+      "evidence": "CHAT_SYSTEM（cloud/src/chatPrompt.ts）只在使用者開口要錄音時回 recording.start；手機交給畫面按鈕用的同一個 T1Actions 開始錄音。",
       "chat": {
         "target": "none",
         "label": "開始錄音",

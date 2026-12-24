@@ -610,7 +610,7 @@ export function targetCodes(raw: unknown): string[] {
   return (Array.isArray(actions) ? actions : []).map((item) => targetCode(asObject(item))).filter((code) => code !== "");
 }
 
-function actionKey(action: DraftedAction): string {
+function actionKey(action: DraftedAction, pointed: string): string {
   switch (action.action) {
     case "brand.create":
       return `${action.action}:${fold(action.displayName).folded}`;
@@ -621,8 +621,8 @@ function actionKey(action: DraftedAction): string {
     case "todo.add": {
       const where = "brandId" in action.brand ? action.brand.brandId : fold(action.brand.newName).folded;
       const what = action.action === "deal.create" ? action.shortName : action.action === "todo.add" ? action.text : action.name;
-      // 同一家不同商機的同一句話是兩件事。
-      const deal = action.action === "todo.add" ? action.dealId : "";
+      // 同一家不同商機、或指著不同的兩筆（兩位聯絡人）的同一句話是兩件事。
+      const deal = action.action === "todo.add" ? `${action.dealId}:${pointed}` : "";
       return `${action.action}:${where}:${deal}:${fold(what).folded}`;
     }
     default:
@@ -641,10 +641,10 @@ function rank(action: DraftedAction): number {
 }
 
 /** 同一件事只做一次；開始錄音會離開畫面，一定排最後，而且不被上限擠掉。 */
-function ordered(actions: readonly DraftedAction[]): { readonly actions: DraftedAction[]; readonly left: number } {
+function ordered(actions: readonly DraftedAction[], pointed: ReadonlyMap<DraftedAction, string>): { readonly actions: DraftedAction[]; readonly left: number } {
   const unique = new Map<string, DraftedAction>();
   for (const action of actions) {
-    const key = actionKey(action);
+    const key = actionKey(action, pointed.get(action) ?? "");
     if (!unique.has(key)) unique.set(key, action);
   }
   const listed = [...unique.values()];
@@ -695,6 +695,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const plan = asObject(raw);
   if (plan === null) return null;
   const actions: DraftedAction[] = [];
+  /** 每個動作指的是哪一筆（代號）。 */
+  const pointed = new Map<DraftedAction, string>();
   /** 有東西沒照做時，這句取代模型的話：它以為做得到。 */
   let problem: string | null = null;
   let note: string | null = null;
@@ -722,10 +724,11 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     const result = materialize(asObject(item?.["fields"]), context, [...new Set(creating)], { target, records: sentence.records ?? [] });
     if (result.ok) {
       actions.push(result.action);
+      pointed.set(result.action, code);
       note ??= result.note ?? null;
     } else problem ??= result.reply;
   }
-  const result = ordered(actions);
+  const result = ordered(actions, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const planned = placed(result.actions);
