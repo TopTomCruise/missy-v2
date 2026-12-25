@@ -5,8 +5,11 @@
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
+import { mailGmail } from "./gmailStore";
+import type { WorkspaceId } from "./ids";
 import { buildMailJudgeUserMessage, MAIL_JUDGE_MODEL_OPTIONS, MAIL_JUDGE_SYSTEM, type MailJudgeInput } from "./mailJudgement";
-import type { MailJudgeOutcome } from "./mailSync";
+import { checkMailFromSender, runMailRead, type DoorbellHint, type MailJudgeOutcome } from "./mailSync";
+import type { SqlExecutor } from "./migrations";
 import { createOpenkodoLlmClient } from "./providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
 
@@ -37,4 +40,37 @@ export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJud
     if (!result.ok) return { ok: false, failure: "unavailable" };
     return { ok: true, value: result.value };
   };
+}
+
+/** DO alarm 呼叫：設 45 秒上限，太慢或失敗也不擋早報整理。 */
+export async function runBudgetedMailRead(
+  env: Env,
+  workspaceId: WorkspaceId,
+  sql: SqlExecutor,
+  transaction: <T>(work: () => T) => T,
+): Promise<void> {
+  const mailBudget = new AbortController();
+  const mailTimer = setTimeout(() => mailBudget.abort(), 45_000);
+  try {
+    await runMailRead(
+      env,
+      workspaceId,
+      { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env, mailBudget.signal), signal: mailBudget.signal },
+      Date.now(),
+    );
+  } finally {
+    clearTimeout(mailTimer);
+  }
+}
+
+/** 給門鈴（#453）的入口包裝。 */
+export function runDoorbellMailCheck(
+  env: Env,
+  workspaceId: WorkspaceId,
+  sql: SqlExecutor,
+  transaction: <T>(work: () => T) => T,
+  hint: DoorbellHint,
+  nowMs: number,
+): Promise<{ readonly checked: boolean; readonly read: number }> {
+  return checkMailFromSender(env, workspaceId, { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env) }, hint, nowMs);
 }

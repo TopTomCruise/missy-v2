@@ -175,6 +175,32 @@ export function hasSentQueue(sql: SqlExecutor): boolean {
   return rowsOf(sql, "SELECT 1 FROM mail_queue WHERE kind = 'sent' LIMIT 1").length > 0;
 }
 
+/** 重新連接 Gmail：舊那一版讀到一半的時間窗作廢、游標留著，馬上再讀一次。 */
+export function resetMailSyncOnConnect(sql: SqlExecutor): void {
+  const sync = loadMailSync(sql);
+  saveMailSync(sql, {
+    ...sync,
+    fromMs: 0,
+    toMs: 0,
+    pageToken: "",
+    sentFromMs: 0,
+    sentToMs: 0,
+    sentPageToken: "",
+    nextAtMs: 0,
+    nextSlotAtMs: 0,
+    failures: 0,
+  });
+}
+
+/** 下一次要為了讀信或消化佇列叫醒鬧鐘的時間。 */
+export function nextMailAlarmMs(sql: SqlExecutor, connected: boolean, nowMs: number): number | null {
+  if (!connected) return null;
+  const mailSyncNext = loadMailSync(sql).nextAtMs;
+  if (mailSyncNext > 0) return mailSyncNext;
+  const queueRaw = nextMailQueueMs(sql);
+  return queueRaw === null ? nowMs : Math.max(queueRaw, nowMs);
+}
+
 export const mailSeen = (sql: SqlExecutor, messageId: string): boolean =>
   rowsOf(sql, "SELECT 1 FROM mail_seen WHERE message_id = ?", messageId).length > 0;
 

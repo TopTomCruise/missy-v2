@@ -149,9 +149,9 @@ import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
-import { createMailJudge } from "./mailJudgeRun";
-import { forgetMail, lastMailOn, loadMailSync, mailMessages, nextMailPurgeMs, nextMailQueueMs, saveMailSync } from "./mailStore";
-import { checkMailFromSender, runMailRead, type DoorbellHint } from "./mailSync";
+import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
+import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect } from "./mailStore";
+import type { DoorbellHint } from "./mailSync";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -918,19 +918,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     try {
       retryDeadline = await this.runAlarmWork();
       const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
-      // 票 #433：先讀信（設時間上限，太慢或失敗也不擋早報）；還有沒處理完的下一分鐘接著做。
-      const mailBudget = new AbortController();
-      const mailTimer = setTimeout(() => mailBudget.abort(), 45_000);
-      try {
-        await runMailRead(
-          this.env,
-          this.#workspaceId,
-          { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId), judge: createMailJudge(this.env, mailBudget.signal), signal: mailBudget.signal },
-          Date.now(),
-        );
-      } finally {
-        clearTimeout(mailTimer);
-      }
+      // 票 #433：先讀信（設上限，不擋早報）；還有沒處理完的下一分鐘接著做。
+      await runBudgetedMailRead(this.env, this.#workspaceId, this.sql(), transaction);
       // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
       const store = { sql: this.sql(), transaction };
       await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
@@ -1055,38 +1044,15 @@ export class WorkspaceDO extends DurableObject<Env> {
     const stored = loadGmailConnection(this.sql(), this.#workspaceId);
     if (stored === null) throw ApiError.notFound("找不到 Gmail 連接");
     // 剛接上就去讀；重新連接時，舊那一版讀到一半的時間窗作廢、進度留著。
-    const sync = loadMailSync(this.sql());
-    saveMailSync(this.sql(), {
-      ...sync,
-      fromMs: 0,
-      toMs: 0,
-      pageToken: "",
-      sentFromMs: 0,
-      sentToMs: 0,
-      sentPageToken: "",
-      nextAtMs: 0,
-      nextSlotAtMs: 0,
-      failures: 0,
-    });
+    resetMailSyncOnConnect(this.sql());
     await this.scheduleEarliestAlarm();
     return stored;
   }
 
   /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（不動固定時段排程）。 */
-  async checkMailFromSender(
-    ctx: WorkspaceContext,
-    hint: DoorbellHint,
-    nowMs: number,
-  ): Promise<{ readonly checked: boolean; readonly read: number }> {
+  async checkMailFromSender(ctx: WorkspaceContext, hint: DoorbellHint, nowMs: number): Promise<{ readonly checked: boolean; readonly read: number }> {
     this.authorize(ctx);
-    const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
-    return checkMailFromSender(
-      this.env,
-      this.#workspaceId,
-      { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId), judge: createMailJudge(this.env) },
-      hint,
-      nowMs,
-    );
+    return runDoorbellMailCheck(this.env, this.#workspaceId, this.sql(), (work) => this.ctx.storage.transactionSync(work), hint, nowMs);
   }
 
   /**
@@ -1757,9 +1723,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const sql = this.sql();
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
-    const mailSyncNext = loadMailSync(sql).nextAtMs;
-    const mailQueueRaw = connected && mailSyncNext === 0 ? nextMailQueueMs(sql) : null;
-    const mailNext = connected ? mailSyncNext || (mailQueueRaw === null ? nowMs : Math.max(mailQueueRaw, nowMs)) : null;
+    const mailNext = nextMailAlarmMs(sql, connected, nowMs);
     for (const expiry of [mailNext, nextMailPurgeMs(sql), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
