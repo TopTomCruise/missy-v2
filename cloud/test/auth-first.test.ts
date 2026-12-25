@@ -300,6 +300,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/notes/:noteId/undo-create",
     why: "收回匯入剛建的往來沒有本文：要收哪一筆只看路徑。",
   },
+  {
+    method: "POST",
+    path: "/v1/gmail/expiry-notice/ack",
+    why: "標記授權過期刪前提醒已看沒有本文：對象就是這個帳號的 Gmail 連接。",
+  },
 ];
 
 /**

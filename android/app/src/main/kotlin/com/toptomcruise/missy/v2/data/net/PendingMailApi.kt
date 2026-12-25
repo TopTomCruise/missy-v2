@@ -7,4 +7,10 @@ interface PendingMailApi : CloudCallApi {
         cloudCall("/v1/mails/pending/$mailId/actions", bodyJson) ?: return false
         return true
     }
+
+    /** `POST /v1/gmail/expiry-notice/ack`：使用者畫面真的看到刪前提醒後才標已提醒（票 #466）。 */
+    suspend fun ackGmailExpiryNotice(): Boolean {
+        cloudCall("/v1/gmail/expiry-notice/ack", "{}") ?: return false
+        return true
+    }
 }

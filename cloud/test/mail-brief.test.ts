@@ -187,7 +187,8 @@ describe("Gmail 授權過期 30 天自動刪與刪前提醒", () => {
     vi.setSystemTime(at("2030-04-04T08:00:00"));
     const remind1 = await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token });
     expect(remind1.body.gmailExpiryNotice).toContain("7 天後將自動刪除");
-    // 同一天重讀仍顯示同一句。
+    // 使用者真的看到後 ack；同一天重讀仍顯示同一句。
+    expect((await call(context.app, "POST", "/v1/gmail/expiry-notice/ack", { token: context.token })).status).toBe(200);
     const remindSameDay = await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token });
     expect(remindSameDay.body.gmailExpiryNotice).toContain("7 天後將自動刪除");
     // 隔天（第 24 天）：不再提醒。

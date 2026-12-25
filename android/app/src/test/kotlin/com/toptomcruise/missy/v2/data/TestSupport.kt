@@ -452,13 +452,24 @@ class FakeCloudApi : CloudApi {
     }
 
     val pendingMailActions = mutableListOf<Pair<String, String>>()
+    var gmailExpiryAcks = 0
 
     override suspend fun pendingMailAction(mailId: String, bodyJson: String): Boolean {
         pendingMailActions += mailId to bodyJson
+        val action = com.toptomcruise.missy.v2.PendingMailAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        if (action.kind == com.toptomcruise.missy.v2.PendingMailActionKind.PENDING_MAIL_ACTION_KIND_CREATE_BRAND && action.brandName.isNotBlank()) {
+            val id = "brand_mail_${brands.size + 1}"
+            brands[id] = Brand.newBuilder().setWorkspaceId("ws_test").setBrandId(id).setDisplayName(action.brandName).setRevision(1).build()
+        }
         brief = brief.toBuilder().also { next ->
             val kept = next.pendingMailsList.filterNot { it.mailId == mailId }
             next.clearPendingMails().addAllPendingMails(kept)
         }.build()
+        return true
+    }
+
+    override suspend fun ackGmailExpiryNotice(): Boolean {
+        gmailExpiryAcks++
         return true
     }
 

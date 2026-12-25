@@ -223,6 +223,31 @@ public object PendingMailItemKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailCandidate, CandidatesProxy>.clear() {
       _builder.clearCandidates()
     }
+
+    /**
+     * ```
+     * true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * ```
+     *
+     * `bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];`
+     */
+    public var excerptIsSummary: kotlin.Boolean
+      @kotlin.jvm.JvmName("getExcerptIsSummary")
+        get() = _builder.excerptIsSummary
+      @kotlin.jvm.JvmName("setExcerptIsSummary")
+        set(value) {
+        _builder.excerptIsSummary = value
+      }
+    /**
+     * ```
+     * true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * ```
+     *
+     * `bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];`
+     */
+    public fun clearExcerptIsSummary() {
+      _builder.clearExcerptIsSummary()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

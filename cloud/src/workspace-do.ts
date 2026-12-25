@@ -222,7 +222,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
-import { expireGmail, loadGmailConnection, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
+import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -1028,6 +1028,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     resetMailSyncOnConnect(this.sql());
     await this.scheduleEarliestAlarm();
     return stored;
+  }
+
+  /** 票 #466：畫面真的顯示過刪前提醒後才記已提醒。 */
+  async ackGmailExpiryNotice(ctx: WorkspaceContext, nowMs: number): Promise<{ readonly ok: true }> {
+    this.authorize(ctx);
+    markGmailExpiryReminded(this.sql(), this.#workspaceId, nowMs);
+    return { ok: true };
   }
 
   /** 票 #433：處理早報上的待確認來信按鈕（歸到品牌／新增品牌／不是客戶）。 */
