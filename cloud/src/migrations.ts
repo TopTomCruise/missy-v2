@@ -615,7 +615,48 @@ const V29: readonly MigrationStep[] = [
   { addColumn: ["mail_queue", "received_ms"], sql: "ALTER TABLE mail_queue ADD COLUMN received_ms INTEGER NOT NULL DEFAULT 0" },
 ];
 
-/** 票 #433 PR 3（預留 30 給 #456）：授權過期刪資料計時、單次提醒記號，與陌生寄件人記住選擇。 */
+/** 匯入名單的「近期有機會」建議、移除原因與早報隔離表（票 #444；不改動舊的 deal／todo 表結構）。 */
+const V30: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS imported_deal (
+     deal_id TEXT PRIMARY KEY,
+     imported_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS imported_todo (
+     todo_id TEXT PRIMARY KEY
+   )`,
+  `CREATE TABLE IF NOT EXISTS import_opportunity_batch (
+     batch_id TEXT PRIMARY KEY,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS import_opportunity (
+     opportunity_id TEXT PRIMARY KEY,
+     batch_id TEXT NOT NULL,
+     deal_id TEXT NOT NULL,
+     brand_id TEXT NOT NULL,
+     rank INTEGER NOT NULL,
+     suggested_stage INTEGER NOT NULL,
+     next_step TEXT NOT NULL,
+     due_date TEXT NOT NULL,
+     quote TEXT NOT NULL,
+     state TEXT NOT NULL,
+     snoozed_until_day TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     expires_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_deal ON import_opportunity (deal_id)`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_expires ON import_opportunity (expires_at)`,
+  // 移除建議的紀錄與原因獨立存放：不算使用者動過商機、不擋整批復原，且不跟著 7 天建議過期刪掉。
+  `CREATE TABLE IF NOT EXISTS import_opportunity_removed (
+     opportunity_id TEXT PRIMARY KEY,
+     deal_id TEXT NOT NULL,
+     text TEXT NOT NULL,
+     removal_reason INTEGER,
+     removed_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_removed_deal ON import_opportunity_removed (deal_id)`,
+];
+
+/** 票 #433 PR 3：授權過期刪資料計時、單次提醒記號，與陌生寄件人記住選擇。 */
 const V31: readonly MigrationStep[] = [
   { addColumn: ["gmail_connection", "expired_at_ms"], sql: "ALTER TABLE gmail_connection ADD COLUMN expired_at_ms INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["gmail_connection", "expiry_reminded_ms"], sql: "ALTER TABLE gmail_connection ADD COLUMN expiry_reminded_ms INTEGER NOT NULL DEFAULT 0" },
@@ -657,6 +698,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 27, statements: V27 },
   { version: 28, statements: V28 },
   { version: 29, statements: V29 },
+  { version: 30, statements: V30 },
   { version: 31, statements: V31 },
 ];
 

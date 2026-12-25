@@ -142,6 +142,8 @@ message CreateDeal {
   bool reuse_unnamed = 4;
   // 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
   DealStage stage = 5;
+  // 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+  bool imported = 6;
 }
 
 // 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。

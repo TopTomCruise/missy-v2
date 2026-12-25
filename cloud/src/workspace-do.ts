@@ -150,20 +150,10 @@ import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
-import {
-  applyPendingMailAction,
-  enforceGmailExpiry,
-  forgetMail,
-  gmailExpiryNotice,
-  lastMailOn,
-  listPendingMails,
-  mailMessages,
-  nextMailAlarmMs,
-  nextMailPurgeMs,
-  resetMailSyncOnConnect,
-  waitingMailsJson,
-} from "./mailStore";
+import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNotice, lastMailOn, listPendingMails, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
+import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
+import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -631,7 +621,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -654,7 +644,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action",
 ]);
 
 /**
@@ -949,6 +939,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
     purgeExpiredProgressQuotes(this.sql(), nowIso); // 票 #413：同上
+    purgeExpiredOpportunities(this.sql(), nowMs); // 票 #444：7 天後自動收掉
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     if (rows.length > 0) {
@@ -1725,7 +1716,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -1733,6 +1724,24 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 目前已有更早的喚醒時間就原樣保留（不是延後）；同一時間也重寫一次，
     // 確保在 alarm handler 執行中呼叫時，結束後不會被系統清掉。
     await this.ctx.storage.setAlarm(current === null ? earliest : Math.min(earliest, current));
+  }
+
+  /** 票 #444：準備「近期有機會」建議的候選；同一批已經跑過就直接回現有的。 */
+  async prepareImportOpportunities(ctx: WorkspaceContext, batchId: string, entries: readonly (readonly [string, readonly string[]])[], nowMs: number) { this.authorize(ctx); return prepareOpportunityBatch(this.sql(), this.#workspaceId, batchId, entries, nowMs); }
+  async finishImportOpportunities(ctx: WorkspaceContext, batchId: string, entries: readonly (readonly [string, readonly string[]])[], picks: readonly OpportunityPick[], today: string, nowMs: number): Promise<string> {
+    this.authorize(ctx); this.ctx.storage.transactionSync(() => storeOpportunityBatch(this.sql(), batchId, entries, picks, today, nowMs)); await this.scheduleEarliestAlarm(); return importOpportunityListJson(this.sql(), this.#workspaceId, nowMs);
+  }
+  async listImportOpportunities(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return importOpportunityListJson(this.sql(), this.#workspaceId, nowMs); }
+  async applyImportOpportunityAction(ctx: WorkspaceContext, opportunityId: string, raw: CheckedBody<typeof ImportOpportunityActionSchema>, nowMs: number): Promise<string> {
+    this.authorize(ctx); const { mutation: ref, kind, removalReason } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
+    if (mutation.entityId !== opportunityId) throw ApiError.badRequest("mutation.entity_id 必須等於 opportunity_id");
+    const action = kind === ImportOpportunityActionKind.ADOPT ? "adopt" : kind === ImportOpportunityActionKind.SNOOZE ? "snooze" : kind === ImportOpportunityActionKind.REMOVE ? "remove" : null;
+    if (action === null) throw ApiError.badRequest("不支援的動作");
+    const replayed = this.replayReceipt("import_opportunity_action", mutation); if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => {
+      const { applied } = actOnOpportunity(this.sql(), opportunityId, action, nowMs, removalReason);
+      return this.saveReceipt("import_opportunity_action", mutation, applied ? this.appliedReceipt(mutation, 0, nowMs) : this.staleReceipt(mutation, "state", 0));
+    });
   }
 
   /** 票 #431：首頁「今天先追」。第一次讀到就排下一個半夜的整理。 */
@@ -3374,7 +3383,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
     return this.ctx.storage.transactionSync(() => {
       const taken = request.reuseUnnamed ? takeUnnamedDeal(this.sql(), brandId, shortName) : null;
-      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName, stage);
+      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName, stage, request.imported);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
   }
@@ -3389,7 +3398,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         const deal = this.loadDeal(dealId);
         if (deal === null) throw ApiError.notFound("找不到這個商機");
         if (deal.revision !== 1 || dealInUse(this.sql(), dealId)) throw ApiError.conflict("這個商機已經用過，不能復原");
-        this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
+        forgetDealOpportunities(this.sql(), dealId); this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
         return JSON.stringify(toJson(UndoCreateDealResultSchema, create(UndoCreateDealResultSchema, { dealId })));
       }),
     );
@@ -3408,7 +3417,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
     return this.ctx.storage.transactionSync(() => {
       const todoId = TodoId.trust(mintId("todo"));
-      this.insertTodo({ ...words, todoId, draftId: "", dealId, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.ADDED, acceptsInput: true, quickReplies: [], sourceRefJson: null, reminderTitle: "" });
+      this.insertTodo({ ...words, todoId, draftId: "", dealId, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.ADDED, acceptsInput: true, quickReplies: [], sourceRefJson: null, reminderTitle: "", imported: request.imported });
       const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one();
       const result = create(TodoMutationResultSchema, { receipt: this.receiptOf(this.appliedReceipt(mutation, 1)), todo: this.todoMessage(row, "") });
       return this.saveReceipt("todo_create", mutation, JSON.stringify(toJson(TodoMutationResultSchema, result)));
@@ -4231,7 +4240,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  private insertDeal(brandId: BrandId, shortName: string, stage: DealStage = DealStage.PROSPECT): DealRow {
+  private insertDeal(brandId: BrandId, shortName: string, stage: DealStage = DealStage.PROSPECT, imported = false): DealRow {
     const now = new Date().toISOString();
     const deal: DealRow = {
       dealId: mintDealId(),
@@ -4245,14 +4254,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     };
     this.sql().exec(
       `INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      deal.dealId,
-      deal.brandId,
-      deal.shortName,
-      deal.stage,
-      deal.revision,
-      deal.createdAt,
-      deal.updatedAt,
+      deal.dealId, deal.brandId, deal.shortName, deal.stage, deal.revision, deal.createdAt, deal.updatedAt,
     );
+    if (imported) this.sql().exec("INSERT INTO imported_deal (deal_id, imported_at) VALUES (?, ?)", deal.dealId, now);
     return deal;
   }
 
@@ -4357,26 +4361,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     readonly sourceRefJson: string | null;
     readonly reminderTitle: string;
     readonly dealId: string | null;
+    readonly imported?: boolean;
   }): void {
     this.sql().exec(
       `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
                          accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)`,
-      input.todoId,
-      input.draftId,
-      input.text,
-      input.dueDate !== undefined || input.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
-      input.dueAt ?? null,
-      input.dueDate ?? null,
-      input.dueSource,
-      input.state,
-      input.acceptsInput ? 1 : 0,
-      JSON.stringify(input.quickReplies),
-      input.sourceRefJson,
-      1,
-      input.reminderTitle,
-      input.dealId,
+      input.todoId, input.draftId, input.text, input.dueDate !== undefined || input.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
+      input.dueAt ?? null, input.dueDate ?? null, input.dueSource, input.state, input.acceptsInput ? 1 : 0, JSON.stringify(input.quickReplies),
+      input.sourceRefJson, 1, input.reminderTitle, input.dealId,
     );
+    if (input.imported) this.sql().exec("INSERT INTO imported_todo (todo_id) VALUES (?)", input.todoId);
   }
 
   /** 這一案最新的草稿；更新狀況新增待辦掛在它下面，草稿頁與首頁讀同一份。 */

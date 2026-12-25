@@ -60,6 +60,7 @@ function appCapturing(): { app: App; requests: DraftRequest[] } {
     dealUpdate: providers.llm.dealUpdate,
     chat: providers.llm.chat,
     brandImport: providers.llm.brandImport,
+    importOpportunities: providers.llm.importOpportunities,
   };
   return { app: makeApp({ providers: { ...providers, llm } }), requests };
 }

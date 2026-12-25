@@ -2,7 +2,12 @@ import { create, toJson, type DescMessage, type JsonValue, type MessageInitShape
 import { Hono } from "hono";
 import type { Context } from "hono";
 
-import { BrandImportRequestSchema, BrandImportResponseSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
+import {
+  BrandImportRequestSchema,
+  BrandImportResponseSchema,
+  GenerateImportOpportunitiesRequestSchema,
+  ImportOpportunityActionSchema,
+} from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { CallJudgementResponseSchema, CallJudgementResult } from "../../contract/gen/ts/missy/v2/call_judgement_pb.js";
 import {
   CalendarEventJudgementRequestSchema,
@@ -43,6 +48,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
+import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1294,6 +1300,47 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
     const analysis = materializeImport(plans.filter((plan) => typeof plan === "object"));
     return jsonResponse(toJson(BrandImportResponseSchema, create(BrandImportResponseSchema, analysis as unknown as MessageInitShape<typeof BrandImportResponseSchema>)), 200);
+  });
+
+  /** 票 #444：匯入名單完成後，從遮蔽原文挑最多 5 家近期有機會的建議。同一個 batch_id 重送不重打模型。 */
+  registerRoute(app, { method: "POST", path: "/v1/brand-imports/opportunities", name: "import_opportunities_generate" }, async (c) => {
+    const ctx = workspace(c);
+    const request = parseMessage(GenerateImportOpportunitiesRequestSchema, await readText(c.req));
+    const { batchId, today, linesByDeal } = checkOpportunityRequest(request.batchId, request.today, request.candidates);
+    const entries = [...linesByDeal.entries()];
+    const prepared = await durableObject(c).prepareImportOpportunities(ctx, batchId, entries, deps.now());
+    if (prepared.alreadyStored) return jsonResponse(JSON.parse(prepared.listJson), 200);
+    if (prepared.candidates.length === 0) {
+      const listJson = await durableObject(c).finishImportOpportunities(ctx, batchId, entries, [], today, deps.now());
+      return jsonResponse(JSON.parse(listJson), 200);
+    }
+    const providers = providersFor(c.env);
+    const picks = await runOpportunitySelection(prepared.candidates, today, async (batches) => {
+      const reserved = batches.reduce((sum, batch) => sum + estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, batch)), 0);
+      const day = await spendQuota(c, { audioMs: 0, tokens: reserved });
+      const answers = await Promise.all(batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, today, candidates })));
+      const actual = answers.some((answer) => answer.usage === undefined) ? null : answers.reduce((sum, answer) => sum + (answer.usage?.totalTokens ?? 0), 0);
+      const failed = answers.find((answer) => !answer.ok);
+      if (failed !== undefined) {
+        await refundTokenQuota(c, day, reserved, actual);
+        throw mapSummarizeFailure(failed.failure);
+      }
+      await settleTokenQuota(c, day, reserved, actual);
+      return answers.map((answer) => (answer.ok ? answer.value : []));
+    });
+    const listJson = await durableObject(c).finishImportOpportunities(ctx, batchId, entries, picks, today, deps.now());
+    return jsonResponse(JSON.parse(listJson), 200);
+  });
+
+  registerRoute(app, { method: "GET", path: "/v1/brand-imports/opportunities", name: "import_opportunities_list" }, async (c) => {
+    const listJson = await durableObject(c).listImportOpportunities(workspace(c), deps.now());
+    return jsonResponse(JSON.parse(listJson), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/brand-imports/opportunities/:opportunityId/actions", name: "import_opportunity_action" }, async (c) => {
+    const raw = await checkedBody(c, ImportOpportunityActionSchema);
+    const receipt = await durableObject(c).applyImportOpportunityAction(workspace(c), c.req.param("opportunityId"), raw, deps.now());
+    return jsonResponse(JSON.parse(receipt), 200);
   });
 
   /** 單獨建立品牌（票 #246）：同一個 request_id 重送回同一個品牌；回應是既有的 Brand。 */

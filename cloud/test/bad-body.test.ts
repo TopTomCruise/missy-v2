@@ -47,6 +47,7 @@ const PARAM_VALUES: Record<string, string> = {
   suggestionId: "sugg_bad_body",
   itemId: "brief_bad_body",
   mailId: "mail_bad_body",
+  opportunityId: "impopp_bad_body",
 };
 
 const ROUTES = makeApp()

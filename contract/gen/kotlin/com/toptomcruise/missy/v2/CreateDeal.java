@@ -199,6 +199,21 @@ private static final long serialVersionUID = 0L;
     return result == null ? com.toptomcruise.missy.v2.DealStage.UNRECOGNIZED : result;
   }
 
+  public static final int IMPORTED_FIELD_NUMBER = 6;
+  private boolean imported_ = false;
+  /**
+   * <pre>
+   * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+   * </pre>
+   *
+   * <code>bool imported = 6 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  @java.lang.Override
+  public boolean getImported() {
+    return imported_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -228,6 +243,9 @@ private static final long serialVersionUID = 0L;
     if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
       output.writeEnum(5, stage_);
     }
+    if (imported_ != false) {
+      output.writeBool(6, imported_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -254,6 +272,10 @@ private static final long serialVersionUID = 0L;
     if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
       size += com.google.protobuf.CodedOutputStream
         .computeEnumSize(5, stage_);
+    }
+    if (imported_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, imported_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -282,6 +304,8 @@ private static final long serialVersionUID = 0L;
     if (getReuseUnnamed()
         != other.getReuseUnnamed()) return false;
     if (stage_ != other.stage_) return false;
+    if (getImported()
+        != other.getImported()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -306,6 +330,9 @@ private static final long serialVersionUID = 0L;
         getReuseUnnamed());
     hash = (37 * hash) + STAGE_FIELD_NUMBER;
     hash = (53 * hash) + stage_;
+    hash = (37 * hash) + IMPORTED_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getImported());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -459,6 +486,7 @@ private static final long serialVersionUID = 0L;
       shortName_ = "";
       reuseUnnamed_ = false;
       stage_ = 0;
+      imported_ = false;
       return this;
     }
 
@@ -511,6 +539,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.stage_ = stage_;
       }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.imported_ = imported_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -544,6 +575,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.stage_ != 0) {
         setStageValue(other.getStageValue());
+      }
+      if (other.getImported() != false) {
+        setImported(other.getImported());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -598,6 +632,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 40
+            case 48: {
+              imported_ = input.readBool();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -991,6 +1030,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearStage() {
       bitField0_ = (bitField0_ & ~0x00000010);
       stage_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private boolean imported_ ;
+    /**
+     * <pre>
+     * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+     * </pre>
+     *
+     * <code>bool imported = 6 [json_name = "imported"];</code>
+     * @return The imported.
+     */
+    @java.lang.Override
+    public boolean getImported() {
+      return imported_;
+    }
+    /**
+     * <pre>
+     * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+     * </pre>
+     *
+     * <code>bool imported = 6 [json_name = "imported"];</code>
+     * @param value The imported to set.
+     * @return This builder for chaining.
+     */
+    public Builder setImported(boolean value) {
+
+      imported_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+     * </pre>
+     *
+     * <code>bool imported = 6 [json_name = "imported"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearImported() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      imported_ = false;
       onChanged();
       return this;
     }

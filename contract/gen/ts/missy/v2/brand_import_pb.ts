@@ -2,17 +2,21 @@
 // @generated from file missy/v2/brand_import.proto (package missy.v2, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { SuppressionReason } from "./card_pb.js";
+import { file_missy_v2_card } from "./card_pb.js";
 import type { DealStage } from "./deal_pb.js";
 import { file_missy_v2_deal } from "./deal_pb.js";
+import type { MutationRef } from "./mutation_pb.js";
+import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/brand_import.proto.
  */
 export const file_missy_v2_brand_import: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXNzeS92Mi9icmFuZF9pbXBvcnQucHJvdG8SCG1pc3N5LnYyIjsKDkJyYW5kSW1wb3J0Um93EgsKA3JvdxgBIAEoBRINCgVzaGVldBgCIAEoCRINCgVjZWxscxgDIAMoCSJQChJCcmFuZEltcG9ydFJlcXVlc3QSJgoEcm93cxgBIAMoCzIYLm1pc3N5LnYyLkJyYW5kSW1wb3J0Um93EhIKCndpdGhfZGVhbHMYAiABKAgiXQoSQnJhbmRJbXBvcnRDb250YWN0EgsKA3JvdxgBIAEoBRIMCgRuYW1lGAIgASgJEg0KBXRpdGxlGAMgASgJEg0KBWVtYWlsGAQgASgJEg4KBnBob25lcxgFIAMoCSIsCg9CcmFuZEltcG9ydE5vdGUSCwoDcm93GAEgASgFEgwKBHRleHQYAiABKAkiOwoQQnJhbmRJbXBvcnRFbnRyeRILCgNyb3cYASABKAUSDAoEdGV4dBgCIAEoCRIMCgRkYXRlGAMgASgJIpkBCg9CcmFuZEltcG9ydERlYWwSDAoEbmFtZRgBIAEoCRIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIpCgVub3RlcxgDIAMoCzIaLm1pc3N5LnYyLkJyYW5kSW1wb3J0RW50cnkSKQoFdG9kb3MYBCADKAsyGi5taXNzeS52Mi5CcmFuZEltcG9ydEVudHJ5IsQBChJCcmFuZEltcG9ydENvbXBhbnkSDAoEbmFtZRgBIAEoCRIMCgRyb3dzGAIgAygFEi4KCGNvbnRhY3RzGAMgAygLMhwubWlzc3kudjIuQnJhbmRJbXBvcnRDb250YWN0EigKBW5vdGVzGAQgAygLMhkubWlzc3kudjIuQnJhbmRJbXBvcnROb3RlEg4KBnVuc3VyZRgFIAEoCBIoCgVkZWFscxgGIAMoCzIZLm1pc3N5LnYyLkJyYW5kSW1wb3J0RGVhbCJcChNCcmFuZEltcG9ydFJlc3BvbnNlEi8KCWNvbXBhbmllcxgBIAMoCzIcLm1pc3N5LnYyLkJyYW5kSW1wb3J0Q29tcGFueRIUCgx1bmNsZWFyX3Jvd3MYAiADKAVCdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQQnJhbmRJbXBvcnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_missy_v2_deal]);
+  fileDesc("ChttaXNzeS92Mi9icmFuZF9pbXBvcnQucHJvdG8SCG1pc3N5LnYyIjsKDkJyYW5kSW1wb3J0Um93EgsKA3JvdxgBIAEoBRINCgVzaGVldBgCIAEoCRINCgVjZWxscxgDIAMoCSJQChJCcmFuZEltcG9ydFJlcXVlc3QSJgoEcm93cxgBIAMoCzIYLm1pc3N5LnYyLkJyYW5kSW1wb3J0Um93EhIKCndpdGhfZGVhbHMYAiABKAgiXQoSQnJhbmRJbXBvcnRDb250YWN0EgsKA3JvdxgBIAEoBRIMCgRuYW1lGAIgASgJEg0KBXRpdGxlGAMgASgJEg0KBWVtYWlsGAQgASgJEg4KBnBob25lcxgFIAMoCSIsCg9CcmFuZEltcG9ydE5vdGUSCwoDcm93GAEgASgFEgwKBHRleHQYAiABKAkiOwoQQnJhbmRJbXBvcnRFbnRyeRILCgNyb3cYASABKAUSDAoEdGV4dBgCIAEoCRIMCgRkYXRlGAMgASgJIpkBCg9CcmFuZEltcG9ydERlYWwSDAoEbmFtZRgBIAEoCRIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIpCgVub3RlcxgDIAMoCzIaLm1pc3N5LnYyLkJyYW5kSW1wb3J0RW50cnkSKQoFdG9kb3MYBCADKAsyGi5taXNzeS52Mi5CcmFuZEltcG9ydEVudHJ5IsQBChJCcmFuZEltcG9ydENvbXBhbnkSDAoEbmFtZRgBIAEoCRIMCgRyb3dzGAIgAygFEi4KCGNvbnRhY3RzGAMgAygLMhwubWlzc3kudjIuQnJhbmRJbXBvcnRDb250YWN0EigKBW5vdGVzGAQgAygLMhkubWlzc3kudjIuQnJhbmRJbXBvcnROb3RlEg4KBnVuc3VyZRgFIAEoCBIoCgVkZWFscxgGIAMoCzIZLm1pc3N5LnYyLkJyYW5kSW1wb3J0RGVhbCJcChNCcmFuZEltcG9ydFJlc3BvbnNlEi8KCWNvbXBhbmllcxgBIAMoCzIcLm1pc3N5LnYyLkJyYW5kSW1wb3J0Q29tcGFueRIUCgx1bmNsZWFyX3Jvd3MYAiADKAUiVQoaSW1wb3J0T3Bwb3J0dW5pdHlDYW5kaWRhdGUSDwoHZGVhbF9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIUCgxzb3VyY2VfbGluZXMYAyADKAkifwoiR2VuZXJhdGVJbXBvcnRPcHBvcnR1bml0aWVzUmVxdWVzdBIQCghiYXRjaF9pZBgBIAEoCRINCgV0b2RheRgCIAEoCRI4CgpjYW5kaWRhdGVzGAMgAygLMiQubWlzc3kudjIuSW1wb3J0T3Bwb3J0dW5pdHlDYW5kaWRhdGUiqQIKEUltcG9ydE9wcG9ydHVuaXR5EhYKDm9wcG9ydHVuaXR5X2lkGAEgASgJEhAKCGJhdGNoX2lkGAIgASgJEg8KB2RlYWxfaWQYAyABKAkSEAoIYnJhbmRfaWQYBCABKAkSEgoKYnJhbmRfbmFtZRgFIAEoCRIRCglkZWFsX25hbWUYBiABKAkSKgoNY3VycmVudF9zdGFnZRgHIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIsCg9zdWdnZXN0ZWRfc3RhZ2UYCCABKA4yEy5taXNzeS52Mi5EZWFsU3RhZ2USEQoJbmV4dF9zdGVwGAkgASgJEhAKCGR1ZV9kYXRlGAogASgJEg0KBXF1b3RlGAsgASgJEhIKCmV4cGlyZXNfYXQYDCABKAkiWQoVSW1wb3J0T3Bwb3J0dW5pdHlMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIqCgVpdGVtcxgCIAMoCzIbLm1pc3N5LnYyLkltcG9ydE9wcG9ydHVuaXR5IqwBChdJbXBvcnRPcHBvcnR1bml0eUFjdGlvbhInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEjMKBGtpbmQYAiABKA4yJS5taXNzeS52Mi5JbXBvcnRPcHBvcnR1bml0eUFjdGlvbktpbmQSMwoOcmVtb3ZhbF9yZWFzb24YAyABKA4yGy5taXNzeS52Mi5TdXBwcmVzc2lvblJlYXNvbirNAQobSW1wb3J0T3Bwb3J0dW5pdHlBY3Rpb25LaW5kEi4KKklNUE9SVF9PUFBPUlRVTklUWV9BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEigKJElNUE9SVF9PUFBPUlRVTklUWV9BQ1RJT05fS0lORF9BRE9QVBABEikKJUlNUE9SVF9PUFBPUlRVTklUWV9BQ1RJT05fS0lORF9TTk9PWkUQAhIpCiVJTVBPUlRfT1BQT1JUVU5JVFlfQUNUSU9OX0tJTkRfUkVNT1ZFEANCdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQQnJhbmRJbXBvcnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_missy_v2_card, file_missy_v2_deal, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.BrandImportRow
@@ -267,4 +271,238 @@ export type BrandImportResponse = Message<"missy.v2.BrandImportResponse"> & {
  */
 export const BrandImportResponseSchema: GenMessage<BrandImportResponse> = /*@__PURE__*/
   messageDesc(file_missy_v2_brand_import, 7);
+
+/**
+ * 票 #444：匯入名單完成後，只替近期有機會的幾家給建議（最多 5 家）。
+ * 手機送出已遮蔽電話的原文列；雲端只收原文找得到、不含電話代號的引用。
+ *
+ * @generated from message missy.v2.ImportOpportunityCandidate
+ */
+export type ImportOpportunityCandidate = Message<"missy.v2.ImportOpportunityCandidate"> & {
+  /**
+   * @generated from field: string deal_id = 1;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: string brand_id = 2;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: repeated string source_lines = 3;
+   */
+  sourceLines: string[];
+};
+
+/**
+ * Describes the message missy.v2.ImportOpportunityCandidate.
+ * Use `create(ImportOpportunityCandidateSchema)` to create a new message.
+ */
+export const ImportOpportunityCandidateSchema: GenMessage<ImportOpportunityCandidate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 8);
+
+/**
+ * POST /v1/brand-imports/opportunities。同一個 batch_id 重送不重複產生。
+ *
+ * @generated from message missy.v2.GenerateImportOpportunitiesRequest
+ */
+export type GenerateImportOpportunitiesRequest = Message<"missy.v2.GenerateImportOpportunitiesRequest"> & {
+  /**
+   * @generated from field: string batch_id = 1;
+   */
+  batchId: string;
+
+  /**
+   * YYYY-MM-DD（手機時區），判斷近期與換算期限
+   *
+   * @generated from field: string today = 2;
+   */
+  today: string;
+
+  /**
+   * @generated from field: repeated missy.v2.ImportOpportunityCandidate candidates = 3;
+   */
+  candidates: ImportOpportunityCandidate[];
+};
+
+/**
+ * Describes the message missy.v2.GenerateImportOpportunitiesRequest.
+ * Use `create(GenerateImportOpportunitiesRequestSchema)` to create a new message.
+ */
+export const GenerateImportOpportunitiesRequestSchema: GenMessage<GenerateImportOpportunitiesRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 9);
+
+/**
+ * @generated from message missy.v2.ImportOpportunity
+ */
+export type ImportOpportunity = Message<"missy.v2.ImportOpportunity"> & {
+  /**
+   * @generated from field: string opportunity_id = 1;
+   */
+  opportunityId: string;
+
+  /**
+   * @generated from field: string batch_id = 2;
+   */
+  batchId: string;
+
+  /**
+   * @generated from field: string deal_id = 3;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: string brand_id = 4;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: string brand_name = 5;
+   */
+  brandName: string;
+
+  /**
+   * @generated from field: string deal_name = 6;
+   */
+  dealName: string;
+
+  /**
+   * @generated from field: missy.v2.DealStage current_stage = 7;
+   */
+  currentStage: DealStage;
+
+  /**
+   * @generated from field: missy.v2.DealStage suggested_stage = 8;
+   */
+  suggestedStage: DealStage;
+
+  /**
+   * @generated from field: string next_step = 9;
+   */
+  nextStep: string;
+
+  /**
+   * YYYY-MM-DD；沒有是空字串
+   *
+   * @generated from field: string due_date = 10;
+   */
+  dueDate: string;
+
+  /**
+   * 一定在原列裡找得到
+   *
+   * @generated from field: string quote = 11;
+   */
+  quote: string;
+
+  /**
+   * RFC3339，建立後 7 天
+   *
+   * @generated from field: string expires_at = 12;
+   */
+  expiresAt: string;
+};
+
+/**
+ * Describes the message missy.v2.ImportOpportunity.
+ * Use `create(ImportOpportunitySchema)` to create a new message.
+ */
+export const ImportOpportunitySchema: GenMessage<ImportOpportunity> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 10);
+
+/**
+ * GET /v1/brand-imports/opportunities 與 POST generate 的回應。
+ * 只回尚未處理、未過期、商機仍未結束、且該品牌今天不在「今天先追」的建議。
+ *
+ * @generated from message missy.v2.ImportOpportunityList
+ */
+export type ImportOpportunityList = Message<"missy.v2.ImportOpportunityList"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: repeated missy.v2.ImportOpportunity items = 2;
+   */
+  items: ImportOpportunity[];
+};
+
+/**
+ * Describes the message missy.v2.ImportOpportunityList.
+ * Use `create(ImportOpportunityListSchema)` to create a new message.
+ */
+export const ImportOpportunityListSchema: GenMessage<ImportOpportunityList> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 11);
+
+/**
+ * POST /v1/brand-imports/opportunities/:opportunityId/actions，回 Receipt。
+ *
+ * @generated from message missy.v2.ImportOpportunityAction
+ */
+export type ImportOpportunityAction = Message<"missy.v2.ImportOpportunityAction"> & {
+  /**
+   * entity_id 是 opportunity_id
+   *
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: missy.v2.ImportOpportunityActionKind kind = 2;
+   */
+  kind: ImportOpportunityActionKind;
+
+  /**
+   * 選填；只有 REMOVE 用
+   *
+   * @generated from field: missy.v2.SuppressionReason removal_reason = 3;
+   */
+  removalReason: SuppressionReason;
+};
+
+/**
+ * Describes the message missy.v2.ImportOpportunityAction.
+ * Use `create(ImportOpportunityActionSchema)` to create a new message.
+ */
+export const ImportOpportunityActionSchema: GenMessage<ImportOpportunityAction> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 12);
+
+/**
+ * @generated from enum missy.v2.ImportOpportunityActionKind
+ */
+export enum ImportOpportunityActionKind {
+  /**
+   * @generated from enum value: IMPORT_OPPORTUNITY_ACTION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 採用建議（改階段與加待辦走既有端點）
+   *
+   * @generated from enum value: IMPORT_OPPORTUNITY_ACTION_KIND_ADOPT = 1;
+   */
+  ADOPT = 1,
+
+  /**
+   * 左滑稍後：明天再出現（仍在 7 天內）
+   *
+   * @generated from enum value: IMPORT_OPPORTUNITY_ACTION_KIND_SNOOZE = 2;
+   */
+  SNOOZE = 2,
+
+  /**
+   * 移除，可選填原因
+   *
+   * @generated from enum value: IMPORT_OPPORTUNITY_ACTION_KIND_REMOVE = 3;
+   */
+  REMOVE = 3,
+}
+
+/**
+ * Describes the enum missy.v2.ImportOpportunityActionKind.
+ */
+export const ImportOpportunityActionKindSchema: GenEnum<ImportOpportunityActionKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_brand_import, 0);
 

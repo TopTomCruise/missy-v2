@@ -152,6 +152,31 @@ public object CreateDealKt {
     public fun clearStage() {
       _builder.clearStage()
     }
+
+    /**
+     * ```
+     * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+     * ```
+     *
+     * `bool imported = 6 [json_name = "imported"];`
+     */
+    public var imported: kotlin.Boolean
+      @kotlin.jvm.JvmName("getImported")
+        get() = _builder.imported
+      @kotlin.jvm.JvmName("setImported")
+        set(value) {
+        _builder.imported = value
+      }
+    /**
+     * ```
+     * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+     * ```
+     *
+     * `bool imported = 6 [json_name = "imported"];`
+     */
+    public fun clearImported() {
+      _builder.clearImported()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

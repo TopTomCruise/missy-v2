@@ -118,22 +118,63 @@ function dealBasis(sql: SqlExecutor, dealId: string, lastContact: string, nowMs:
   return JSON.stringify({ lastContact, todos, close: readClose(sql, dealId).date ?? "" });
 }
 
-/** 他移除過的待辦（最近兩週，帶原因），給模型參考。 */
+/** 他移除過的待辦或匯入建議（最近兩週，帶原因），給模型參考。 */
 function removedRecently(sql: SqlExecutor, dealId: string, nowMs: number): string[] {
   const labels: Readonly<Record<number, string>> = {
     [SuppressionReason.ALREADY_HANDLED]: "已私下處理",
     [SuppressionReason.TOO_EARLY]: "時機太早",
   };
-  return rowsOf(
-    sql,
-    "SELECT text, removal_reason FROM todo WHERE deal_id = ? AND state = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
-    dealId,
-    TodoState.DISMISSED,
-    new Date(nowMs - REMOVED_WINDOW).toISOString(),
-  ).map((row) => {
+  const cutoff = new Date(nowMs - REMOVED_WINDOW).toISOString();
+  const rows = [
+    ...rowsOf(
+      sql,
+      "SELECT text, removal_reason, removed_at FROM todo WHERE deal_id = ? AND state = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
+      dealId,
+      TodoState.DISMISSED,
+      cutoff,
+    ),
+    ...rowsOf(
+      sql,
+      "SELECT text, removal_reason, removed_at FROM import_opportunity_removed WHERE deal_id = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
+      dealId,
+      cutoff,
+    ),
+  ]
+    .sort((a, b) => textOf(b, "removed_at").localeCompare(textOf(a, "removed_at")))
+    .slice(0, 5);
+  return rows.map((row) => {
     const reason = labels[Number(row["removal_reason"])];
     return reason === undefined ? textOf(row, "text") : `${textOf(row, "text")}（${reason}）`;
   });
+}
+
+/** 匯入的舊客戶：使用者在 Missy 動過它、或檔案裡的待辦在匯入之後才到期，才進「今天先追」（票 #444）。 */
+function eligibleForBrief(sql: SqlExecutor, row: Row, todos: readonly TodoRow[], today: string): boolean {
+  const importedAt = textOf(row, "imported_at");
+  if (importedAt === "") return true;
+  if (Number(row["revision"]) > 1) return true;
+  const importedDay = taipeiDay.format(new Date(importedAt));
+  if (todos.some((todo) => todo.due !== "" && todo.due >= importedDay && todo.due <= today)) return true;
+  const dealId = textOf(row, "deal_id");
+  // DO SQLite 限制 UNION ALL 項數：改用單一 SELECT＋EXISTS。
+  const touched = rowsOf(
+    sql,
+    `SELECT 1 WHERE
+       EXISTS (SELECT 1 FROM todo WHERE deal_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
+         AND (NOT EXISTS (SELECT 1 FROM imported_todo WHERE imported_todo.todo_id = todo.todo_id) OR revision > 1 OR state NOT IN (?2, ?3)))
+       OR EXISTS (SELECT 1 FROM deal_stage_change WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_note WHERE deal_id = ?1 AND (note_id NOT LIKE 'note_imp_%' OR revision > 1))
+       OR EXISTS (SELECT 1 FROM draft WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM mail_record WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1 AND (date IS NOT NULL OR previous_json IS NOT NULL))
+       OR EXISTS (SELECT 1 FROM deal_progress_state WHERE deal_id = ?1)`,
+    dealId,
+    TodoState.ADDED,
+    TodoState.SUGGESTED,
+  );
+  return touched.length > 0;
 }
 
 /** 還沒結束的商機與算好的事實。超過上限時有逾期的、很久沒往來的優先。 */
@@ -145,17 +186,23 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
   const histories = new Map<string, ChatHistoryEntry[]>();
   const rows = rowsOf(
     sql,
-    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, brand.display_name
-       FROM deal JOIN brand ON brand.brand_id = deal.brand_id ORDER BY deal.rowid`,
+    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, deal.revision,
+            imported_deal.imported_at, brand.display_name
+       FROM deal
+       JOIN brand ON brand.brand_id = deal.brand_id
+       LEFT JOIN imported_deal ON imported_deal.deal_id = deal.deal_id
+      ORDER BY deal.rowid`,
   ).filter((row) => !isClosedStage(Number(row["stage"]) as DealStage));
-  const candidates = rows.map((row): BriefCandidate => {
+  const candidates = rows.flatMap((row): BriefCandidate[] => {
     const dealId = textOf(row, "deal_id");
+    const todos = openTodos(sql, dealId, nowMs);
+    if (!eligibleForBrief(sql, row, todos, today)) return [];
     const brandId = textOf(row, "brand_id");
     const history = histories.get(brandId) ?? queryHistory(sql, brandId);
     histories.set(brandId, history);
     const lastContact = contacts.get(brandId) ?? "";
     const expectedClose = readClose(sql, dealId).date ?? "";
-    return {
+    return [{
       dealId,
       brandId,
       brandName: textOf(row, "display_name"),
@@ -165,7 +212,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       quietDays: lastContact === "" ? null : daysBetween(lastContact, today),
       expectedClose,
       closePassedDays: expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0,
-      todos: openTodos(sql, dealId, nowMs),
+      todos,
       records: history
         .filter((entry) => (entry.dealId === dealId || entry.dealId === "") && KIND_LABELS[entry.kind] !== undefined)
         .slice(0, MAX_RECORDS)
@@ -174,7 +221,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       removed: removedRecently(sql, dealId, nowMs),
       carried: carried.get(dealId) ?? "",
       sentNoReplyDays: workspaceId === "" ? null : sentNoReplyDaysForDeal(sql, workspaceId, dealId, today),
-    };
+    }];
   });
   const urgency = (candidate: BriefCandidate): number =>
     (candidate.carried !== "" ? 1_000_000 : 0) +

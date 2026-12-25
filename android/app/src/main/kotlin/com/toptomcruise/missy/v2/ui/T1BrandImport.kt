@@ -75,6 +75,10 @@ data class BrandImportView(
     /** 預覽裡每一家的案子要寫到哪裡（票 #443）。 */
     val plans: Map<Int, List<PlannedDeal>> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
+    /** 票 #444：匯入完成後的「近期有機會」建議。 */
+    val opportunities: List<com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi> = emptyList(),
+    val opportunityLoad: com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState =
+        com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState.Idle,
 )
 
 data class ImportOverView(val total: Int, val take: Int)
@@ -99,6 +103,8 @@ interface BrandImportActions {
     fun dropRow(row: Int) = Unit
     /** 日期過了的待辦要不要留。 */
     fun keepOverdue(keep: Boolean) = Unit
+    /** 票 #444：重試產生「近期有機會」建議。 */
+    fun retryOpportunities() = Unit
 
     object None : BrandImportActions
 }
@@ -175,7 +181,7 @@ private fun unsureSummary(item: ImportItem): String = listOfNotNull(
 ).joinToString("，")
 
 @Composable
-internal fun BrandImportScreen(view: BrandImportView, actions: BrandImportActions) {
+internal fun BrandImportScreen(view: BrandImportView, actions: BrandImportActions, hostActions: T1Actions = object : T1Actions {}) {
     val session = view.session
     var editing by rememberSaveable(session?.batch) { mutableStateOf<Int?>(null) }
     var reading by rememberSaveable(session?.batch) { mutableStateOf<Int?>(null) }
@@ -212,7 +218,7 @@ internal fun BrandImportScreen(view: BrandImportView, actions: BrandImportAction
                 view.over != null -> Body(
                     "這份有 ${numberWithUnit(view.over.total, "列")}，一次最多 300 列。可以先做前 ${numberWithUnit(view.over.take, "列")}，剩下的另存一份再匯入。",
                 )
-                applied != null -> ImportResult(view, applied)
+                applied != null -> ImportResult(view, applied, actions, hostActions)
                 view.error != null -> Body(view.error, modifier = Modifier.testTag("import-error"))
                 preview != null ->
                     ImportPreview(view, preview.draft, onItem = { editing = it }, onRow = { reading = it }, onKeep = actions::keepOverdue)
@@ -367,7 +373,7 @@ private fun ImportFold(title: String, hint: String?, open: Boolean, tag: String,
 }
 
 @Composable
-private fun ImportResult(view: BrandImportView, session: ImportSession) {
+private fun ImportResult(view: BrandImportView, session: ImportSession, actions: BrandImportActions, hostActions: T1Actions) {
     val undoing = session.stage == ImportStage.UNDOING
     T1Text(view.busy ?: if (undoing) "還沒收回完" else importSummary(session), MissyType.titleCard, modifier = Modifier.testTag("import-result"))
     view.notes.forEach { Body(it) }
@@ -381,6 +387,32 @@ private fun ImportResult(view: BrandImportView, session: ImportSession) {
             else -> "沒有要補的"
         }
         listOfNotNull(state, outcome?.message?.takeIf { it.isNotEmpty() }).joinToString("，")
+    }
+    if (!undoing && view.busy == null && tally(session).pending == 0) {
+        when (val load = view.opportunityLoad) {
+            com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState.Loading -> {
+                MissySkeletonCard(contentDescription = "正在挑近期有機會的")
+                Meta("正在挑近期有機會的…")
+            }
+            is com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState.Failed -> {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Meta(load.message, modifier = Modifier.weight(1f).testTag("impopp-error"))
+                    SmallPillButton(
+                        "再試一次",
+                        onClick = actions::retryOpportunities,
+                        enabled = view.online,
+                        modifier = Modifier.testTag("impopp-retry-generate"),
+                    )
+                }
+            }
+            com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState.Idle,
+            com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState.Ready,
+            -> ImportOpportunitiesSection(view.opportunities, view.online, hostActions)
+        }
     }
 }
 

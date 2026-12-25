@@ -62,7 +62,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
     val pickList = rememberListPicker(actions)
     ui.brandList?.import?.takeIf { it.open }?.let {
-        BrandImportScreen(it, actions.brandImport)
+        BrandImportScreen(it, actions.brandImport, hostActions = actions)
         return
     }
     var query by rememberSaveable { mutableStateOf("") }

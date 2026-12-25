@@ -125,4 +125,16 @@ class ImportDealsDatesTest {
         }
         assertEquals(listOf(ImportedEntry("寄 12/20 說好的樣品", "2027-01-05")), item.deals.single().todos)
     }
+
+    @Test
+    fun `a todo that starts with a date keeps the deadline written later in it`() =
+        assertEquals("2026-12-30", entryDate("12/30前", "11/28 說好的樣品 12/30前寄", listOf("11/28 說好的樣品 12/30前寄"), today, preferNearest = true))
+
+    @Test
+    fun `part of another date is not a date in the row`() =
+        assertEquals("", entryDate("1/5", "報價", listOf("11/5 報價"), today))
+
+    @Test
+    fun `a date copied without its year does not move to another year`() =
+        assertEquals("", entryDate("11/28", "拜訪", listOf("2025/11/28 拜訪"), today))
 }

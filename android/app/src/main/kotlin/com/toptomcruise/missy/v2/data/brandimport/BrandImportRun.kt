@@ -2,6 +2,8 @@ package com.toptomcruise.missy.v2.data.brandimport
 
 import com.toptomcruise.missy.v2.BrandImportRequest
 import com.toptomcruise.missy.v2.BrandImportRow
+import com.toptomcruise.missy.v2.GenerateImportOpportunitiesRequest
+import com.toptomcruise.missy.v2.ImportOpportunityCandidate
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.brand.BrandCatalog
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -292,7 +294,14 @@ class BrandImportRun(
             for (todoIndex in outcome.deals[at].todos.filter { it.id.isEmpty() }.map { it.index }) {
                 val todo = deal.todos[todoIndex]
                 change(at) { it.copy(todos = it.todos.marked(todoIndex, sent = true)) }
-                val saved = coordinator.createTodo(timeline.workspaceId, dealId, todo.text, todo.date, todoMutation(batch, item.id, index, todoIndex))
+                val saved = coordinator.createTodo(
+                    timeline.workspaceId,
+                    dealId,
+                    todo.text,
+                    todo.date,
+                    todoMutation(batch, item.id, index, todoIndex),
+                    imported = true,
+                )
                 change(at) { it.copy(todos = it.todos.marked(todoIndex, id = saved.todoId)) }
                 learned(todo, note = false)
             }
@@ -554,6 +563,30 @@ class BrandImportRun(
             NoteWriteResult.Saved -> Undo.DONE
             is NoteWriteResult.Conflict, is NoteWriteResult.Failed -> Undo.FAILED
         }
+    }
+
+    /** 票 #444：這次匯入完成的商機，組出遮蔽電話後的「近期有機會」分析請求；沒有任何商機就回 null。 */
+    fun opportunityRequest(session: ImportSession): GenerateImportOpportunitiesRequest? {
+        val mask = ImportMask()
+        val candidates = session.draft.writable.flatMap { item ->
+            val outcome = session.outcomes[item.id] ?: return@flatMap emptyList()
+            if (!outcome.done || outcome.brandId.isBlank()) return@flatMap emptyList()
+            val lines = item.sources.map(mask::mask).filter { it.isNotBlank() }
+            if (lines.isEmpty()) return@flatMap emptyList()
+            outcome.deals.filter { it.dealId.isNotBlank() }.map { record ->
+                ImportOpportunityCandidate.newBuilder()
+                    .setDealId(record.dealId)
+                    .setBrandId(outcome.brandId)
+                    .addAllSourceLines(lines)
+                    .build()
+            }
+        }.distinctBy { it.dealId }
+        if (candidates.isEmpty()) return null
+        return GenerateImportOpportunitiesRequest.newBuilder()
+            .setBatchId(session.batch)
+            .setToday(today().toString())
+            .addAllCandidates(candidates)
+            .build()
     }
 
     private suspend fun undoBrand(brandId: String): Undo = attempt { catalog.undoCreate(brandId) }
