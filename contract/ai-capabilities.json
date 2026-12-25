@@ -545,6 +545,15 @@
       ]
     },
     {
+      "action": "mail.decidePending",
+      "ai": "human-only",
+      "reason": "陌生寄件人或跨兩家品牌來信要歸給哪家、新增品牌或記成不是客戶，由使用者決定（#433）。",
+      "sources": [
+        "android:T1Actions.actOnPendingMail",
+        "cloud:POST /v1/mails/pending/:mailId/actions"
+      ]
+    },
+    {
       "action": "todo.add",
       "ai": "supported",
       "chat": {

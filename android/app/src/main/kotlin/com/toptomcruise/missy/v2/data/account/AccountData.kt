@@ -111,9 +111,8 @@ class AccountData internal constructor(
             -> false
             null -> null
         }
-        if (gmailConnected != null) vault.setSetting(KEY_GMAIL_CONNECTED_HINT, if (gmailConnected) "1" else "0")
-        val knownConnected =
-            vault.setting(KEY_GMAIL_CONNECTED_HINT) == "1" || repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED
+        val savedHint = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull()
+        if (gmailConnected != null) saveGmailConnectedHint(vault, gmailConnected, savedHint)
         if (gmailConnected == true) {
             val mailFetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
             val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { mailFetch.await() }
@@ -123,6 +122,8 @@ class AccountData internal constructor(
                 MailWake(emptyList(), replies.retryAfterFailureAtMs())
             }
         }
+        val knownConnected =
+            savedHint == "1" || repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED
         if (gmailConnected == null && knownConnected) return MailWake(emptyList(), replies.retryAfterFailureAtMs())
         return MailWake(emptyList(), null)
     }
@@ -177,6 +178,13 @@ class AccountData internal constructor(
 private const val BRIEF_WAIT_MS = 8_000L
 private const val MAIL_WAIT_MS = 5_000L
 private const val KEY_GMAIL_CONNECTED_HINT = "gmail_connected_hint"
+
+private fun saveGmailConnectedHint(vault: Vault, connected: Boolean, saved: String? = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull()) {
+    val desired = if (connected) "1" else "0"
+    if (desired != saved && (connected || saved != null)) {
+        runCatching { vault.setSetting(KEY_GMAIL_CONNECTED_HINT, desired) }
+    }
+}
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
 class AccountEnvironment(
@@ -436,7 +444,7 @@ class Accounts(
         deals.brief.onChanged = { data.requestReminderReschedule() }
         env.scope.launch {
             repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
-                vault.setSetting(KEY_GMAIL_CONNECTED_HINT, if (state == GmailConnectionStateUi.CONNECTED) "1" else "0")
+                saveGmailConnectedHint(vault, state == GmailConnectionStateUi.CONNECTED)
                 data.requestReminderReschedule()
             }
         }
