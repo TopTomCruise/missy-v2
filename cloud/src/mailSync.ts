@@ -41,6 +41,8 @@ const CONTINUE_MS = 60_000;
 const OVERLAP_MS = 60 * 60_000;
 const DAY = 86_400_000;
 const PAGE_SIZE = 25;
+const MAX_SENT_PAGES = 20;
+const MAX_CONSECUTIVE_MODEL_FAILURES = 2;
 const DOORBELL_PAGE_SIZE = 10;
 const QUERY = "-in:spam -in:trash -in:sent -in:drafts -category:promotions -category:social";
 const SAFE_EMAIL_QUERY = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -109,31 +111,40 @@ async function refreshSentCircle(
   ownEmail: string,
   sentCursorMs: number,
   nowMs: number,
+  signal?: AbortSignal,
 ): Promise<number | null> {
   const fromMs = Math.max(sentCursorMs - OVERLAP_MS, nowMs - MAIL_WINDOW_MS);
-  const query = new URLSearchParams({
-    q: `in:sent after:${Math.floor(fromMs / 1000)} before:${Math.ceil(nowMs / 1000)}`,
-    maxResults: String(PAGE_SIZE),
-  });
-  const reply = await session.get(`?${query.toString()}`);
-  if (reply === null || reply.status !== 200) return null;
-  const page = readListPage(reply.body);
-  if (page === null) return null;
-  for (const id of page.ids) {
-    const meta = await session.get(`/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc`);
-    if (meta === null) return null;
-    if (meta.status === 404) continue;
-    const sent = meta.status === 200 ? readSentMetadata(meta.body) : null;
-    if (sent === null) return null;
-    const saved = session.write(() =>
-      recordSentMail(sql, { threadId: sent.threadId, sentMs: sent.sentMs, ownEmail, recipients: sent.recipients }),
-    );
-    if (!saved) return null;
+  let pageToken = "";
+  for (let pageIndex = 0; pageIndex < MAX_SENT_PAGES; pageIndex += 1) {
+    if (signal?.aborted) return null;
+    const query = new URLSearchParams({
+      q: `in:sent after:${Math.floor(fromMs / 1000)} before:${Math.ceil(nowMs / 1000)}`,
+      maxResults: String(PAGE_SIZE),
+      ...(pageToken === "" ? {} : { pageToken }),
+    });
+    const reply = await session.get(`?${query.toString()}`);
+    if (reply === null || reply.status !== 200) return null;
+    const page = readListPage(reply.body);
+    if (page === null) return null;
+    for (const id of page.ids) {
+      if (signal?.aborted) return null;
+      const meta = await session.get(`/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc`);
+      if (meta === null) return null;
+      if (meta.status === 404) continue;
+      const sent = meta.status === 200 ? readSentMetadata(meta.body) : null;
+      if (sent === null) return null;
+      const saved = session.write(() =>
+        recordSentMail(sql, { threadId: sent.threadId, sentMs: sent.sentMs, ownEmail, recipients: sent.recipients }),
+      );
+      if (!saved) return null;
+    }
+    if (page.nextPageToken === "") return nowMs;
+    pageToken = page.nextPageToken;
   }
-  return page.nextPageToken === "" ? nowMs : sentCursorMs;
+  return sentCursorMs;
 }
 
-type MessageOutcome = "processed" | "skipped" | "unavailable" | "model_unavailable" | "disconnected";
+type MessageOutcome = "processed" | "skipped" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
 
 /** 單封信的判斷與存檔：排程與門鈴共用同一條路。 */
 async function handleMessage(
@@ -190,7 +201,7 @@ async function handleMessage(
     },
     nowMs,
   );
-  if (!judged.ok) return "model_unavailable";
+  if (!judged.ok) return judged.failure === "quota" ? "quota" : "model_unavailable";
   if (host.signal?.aborted) return "unavailable";
 
   const stored = session.write(() => {
@@ -226,14 +237,17 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     const baseCursor = scanAll ? initialEarlyCursor : previous.cursorMs;
 
     const open = previous.toMs > 0;
+    // 早報前要看所有寄件人：如果之前卡在一個較晚才開始的白天時間窗，就把起點拉回早報前進度並從第一頁重列。
+    const earlyFromMs = Math.max(initialEarlyCursor - OVERLAP_MS, nowMs - MAIL_WINDOW_MS);
+    const expanding = open && scanAll && earlyFromMs < previous.fromMs;
     // 上一次沒讀完：時間窗拉到現在、從第一頁列起（讀過的用編號擋掉），這幾小時的新信才不用再等一個時段。
-    const resume = open && previous.failures === 0;
+    const resume = open && previous.failures === 0 && !expanding;
     const failures = previous.failures > MAIL_RETRIES ? 0 : previous.failures;
     const nextSlot = nextMailSlot(nowMs);
     const state = {
       ...previous,
       earlyCursorMs: initialEarlyCursor,
-      fromMs: open ? previous.fromMs : Math.max(baseCursor - OVERLAP_MS, nowMs - MAIL_WINDOW_MS),
+      fromMs: open ? (expanding ? earlyFromMs : previous.fromMs) : Math.max(baseCursor - OVERLAP_MS, nowMs - MAIL_WINDOW_MS),
       toMs: resume ? previous.toMs : nowMs,
       pageToken: resume ? previous.pageToken : "",
       quietBeforeMs: previous.quietBeforeMs || nowMs,
@@ -245,7 +259,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
 
     const session = makeSession(env, workspaceId, host, connection, nowMs);
     // 先更新「寄過信的人與串」；失敗不擋收信，下次再試。
-    const nextSentCursor = await refreshSentCircle(sql, session, connection.googleAccountEmail, state.sentCursorMs, nowMs);
+    const nextSentCursor = await refreshSentCircle(sql, session, connection.googleAccountEmail, state.sentCursorMs, nowMs, host.signal);
     if (host.signal?.aborted) return log("timeout");
     if (nextSentCursor !== null && nextSentCursor !== state.sentCursorMs) {
       session.write(() => saveMailSync(sql, { ...state, sentCursorMs: nextSentCursor }));
@@ -269,6 +283,8 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     if (page === null) return log("unavailable");
     listed = page.ids.length;
 
+    let hadModelFailure = false;
+    let consecutiveModelFailures = 0;
     for (const id of page.ids) {
       if (host.signal?.aborted) return log("timeout");
       const outcome = await handleMessage(host, session, connection, {
@@ -279,30 +295,42 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
         nowMs,
       });
       if (outcome === "disconnected") return log("disconnected");
-      if (outcome === "model_unavailable") return log("model_unavailable");
+      if (outcome === "quota") return log("model_unavailable");
+      if (outcome === "model_unavailable") {
+        // 單封壞掉不卡住後面的信；連著壞太多可能是整個模型掛了，先停下來省配額。
+        hadModelFailure = true;
+        consecutiveModelFailures += 1;
+        if (consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) return log("model_unavailable");
+        continue;
+      }
       if (outcome === "unavailable") return log(host.signal?.aborted ? "timeout" : "unavailable");
-      if (outcome === "processed") read += 1;
+      if (outcome === "processed") {
+        consecutiveModelFailures = 0;
+        read += 1;
+      }
     }
 
     const advanced = session.write(() =>
       saveMailSync(
         sql,
         page.nextPageToken === ""
-          ? {
-              ...state,
-              sentCursorMs,
-              cursorMs: state.toMs,
-              earlyCursorMs: scanAll ? state.toMs : state.earlyCursorMs,
-              fromMs: 0,
-              toMs: 0,
-              pageToken: "",
-              failures: 0,
-              nextAtMs: nextSlot,
-            }
+          ? hadModelFailure
+            ? { ...state, sentCursorMs }
+            : {
+                ...state,
+                sentCursorMs,
+                cursorMs: state.toMs,
+                earlyCursorMs: scanAll ? state.toMs : state.earlyCursorMs,
+                fromMs: 0,
+                toMs: 0,
+                pageToken: "",
+                failures: 0,
+                nextAtMs: nextSlot,
+              }
           : { ...state, sentCursorMs, pageToken: page.nextPageToken, failures: 0, nextAtMs: nowMs + CONTINUE_MS },
       ),
     );
-    log(advanced ? "read" : "disconnected");
+    log(!advanced ? "disconnected" : hadModelFailure ? "model_unavailable" : "read");
   } catch {
     log("error");
   }
@@ -331,7 +359,7 @@ export async function checkMailFromSender(
 
     const session = makeSession(env, workspaceId, host, connection, nowMs);
     const sync = loadMailSync(sql);
-    await refreshSentCircle(sql, session, connection.googleAccountEmail, Math.max(sync.sentCursorMs, nowMs - DAY), nowMs);
+    await refreshSentCircle(sql, session, connection.googleAccountEmail, Math.max(sync.sentCursorMs, nowMs - DAY), nowMs, host.signal);
 
     const normalizedEmail = (hint.email ?? "").trim().toLowerCase();
     const fromFilter = SAFE_EMAIL_QUERY.test(normalizedEmail) ? ` from:${normalizedEmail}` : "";
@@ -350,6 +378,8 @@ export async function checkMailFromSender(
       return { checked: true, read: 0 };
     }
     listed = page.ids.length;
+    let hadModelFailure = false;
+    let consecutiveModelFailures = 0;
     for (const id of page.ids) {
       const outcome = await handleMessage(host, session, connection, {
         id,
@@ -362,17 +392,29 @@ export async function checkMailFromSender(
         log("disconnected");
         return { checked: true, read };
       }
-      if (outcome === "model_unavailable") {
+      if (outcome === "quota") {
         log("model_unavailable");
         return { checked: true, read };
+      }
+      if (outcome === "model_unavailable") {
+        hadModelFailure = true;
+        consecutiveModelFailures += 1;
+        if (consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) {
+          log("model_unavailable");
+          return { checked: true, read };
+        }
+        continue;
       }
       if (outcome === "unavailable") {
         log(host.signal?.aborted ? "timeout" : "unavailable");
         return { checked: true, read };
       }
-      if (outcome === "processed") read += 1;
+      if (outcome === "processed") {
+        consecutiveModelFailures = 0;
+        read += 1;
+      }
     }
-    log("read");
+    log(hadModelFailure ? "model_unavailable" : "read");
     return { checked: true, read };
   } catch {
     log("error");

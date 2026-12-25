@@ -137,11 +137,10 @@ function newText(body: string): string {
     const head = line.trim();
     const next = lines[index + 1]?.trim() ?? "";
     const joined = `${head} ${next}`;
-    // 長的「On … wrote:」或中文「… 於 … 寫道：」會被信件軟體折成兩行。
+    // 長的「On … wrote:」或中文「… 於 … 寫道：」會被信件軟體折成兩行；下一行本身已經是完整引用開頭時，不要把這一行一起切掉。
     return (
       QUOTE_HEAD.test(head) ||
-      (head.startsWith("On ") && QUOTE_HEAD.test(joined)) ||
-      (next !== "" && CHINESE_WRAPPED_HEAD.test(joined))
+      (next !== "" && !QUOTE_HEAD.test(next) && ((head.startsWith("On ") && QUOTE_HEAD.test(joined)) || CHINESE_WRAPPED_HEAD.test(joined)))
     );
   });
   return (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
