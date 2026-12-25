@@ -289,7 +289,7 @@ internal fun GmailDoorbellStatusSection(helper: CallHelperView, actions: T1Actio
         helper.actionKind == CallHelperActionKind.OPEN_REPAIR ||
         helper.actionKind == CallHelperActionKind.OPEN_APP
     val fallbackAction = if (canOpen) DoorbellAction.OPEN_HELPER else DoorbellAction.RECHECK
-    val (label, detail, action): Triple<String, String, DoorbellAction?> = when {
+    val state: Triple<String, String, DoorbellAction?> = when {
         helper.kind == CallHelperKind.CHECKING -> Triple("正在確認", "正在確認錄音小 app 狀態。", null)
         helper.kind == CallHelperKind.NOT_INSTALLED ->
             Triple("未安裝", "還沒安裝錄音小 app，目前改由每天 06:00、12:00、18:00 固定檢查。", null)
@@ -306,6 +306,7 @@ internal fun GmailDoorbellStatusSection(helper: CallHelperView, actions: T1Actio
         else ->
             Triple("需更新", "目前小 app 版本未回報通知讀取狀態，改由每天 06:00、12:00、18:00 固定檢查。", fallbackAction)
     }
+    val (label, detail, action) = state
     Column(
         Modifier.fillMaxWidth().testTag("gmail-doorbell-status"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
