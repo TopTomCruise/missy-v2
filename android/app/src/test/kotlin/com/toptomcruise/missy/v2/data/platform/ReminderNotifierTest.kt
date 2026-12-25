@@ -52,10 +52,10 @@ class ReminderNotifierTest {
         notifier.notify(notice(item("todo_case", "寄案例給陳店長"), item("todo_b", "整理欄位對照表"), chase = chase))
 
         val notification = only()
-        assertEquals("今天先追 3 家", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("今天先追 3\u00A0家", notification.text(Notification.EXTRA_TITLE))
         assertEquals("山霧美業：6 天沒有新往來", notification.text(Notification.EXTRA_TEXT))
         assertEquals(
-            "山霧美業：6 天沒有新往來\n打給林經理，問報價看得怎麼樣\n今天到期 1 件：整理欄位對照表",
+            "山霧美業：6 天沒有新往來\n打給林經理，問報價看得怎麼樣\n今天到期 1\u00A0件：整理欄位對照表",
             notification.text(Notification.EXTRA_BIG_TEXT),
         )
         assertTrue(notificationOpensHome(notification.tapped()))
@@ -96,7 +96,7 @@ class ReminderNotifierTest {
         notifier.notify(notice(item("a", "整理欄位對照表"), item("b", DueReminder.FALLBACK_TITLE), item("c", "約對齊匯入欄位")))
 
         val notification = only()
-        assertEquals("今天到期 3 件", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("今天到期 3\u00A0件", notification.text(Notification.EXTRA_TITLE))
         assertEquals("整理欄位對照表、約對齊匯入欄位", notification.text(Notification.EXTRA_TEXT))
         assertTrue(notificationOpensHome(notification.tapped()))
         assertFalse(notification.publicVersion.everything(), "整理" in notification.publicVersion.everything())

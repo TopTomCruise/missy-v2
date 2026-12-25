@@ -71,7 +71,7 @@ class MorningNotificationJourneyTest : AccountSwitchTestBase() {
         alarm(account)
 
         val notification = morning().single()
-        assertEquals("今天先追 2 家", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("今天先追 2\u00A0家", notification.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("山霧美業：6 天沒有新往來", notification.extras.getString(Notification.EXTRA_TEXT))
 
         requireNotNull(activity).newIntent(shadowOf(notification.contentIntent).savedIntent)

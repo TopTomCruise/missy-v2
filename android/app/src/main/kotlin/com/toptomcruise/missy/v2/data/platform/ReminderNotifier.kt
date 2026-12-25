@@ -12,6 +12,7 @@ import android.service.notification.StatusBarNotification
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /**
  * 早上那一則（票 #432）：「今天先追」與今天到期的待辦併在一起。
@@ -102,12 +103,12 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
             val line = "${chase.brandName}：${chase.reason}"
             // 第一家那張卡本來就是今天到期的待辦時，上面已經講了。
             val others = notice.due.filter { it.todoId != chase.todoId }
-            val more = if (others.isEmpty()) "" else "\n今天到期 ${others.size} 件${named(others.map { it.title }, "：")}"
-            return Text("今天先追 ${chase.count} 家", line, "$line\n${chase.nextStep}$more")
+            val more = if (others.isEmpty()) "" else "\n今天到期 ${numberWithUnit(others.size, "件")}${named(others.map { it.title }, "：")}"
+            return Text("今天先追 ${numberWithUnit(chase.count, "家")}", line, "$line\n${chase.nextStep}$more")
         }
         notice.due.singleOrNull()?.let { return Text("今天到期", it.title) }
-        val titles = named(notice.due.map { it.title }, "").ifEmpty { "有 ${notice.due.size} 件待辦今天到期" }
-        return Text("今天到期 ${notice.due.size} 件", titles)
+        val titles = named(notice.due.map { it.title }, "").ifEmpty { "有 ${numberWithUnit(notice.due.size, "件")}待辦今天到期" }
+        return Text("今天到期 ${numberWithUnit(notice.due.size, "件")}", titles)
     }
 
     /** 有短主題的列出來；模型沒給的不重複列通用句。 */

@@ -299,7 +299,7 @@ class AccountSurfacesTest : AccountSwitchTestBase() {
         seedDueTodo(jia, "todo_jia_today_2", "2025-12-18")
         setClock(9)
         jia.rescheduleNow()
-        assertEquals("兩件併在同一則", "今天到期 2 件", posted().single().extras.getString("android.title"))
+        assertEquals("兩件併在同一則", "今天到期 2\u00A0件", posted().single().extras.getString("android.title"))
 
         // 完成已由雲端收下：提醒看的是收下後的卡片（送出時的失敗與重試由 TodoOnlineActionTest 守）。
         jia.vault.saveTodo(
