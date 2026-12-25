@@ -47,4 +47,15 @@ class MailReplyCoordinator(
         }
         return Outcome(fired = plan.ring.size, retryAtMs = plan.retryAtMs)
     }
+
+    fun nextCheckAtMs(): Long = MailNotice.nextCheckAtMs(clock.nowMs())
+
+    fun retryAfterFailureAtMs(): Long {
+        val now = clock.nowMs()
+        return minOf(MailNotice.nextCheckAtMs(now), now + FETCH_RETRY_MS)
+    }
+
+    companion object {
+        const val FETCH_RETRY_MS = 15 * 60_000L
+    }
 }

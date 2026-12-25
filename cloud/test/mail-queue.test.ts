@@ -253,13 +253,19 @@ describe("GET /v1/mails/waiting（等回覆清單）", () => {
     context.gmail.mails = [
       { id: "wait_1", threadId: "th_1", at: "2030-03-10T09:00:00", from: "Amy <amy@mist.example>", text: "請問報價單何時寄？" },
       { id: "info_1", threadId: "th_2", at: "2030-03-10T09:05:00", from: "Amy <amy@mist.example>", text: "收到，謝謝！" },
+      { id: "replied_1", threadId: "th_3", at: "2030-03-10T09:06:00", from: "Amy <amy@mist.example>", text: "請問下週有空嗎？" },
+      { id: "my_reply", threadId: "th_3", at: "2030-03-10T09:20:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "amy@mist.example" } },
     ];
     context.gmail.judge = (userMessage) =>
       userMessage.includes("報價單")
         ? { isCustomer: true, brandId: null, waitingForReply: true, summary: "詢問報價單何時寄出" }
-        : { isCustomer: true, brandId: null, waitingForReply: false, summary: "表達收到感謝" };
+        : userMessage.includes("下週有空")
+          ? { isCustomer: true, brandId: null, waitingForReply: true, summary: "詢問下週時間" }
+          : { isCustomer: true, brandId: null, waitingForReply: false, summary: "表達收到感謝" };
     vi.setSystemTime(at("2030-03-10T12:00:00"));
     await context.read();
+    // 寄件備份處理完之前不得放行；先跑完後續佇列讓 my_reply 生效。
+    await drainAlarms(context, "2030-03-10T12:10:00");
 
     // 寄件備份還沒處理完時：一律回空清單，避免對已回過的信誤響。
     await runInDurableObject(context.stub, (_instance, state) => {

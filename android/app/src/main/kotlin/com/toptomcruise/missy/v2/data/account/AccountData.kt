@@ -85,22 +85,29 @@ class AccountData internal constructor(
             val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
-        val waitingMails = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+        val waitingResult: Pair<Boolean, List<WaitingMail>> = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
             val fetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
-            withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+            val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+            if (fetched != null) true to fetched else false to emptyList()
+        } else {
+            true to emptyList()
+        }
+        val nextMailWakeMs = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+            if (waitingResult.first) mailReplies.nextCheckAtMs() else mailReplies.retryAfterFailureAtMs()
         } else {
             null
         }
-        rescheduleNow(waitingMails.orEmpty())
+        rescheduleNow(waitingResult.second, nextMailWakeMs)
     }
 
     /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
-    fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList()) {
+    fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList(), nextMailWakeMs: Long? = null) {
         surfaces.onlyFor(workspaceId) {
             val outcome = reminders.run()
             val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
-            if (retryAt != null && (outcome.nextAtMs == null || retryAt < outcome.nextAtMs)) {
-                reminders.ensureAlarmAt(retryAt)
+            val earliestMail = listOfNotNull(retryAt, nextMailWakeMs).minOrNull()
+            if (earliestMail != null && (outcome.nextAtMs == null || earliestMail < outcome.nextAtMs)) {
+                reminders.ensureAlarmAt(earliestMail)
             }
         }
     }

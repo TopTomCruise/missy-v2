@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.domain
 
 import com.toptomcruise.missy.v2.WaitingMail
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 
 /**
@@ -15,7 +16,20 @@ object MailNotice {
         val retryAtMs: Long?,
     )
 
+    private val CLOUD_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
+    /** 雲端固定檢查（台北 12:00／18:00）讀完後留緩衝叫醒手機拉一次等回覆清單。 */
+    private val CHECK_TIMES = listOf(LocalTime.of(12, 15), LocalTime.of(18, 15))
+
     fun keyOf(mailId: String): String = "mail:$mailId"
+
+    fun nextCheckAtMs(nowMs: Long): Long {
+        val now = Instant.ofEpochMilli(nowMs).atZone(CLOUD_ZONE)
+        val today = now.toLocalDate()
+        val laterToday = CHECK_TIMES
+            .map { today.atTime(it).atZone(CLOUD_ZONE).toInstant().toEpochMilli() }
+            .firstOrNull { it > nowMs }
+        return laterToday ?: today.plusDays(1).atTime(CHECK_TIMES.first()).atZone(CLOUD_ZONE).toInstant().toEpochMilli()
+    }
 
     fun titleOf(mail: WaitingMail): String {
         val brand = mail.brandDisplayName.trim()

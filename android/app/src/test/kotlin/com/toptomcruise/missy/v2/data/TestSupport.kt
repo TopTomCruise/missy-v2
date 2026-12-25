@@ -432,6 +432,16 @@ class FakeCloudApi : CloudApi {
     /** 讀了幾次今天那一份。 */
     @Volatile var briefReads = 0
 
+    /** 票 #433：雲端 `GET /v1/mails/waiting` 現在回的那一份。 */
+    @Volatile var waiting: com.toptomcruise.missy.v2.WaitingMailsResponse = com.toptomcruise.missy.v2.WaitingMailsResponse.getDefaultInstance()
+    @Volatile var waitingFailure: ApiException? = null
+
+    override suspend fun waitingMails(): com.toptomcruise.missy.v2.WaitingMailsResponse {
+        failIfExpired()
+        waitingFailure?.let { throw it }
+        return waiting
+    }
+
     override suspend fun morningBrief(): MorningBrief {
         failIfExpired()
         briefReads++

@@ -128,4 +128,33 @@ class MailNoticeTest {
         assertEquals(0, coordinator.process(listOf(mail("m_no_deal", at(9, 50), dealId = ""))).fired)
         assertEquals(1, coordinator.process(listOf(mail("m1", at(9, 50)))).fired)
     }
+
+    @Test
+    fun `錄音中先不響也不記成已響，照 NoticeRule 隔 15 分鐘再看`() {
+        val clock = FixedClock(at(14, 0))
+        val vault = testVault(clock)
+        val rang = mutableListOf<WaitingMail>()
+        var recording = true
+        val coordinator = MailReplyCoordinator(vault, { rang += it }, clock, { zone }, { true }, { Busy(recording = recording) })
+
+        val item = mail("m_rec", at(13, 55))
+        val wait = coordinator.process(listOf(item))
+        assertEquals(0, wait.fired)
+        assertEquals(at(14, 15), wait.retryAtMs)
+        assertTrue(rang.isEmpty())
+
+        recording = false
+        clock.now = at(14, 15)
+        val done = coordinator.process(listOf(item))
+        assertEquals(1, done.fired)
+        assertNull(done.retryAtMs)
+        assertEquals(1, rang.size)
+    }
+
+    @Test
+    fun `固定檢查叫醒時間排在台北 12_15 與 18_15`() {
+        assertEquals(at(12, 15), MailNotice.nextCheckAtMs(at(8, 0)))
+        assertEquals(at(18, 15), MailNotice.nextCheckAtMs(at(12, 15)))
+        assertEquals(at(12, 15, day.plusDays(1)), MailNotice.nextCheckAtMs(at(18, 15)))
+    }
 }

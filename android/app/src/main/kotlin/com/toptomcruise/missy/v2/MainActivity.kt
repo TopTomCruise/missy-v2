@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
 import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
+import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.DraftTab
@@ -31,6 +32,7 @@ import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import com.toptomcruise.missy.v2.ui.T1Screen
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -239,6 +241,9 @@ class MainActivity : ComponentActivity() {
         if (presenter.ui.value.screen == T1Screen.Recording) return
         presenter.closeMissy()
         presenter.openDealOf(brandId, dealId)
+        container.account?.let { account ->
+            container.scope.launch(Dispatchers.IO) { runCatching { account.repository.refreshBrandDeals(brandId) } }
+        }
     }
 
     /** 早上那一則回首頁看「今天先追」與今天到期的：收起對話面板、捲回最上面；正在錄音時留在錄音頁。 */
