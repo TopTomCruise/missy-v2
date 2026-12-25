@@ -94,9 +94,11 @@ class AccountData internal constructor(
         }
         val wake = checkMailWake()
         val watchRetry = if (surfaces.isCurrent(workspaceId)) {
-            val watchFetch = scope.async(Dispatchers.IO) { runCatching { repository.watches.refresh() }.getOrNull() }
+            val watchFetch = scope.async(Dispatchers.IO) {
+                if (surfaces.isCurrent(workspaceId)) runCatching { repository.watches.refresh() }.getOrNull() else null
+            }
             withTimeoutOrNull(MAIL_WAIT_MS) { watchFetch.await() }
-            repository.watches.dispatchPendingNotices().retryAtMs
+            if (surfaces.isCurrent(workspaceId)) repository.watches.dispatchPendingNotices().retryAtMs else null
         } else {
             null
         }

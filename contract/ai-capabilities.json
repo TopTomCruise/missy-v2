@@ -755,7 +755,6 @@
       "sources": [
         "android:T1Actions.sendChat",
         "android:ChatController.send",
-        "android:WatchCoordinator.create",
         "cloud:POST /v1/watches"
       ]
     },
@@ -764,7 +763,7 @@
       "ai": "human-only",
       "reason": "點卡片展開直接改天數、日期、時間、事件或結束日（#434）。",
       "sources": [
-        "android:WatchCoordinator.update",
+        "android:T1Actions.updateWatch",
         "cloud:POST /v1/watches/:watchId/update"
       ]
     },
@@ -773,7 +772,7 @@
       "ai": "human-only",
       "reason": "停掉盯著由使用者按卡片上的「停掉」（#434）。",
       "sources": [
-        "android:WatchCoordinator.stop",
+        "android:T1Actions.stopWatch",
         "cloud:POST /v1/watches/:watchId/stop"
       ]
     },
@@ -782,7 +781,7 @@
       "ai": "human-only",
       "reason": "停掉後按「復原」恢復盯著（#434）。",
       "sources": [
-        "android:WatchCoordinator.resume",
+        "android:T1Actions.resumeWatch",
         "cloud:POST /v1/watches/:watchId/resume"
       ]
     },
@@ -791,7 +790,8 @@
       "ai": "human-only",
       "reason": "剛建立後按「復原」取消，之後不會再響（#434）。",
       "sources": [
-        "android:WatchCoordinator.undoCreate",
+        "android:T1Actions.undoChatCard",
+        "android:ChatController.undo",
         "cloud:POST /v1/watches/:watchId/undo-create"
       ]
     },
@@ -799,8 +799,8 @@
       "action": "watch.triggerMeeting",
       "ai": "human-only",
       "reason": "手機既有行事曆同步偵測到改時間或取消時上報，地點、參加者與備註不離開手機（#434）。",
+      "noPhoneEntry": "由手機既有行事曆同步在背景偵測改時間或取消後自動上報，沒有手動按鈕。",
       "sources": [
-        "android:WatchCoordinator.onCalendarChanged",
         "cloud:POST /v1/watches/:watchId/trigger-meeting"
       ]
     },

@@ -129,8 +129,10 @@ class WatchCoordinator(
     suspend fun refresh(): List<WatchRule> {
         return try {
             val response = api.listWatches()
-            saveCached(response)
-            _watches.value = response.watchesList
+            if (response.watchesList != _watches.value) {
+                saveCached(response)
+                _watches.value = response.watchesList
+            }
             dispatchPendingNotices(response.watchesList)
             response.watchesList
         } catch (cancelled: CancellationException) {
@@ -212,6 +214,9 @@ class WatchCoordinator(
     fun dispatchPendingNotices(list: List<WatchRule> = _watches.value): WatchNotice.Plan {
         val activeNotifier = notifier ?: return WatchNotice.Plan(emptyList(), emptyList(), null)
         if (!notificationsAllowed()) return WatchNotice.Plan(emptyList(), emptyList(), null)
+        if (list.none { it.state == WatchState.WATCH_STATE_TRIGGERED && it.triggeredAtMs > 0L }) {
+            return WatchNotice.Plan(emptyList(), emptyList(), null)
+        }
         val now = clock.nowMs()
         val state = busy(now)
         val schedKeys = vault.settings().keys.filter { it.startsWith(SCHED_KEY_PREFIX) }.map { it.removePrefix(SCHED_KEY_PREFIX) }.toSet()
