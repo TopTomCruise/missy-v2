@@ -98,14 +98,15 @@ class ImportDealsTest {
     }
 
     @Test
-    fun `a date the model borrowed from another conversation in the same cell is dropped`() {
+    fun `a date in the same row is trusted unless the text starts with its own date or the date is missing or unclear`() {
         val item = read(listOf("山霧美業", "11/28 聊樣品；12/3 討論；寄了報價", "上週聊過")) {
             BrandImportDeal.newBuilder()
                 .addNotes(entry(1, "寄了報價", "11/28"))
                 .addNotes(entry(1, "11/28 聊樣品", "12/3"))
                 .addNotes(entry(1, "上週聊過", "上週"))
+                .addNotes(entry(1, "討論", "12/9"))
         }
-        assertEquals(listOf("", "", ""), item.deals.single().notes.map { it.date })
+        assertEquals(listOf("2026-11-28", "", "", ""), item.deals.single().notes.map { it.date })
     }
 
     @Test

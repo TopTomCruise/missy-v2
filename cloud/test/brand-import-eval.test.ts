@@ -68,24 +68,43 @@ describe("評分", () => {
     expect(score.fabricatedShown).toBe(1);
   });
 
-  it("日期抄錯、階段看錯、往來漏掉各自算；原格沒有的往來算編造", () => {
-    const rows = [{ row: 1, sheet: "", cells: ["山嵐茶行", "議價中", "10/3 初訪；10/21 寄樣品"] }];
+  it("日期抄錯、借用到沒日期的那筆、階段看錯、往來漏掉各自算；原格沒有的往來算編造", () => {
+    const rows = [{ row: 1, sheet: "", cells: ["山嵐茶行", "議價中", "10/3 初訪；10/21 寄樣品；談價格"] }];
     const want = {
       companies: [{
         name: "山嵐茶行",
         contacts: [],
-        deals: [{ stage: "NEGOTIATION" as const, notes: [{ text: "初訪", date: "10/3" }, { text: "寄樣品", date: "10/21" }], todos: [] }],
+        deals: [{ stage: "NEGOTIATION" as const, notes: [{ text: "初訪", date: "10/3" }, { text: "寄樣品", date: "10/21" }, { text: "談價格", date: "" }], todos: [] }],
       }],
     };
     const got = {
       headerRows: [],
       companies: [{
         name: "山嵐茶行", rows: [1], unsure: false, contacts: [], notes: [],
-        deals: [{ name: "", stage: 2, notes: [{ row: 1, text: "初訪", date: "10/21" }, { row: 1, text: "簽約了", date: "" }], todos: [] }],
+        deals: [{ name: "", stage: 2, notes: [{ row: 1, text: "初訪", date: "10/21" }, { row: 1, text: "談價格", date: "10/3" }, { row: 1, text: "簽約了", date: "" }], todos: [] }],
       }],
     };
     const score = scoreImport(want, rows, [got], { companies: got.companies, unclearRows: [] });
-    expect(score).toMatchObject({ stageWrong: 1, dateWrong: 1, entryMissed: 1, entryExtra: 1, fabricatedRaw: 1, dealMissed: 0, dealExtra: 0 });
+    expect(score).toMatchObject({ stageWrong: 1, dateWrong: 2, entryMissed: 1, entryExtra: 1, fabricatedRaw: 1, dealMissed: 0, dealExtra: 0 });
+  });
+
+  it("同一段字出現兩次、順序顛倒但各自對到正確日期，不算日期配錯", () => {
+    const rows = [{ row: 1, sheet: "", cells: ["山嵐茶行", "11/1 電話聯絡；11/15 電話聯絡"] }];
+    const want = {
+      companies: [{
+        name: "山嵐茶行",
+        contacts: [],
+        deals: [{ notes: [{ text: "電話聯絡", date: "11/1" }, { text: "電話聯絡", date: "11/15" }], todos: [] }],
+      }],
+    };
+    const got = {
+      headerRows: [],
+      companies: [{
+        name: "山嵐茶行", rows: [1], unsure: false, contacts: [], notes: [],
+        deals: [{ name: "", stage: 0, notes: [{ row: 1, text: "電話聯絡", date: "11/15" }, { row: 1, text: "電話聯絡", date: "11/1" }], todos: [] }],
+      }],
+    };
+    expect(scoreImport(want, rows, [got], { companies: got.companies, unclearRows: [] })).toMatchObject({ dateWrong: 0, entryMissed: 0, entryExtra: 0 });
   });
 
   it("漏掉的公司與多出的公司分開算", () => {

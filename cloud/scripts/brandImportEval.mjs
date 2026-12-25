@@ -82,7 +82,9 @@ function scoreEntries(wanted, actual, score) {
   const left = [...actual];
   for (const want of wanted) {
     const text = squeezed(want.text);
-    const at = left.findIndex((got) => squeezed(got.text).includes(text) || (squeezed(got.text) !== "" && text.includes(squeezed(got.text))));
+    const matches = (got) => squeezed(got.text).includes(text) || (squeezed(got.text) !== "" && text.includes(squeezed(got.text)));
+    let at = left.findIndex((got) => matches(got) && dateDigits(got.date) === dateDigits(want.date));
+    if (at < 0) at = left.findIndex(matches);
     if (at < 0) {
       score.entryMissed += 1;
       continue;
@@ -150,7 +152,7 @@ const SCORE_KEYS = [
 ];
 const SCORE_LABELS = [
   "填錯欄", "漏填欄", "漏公司", "多公司", "漏備註", "漏看不懂列", "模型編造", "畫面編造",
-  "漏商機", "多商機", "階段錯", "漏往來待辦", "多往來待辦", "日期錯",
+  "漏商機", "多商機", "階段錯", "漏往來待辦", "多往來待辦", "日期配錯",
 ];
 
 async function runCase(client, brandImport, item) {

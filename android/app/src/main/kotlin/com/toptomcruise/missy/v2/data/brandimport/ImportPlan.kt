@@ -210,8 +210,9 @@ fun readImport(
             if (first != null && first.companyPhone.isEmpty() && !isMobile(number)) contacts[0] = first.with(number)
             else contacts.add(ImportedContact("").with(number))
         }
-        // 打成一串的日期已經進了日期欄，不算沒帶上的號碼。
-        val dated = talks.flatMap { it.notes + it.todos }.mapTo(mutableSetOf()) { it.date }
+        val writtenDeals = talks.map { it.writable(today) }
+        // 打成一串的日期已經進了日期欄，不算沒帶上的號碼；未來往來清掉日期後要列出來。
+        val dated = writtenDeals.flatMap { it.notes + it.todos }.mapTo(mutableSetOf()) { it.date }
         claimed += own.map { it.row }
         items += ImportItem(
             id = items.size,
@@ -221,7 +222,7 @@ fun readImport(
             unsure = company.unsure,
             sheet = rows.firstOrNull { it.row == source.row }?.sheet.orEmpty(),
             heldNumbers = unplaced(mentioned, contacts).filterNot { number -> importDate(number, today)?.let { "$it" in dated } == true },
-            deals = talks.map { it.writable(today) },
+            deals = writtenDeals,
             sources = own.map { row -> row.cells.filter(String::isNotEmpty).joinToString(" ") },
         )
     }

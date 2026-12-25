@@ -165,6 +165,9 @@ private fun spans(source: String): List<Span> {
 }
 
 private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
+    val dateSpans = DATE_SPAN_IN_RUN.findAll(text.substring(range.first, range.last + 1))
+        .map { (range.first + it.range.first)..(range.first + it.range.last) }
+        .toList()
     val out = mutableListOf<Pair<Int, Int>>()
     var start = range.first
     var lastDigit = range.first
@@ -181,7 +184,9 @@ private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
             }
             digits += 1
             lastDigit = at
-        } else if (char in LIST_SEPARATOR && digits >= 8) {
+        } else if (dateSpans.any { at in it }) {
+            continue
+        } else if (char in LIST_SEPARATOR && (digits >= 8 || dateSpans.any { it.last + 1 == at })) {
             cut = true
         } else if (isBreak(char) && splitsHere(text.substring(start, lastDigit + 1), text.substring(at + 1))) {
             cut = true
@@ -193,12 +198,14 @@ private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
 
 private fun isBreak(char: Char) = char.isWhitespace() || char == '、' || char == ',' || char == '|'
 
+private const val DAY = "(?:3[01]|[12]\\d|0?[1-9])"
 private const val MONTH_DAY = "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])"
 private const val FULL_DATE = "$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
-/** 檔期起訖（11/28-12/3）是日期不是號碼。 */
-private const val SPAN_OF_DATES = "(?:$FULL_DATE|$MONTH_DAY) ?[\\-~] ?(?:$FULL_DATE|$MONTH_DAY)"
+/** 檔期起訖（11/28-12/3、2026/11/28-2026/12/3、2026/11/28-12/3、2026/12/5-7）是日期不是號碼。 */
+private const val SPAN_OF_DATES = "(?:$FULL_DATE|$MONTH_DAY) ?[\\-~] ?(?:$FULL_DATE|$MONTH_DAY|$DAY)"
 private val DATE_RANGE = Regex(SPAN_OF_DATES)
 private val DATE_TOKEN = Regex("$SPAN_OF_DATES|$FULL_DATE|$MONTH_DAY")
+private val DATE_SPAN_IN_RUN = Regex("(?<!\\d)(?:$SPAN_OF_DATES|$FULL_DATE|$MONTH_DAY)(?!\\d)")
 private val DATE_OR_TIME_AHEAD = Regex("^[\\s、,|]*(?:(?:$FULL_DATE|$MONTH_DAY)(?!\\d)|\\d{1,2}:\\d\\d)")
 private val MOBILE_AHEAD = Regex("^[\\s、,|]*(?:09\\d\\d[ \\-.]?\\d{3}[ \\-.]?\\d{3}|\\+ ?886)")
 private val TOKEN_BREAK = Regex("[\\s、,|]+")
