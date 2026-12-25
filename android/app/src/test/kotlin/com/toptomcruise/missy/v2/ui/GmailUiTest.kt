@@ -143,6 +143,7 @@ class GmailUiTest {
         waitForTag("gmail-connect")
         assertTrue(textExists("Gmail"))
         assertTrue(textExists("連接 Gmail"))
+        assertTrue(textExists(GMAIL_READING_NOTICE))
         assertTrue("其他設定照常", textExists("登出所有裝置"))
         assertEquals("示意稿的待歸案來信列是 #61，這張不顯示", 0, countText("待歸案來信"))
         assertEquals("未連接不顯示 email", 0, countText(email))
@@ -159,6 +160,7 @@ class GmailUiTest {
         waitForText("客戶來信")
         waitForText("Gmail 未連接")
         waitForText("連接 Gmail，讓 Missy 讀這家客戶的來信")
+        waitForText(GMAIL_READING_NOTICE)
         waitForText("五店同月上線")
         waitForText("整理 POS 欄位對照表")
         assertEquals(0, authRequests)
@@ -195,6 +197,7 @@ class GmailUiTest {
         clickTag("gmail-disconnect")
         waitForText("中斷 Gmail 連接？")
         waitForText("Missy 不再讀取你的 Gmail 信件。")
+        waitForText("從信裡記下的來信（寄件人、日期和信的開頭）會一起刪掉。")
         waitForText("案情、事實與待辦都會留著。")
         clickTag("gmail-disconnect-cancel", scroll = false)
         waitForTextGone("中斷 Gmail 連接？")
@@ -719,6 +722,66 @@ class GmailUiTest {
             scope = scope,
             zone = { taipei },
             gmailApi = api,
+        )
+    }
+
+    /** 票 #433：中斷後不留從信裡讀來的資料。 */
+    @Test
+    fun `中斷後商機往來裡從信讀來的那一列消失，自己寫的紀錄留著`() {
+        seedBrandDeal()
+        seedMailAndNote()
+        setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED, email)
+        show()
+        openSettings()
+        clickTag("gmail-disconnect")
+        waitForText("中斷 Gmail 連接？")
+        clickTag("gmail-disconnect-confirm", scroll = false)
+        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+
+        openBrand()
+
+        waitForTag("timeline:note_1")
+        assertEquals(0, countTag("timeline:mail_1"))
+        assertEquals("「上次聯絡」退回自己寫的紀錄那天", "2026-12-01", vault.deal(dealId)!!.lastNoteOn)
+    }
+
+    @Test
+    fun `授權過期時設定頁除了重新連接也能中斷，從信讀來的一樣刪掉`() {
+        seedBrandDeal()
+        seedMailAndNote()
+        setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
+        show()
+        openSettings()
+        waitForTag("gmail-connect")
+        clickTag("gmail-disconnect")
+        waitForText("中斷 Gmail 連接？")
+        clickTag("gmail-disconnect-confirm", scroll = false)
+        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        assertEquals(1, cloud.gmailDisconnectCalls)
+
+        openBrand()
+
+        waitForTag("timeline:note_1")
+        assertEquals(0, countTag("timeline:mail_1"))
+    }
+
+    private fun seedMailAndNote() {
+        val snapshot = vault.dealSnapshot(dealId)!!
+        val deal = snapshot.deal.toBuilder().setLastNoteOn("2026-12-12").build()
+        vault.saveDeal(deal)
+        vault.saveDealSnapshot(
+            snapshot.toBuilder()
+                .setDeal(deal)
+                .addNotes(
+                    com.toptomcruise.missy.v2.DealNote.newBuilder()
+                        .setNoteId("note_1").setDealId(dealId).setText("自己寫的拜訪紀錄").setOccurredOn("2026-12-01").setRevision(1),
+                )
+                .addMails(
+                    com.toptomcruise.missy.v2.MailRecord.newBuilder()
+                        .setMailId("mail_1").setSenderName("王經理").setSenderEmail("wang@qinghe.example")
+                        .setReceivedOn("2026-12-12").setExcerpt("報價可以分兩期付嗎？"),
+                )
+                .build(),
         )
     }
 

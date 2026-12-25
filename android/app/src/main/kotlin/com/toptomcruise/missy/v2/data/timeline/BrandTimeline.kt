@@ -13,14 +13,14 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /** 商機頁「往來」（票 #396）：節點來源與排法。排序、「今天」節點與相隔天數照 V0 `BrandScreens.kt`。 */
-enum class TimelineKind { MEETING, CALL, LINE_CALL, NOTE, UPDATE }
+enum class TimelineKind { MEETING, CALL, LINE_CALL, NOTE, UPDATE, MAIL }
 
 data class TimelineItem(
     val kind: TimelineKind,
     val date: LocalDate,
     /** 同一天內的先後。 */
     val atMs: Long,
-    /** 會議標題、通話對方或紀錄全文；更新狀況是空字串。 */
+    /** 會議標題、通話對方、寄件人或紀錄全文；更新狀況是空字串。 */
     val title: String = "",
     val durationMs: Long = 0,
     val hasTranscript: Boolean = false,
@@ -35,6 +35,10 @@ data class TimelineItem(
     val imported: Boolean = false,
     /** 原文看不出哪一天：[date] 沒有意義，排在最底下。 */
     val undated: Boolean = false,
+    /** 來信（票 #433）：唯讀。 */
+    val mailId: String = "",
+    /** 客戶原話的開頭一句。 */
+    val excerpt: String = "",
 )
 
 /** 往來脊上的一個節點；[item] 是 null 就是「今天」。 */
@@ -136,7 +140,14 @@ fun dealTimeline(vault: Vault, dealId: String, nowMs: Long, zone: ZoneId): List<
         val at = update.createdAt.toEpochMs()
         TimelineItem(TimelineKind.UPDATE, day(at, zone), at, suggestionId = update.suggestionId, updateCount = update.itemsCount)
     }
-    return meetings + notes + updates
+    val mails = snapshot.mailsList.mapNotNull { mail ->
+        val date = parsedDate(mail.receivedOn) ?: return@mapNotNull null
+        TimelineItem(
+            TimelineKind.MAIL, date, date.atStartOfDay(zone).toInstant().toEpochMilli(),
+            title = mail.senderName, mailId = mail.mailId, excerpt = mail.excerpt,
+        )
+    }
+    return meetings + notes + updates + mails
 }
 
 /** 每個品牌最後一次聯絡：會議、通話、LINE 與手動紀錄，今天以前的；更新狀況不算。 */

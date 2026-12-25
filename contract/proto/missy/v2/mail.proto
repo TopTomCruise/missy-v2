@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 客戶來信記成的一筆往來（票 #433）。信件全文不在契約裡：只有寄件人、日期與一句短句。
+message MailRecord {
+  string mail_id = 1;
+  string sender_name = 2;
+  string sender_email = 3;
+  string received_on = 4; // YYYY-MM-DD（Asia/Taipei）
+  string excerpt = 5; // 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
+}

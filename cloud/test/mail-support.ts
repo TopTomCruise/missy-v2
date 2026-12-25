@@ -1,0 +1,215 @@
+/**
+ * 票 #433 的假 Gmail：照 Gmail API 的回應形狀（messages.list／messages.get format=full）與
+ * Google 的 token 端點。信全部是虛構的，不打真的 Google。
+ */
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { vi } from "vitest";
+
+import { workspaceForGoogleAccount } from "../src/google";
+import { at } from "./morning-brief-support";
+import { call, createDeal, makeApp, tokenFor, type BrandJson } from "./support";
+
+export const GMAIL_BINDINGS = {
+  GOOGLE_OAUTH_CLIENT_ID: "missy-test.apps.googleusercontent.com",
+  GOOGLE_OAUTH_CLIENT_SECRET: "test-web-client-secret",
+  GMAIL_TOKEN_ENCRYPTION_KEY: "test-gmail-token-encryption-key-not-real",
+} as const;
+
+export interface FakeMail {
+  readonly id: string;
+  /** 收件時間（台北）。 */
+  readonly at: string;
+  readonly from: string;
+  readonly subject?: string;
+  readonly text?: string;
+  readonly labels?: readonly string[];
+  readonly headers?: Readonly<Record<string, string>>;
+  /** 要自己拼 MIME 結構時用；給了就不看 `text`。 */
+  readonly payload?: Record<string, unknown>;
+}
+
+export const base64Url = (value: string, padded = false): string => {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  const encoded = btoa(binary).replaceAll("+", "-").replaceAll("/", "_");
+  return padded ? encoded : encoded.replace(/=+$/, "");
+};
+
+export const textPart = (mimeType: string, value: string, extra: Record<string, unknown> = {}) => ({
+  mimeType,
+  filename: "",
+  headers: [{ name: "Content-Type", value: `${mimeType}; charset="UTF-8"` }],
+  body: { size: value.length, data: base64Url(value) },
+  ...extra,
+});
+
+function wire(mail: FakeMail): Record<string, unknown> {
+  const payload = mail.payload ?? textPart("text/plain", mail.text ?? "");
+  const headers = [
+    { name: "From", value: mail.from },
+    { name: "Subject", value: mail.subject ?? "" },
+    ...Object.entries(mail.headers ?? {}).map(([name, value]) => ({ name, value })),
+    ...((payload["headers"] as { name: string; value: string }[] | undefined) ?? []),
+  ];
+  return {
+    id: mail.id,
+    threadId: `t_${mail.id}`,
+    labelIds: mail.labels ?? ["INBOX", "UNREAD"],
+    internalDate: String(at(mail.at)),
+    snippet: (mail.text ?? "").slice(0, 100),
+    payload: { ...payload, headers },
+  };
+}
+
+export interface FakeGmail {
+  mails: FakeMail[];
+  /** 每一次打 Gmail 的 `路徑?查詢`。 */
+  readonly requests: string[];
+  refreshes: number;
+  /** 回 `invalid_grant`＝使用者在 Google 那邊撤銷了授權。 */
+  revokedByUser: boolean;
+  /** 一次性插隊：回 Response 就用它取代正常回應；回 null 走預設。 */
+  intercept: ((url: URL) => Response | Promise<Response | null> | null) | null;
+  /** 一頁最多幾封（模擬翻頁）。 */
+  pageSize: number;
+  readonly gets: () => string[];
+  readonly fetch: typeof fetch;
+}
+
+export function fakeGmail(subject: string, email: string): FakeGmail {
+  const requests: string[] = [];
+  const json = (value: unknown, status = 200): Response => Response.json(value, { status });
+  const fake: FakeGmail = {
+    mails: [],
+    requests,
+    refreshes: 0,
+    revokedByUser: false,
+    intercept: null,
+    pageSize: 25,
+    gets: () => requests.flatMap((request) => /\/messages\/([^?]+)/.exec(request)?.[1] ?? []),
+    fetch: async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.hostname === "oauth2.googleapis.com") {
+        const form = new URLSearchParams(String(init?.body ?? ""));
+        if (url.pathname === "/revoke") return json({});
+        if (form.get("grant_type") === "refresh_token") {
+          if (fake.revokedByUser) return json({ error: "invalid_grant" }, 400);
+          fake.refreshes += 1;
+          return json({ access_token: `ya29.refreshed-${fake.refreshes}`, expires_in: 3600 });
+        }
+        return json({
+          access_token: "ya29.first",
+          refresh_token: "1//refresh",
+          scope: "https://www.googleapis.com/auth/gmail.readonly",
+          expires_in: 3600,
+        });
+      }
+      if (url.hostname === "openidconnect.googleapis.com") return json({ sub: subject, email });
+      if (url.hostname !== "gmail.googleapis.com") throw new Error(`假 Gmail 不認得 ${url.hostname}`);
+      requests.push(`${url.pathname}${url.search}`);
+      const forced = await fake.intercept?.(url);
+      if (forced) return forced;
+      const id = /\/messages\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (id !== undefined) {
+        const mail = fake.mails.find((entry) => entry.id === id);
+        return mail === undefined ? json({ error: { code: 404 } }, 404) : json(wire(mail));
+      }
+      const q = url.searchParams.get("q") ?? "";
+      const after = Number(/after:(\d+)/.exec(q)?.[1] ?? 0) * 1000;
+      const before = Number(/before:(\d+)/.exec(q)?.[1] ?? Number.MAX_SAFE_INTEGER) * 1000;
+      const matched = fake.mails
+        .filter((mail) => at(mail.at) >= after && at(mail.at) < before)
+        .sort((a, b) => at(b.at) - at(a.at));
+      const size = Math.min(fake.pageSize, Number(url.searchParams.get("maxResults") ?? 100));
+      // 記號帶流水號：每次列出的下一頁記號都不一樣，像 Gmail 一樣不能猜。
+      const start = Number((url.searchParams.get("pageToken") ?? "0").split(":")[0]);
+      const page = matched.slice(start, start + size);
+      return json({
+        ...(page.length === 0 ? {} : { messages: page.map((mail) => ({ id: mail.id, threadId: `t_${mail.id}` })) }),
+        ...(start + size < matched.length ? { nextPageToken: `${start + size}:${requests.length}` } : {}),
+        resultSizeEstimate: matched.length,
+      });
+    },
+  };
+  return fake;
+}
+
+export interface MailJson {
+  mailId: string;
+  senderName: string;
+  senderEmail: string;
+  receivedOn: string;
+  excerpt?: string;
+}
+
+let sequence = 0;
+
+/** 一個登入帳號＋一個假信箱。`connect()` 走正式的連接端點。 */
+export async function mailSetup() {
+  sequence += 1;
+  const subject = `google-sub-mail-${sequence}`;
+  const email = "tom@qinghe.example";
+  const workspace = await workspaceForGoogleAccount(subject);
+  const token = await tokenFor(workspace, undefined, 90 * 24 * 60 * 60);
+  const gmail = fakeGmail(subject, email);
+  vi.stubGlobal("fetch", gmail.fetch);
+  const app = makeApp({ googleFetch: gmail.fetch, now: () => Date.now() });
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  const next = () => `cm_mail_${sequence}_${(sequence += 1)}`;
+  const mutation = (entityId: string, baseRevision = "0") => ({
+    workspace_id: workspace,
+    client_mutation_id: next(),
+    entity_id: entityId,
+    base_revision: baseRevision,
+  });
+  const context = {
+    app,
+    workspace,
+    token,
+    stub,
+    gmail,
+    mutation,
+    async connect(clientMutationId = next()) {
+      const result = await call<{ state: string }>(app, "POST", "/v1/gmail/connection", {
+        token,
+        bindings: GMAIL_BINDINGS,
+        json: { client_mutation_id: clientMutationId, server_auth_code: "4/code" },
+      });
+      if (result.status !== 200) throw new Error(`連接失敗 ${result.status} ${JSON.stringify(result.body)}`);
+    },
+    disconnect: () => call(app, "DELETE", "/v1/gmail/connection", { token, bindings: GMAIL_BINDINGS }),
+    async connectionState() {
+      const result = await call<{ state: string }>(app, "GET", "/v1/gmail/connection", { token, bindings: GMAIL_BINDINGS });
+      return result.body.state;
+    },
+    async brand(name: string) {
+      const brand = await call<BrandJson>(app, "POST", "/v1/brands", { token, json: { request_id: `req_${next()}`, display_name: name } });
+      return brand.body.brandId;
+    },
+    async deal(brandName: string, dealName: string) {
+      const brandId = await context.brand(brandName);
+      const deal = await createDeal(app, token, workspace, next(), dealName, brandId);
+      return { brandId, dealId: deal.dealId };
+    },
+    async contact(brandIds: readonly string[], name: string, address: string) {
+      const result = await call(app, "POST", "/v1/contacts", {
+        token,
+        json: { mutation: mutation(workspace), brand_ids: brandIds, name, email: address, title: "" },
+      });
+      if (result.status !== 201) throw new Error(`建聯絡人失敗 ${result.status} ${JSON.stringify(result.body)}`);
+    },
+    /** 鬧鐘響一次：背景讀一輪信。 */
+    read: () => runDurableObjectAlarm(stub),
+    alarmAt: () => runInDurableObject(stub, (_instance, state) => state.storage.getAlarm()),
+    async snapshot(dealId: string) {
+      const result = await call<{ mails?: MailJson[]; deal: { lastNoteOn?: string } }>(app, "GET", `/v1/deals/${dealId}`, { token });
+      if (result.status !== 200) throw new Error(`讀商機失敗 ${result.status} ${JSON.stringify(result.body)}`);
+      return result.body;
+    },
+    async mails(dealId: string) {
+      return (await context.snapshot(dealId)).mails ?? [];
+    },
+  };
+  return context;
+}

@@ -40,6 +40,7 @@ private static final long serialVersionUID = 0L;
     notes_ = java.util.Collections.emptyList();
     appliedUpdates_ = java.util.Collections.emptyList();
     meddic_ = java.util.Collections.emptyList();
+    mails_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -499,6 +500,67 @@ private static final long serialVersionUID = 0L;
     return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
   }
 
+  public static final int MAILS_FIELD_NUMBER = 11;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.MailRecord> mails_;
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.MailRecord> getMailsList() {
+    return mails_;
+  }
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.MailRecordOrBuilder> 
+      getMailsOrBuilderList() {
+    return mails_;
+  }
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  @java.lang.Override
+  public int getMailsCount() {
+    return mails_.size();
+  }
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.MailRecord getMails(int index) {
+    return mails_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.MailRecordOrBuilder getMailsOrBuilder(
+      int index) {
+    return mails_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -542,6 +604,9 @@ private static final long serialVersionUID = 0L;
     }
     if (((bitField0_ & 0x00000004) != 0)) {
       output.writeMessage(10, getProgress());
+    }
+    for (int i = 0; i < mails_.size(); i++) {
+      output.writeMessage(11, mails_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -595,6 +660,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(10, getProgress());
     }
+    for (int i = 0; i < mails_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, mails_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -639,6 +708,8 @@ private static final long serialVersionUID = 0L;
       if (!getProgress()
           .equals(other.getProgress())) return false;
     }
+    if (!getMailsList()
+        .equals(other.getMailsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -687,6 +758,10 @@ private static final long serialVersionUID = 0L;
     if (hasProgress()) {
       hash = (37 * hash) + PROGRESS_FIELD_NUMBER;
       hash = (53 * hash) + getProgress().hashCode();
+    }
+    if (getMailsCount() > 0) {
+      hash = (37 * hash) + MAILS_FIELD_NUMBER;
+      hash = (53 * hash) + getMailsList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -830,6 +905,7 @@ private static final long serialVersionUID = 0L;
         internalGetMeddicFieldBuilder();
         internalGetExpectedCloseFieldBuilder();
         internalGetProgressFieldBuilder();
+        internalGetMailsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -889,6 +965,13 @@ private static final long serialVersionUID = 0L;
         progressBuilder_.dispose();
         progressBuilder_ = null;
       }
+      if (mailsBuilder_ == null) {
+        mails_ = java.util.Collections.emptyList();
+      } else {
+        mails_ = null;
+        mailsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000400);
       return this;
     }
 
@@ -966,6 +1049,15 @@ private static final long serialVersionUID = 0L;
         result.meddic_ = meddic_;
       } else {
         result.meddic_ = meddicBuilder_.build();
+      }
+      if (mailsBuilder_ == null) {
+        if (((bitField0_ & 0x00000400) != 0)) {
+          mails_ = java.util.Collections.unmodifiableList(mails_);
+          bitField0_ = (bitField0_ & ~0x00000400);
+        }
+        result.mails_ = mails_;
+      } else {
+        result.mails_ = mailsBuilder_.build();
       }
     }
 
@@ -1166,6 +1258,32 @@ private static final long serialVersionUID = 0L;
       if (other.hasProgress()) {
         mergeProgress(other.getProgress());
       }
+      if (mailsBuilder_ == null) {
+        if (!other.mails_.isEmpty()) {
+          if (mails_.isEmpty()) {
+            mails_ = other.mails_;
+            bitField0_ = (bitField0_ & ~0x00000400);
+          } else {
+            ensureMailsIsMutable();
+            mails_.addAll(other.mails_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.mails_.isEmpty()) {
+          if (mailsBuilder_.isEmpty()) {
+            mailsBuilder_.dispose();
+            mailsBuilder_ = null;
+            mails_ = other.mails_;
+            bitField0_ = (bitField0_ & ~0x00000400);
+            mailsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetMailsFieldBuilder() : null;
+          } else {
+            mailsBuilder_.addAllMessages(other.mails_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1289,6 +1407,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000200;
               break;
             } // case 82
+            case 90: {
+              com.toptomcruise.missy.v2.MailRecord m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.MailRecord.parser(),
+                      extensionRegistry);
+              if (mailsBuilder_ == null) {
+                ensureMailsIsMutable();
+                mails_.add(m);
+              } else {
+                mailsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 90
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3338,6 +3469,318 @@ private static final long serialVersionUID = 0L;
         progress_ = null;
       }
       return progressBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.MailRecord> mails_ =
+      java.util.Collections.emptyList();
+    private void ensureMailsIsMutable() {
+      if (!((bitField0_ & 0x00000400) != 0)) {
+        mails_ = new java.util.ArrayList<com.toptomcruise.missy.v2.MailRecord>(mails_);
+        bitField0_ |= 0x00000400;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.MailRecord, com.toptomcruise.missy.v2.MailRecord.Builder, com.toptomcruise.missy.v2.MailRecordOrBuilder> mailsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.MailRecord> getMailsList() {
+      if (mailsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(mails_);
+      } else {
+        return mailsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public int getMailsCount() {
+      if (mailsBuilder_ == null) {
+        return mails_.size();
+      } else {
+        return mailsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public com.toptomcruise.missy.v2.MailRecord getMails(int index) {
+      if (mailsBuilder_ == null) {
+        return mails_.get(index);
+      } else {
+        return mailsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder setMails(
+        int index, com.toptomcruise.missy.v2.MailRecord value) {
+      if (mailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMailsIsMutable();
+        mails_.set(index, value);
+        onChanged();
+      } else {
+        mailsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder setMails(
+        int index, com.toptomcruise.missy.v2.MailRecord.Builder builderForValue) {
+      if (mailsBuilder_ == null) {
+        ensureMailsIsMutable();
+        mails_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        mailsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder addMails(com.toptomcruise.missy.v2.MailRecord value) {
+      if (mailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMailsIsMutable();
+        mails_.add(value);
+        onChanged();
+      } else {
+        mailsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder addMails(
+        int index, com.toptomcruise.missy.v2.MailRecord value) {
+      if (mailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureMailsIsMutable();
+        mails_.add(index, value);
+        onChanged();
+      } else {
+        mailsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder addMails(
+        com.toptomcruise.missy.v2.MailRecord.Builder builderForValue) {
+      if (mailsBuilder_ == null) {
+        ensureMailsIsMutable();
+        mails_.add(builderForValue.build());
+        onChanged();
+      } else {
+        mailsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder addMails(
+        int index, com.toptomcruise.missy.v2.MailRecord.Builder builderForValue) {
+      if (mailsBuilder_ == null) {
+        ensureMailsIsMutable();
+        mails_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        mailsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder addAllMails(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.MailRecord> values) {
+      if (mailsBuilder_ == null) {
+        ensureMailsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, mails_);
+        onChanged();
+      } else {
+        mailsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder clearMails() {
+      if (mailsBuilder_ == null) {
+        mails_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000400);
+        onChanged();
+      } else {
+        mailsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public Builder removeMails(int index) {
+      if (mailsBuilder_ == null) {
+        ensureMailsIsMutable();
+        mails_.remove(index);
+        onChanged();
+      } else {
+        mailsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public com.toptomcruise.missy.v2.MailRecord.Builder getMailsBuilder(
+        int index) {
+      return internalGetMailsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public com.toptomcruise.missy.v2.MailRecordOrBuilder getMailsOrBuilder(
+        int index) {
+      if (mailsBuilder_ == null) {
+        return mails_.get(index);  } else {
+        return mailsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.MailRecordOrBuilder> 
+         getMailsOrBuilderList() {
+      if (mailsBuilder_ != null) {
+        return mailsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(mails_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public com.toptomcruise.missy.v2.MailRecord.Builder addMailsBuilder() {
+      return internalGetMailsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.MailRecord.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public com.toptomcruise.missy.v2.MailRecord.Builder addMailsBuilder(
+        int index) {
+      return internalGetMailsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.MailRecord.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.MailRecord.Builder> 
+         getMailsBuilderList() {
+      return internalGetMailsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.MailRecord, com.toptomcruise.missy.v2.MailRecord.Builder, com.toptomcruise.missy.v2.MailRecordOrBuilder> 
+        internalGetMailsFieldBuilder() {
+      if (mailsBuilder_ == null) {
+        mailsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.MailRecord, com.toptomcruise.missy.v2.MailRecord.Builder, com.toptomcruise.missy.v2.MailRecordOrBuilder>(
+                mails_,
+                ((bitField0_ & 0x00000400) != 0),
+                getParentForChildren(),
+                isClean());
+        mails_ = null;
+      }
+      return mailsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealSnapshot)

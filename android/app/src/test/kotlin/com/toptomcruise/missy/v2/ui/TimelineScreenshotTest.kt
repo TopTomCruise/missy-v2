@@ -63,6 +63,10 @@ class TimelineScreenshotTest {
                 ),
                 TimelineItem(TimelineKind.MEETING, LocalDate.parse("2026-11-02"), 2, durationMs = 3_720_000, draftId = "draft_2"),
                 TimelineItem(TimelineKind.LINE_CALL, LocalDate.parse("2026-10-28"), 1, durationMs = 45_000, draftId = "draft_3"),
+                TimelineItem(
+                    TimelineKind.MAIL, LocalDate.parse("2026-10-20"), 0, title = "山霧美業採購王經理",
+                    excerpt = "想請問年度方案如果改成分兩期付款，第一期最晚什麼時候要付清？", mailId = "mail_1",
+                ),
             ),
             today,
         ),

@@ -662,6 +662,105 @@ public object DealSnapshotKt {
 
     public val DealSnapshotKt.Dsl.progressOrNull: com.toptomcruise.missy.v2.DealProgress?
       get() = _builder.progressOrNull
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class MailsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     */
+     public val mails: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.mailsList
+      )
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     * @param value The mails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.add(value: com.toptomcruise.missy.v2.MailRecord) {
+      _builder.addMails(value)
+    }
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     * @param value The mails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignMails")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.plusAssign(value: com.toptomcruise.missy.v2.MailRecord) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     * @param values The mails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.MailRecord>) {
+      _builder.addAllMails(values)
+    }
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     * @param values The mails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllMails")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.MailRecord>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     * @param index The index to set the value at.
+     * @param value The mails to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setMails")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.MailRecord) {
+      _builder.setMails(index, value)
+    }
+    /**
+     * ```
+     * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+     * ```
+     *
+     * `repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.clear() {
+      _builder.clearMails()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

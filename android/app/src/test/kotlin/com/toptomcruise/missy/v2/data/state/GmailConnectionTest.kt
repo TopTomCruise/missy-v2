@@ -88,6 +88,28 @@ class GmailConnectionTest {
     // ------------------------------------------------------------ 狀態
 
     @Test
+    fun `別支手機中斷後，這支查到未連接就清掉快取的來信；授權過期不清`() = runBlocking {
+        val deal = com.toptomcruise.missy.v2.Deal.newBuilder()
+            .setWorkspaceId(workspace).setDealId("deal_1").setBrandId("brand_1").setShortName("五店擴點").setRevision(1).build()
+        vault.saveDeal(deal)
+        vault.saveDealSnapshot(
+            com.toptomcruise.missy.v2.DealSnapshot.newBuilder()
+                .setWorkspaceId(workspace)
+                .setDeal(deal)
+                .addMails(com.toptomcruise.missy.v2.MailRecord.newBuilder().setMailId("mail_1").setReceivedOn("2026-12-12"))
+                .build(),
+        )
+
+        cloud.seedGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, "tom@qinghe.example")
+        repository.refreshGmailConnection()
+        assertEquals("授權過期只是要重新連接", 1, vault.dealSnapshot("deal_1")!!.mailsCount)
+
+        cloud.seedGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED, "")
+        repository.refreshGmailConnection()
+        assertEquals(0, vault.dealSnapshot("deal_1")!!.mailsCount)
+    }
+
+    @Test
     fun `狀態端點三態照雲端顯示，未連接不帶 email`() = runBlocking {
         cloud.seedGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED, "")
         assertTrue(repository.refreshGmailConnection())

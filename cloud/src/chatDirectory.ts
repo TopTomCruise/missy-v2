@@ -106,7 +106,7 @@ function standing(stages: readonly DealStage[]): DealStage {
   return stages.includes(DealStage.WON) ? DealStage.WON : DealStage.LOST;
 }
 
-/** 每個品牌最後一次聯絡：會議與手動紀錄，今天以後的不算。 */
+/** 每個品牌最後一次聯絡：會議、手動紀錄與來信，今天以後的不算。 */
 export function lastContacts(sql: SqlExecutor, nowMs: number): Map<string, string> {
   const today = taipeiDay.format(nowMs);
   const last = new Map<string, string>();
@@ -118,6 +118,7 @@ export function lastContacts(sql: SqlExecutor, nowMs: number): Map<string, strin
   }
   const notes = "SELECT deal.brand_id AS brand_id, deal_note.occurred_on AS day FROM deal_note JOIN deal ON deal.deal_id = deal_note.deal_id";
   for (const row of rowsOf(sql, notes)) touch(textOf(row, "brand_id"), textOf(row, "day"));
+  for (const row of rowsOf(sql, "SELECT brand_id, day FROM mail_record")) touch(textOf(row, "brand_id"), textOf(row, "day"));
   return last;
 }
 

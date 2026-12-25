@@ -6,6 +6,7 @@ import "google/protobuf/timestamp.proto";
 import "missy/v2/deal_update.proto";
 import "missy/v2/deal_progress.proto";
 import "missy/v2/expected_close.proto";
+import "missy/v2/mail.proto";
 import "missy/v2/meddic.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
@@ -95,6 +96,7 @@ message DealSnapshot {
   repeated DealMeddicEvidence meddic = 8; // 票 #411：這一案各場草稿的 MEDDIC 依據
   ExpectedClose expected_close = 9; // 票 #412：舊雲端不回，手機當未填
   DealProgress progress = 10; // 票 #413：舊雲端不回，手機當都沒填
+  repeated MailRecord mails = 11; // 票 #433：歸在這一案的來信，新到舊；舊雲端不回
 }
 
 

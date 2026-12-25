@@ -217,16 +217,10 @@ private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
             }
         }
         Meta("Missy 的 Google 登入")
+        Meta(GMAIL_READING_NOTICE)
         GmailStatusMessage(gmail, actions, online = online)
         when (gmail.state) {
-            GmailConnectionStateUi.CONNECTED -> GmailActionButton(
-                text = "中斷連接",
-                onClick = actions::askDisconnectGmail,
-                modifier = Modifier.testTag("gmail-disconnect"),
-                primary = false,
-                enabled = !gmail.busy && !gmail.disconnecting,
-                offline = !online,
-            )
+            GmailConnectionStateUi.CONNECTED -> Unit
 
             GmailConnectionStateUi.EXPIRED -> if (!gmail.retryAvailable) {
                 GmailActionButton(
@@ -249,6 +243,17 @@ private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
                     offline = !online,
                 )
             }
+        }
+        // 授權過期也能中斷（票 #433）：效果一樣，從信讀來的都刪。
+        if (gmail.state != GmailConnectionStateUi.NOT_CONNECTED) {
+            GmailActionButton(
+                text = "中斷連接",
+                onClick = actions::askDisconnectGmail,
+                modifier = Modifier.testTag("gmail-disconnect"),
+                primary = false,
+                enabled = !gmail.busy && !gmail.disconnecting,
+                offline = !online,
+            )
         }
     }
 }
@@ -280,6 +285,7 @@ private fun GmailDisconnectSheet(ui: T1Ui, actions: T1Actions) {
         },
     ) {
         Body("Missy 不再讀取你的 Gmail 信件。")
+        Body("從信裡記下的來信（寄件人、日期和信的開頭）會一起刪掉。")
         Meta("案情、事實與待辦都會留著。")
         gmail.disconnectError?.let { error ->
             Spacer(Modifier.height(MissySpacing.x12))

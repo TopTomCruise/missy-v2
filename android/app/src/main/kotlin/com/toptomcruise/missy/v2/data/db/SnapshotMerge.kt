@@ -34,3 +34,15 @@ internal fun Vault.saveDealProgress(dealId: String, progress: DealProgress) = tr
     val existing = dealSnapshot(dealId) ?: return@transaction
     if (progress.revision >= existing.progress.revision) saveDealSnapshot(existing.toBuilder().setProgress(progress).build())
 }
+
+/** 中斷 Gmail（票 #433）：快取快照裡從信讀來的列拿掉，「上次聯絡」退回自己寫的紀錄那天。 */
+internal fun Vault.forgetMail() = transaction {
+    for (snapshot in allDealSnapshots()) {
+        if (snapshot.mailsCount == 0) continue
+        val dealId = snapshot.deal.dealId
+        val lastNoteOn = snapshot.notesList.maxOfOrNull { it.occurredOn }.orEmpty()
+        val stripped = snapshot.toBuilder().clearMails().setDeal(snapshot.deal.toBuilder().setLastNoteOn(lastNoteOn)).build()
+        saveDealSnapshot(stripped, dealSnapshotRow(dealId)?.fetched_at ?: 0L)
+        deal(dealId)?.let { saveDeal(it.toBuilder().setLastNoteOn(lastNoteOn).build()) }
+    }
+}
