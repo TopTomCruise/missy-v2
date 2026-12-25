@@ -43,6 +43,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -56,7 +57,7 @@ object WatchCardDisplay {
         if (watch.dealName.isNotBlank()) "${watch.brandName}・${watch.dealName}" else watch.brandName
 
     fun summary(watch: WatchRule): String = when (watch.kind) {
-        WatchKind.WATCH_KIND_QUIET_DAYS -> "${watch.quietDays} 天沒有新往來，就提醒你"
+        WatchKind.WATCH_KIND_QUIET_DAYS -> "${numberWithUnit(watch.quietDays, "天")}沒有新往來，就提醒你"
         WatchKind.WATCH_KIND_AT_TIME -> {
             val day = formatShortDate(watch.targetDate)
             val time = watch.timeOfDay.ifBlank { "7:30" }
@@ -70,12 +71,12 @@ object WatchCardDisplay {
 
     fun footer(watch: WatchRule): String = when (watch.kind) {
         WatchKind.WATCH_KIND_AT_TIME -> "提醒完就結束"
-        else -> if (watch.expiresOn.isNotBlank()) "盯到 ${formatMonthDay(watch.expiresOn)}" else "盯 30 天"
+        else -> if (watch.expiresOn.isNotBlank()) "盯到 ${formatMonthDay(watch.expiresOn)}" else "盯 ${numberWithUnit(30, "天")}"
     }
 
     fun formatMonthDay(iso: String): String {
         val date = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
-        return "${date.monthValue} 月 ${date.dayOfMonth} 日"
+        return "${numberWithUnit(date.monthValue, "月")} ${numberWithUnit(date.dayOfMonth, "日")}"
     }
 
     fun formatShortDate(iso: String): String {
@@ -223,7 +224,7 @@ fun WatchCard(
                         WatchOptionGroup("幾天沒動靜") {
                             WatchCardDisplay.DAY_OPTIONS.forEach { days ->
                                 WatchChoiceChip(
-                                    label = "$days 天",
+                                    label = numberWithUnit(days, "天"),
                                     selected = watch.quietDays == days,
                                     enabled = enabled,
                                     onClick = {

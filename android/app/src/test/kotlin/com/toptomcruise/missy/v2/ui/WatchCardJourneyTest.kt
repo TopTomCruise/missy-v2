@@ -21,6 +21,7 @@ import com.toptomcruise.missy.v2.WatchRule
 import com.toptomcruise.missy.v2.WatchState
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -83,14 +84,14 @@ class WatchCardJourneyTest {
 
         // 預設收合：看得到品牌・商機、摘要與結束日
         rule.onNodeWithText(noOrphan("山霧美業・會員系統")).assertIsDisplayed()
-        rule.onNodeWithText(noOrphan("3 天沒有新往來，就提醒你")).assertIsDisplayed()
-        rule.onNodeWithText(noOrphan("盯到 1 月 24 日")).assertIsDisplayed()
+        rule.onNodeWithText(noOrphan("${numberWithUnit(3, "天")}沒有新往來，就提醒你")).assertIsDisplayed()
+        rule.onNodeWithText(noOrphan("盯到 ${numberWithUnit(1, "月")} ${numberWithUnit(24, "日")}")).assertIsDisplayed()
 
         // 點卡片展開 → 選「5 天」→ 立即更新
         rule.onNodeWithTag("watch-hit:watch_1").performClick()
-        rule.onNodeWithText("5 天").performClick()
+        rule.onNodeWithText(numberWithUnit(5, "天")).performClick()
         assertEquals(5, lastUpdate?.quietDays)
-        rule.onNodeWithText(noOrphan("5 天沒有新往來，就提醒你")).assertIsDisplayed()
+        rule.onNodeWithText(noOrphan("${numberWithUnit(5, "天")}沒有新往來，就提醒你")).assertIsDisplayed()
 
         // 點「停掉」→ 收成「不盯了」＋「復原」
         rule.onNodeWithTag("watch-stop:watch_1").performClick()
@@ -126,7 +127,7 @@ class WatchCardJourneyTest {
         watches = listOf(sampleWatch())
         rule.onNodeWithTag("deal-watch-section").assertIsDisplayed()
         rule.onNodeWithText("Missy 在盯").assertIsDisplayed()
-        rule.onNodeWithText(noOrphan("3 天沒有新往來，就提醒你")).assertIsDisplayed()
+        rule.onNodeWithText(noOrphan("${numberWithUnit(3, "天")}沒有新往來，就提醒你")).assertIsDisplayed()
         rule.onNodeWithText(noOrphan("山霧美業・會員系統")).assertDoesNotExist()
     }
 

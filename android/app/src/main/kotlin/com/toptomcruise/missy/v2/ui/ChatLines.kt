@@ -24,6 +24,7 @@ internal class ChatLines(
     private val todos: ChatTodos,
     private val found: ChatFound,
     private val sources: ChatSources,
+    private val watches: WatchController,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
@@ -106,7 +107,7 @@ internal class ChatLines(
         val deal = if (looked) found.deal(data, entry) else deals.card(entry)
         val todo = if (looked) found.todo(data, entry) else todos.card(data, entry)
         val watchId = entry.card?.takeIf { it.kind == ChatCard.WATCH }?.id
-        val watch = watchId?.let { id -> data.watches.watches.value.firstOrNull { it.watchId == id } }
+        val watch = watchId?.let { id -> watches.find(id) }
         val watchNote = when {
             entry.state == ChatState.WATCH_UNDONE -> "不盯了"
             watchId != null && watch == null -> "找不到這筆追蹤"

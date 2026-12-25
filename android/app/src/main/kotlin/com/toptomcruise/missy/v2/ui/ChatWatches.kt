@@ -8,9 +8,9 @@ import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.chat.ChatState
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 
-/** 票 #434：對話裡建立與復原「幫我盯著」，走與商機頁同一個 [WatchCoordinator]。 */
+/** 票 #434：對話裡建立與復原「幫我盯著」，走與商機頁同一個 [WatchController]。 */
 internal object ChatWatches {
-    suspend fun create(data: MissyRepository, userId: String, index: Int, wc: ChatWatchCreate, nowMs: Long) {
+    suspend fun create(data: MissyRepository, watches: WatchController, userId: String, index: Int, wc: ChatWatchCreate, nowMs: Long) {
         val brandId = if (wc.hasBrandId()) wc.brandId else data.chat.log.entry("$userId:${wc.brandActionIndex}")?.card?.id.orEmpty()
         val slot = "$userId:$index"
         if (brandId.isBlank()) {
@@ -31,7 +31,7 @@ internal object ChatWatches {
             .setFallbackFromMail(wc.fallbackFromMail)
             .setMovedToMorning(wc.movedToMorning)
             .build()
-        data.watches.create(req)
+        watches.create(req)
             .onSuccess { res ->
                 val msg = res.note.ifBlank { if (res.merged) "更新成你剛說的條件了。" else "好，開始盯了。" }
                 data.chat.log.add(
@@ -45,9 +45,9 @@ internal object ChatWatches {
             }
     }
 
-    suspend fun undo(data: MissyRepository, entry: ChatEntry, watchId: String): String? {
+    suspend fun undo(data: MissyRepository, watches: WatchController, entry: ChatEntry, watchId: String): String? {
         var failure: String? = null
-        data.watches.undoCreate(watchId)
+        watches.undoCreate(watchId)
             .onSuccess { data.chat.log.update(entry.copy(state = ChatState.WATCH_UNDONE)) }
             .onFailure { failure = it.message ?: "復原失敗，請稍後再試" }
         return failure
