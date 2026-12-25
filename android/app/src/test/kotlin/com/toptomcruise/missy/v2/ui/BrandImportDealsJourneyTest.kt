@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -285,6 +286,19 @@ class BrandImportDealsJourneyTest {
         type("import-edit-note-date:0:0", "上週")
         awaitText("看不懂這個日期")
         compose.onNodeWithTag("import-edit-save").assertIsNotEnabled()
+    }
+
+    @Test
+    fun 預覽裡把待辦期限改成沒寫年份的1月5日_取最近的明年() {
+        paste(pasted, model(gift))
+        click("import-row:0")
+        type("import-edit-todo-date:0:0", "1/5")
+        click("import-edit-save")
+        compose.onAllNodes(hasTestTag("import-overdue")).assertCountEquals(0)
+
+        add()
+
+        assertEquals(listOf("寄樣品" to "2027-01-05"), todoTexts())
     }
 
     // ── 狀況 ──────────────────────────────────────────────────────────────

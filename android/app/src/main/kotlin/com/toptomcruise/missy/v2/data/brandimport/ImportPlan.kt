@@ -178,21 +178,21 @@ fun readImport(
         }
 
         /** 往來或待辦的一段：要在那一列裡；日期跟原列核對過。回「換回號碼的字」配日期。 */
-        fun entry(sentEntry: BrandImportEntry): ImportedEntry? {
+        fun entry(sentEntry: BrandImportEntry, preferNearest: Boolean): ImportedEntry? {
             val row = own.firstOrNull { it.row == sentEntry.row } ?: return null
             if (!within(sentEntry.text, row)) return null
             val text = mask.unmask(sentEntry.text.trim())
             // 打成一串的日期（20261105）送出去是代號：換回原字再算。
             val cells = rows.first { it.row == row.row }.cells
-            return ImportedEntry(text, entryDate(mask.unmask(sentEntry.date), text, cells, today))
+            return ImportedEntry(text, entryDate(mask.unmask(sentEntry.date), text, cells, today, preferNearest))
         }
         val talks = company.dealsList.map { deal ->
             val row = own.firstOrNull { within(deal.name, it) }
             ImportedDeal(
                 name = if (row == null) "" else mask.unmask(deal.name.trim()),
                 stage = deal.stage.takeIf { it != DealStage.DEAL_STAGE_UNSPECIFIED }?.toPhase(),
-                notes = deal.notesList.mapNotNull(::entry),
-                todos = deal.todosList.mapNotNull(::entry),
+                notes = deal.notesList.mapNotNull { entry(it, preferNearest = false) },
+                todos = deal.todosList.mapNotNull { entry(it, preferNearest = true) },
             )
         }
         val dealTexts = talks.flatMap { deal -> listOf(deal.name) + (deal.notes + deal.todos).map { it.text } }

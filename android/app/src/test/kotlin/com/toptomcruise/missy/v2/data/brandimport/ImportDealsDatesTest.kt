@@ -91,4 +91,38 @@ class ImportDealsDatesTest {
         assertEquals("檔期 11/28-12/3", item.deals.single().notes.single().text)
         assertEquals(listOf("0912345678"), item.contacts.map { it.phone })
     }
+
+    @Test
+    fun `a yearless todo deadline in early January picks next year when imported in late December`() {
+        val item = read("山霧美業", "1/5 寄樣品") {
+            BrandImportDeal.newBuilder().addTodos(entry("寄樣品", "1/5"))
+        }
+        assertEquals(listOf(ImportedEntry("寄樣品", "2027-01-05")), item.deals.single().todos)
+        assertEquals(emptyList(), overdueTodos(item, today))
+    }
+
+    @Test
+    fun `a yearless todo deadline a few days ago stays in this year`() {
+        val item = read("山霧美業", "12/20 回電") {
+            BrandImportDeal.newBuilder().addTodos(entry("回電", "12/20"))
+        }
+        assertEquals(listOf(ImportedEntry("回電", "2026-12-20")), item.deals.single().todos)
+        assertEquals(listOf(ImportedEntry("回電", "2026-12-20")), overdueTodos(item, today))
+    }
+
+    @Test
+    fun `a yearless conversation date in early January stays in the past`() {
+        val item = read("山霧美業", "1/5 聊過") {
+            BrandImportDeal.newBuilder().addNotes(entry("聊過", "1/5"))
+        }
+        assertEquals(listOf(ImportedEntry("聊過", "2026-01-05")), item.deals.single().notes)
+    }
+
+    @Test
+    fun `the date column for a yearless todo picks the nearest date`() {
+        val item = read("山霧美業", "1/5", "寄 12/20 說好的樣品") {
+            BrandImportDeal.newBuilder().addTodos(entry(it[2], it[1]))
+        }
+        assertEquals(listOf(ImportedEntry("寄 12/20 說好的樣品", "2027-01-05")), item.deals.single().todos)
+    }
 }

@@ -68,7 +68,7 @@ class BrandImportDealsRunTest {
             listOf(Triple("11/28 拜訪過", "2026-11-28", true), Triple("12/3 寄了報價", "2026-12-03", true)),
             api.notesOf(deal.dealId).map { Triple(it.text, it.occurredOn, it.imported) },
         )
-        assertEquals(listOf("寄樣品" to "2026-01-05"), api.liveTodos(deal.dealId).map { it.text to it.due.dueDate })
+        assertEquals(listOf("寄樣品" to "2027-01-05"), api.liveTodos(deal.dealId).map { it.text to it.due.dueDate })
     }
 
     @Test

@@ -120,14 +120,19 @@ private data class DealDraft(
 
 private fun ImportedEntry.draft() = EntryDraft(text, date.replace('-', '/'))
 
-private fun dateReadable(entry: EntryDraft, today: LocalDate) =
-    entry.removed || entry.date.isBlank() || importDate(entry.date, today) != null
+private fun dateReadable(entry: EntryDraft, today: LocalDate, preferNearest: Boolean) =
+    entry.removed || entry.date.isBlank() || importDate(entry.date, today, preferNearest) != null
 
-private fun entries(drafts: List<EntryDraft>, today: LocalDate) = drafts.filter { !it.removed && it.text.isNotBlank() }
-    .map { ImportedEntry(it.text.trim(), importDate(it.date, today)?.toString().orEmpty()) }
+private fun entries(drafts: List<EntryDraft>, today: LocalDate, preferNearest: Boolean) = drafts.filter { !it.removed && it.text.isNotBlank() }
+    .map { ImportedEntry(it.text.trim(), importDate(it.date, today, preferNearest)?.toString().orEmpty()) }
 
-private fun DealDraft.result(today: LocalDate) =
-    ImportedDeal(name.trim(), stage, entries(notes, today), entries(todos, today), pickedDealId)
+private fun DealDraft.result(today: LocalDate) = ImportedDeal(
+    name.trim(),
+    stage,
+    entries(notes, today, preferNearest = false),
+    entries(todos, today, preferNearest = true),
+    pickedDealId,
+)
 
 /** 「改這一家」面板裡商機那一段的暫存。 */
 internal class DealEditState(initial: List<ImportedDeal>) {
@@ -137,8 +142,10 @@ internal class DealEditState(initial: List<ImportedDeal>) {
 
     fun result(today: LocalDate): List<ImportedDeal> = drafts.filterNot { it.removed }.map { it.result(today) }
 
-    fun datesReadable(today: LocalDate): Boolean =
-        drafts.filterNot { it.removed }.all { deal -> (deal.notes + deal.todos).all { dateReadable(it, today) } }
+    fun datesReadable(today: LocalDate): Boolean = drafts.filterNot { it.removed }.all { deal ->
+        deal.notes.all { dateReadable(it, today, preferNearest = false) } &&
+            deal.todos.all { dateReadable(it, today, preferNearest = true) }
+    }
 
     private fun change(at: Int, transform: (DealDraft) -> DealDraft) {
         drafts = drafts.mapIndexed { index, deal -> if (index == at) transform(deal) else deal }
@@ -178,10 +185,10 @@ internal class DealEditState(initial: List<ImportedDeal>) {
                 }
             }
             if (target is DealTarget.New || target == null && there.isEmpty()) StagePicker(at, deal.stage)
-            Entries(at, "往來", "日期", "note", deal.notes, planned?.notes?.map { it.index }, target, today) { entries ->
+            Entries(at, "往來", "日期", "note", deal.notes, planned?.notes?.map { it.index }, target, today, preferNearest = false) { entries ->
                 change(at) { it.copy(notes = entries) }
             }
-            Entries(at, "待辦", "期限", "todo", deal.todos, planned?.todos?.map { it.index }, target, today) { entries ->
+            Entries(at, "待辦", "期限", "todo", deal.todos, planned?.todos?.map { it.index }, target, today, preferNearest = true) { entries ->
                 change(at) { it.copy(todos = entries) }
             }
             SmallPillButton(
@@ -228,6 +235,7 @@ internal class DealEditState(initial: List<ImportedDeal>) {
         writing: List<Int>?,
         target: DealTarget?,
         today: LocalDate,
+        preferNearest: Boolean,
         onChange: (List<EntryDraft>) -> Unit,
     ) {
         if (entries.none { !it.removed }) return
@@ -241,7 +249,7 @@ internal class DealEditState(initial: List<ImportedDeal>) {
             ImportField(dateLabel, entry.date, "import-edit-$kind-date:$deal:$index", placeholder = "沒有日期") {
                 replace(entry.copy(date = it))
             }
-            if (!dateReadable(entry, today)) Meta("看不懂這個日期，請寫成 2026/11/28 這樣，或清空")
+            if (!dateReadable(entry, today, preferNearest)) Meta("看不懂這個日期，請寫成 2026/11/28 這樣，或清空")
             ImportField("內容", entry.text, "import-edit-$kind-text:$deal:$index", singleLine = false) { replace(entry.copy(text = it)) }
             if (target is DealTarget.Existing && writing != null && position >= 0 && position !in writing) {
                 Meta("這個商機已經有了，不重複寫")

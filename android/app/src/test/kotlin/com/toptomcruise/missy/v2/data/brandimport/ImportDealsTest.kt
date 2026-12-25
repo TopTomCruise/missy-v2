@@ -43,6 +43,20 @@ class ImportDealsTest {
     }
 
     @Test
+    fun `todo dates without a year take the nearest date past or future`() {
+        assertEquals("2027-01-05", importDate("1/5", today, preferNearest = true)?.toString())
+        assertEquals("2026-12-30", importDate("12/30", today, preferNearest = true)?.toString())
+        assertEquals("2026-12-30", importDate("12/30（三）前", today, preferNearest = true)?.toString())
+        assertEquals("2026-12-25", importDate("12/25", today, preferNearest = true)?.toString())
+        assertEquals("2026-12-20", importDate("12/20", today, preferNearest = true)?.toString())
+        assertEquals("2026-06-26", importDate("6/26", today, preferNearest = true)?.toString())
+        assertEquals("2027-06-25", importDate("6/25", today, preferNearest = true)?.toString())
+        assertEquals("2028-02-29", importDate("2/29", today, preferNearest = true)?.toString())
+        assertEquals("2025-12-25", importDate("12/25", LocalDate.of(2026, 1, 5), preferNearest = true)?.toString())
+        assertEquals("2025-01-01", importDate("1/1", LocalDate.of(2024, 7, 2), preferNearest = true)?.toString())
+    }
+
+    @Test
     fun `dates that cannot be worked out stay empty`() {
         for (raw in listOf("", "上週三", "下週", "月底", "13/40", "2026/2/30", "11/28-12/3", "3-5人", "14:00")) {
             assertNull(importDate(raw, today), raw)
@@ -76,7 +90,7 @@ class ImportDealsTest {
                 "禮盒案",
                 DealPhase.NEGOTIATION,
                 listOf(ImportedEntry("11/28 拜訪過", "2026-11-28"), ImportedEntry("12/3 寄了報價 80 萬", "2026-12-03")),
-                listOf(ImportedEntry("寄樣品", "2026-01-05")),
+                listOf(ImportedEntry("寄樣品", "2027-01-05")),
             ),
             item.deals.single(),
         )
