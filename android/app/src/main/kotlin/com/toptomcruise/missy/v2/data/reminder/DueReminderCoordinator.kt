@@ -60,6 +60,8 @@ class DueReminderCoordinator(
     private val notificationsAllowed: () -> Boolean,
     private val brief: MorningBriefSource? = null,
     private val busy: (nowMs: Long) -> Busy = { Busy() },
+    private val cancelledMeetings: () -> List<String> = { emptyList() },
+    private val onCancelledShown: () -> Unit = {},
 ) {
     data class Outcome(
         val started: Int,
@@ -149,8 +151,9 @@ class DueReminderCoordinator(
             }
             return Ring(fired = due.size)
         }
+        val cancelled = cancelledMeetings()
         val pending = open && brief?.fetchedSince(morningOf(today)) == false
-        if (due.isEmpty() && chase == null && !pending) {
+        if (due.isEmpty() && chase == null && cancelled.isEmpty() && !pending) {
             // 沒有要追的、也沒有到期的：今天早上的早報到此為止。
             if (open) settle(today)
             return Ring()
@@ -164,9 +167,9 @@ class DueReminderCoordinator(
         if (verdict is NoticeRule.Verdict.Wait) return Ring(retryAtMs = verdict.atMs)
         if (verdict != NoticeRule.Verdict.Ring) return Ring()
         // 沒拿到早報又沒有到期的：晚一點再拿。
-        if (due.isEmpty() && chase == null) return Ring(retryAtMs = now + FETCH_RETRY_MS)
+        if (due.isEmpty() && chase == null && cancelled.isEmpty()) return Ring(retryAtMs = now + FETCH_RETRY_MS)
 
-        val notice = MorningNotice(today.toString(), due, chase)
+        val notice = MorningNotice(today.toString(), due, chase, cancelled)
         posted.read()?.takeIf { it.day != notice.day }?.let { notifier.dismiss(it.day) }
         notifier.notify(notice)
         vault.atomically {
@@ -174,6 +177,7 @@ class DueReminderCoordinator(
             settle(today)
             posted.write(notice)
             due.forEach(::shown)
+            if (cancelled.isNotEmpty()) onCancelledShown()
         }
         return Ring(fired = due.size)
     }
@@ -248,7 +252,7 @@ class DueReminderCoordinator(
 
     /** 有早報可拿的帳號每天 07:30 都要醒一次。 */
     private fun nextMorning(now: Long): Long? {
-        if (brief?.available() != true) return null
+        if (brief?.available() != true && cancelledMeetings().isEmpty()) return null
         val today = dayOf(now)
         return morningOf(today).takeIf { it > now } ?: morningOf(today.plusDays(1))
     }

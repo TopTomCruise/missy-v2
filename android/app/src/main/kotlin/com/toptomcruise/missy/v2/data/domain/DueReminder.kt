@@ -37,12 +37,13 @@ data class Chase(
     val todoId: String?,
 )
 
-/** 早上那一則（票 #432）：同一天只有一則，今天到期的待辦和「今天先追」併在一起。 */
+/** 早上那一則（票 #432）：同一天只有一則，今天到期的待辦和「今天先追」併在一起；取消的已確認會議併在下一則早報（票 #435）。 */
 data class MorningNotice(
     /** YYYY-MM-DD（手機時區）。 */
     val day: String,
     val due: List<DueReminderItem>,
     val chase: Chase?,
+    val cancelledMeetings: List<String> = emptyList(),
 )
 
 /**

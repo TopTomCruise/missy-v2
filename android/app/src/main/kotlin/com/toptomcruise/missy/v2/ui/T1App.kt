@@ -57,7 +57,26 @@ fun T1App(
                                 T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
                                 T1Screen.Pager -> PagerScreen(ui, presenter)
                                 T1Screen.Due -> DueScreen(ui, presenter)
-                                T1Screen.Settings -> SettingsScreen(ui, presenter)
+                                T1Screen.Settings -> {
+                                    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.toptomcruise.missy.v2.MissyApp
+                                    val vault = app?.container?.account?.vault
+                                    var leadMinutes by androidx.compose.runtime.remember(vault) {
+                                        androidx.compose.runtime.mutableIntStateOf(
+                                            vault?.let { com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(it).leadMinutes() }
+                                                ?: com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES,
+                                        )
+                                    }
+                                    SettingsScreen(
+                                        ui = ui,
+                                        actions = presenter,
+                                        meetingPrepLeadMinutes = leadMinutes,
+                                        onSaveMeetingPrepLeadMinutes = { minutes ->
+                                            leadMinutes = minutes
+                                            vault?.let { com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(it).setLeadMinutes(minutes) }
+                                            app?.container?.requestReminderReschedule()
+                                        },
+                                    )
+                                }
                                 T1Screen.Armed -> ArmedScreen(ui, presenter)
                                 T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
                                 T1Screen.BrandList -> BrandListScreen(ui, presenter)

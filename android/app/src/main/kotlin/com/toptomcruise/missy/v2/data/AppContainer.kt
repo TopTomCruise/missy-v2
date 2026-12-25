@@ -117,6 +117,7 @@ class AppContainer(
             api = apiFor,
             callSkipMode = callSkipMode,
             reminders = { vault, repository ->
+                val prepSettings = com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault)
                 DueReminderCoordinator(
                     vault = vault,
                     notifier = reminderNotifier,
@@ -126,6 +127,10 @@ class AppContainer(
                     notificationsAllowed = { notificationsAllowed() },
                     brief = repository.morningBriefSource(),
                     busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                    cancelledMeetings = {
+                        com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.morningLines(prepSettings.pendingCancelled(), zone())
+                    },
+                    onCancelledShown = { prepSettings.clearCancelled() },
                 )
             },
             mailReplies = { vault, repository ->
@@ -135,6 +140,17 @@ class AppContainer(
                     clock = clock,
                     zone = zone,
                     notificationsAllowed = { notificationsAllowed() },
+                    busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                )
+            },
+            meetingPrepNotices = { vault, repository ->
+                com.toptomcruise.missy.v2.data.reminder.MeetingPrepNoticeCoordinator(
+                    vault = vault,
+                    notifier = reminderNotifier,
+                    clock = clock,
+                    zone = zone,
+                    notificationsAllowed = { notificationsAllowed() },
+                    calendarEvents = { repository.calendarCoordinator.snapshot()?.events },
                     busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
                 )
             },
