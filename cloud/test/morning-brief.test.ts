@@ -170,7 +170,7 @@ describe("半夜那次", () => {
 
     await overnight(context);
     expect((await context.brief()).items ?? []).toEqual([]);
-    vi.setSystemTime(at("2030-03-10T06:30:05"));
+    vi.setSystemTime(at("2030-03-10T07:00:05"));
     await context.alarm();
 
     expect((await context.brief()).items?.map((item) => item.dealId)).toEqual([idle.dealId]);
@@ -184,9 +184,9 @@ describe("半夜那次", () => {
     expect((await context.brief()).items).toHaveLength(1);
 
     fail = true;
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
-    await context.alarm();
     vi.setSystemTime(at("2030-03-11T06:30:05"));
+    await context.alarm();
+    vi.setSystemTime(at("2030-03-11T07:00:05"));
     await context.alarm();
     const after = model.prompts.length;
     vi.setSystemTime(at("2030-03-11T09:00:00"));
@@ -204,20 +204,20 @@ describe("半夜那次", () => {
 
     await context.alarm();
     await context.brief();
-    vi.setSystemTime(at("2030-03-10T06:30:05"));
+    vi.setSystemTime(at("2030-03-10T07:00:05"));
     await context.alarm();
 
     expect(model.prompts).toHaveLength(1);
   });
 
-  it("鬧鐘晚到、過了午夜才跑成：同一天 03:00 不再整理第二次", async () => {
+  it("鬧鐘晚到、過了午夜才跑成：同一天 06:30 不再整理第二次", async () => {
     const { context, idle } = await threeDeals();
     const model = stubModel(() => one(idle.dealId));
     await context.brief();
 
     vi.setSystemTime(at("2030-03-11T00:10:00"));
     await context.alarm();
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.alarm();
 
     expect(model.prompts).toHaveLength(1);
@@ -230,7 +230,7 @@ describe("半夜那次", () => {
     expect(await context.nextAlarm()).toBeNull();
 
     await context.brief();
-    expect(await context.nextAlarm()).toBe(at("2030-03-10T03:00:00"));
+    expect(await context.nextAlarm()).toBe(at("2030-03-10T06:30:00"));
 
     await context.setAlarm(at("2030-03-09T13:00:00"));
     await context.brief();
@@ -256,7 +256,7 @@ describe("左滑、移除、右滑", () => {
     return { ...deals, model, lateCard, quietCard, idleCard, pickNothing: () => (reply = []) };
   }
   const tomorrow = async (context: Awaited<ReturnType<typeof setup>>) => {
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.alarm();
     vi.setSystemTime(at("2030-03-11T08:00:00"));
   };
@@ -364,7 +364,7 @@ describe("整理進行中與私人通話", () => {
     await context.deletePrivate("rec_brief_private", "privdel_brief");
 
     expect((await context.brief()).items ?? []).toEqual([]);
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.alarm();
     expect(model.prompts.at(-1)).not.toContain("離婚官司");
   });
@@ -376,7 +376,7 @@ describe("額度", () => {
     const context = await setup();
     await context.deal("小島餐飲", "POS 導入");
     const model = stubModel(() => []);
-    await context.useUpQuota(at("2030-05-10T03:00:05"));
+    await context.useUpQuota(at("2030-05-10T06:30:05"));
 
     await overnight(context, "2030-05-10");
 
@@ -413,7 +413,7 @@ it("移除的卡寫到那場通話，之後標私人：雲端不再留那句話�
 
   const page = await call(context.app, "GET", `/v1/deals/${deal.dealId}`, { token: context.token });
   expect.soft(JSON.stringify(page.body)).not.toContain("離婚官司");
-  vi.setSystemTime(at("2030-03-11T03:00:05"));
+  vi.setSystemTime(at("2030-03-11T06:30:05"));
   await context.alarm();
   expect(model.prompts).toHaveLength(2);
   expect(model.prompts.at(-1)).not.toContain("離婚官司");

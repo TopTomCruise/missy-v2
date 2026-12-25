@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 interface Migration {
   readonly version: number;
@@ -570,8 +570,48 @@ const V27: readonly MigrationStep[] = [
    )`,
 ];
 
-/** 匯入名單的「近期有機會」建議與早報隔離表（票 #444；不改動舊的 deal／todo 表結構）。 */
+/** 票 #433 第二段：兩步分開（先列編號進待處理清單、再逐封處理）、兩圈讀信進度、寄過信的人／串、模型判斷結果。 */
 const V28: readonly MigrationStep[] = [
+  { addColumn: ["mail_sync", "failures"], sql: "ALTER TABLE mail_sync ADD COLUMN failures INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "early_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN early_cursor_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_cursor_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_from_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_from_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_to_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_to_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_page_token"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_page_token TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_sync", "next_slot_at"], sql: "ALTER TABLE mail_sync ADD COLUMN next_slot_at INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_record", "waiting"], sql: "ALTER TABLE mail_record ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_record", "thread_id"], sql: "ALTER TABLE mail_record ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_record", "summary"], sql: "ALTER TABLE mail_record ADD COLUMN summary TEXT NOT NULL DEFAULT ''" },
+  `CREATE INDEX IF NOT EXISTS mail_record_thread ON mail_record (thread_id)`,
+  { addColumn: ["mail_pending", "kind"], sql: "ALTER TABLE mail_pending ADD COLUMN kind TEXT NOT NULL DEFAULT 'ambiguous'" },
+  { addColumn: ["mail_pending", "thread_id"], sql: "ALTER TABLE mail_pending ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_pending", "summary"], sql: "ALTER TABLE mail_pending ADD COLUMN summary TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_pending", "waiting"], sql: "ALTER TABLE mail_pending ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0" },
+  `CREATE TABLE IF NOT EXISTS mail_known_sender (
+     email TEXT PRIMARY KEY,
+     name TEXT NOT NULL DEFAULT '',
+     seen_ms INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS mail_sent_thread (
+     thread_id TEXT PRIMARY KEY,
+     last_sent_ms INTEGER NOT NULL
+   )`,
+  // 待處理清單：只存編號、哪種信、討論串、早報前旗標、試過幾次、下次時間；不存寄件人與內容。
+  `CREATE TABLE IF NOT EXISTS mail_queue (
+     message_id TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     thread_id TEXT NOT NULL DEFAULT '',
+     scan_all INTEGER NOT NULL DEFAULT 0,
+     attempts INTEGER NOT NULL DEFAULT 0,
+     next_at INTEGER NOT NULL DEFAULT 0,
+     enqueued_ms INTEGER NOT NULL,
+     PRIMARY KEY (message_id, kind)
+   )`,
+  `CREATE INDEX IF NOT EXISTS mail_queue_next ON mail_queue (next_at, kind)`,
+];
+
+/** 匯入名單的「近期有機會」建議與早報隔離表（票 #444；不改動舊的 deal／todo 表結構）。 */
+const V29: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS imported_deal (
      deal_id TEXT PRIMARY KEY,
      imported_at TEXT NOT NULL
@@ -631,6 +671,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 26, statements: V26 },
   { version: 27, statements: V27 },
   { version: 28, statements: V28 },
+  { version: 29, statements: V29 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

@@ -3,6 +3,7 @@ import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpda
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
+import { MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
   buildDraftUserMessage,
@@ -14,7 +15,7 @@ import {
   type TokenUsage,
 } from "../draftProtocol";
 import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
-  LlmClient, LlmFailure, LlmResult } from "./llm";
+  MailJudgeClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import type { ZdrEndpoint } from "./zdr";
 
 /**
@@ -38,6 +39,8 @@ export interface OpenkodoOptions {
    */
   readonly attempts?: number;
   readonly retryDelayMs?: number;
+  /** 推理強度（預設 `"high"`，維持既有流程行為）。 */
+  readonly reasoningEffort?: "low" | "medium" | "high";
   /** 核對碼與重打隨機行的來源（預設安全亂數）；測試注入固定值。 */
   readonly random?: () => string;
 }
@@ -220,7 +223,7 @@ interface Prepared<T> {
   readonly judge: (streamed: Extract<StreamAttempt, { readonly ok: true }>) => Outcome<T>;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient {
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   if (options.apiKey.length === 0) throw new Error("openkodo client 缺少 OPENKODO_API_KEY");
   const fetchImpl = options.fetch ?? fetch;
@@ -233,6 +236,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 240_000);
   const attempts = Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 3)));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
+  const reasoningEffort = options.reasoningEffort ?? "high";
   const random = options.random ?? randomHex;
 
   /** 一次 SSE 呼叫；送出請求就開始算 idle，headers 到與每個 chunk 都重設，總時間由呼叫端給。 */
@@ -261,7 +265,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       model: endpoint.model,
       ...request,
       temperature: 0,
-      reasoning_effort: "high",
+      reasoning_effort: reasoningEffort,
       stream: true,
     };
     const controller = new AbortController();
@@ -594,6 +598,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     },
     async morningBrief(request) {
       return single(BRIEF_SYSTEM, buildBriefUserMessage(request.today, request.candidates), readBriefPicks);
+    },
+    async judgeMail(request) {
+      return single(MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage(request), readMailJudgement);
     },
     async brandImport(request) {
       return single(importSystem(request.withDeals), buildImportUserMessage(request), readImportPlan);
