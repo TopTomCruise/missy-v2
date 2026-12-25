@@ -187,7 +187,8 @@ class MailReplyJourneyTest : AccountSwitchTestBase() {
     fun 沒連Gmail時不排白天讀信叫醒鬧鐘() {
         val account = startApp(at(8, 0), gmailConnected = false)
         wake(account)
-        assertTrue("沒連 Gmail 不應排 12:15 鬧鐘", alarms().isEmpty())
+        // 早報本身仍會排隔天 07:30，但沒連 Gmail 不得排 12:15／18:15 讀信叫醒。
+        assertTrue("沒連 Gmail 不應排 12:15 鬧鐘", alarms().none { it.triggerAtTime == at(12, 15) || it.triggerAtTime == at(18, 15) })
     }
 
     private fun startApp(now: Long, gmailConnected: Boolean = true): AccountData {
