@@ -77,10 +77,9 @@ data class GoogleSession(
 )
 
 private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備註"
-private const val OLD_CLOUD_DEAL_NOTE = "這個版本的雲端還不能記往來"
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
-interface CloudApi : DealPlanningApi, MorningBriefApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
+interface CloudApi : DealPlanningApi, MorningBriefApi, DealNoteApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */
@@ -172,20 +171,6 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, com.toptomcruise.missy.v2
     /** 票 #396：品牌備註。 */
     suspend fun setBrandNote(brandId: String, bodyJson: String): BrandMutationResult =
         throw ApiException("unsupported_action", 400, OLD_CLOUD_BRAND_NOTE)
-
-    /** 票 #396：往來紀錄。 */
-    suspend fun createDealNote(dealId: String, bodyJson: String): DealNoteMutationResult =
-        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
-
-    /** `POST /v1/notes/:noteId/undo-create`：收回匯入剛建的那一筆（票 #443）；改過回 409。 */
-    suspend fun undoCreateDealNote(noteId: String): UndoCreateDealNoteResult =
-        throw ApiException("unsupported_action", 400, "這個版本還不能復原")
-
-    suspend fun editDealNote(noteId: String, bodyJson: String): DealNoteMutationResult =
-        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
-
-    suspend fun deleteDealNote(noteId: String, bodyJson: String): DealNoteMutationResult =
-        throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
 
     /** `GET /v1/contacts`：這個帳號的活躍聯絡人（只含品牌、稱呼、Email、職稱）。 */
     suspend fun listContacts(): ContactList = ContactList.getDefaultInstance()

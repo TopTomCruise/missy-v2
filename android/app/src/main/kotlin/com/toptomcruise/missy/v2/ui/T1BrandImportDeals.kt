@@ -173,7 +173,7 @@ internal class DealEditState(initial: List<ImportedDeal>) {
                     )
                 }
             } else if (deal.name.isNotBlank() || there.isEmpty()) {
-                ImportField("案名", deal.name, "import-edit-deal:$at", placeholder = UNNAMED_DEAL_NAME) { value ->
+                ImportField("商機名稱", deal.name, "import-edit-deal:$at", placeholder = UNNAMED_DEAL_NAME) { value ->
                     change(at) { it.copy(name = value) }
                 }
             }
