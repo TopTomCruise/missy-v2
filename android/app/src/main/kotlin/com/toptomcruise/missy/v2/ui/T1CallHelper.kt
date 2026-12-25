@@ -155,7 +155,6 @@ object CallHelperProjection {
             sources = constantSources("無法確認"),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
-            notificationAccessGranted = report.notificationAccessGranted,
         )
 
     private fun readFailureView(last: LastHandoffReading, nowMs: Long, zone: ZoneId): CallHelperView =
@@ -175,7 +174,6 @@ object CallHelperProjection {
             sources = constantSources("讀不到"),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
-            notificationAccessGranted = report.notificationAccessGranted,
         )
 
     private fun reportedView(
