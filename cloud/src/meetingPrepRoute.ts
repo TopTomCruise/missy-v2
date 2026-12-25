@@ -12,7 +12,7 @@ import {
   type MeetingPrepRequest,
 } from "../../contract/gen/ts/missy/v2/meeting_prep_pb.js";
 import type { WorkspaceContext } from "./auth";
-import { parseJson, parseMessage, readText } from "./body";
+import { parseMessage, readText } from "./body";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
@@ -21,7 +21,6 @@ import {
   MAX_MEETING_PREP_TITLE_CHARS,
   buildMeetingPrepUserMessage,
   materializeMeetingPrep,
-  type MeetingPrepContext,
   type RawMeetingPrepOutput,
 } from "./meetingPrepPlan";
 import type { Providers } from "./providers/index";
@@ -65,8 +64,7 @@ export async function handleMeetingPrep(input: {
   }
 
   const nowMs = input.deps.now();
-  const rawContext = await input.stub.meetingPrepContext(input.ctx, { title, confirmedDealId, today }, nowMs);
-  const context = parseJson(rawContext, "會前準備資料解析失敗") as MeetingPrepContext;
+  const context = await input.stub.meetingPrepContext(input.ctx, { title, confirmedDealId, today }, nowMs);
 
   // 若已經沒有候選（未確認又無商機，或已確認但既沒紀錄也沒問項），不浪費模型配額。
   const needsModel =

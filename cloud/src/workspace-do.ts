@@ -1776,7 +1776,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return JSON.stringify(toJson(MorningBriefSchema, create(MorningBriefSchema, { workspaceId: this.#workspaceId, day: briefDay(nowMs), items, snoozedTodoIds })));
   }
-  async meetingPrepContext(ctx: WorkspaceContext, input: { readonly title: string; readonly confirmedDealId: string; readonly today: string }, nowMs: number): Promise<string> { this.authorize(ctx); return JSON.stringify(readMeetingPrepContext(this.sql(), input, nowMs)); }
+  async meetingPrepContext(ctx: WorkspaceContext, input: { readonly title: string; readonly confirmedDealId: string; readonly today: string }, nowMs: number): Promise<ReturnType<typeof readMeetingPrepContext>> { this.authorize(ctx); return readMeetingPrepContext(this.sql(), input, nowMs); }
 
   /** 票 #431：左滑「明天再提」與移除。移除記成一筆移除掉的待辦，跟待辦移除同一份紀錄。 */
   async applyBriefAction(ctx: WorkspaceContext, itemId: string, raw: CheckedBody<typeof MorningBriefActionSchema>, nowMs: number): Promise<string> {
