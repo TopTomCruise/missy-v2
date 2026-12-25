@@ -139,18 +139,105 @@ fun testDatabase(onRelease: () -> Unit = {}): MissyDatabase {
     return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
 }
 
+/**
+ * 檔案型測試資料庫，排隊方式照手機的 AndroidSqliteDriver（票 #319／#469）：
+ * 整個庫共用一條連線，借出去就鎖住、還回來才放行。不能直接用 `JdbcSqliteDriver("jdbc:sqlite:...")`：
+ * 它在檔案模式下每個執行緒各開一條連線，DEFERRED 交易讀升級成寫會繞過 `busy_timeout`
+ * 直接丟 `SQLITE_BUSY`，`close()` 也關不掉背景執行緒那一條。
+ */
+fun testFileDriver(file: java.io.File, onRelease: () -> Unit = {}): app.cash.sqldelight.db.SqlDriver {
+    // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；明確載入一次。
+    Class.forName("org.sqlite.JDBC")
+    file.parentFile?.mkdirs()
+    return PhoneLikeDriver(
+        onRelease = onRelease,
+        source = SingleFileConnection("jdbc:sqlite:${file.absolutePath}"),
+    )
+}
+
 private const val LOCK_WAIT_SECONDS = 30L
 
 /**
- * 記憶體資料庫，排隊方式照手機的 AndroidSqliteDriver（票 #319）：整個庫一條連線，借出去就鎖住、
- * 還回來才放行。不能直接用 `JdbcSqliteDriver(IN_MEMORY)`：它讓所有執行緒共用連線和「目前交易」。
+ * 測試資料庫驅動，排隊方式照手機的 AndroidSqliteDriver（票 #319／#469）：整個庫一條連線，借出去就鎖住、
+ * 還回來才放行。不能直接用 `JdbcSqliteDriver(IN_MEMORY)` 或檔案模式的 `JdbcSqliteDriver`：
+ * 前者讓所有執行緒共用「目前交易」，後者每個執行緒各開一條連線而互鎖出 `SQLITE_BUSY`。
  *
  * 別的執行緒丟的資料庫例外常被正式程式的 `runCatching` 吃掉，所以另外丟到主 looper 讓那條測試紅；
  * 沒有 looper 的純 JVM 測試，改在建庫執行緒下一次借連線時丟。
  */
+private sealed interface ConnectionSource {
+    fun get(): Connection
+    fun addListener(vararg queryKeys: String, listener: Query.Listener)
+    fun removeListener(vararg queryKeys: String, listener: Query.Listener)
+    fun notifyListeners(vararg queryKeys: String)
+    fun close()
+}
+
+private class MemoryConnection(
+    private val memory: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
+) : ConnectionSource {
+    override fun get(): Connection = memory.getConnection()
+    override fun addListener(vararg queryKeys: String, listener: Query.Listener) =
+        memory.addListener(*queryKeys, listener = listener)
+    override fun removeListener(vararg queryKeys: String, listener: Query.Listener) =
+        memory.removeListener(*queryKeys, listener = listener)
+    override fun notifyListeners(vararg queryKeys: String) = memory.notifyListeners(*queryKeys)
+    override fun close() = memory.close()
+}
+
+private class SingleFileConnection(
+    private val url: String,
+    private val properties: java.util.Properties = java.util.Properties().apply {
+        setProperty("busy_timeout", "10000")
+    },
+) : ConnectionSource {
+    private var connection: Connection? = null
+    private var closed = false
+    private val listeners = linkedMapOf<String, MutableSet<Query.Listener>>()
+
+    @Synchronized
+    override fun get(): Connection {
+        check(!closed) { "資料庫連線已關閉：$url" }
+        return connection ?: java.sql.DriverManager.getConnection(url, properties).also { connection = it }
+    }
+
+    override fun addListener(vararg queryKeys: String, listener: Query.Listener) {
+        synchronized(listeners) {
+            queryKeys.forEach { key ->
+                listeners.getOrPut(key) { linkedSetOf() }.add(listener)
+            }
+        }
+    }
+
+    override fun removeListener(vararg queryKeys: String, listener: Query.Listener) {
+        synchronized(listeners) {
+            queryKeys.forEach { key ->
+                listeners[key]?.remove(listener)
+            }
+        }
+    }
+
+    override fun notifyListeners(vararg queryKeys: String) {
+        val targets = synchronized(listeners) {
+            buildSet {
+                queryKeys.forEach { key -> listeners[key]?.let(::addAll) }
+            }
+        }
+        targets.forEach { it.queryResultsChanged() }
+    }
+
+    @Synchronized
+    override fun close() {
+        closed = true
+        val current = connection
+        connection = null
+        current?.close()
+    }
+}
+
 private class PhoneLikeDriver(
     private val onRelease: () -> Unit,
-    private val memory: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
+    private val source: ConnectionSource = MemoryConnection(),
 ) : JdbcDriver() {
     private val creator = Thread.currentThread()
     private val lock = object : ReentrantLock(true) {
@@ -169,7 +256,12 @@ private class PhoneLikeDriver(
                     holder?.stackTrace.orEmpty().joinToString("\n") { "  at $it" },
             )
         }
-        return memory.getConnection()
+        return try {
+            source.get()
+        } catch (error: Throwable) {
+            lock.unlock()
+            throw error
+        }
     }
 
     override fun closeConnection(connection: Connection) {
@@ -177,7 +269,14 @@ private class PhoneLikeDriver(
         if (!lock.isHeldByCurrentThread) onRelease()
     }
 
-    override fun Connection.beginTransaction() = reporting { send("BEGIN TRANSACTION") }
+    override fun Connection.beginTransaction() {
+        try {
+            reporting { send("BEGIN TRANSACTION") }
+        } catch (error: Throwable) {
+            closeConnection(this)
+            throw error
+        }
+    }
 
     override fun Connection.endTransaction() = finishWith("END TRANSACTION")
 
@@ -217,14 +316,14 @@ private class PhoneLikeDriver(
     }
 
     override fun addListener(vararg queryKeys: String, listener: Query.Listener) =
-        memory.addListener(*queryKeys, listener = listener)
+        source.addListener(*queryKeys, listener = listener)
 
     override fun removeListener(vararg queryKeys: String, listener: Query.Listener) =
-        memory.removeListener(*queryKeys, listener = listener)
+        source.removeListener(*queryKeys, listener = listener)
 
-    override fun notifyListeners(vararg queryKeys: String) = memory.notifyListeners(*queryKeys)
+    override fun notifyListeners(vararg queryKeys: String) = source.notifyListeners(*queryKeys)
 
-    override fun close() = memory.close()
+    override fun close() = source.close()
 }
 
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {

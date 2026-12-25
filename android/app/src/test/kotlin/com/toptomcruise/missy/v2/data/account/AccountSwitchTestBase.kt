@@ -7,7 +7,6 @@ import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.upload.ProcessingWorker
@@ -57,7 +56,7 @@ abstract class AccountSwitchTestBase {
     protected val wakeRequests = mutableListOf<SyncWake>()
 
     /** 同一個資料庫檔在同一個測試裡只建一次表；跨 AppContainer 沿用同一個檔案。 */
-    private val created = mutableSetOf<String>()
+    private val created: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     /** 每個測試自己的資料庫目錄：Robolectric 同一個 JVM 的資料目錄是共用的。 */
     protected val databaseDir: java.io.File = TestDatabaseDirs.newDir("account-")
@@ -309,7 +308,8 @@ abstract class AccountSwitchTestBase {
     private val realExecutors = mutableListOf<java.util.concurrent.ExecutorService>()
 
     /** 這次測試開過的資料庫連線：重開 App 時上一個 process 的連線不會還在。 */
-    private val openDrivers = mutableListOf<JdbcSqliteDriver>()
+    private val openDrivers: MutableList<app.cash.sqldelight.db.SqlDriver> =
+        java.util.Collections.synchronizedList(mutableListOf())
 
     /** 一次「App 啟動」：同一個測試裡再建一個就是重開，session 與資料庫檔都留著。 */
     /** 上一次「App 啟動」的 container：重開與測試結束都要先停掉它的背景協程。 */
@@ -336,7 +336,7 @@ abstract class AccountSwitchTestBase {
     protected fun launchApp(scheduleFlush: (Long) -> Unit, wakeSync: (SyncWake) -> Unit): AppContainer {
         // 重開 App＝上一個 process 真的結束：先停它的 scope，再關連線、刪暫存檔。
         stopRunningApp()
-        openDrivers.forEach { runCatching { it.close() } }
+        openDrivers.toList().forEach { runCatching { it.close() } }
         openDrivers.clear()
         return buildApp(scheduleFlush, wakeSync).also { running = it }
     }
@@ -459,11 +459,10 @@ abstract class AccountSwitchTestBase {
         realExecutors.clear()
         // 先停掉背景協程（還開著資料庫的就是它們），再關連線、盡量刪掉資料夾。
         stopRunningApp()
-        // JdbcSqliteDriver 的連線是每個執行緒一條，close() 只關呼叫它的那一條：
-        // 背景協程用過的連線要從背景執行緒關，才不會留著鎖住檔案。
-        openDrivers.forEach { runCatching { it.close() } }
+        // testFileDriver 全庫共用一條連線，close() 會把背景執行緒用過的那一條也一起關掉。
+        openDrivers.toList().forEach { runCatching { it.close() } }
         openDrivers.clear()
-        // 盡量刪；Windows 上背景執行緒那條連線還鎖著時刪不掉，下次整套測試開始前會清掉。
+        // 盡量刪；Windows 上別的工具還鎖著時刪不掉，下次整套測試開始前會清掉。
         TestDatabaseDirs.release(databaseDir)
     }
 
@@ -472,13 +471,8 @@ abstract class AccountSwitchTestBase {
 
     /** 連線由這個測試統一關（[removeTemporaryDatabases]），所以這裡的 close 是空的。 */
     protected fun openedDatabase(name: String): OpenedDatabase {
-        // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；背景執行緒開檔前明確載入一次。
-        Class.forName("org.sqlite.JDBC")
         val file = java.io.File(databaseDir, name)
-        file.parentFile?.mkdirs()
-        // 重開 App 時舊連線還開著（正式環境是 AndroidSqliteDriver）：給寫入一點等待時間，不要立刻 locked。
-        val properties = java.util.Properties().apply { setProperty("busy_timeout", "5000") }
-        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}?busy_timeout=10000", properties)
+        val driver = com.toptomcruise.missy.v2.data.testFileDriver(file)
         openDrivers += driver
         if (created.add(name)) MissyDatabase.Schema.create(driver).value
         return OpenedDatabase(MissyDatabase(driver.guardingLockOrder())) {}
