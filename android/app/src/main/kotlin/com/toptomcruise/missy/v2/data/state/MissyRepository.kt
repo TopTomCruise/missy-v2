@@ -64,6 +64,7 @@ import com.toptomcruise.missy.v2.data.brand.BrandCatalog
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.db.forgetMail
 import com.toptomcruise.missy.v2.data.db.allPendingFlow
 import com.toptomcruise.missy.v2.data.deal.CrossBrandAssignment
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -374,7 +375,7 @@ class MissyRepository(
         gmail?.connection ?: MutableStateFlow(GmailConnectionUi()).asStateFlow()
 
     /** 查雲端 Gmail 狀態；背景查詢失敗不影響畫面，保留目前狀態。 */
-    suspend fun refreshGmailConnection(): Boolean = gmail?.refresh() ?: false
+    suspend fun refreshGmailConnection(): Boolean = (gmail?.refresh() ?: false).also { if (it) forgetMailIfDisconnected() }
 
     /** 拿使用者同意的一次性授權碼去連接；可重試失敗時授權碼留記憶體供同 id 重送。 */
     suspend fun connectGmail(serverAuthCode: String): GmailConnectResult =
@@ -392,7 +393,13 @@ class MissyRepository(
 
     /** 中斷 Gmail 連接（只打雲端 DELETE，不撤銷 Google 登入授權）。 */
     suspend fun disconnectGmail(): GmailDisconnectResult =
-        gmail?.disconnect() ?: GmailDisconnectResult.Failed(GmailConnectFailure.OTHER, retryable = false)
+        (gmail?.disconnect() ?: GmailDisconnectResult.Failed(GmailConnectFailure.OTHER, retryable = false))
+            .also { if (it == GmailDisconnectResult.Disconnected) forgetMailIfDisconnected() }
+
+    /** 雲端確認「未連接」才清（票 #433）：這支按中斷，或別支按了、這支查到。授權過期不算中斷。 */
+    private suspend fun forgetMailIfDisconnected() {
+        if (gmail?.connection?.value?.state == GmailConnectionStateUi.NOT_CONNECTED) withContext(Dispatchers.IO) { vault.forgetMail() }
+    }
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())

@@ -350,25 +350,36 @@ describe("Gmail 授權", () => {
     expect(await context.mails(dealId)).toEqual([]);
   });
 
-  it("中斷連接：馬上停讀，還沒選品牌的信刪掉，之前記下的往來還在", async () => {
+  it("中斷連接：馬上停讀，從信裡讀來的全部刪掉，自己寫的紀錄留著", async () => {
     const { context, brandId, dealId } = await withCustomer();
     const other = await context.deal("晨光髮藝", "線上預約");
     await context.contact([brandId, other.brandId], "Bo", "bo@two.example");
+    await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "自己寫的拜訪紀錄", occurred_on: "2030-03-01" },
+    });
     context.gmail.mails = [
-      fromAmy("m1", "2030-03-10T09:00:00", "記下了"),
+      fromAmy("m1", "2030-03-10T09:00:00", "記進往來的那封"),
       { id: "both", at: "2030-03-10T09:05:00", from: "bo@two.example", subject: "兩家", text: "等你選的那封" },
     ];
     await context.connect();
     await context.read();
+    expect(await idsOf(context, dealId)).toEqual(["m1"]);
+
     await context.disconnect();
+
+    expect(await context.mails(dealId)).toEqual([]);
+    expect(await storageContains(context.workspace, "記進往來的那封")).toBe(false);
     expect(await storageContains(context.workspace, "等你選的那封")).toBe(false);
+    expect(await storageContains(context.workspace, "自己寫的拜訪紀錄")).toBe(true);
+    expect((await context.snapshot(dealId)).deal.lastNoteOn).toBe("2030-03-01");
     const before = context.gmail.requests.length;
     context.gmail.mails.push(fromAmy("m2", "2030-03-10T10:10:00", "中斷後來的"));
 
     await later(context);
 
     expect(context.gmail.requests).toHaveLength(before);
-    expect(await idsOf(context, dealId)).toEqual(["m1"]);
+    expect(await context.mails(dealId)).toEqual([]);
   });
 });
 
@@ -377,7 +388,7 @@ describe("幾天沒有新往來", () => {
     const { context, dealId } = await withCustomer();
     context.gmail.mails = [fromAmy("m1", "2030-03-09T18:00:00", "昨天的信")];
     await context.connect();
-    const model = stubModel(() => []);
+    const model = stubModel(() => [{ dealId, reason: "信之後沒下文", nextStep: "打給 Amy" }]);
     const gmail = context.gmail.fetch;
     const openkodo = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
@@ -390,6 +401,12 @@ describe("幾天沒有新往來", () => {
 
     expect(model.prompts[0]).toContain("最後一次往來：2030-03-09（2 天沒有新往來）");
     expect((await context.snapshot(dealId)).deal.lastNoteOn).toBe("2030-03-09");
+    expect(await storageContains(context.workspace, "2030-03-09")).toBe(true);
+
+    await context.disconnect();
+
+    // 早報卡的依據欄也記過由信推出的日期。
+    expect(await storageContains(context.workspace, "2030-03-09")).toBe(false);
   });
 });
 

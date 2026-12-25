@@ -74,11 +74,19 @@ export function nextMailPurgeMs(sql: SqlExecutor): number | null {
   return typeof value === "number" ? value + MAIL_WINDOW_MS : null;
 }
 
-/** 中斷 Gmail：讀信進度與還沒決定的信都刪掉；已經記成往來的留著。 */
-export function forgetMailReading(sql: SqlExecutor): void {
+/**
+ * 中斷 Gmail：從信裡讀來的一起刪（Google 條款 2(d)：中斷後不留取得的資料）。自己寫的紀錄與待辦不動。
+ * 早報卡的依據欄記著「最後一次往來」那天（可能來自信），同一家的那幾張一起拿掉。
+ */
+export function forgetMail(sql: SqlExecutor): void {
+  sql.exec(
+    `DELETE FROM morning_brief_item WHERE todo_id = ''
+       AND deal_id IN (SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record))`,
+  );
   sql.exec("DELETE FROM mail_sync");
   sql.exec("DELETE FROM mail_seen");
   sql.exec("DELETE FROM mail_pending");
+  sql.exec("DELETE FROM mail_record");
 }
 
 /** 這個寄件人是哪幾個品牌的聯絡人（完整信箱比對，不看網域）。 */
