@@ -7,77 +7,132 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
+import com.toptomcruise.missy.v2.data.domain.DueReminder
+import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 
 /**
- * 期限提醒：一則通知對一件待辦。短主題是模型寫的 reminder_title，程式只 trim，不保證內容；
- * 系統設定「隱藏敏感通知」時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。點通知帶 todo_id 開 App。
+ * 早上那一則（票 #432）：「今天先追」與今天到期的待辦併在一起。
+ * 系統設定「隱藏敏感通知」時，鎖定畫面只顯示通用句；客戶名與待辦內容解鎖後才看得到。
+ * 點通知回首頁；只有一件到期、沒有要追的時，直接開那一件。
  *
- * tag 固定為 todo_id＋日期：同一個（待辦, 期限日）重跑只會換掉原本那一則，不會多一則。
+ * tag 固定是那一天：重貼只換內容、不再響一次。通知列上只留最新那一天的。
  */
 class ReminderNotifier(private val context: Context) : DueReminderNotifier {
-    override fun notify(item: DueReminderItem) {
+    override fun notify(notice: MorningNotice) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "今天到期", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "待辦期限當天早上提醒一次"
+            NotificationChannel(CHANNEL_ID, "早上提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "早上 7:30 一則：今天先追誰、今天到期的待辦"
                 setShowBadge(true)
             },
         )
-        val open = PendingIntent.getActivity(
-            context,
-            notificationId(item),
-            Intent()
-                .setClassName(context, NOTIFICATION_ENTRY)
-                // 完整（待辦, 期限日）當 data：同一天兩張卡的 32 位元 hash 碰撞時才不會互相覆寫。
-                .setData(Uri.Builder().scheme("missy").authority("due").appendPath(item.todoId).appendPath(item.dueDate).build())
-                .putExtra(EXTRA_TODO_ID, item.todoId),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val tag = tagOf(notice.day)
+        posted(manager).filter { it.tag != tag }.forEach { manager.cancel(it.tag, it.id) }
+        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null }
+        val intent = Intent()
+            .setClassName(context, NOTIFICATION_ENTRY)
+            .setData(Uri.Builder().scheme("missy").authority("morning").appendPath(notice.day).build())
+        if (single != null) intent.putExtra(EXTRA_TODO_ID, single.todoId) else intent.putExtra(EXTRA_OPEN_HOME, true)
+        val open = PendingIntent.getActivity(context, idOf(notice.day), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val text = textOf(notice)
+        val publicText = publicTextOf(notice)
         val icon = android.R.drawable.ic_dialog_info
-        // 鎖定畫面若設定隱藏敏感內容，Android 只會顯示這一版：不含模型寫的短主題。
+        // 鎖定畫面若設定隱藏敏感內容，Android 只會顯示這一版：不含客戶名與待辦內容。
         val publicVersion = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(icon)
-            .setContentTitle("今天到期")
-            .setContentText(com.toptomcruise.missy.v2.data.domain.DueReminder.FALLBACK_TITLE)
-            .setStyle(Notification.BigTextStyle().bigText(com.toptomcruise.missy.v2.data.domain.DueReminder.FALLBACK_TITLE))
+            .setContentTitle(publicText.title)
+            .setContentText(publicText.line)
+            .setStyle(Notification.BigTextStyle().bigText(publicText.line))
             .setContentIntent(open)
             .build()
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(icon)
-            .setContentTitle("今天到期")
-            .setContentText(item.title)
-            .setStyle(Notification.BigTextStyle().bigText(item.title))
+            .setContentTitle(text.title)
+            .setContentText(text.line)
+            .setStyle(Notification.BigTextStyle().bigText(text.full))
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
-            // 同一個 tag 重貼（例如崩潰後重跑）不該再震動／響鈴一次。
+            .addExtras(
+                Bundle().apply {
+                    // 只有一件到期、沒有要追的那一則，按完成時可以直接收掉。
+                    putString(EXTRA_ONLY, single?.let { "${it.todoId}@${it.dueDate}" }.orEmpty())
+                },
+            )
+            // 同一個 tag 重貼（例如崩潰後重跑、做完一件換內容）不該再震動／響鈴一次。
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
-        manager.notify(tagOf(item), notificationId(item), notification)
+        manager.notify(tag, idOf(notice.day), notification)
     }
 
-    override fun cancel(todoId: String, dueDate: String) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(tagOf(todoId, dueDate), notificationId(todoId, dueDate))
+    override fun showing(day: String): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return posted(manager).any { it.tag == tagOf(day) }
     }
 
-    /** 換帳號或登出：通知列上這一支手機的到期提醒一次收掉；tag 由 todo_id 組成，不逐一追。 */
+    override fun dismiss(day: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(tagOf(day), idOf(day))
+    }
+
+    /** 按下完成的當下就收掉只講這一件的那一則；還講到別的事的，等下一次重算換內容。 */
+    fun cancel(todoId: String, dueDate: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        posted(manager)
+            .filter { it.notification.extras.getString(EXTRA_ONLY) == "$todoId@$dueDate" }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    /** 換帳號或登出：通知列上這一支手機的通知一次收掉。 */
     fun cancelAll() {
         context.getSystemService(NotificationManager::class.java)?.cancelAll()
     }
 
+    private fun posted(manager: NotificationManager): List<StatusBarNotification> =
+        manager.activeNotifications.filter { it.tag?.startsWith(TAG_PREFIX) == true }
+
+    private class Text(val title: String, val line: String, val full: String = line)
+
+    private fun textOf(notice: MorningNotice): Text {
+        val chase = notice.chase
+        if (chase != null) {
+            val line = "${chase.brandName}：${chase.reason}"
+            // 第一家那張卡本來就是今天到期的待辦時，上面已經講了。
+            val others = notice.due.filter { it.todoId != chase.todoId }
+            val more = if (others.isEmpty()) "" else "\n今天到期 ${others.size} 件${named(others.map { it.title }, "：")}"
+            return Text("今天先追 ${chase.count} 家", line, "$line\n${chase.nextStep}$more")
+        }
+        notice.due.singleOrNull()?.let { return Text("今天到期", it.title) }
+        val titles = named(notice.due.map { it.title }, "").ifEmpty { "有 ${notice.due.size} 件待辦今天到期" }
+        return Text("今天到期 ${notice.due.size} 件", titles)
+    }
+
+    /** 有短主題的列出來；模型沒給的不重複列通用句。 */
+    private fun named(titles: List<String>, prefix: String): String {
+        val own = titles.filter { it != DueReminder.FALLBACK_TITLE }
+        return if (own.isEmpty()) "" else prefix + own.joinToString("、")
+    }
+
+    private fun publicTextOf(notice: MorningNotice): Text = when {
+        notice.chase != null -> Text("今天先追", "打開看今天要追誰")
+        notice.due.size == 1 -> Text("今天到期", DueReminder.FALLBACK_TITLE)
+        else -> Text("今天到期", "有幾件待辦今天到期")
+    }
+
     companion object {
         const val EXTRA_TODO_ID = "com.toptomcruise.missy.v2.extra.TODO_ID"
+        const val EXTRA_OPEN_HOME = "com.toptomcruise.missy.v2.extra.OPEN_HOME"
+        private const val EXTRA_ONLY = "com.toptomcruise.missy.v2.extra.ONLY_TODO"
 
-        /** 非公開入口：manifest 的 exported=false activity-alias，公開的 MainActivity 不認這個 extra。 */
+        /** 非公開入口：manifest 的 exported=false activity-alias，公開的 MainActivity 不認這些 extra。 */
         const val NOTIFICATION_ENTRY = "com.toptomcruise.missy.v2.NotificationEntry"
         private const val CHANNEL_ID = "due_reminder"
+        private const val TAG_PREFIX = "morning:"
 
-        fun tagOf(item: DueReminderItem): String = tagOf(item.todoId, item.dueDate)
-        fun tagOf(todoId: String, dueDate: String): String = "due:$todoId:$dueDate"
-        fun notificationId(item: DueReminderItem): Int = notificationId(item.todoId, item.dueDate)
-        fun notificationId(todoId: String, dueDate: String): Int = tagOf(todoId, dueDate).hashCode()
+        fun tagOf(day: String): String = "$TAG_PREFIX$day"
+        private fun idOf(day: String): Int = tagOf(day).hashCode()
     }
 }

@@ -41,7 +41,7 @@ describe("GET /v1/brief", () => {
 
     expect(brief.day).toBe(TODAY);
     expect(brief.items?.map((item) => [item.brandName, item.dealName, item.reason, item.nextStep, item.todo?.todoId])).toEqual([
-      ["晨光髮藝", "線上預約", "寄案例逾期 2 天", "寄案例給他", todoId],
+      ["晨光髮藝", "線上預約", "逾期 2 天", "寄案例給他", todoId],
       ["山霧美業", "會員系統", "6 天沒有新往來", "打電話問報價看得如何", undefined],
       ["小島餐飲", "POS 導入", "談到議價，但沒有下一步", "約時間談價格", undefined],
     ]);
@@ -90,7 +90,25 @@ describe("挑誰交給模型，存在與否由程式對", () => {
     expect((await context.brief()).items?.map((item) => [item.reason, item.nextStep])).toEqual([
       ["6 天沒有新往來", "打電話問報價看得如何"],
       ["1 天沒有新往來", "聯絡小島餐飲，把下一步定下來"],
-      ["「寄案例給他」逾期 2 天", "寄案例給他"],
+      ["逾期 2 天", "寄案例給他"],
+    ]);
+  });
+
+  it("卡片本來就是待辦：理由只寫為什麼，不把待辦原文再講一次", async () => {
+    const { context, quiet, late, idle, todoId } = await threeDeals();
+    const soon = await context.todo(idle.dealId, "約時間談價格", "2030-03-12");
+    stubModel(() => [
+      { dealId: late.dealId, reason: "寄案例逾期 2 天", nextStep: "寄案例給他", todoId },
+      { dealId: idle.dealId, reason: "約時間談價格還沒做", nextStep: "約時間談價格", todoId: soon },
+      { dealId: quiet.dealId, reason: "6 天沒有新往來", nextStep: "打電話問報價看得如何" },
+    ]);
+
+    await overnight(context);
+
+    expect((await context.brief()).items?.map((item) => [item.reason, item.nextStep])).toEqual([
+      ["逾期 2 天", "寄案例給他"],
+      ["1 天沒有新往來", "約時間談價格"],
+      ["6 天沒有新往來", "打電話問報價看得如何"],
     ]);
   });
 
@@ -251,7 +269,7 @@ describe("左滑、移除、右滑", () => {
     await tomorrow(context);
     const next = await context.brief();
     expect(next.items?.map((item) => [item.nextStep, item.reason, item.todo?.todoId])).toEqual([
-      ["寄案例給他", "「寄案例給他」逾期 3 天", todoId],
+      ["寄案例給他", "逾期 3 天", todoId],
       ["打電話問他", "7 天沒有新往來", undefined],
     ]);
   });

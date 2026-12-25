@@ -8,8 +8,11 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.MainActivity
+import com.toptomcruise.missy.v2.data.domain.Chase
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import com.toptomcruise.missy.v2.data.domain.MorningNotice
+import com.toptomcruise.missy.v2.notificationOpensHome
 import com.toptomcruise.missy.v2.notificationTodoId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** 鎖定畫面提醒：一則對一件、tag 固定（todo_id＋日期），重貼只換不疊。 */
+/** 票 #432：早上那一則寫什麼、鎖定畫面露什麼、點下去去哪、同一天重貼只換不疊。 */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
 class ReminderNotifierTest {
@@ -28,81 +31,116 @@ class ReminderNotifierTest {
     private val manager: NotificationManager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val notifier = ReminderNotifier(app)
 
-    @Test
-    fun `同一件重複貼只留一則，標題只有短主題並帶 todo_id`() {
-        val item = DueReminderItem("todo_1", "draft_1", "2026-12-14", 0, "整理欄位對照表")
+    private fun item(id: String, title: String) = DueReminderItem(id, "draft_1", "2026-12-14", 0, title)
 
-        notifier.notify(item)
-        notifier.notify(item)
+    private fun notice(vararg due: DueReminderItem, chase: Chase? = null, day: String = "2026-12-14") =
+        MorningNotice(day, due.toList(), chase)
 
-        val notifications = shadowOf(manager).allNotifications
-        assertEquals(1, notifications.size)
-        val notification = notifications.single()
-        assertEquals("今天到期", notification.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("整理欄位對照表", notification.extras.getString(Notification.EXTRA_TEXT))
-        val intent = shadowOf(notification.contentIntent).savedIntent
-        assertEquals("todo_1", intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID))
-        assertEquals(ReminderNotifier.NOTIFICATION_ENTRY, intent.component?.className)
-        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        val shown = "${notification.extras.getString(Notification.EXTRA_TITLE)} ${notification.extras.getString(Notification.EXTRA_TEXT)}"
-        assertFalse(shown.contains("林經理"))
-        assertFalse(shown.contains("晴禾"))
-    }
+    private val chase = Chase(3, "山霧美業", "6 天沒有新往來", "打給林經理，問報價看得怎麼樣", "todo_case")
+
+    private fun only(): Notification = shadowOf(manager).allNotifications.single()
+
+    private fun Notification.text(extra: String): String = extras.getCharSequence(extra)?.toString().orEmpty()
+
+    private fun Notification.everything(): String =
+        listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT).joinToString(" ") { text(it) }
+
+    private fun Notification.tapped(): Intent = shadowOf(contentIntent).savedIntent
 
     @Test
-    fun `系統隱藏敏感通知時，鎖定畫面只顯示通用句`() {
-        val unsafe = "寄晴禾林經理30萬報價"
-        notifier.notify(DueReminderItem("todo_1", "draft_1", "2026-12-14", 0, unsafe))
+    fun `今天先追：標題是家數、第一行是第一家的重點，到期的併在下面；點了回首頁`() {
+        notifier.notify(notice(item("todo_case", "寄案例給陳店長"), item("todo_b", "整理欄位對照表"), chase = chase))
 
-        val notification = shadowOf(manager).allNotifications.single()
-        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
-        // 一般版本（解鎖後）仍顯示模型寫的短主題。
-        assertEquals("今天到期", notification.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals(unsafe, notification.extras.getString(Notification.EXTRA_TEXT))
-        assertEquals(unsafe, notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
-
-        val publicVersion = notification.publicVersion
-        assertEquals("今天到期", publicVersion.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals(DueReminder.FALLBACK_TITLE, publicVersion.extras.getString(Notification.EXTRA_TEXT))
+        val notification = only()
+        assertEquals("今天先追 3 家", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("山霧美業：6 天沒有新往來", notification.text(Notification.EXTRA_TEXT))
         assertEquals(
-            DueReminder.FALLBACK_TITLE,
-            publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString(),
+            "山霧美業：6 天沒有新往來\n打給林經理，問報價看得怎麼樣\n今天到期 1 件：整理欄位對照表",
+            notification.text(Notification.EXTRA_BIG_TEXT),
         )
-        assertEquals(notification.channelId, publicVersion.channelId)
-        val shown = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
-            .joinToString(" ") { publicVersion.extras.getCharSequence(it)?.toString().orEmpty() }
-        listOf("晴禾", "林經理", "30萬").forEach { assertFalse(shown, it in shown) }
+        assertTrue(notificationOpensHome(notification.tapped()))
+        assertNull(notificationTodoId(notification.tapped()))
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
 
     @Test
-    fun `公開的 MainActivity 忽略 todo_id；只有不公開的通知入口才讀`() {
+    fun `鎖定畫面設為隱藏內容時只寫通用句，不露客戶名`() {
+        notifier.notify(notice(item("todo_b", "寄晴禾林經理30萬報價"), chase = chase))
+
+        val notification = only()
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        val publicVersion = notification.publicVersion
+        assertEquals("今天先追", publicVersion.text(Notification.EXTRA_TITLE))
+        assertEquals("打開看今天要追誰", publicVersion.text(Notification.EXTRA_TEXT))
+        listOf("山霧", "林經理", "晴禾", "30萬").forEach { assertFalse(publicVersion.everything(), it in publicVersion.everything()) }
+        assertEquals(notification.channelId, publicVersion.channelId)
+    }
+
+    @Test
+    fun `只有一件到期：照原來的樣子，點了開那一件`() {
+        notifier.notify(notice(item("todo_1", "寄晴禾林經理30萬報價")))
+
+        val notification = only()
+        assertEquals("今天到期", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("寄晴禾林經理30萬報價", notification.text(Notification.EXTRA_TEXT))
+        assertEquals("todo_1", notificationTodoId(notification.tapped()))
+        assertFalse(notificationOpensHome(notification.tapped()))
+        val publicVersion = notification.publicVersion
+        assertEquals("今天到期", publicVersion.text(Notification.EXTRA_TITLE))
+        assertEquals(DueReminder.FALLBACK_TITLE, publicVersion.text(Notification.EXTRA_TEXT))
+        assertEquals(DueReminder.FALLBACK_TITLE, publicVersion.text(Notification.EXTRA_BIG_TEXT))
+    }
+
+    @Test
+    fun `多件到期併成一則，通用句不重複列；點了回首頁`() {
+        notifier.notify(notice(item("a", "整理欄位對照表"), item("b", DueReminder.FALLBACK_TITLE), item("c", "約對齊匯入欄位")))
+
+        val notification = only()
+        assertEquals("今天到期 3 件", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("整理欄位對照表、約對齊匯入欄位", notification.text(Notification.EXTRA_TEXT))
+        assertTrue(notificationOpensHome(notification.tapped()))
+        assertFalse(notification.publicVersion.everything(), "整理" in notification.publicVersion.everything())
+    }
+
+    @Test
+    fun `同一天重貼只換內容、不疊；通知列上只留最新那一天`() {
+        notifier.notify(notice(item("a", "甲"), item("b", "乙")))
+        notifier.notify(notice(item("b", "乙")))
+        assertEquals("乙", only().text(Notification.EXTRA_TEXT))
+        assertTrue(notifier.showing("2026-12-14"))
+
+        notifier.notify(notice(item("c", "丙"), day = "2026-12-15"))
+        assertEquals("丙", only().text(Notification.EXTRA_TEXT))
+        assertFalse(notifier.showing("2026-12-14"))
+        notifier.dismiss("2026-12-15")
+        assertEquals(0, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test
+    fun `按完成只收掉只講那一件的那一則`() {
+        notifier.notify(notice(item("a", "甲"), item("b", "乙")))
+        notifier.cancel("a", "2026-12-14")
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+
+        notifier.notify(notice(item("a", "甲"), chase = chase))
+        notifier.cancel("a", "2026-12-14")
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+
+        notifier.notify(notice(item("a", "甲")))
+        notifier.cancel("a", "2026-12-14")
+        assertEquals(0, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test
+    fun `公開的 MainActivity 忽略通知的 extra；只有不公開的通知入口才讀`() {
         val direct = Intent(app, MainActivity::class.java)
             .putExtra(ReminderNotifier.EXTRA_TODO_ID, "todo_spoof")
+            .putExtra(ReminderNotifier.EXTRA_OPEN_HOME, true)
         assertNull(notificationTodoId(direct))
+        assertFalse(notificationOpensHome(direct))
 
         val entry = Intent().setClassName(app, ReminderNotifier.NOTIFICATION_ENTRY)
             .putExtra(ReminderNotifier.EXTRA_TODO_ID, "todo_1")
         assertEquals("todo_1", notificationTodoId(entry))
-    }
-
-    @Test
-    fun `兩個待辦的點擊資料各自獨立，不因 32 位元 hash 碰撞互換`() {
-        notifier.notify(DueReminderItem("todo_an_0", "draft_an", "2026-12-14", 0, "第一件"))
-        val first = shadowOf(manager).allNotifications.single().contentIntent
-        assertEquals("todo_an_0", notificationTodoId(shadowOf(first).savedIntent))
-
-        notifier.notify(DueReminderItem("todo_c0_0", "draft_c0", "2026-12-14", 0, "第二件"))
-        assertEquals(2, shadowOf(manager).allNotifications.size)
-        assertEquals("todo_an_0", notificationTodoId(shadowOf(first).savedIntent))
-    }
-
-    @Test
-    fun `同一天兩件各一則，收掉其中一件只留另一件`() {
-        notifier.notify(DueReminderItem("todo_1", "draft_1", "2026-12-14", 0, "整理欄位對照表"))
-        notifier.notify(DueReminderItem("todo_2", "draft_1", "2026-12-14", 0, "約對齊匯入欄位"))
-        assertEquals(2, shadowOf(manager).allNotifications.size)
-
-        notifier.cancel("todo_1", "2026-12-14")
-        assertEquals(1, shadowOf(manager).allNotifications.size)
     }
 }

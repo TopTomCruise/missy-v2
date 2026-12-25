@@ -26,6 +26,7 @@ import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
+import com.toptomcruise.missy.v2.ui.T1Screen
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
         openArmedFromNotification(intent)
+        openHomeFromNotification(intent)
         // App 啟動：排程以 Vault 現況為準（背景執行，不擋畫面）。
         container.requestReminderReschedule()
     }
@@ -167,6 +169,7 @@ class MainActivity : ComponentActivity() {
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
         openArmedFromNotification(intent)
+        openHomeFromNotification(intent)
     }
 
     override fun onStart() {
@@ -219,6 +222,13 @@ class MainActivity : ComponentActivity() {
         presenter.openTodoFromNotification(todoId)
     }
 
+    /** 早上那一則回首頁看「今天先追」與今天到期的；正在錄音時留在錄音頁。 */
+    private fun openHomeFromNotification(intent: Intent?) {
+        if (!notificationOpensHome(intent)) return
+        intent?.removeExtra(ReminderNotifier.EXTRA_OPEN_HOME)
+        if (presenter.ui.value.screen != T1Screen.Recording) presenter.backHome()
+    }
+
     /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */
     private fun openArmedFromNotification(intent: Intent?) {
         if (!notificationOpensArmed(intent)) return
@@ -239,6 +249,9 @@ internal fun notificationTodoId(intent: Intent?): String? {
     if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
     return intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID)
 }
+
+internal fun notificationOpensHome(intent: Intent?): Boolean =
+    intent?.component?.className == ReminderNotifier.NOTIFICATION_ENTRY && intent.getBooleanExtra(ReminderNotifier.EXTRA_OPEN_HOME, false)
 
 internal fun notificationOpensArmed(intent: Intent?): Boolean =
     intent?.component?.className == ReminderNotifier.NOTIFICATION_ENTRY && intent.getBooleanExtra(ArmedNotifier.EXTRA_OPEN_ARMED, false)
