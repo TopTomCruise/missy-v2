@@ -170,6 +170,41 @@ class HomeBriefJourneyTest {
         assertEquals("照雲端給的先後", tops.sorted(), tops)
     }
 
+    private fun strangerMail() {
+        api.brief = brief().toBuilder().addPendingMails(
+            com.toptomcruise.missy.v2.PendingMailItem.newBuilder()
+                .setMailId("pm_1")
+                .setKind(com.toptomcruise.missy.v2.PendingMailKind.PENDING_MAIL_KIND_UNKNOWN)
+                .setSenderName("陳店長")
+                .setSenderEmail("chen@newshop.example")
+                .setReceivedOn("2026-12-14")
+                .setExcerpt("想詢問門市導入費用"),
+        ).build()
+    }
+
+    @Test
+    fun 待確認來信的日期寫成中文日期() {
+        strangerMail()
+        show()
+        waitForText("陳店長")
+        compose.onAllNodes(textContains("2026-12-14")).assertCountEquals(0)
+        waitForText("12月14日")
+    }
+
+    @Test
+    fun 待確認來信按不是客戶_送到雲端並收掉() {
+        strangerMail()
+        show()
+        waitForText("陳店長")
+        compose.onNodeWithTag("pending-mail-dismiss:pm_1").performScrollTo().performClick()
+        awaitPresenter { api.pendingMailActions.size == 1 }
+        assertEquals("pm_1", api.pendingMailActions.single().first)
+        assertTrue(api.pendingMailActions.single().second.contains("NOT_CUSTOMER"))
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("pending-mail:pm_1")).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     @Test
     fun 只有一家就只列一家() {
         api.brief = brief(api.brief.getItems(0))

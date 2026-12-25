@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 interface Migration {
   readonly version: number;
@@ -656,6 +656,18 @@ const V30: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS import_opportunity_removed_deal ON import_opportunity_removed (deal_id)`,
 ];
 
+/** 票 #433 PR 3：授權過期刪資料計時、單次提醒記號，與陌生寄件人記住選擇。 */
+const V31: readonly MigrationStep[] = [
+  { addColumn: ["gmail_connection", "expired_at_ms"], sql: "ALTER TABLE gmail_connection ADD COLUMN expired_at_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["gmail_connection", "expiry_reminded_ms"], sql: "ALTER TABLE gmail_connection ADD COLUMN expiry_reminded_ms INTEGER NOT NULL DEFAULT 0" },
+  `CREATE TABLE IF NOT EXISTS mail_sender_choice (
+     email TEXT PRIMARY KEY,
+     choice TEXT NOT NULL,
+     brand_id TEXT NOT NULL DEFAULT '',
+     chosen_ms INTEGER NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -687,6 +699,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 28, statements: V28 },
   { version: 29, statements: V29 },
   { version: 30, statements: V30 },
+  { version: 31, statements: V31 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

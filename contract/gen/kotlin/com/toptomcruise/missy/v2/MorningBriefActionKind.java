@@ -122,7 +122,7 @@ public enum MorningBriefActionKind
   }
   public static com.google.protobuf.Descriptors.EnumDescriptor
       getDescriptor() {
-    return com.toptomcruise.missy.v2.BriefProto.getDescriptor().getEnumTypes().get(0);
+    return com.toptomcruise.missy.v2.BriefProto.getDescriptor().getEnumTypes().get(2);
   }
 
   private static final MorningBriefActionKind[] VALUES = values();

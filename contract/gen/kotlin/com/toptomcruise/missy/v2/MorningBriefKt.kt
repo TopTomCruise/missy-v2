@@ -242,7 +242,131 @@ public object MorningBriefKt {
 @kotlin.jvm.JvmName("setSnoozedTodoIds")
     public fun com.google.protobuf.kotlin.DslList<kotlin.String, SnoozedTodoIdsProxy>.clear() {
       _builder.clearSnoozedTodoIds()
-    }}
+    }
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class PendingMailsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     */
+     public val pendingMails: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.pendingMailsList
+      )
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     * @param value The pendingMails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addPendingMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.add(value: com.toptomcruise.missy.v2.PendingMailItem) {
+      _builder.addPendingMails(value)
+    }
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     * @param value The pendingMails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignPendingMails")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.plusAssign(value: com.toptomcruise.missy.v2.PendingMailItem) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     * @param values The pendingMails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllPendingMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.PendingMailItem>) {
+      _builder.addAllPendingMails(values)
+    }
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     * @param values The pendingMails to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllPendingMails")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.PendingMailItem>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     * @param index The index to set the value at.
+     * @param value The pendingMails to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setPendingMails")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.PendingMailItem) {
+      _builder.setPendingMails(index, value)
+    }
+    /**
+     * ```
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * ```
+     *
+     * `repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearPendingMails")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.PendingMailItem, PendingMailsProxy>.clear() {
+      _builder.clearPendingMails()
+    }
+
+    /**
+     * ```
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * ```
+     *
+     * `string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];`
+     */
+    public var gmailExpiryNotice: kotlin.String
+      @kotlin.jvm.JvmName("getGmailExpiryNotice")
+        get() = _builder.gmailExpiryNotice
+      @kotlin.jvm.JvmName("setGmailExpiryNotice")
+        set(value) {
+        _builder.gmailExpiryNotice = value
+      }
+    /**
+     * ```
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * ```
+     *
+     * `string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];`
+     */
+    public fun clearGmailExpiryNotice() {
+      _builder.clearGmailExpiryNotice()
+    }
+  }
 }
 @kotlin.jvm.JvmSynthetic
 public inline fun com.toptomcruise.missy.v2.MorningBrief.copy(block: `com.toptomcruise.missy.v2`.MorningBriefKt.Dsl.() -> kotlin.Unit): com.toptomcruise.missy.v2.MorningBrief =

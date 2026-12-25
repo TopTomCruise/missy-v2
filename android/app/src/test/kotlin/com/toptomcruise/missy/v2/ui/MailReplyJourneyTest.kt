@@ -95,6 +95,45 @@ class MailReplyJourneyTest : AccountSwitchTestBase() {
         assertEquals(listOf("山霧美業回信了，在等你"), replies())
     }
 
+    /** 對照組：App 還活著時也一樣斷一次網。 */
+    @Test
+    fun 中午叫醒時剛好斷網_App還活著_連上後當天仍會響() = offlineAtNoon(killed = false)
+
+    @Test
+    fun 中午叫醒時剛好斷網_App已被系統關掉_連上後當天仍會響() = offlineAtNoon(killed = true)
+
+    private fun offlineAtNoon(killed: Boolean) {
+        var account = startApp(at(8, 0))
+        val fake = cloud("ws_jia").reference.fallback
+        runBlocking { account.repository.refreshGmailConnection() }
+        account.let(::wake)
+        assertEquals(listOf(at(12, 15)), alarms().map { it.triggerAtTime })
+
+        cloudReadsReply()
+        clock.now = at(12, 15)
+        val down = ApiException(ApiException.CODE_NETWORK, 0, "連不上")
+        fake.gmailGetFailure = down
+        fake.waitingFailure = down
+        if (killed) {
+            val restarted = launchApp()
+            (context as LeaveTestApp).container = restarted
+            restarted.awaitAccount("ws_jia")
+            account = restarted.currentAccount()
+        }
+        wake(account)
+
+        // 12:20 恢復連線；之後只有系統排著的鬧鐘會叫醒手機。
+        fake.gmailGetFailure = null
+        fake.waitingFailure = null
+        repeat(50) {
+            val next = alarms().minOfOrNull { it.triggerAtTime } ?: return@repeat
+            if (next >= at(21, 0)) return@repeat
+            clock.now = maxOf(next, clock.now + 60_000)
+            wake(account)
+        }
+        assertEquals(listOf("山霧美業回信了，在等你"), replies())
+    }
+
     /** 對照組：上次看的是別家，點通知會換品牌、重讀，看得到這封信。 */
     @Test
     fun 上次看的是別家_點回信通知_商機頁看得到這封信() = tapShowsMail(lastSeen = "b")

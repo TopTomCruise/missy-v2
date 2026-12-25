@@ -9,6 +9,7 @@ import { mailGmail } from "./gmailStore";
 import type { WorkspaceId } from "./ids";
 import { buildMailJudgeUserMessage, MAIL_JUDGE_MODEL_OPTIONS, MAIL_JUDGE_SYSTEM, type MailJudgeInput } from "./mailJudgement";
 import { checkMailFromSender, runMailRead, type DoorbellHint, type MailJudgeOutcome } from "./mailSync";
+import { enforceGmailExpiry } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
 import { createOpenkodoLlmClient } from "./providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
@@ -49,6 +50,8 @@ export async function runBudgetedMailRead(
   sql: SqlExecutor,
   transaction: <T>(work: () => T) => T,
 ): Promise<void> {
+  const nowMs = Date.now();
+  transaction(() => enforceGmailExpiry(sql, workspaceId, nowMs));
   const mailBudget = new AbortController();
   const mailTimer = setTimeout(() => mailBudget.abort(), 45_000);
   try {
@@ -56,7 +59,7 @@ export async function runBudgetedMailRead(
       env,
       workspaceId,
       { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env, mailBudget.signal), signal: mailBudget.signal },
-      Date.now(),
+      nowMs,
     );
   } finally {
     clearTimeout(mailTimer);

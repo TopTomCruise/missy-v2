@@ -6,6 +6,9 @@ import com.toptomcruise.missy.v2.MorningBriefAction
 import com.toptomcruise.missy.v2.MorningBriefActionKind
 import com.toptomcruise.missy.v2.MorningBriefItem
 import com.toptomcruise.missy.v2.MutationRef
+import com.toptomcruise.missy.v2.PendingMailAction
+import com.toptomcruise.missy.v2.PendingMailActionKind
+import com.toptomcruise.missy.v2.PendingMailItem
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.SuppressionReason
@@ -80,6 +83,10 @@ data class HomeBriefUi(
     val cards: List<BriefCardUi> = emptyList(),
     /** 已經在「今天先追」出現、或今天按了明天再提的待辦：首頁的到期清單不再列。 */
     val hiddenTodoIds: Set<String> = emptySet(),
+    /** 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）。 */
+    val pendingMails: List<PendingMailItem> = emptyList(),
+    /** 票 #433：Gmail 授權過期滿 30 天刪資料前的單次提醒。 */
+    val gmailExpiryNotice: String = "",
 )
 
 /**
@@ -253,7 +260,36 @@ class MorningBriefCoordinator(
                 failedId = action?.clientMutationId,
             )
         }
-        return HomeBriefUi(cards.take(MAX_CARDS), hidden)
+        return HomeBriefUi(
+            cards = cards.take(MAX_CARDS),
+            hiddenTodoIds = hidden,
+            pendingMails = brief.pendingMailsList,
+            gmailExpiryNotice = brief.gmailExpiryNotice,
+        )
+    }
+
+    /** 票 #433：處理早報待確認來信（連網，成功後移除本機快取並重新對雲端）。 */
+    suspend fun actOnPendingMail(
+        mailId: String,
+        kind: PendingMailActionKind,
+        brandId: String = "",
+        brandName: String = "",
+    ): Boolean {
+        val payload = PendingMailAction.newBuilder()
+            .setClientMutationId(ids.nextClientMutationId())
+            .setKind(kind)
+            .setBrandId(brandId)
+            .setBrandName(brandName)
+            .build()
+        val ok = runCatching { api.pendingMailAction(mailId, ProtoJson.write(payload)) }.getOrDefault(false)
+        if (!ok) return false
+        fetchedAtMs = null
+        cached()?.let { current ->
+            val kept = current.brief.pendingMailsList.filterNot { it.mailId == mailId }
+            val next = current.brief.toBuilder().clearPendingMails().addAllPendingMails(kept).build()
+            store(Cached(next, current.marks))
+        }
+        return true
     }
 
     /** 按下右滑、左滑或移除。這張已經有一筆在路上就回 null。 */

@@ -17,6 +17,7 @@ export type RouteName =
   | "gmail_connect"
   | "gmail_disconnect"
   | "mails_waiting"
+  | "mail_pending_action"
   | "dev_session"
   | "logout_all"
   | "segment_put"

@@ -33,6 +33,7 @@ const ID_PARAMS = new Set([
   "itemId",
   "suggestionId",
   "noteId",
+  "mailId",
   "opportunityId",
 ]);
 
