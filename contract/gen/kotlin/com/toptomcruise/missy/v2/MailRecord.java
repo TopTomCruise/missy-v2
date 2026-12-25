@@ -263,6 +263,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int WAITING_FOR_REPLY_FIELD_NUMBER = 6;
+  private boolean waitingForReply_ = false;
+  /**
+   * <pre>
+   * 票 #433：是否仍在等使用者回覆
+   * </pre>
+   *
+   * <code>bool waiting_for_reply = 6 [json_name = "waitingForReply"];</code>
+   * @return The waitingForReply.
+   */
+  @java.lang.Override
+  public boolean getWaitingForReply() {
+    return waitingForReply_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -292,6 +307,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(excerpt_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 5, excerpt_);
     }
+    if (waitingForReply_ != false) {
+      output.writeBool(6, waitingForReply_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -315,6 +333,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(excerpt_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(5, excerpt_);
+    }
+    if (waitingForReply_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(6, waitingForReply_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -341,6 +363,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getReceivedOn())) return false;
     if (!getExcerpt()
         .equals(other.getExcerpt())) return false;
+    if (getWaitingForReply()
+        != other.getWaitingForReply()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -362,6 +386,9 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getReceivedOn().hashCode();
     hash = (37 * hash) + EXCERPT_FIELD_NUMBER;
     hash = (53 * hash) + getExcerpt().hashCode();
+    hash = (37 * hash) + WAITING_FOR_REPLY_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getWaitingForReply());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -502,6 +529,7 @@ private static final long serialVersionUID = 0L;
       senderEmail_ = "";
       receivedOn_ = "";
       excerpt_ = "";
+      waitingForReply_ = false;
       return this;
     }
 
@@ -550,6 +578,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.excerpt_ = excerpt_;
       }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.waitingForReply_ = waitingForReply_;
+      }
     }
 
     @java.lang.Override
@@ -588,6 +619,9 @@ private static final long serialVersionUID = 0L;
         excerpt_ = other.excerpt_;
         bitField0_ |= 0x00000010;
         onChanged();
+      }
+      if (other.getWaitingForReply() != false) {
+        setWaitingForReply(other.getWaitingForReply());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -640,6 +674,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 42
+            case 48: {
+              waitingForReply_ = input.readBool();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 48
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1053,6 +1092,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       excerpt_ = value;
       bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+
+    private boolean waitingForReply_ ;
+    /**
+     * <pre>
+     * 票 #433：是否仍在等使用者回覆
+     * </pre>
+     *
+     * <code>bool waiting_for_reply = 6 [json_name = "waitingForReply"];</code>
+     * @return The waitingForReply.
+     */
+    @java.lang.Override
+    public boolean getWaitingForReply() {
+      return waitingForReply_;
+    }
+    /**
+     * <pre>
+     * 票 #433：是否仍在等使用者回覆
+     * </pre>
+     *
+     * <code>bool waiting_for_reply = 6 [json_name = "waitingForReply"];</code>
+     * @param value The waitingForReply to set.
+     * @return This builder for chaining.
+     */
+    public Builder setWaitingForReply(boolean value) {
+
+      waitingForReply_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：是否仍在等使用者回覆
+     * </pre>
+     *
+     * <code>bool waiting_for_reply = 6 [json_name = "waitingForReply"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearWaitingForReply() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      waitingForReply_ = false;
       onChanged();
       return this;
     }

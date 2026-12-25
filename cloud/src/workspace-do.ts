@@ -150,7 +150,7 @@ import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
-import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect } from "./mailStore";
+import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
@@ -221,7 +221,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
-import { expireGmail, loadGmailConnection, mailGmail, writeGmailAccessToken } from "./gmailStore";
+import { expireGmail, loadGmailConnection, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -1052,6 +1052,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     return stored;
   }
 
+  /** 票 #433：給手機通知用的「正在等回覆的客戶來信」。 */
+  async waitingMails(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    return waitingMailsJson(this.sql());
+  }
+
   /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（不動固定時段排程）。 */
   async checkMailFromSender(ctx: WorkspaceContext, hint: DoorbellHint, nowMs: number): Promise<{ readonly checked: boolean; readonly read: number }> {
     this.authorize(ctx);
@@ -1744,8 +1750,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
   async listImportOpportunities(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return importOpportunityListJson(this.sql(), this.#workspaceId, nowMs); }
   async applyImportOpportunityAction(ctx: WorkspaceContext, opportunityId: string, raw: CheckedBody<typeof ImportOpportunityActionSchema>, nowMs: number): Promise<string> {
-    this.authorize(ctx);
-    const { mutation: ref, kind, removalReason } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
+    this.authorize(ctx); const { mutation: ref, kind, removalReason } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
     if (mutation.entityId !== opportunityId) throw ApiError.badRequest("mutation.entity_id 必須等於 opportunity_id");
     const action = kind === ImportOpportunityActionKind.ADOPT ? "adopt" : kind === ImportOpportunityActionKind.SNOOZE ? "snooze" : kind === ImportOpportunityActionKind.REMOVE ? "remove" : null;
     if (action === null) throw ApiError.badRequest("不支援的動作");

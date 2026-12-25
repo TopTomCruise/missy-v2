@@ -9,9 +9,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.domain.DueReminder
+import com.toptomcruise.missy.v2.data.domain.MailNotice
 import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
+import com.toptomcruise.missy.v2.data.reminder.MailReplyNotifier
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /**
@@ -21,7 +24,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
  *
  * tag 固定是那一天：重貼只換內容、不再響一次。通知列上只留最新那一天的。
  */
-class ReminderNotifier(private val context: Context) : DueReminderNotifier {
+class ReminderNotifier(private val context: Context) : DueReminderNotifier, MailReplyNotifier {
     override fun notify(notice: MorningNotice) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -79,6 +82,46 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
         context.getSystemService(NotificationManager::class.java)?.cancel(tagOf(day), idOf(day))
     }
 
+    /** 客戶回信且在等你回覆才貼（票 #433）：點開那個商機，鎖定畫面隱藏品牌名與重點。 */
+    override fun notifyMailReply(mail: WaitingMail) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_MAIL_REPLY, "客戶回信", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "客戶回信而且在等你回覆時通知"
+                setShowBadge(true)
+            },
+        )
+        val tag = MailNotice.keyOf(mail.mailId)
+        val id = tag.hashCode()
+        val intent = Intent()
+            .setClassName(context, NOTIFICATION_ENTRY)
+            .setData(Uri.Builder().scheme("missy").authority("mail").appendPath(mail.mailId).build())
+            .putExtra(EXTRA_BRAND_ID, mail.brandId)
+            .putExtra(EXTRA_DEAL_ID, mail.dealId)
+        val open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = MailNotice.titleOf(mail)
+        val body = MailNotice.bodyOf(mail)
+        val icon = android.R.drawable.ic_dialog_email
+        val publicVersion = Notification.Builder(context, CHANNEL_MAIL_REPLY)
+            .setSmallIcon(icon)
+            .setContentTitle("客戶回信了")
+            .setContentText("打開查看內容")
+            .setContentIntent(open)
+            .build()
+        val notification = Notification.Builder(context, CHANNEL_MAIL_REPLY)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag, id, notification)
+    }
+
     /** 按下完成的當下就收掉只講這一件的那一則；還講到別的事的，等下一次重算換內容。 */
     fun cancel(todoId: String, dueDate: String) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -126,11 +169,14 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
     companion object {
         const val EXTRA_TODO_ID = "com.toptomcruise.missy.v2.extra.TODO_ID"
         const val EXTRA_OPEN_HOME = "com.toptomcruise.missy.v2.extra.OPEN_HOME"
+        const val EXTRA_BRAND_ID = "com.toptomcruise.missy.v2.extra.BRAND_ID"
+        const val EXTRA_DEAL_ID = "com.toptomcruise.missy.v2.extra.DEAL_ID"
         private const val EXTRA_ONLY = "com.toptomcruise.missy.v2.extra.ONLY_TODO"
 
         /** 非公開入口：manifest 的 exported=false activity-alias，公開的 MainActivity 不認這些 extra。 */
         const val NOTIFICATION_ENTRY = "com.toptomcruise.missy.v2.NotificationEntry"
         private const val CHANNEL_ID = "due_reminder"
+        private const val CHANNEL_MAIL_REPLY = "mail_reply"
         private const val TAG_PREFIX = "morning:"
 
         fun tagOf(day: String): String = "$TAG_PREFIX$day"

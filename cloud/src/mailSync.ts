@@ -40,6 +40,7 @@ import {
   recordSentMail,
   retryMailQueueItem,
   saveMailSync,
+  setMailQueueReceivedMs,
   userRepliedAfter,
   type MailQueueItem,
   type MailSyncState,
@@ -55,6 +56,8 @@ const MAX_LIST_PAGES = 40;
 const MAX_CONSECUTIVE_MODEL_FAILURES = 2;
 /** 單封信模型判斷最多試幾次；試滿後已存聯絡人退回開頭 60 字（不通知），陌生人丟掉。 */
 export const MAX_MAIL_ITEM_ATTEMPTS = 3;
+/** 寄過信但沒存成聯絡人的客戶：試滿 3 次後每次固定檢查再試一次，從收到信算起滿 3 天仍失敗才丟掉。 */
+export const SENT_ONLY_RETRY_WINDOW_MS = 3 * DAY;
 const DOORBELL_PAGE_SIZE = 10;
 const QUERY = "-in:spam -in:trash -in:sent -in:drafts -category:promotions -category:social";
 const SAFE_EMAIL_QUERY = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -218,7 +221,7 @@ async function listSentPages(host: MailHost, session: Session, initial: MailSync
   return { state, listed, outcome: "more" };
 }
 
-type MessageOutcome = "processed" | "skipped" | "deferred" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
+type MessageOutcome = "processed" | "skipped" | "deferred" | "retry_later" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
 
 /** 處理一封寄件備份：只抓收件人標頭與討論串（不讀內文或主旨），清掉已回的等回覆記號。 */
 async function handleSentMessage(
@@ -364,8 +367,17 @@ async function handleInboxMessage(
     // 額度用完沒有真的叫到模型：不算失敗次數，也不退回或丟掉信，等額度恢復再試。
     if (judged.failure === "quota") return "quota";
     const nextAttempts = attempts + 1;
-    // 試滿次數：已存聯絡人退回第一段做法（日期＋開頭 60 字、不通知）；陌生人丟掉不留紀錄。
+    if (fromQueue && mail.receivedMs > 0) {
+      session.write(() => setMailQueueReceivedMs(sql, id, "inbox", mail.receivedMs));
+    }
+    // 試滿次數：
+    // - 已存聯絡人：退回第一段做法（日期＋開頭 60 字、不通知）。
+    // - 寄過信但沒存成聯絡人：收到未滿 3 天就留在清單，之後每次固定檢查再試一次；滿 3 天才丟掉不留紀錄。
+    // - 陌生人：丟掉不留紀錄。
     if (fromQueue && nextAttempts >= MAX_MAIL_ITEM_ATTEMPTS) {
+      if (contacts.length === 0 && inCircle && nowMs - mail.receivedMs < SENT_ONLY_RETRY_WINDOW_MS) {
+        return "retry_later";
+      }
       const settled = session.write(() => {
         if (contacts.length > 0) {
           recordJudgedMail(
@@ -532,6 +544,14 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
         // 額度用完不等於模型判斷失敗：不加 attempts，1 小時後再試（額度在台北 08:00 恢復）。
         session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + 60 * 60_000));
         break;
+      }
+      if (outcome === "retry_later") {
+        hadModelFailure = true;
+        consecutiveModelFailures += 1;
+        // 寄過信但沒存成聯絡人：留著編號，下一次固定檢查再試一次（收到滿 3 天才丟）。
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts + 1, nextSlot));
+        if (consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) break;
+        continue;
       }
       if (outcome === "model_unavailable") {
         hadModelFailure = true;

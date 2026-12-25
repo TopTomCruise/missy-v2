@@ -2,10 +2,10 @@
  * 票 #433：來信記在這個帳號的 SQLite。只存寄件人、日期與一句短句；不是客戶的信只留信件編號
  * （同一封只處理一次用），沒有寄件人、主旨或內容。帳號檢查在 WorkspaceDO。
  */
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
 import type { MailJudgeBrand, MailJudgement } from "./mailJudgement";
@@ -51,6 +51,7 @@ export interface MailQueueItem {
   readonly attempts: number;
   readonly nextAtMs: number;
   readonly enqueuedMs: number;
+  readonly receivedMs: number;
 }
 
 const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] => sql.exec(query, ...args).toArray() as Row[];
@@ -132,7 +133,7 @@ export function enqueueMailQueue(
 export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQueueItem[] {
   return rowsOf(
     sql,
-    `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms
+    `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms, received_ms
        FROM mail_queue
       WHERE next_at <= ?
       ORDER BY CASE
@@ -151,7 +152,17 @@ export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQ
     attempts: Number(row["attempts"]),
     nextAtMs: Number(row["next_at"]),
     enqueuedMs: Number(row["enqueued_ms"]),
+    receivedMs: Number(row["received_ms"]),
   }));
+}
+
+export function setMailQueueReceivedMs(sql: SqlExecutor, messageId: string, kind: MailQueueKind, receivedMs: number): void {
+  sql.exec(
+    "UPDATE mail_queue SET received_ms = ? WHERE message_id = ? AND kind = ? AND received_ms = 0",
+    receivedMs,
+    messageId,
+    kind,
+  );
 }
 
 export function finishMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind): void {
@@ -440,8 +451,43 @@ export function mailMessages(sql: SqlExecutor, dealId: string): MailRecord[] {
       senderEmail: textOf(row, "sender_email"),
       receivedOn: textOf(row, "day"),
       excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+      waitingForReply: Number(row["waiting"]) === 1,
     }),
   );
+}
+
+/**
+ * 給手機通知用的「正在等回覆的客戶來信」。
+ * 寄件備份還沒列完或還沒處理完時回空清單，避免對使用者已經回過的信誤響。
+ */
+export function waitingMailsJson(sql: SqlExecutor): string {
+  if (hasSentQueue(sql) || loadMailSync(sql).sentToMs > 0) {
+    return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails: [] })));
+  }
+  const rows = rowsOf(
+    sql,
+    `SELECT mail_record.message_id, mail_record.brand_id, brand.display_name AS brand_name,
+            mail_record.deal_id, mail_record.sender_name, mail_record.day,
+            mail_record.received_ms, mail_record.summary, mail_record.excerpt, mail_record.thread_id
+       FROM mail_record
+       JOIN brand ON brand.brand_id = mail_record.brand_id
+       JOIN deal ON deal.deal_id = mail_record.deal_id
+      WHERE mail_record.waiting = 1
+      ORDER BY mail_record.received_ms DESC, mail_record.message_id`,
+  );
+  const mails = rows
+    .filter((row) => !userRepliedAfter(sql, textOf(row, "thread_id"), Number(row["received_ms"])))
+    .map((row) => ({
+      mailId: textOf(row, "message_id"),
+      brandId: textOf(row, "brand_id"),
+      brandDisplayName: textOf(row, "brand_name"),
+      dealId: textOf(row, "deal_id"),
+      senderName: textOf(row, "sender_name"),
+      receivedOn: textOf(row, "day"),
+      receivedAtMs: BigInt(Number(row["received_ms"])),
+      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+    }));
+  return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails })));
 }
 
 export function lastMailOn(sql: SqlExecutor, dealId: string): string {

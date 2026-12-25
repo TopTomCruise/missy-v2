@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/mail.proto.
  */
 export const file_missy_v2_mail: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiJuCgpNYWlsUmVjb3JkEg8KB21haWxfaWQYASABKAkSEwoLc2VuZGVyX25hbWUYAiABKAkSFAoMc2VuZGVyX2VtYWlsGAMgASgJEhMKC3JlY2VpdmVkX29uGAQgASgJEg8KB2V4Y2VycHQYBSABKAlCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJTWFpbFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
+  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiKJAQoKTWFpbFJlY29yZBIPCgdtYWlsX2lkGAEgASgJEhMKC3NlbmRlcl9uYW1lGAIgASgJEhQKDHNlbmRlcl9lbWFpbBgDIAEoCRITCgtyZWNlaXZlZF9vbhgEIAEoCRIPCgdleGNlcnB0GAUgASgJEhkKEXdhaXRpbmdfZm9yX3JlcGx5GAYgASgIIrABCgtXYWl0aW5nTWFpbBIPCgdtYWlsX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhMKC3NlbmRlcl9uYW1lGAUgASgJEhMKC3JlY2VpdmVkX29uGAYgASgJEhYKDnJlY2VpdmVkX2F0X21zGAcgASgDEg8KB2V4Y2VycHQYCCABKAkiPAoUV2FpdGluZ01haWxzUmVzcG9uc2USJAoFbWFpbHMYASADKAsyFS5taXNzeS52Mi5XYWl0aW5nTWFpbEJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglNYWlsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
 
 /**
  * 客戶來信記成的一筆往來（票 #433）。信件全文不在契約裡：只有寄件人、日期與一句短句。
@@ -46,6 +46,13 @@ export type MailRecord = Message<"missy.v2.MailRecord"> & {
    * @generated from field: string excerpt = 5;
    */
   excerpt: string;
+
+  /**
+   * 票 #433：是否仍在等使用者回覆
+   *
+   * @generated from field: bool waiting_for_reply = 6;
+   */
+  waitingForReply: boolean;
 };
 
 /**
@@ -54,4 +61,79 @@ export type MailRecord = Message<"missy.v2.MailRecord"> & {
  */
 export const MailRecordSchema: GenMessage<MailRecord> = /*@__PURE__*/
   messageDesc(file_missy_v2_mail, 0);
+
+/**
+ * 一封正在等使用者回覆的客戶回信通知資料（票 #433）。不含信件全文。
+ *
+ * @generated from message missy.v2.WaitingMail
+ */
+export type WaitingMail = Message<"missy.v2.WaitingMail"> & {
+  /**
+   * @generated from field: string mail_id = 1;
+   */
+  mailId: string;
+
+  /**
+   * @generated from field: string brand_id = 2;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: string brand_display_name = 3;
+   */
+  brandDisplayName: string;
+
+  /**
+   * @generated from field: string deal_id = 4;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: string sender_name = 5;
+   */
+  senderName: string;
+
+  /**
+   * YYYY-MM-DD（Asia/Taipei）
+   *
+   * @generated from field: string received_on = 6;
+   */
+  receivedOn: string;
+
+  /**
+   * @generated from field: int64 received_at_ms = 7;
+   */
+  receivedAtMs: bigint;
+
+  /**
+   * 一句重點（不含引用的舊信）
+   *
+   * @generated from field: string excerpt = 8;
+   */
+  excerpt: string;
+};
+
+/**
+ * Describes the message missy.v2.WaitingMail.
+ * Use `create(WaitingMailSchema)` to create a new message.
+ */
+export const WaitingMailSchema: GenMessage<WaitingMail> = /*@__PURE__*/
+  messageDesc(file_missy_v2_mail, 1);
+
+/**
+ * @generated from message missy.v2.WaitingMailsResponse
+ */
+export type WaitingMailsResponse = Message<"missy.v2.WaitingMailsResponse"> & {
+  /**
+   * @generated from field: repeated missy.v2.WaitingMail mails = 1;
+   */
+  mails: WaitingMail[];
+};
+
+/**
+ * Describes the message missy.v2.WaitingMailsResponse.
+ * Use `create(WaitingMailsResponseSchema)` to create a new message.
+ */
+export const WaitingMailsResponseSchema: GenMessage<WaitingMailsResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_mail, 2);
 
