@@ -16,7 +16,9 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.MailReplyCoordinator
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.refreshBriefSince
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -57,6 +59,7 @@ class AccountData internal constructor(
     val reminders: DueReminderCoordinator,
     private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
+    val mailReplies: MailReplyCoordinator? = null,
 ) {
     /** 重算可能從畫面、背景工作與換帳號三邊同時叫；讀寫這個 job 要在同一個鎖內。 */
     private val reminderLock = Any()
@@ -82,12 +85,24 @@ class AccountData internal constructor(
             val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
-        rescheduleNow()
+        val waitingMails = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+            val fetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
+            withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+        } else {
+            null
+        }
+        rescheduleNow(waitingMails.orEmpty())
     }
 
     /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
-    fun rescheduleNow() {
-        surfaces.onlyFor(workspaceId) { reminders.run() }
+    fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList()) {
+        surfaces.onlyFor(workspaceId) {
+            val outcome = reminders.run()
+            val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
+            if (retryAt != null && (outcome.nextAtMs == null || retryAt < outcome.nextAtMs)) {
+                reminders.ensureAlarmAt(retryAt)
+            }
+        }
     }
 
     /** 換帳號或登出：待錄關閉、排程收回；選擇留在自己的 Vault，不跨帳號。 */
@@ -126,6 +141,7 @@ class AccountData internal constructor(
 
 /** 鬧鐘叫醒後等早報的上限：背景廣播要在系統的時限內收工。 */
 private const val BRIEF_WAIT_MS = 8_000L
+private const val MAIL_WAIT_MS = 5_000L
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
 class AccountEnvironment(
@@ -151,6 +167,7 @@ class AccountEnvironment(
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
     val reminders: (Vault, MissyRepository) -> DueReminderCoordinator,
+    val mailReplies: ((Vault, MissyRepository) -> MailReplyCoordinator)? = null,
     /** 票 #339：判成私人要略過還是只標記。 */
     val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 )
@@ -378,6 +395,7 @@ class Accounts(
             reminders = env.reminders(vault, repository),
             surfaces = env.surfaces,
             scope = env.scope,
+            mailReplies = env.mailReplies?.invoke(vault, repository),
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }

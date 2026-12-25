@@ -85,4 +85,14 @@ public interface MailRecordOrBuilder extends
    */
   com.google.protobuf.ByteString
       getExcerptBytes();
+
+  /**
+   * <pre>
+   * 票 #433：是否仍在等使用者回覆
+   * </pre>
+   *
+   * <code>bool waiting_for_reply = 6 [json_name = "waitingForReply"];</code>
+   * @return The waitingForReply.
+   */
+  boolean getWaitingForReply();
 }

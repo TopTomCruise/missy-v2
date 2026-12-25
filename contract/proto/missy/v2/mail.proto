@@ -9,4 +9,21 @@ message MailRecord {
   string sender_email = 3;
   string received_on = 4; // YYYY-MM-DD（Asia/Taipei）
   string excerpt = 5; // 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
+  bool waiting_for_reply = 6; // 票 #433：是否仍在等使用者回覆
+}
+
+// 一封正在等使用者回覆的客戶回信通知資料（票 #433）。不含信件全文。
+message WaitingMail {
+  string mail_id = 1;
+  string brand_id = 2;
+  string brand_display_name = 3;
+  string deal_id = 4;
+  string sender_name = 5;
+  string received_on = 6; // YYYY-MM-DD（Asia/Taipei）
+  int64 received_at_ms = 7;
+  string excerpt = 8; // 一句重點（不含引用的舊信）
+}
+
+message WaitingMailsResponse {
+  repeated WaitingMail mails = 1;
 }

@@ -79,7 +79,7 @@ data class GoogleSession(
 private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備註"
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
-interface CloudApi : DealPlanningApi, MorningBriefApi, DealNoteApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
+interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, DealNoteApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */

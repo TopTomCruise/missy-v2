@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SqlExecutor } from "../src/migrations";
 import { mailSetup, type FakeMail } from "./mail-support";
 import { at } from "./morning-brief-support";
+import { call, tokenFor, uniqueWorkspace, DEVICE_A } from "./support";
 
 /** 票 #433：待處理清單（兩步分開）——300 收＋300 寄剛好一次、試滿退回／丟掉、中斷清空。 */
 
@@ -170,5 +171,132 @@ describe("先記下、再處理（mail_queue）", () => {
     expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
     const sentTries = context.gmail.requests.filter((request) => request.includes("/bad_sent?")).length;
     expect(sentTries).toBeLessThanOrEqual(3);
+  });
+
+  it("寄過信但沒存成聯絡人的客戶：試滿 3 次先不丟，每次固定檢查再試一次；3 天內恢復就記下", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    context.gmail.mails = [
+      { id: "sent_to_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
+    ];
+    vi.setSystemTime(at("2030-03-11T05:50:00"));
+    await context.connect();
+    await context.read();
+
+    context.gmail.mails = [
+      ...context.gmail.mails,
+      { id: "lin_reply", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
+    ];
+    context.gmail.judge = () => null;
+    vi.setSystemTime(at("2030-03-11T06:00:00"));
+    await context.read();
+    await drainAlarms(context, "2030-03-11T07:00:00");
+
+    // 試滿 3 次後仍在清單，且排到下一次固定檢查（12:00），不留紀錄也不丟掉。
+    const queued = await queryRows<{ message_id: string; attempts: number; next_at: number; received_ms: number }>(
+      context,
+      "SELECT message_id, attempts, next_at, received_ms FROM mail_queue WHERE message_id = 'lin_reply'",
+    );
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.attempts).toBe(3);
+    expect(queued[0]?.next_at).toBe(at("2030-03-11T12:00:00"));
+    expect(queued[0]?.received_ms).toBe(at("2030-03-11T05:55:00"));
+    expect(await queryRows(context, "SELECT * FROM mail_record")).toEqual([]);
+
+    // 12:00 固定檢查時模型恢復：這封成功記下，清單清空。
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "詢問下週對報價時間" });
+    vi.setSystemTime(at("2030-03-11T12:00:00"));
+    await context.read();
+    expect(await queryRows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "lin_reply" }]);
+    expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
+  });
+
+  it("寄過信但沒存成聯絡人的客戶：滿 3 天仍判斷失敗才丟掉、不留紀錄", async () => {
+    const context = await mailSetup();
+    await context.deal("山霧美業", "會員系統");
+    context.gmail.mails = [
+      { id: "sent_to_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
+    ];
+    vi.setSystemTime(at("2030-03-11T05:50:00"));
+    await context.connect();
+    await context.read();
+
+    context.gmail.mails = [
+      ...context.gmail.mails,
+      { id: "lin_reply", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
+    ];
+    context.gmail.judge = () => null;
+    vi.setSystemTime(at("2030-03-11T06:00:00"));
+    await context.read();
+    await drainAlarms(context, "2030-03-14T05:00:00");
+    // 還沒滿 3 天：仍在清單。
+    expect(await queryRows(context, "SELECT message_id FROM mail_queue WHERE message_id = 'lin_reply'")).toHaveLength(1);
+
+    // 過了 2030-03-14T05:55:00（滿 3 天）後的 06:00 固定檢查：丟掉、不留紀錄。
+    vi.setSystemTime(at("2030-03-14T06:00:00"));
+    await context.read();
+    expect(await queryRows(context, "SELECT message_id FROM mail_queue WHERE message_id = 'lin_reply'")).toEqual([]);
+    expect(await queryRows(context, "SELECT * FROM mail_record")).toEqual([]);
+    expect(await queryRows(context, "SELECT * FROM mail_pending")).toEqual([]);
+  });
+});
+
+describe("GET /v1/mails/waiting（等回覆清單）", () => {
+  it("只在等回覆且寄件備份已處理完時回傳；不含已回、不用回與別租戶的信", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+
+    context.gmail.mails = [
+      { id: "wait_1", threadId: "th_1", at: "2030-03-10T09:00:00", from: "Amy <amy@mist.example>", text: "請問報價單何時寄？" },
+      { id: "info_1", threadId: "th_2", at: "2030-03-10T09:05:00", from: "Amy <amy@mist.example>", text: "收到，謝謝！" },
+    ];
+    context.gmail.judge = (userMessage) =>
+      userMessage.includes("報價單")
+        ? { isCustomer: true, brandId: null, waitingForReply: true, summary: "詢問報價單何時寄出" }
+        : { isCustomer: true, brandId: null, waitingForReply: false, summary: "表達收到感謝" };
+    vi.setSystemTime(at("2030-03-10T12:00:00"));
+    await context.read();
+
+    // 寄件備份還沒處理完時：一律回空清單，避免對已回過的信誤響。
+    await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec(
+        "INSERT INTO mail_queue (message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms) VALUES ('s_pending', 'sent', 'th_1', 0, 0, 0, ?)",
+        at("2030-03-10T09:10:00"),
+      );
+    });
+    const blocked = await call<{ mails?: unknown[] }>(context.app, "GET", "/v1/mails/waiting", { token: context.token });
+    expect(blocked.status).toBe(200);
+    expect(blocked.body.mails ?? []).toEqual([]);
+
+    // 寄件備份清完：回傳 wait_1，不回 info_1。
+    await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec("DELETE FROM mail_queue WHERE kind = 'sent'");
+    });
+    const ready = await call<{
+      mails: { mailId: string; brandDisplayName: string; dealId: string; excerpt: string }[];
+    }>(context.app, "GET", "/v1/mails/waiting", { token: context.token });
+    expect(ready.status).toBe(200);
+    expect(ready.body.mails).toHaveLength(1);
+    expect(ready.body.mails[0]?.mailId).toBe("wait_1");
+    expect(ready.body.mails[0]?.brandDisplayName).toBe("山霧美業");
+    expect(ready.body.mails[0]?.dealId).toBe(mist.dealId);
+    expect(ready.body.mails[0]?.excerpt).toBe("詢問報價單何時寄出");
+
+    // 商機快照的 MailRecord 也帶著 waitingForReply。
+    const dealMails = await context.mails(mist.dealId);
+    expect(dealMails.find((m) => m.mailId === "wait_1")).toMatchObject({ waitingForReply: true });
+    expect(dealMails.find((m) => m.mailId === "info_1")).not.toMatchObject({ waitingForReply: true });
+
+    // 另一個租戶看不到。
+    const otherToken = await tokenFor(uniqueWorkspace("ws_other_mail"), DEVICE_A, 3600);
+    const other = await call<{ mails?: unknown[] }>(context.app, "GET", "/v1/mails/waiting", { token: otherToken });
+    expect(other.status).toBe(200);
+    expect(other.body.mails ?? []).toEqual([]);
   });
 });

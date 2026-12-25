@@ -8,10 +8,12 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.MainActivity
+import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.domain.Chase
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
 import com.toptomcruise.missy.v2.data.domain.MorningNotice
+import com.toptomcruise.missy.v2.notificationMailDeal
 import com.toptomcruise.missy.v2.notificationOpensHome
 import com.toptomcruise.missy.v2.notificationTodoId
 import org.junit.Assert.assertEquals
@@ -142,5 +144,36 @@ class ReminderNotifierTest {
         val entry = Intent().setClassName(app, ReminderNotifier.NOTIFICATION_ENTRY)
             .putExtra(ReminderNotifier.EXTRA_TODO_ID, "todo_1")
         assertEquals("todo_1", notificationTodoId(entry))
+    }
+
+    @Test
+    fun `客戶回信通知：標題與一句重點正確、鎖定畫面不露客戶名、點了開商機`() {
+        val mail = WaitingMail.newBuilder()
+            .setMailId("m_42")
+            .setBrandId("brand_mist")
+            .setBrandDisplayName("山霧美業")
+            .setDealId("deal_mist")
+            .setSenderName("Amy")
+            .setReceivedOn("2026-12-14")
+            .setReceivedAtMs(1000L)
+            .setExcerpt("請問報價單何時寄？")
+            .build()
+        notifier.notifyMailReply(mail)
+
+        val notification = only()
+        assertEquals("山霧美業回信了，在等你", notification.text(Notification.EXTRA_TITLE))
+        assertEquals("請問報價單何時寄？", notification.text(Notification.EXTRA_TEXT))
+        assertEquals("brand_mist" to "deal_mist", notificationMailDeal(notification.tapped()))
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        val publicVersion = notification.publicVersion
+        assertEquals("客戶回信了", publicVersion.text(Notification.EXTRA_TITLE))
+        assertEquals("打開查看內容", publicVersion.text(Notification.EXTRA_TEXT))
+        listOf("山霧", "報價單").forEach { assertFalse(publicVersion.everything(), it in publicVersion.everything()) }
+
+        val spoof = Intent(app, MainActivity::class.java)
+            .putExtra(ReminderNotifier.EXTRA_BRAND_ID, "brand_mist")
+            .putExtra(ReminderNotifier.EXTRA_DEAL_ID, "deal_mist")
+        assertNull(notificationMailDeal(spoof))
     }
 }

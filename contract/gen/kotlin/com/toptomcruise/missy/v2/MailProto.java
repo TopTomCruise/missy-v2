@@ -31,6 +31,16 @@ public final class MailProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_MailRecord_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_WaitingMail_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_WaitingMail_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_WaitingMailsResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_WaitingMailsResponse_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -40,14 +50,24 @@ public final class MailProto {
       descriptor;
   static {
     java.lang.String[] descriptorData = {
-      "\n\023missy/v2/mail.proto\022\010missy.v2\"\244\001\n\nMail" +
+      "\n\023missy/v2/mail.proto\022\010missy.v2\"\320\001\n\nMail" +
       "Record\022\027\n\007mail_id\030\001 \001(\tR\006mailId\022\037\n\013sende" +
       "r_name\030\002 \001(\tR\nsenderName\022!\n\014sender_email" +
       "\030\003 \001(\tR\013senderEmail\022\037\n\013received_on\030\004 \001(\t" +
-      "R\nreceivedOn\022\030\n\007excerpt\030\005 \001(\tR\007excerptBg" +
-      "\n\031com.toptomcruise.missy.v2B\tMailProtoP\001" +
-      "\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\" +
-      "GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "R\nreceivedOn\022\030\n\007excerpt\030\005 \001(\tR\007excerpt\022*" +
+      "\n\021waiting_for_reply\030\006 \001(\010R\017waitingForRep" +
+      "ly\"\212\002\n\013WaitingMail\022\027\n\007mail_id\030\001 \001(\tR\006mai" +
+      "lId\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022,\n\022brand_" +
+      "display_name\030\003 \001(\tR\020brandDisplayName\022\027\n\007" +
+      "deal_id\030\004 \001(\tR\006dealId\022\037\n\013sender_name\030\005 \001" +
+      "(\tR\nsenderName\022\037\n\013received_on\030\006 \001(\tR\nrec" +
+      "eivedOn\022$\n\016received_at_ms\030\007 \001(\003R\014receive" +
+      "dAtMs\022\030\n\007excerpt\030\010 \001(\tR\007excerpt\"C\n\024Waiti" +
+      "ngMailsResponse\022+\n\005mails\030\001 \003(\0132\025.missy.v" +
+      "2.WaitingMailR\005mailsBg\n\031com.toptomcruise" +
+      ".missy.v2B\tMailProtoP\001\242\002\003MXX\252\002\010Missy.V2\312" +
+      "\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMiss" +
+      "y::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -58,7 +78,19 @@ public final class MailProto {
     internal_static_missy_v2_MailRecord_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_MailRecord_descriptor,
-        new java.lang.String[] { "MailId", "SenderName", "SenderEmail", "ReceivedOn", "Excerpt", });
+        new java.lang.String[] { "MailId", "SenderName", "SenderEmail", "ReceivedOn", "Excerpt", "WaitingForReply", });
+    internal_static_missy_v2_WaitingMail_descriptor =
+      getDescriptor().getMessageTypes().get(1);
+    internal_static_missy_v2_WaitingMail_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_WaitingMail_descriptor,
+        new java.lang.String[] { "MailId", "BrandId", "BrandDisplayName", "DealId", "SenderName", "ReceivedOn", "ReceivedAtMs", "Excerpt", });
+    internal_static_missy_v2_WaitingMailsResponse_descriptor =
+      getDescriptor().getMessageTypes().get(2);
+    internal_static_missy_v2_WaitingMailsResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_WaitingMailsResponse_descriptor,
+        new java.lang.String[] { "Mails", });
     descriptor.resolveAllFeaturesImmutable();
   }
 

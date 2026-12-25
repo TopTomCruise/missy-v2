@@ -69,6 +69,7 @@ class DueReminderCoordinator(
     )
 
     private val posted = PostedNotice(vault)
+    private val toldNotices = ToldNotices(vault)
 
     /** 手機剛換成這個帳號的時刻；還沒寫進 Vault。 */
     @Volatile
@@ -108,9 +109,14 @@ class DueReminderCoordinator(
 
     private class Ring(val fired: Int = 0, val retryAtMs: Long? = null)
 
+    /** 排一個更早的單一鬧鐘（例如回信通知還在等會議結束）。 */
+    fun ensureAlarmAt(epochMs: Long) {
+        alarms.scheduleAt(epochMs)
+    }
+
     private fun ring(plan: DueReminderPlan, now: Long): Ring {
         val today = dayOf(now)
-        val rang = vault.setting(toldKey(morningKey(today))) != null
+        val rang = toldNotices.has(morningKey(today))
         val open = briefOpen(now)
         val snapshot = brief?.snapshot() ?: HomeBriefUi()
         val chase = if (open) chaseOf(snapshot) else null
@@ -152,7 +158,7 @@ class DueReminderCoordinator(
         val state = busy(now)
         val verdict = NoticeRule.decide(
             NoticeRule.Notice(morningKey(today), NoticeRule.Kind.MORNING),
-            told(),
+            toldNotices.all(),
             NoticeRule.Moment(now, zone(), state.recording, state.meetingEndsAtMs),
         )
         if (verdict is NoticeRule.Verdict.Wait) return Ring(retryAtMs = verdict.atMs)
@@ -164,7 +170,7 @@ class DueReminderCoordinator(
         posted.read()?.takeIf { it.day != notice.day }?.let { notifier.dismiss(it.day) }
         notifier.notify(notice)
         vault.atomically {
-            vault.setSetting(toldKey(morningKey(today)), "${NoticeRule.Kind.MORNING.name}|$now")
+            toldNotices.mark(morningKey(today), NoticeRule.Kind.MORNING, now)
             settle(today)
             posted.write(notice)
             due.forEach(::shown)
@@ -229,19 +235,12 @@ class DueReminderCoordinator(
         val morning = morningOf(today)
         return since(now) <= morning && now >= morning &&
             vault.setting(KEY_SETTLED) != today.toString() &&
-            vault.setting(toldKey(morningKey(today))) == null
+            !toldNotices.has(morningKey(today))
     }
 
     private fun since(now: Long): Long = ownerSinceMs ?: vault.setting(KEY_SINCE)?.toLongOrNull() ?: now
 
     private fun settle(day: LocalDate) = vault.setSetting(KEY_SETTLED, day.toString())
-
-    private fun told(): List<NoticeRule.Told> = vault.settings().mapNotNull { (key, value) ->
-        if (!key.startsWith(TOLD_PREFIX)) return@mapNotNull null
-        val kind = NoticeRule.Kind.entries.firstOrNull { it.name == value.substringBefore('|') } ?: return@mapNotNull null
-        val atMs = value.substringAfter('|').toLongOrNull() ?: return@mapNotNull null
-        NoticeRule.Told(key.removePrefix(TOLD_PREFIX), kind, atMs)
-    }
 
     private fun dayOf(nowMs: Long): LocalDate = Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
 
@@ -256,11 +255,7 @@ class DueReminderCoordinator(
 
     private fun morningKey(day: LocalDate): String = "morning:$day"
 
-    private fun toldKey(key: String): String = TOLD_PREFIX + key
-
     companion object {
-        /** 響過什麼（`notice:<哪一件事>` → `種類|時刻`）：每個帳號自己的 Vault，重開、換帳號都不重講。 */
-        private const val TOLD_PREFIX = "notice:"
         private const val KEY_SINCE = "morning_since"
         private const val KEY_SETTLED = "morning_brief_settled"
         const val FETCH_RETRY_MS = 30 * 60_000L
