@@ -9,6 +9,8 @@
  *
  * 採用建議由手機走既有的改階段與加待辦端點，這裡不寫商機或待辦。
  */
+import { create, toJson } from "@bufbuild/protobuf";
+import { ImportOpportunityListSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
@@ -364,4 +366,36 @@ export function actOnOpportunity(
   if (state === "removed") return { applied: true, dismiss: null };
   sql.exec("UPDATE import_opportunity SET state = 'removed', snoozed_until_day = '' WHERE opportunity_id = ?", opportunityId);
   return { applied: true, dismiss: { dealId: textOf(row, "deal_id"), text: textOf(row, "next_step") } };
+}
+
+export function importOpportunityListJson(sql: SqlExecutor, workspaceId: string, nowMs: number): string {
+  const items = readOpportunities(sql, nowMs);
+  return JSON.stringify(toJson(ImportOpportunityListSchema, create(ImportOpportunityListSchema, { workspaceId, items })));
+}
+
+export function prepareOpportunityBatch(
+  sql: SqlExecutor,
+  workspaceId: string,
+  batchId: string,
+  linesByDealEntries: readonly (readonly [string, readonly string[]])[],
+  nowMs: number,
+): { readonly alreadyStored: boolean; readonly candidates: OpportunityCandidate[]; readonly listJson: string } {
+  if (hasOpportunityBatch(sql, batchId)) {
+    return { alreadyStored: true, candidates: [], listJson: importOpportunityListJson(sql, workspaceId, nowMs) };
+  }
+  const { candidates } = resolveOpportunityCandidates(sql, new Map(linesByDealEntries), nowMs);
+  return { alreadyStored: false, candidates, listJson: "" };
+}
+
+export function storeOpportunityBatch(
+  sql: SqlExecutor,
+  batchId: string,
+  linesByDealEntries: readonly (readonly [string, readonly string[]])[],
+  picks: readonly OpportunityPick[],
+  today: string,
+  nowMs: number,
+): void {
+  if (hasOpportunityBatch(sql, batchId)) return;
+  const { candidates, briefBrandIds } = resolveOpportunityCandidates(sql, new Map(linesByDealEntries), nowMs);
+  storeOpportunities(sql, batchId, materializeOpportunities(picks, candidates, briefBrandIds, today), nowMs);
 }

@@ -570,10 +570,15 @@ const V27: readonly MigrationStep[] = [
    )`,
 ];
 
-/** 匯入名單的「近期有機會」建議與早報隔離欄位（票 #444）。 */
+/** 匯入名單的「近期有機會」建議與早報隔離表（票 #444；不改動舊的 deal／todo 表結構）。 */
 const V28: readonly MigrationStep[] = [
-  ...addColumn("deal", "imported_at", "ALTER TABLE deal ADD COLUMN imported_at TEXT"),
-  ...addColumn("todo", "imported", "ALTER TABLE todo ADD COLUMN imported INTEGER NOT NULL DEFAULT 0"),
+  `CREATE TABLE IF NOT EXISTS imported_deal (
+     deal_id TEXT PRIMARY KEY,
+     imported_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS imported_todo (
+     todo_id TEXT PRIMARY KEY
+   )`,
   `CREATE TABLE IF NOT EXISTS import_opportunity_batch (
      batch_id TEXT PRIMARY KEY,
      created_at TEXT NOT NULL

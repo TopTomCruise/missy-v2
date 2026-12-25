@@ -149,7 +149,7 @@ function eligibleForBrief(sql: SqlExecutor, row: Row, todos: readonly TodoRow[],
     `SELECT 1 WHERE
        EXISTS (SELECT 1 FROM todo WHERE deal_id = ?1
          AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
-         AND (imported = 0 OR revision > 1 OR state NOT IN (?2, ?3)))
+         AND (NOT EXISTS (SELECT 1 FROM imported_todo WHERE imported_todo.todo_id = todo.todo_id) OR revision > 1 OR state NOT IN (?2, ?3)))
        OR EXISTS (SELECT 1 FROM deal_stage_change WHERE deal_id = ?1)
        OR EXISTS (SELECT 1 FROM deal_note WHERE deal_id = ?1 AND (note_id NOT LIKE 'note_imp_%' OR revision > 1))
        OR EXISTS (SELECT 1 FROM draft WHERE deal_id = ?1)
@@ -173,8 +173,12 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandida
   const histories = new Map<string, ChatHistoryEntry[]>();
   const rows = rowsOf(
     sql,
-    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, deal.revision, deal.imported_at, brand.display_name
-       FROM deal JOIN brand ON brand.brand_id = deal.brand_id ORDER BY deal.rowid`,
+    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, deal.revision,
+            imported_deal.imported_at, brand.display_name
+       FROM deal
+       JOIN brand ON brand.brand_id = deal.brand_id
+       LEFT JOIN imported_deal ON imported_deal.deal_id = deal.deal_id
+      ORDER BY deal.rowid`,
   ).filter((row) => !isClosedStage(Number(row["stage"]) as DealStage));
   const candidates = rows.flatMap((row): BriefCandidate[] => {
     const dealId = textOf(row, "deal_id");

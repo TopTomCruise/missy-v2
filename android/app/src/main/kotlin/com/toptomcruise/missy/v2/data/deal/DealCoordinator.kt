@@ -100,13 +100,9 @@ class DealCoordinator(
         onScheduled(delayMs)
     }
 
-    /** 票 #431：首頁「今天先追」。 */
+    /** 票 #431／#444：首頁「今天先追」與匯入「近期有機會」。 */
     val brief = MorningBriefCoordinator(vault, api, clock, ids, ::scheduleSend, ::createTodo)
-
-    /** 票 #444：匯入名單完成後的「近期有機會」建議。 */
-    val opportunities = com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCoordinator(
-        vault, api, clock, ids, ::scheduleSend, ::changeDealStage, ::createTodo,
-    )
+    val opportunities = com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCoordinator(vault, api, clock, ids, ::scheduleSend, ::changeDealStage, ::createTodo)
 
     // ---------------------------------------------------------------- 品牌頁新增與改名（票 #367）
 

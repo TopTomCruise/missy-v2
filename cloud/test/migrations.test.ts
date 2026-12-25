@@ -316,16 +316,20 @@ describe("WorkspaceDO 結構遷移", () => {
       );
 
       const atLatest = migrate(sql);
-      const deal = sql.exec("SELECT deal_id, imported_at FROM deal WHERE deal_id = 'deal_v27'").one() as Record<string, unknown>;
-      const todo = sql.exec("SELECT todo_id, imported FROM todo WHERE todo_id = 'todo_v27'").one() as Record<string, unknown>;
+      const deal = sql.exec("SELECT deal_id FROM deal WHERE deal_id = 'deal_v27'").one() as Record<string, unknown>;
+      const todo = sql.exec("SELECT todo_id FROM todo WHERE todo_id = 'todo_v27'").one() as Record<string, unknown>;
+      const importedDeals = sql.exec("SELECT COUNT(*) AS count FROM imported_deal").one() as { count: number };
+      const importedTodos = sql.exec("SELECT COUNT(*) AS count FROM imported_todo").one() as { count: number };
       const opps = sql.exec("SELECT COUNT(*) AS count FROM import_opportunity").one() as { count: number };
-      return { atV27, atLatest, deal, todo, opps: opps.count };
+      return { atV27, atLatest, deal, todo, importedDeals: importedDeals.count, importedTodos: importedTodos.count, opps: opps.count };
     });
 
     expect(result.atV27).toBe(27);
     expect(result.atLatest).toBe(SCHEMA_VERSION);
-    expect(result.deal).toEqual({ deal_id: "deal_v27", imported_at: null });
-    expect(result.todo).toEqual({ todo_id: "todo_v27", imported: 0 });
+    expect(result.deal).toEqual({ deal_id: "deal_v27" });
+    expect(result.todo).toEqual({ todo_id: "todo_v27" });
+    expect(result.importedDeals).toBe(0);
+    expect(result.importedTodos).toBe(0);
     expect(result.opps).toBe(0);
   });
 
