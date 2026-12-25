@@ -33,4 +33,14 @@ public interface BrandImportRequestOrBuilder extends
    */
   com.toptomcruise.missy.v2.BrandImportRowOrBuilder getRowsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+   * </pre>
+   *
+   * <code>bool with_deals = 2 [json_name = "withDeals"];</code>
+   * @return The withDeals.
+   */
+  boolean getWithDeals();
 }

@@ -156,6 +156,31 @@ public object DealNoteMutationResultKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DealNote, NotesProxy>.clear() {
       _builder.clearNotes()
     }
+
+    /**
+     * ```
+     * 票 #443：只有新增紀錄回；重送拿回同一個，整批復原認這個
+     * ```
+     *
+     * `string created_note_id = 4 [json_name = "createdNoteId"];`
+     */
+    public var createdNoteId: kotlin.String
+      @kotlin.jvm.JvmName("getCreatedNoteId")
+        get() = _builder.createdNoteId
+      @kotlin.jvm.JvmName("setCreatedNoteId")
+        set(value) {
+        _builder.createdNoteId = value
+      }
+    /**
+     * ```
+     * 票 #443：只有新增紀錄回；重送拿回同一個，整批復原認這個
+     * ```
+     *
+     * `string created_note_id = 4 [json_name = "createdNoteId"];`
+     */
+    public fun clearCreatedNoteId() {
+      _builder.clearCreatedNoteId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

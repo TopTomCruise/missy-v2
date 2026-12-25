@@ -89,6 +89,21 @@ private static final long serialVersionUID = 0L;
     return rows_.get(index);
   }
 
+  public static final int WITH_DEALS_FIELD_NUMBER = 2;
+  private boolean withDeals_ = false;
+  /**
+   * <pre>
+   * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+   * </pre>
+   *
+   * <code>bool with_deals = 2 [json_name = "withDeals"];</code>
+   * @return The withDeals.
+   */
+  @java.lang.Override
+  public boolean getWithDeals() {
+    return withDeals_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -106,6 +121,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < rows_.size(); i++) {
       output.writeMessage(1, rows_.get(i));
     }
+    if (withDeals_ != false) {
+      output.writeBool(2, withDeals_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -118,6 +136,10 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < rows_.size(); i++) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(1, rows_.get(i));
+    }
+    if (withDeals_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(2, withDeals_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -136,6 +158,8 @@ private static final long serialVersionUID = 0L;
 
     if (!getRowsList()
         .equals(other.getRowsList())) return false;
+    if (getWithDeals()
+        != other.getWithDeals()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -151,6 +175,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + ROWS_FIELD_NUMBER;
       hash = (53 * hash) + getRowsList().hashCode();
     }
+    hash = (37 * hash) + WITH_DEALS_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getWithDeals());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -293,6 +320,7 @@ private static final long serialVersionUID = 0L;
         rowsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000001);
+      withDeals_ = false;
       return this;
     }
 
@@ -339,6 +367,9 @@ private static final long serialVersionUID = 0L;
 
     private void buildPartial0(com.toptomcruise.missy.v2.BrandImportRequest result) {
       int from_bitField0_ = bitField0_;
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.withDeals_ = withDeals_;
+      }
     }
 
     @java.lang.Override
@@ -379,6 +410,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.getWithDeals() != false) {
+        setWithDeals(other.getWithDeals());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -418,6 +452,11 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 10
+            case 16: {
+              withDeals_ = input.readBool();
+              bitField0_ |= 0x00000002;
+              break;
+            } // case 16
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -673,6 +712,50 @@ private static final long serialVersionUID = 0L;
         rows_ = null;
       }
       return rowsBuilder_;
+    }
+
+    private boolean withDeals_ ;
+    /**
+     * <pre>
+     * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+     * </pre>
+     *
+     * <code>bool with_deals = 2 [json_name = "withDeals"];</code>
+     * @return The withDeals.
+     */
+    @java.lang.Override
+    public boolean getWithDeals() {
+      return withDeals_;
+    }
+    /**
+     * <pre>
+     * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+     * </pre>
+     *
+     * <code>bool with_deals = 2 [json_name = "withDeals"];</code>
+     * @param value The withDeals to set.
+     * @return This builder for chaining.
+     */
+    public Builder setWithDeals(boolean value) {
+
+      withDeals_ = value;
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+     * </pre>
+     *
+     * <code>bool with_deals = 2 [json_name = "withDeals"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearWithDeals() {
+      bitField0_ = (bitField0_ & ~0x00000002);
+      withDeals_ = false;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.BrandImportRequest)

@@ -42,7 +42,7 @@ import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/t
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
-import { IMPORT_SYSTEM, buildImportUserMessage, checkImportRows, importBatches, materializeImport } from "./brandImport";
+import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1266,12 +1266,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 票 #442：只看懂名單，不寫資料、不存原檔；寫入由手機走品牌、聯絡人、備註各自的路由。 */
   registerRoute(app, { method: "POST", path: "/v1/brand-imports/analyze", name: "brand_import_analyze" }, async (c) => {
     const ctx = workspace(c);
-    const rows = checkImportRows(parseMessage(BrandImportRequestSchema, await readText(c.req)).rows);
+    const request = parseMessage(BrandImportRequestSchema, await readText(c.req));
+    const rows = checkImportRows(request.rows);
     // 本文收完才驗（#69 退修）：上傳途中被登出的登入不能燒額度、叫模型。
     await durableObject(c).assertSession(ctx);
     const providers = providersFor(c.env);
-    const batches = importBatches(rows);
-    const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(IMPORT_SYSTEM + buildImportUserMessage(batch)), 0);
+    const batches = importBatches(rows, request.withDeals);
+    const system = importSystem(request.withDeals);
+    const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(system + buildImportUserMessage(batch)), 0);
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
     const answers = await Promise.all(
       batches.map(async (batch) => ({ batch, answer: await providers.llm.brandImport({ workspaceId: ctx.workspaceId, ...batch }) })),
@@ -1436,6 +1438,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/notes/:noteId/edits", name: "deal_note_edit" }, async (c) => {
     const raw = await checkedBody(c, EditDealNoteSchema);
     const result = await durableObject(c).editDealNote(workspace(c), c.req.param("noteId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 票 #443：匯入整批復原收回剛建的那一筆；沒有請求本文。 */
+  registerRoute(app, { method: "POST", path: "/v1/notes/:noteId/undo-create", name: "deal_note_undo_create" }, async (c) => {
+    const result = await durableObject(c).undoCreateDealNote(workspace(c), c.req.param("noteId"));
     return jsonResponse(JSON.parse(result), 200);
   });
 

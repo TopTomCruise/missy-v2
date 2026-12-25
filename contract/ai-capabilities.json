@@ -211,7 +211,8 @@
         "android:T1Actions.submitBrandName",
         "android:BrandImportActions.apply",
         "android:BrandImportActions.retry",
-        "android:BrandImportActions.undo"
+        "android:BrandImportActions.undo",
+        "cloud:POST /v1/notes/:noteId/undo-create"
       ]
     },
     {

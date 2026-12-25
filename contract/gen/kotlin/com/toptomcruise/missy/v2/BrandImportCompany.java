@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     rows_ = emptyIntList();
     contacts_ = java.util.Collections.emptyList();
     notes_ = java.util.Collections.emptyList();
+    deals_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -213,6 +214,67 @@ private static final long serialVersionUID = 0L;
     return unsure_;
   }
 
+  public static final int DEALS_FIELD_NUMBER = 6;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.BrandImportDeal> deals_;
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.BrandImportDeal> getDealsList() {
+    return deals_;
+  }
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.BrandImportDealOrBuilder> 
+      getDealsOrBuilderList() {
+    return deals_;
+  }
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  @java.lang.Override
+  public int getDealsCount() {
+    return deals_.size();
+  }
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandImportDeal getDeals(int index) {
+    return deals_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandImportDealOrBuilder getDealsOrBuilder(
+      int index) {
+    return deals_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -246,6 +308,9 @@ private static final long serialVersionUID = 0L;
     }
     if (unsure_ != false) {
       output.writeBool(5, unsure_);
+    }
+    for (int i = 0; i < deals_.size(); i++) {
+      output.writeMessage(6, deals_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -285,6 +350,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(5, unsure_);
     }
+    for (int i = 0; i < deals_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, deals_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -310,6 +379,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getNotesList())) return false;
     if (getUnsure()
         != other.getUnsure()) return false;
+    if (!getDealsList()
+        .equals(other.getDealsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -338,6 +409,10 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + UNSURE_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getUnsure());
+    if (getDealsCount() > 0) {
+      hash = (37 * hash) + DEALS_FIELD_NUMBER;
+      hash = (53 * hash) + getDealsList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -486,6 +561,13 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000008);
       unsure_ = false;
+      if (dealsBuilder_ == null) {
+        deals_ = java.util.Collections.emptyList();
+      } else {
+        deals_ = null;
+        dealsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000020);
       return this;
     }
 
@@ -536,6 +618,15 @@ private static final long serialVersionUID = 0L;
         result.notes_ = notes_;
       } else {
         result.notes_ = notesBuilder_.build();
+      }
+      if (dealsBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0)) {
+          deals_ = java.util.Collections.unmodifiableList(deals_);
+          bitField0_ = (bitField0_ & ~0x00000020);
+        }
+        result.deals_ = deals_;
+      } else {
+        result.deals_ = dealsBuilder_.build();
       }
     }
 
@@ -636,6 +727,32 @@ private static final long serialVersionUID = 0L;
       if (other.getUnsure() != false) {
         setUnsure(other.getUnsure());
       }
+      if (dealsBuilder_ == null) {
+        if (!other.deals_.isEmpty()) {
+          if (deals_.isEmpty()) {
+            deals_ = other.deals_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+          } else {
+            ensureDealsIsMutable();
+            deals_.addAll(other.deals_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.deals_.isEmpty()) {
+          if (dealsBuilder_.isEmpty()) {
+            dealsBuilder_.dispose();
+            dealsBuilder_ = null;
+            deals_ = other.deals_;
+            bitField0_ = (bitField0_ & ~0x00000020);
+            dealsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetDealsFieldBuilder() : null;
+          } else {
+            dealsBuilder_.addAllMessages(other.deals_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -714,6 +831,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 40
+            case 50: {
+              com.toptomcruise.missy.v2.BrandImportDeal m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.BrandImportDeal.parser(),
+                      extensionRegistry);
+              if (dealsBuilder_ == null) {
+                ensureDealsIsMutable();
+                deals_.add(m);
+              } else {
+                dealsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 50
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1409,6 +1539,318 @@ private static final long serialVersionUID = 0L;
       unsure_ = false;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.BrandImportDeal> deals_ =
+      java.util.Collections.emptyList();
+    private void ensureDealsIsMutable() {
+      if (!((bitField0_ & 0x00000020) != 0)) {
+        deals_ = new java.util.ArrayList<com.toptomcruise.missy.v2.BrandImportDeal>(deals_);
+        bitField0_ |= 0x00000020;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandImportDeal, com.toptomcruise.missy.v2.BrandImportDeal.Builder, com.toptomcruise.missy.v2.BrandImportDealOrBuilder> dealsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandImportDeal> getDealsList() {
+      if (dealsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(deals_);
+      } else {
+        return dealsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public int getDealsCount() {
+      if (dealsBuilder_ == null) {
+        return deals_.size();
+      } else {
+        return dealsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandImportDeal getDeals(int index) {
+      if (dealsBuilder_ == null) {
+        return deals_.get(index);
+      } else {
+        return dealsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder setDeals(
+        int index, com.toptomcruise.missy.v2.BrandImportDeal value) {
+      if (dealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDealsIsMutable();
+        deals_.set(index, value);
+        onChanged();
+      } else {
+        dealsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder setDeals(
+        int index, com.toptomcruise.missy.v2.BrandImportDeal.Builder builderForValue) {
+      if (dealsBuilder_ == null) {
+        ensureDealsIsMutable();
+        deals_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        dealsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder addDeals(com.toptomcruise.missy.v2.BrandImportDeal value) {
+      if (dealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDealsIsMutable();
+        deals_.add(value);
+        onChanged();
+      } else {
+        dealsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder addDeals(
+        int index, com.toptomcruise.missy.v2.BrandImportDeal value) {
+      if (dealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureDealsIsMutable();
+        deals_.add(index, value);
+        onChanged();
+      } else {
+        dealsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder addDeals(
+        com.toptomcruise.missy.v2.BrandImportDeal.Builder builderForValue) {
+      if (dealsBuilder_ == null) {
+        ensureDealsIsMutable();
+        deals_.add(builderForValue.build());
+        onChanged();
+      } else {
+        dealsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder addDeals(
+        int index, com.toptomcruise.missy.v2.BrandImportDeal.Builder builderForValue) {
+      if (dealsBuilder_ == null) {
+        ensureDealsIsMutable();
+        deals_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        dealsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder addAllDeals(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.BrandImportDeal> values) {
+      if (dealsBuilder_ == null) {
+        ensureDealsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, deals_);
+        onChanged();
+      } else {
+        dealsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder clearDeals() {
+      if (dealsBuilder_ == null) {
+        deals_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000020);
+        onChanged();
+      } else {
+        dealsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public Builder removeDeals(int index) {
+      if (dealsBuilder_ == null) {
+        ensureDealsIsMutable();
+        deals_.remove(index);
+        onChanged();
+      } else {
+        dealsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandImportDeal.Builder getDealsBuilder(
+        int index) {
+      return internalGetDealsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandImportDealOrBuilder getDealsOrBuilder(
+        int index) {
+      if (dealsBuilder_ == null) {
+        return deals_.get(index);  } else {
+        return dealsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.BrandImportDealOrBuilder> 
+         getDealsOrBuilderList() {
+      if (dealsBuilder_ != null) {
+        return dealsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(deals_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandImportDeal.Builder addDealsBuilder() {
+      return internalGetDealsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.BrandImportDeal.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandImportDeal.Builder addDealsBuilder(
+        int index) {
+      return internalGetDealsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.BrandImportDeal.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #443；request.with_deals 才回
+     * </pre>
+     *
+     * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.BrandImportDeal.Builder> 
+         getDealsBuilderList() {
+      return internalGetDealsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.BrandImportDeal, com.toptomcruise.missy.v2.BrandImportDeal.Builder, com.toptomcruise.missy.v2.BrandImportDealOrBuilder> 
+        internalGetDealsFieldBuilder() {
+      if (dealsBuilder_ == null) {
+        dealsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.BrandImportDeal, com.toptomcruise.missy.v2.BrandImportDeal.Builder, com.toptomcruise.missy.v2.BrandImportDealOrBuilder>(
+                deals_,
+                ((bitField0_ & 0x00000020) != 0),
+                getParentForChildren(),
+                isClean());
+        deals_ = null;
+      }
+      return dealsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.BrandImportCompany)

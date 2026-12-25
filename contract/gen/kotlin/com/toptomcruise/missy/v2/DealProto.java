@@ -97,6 +97,11 @@ public final class DealProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_DealNoteMutationResult_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_UndoCreateDealNoteResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_UndoCreateDealNoteResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_AssignDraft_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -144,87 +149,94 @@ public final class DealProto {
       "tage_history\030\n \003(\0132\031.missy.v2.DealStageC" +
       "hangeR\014stageHistory\022 \n\014last_note_on\030\013 \001(" +
       "\tR\nlastNoteOn\022%\n\016notes_revision\030\014 \001(\003R\rn" +
-      "otesRevision\"\203\002\n\010DealNote\022\027\n\007note_id\030\001 \001" +
+      "otesRevision\"\237\002\n\010DealNote\022\027\n\007note_id\030\001 \001" +
       "(\tR\006noteId\022\027\n\007deal_id\030\002 \001(\tR\006dealId\022\022\n\004t" +
       "ext\030\003 \001(\tR\004text\022\037\n\013occurred_on\030\004 \001(\tR\noc" +
       "curredOn\022\032\n\010revision\030\005 \001(\003R\010revision\0229\n\n" +
       "created_at\030\006 \001(\0132\032.google.protobuf.Times" +
       "tampR\tcreatedAt\0229\n\nupdated_at\030\007 \001(\0132\032.go" +
-      "ogle.protobuf.TimestampR\tupdatedAt\"n\n\010De" +
-      "alList\022!\n\014workspace_id\030\001 \001(\tR\013workspaceI" +
-      "d\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022$\n\005deals\030\003 " +
-      "\003(\0132\016.missy.v2.DealR\005deals\"Y\n\016WorkspaceD" +
-      "eals\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022" +
-      "$\n\005deals\030\002 \003(\0132\016.missy.v2.DealR\005deals\"\344\003" +
-      "\n\014DealSnapshot\022!\n\014workspace_id\030\001 \001(\tR\013wo" +
-      "rkspaceId\022\"\n\004deal\030\002 \001(\0132\016.missy.v2.DealR" +
-      "\004deal\022)\n\005facts\030\003 \003(\0132\023.missy.v2.BrandFac" +
-      "tR\005facts\022(\n\005todos\030\004 \003(\0132\022.missy.v2.TodoC" +
-      "ardR\005todos\022\033\n\tdraft_ids\030\005 \003(\tR\010draftIds\022" +
-      "(\n\005notes\030\006 \003(\0132\022.missy.v2.DealNoteR\005note" +
-      "s\022G\n\017applied_updates\030\007 \003(\0132\036.missy.v2.De" +
-      "alUpdateSuggestionR\016appliedUpdates\0224\n\006me" +
-      "ddic\030\010 \003(\0132\034.missy.v2.DealMeddicEvidence" +
-      "R\006meddic\022>\n\016expected_close\030\t \001(\0132\027.missy" +
-      ".v2.ExpectedCloseR\rexpectedClose\0222\n\010prog" +
-      "ress\030\n \001(\0132\026.missy.v2.DealProgressR\010prog" +
-      "ress\"\366\001\n\022DealMeddicEvidence\0223\n\010evidence\030" +
-      "\001 \001(\0132\027.missy.v2.FacetEvidenceR\010evidence" +
-      "\022!\n\014recording_id\030\002 \001(\tR\013recordingId\022;\n\013o" +
-      "ccurred_at\030\003 \001(\0132\032.google.protobuf.Times" +
-      "tampR\noccurredAt\0223\n\007pending\030\004 \001(\0132\031.miss" +
-      "y.v2.PendingQuestionR\007pending\022\026\n\006answer\030" +
-      "\005 \001(\tR\006answer\"\236\001\n\nCreateDeal\0221\n\010mutation" +
-      "\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\022" +
-      "\031\n\010brand_id\030\002 \001(\tR\007brandId\022\035\n\nshort_name" +
-      "\030\003 \001(\tR\tshortName\022#\n\rreuse_unnamed\030\004 \001(\010" +
-      "R\014reuseUnnamed\"^\n\nRenameDeal\0221\n\010mutation" +
-      "\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\022" +
-      "\035\n\nshort_name\030\002 \001(\tR\tshortName\"o\n\017Change" +
-      "DealStage\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.M" +
-      "utationRefR\010mutation\022)\n\005stage\030\002 \001(\0162\023.mi" +
-      "ssy.v2.DealStageR\005stage\"x\n\016CreateDealNot" +
-      "e\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationR" +
-      "efR\010mutation\022\022\n\004text\030\002 \001(\tR\004text\022\037\n\013occu" +
-      "rred_on\030\003 \001(\tR\noccurredOn\"v\n\014EditDealNot" +
-      "e\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationR" +
-      "efR\010mutation\022\022\n\004text\030\002 \001(\tR\004text\022\037\n\013occu" +
-      "rred_on\030\003 \001(\tR\noccurredOn\"C\n\016DeleteDealN" +
-      "ote\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutatio" +
-      "nRefR\010mutation\"\223\001\n\026DealNoteMutationResul" +
-      "t\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007r" +
-      "eceipt\022\"\n\004deal\030\002 \001(\0132\016.missy.v2.DealR\004de" +
-      "al\022(\n\005notes\030\003 \003(\0132\022.missy.v2.DealNoteR\005n" +
-      "otes\"\314\001\n\013AssignDraft\0221\n\010mutation\030\001 \001(\0132\025" +
-      ".missy.v2.MutationRefR\010mutation\0227\n\006targe" +
-      "t\030\002 \001(\0162\037.missy.v2.DraftAssignmentTarget" +
-      "R\006target\022\027\n\007deal_id\030\003 \001(\tR\006dealId\022\031\n\010bra" +
-      "nd_id\030\004 \001(\tR\007brandId\022\035\n\nshort_name\030\005 \001(\t" +
-      "R\tshortName\"e\n\022DealMutationResult\022+\n\007rec" +
-      "eipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007receipt\022\"" +
-      "\n\004deal\030\002 \001(\0132\016.missy.v2.DealR\004deal\"/\n\024Un" +
-      "doCreateDealResult\022\027\n\007deal_id\030\001 \001(\tR\006dea" +
-      "lId*\236\001\n\tDealStage\022\032\n\026DEAL_STAGE_UNSPECIF" +
-      "IED\020\000\022\027\n\023DEAL_STAGE_PROSPECT\020\001\022\027\n\023DEAL_S" +
-      "TAGE_PROPOSAL\020\002\022\032\n\026DEAL_STAGE_NEGOTIATIO" +
-      "N\020\003\022\022\n\016DEAL_STAGE_WON\020\004\022\023\n\017DEAL_STAGE_LO" +
-      "ST\020\005*N\n\016DealStageActor\022 \n\034DEAL_STAGE_ACT" +
-      "OR_UNSPECIFIED\020\000\022\032\n\026DEAL_STAGE_ACTOR_HUM" +
-      "AN\020\001*\266\001\n\025DraftAssignmentStatus\022\'\n#DRAFT_" +
-      "ASSIGNMENT_STATUS_UNSPECIFIED\020\000\022%\n!DRAFT" +
-      "_ASSIGNMENT_STATUS_SUGGESTED\020\001\022%\n!DRAFT_" +
-      "ASSIGNMENT_STATUS_CONFIRMED\020\002\022&\n\"DRAFT_A" +
-      "SSIGNMENT_STATUS_UNASSIGNED\020\003*\206\001\n\025DraftA" +
-      "ssignmentSource\022\'\n#DRAFT_ASSIGNMENT_SOUR" +
-      "CE_UNSPECIFIED\020\000\022!\n\035DRAFT_ASSIGNMENT_SOU" +
-      "RCE_MODEL\020\001\022!\n\035DRAFT_ASSIGNMENT_SOURCE_H" +
-      "UMAN\020\002*\221\001\n\025DraftAssignmentTarget\022\'\n#DRAF" +
-      "T_ASSIGNMENT_TARGET_UNSPECIFIED\020\000\022)\n%DRA" +
-      "FT_ASSIGNMENT_TARGET_EXISTING_DEAL\020\001\022$\n " +
-      "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL\020\002Bg\n\031co" +
-      "m.toptomcruise.missy.v2B\tDealProtoP\001\242\002\003M" +
-      "XX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBM" +
-      "etadata\352\002\tMissy::V2b\006proto3"
+      "ogle.protobuf.TimestampR\tupdatedAt\022\032\n\010im" +
+      "ported\030\010 \001(\010R\010imported\"n\n\010DealList\022!\n\014wo" +
+      "rkspace_id\030\001 \001(\tR\013workspaceId\022\031\n\010brand_i" +
+      "d\030\002 \001(\tR\007brandId\022$\n\005deals\030\003 \003(\0132\016.missy." +
+      "v2.DealR\005deals\"Y\n\016WorkspaceDeals\022!\n\014work" +
+      "space_id\030\001 \001(\tR\013workspaceId\022$\n\005deals\030\002 \003" +
+      "(\0132\016.missy.v2.DealR\005deals\"\344\003\n\014DealSnapsh" +
+      "ot\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022\"\n" +
+      "\004deal\030\002 \001(\0132\016.missy.v2.DealR\004deal\022)\n\005fac" +
+      "ts\030\003 \003(\0132\023.missy.v2.BrandFactR\005facts\022(\n\005" +
+      "todos\030\004 \003(\0132\022.missy.v2.TodoCardR\005todos\022\033" +
+      "\n\tdraft_ids\030\005 \003(\tR\010draftIds\022(\n\005notes\030\006 \003" +
+      "(\0132\022.missy.v2.DealNoteR\005notes\022G\n\017applied" +
+      "_updates\030\007 \003(\0132\036.missy.v2.DealUpdateSugg" +
+      "estionR\016appliedUpdates\0224\n\006meddic\030\010 \003(\0132\034" +
+      ".missy.v2.DealMeddicEvidenceR\006meddic\022>\n\016" +
+      "expected_close\030\t \001(\0132\027.missy.v2.Expected" +
+      "CloseR\rexpectedClose\0222\n\010progress\030\n \001(\0132\026" +
+      ".missy.v2.DealProgressR\010progress\"\366\001\n\022Dea" +
+      "lMeddicEvidence\0223\n\010evidence\030\001 \001(\0132\027.miss" +
+      "y.v2.FacetEvidenceR\010evidence\022!\n\014recordin" +
+      "g_id\030\002 \001(\tR\013recordingId\022;\n\013occurred_at\030\003" +
+      " \001(\0132\032.google.protobuf.TimestampR\noccurr" +
+      "edAt\0223\n\007pending\030\004 \001(\0132\031.missy.v2.Pending" +
+      "QuestionR\007pending\022\026\n\006answer\030\005 \001(\tR\006answe" +
+      "r\"\311\001\n\nCreateDeal\0221\n\010mutation\030\001 \001(\0132\025.mis" +
+      "sy.v2.MutationRefR\010mutation\022\031\n\010brand_id\030" +
+      "\002 \001(\tR\007brandId\022\035\n\nshort_name\030\003 \001(\tR\tshor" +
+      "tName\022#\n\rreuse_unnamed\030\004 \001(\010R\014reuseUnnam" +
+      "ed\022)\n\005stage\030\005 \001(\0162\023.missy.v2.DealStageR\005" +
+      "stage\"^\n\nRenameDeal\0221\n\010mutation\030\001 \001(\0132\025." +
+      "missy.v2.MutationRefR\010mutation\022\035\n\nshort_" +
+      "name\030\002 \001(\tR\tshortName\"o\n\017ChangeDealStage" +
+      "\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationRe" +
+      "fR\010mutation\022)\n\005stage\030\002 \001(\0162\023.missy.v2.De" +
+      "alStageR\005stage\"\224\001\n\016CreateDealNote\0221\n\010mut" +
+      "ation\030\001 \001(\0132\025.missy.v2.MutationRefR\010muta" +
+      "tion\022\022\n\004text\030\002 \001(\tR\004text\022\037\n\013occurred_on\030" +
+      "\003 \001(\tR\noccurredOn\022\032\n\010imported\030\004 \001(\010R\010imp" +
+      "orted\"v\n\014EditDealNote\0221\n\010mutation\030\001 \001(\0132" +
+      "\025.missy.v2.MutationRefR\010mutation\022\022\n\004text" +
+      "\030\002 \001(\tR\004text\022\037\n\013occurred_on\030\003 \001(\tR\noccur" +
+      "redOn\"C\n\016DeleteDealNote\0221\n\010mutation\030\001 \001(" +
+      "\0132\025.missy.v2.MutationRefR\010mutation\"\273\001\n\026D" +
+      "ealNoteMutationResult\022+\n\007receipt\030\001 \001(\0132\021" +
+      ".missy.v2.ReceiptR\007receipt\022\"\n\004deal\030\002 \001(\013" +
+      "2\016.missy.v2.DealR\004deal\022(\n\005notes\030\003 \003(\0132\022." +
+      "missy.v2.DealNoteR\005notes\022&\n\017created_note" +
+      "_id\030\004 \001(\tR\rcreatedNoteId\"\201\001\n\030UndoCreateD" +
+      "ealNoteResult\022\027\n\007note_id\030\001 \001(\tR\006noteId\022\"" +
+      "\n\004deal\030\002 \001(\0132\016.missy.v2.DealR\004deal\022(\n\005no" +
+      "tes\030\003 \003(\0132\022.missy.v2.DealNoteR\005notes\"\314\001\n" +
+      "\013AssignDraft\0221\n\010mutation\030\001 \001(\0132\025.missy.v" +
+      "2.MutationRefR\010mutation\0227\n\006target\030\002 \001(\0162" +
+      "\037.missy.v2.DraftAssignmentTargetR\006target" +
+      "\022\027\n\007deal_id\030\003 \001(\tR\006dealId\022\031\n\010brand_id\030\004 " +
+      "\001(\tR\007brandId\022\035\n\nshort_name\030\005 \001(\tR\tshortN" +
+      "ame\"e\n\022DealMutationResult\022+\n\007receipt\030\001 \001" +
+      "(\0132\021.missy.v2.ReceiptR\007receipt\022\"\n\004deal\030\002" +
+      " \001(\0132\016.missy.v2.DealR\004deal\"/\n\024UndoCreate" +
+      "DealResult\022\027\n\007deal_id\030\001 \001(\tR\006dealId*\236\001\n\t" +
+      "DealStage\022\032\n\026DEAL_STAGE_UNSPECIFIED\020\000\022\027\n" +
+      "\023DEAL_STAGE_PROSPECT\020\001\022\027\n\023DEAL_STAGE_PRO" +
+      "POSAL\020\002\022\032\n\026DEAL_STAGE_NEGOTIATION\020\003\022\022\n\016D" +
+      "EAL_STAGE_WON\020\004\022\023\n\017DEAL_STAGE_LOST\020\005*N\n\016" +
+      "DealStageActor\022 \n\034DEAL_STAGE_ACTOR_UNSPE" +
+      "CIFIED\020\000\022\032\n\026DEAL_STAGE_ACTOR_HUMAN\020\001*\266\001\n" +
+      "\025DraftAssignmentStatus\022\'\n#DRAFT_ASSIGNME" +
+      "NT_STATUS_UNSPECIFIED\020\000\022%\n!DRAFT_ASSIGNM" +
+      "ENT_STATUS_SUGGESTED\020\001\022%\n!DRAFT_ASSIGNME" +
+      "NT_STATUS_CONFIRMED\020\002\022&\n\"DRAFT_ASSIGNMEN" +
+      "T_STATUS_UNASSIGNED\020\003*\206\001\n\025DraftAssignmen" +
+      "tSource\022\'\n#DRAFT_ASSIGNMENT_SOURCE_UNSPE" +
+      "CIFIED\020\000\022!\n\035DRAFT_ASSIGNMENT_SOURCE_MODE" +
+      "L\020\001\022!\n\035DRAFT_ASSIGNMENT_SOURCE_HUMAN\020\002*\221" +
+      "\001\n\025DraftAssignmentTarget\022\'\n#DRAFT_ASSIGN" +
+      "MENT_TARGET_UNSPECIFIED\020\000\022)\n%DRAFT_ASSIG" +
+      "NMENT_TARGET_EXISTING_DEAL\020\001\022$\n DRAFT_AS" +
+      "SIGNMENT_TARGET_NEW_DEAL\020\002Bg\n\031com.toptom" +
+      "cruise.missy.v2B\tDealProtoP\001\242\002\003MXX\252\002\010Mis" +
+      "sy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352" +
+      "\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -255,7 +267,7 @@ public final class DealProto {
     internal_static_missy_v2_DealNote_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealNote_descriptor,
-        new java.lang.String[] { "NoteId", "DealId", "Text", "OccurredOn", "Revision", "CreatedAt", "UpdatedAt", });
+        new java.lang.String[] { "NoteId", "DealId", "Text", "OccurredOn", "Revision", "CreatedAt", "UpdatedAt", "Imported", });
     internal_static_missy_v2_DealList_descriptor =
       getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_DealList_fieldAccessorTable = new
@@ -285,7 +297,7 @@ public final class DealProto {
     internal_static_missy_v2_CreateDeal_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDeal_descriptor,
-        new java.lang.String[] { "Mutation", "BrandId", "ShortName", "ReuseUnnamed", });
+        new java.lang.String[] { "Mutation", "BrandId", "ShortName", "ReuseUnnamed", "Stage", });
     internal_static_missy_v2_RenameDeal_descriptor =
       getDescriptor().getMessageTypes().get(8);
     internal_static_missy_v2_RenameDeal_fieldAccessorTable = new
@@ -303,7 +315,7 @@ public final class DealProto {
     internal_static_missy_v2_CreateDealNote_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDealNote_descriptor,
-        new java.lang.String[] { "Mutation", "Text", "OccurredOn", });
+        new java.lang.String[] { "Mutation", "Text", "OccurredOn", "Imported", });
     internal_static_missy_v2_EditDealNote_descriptor =
       getDescriptor().getMessageTypes().get(11);
     internal_static_missy_v2_EditDealNote_fieldAccessorTable = new
@@ -321,21 +333,27 @@ public final class DealProto {
     internal_static_missy_v2_DealNoteMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealNoteMutationResult_descriptor,
-        new java.lang.String[] { "Receipt", "Deal", "Notes", });
-    internal_static_missy_v2_AssignDraft_descriptor =
+        new java.lang.String[] { "Receipt", "Deal", "Notes", "CreatedNoteId", });
+    internal_static_missy_v2_UndoCreateDealNoteResult_descriptor =
       getDescriptor().getMessageTypes().get(14);
+    internal_static_missy_v2_UndoCreateDealNoteResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_UndoCreateDealNoteResult_descriptor,
+        new java.lang.String[] { "NoteId", "Deal", "Notes", });
+    internal_static_missy_v2_AssignDraft_descriptor =
+      getDescriptor().getMessageTypes().get(15);
     internal_static_missy_v2_AssignDraft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_AssignDraft_descriptor,
         new java.lang.String[] { "Mutation", "Target", "DealId", "BrandId", "ShortName", });
     internal_static_missy_v2_DealMutationResult_descriptor =
-      getDescriptor().getMessageTypes().get(15);
+      getDescriptor().getMessageTypes().get(16);
     internal_static_missy_v2_DealMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealMutationResult_descriptor,
         new java.lang.String[] { "Receipt", "Deal", });
     internal_static_missy_v2_UndoCreateDealResult_descriptor =
-      getDescriptor().getMessageTypes().get(16);
+      getDescriptor().getMessageTypes().get(17);
     internal_static_missy_v2_UndoCreateDealResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoCreateDealResult_descriptor,

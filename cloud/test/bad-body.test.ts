@@ -29,6 +29,7 @@ const NO_JSON_BODY: Readonly<Record<string, string>> = {
   "POST /v1/session/logout-all": "不讀本文",
   "POST /v1/brands/:brandId/undo-create": "不讀本文",
   "POST /v1/deals/:dealId/undo-create": "不讀本文",
+  "POST /v1/notes/:noteId/undo-create": "不讀本文",
 };
 
 const PARAM_VALUES: Record<string, string> = {
