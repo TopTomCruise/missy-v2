@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,7 +140,7 @@ fun HomeScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .missyImeRoom()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberHomeScroll())
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySpacing.x24),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
@@ -1079,4 +1082,22 @@ internal fun HomeSheets(ui: T1Ui, actions: T1Actions) {
     }
 }
 
+/** 早上那一則要看的是最上面的「今天先追」：下一次畫首頁捲回頂端一次；一般返回照舊停在原來的位置。 */
+internal class HomeTopRequest {
+    var pending by mutableStateOf(false)
+}
 
+internal val LocalHomeTopRequest = staticCompositionLocalOf { HomeTopRequest() }
+
+@Composable
+private fun rememberHomeScroll(): ScrollState {
+    val scroll = rememberScrollState()
+    val top = LocalHomeTopRequest.current
+    LaunchedEffect(top.pending) {
+        if (top.pending) {
+            scroll.scrollTo(0)
+            top.pending = false
+        }
+    }
+    return scroll
+}

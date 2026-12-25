@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
@@ -528,6 +529,10 @@ class DueReminderOraclePropertyTest {
     private class Reference {
         private val eligible = mutableMapOf<Pair<String, String>, Boolean>()
         val delivered = mutableSetOf<Pair<String, String>>()
+        /** 票 #432：早上一天只有一則。響過哪幾天、那一則裡現在還有哪幾件。 */
+        private val rangOn = mutableMapOf<LocalDate, Long>()
+        private var noticeDay: LocalDate? = null
+        private val shown = mutableSetOf<Pair<String, String>>()
 
         /** 場景用：只看目前卡片，不改舊日期（場景的改期都由回執補拉處理）。 */
         fun sync(vault: Vault, nowMs: Long, zone: ZoneId) {
@@ -559,7 +564,15 @@ class DueReminderOraclePropertyTest {
 
         fun run(nowMs: Long, zone: ZoneId, allowed: Boolean, todos: List<TodoCard>): List<Pair<String, String>> {
             val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+            val today = now.toLocalDate()
+            // 做完、移除、改期的先從貼著的那一則拿掉。
+            shown.retainAll(
+                todos.filter { it.state == TodoState.TODO_STATE_ADDED }
+                    .mapNotNull { todo -> dueDateOf(todo, zone)?.let { todo.todoId to it.toString() } }
+                    .toSet(),
+            )
             val result = mutableListOf<Pair<String, String>>()
+            val ready = mutableListOf<Pair<String, String>>()
             for (todo in todos) {
                 if (todo.state != TodoState.TODO_STATE_ADDED) continue
                 val date = dueDateOf(todo, zone) ?: continue
@@ -577,12 +590,26 @@ class DueReminderOraclePropertyTest {
                     now.toLocalDate() != date -> Unit
                     nowMs < at -> Unit
                     !allowed -> eligible[key] = false
-                    else -> {
-                        delivered += key
-                        result += key
-                    }
+                    else -> ready += key
                 }
             }
+            if (ready.isEmpty()) return result
+            val rang = today in rangOn
+            when {
+                // 今天已經響過：還貼著就併進去，滑掉或收掉了就不再打擾。
+                rang && noticeDay == today && shown.isNotEmpty() -> result += ready
+                rang -> for (key in ready) eligible[key] = false
+                // 21:00 起不響；換時區後這支手機「今天」已經響過也不響。
+                now.hour >= 21 || rangOn.values.any { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == today } -> Unit
+                else -> {
+                    rangOn[today] = nowMs
+                    noticeDay = today
+                    shown.clear()
+                    result += ready
+                }
+            }
+            shown += result
+            delivered += result
             return result
         }
 
@@ -592,17 +619,19 @@ class DueReminderOraclePropertyTest {
 
     private class RecordingNotifier : DueReminderNotifier {
         val deliveries = mutableListOf<Pair<String, String>>()
-        private val visible = mutableMapOf<String, DueReminderItem>()
+        private var visible: MorningNotice? = null
 
-        override fun notify(item: DueReminderItem) {
-            val key = tag(item.todoId, item.dueDate)
-            // 系統同一 tag＋ONLY_ALERT_ONCE：重貼不算第二次響。
-            if (key !in visible) deliveries += item.todoId to item.dueDate
-            visible[key] = item
+        override fun notify(notice: MorningNotice) {
+            // 一天一則、系統 ONLY_ALERT_ONCE：同一天重貼只換內容，新出現的那幾件才算提醒到。
+            val before = visible?.takeIf { it.day == notice.day }?.due.orEmpty().map { it.todoId to it.dueDate }.toSet()
+            deliveries += notice.due.map { it.todoId to it.dueDate } - before
+            visible = notice
         }
 
-        override fun cancel(todoId: String, dueDate: String) {
-            visible.remove(tag(todoId, dueDate))
+        override fun showing(day: String): Boolean = visible?.day == day
+
+        override fun dismiss(day: String) {
+            if (visible?.day == day) visible = null
         }
     }
 
@@ -630,8 +659,6 @@ private fun offset(index: Int, clock: FixedClock): Long {
     val choices = longArrayOf(-2, -1, 0, 0, 1, 2)
     return choices[Math.floorMod(index * 7 + (clock.now / 60_000).toInt(), choices.size)]
 }
-
-private fun tag(todoId: String, dueDate: String): String = "due:$todoId:$dueDate"
 
 private fun dueDateOf(todo: TodoCard, zone: ZoneId): LocalDate? {
     val raw = todo.due.dueDate

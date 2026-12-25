@@ -21,11 +21,12 @@ class DeviceSurfaces(
      * 換到這個帳號（null＝沒人）。同一個帳號重新啟動：還在的通知一則都不動（系統常在背景把 App
      * 關掉再叫起來，收掉就等於漏掉那一則），鬧鐘由呼叫端照樣重算。
      * 只有真的換了人、上一次切換做到一半（紀錄停在切換中）、或第一次啟動還沒有紀錄，才收一次。
+     * 回 true＝這支手機換了主人（含第一次啟動、上次切到一半）。
      */
     @Synchronized
-    fun switchTo(workspaceId: String?) {
+    fun switchTo(workspaceId: String?): Boolean {
         current = workspaceId
-        if (ownership.read() == SurfaceOwnership.keyOf(workspaceId)) return
+        if (ownership.read() == SurfaceOwnership.keyOf(workspaceId)) return false
         // 先記成切換中：收完才寫新主人，中間被殺掉下一次啟動會再收一次。
         ownership.markSwitching()
         drafts.cancel()
@@ -34,6 +35,7 @@ class DeviceSurfaces(
         alarms.cancel()
         alarms.cancelArmed()
         ownership.write(workspaceId)
+        return true
     }
 
     /** 只有目前帳號那一組能做；不是它就不動任何系統狀態（回 false）。 */
@@ -47,7 +49,7 @@ class DeviceSurfaces(
     @Synchronized
     fun isCurrent(workspaceId: String): Boolean = current == workspaceId
 
-    /** 完成一件待辦：收掉通知列上（這一組、這一件、這個期限日）那一則。 */
+    /** 完成一件待辦：通知列上只講這一件（這一組、這個期限日）的那一則當下就收掉。 */
     @Synchronized
     fun cancelReminder(workspaceId: String, todoId: String, dueDate: String): Boolean =
         onlyFor(workspaceId) { reminders.cancel(todoId, dueDate) }

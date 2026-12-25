@@ -21,7 +21,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.DueReminder
-import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.domain.DueReminderKey
@@ -835,7 +835,7 @@ class DueEditBehaviorTest {
             listOf(DueReminderRecord(todoId, "2026-12-15", DueReminderState.PENDING)),
             vault.dueReminders(),
         )
-        assertTrue(notifier.visible.keys.none { it.endsWith("2026-12-14") })
+        assertTrue(notifier.visible.values.none { notice -> notice.due.any { it.dueDate == "2026-12-14" } })
     }
 
     @Test
@@ -1632,14 +1632,17 @@ private data class SentMutation(
 
     private class FakeNotifier : DueReminderNotifier {
         val delivered = mutableListOf<String>()
-        val visible = mutableMapOf<String, DueReminderItem>()
-        override fun notify(item: DueReminderItem) {
-            delivered += item.todoId
-            visible["due:${item.todoId}:${item.dueDate}"] = item
+        val visible = mutableMapOf<String, MorningNotice>()
+        override fun notify(notice: MorningNotice) {
+            delivered += notice.due.map { it.todoId } - visible[notice.day]?.due?.map { it.todoId }.orEmpty().toSet()
+            visible.clear()
+            visible[notice.day] = notice
         }
 
-        override fun cancel(todoId: String, dueDate: String) {
-            visible.remove("due:$todoId:$dueDate")
+        override fun showing(day: String): Boolean = day in visible
+
+        override fun dismiss(day: String) {
+            visible.remove(day)
         }
     }
 

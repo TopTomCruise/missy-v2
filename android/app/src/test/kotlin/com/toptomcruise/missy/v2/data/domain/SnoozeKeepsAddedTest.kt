@@ -275,11 +275,13 @@ class SnoozeKeepsAddedTest {
         private val coordinator = DueReminderCoordinator(
             vault,
             object : DueReminderNotifier {
-                override fun notify(item: DueReminderItem) {
-                    notified += item.todoId to item.dueDate
+                override fun notify(notice: MorningNotice) {
+                    notified += notice.due.map { it.todoId to it.dueDate }
                 }
 
-                override fun cancel(todoId: String, dueDate: String) = Unit
+                override fun showing(day: String): Boolean = false
+
+                override fun dismiss(day: String) = Unit
             },
             object : DueReminderAlarms {
                 override fun scheduleAt(epochMs: Long) = Unit
