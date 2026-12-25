@@ -59,6 +59,7 @@ function appCapturing(): { app: App; requests: DraftRequest[] } {
     todoReply: providers.llm.todoReply,
     dealUpdate: providers.llm.dealUpdate,
     chat: providers.llm.chat,
+    brandImport: providers.llm.brandImport,
   };
   return { app: makeApp({ providers: { ...providers, llm } }), requests };
 }

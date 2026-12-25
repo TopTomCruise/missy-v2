@@ -50,6 +50,7 @@ export type RouteName =
   | "brand_list"
   | "brand_create"
   | "brand_undo_create"
+  | "brand_import_analyze"
   | "deal_undo_create"
   | "todo_create"
   | "todo_undo_create"

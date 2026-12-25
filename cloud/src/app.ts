@@ -1,7 +1,8 @@
-import { create, toJson, type DescMessage, type JsonValue } from "@bufbuild/protobuf";
+import { create, toJson, type DescMessage, type JsonValue, type MessageInitShape } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
+import { BrandImportRequestSchema, BrandImportResponseSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { CallJudgementResponseSchema, CallJudgementResult } from "../../contract/gen/ts/missy/v2/call_judgement_pb.js";
 import {
   CalendarEventJudgementRequestSchema,
@@ -41,6 +42,7 @@ import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/t
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
+import { IMPORT_SYSTEM, buildImportUserMessage, checkImportRows, importBatches, materializeImport } from "./brandImport";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1263,6 +1265,33 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "GET", path: "/v1/brands", name: "brand_list" }, async (c) => {
     const brands = await durableObject(c).listBrands(workspace(c));
     return jsonResponse(JSON.parse(brands), 200);
+  });
+
+  /** 票 #442：只看懂名單，不寫資料、不存原檔；寫入由手機走品牌、聯絡人、備註各自的路由。 */
+  registerRoute(app, { method: "POST", path: "/v1/brand-imports/analyze", name: "brand_import_analyze" }, async (c) => {
+    const ctx = workspace(c);
+    const rows = checkImportRows(parseMessage(BrandImportRequestSchema, await readText(c.req)).rows);
+    // 本文收完才驗（#69 退修）：上傳途中被登出的登入不能燒額度、叫模型。
+    await durableObject(c).assertSession(ctx);
+    const providers = providersFor(c.env);
+    const batches = importBatches(rows);
+    const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(IMPORT_SYSTEM + buildImportUserMessage(batch)), 0);
+    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+    const answers = await Promise.all(
+      batches.map(async (batch) => ({ batch, answer: await providers.llm.brandImport({ workspaceId: ctx.workspaceId, ...batch }) })),
+    );
+    const actualTokens = answers.some(({ answer }) => answer.usage === undefined)
+      ? null
+      : answers.reduce((sum, { answer }) => sum + (answer.usage?.totalTokens ?? 0), 0);
+    const plans = answers.map(({ batch, answer }) => (answer.ok ? { batch, plan: answer.value } : answer.failure));
+    const failure = plans.find((plan) => typeof plan !== "object");
+    if (failure !== undefined) {
+      await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw mapSummarizeFailure(failure);
+    }
+    await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+    const analysis = materializeImport(plans.filter((plan) => typeof plan === "object"));
+    return jsonResponse(toJson(BrandImportResponseSchema, create(BrandImportResponseSchema, analysis as unknown as MessageInitShape<typeof BrandImportResponseSchema>)), 200);
   });
 
   /** 單獨建立品牌（票 #246）：同一個 request_id 重送回同一個品牌；回應是既有的 Brand。 */

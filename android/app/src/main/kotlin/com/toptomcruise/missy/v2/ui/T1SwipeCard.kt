@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -46,6 +47,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -53,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
@@ -130,6 +133,8 @@ fun SwipeCard(
     var dragging by remember { mutableStateOf(false) }
     // 這一下拖到的是被擋住的方向：鬆手回彈並叫呼叫端閃離線圖示，卡片一秒都不跟著手指走。
     var blockedAttempt by remember { mutableStateOf(false) }
+    var armed by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
     val nudgeOffset = remember { Animatable(0f) }
     var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
     // 動作名稱置中在 128dp 動作區裡：露出寬度要照字寬算，字才不會被卡片蓋住一半。
@@ -217,6 +222,29 @@ fun SwipeCard(
             }
             action()
         }
+    }
+
+    /** 現在放手會執行哪一邊（1 右、-1 左、0 不會）。震動和放手用同一條判斷。 */
+    fun releaseDirection(velocity: Float): Int {
+        val threshold = widthPx * 0.4f
+        return when {
+            blockedAttempt -> 0 // 這一下放手只會回彈。
+            rightEnabled && (offsetX > threshold || (velocity > 600 && offsetX > 60)) -> 1
+            leftEnabled && (offsetX < -threshold || (velocity < -600 && offsetX < -60)) -> -1
+            else -> 0
+        }
+    }
+
+    /**
+     * 票 #448：從「不會執行」變成「放手就執行」的那一刻震一下；停在裡面不重震。
+     * 用系統的 CONFIRM（完整的 click 效果，硬體不支援也有通用波形）：tick 類在舊手機常感覺不到。
+     * 錄音中不震，以震的當下有沒有在收音為準。
+     */
+    fun arm(direction: Int) {
+        if (direction != 0 && direction != armed && !RecorderState.capturing) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+        armed = direction
     }
 
     fun stopNudge() {
@@ -311,11 +339,13 @@ fun SwipeCard(
                                 val maxRight = if (rightEnabled) widthPx * 0.9f else 0f
                                 val maxLeft = if (leftEnabled) -widthPx * 0.9f else 0f
                                 offsetX = (offsetX + delta).coerceIn(maxLeft, maxRight)
+                                arm(releaseDirection(velocity = 0f))
                             },
                             orientation = Orientation.Horizontal,
                             onDragStarted = {
                                 animation?.cancel()
                                 stopNudge()
+                                armed = 0
                                 dragging = true
                             },
                             onDragStopped = { velocity ->
@@ -326,10 +356,10 @@ fun SwipeCard(
                                     onGestureBlocked?.invoke()
                                     return@draggable
                                 }
-                                val threshold = widthPx * 0.4f
+                                val direction = releaseDirection(velocity)
+                                arm(direction) // 快甩沒過門檻：放手的這一刻才成立。
                                 when {
-                                    rightEnabled && (offsetX > threshold || (velocity > 600 && offsetX > 60)) -> fire(1)
-                                    leftEnabled && (offsetX < -threshold || (velocity < -600 && offsetX < -60)) -> fire(-1)
+                                    direction != 0 -> fire(direction)
                                     abs(offsetX) > with(density) { 48.dp.toPx() } && settleHalfOnRelease ->
                                         if (offsetX > 0) settle(halfPx) else settle(-halfPx)
                                     else -> settle(0f)

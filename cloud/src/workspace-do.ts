@@ -2899,10 +2899,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     const request = openBody(CreateBrandRequestSchema, raw);
     if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
     const displayName = brandDisplayName(request.displayName);
+    const note = brandNoteText(request.note);
     const replayed = this.replayBrandCreate(request.requestId);
     if (replayed !== null) return replayed;
     return this.ctx.storage.transactionSync(() => {
-      const brand = this.insertBrand(displayName, true);
+      const brand = this.insertBrand(displayName, true, note);
       return this.saveBrandCreate(request.requestId, JSON.stringify(toJson(BrandSchema, this.brandMessage(brand))));
     });
   }
@@ -4058,13 +4059,14 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 伺服器發品牌 id；名字由呼叫端先驗過（純函式 normalizeBrandDisplayName）。listed＝明確建立或改名，清單一定列。 */
-  private insertBrand(displayName: string, listed: boolean): BrandRow {
+  private insertBrand(displayName: string, listed: boolean, note = ""): BrandRow {
     const now = new Date().toISOString();
-    const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, note: "", revision: 1, createdAt: now, updatedAt: now };
+    const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, note, revision: 1, createdAt: now, updatedAt: now };
     this.sql().exec(
-      `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at, listed) VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO brand (brand_id, display_name, note, revision, created_at, updated_at, listed) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       brand.brandId,
       brand.displayName,
+      brand.note,
       brand.revision,
       brand.createdAt,
       brand.updatedAt,

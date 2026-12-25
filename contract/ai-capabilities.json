@@ -204,6 +204,17 @@
       ]
     },
     {
+      "action": "brand.importList",
+      "ai": "human-only",
+      "reason": "名單是別人給的檔案：Missy 只看懂欄位，逐家看過、按了加入才寫資料（#442）。",
+      "sources": [
+        "android:T1Actions.submitBrandName",
+        "android:BrandImportActions.apply",
+        "android:BrandImportActions.retry",
+        "android:BrandImportActions.undo"
+      ]
+    },
+    {
       "action": "draft.assignBrand",
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 讓模型挑既有品牌（brandId）或建議新品牌名（brandName）；POST /v1/drafts/:draftId/brand-assignments 儲存確認、改選與新品牌歸屬。",

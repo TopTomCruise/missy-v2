@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,12 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
+import com.toptomcruise.missy.v2.data.brandimport.MAX_READ_BYTES
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.deal.BrandSection
 import com.toptomcruise.missy.v2.data.deal.DealPhase
@@ -55,6 +60,11 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 /** 票 #366：按「品牌」先看到所有品牌；點一列進品牌頁，右上直接新增。 */
 @Composable
 fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
+    val pickList = rememberListPicker(actions)
+    ui.brandList?.import?.takeIf { it.open }?.let {
+        BrandImportScreen(it, actions.brandImport)
+        return
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val list = ui.brandList
     val rows = list?.rows.orEmpty()
@@ -140,8 +150,26 @@ fun BrandListScreen(ui: T1Ui, actions: T1Actions) {
             )
         }
         HomeSheets(ui, actions)
-        ui.brandNamePanel?.let { BrandNameSheet(it, actions) }
+        ui.brandNamePanel?.let { BrandNameSheet(it, actions, pickList, unfinished = ui.brandList?.import?.session != null) }
     }
+}
+
+/** 票 #442：選檔案。登記在頁面上，面板收掉也收得到結果。 */
+@Composable
+private fun rememberListPicker(actions: T1Actions): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val name = runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        actions.dismissBrandName()
+        actions.brandImport.pickFile(name) { resolver.openInputStream(uri)?.use { it.readNBytes(MAX_READ_BYTES + 1) } }
+    }
+    return { launcher.launch(arrayOf("*/*")) }
 }
 
 /** 「進行中」「潛在」兩區，底下是收合的「已結束 · N 家」。 */
@@ -323,7 +351,13 @@ internal fun BrandRow(
 
 /** 票 #366：新增品牌只填名稱；改名同一張面板。同名先列出來，要不要照用由使用者決定。 */
 @Composable
-internal fun BrandNameSheet(panel: BrandNamePanelView, actions: T1Actions) {
+internal fun BrandNameSheet(
+    panel: BrandNamePanelView,
+    actions: T1Actions,
+    pickList: () -> Unit = {},
+    /** 有一份匯入名單還沒做完。 */
+    unfinished: Boolean = false,
+) {
     val creating = panel.brandId == null
     var text by rememberSaveable(panel.token) { mutableStateOf(panel.initialName) }
     val same = panel.others.filter { BrandNameRules.sameName(it.name, text) }
@@ -336,12 +370,26 @@ internal fun BrandNameSheet(panel: BrandNamePanelView, actions: T1Actions) {
             T1Input(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = "輸入品牌名稱",
-                singleLine = true,
+                placeholder = if (creating) "輸入品牌名稱，或貼上一整串名單" else "輸入品牌名稱",
+                // 票 #442：新增可以貼多行名單。
+                singleLine = !creating,
                 autoFocus = true,
                 readOnly = panel.busy,
                 modifier = Modifier.fillMaxWidth().testTag("brand-name-input"),
             )
+            if (creating) {
+                SmallPillButton("選檔案", onClick = pickList, modifier = Modifier.testTag("import-pick-file"), enabled = !panel.busy)
+                if (unfinished) {
+                    SmallPillButton(
+                        "接著看上次的名單",
+                        onClick = {
+                            actions.dismissBrandName()
+                            actions.brandImport.resume()
+                        },
+                        modifier = Modifier.testTag("import-resume"),
+                    )
+                }
+            }
             if (same.isNotEmpty()) {
                 Meta("已經有同名的品牌")
                 BrandCard {
@@ -362,7 +410,7 @@ internal fun BrandNameSheet(panel: BrandNamePanelView, actions: T1Actions) {
             if (!panel.online) Meta("沒有網路，連上後再試", modifier = Modifier.testTag("brand-name-offline"))
             PrimaryPillButton(
                 when {
-                    creating -> if (panel.busy) "建立中…" else "建立"
+                    creating -> if (panel.busy) "新增中…" else "新增"
                     panel.busy -> "儲存中…"
                     same.isNotEmpty() -> "還是用這個名稱"
                     else -> "儲存"

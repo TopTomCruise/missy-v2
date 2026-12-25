@@ -4,6 +4,7 @@ import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
+import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, WorkspaceId } from "../ids";
@@ -182,6 +183,11 @@ export interface BriefClient {
   morningBrief(request: MorningBriefRequest): Promise<LlmResult<readonly BriefPick[]>>;
 }
 
+/** 票 #442：名單的一批列；電話已經是代號。 */
+export interface BrandImportBatch extends ImportBatch {
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -189,6 +195,7 @@ export interface LlmClient {
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
   dealUpdate(request: DealUpdateRequest): Promise<LlmResult<DealUpdatePlan>>;
+  brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
 }
 
 export interface FakeLlmOptions {
@@ -202,6 +209,8 @@ export interface FakeLlmOptions {
   readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
   /** 與 dealUpdate 一樣回傳原始模型 JSON：就是收尾工具的引數（沒查資料的一句）。 */
   readonly chat?: (request: ChatRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  /** 票 #442：同樣回原始模型 JSON；沒給就當作什麼都看不懂。 */
+  readonly brandImport?: (request: BrandImportBatch) => unknown | SummarizeFailure;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -364,6 +373,14 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
         value: parseDueText(request.replyText, request.timezone) ?? {},
         ...(options.usage === undefined ? {} : { usage: options.usage }),
       };
+    },
+    async brandImport(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.brandImport === undefined ? { companies: [] } : options.brandImport(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const plan = readImportPlan(raw);
+      if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async dealUpdate(request) {
       await sleep(options.delayMs ?? 0);
