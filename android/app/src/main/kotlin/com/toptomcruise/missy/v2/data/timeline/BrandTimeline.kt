@@ -31,6 +31,10 @@ data class TimelineItem(
     val updateCount: Int = 0,
     /** 改、刪紀錄要帶的版本。 */
     val revision: Long = 0,
+    /** 匯入名單帶進來的（票 #443）。 */
+    val imported: Boolean = false,
+    /** 原文看不出哪一天：[date] 沒有意義，排在最底下。 */
+    val undated: Boolean = false,
 )
 
 /** 往來脊上的一個節點；[item] 是 null 就是「今天」。 */
@@ -39,14 +43,15 @@ data class SpineEntry(val item: TimelineItem?, val date: LocalDate, val gapDaysB
 /** 新的在上；有任何往來才放「今天」。紀錄不能選未來日期，這版沒有未來節點。 */
 fun timelineSpine(items: List<TimelineItem>, today: LocalDate): List<SpineEntry> {
     if (items.isEmpty()) return emptyList()
-    val sorted = items.sortedWith(compareByDescending<TimelineItem> { it.date }.thenByDescending { it.atMs })
+    val (undated, dated) = items.partition { it.undated }
+    val sorted = dated.sortedWith(compareByDescending<TimelineItem> { it.date }.thenByDescending { it.atMs })
     // 時區往回跳時，剛記的那筆可能比「今天」晚一天：照日期放在今天上面。
     val ahead = sorted.filter { it.date > today }
     val rows: List<Pair<TimelineItem?, LocalDate>> =
         ahead.map { it to it.date } + listOf(null to today) + sorted.drop(ahead.size).map { it to it.date }
     return rows.mapIndexed { index, (item, date) ->
         SpineEntry(item, date, gapDays(date, rows.getOrNull(index + 1)?.second))
-    }
+    } + undated.sortedByDescending { it.atMs }.map { SpineEntry(it, it.date, null) }
 }
 
 /** 兩個相鄰節點相隔幾天；同一天回 null。 */
@@ -119,8 +124,13 @@ fun dealTimeline(vault: Vault, dealId: String, nowMs: Long, zone: ZoneId): List<
         .map { (draft, at) -> draftItem(vault, draft, at, nowMs, zone) }
     val snapshot = vault.dealSnapshot(dealId) ?: return meetings
     val notes = snapshot.notesList.mapNotNull { note ->
-        val date = parsedDate(note.occurredOn) ?: return@mapNotNull null
-        TimelineItem(TimelineKind.NOTE, date, note.createdAt.toEpochMs(), title = note.text, noteId = note.noteId, revision = note.revision)
+        val date = parsedDate(note.occurredOn)
+        // 只有匯入的可以沒日期；其他讀不出日期的照舊不列。
+        if (date == null && !(note.imported && note.occurredOn.isEmpty())) return@mapNotNull null
+        TimelineItem(
+            TimelineKind.NOTE, date ?: LocalDate.MIN, note.createdAt.toEpochMs(), title = note.text, noteId = note.noteId,
+            revision = note.revision, imported = note.imported, undated = date == null,
+        )
     }
     val updates = snapshot.appliedUpdatesList.map { update ->
         val at = update.createdAt.toEpochMs()

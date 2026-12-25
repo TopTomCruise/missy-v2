@@ -11,11 +11,13 @@ import com.toptomcruise.missy.v2.data.brandimport.ImportStage
 import com.toptomcruise.missy.v2.data.brandimport.additionsOf
 import com.toptomcruise.missy.v2.data.brandimport.checkedEdit
 import com.toptomcruise.missy.v2.data.brandimport.matchImport
+import com.toptomcruise.missy.v2.data.brandimport.planDeals
 import com.toptomcruise.missy.v2.data.brandimport.readImportFile
 import com.toptomcruise.missy.v2.data.brandimport.readPastedText
 import com.toptomcruise.missy.v2.data.brandimport.unclearItem
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,14 +92,22 @@ internal class BrandImportController(
         val open = current()
         if (!shown && open == null) return null
         val run = repository()?.brandImport
-        val additions = if (shown && run != null && open != null && open.stage == ImportStage.PREVIEW) {
+        val preview = open?.takeIf { shown && run != null && it.stage == ImportStage.PREVIEW }
+        val today = run?.day() ?: LocalDate.now()
+        val plans = preview?.draft?.let { draft ->
+            draft.items.filter { it.kind != ImportKind.UNSURE }.associate { it.id to planDeals(it, draft.known, draft.keepOverdue, today) }
+        }.orEmpty()
+        val additions = if (preview != null && run != null) {
             val brands = run.brands()
             val contacts = run.allContacts()
-            open.draft.items.filter { it.kind == ImportKind.EXISTING }.associate { it.id to additionsOf(it, brands, contacts) }
+            preview.draft.items.filter { it.kind == ImportKind.EXISTING }
+                .associate { it.id to additionsOf(it, brands, contacts, plans[it.id].orEmpty()) }
         } else {
             emptyMap()
         }
         return BrandImportView(
+            plans = plans,
+            today = today,
             open = shown,
             // 剛讀的那一份出問題時不帶舊名單：畫面上的按鈕不能動到它。
             session = open.takeUnless { shown && newRead },
@@ -274,10 +284,15 @@ internal class BrandImportController(
     }
 
     override fun edit(item: ImportItem) = changeItem(item.id) { before, run ->
-        val checked = checkedEdit(before, item)
+        val checked = checkedEdit(before, item, run.day())
         // 改了名字要重新比一次；沒改名就維持原本的歸屬。
-        if (checked.name == before.name) checked else matchImport(listOf(checked.copy(unsure = false)), run.brands(), run.allContacts()).single()
+        if (checked.name == before.name) checked else rematch(checked.copy(unsure = false), run)
     }
+
+    private fun rematch(item: ImportItem, run: BrandImportRun): ImportItem =
+        matchImport(listOf(item), run.brands(), run.allContacts(), current()?.draft?.known.orEmpty(), run.day()).single()
+
+    override fun keepOverdue(keep: Boolean) = change { open, _ -> open.copy(draft = open.draft.copy(keepOverdue = keep)) }
 
     override fun exclude(id: Int) = changeItem(id) { item, _ -> item.copy(excluded = true) }
 
@@ -300,7 +315,7 @@ internal class BrandImportController(
         val unclear = open.draft.unclear.firstOrNull { it.row == row }
         if (unclear == null || name.isBlank()) return@change open
         val item = unclearItem((open.draft.items.maxOfOrNull { it.id } ?: -1) + 1, name, unclear)
-        val matched = matchImport(listOf(item), run.brands(), run.allContacts()).single()
+        val matched = matchImport(listOf(item), run.brands(), run.allContacts(), open.draft.known, run.day()).single()
         open.copy(draft = open.draft.copy(items = open.draft.items + matched, unclear = open.draft.unclear - unclear))
     }
 

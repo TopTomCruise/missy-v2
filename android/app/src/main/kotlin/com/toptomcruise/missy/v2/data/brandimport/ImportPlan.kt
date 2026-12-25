@@ -2,15 +2,20 @@ package com.toptomcruise.missy.v2.data.brandimport
 
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandImportContact
+import com.toptomcruise.missy.v2.BrandImportEntry
 import com.toptomcruise.missy.v2.BrandImportResponse
+import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
+import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.timeline.NOTE_MAX_CHARS
 import java.text.Normalizer
+import java.time.LocalDate
 import java.util.Locale
 
 /** 名單裡的一位聯絡人。電話三欄只留在手機；`emailHeld`＝Email 裡夾著號碼，不上傳。 */
@@ -40,6 +45,10 @@ data class ImportItem(
     val excluded: Boolean = false,
     /** 會拿掉、又沒放進任何電話欄的號碼：只在手機上給使用者看。 */
     val heldNumbers: List<String> = emptyList(),
+    /** 票 #443：檔案寫到的商機、往來與待辦。 */
+    val deals: List<ImportedDeal> = emptyList(),
+    /** 這一家出自名單的哪幾列，原文（只在手機上）。 */
+    val sources: List<String> = emptyList(),
 ) {
     /** 有東西沒帶上，預覽不能把這一家收起來。 */
     val leftBehind: Boolean get() = heldNumbers.isNotEmpty() || contacts.any { it.emailHeld }
@@ -48,7 +57,14 @@ data class ImportItem(
 /** 看不懂的一列，原樣給使用者看（只在手機上）。 */
 data class UnclearRow(val row: Int, val sheet: String, val text: String)
 
-data class ImportDraft(val items: List<ImportItem>, val unclear: List<UnclearRow>)
+data class ImportDraft(
+    val items: List<ImportItem>,
+    val unclear: List<UnclearRow>,
+    /** 這些品牌在雲端已經有的商機。 */
+    val known: List<KnownDeal> = emptyList(),
+    /** 過期的待辦要不要留；null＝還沒回答。 */
+    val keepOverdue: Boolean? = null,
+)
 
 /** 送雲端的版本：每一格與工作表名稱都換過代號。 */
 fun maskRows(rows: List<SourceRow>, mask: ImportMask): List<SourceRow> =
@@ -96,7 +112,7 @@ private fun unplaced(numbers: List<String>, contacts: List<ImportedContact>): Li
  * 使用者在預覽裡改完一家：夾電話的 Email、寫進文字欄的號碼在這裡就拿掉，
  * 畫面上看到的就是會寫出去的，沒帶上的列得出來。
  */
-fun checkedEdit(before: ImportItem, after: ImportItem): ImportItem {
+fun checkedEdit(before: ImportItem, after: ImportItem, today: LocalDate = LocalDate.now()): ImportItem {
     val contacts = after.contacts.map {
         val checked = it.copy(name = cloudSafe(it.name), title = cloudSafe(it.title))
         when {
@@ -105,8 +121,10 @@ fun checkedEdit(before: ImportItem, after: ImportItem): ImportItem {
             else -> checked
         }
     }
-    val typed = listOf(after.name, after.note) + after.contacts.flatMap { listOf(it.name, it.title) }
+    val typed = listOf(after.name, after.note) + after.contacts.flatMap { listOf(it.name, it.title) } +
+        after.deals.flatMap { deal -> listOf(deal.name) + (deal.notes + deal.todos).map { it.text } }
     return after.copy(
+        deals = after.deals.map { it.writable(today) },
         name = cloudSafe(after.name),
         note = cloudSafe(after.note),
         contacts = contacts,
@@ -118,7 +136,13 @@ fun checkedEdit(before: ImportItem, after: ImportItem): ImportItem {
  * 雲端回覆對回原列。雲端已經核對過一次，手機再核一次：值要在那一列裡、代號要屬於那一列；
  * 之後把號碼換回來，要寫回雲端的字全部拿掉電話。
  */
-fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: List<SourceRow>, mask: ImportMask): ImportDraft {
+fun readImport(
+    response: BrandImportResponse,
+    rows: List<SourceRow>,
+    masked: List<SourceRow>,
+    mask: ImportMask,
+    today: LocalDate = LocalDate.now(),
+): ImportDraft {
     val sent = masked.associateBy { it.row }
     val claimed = mutableSetOf<Int>()
     val items = mutableListOf<ImportItem>()
@@ -152,14 +176,32 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
         val notes = company.notesList.mapNotNull { note ->
             own.firstOrNull { it.row == note.row }?.takeIf { within(note.text, it) }?.let { note.text }
         }
+
+        /** 往來或待辦的一段：要在那一列裡；日期跟原列核對過。回「換回號碼的字」配日期。 */
+        fun entry(sentEntry: BrandImportEntry): ImportedEntry? {
+            val row = own.firstOrNull { it.row == sentEntry.row } ?: return null
+            if (!within(sentEntry.text, row)) return null
+            val date = entryDate(sentEntry.date, sentEntry.text, row.cells, today)
+            return ImportedEntry(mask.unmask(sentEntry.text.trim()), date)
+        }
+        val talks = company.dealsList.map { deal ->
+            val row = own.firstOrNull { within(deal.name, it) }
+            ImportedDeal(
+                name = if (row == null) "" else mask.unmask(deal.name.trim()),
+                stage = deal.stage.takeIf { it != DealStage.DEAL_STAGE_UNSPECIFIED }?.toPhase(),
+                notes = deal.notesList.mapNotNull(::entry),
+                todos = deal.todosList.mapNotNull(::entry),
+            )
+        }
+        val dealTexts = talks.flatMap { deal -> listOf(deal.name) + (deal.notes + deal.todos).map { it.text } }
         // 模型指的電話，以及每一段會被拿掉號碼的字；最後沒進電話欄的要讓使用者看到。
         val mentioned = company.contactsList.flatMap { entry ->
             val row = own.firstOrNull { it.row == entry.row } ?: return@flatMap emptyList()
             entry.phonesList.map { number(it, row) } +
                 listOf(entry.name, entry.title).flatMap { numbersRemoved(verified(it, row)) }
-        } + (notes + company.name).flatMap { numbersRemoved(mask.unmask(it)) }
-        // 只寫在備註裡的電話也不能丟：市話掛給第一位，手機號碼另存成還沒有名字的聯絡人。
-        for (code in notes.flatMap { PHONE_CODE.findAll(it).map { match -> match.value } }) {
+        } + (notes + company.name).flatMap { numbersRemoved(mask.unmask(it)) } + dealTexts.flatMap(::numbersRemoved)
+        // 只寫在備註、往來、待辦裡的電話也不能丟：市話掛給第一位，手機號碼另存成還沒有名字的聯絡人。
+        for (code in (notes + dealTexts.map(mask::mask)).flatMap { PHONE_CODE.findAll(it).map { match -> match.value } }) {
             val number = mask.unmask(code)
             if (number == code || contacts.any { phoneDigits(number.substringBefore("分機")) in it.numbers() }) continue
             val first = contacts.firstOrNull()
@@ -175,6 +217,8 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
             unsure = company.unsure,
             sheet = rows.firstOrNull { it.row == source.row }?.sheet.orEmpty(),
             heldNumbers = unplaced(mentioned, contacts),
+            deals = talks.map { it.writable(today) },
+            sources = own.map { row -> row.cells.filter(String::isNotEmpty).joinToString(" ") },
         )
     }
     val unclear = response.unclearRowsList.toSet() + response.companiesList.flatMap { it.rowsList }
@@ -185,6 +229,39 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
 }
 
 private val PHONE_CODE = Regex("〔電話\\d+〕")
+
+/** 要寫回雲端的樣子：拿掉電話；太長的待辦改記成往來，太長的往來拆成幾筆，不截掉字。 */
+private fun ImportedDeal.writable(today: LocalDate): ImportedDeal {
+    fun safe(entries: List<ImportedEntry>) = entries.map { it.copy(text = cloudSafe(it.text).trim()) }.filter { it.text.isNotEmpty() }
+    val (long, short) = safe(todos).partition { it.text.codePointCount(0, it.text.length) > IMPORT_TODO_MAX_CHARS }
+    // 往來是發生過的事：日期在未來的不照抄。
+    val talks = safe(notes).map { if (it.date > today.toString()) it.copy(date = "") else it }
+    return copy(
+        name = clipDealName(cloudSafe(name)),
+        notes = (talks + long.map { it.copy(date = "") }).flatMap { note -> noteChunks(note.text).map { note.copy(text = it) } },
+        todos = short,
+    )
+}
+
+internal const val IMPORT_TODO_MAX_CHARS = 120
+internal const val IMPORT_DEAL_NAME_MAX_CHARS = 24
+
+internal fun clipDealName(name: String): String =
+    clipped(name.replace(Regex("\\p{Cntrl}+"), " ").trim(), IMPORT_DEAL_NAME_MAX_CHARS).trim()
+
+private fun clipped(text: String, max: Int): String =
+    if (text.codePointCount(0, text.length) <= max) text else text.substring(0, text.offsetByCodePoints(0, max))
+
+private fun noteChunks(text: String): List<String> {
+    val out = mutableListOf<String>()
+    var rest = text
+    while (rest.isNotEmpty()) {
+        val head = clipNote(rest)
+        out += head
+        rest = rest.substring(head.length)
+    }
+    return out
+}
 
 /**
  * 看不懂的一列由使用者指定品牌：號碼留在手機另存成聯絡人，其餘的字當備註。
@@ -206,8 +283,7 @@ fun unclearItem(id: Int, name: String, row: UnclearRow): ImportItem {
     )
 }
 
-internal fun clipNote(note: String): String =
-    if (note.codePointCount(0, note.length) <= NOTE_MAX_CHARS) note else note.substring(0, note.offsetByCodePoints(0, NOTE_MAX_CHARS))
+internal fun clipNote(note: String): String = clipped(note, NOTE_MAX_CHARS)
 
 // ── 跟手機上已有的比 ──────────────────────────────────────────────────────
 
@@ -250,7 +326,8 @@ private fun samePerson(imported: ImportedContact, brandId: String?, contacts: Li
 
 /** `brandId` 為 null＝品牌這次才要建，認得的人一定要掛上去。只補空欄位。 */
 fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Contact>): ContactStep? {
-    if (imported.copy(emailHeld = false) == ImportedContact("")) return null
+    // 沒有姓名也沒有任何聯絡方式（只剩職稱、或 Email 是號碼被拿掉）：不是一位聯絡人，手機與雲端都不收。
+    if (listOf(imported.name, imported.phone, imported.companyPhone, imported.email).all { it.isBlank() }) return null
     val brandIds = listOfNotNull(brandId)
     val known = samePerson(imported, brandId, contacts) ?: run {
         val email = unclaimedEmail(imported.email, contacts)
@@ -303,14 +380,21 @@ fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Cont
 }
 
 /** 已經有的那一家還能補什麼。 */
-data class Additions(val note: String, val contacts: Int) {
-    val isEmpty: Boolean get() = note.isEmpty() && contacts == 0
+data class Additions(val note: String, val contacts: Int, val notes: Int = 0, val todos: Int = 0, val deals: Int = 0) {
+    val isEmpty: Boolean get() = note.isEmpty() && contacts == 0 && notes == 0 && todos == 0 && deals == 0
 }
 
-fun additionsOf(item: ImportItem, brands: List<Brand>, contacts: List<Contact>): Additions {
+fun additionsOf(item: ImportItem, brands: List<Brand>, contacts: List<Contact>, planned: List<PlannedDeal> = emptyList()): Additions {
     val brand = brands.firstOrNull { it.brandId == item.brandId }
     val note = if (brand != null && brand.note.isBlank()) item.note else ""
-    return Additions(note, item.contacts.count { contactStep(it, item.brandId, contacts) != null })
+    val written = planned.filterNot { it.target is DealTarget.NeedsPick }
+    return Additions(
+        note,
+        item.contacts.count { contactStep(it, item.brandId, contacts) != null },
+        notes = written.sumOf { it.notes.size },
+        todos = written.sumOf { it.todos.size },
+        deals = written.map { it.target }.filterIsInstance<DealTarget.New>().distinct().size,
+    )
 }
 
 private val COMPANY_SUFFIX = Regex("(股份有限公司|有限公司|公司|企業社|商行|工作室)$")
@@ -318,19 +402,31 @@ private val COMPANY_SUFFIX = Regex("(股份有限公司|有限公司|公司|企�
 private fun nameKey(name: String) =
     name.lowercase(Locale.ROOT).replace(Regex("[\\s\\p{P}]"), "").replace(COMPANY_SUFFIX, "")
 
-private fun looksAlike(a: String, b: String): Boolean {
+internal fun looksAlike(a: String, b: String): Boolean {
     val (x, y) = nameKey(a) to nameKey(b)
     return x == y || minOf(x.length, y.length) >= 2 && (x in y || y in x)
 }
 
 /** 名字一樣＝同一家；只是像，除非電話或 Email 對得上又沒有新東西，否則讓使用者選。 */
-fun matchImport(items: List<ImportItem>, brands: List<Brand>, contacts: List<Contact>): List<ImportItem> {
+fun matchImport(
+    items: List<ImportItem>,
+    brands: List<Brand>,
+    contacts: List<Contact>,
+    known: List<KnownDeal> = emptyList(),
+    today: LocalDate = LocalDate.now(),
+): List<ImportItem> {
     val before = mutableListOf<ImportItem>()
-    for (item in items) before += match(item, before, brands, contacts)
+    for (item in items) before += match(item, before, brands, contacts) { planDeals(it, known, null, today) }
     return before
 }
 
-private fun match(item: ImportItem, earlier: List<ImportItem>, brands: List<Brand>, contacts: List<Contact>): ImportItem {
+private fun match(
+    item: ImportItem,
+    earlier: List<ImportItem>,
+    brands: List<Brand>,
+    contacts: List<Contact>,
+    plan: (ImportItem) -> List<PlannedDeal>,
+): ImportItem {
     fun existing(brand: Brand) = item.copy(kind = ImportKind.EXISTING, brandId = brand.brandId, targets = emptyList())
     fun unsure(targets: List<String>) = item.copy(kind = ImportKind.UNSURE, brandId = null, targets = targets.distinct())
     val exact = brands.filter { BrandNameRules.sameName(it.displayName, item.name) }
@@ -343,7 +439,7 @@ private fun match(item: ImportItem, earlier: List<ImportItem>, brands: List<Bran
             val candidate = existing(only)
             val keys = item.contacts.flatMap { ContactMatcher.identityKeys(it.phone, it.email) }.toSet()
             val proven = contacts.any { only.brandId in it.brandIds && ContactMatcher.identityKeys(it.phone, it.email).any(keys::contains) }
-            if (proven && additionsOf(candidate, brands, contacts).isEmpty) return candidate
+            if (proven && additionsOf(candidate, brands, contacts, plan(candidate)).isEmpty) return candidate
         }
         return unsure(near.map { it.displayName })
     }

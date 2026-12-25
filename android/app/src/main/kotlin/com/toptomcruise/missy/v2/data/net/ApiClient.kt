@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.CreateContact
 import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.TodoMutationResult
+import com.toptomcruise.missy.v2.UndoCreateDealNoteResult
 import com.toptomcruise.missy.v2.UndoCreateTodoResult
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
@@ -175,6 +176,10 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, com.toptomcruise.missy.v2
     /** 票 #396：往來紀錄。 */
     suspend fun createDealNote(dealId: String, bodyJson: String): DealNoteMutationResult =
         throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
+
+    /** `POST /v1/notes/:noteId/undo-create`：收回匯入剛建的那一筆（票 #443）；改過回 409。 */
+    suspend fun undoCreateDealNote(noteId: String): UndoCreateDealNoteResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能復原")
 
     suspend fun editDealNote(noteId: String, bodyJson: String): DealNoteMutationResult =
         throw ApiException("unsupported_action", 400, OLD_CLOUD_DEAL_NOTE)
@@ -562,6 +567,11 @@ class ApiClient(
     }
 
     override suspend fun createDealNote(dealId: String, bodyJson: String) = noteResult("/v1/deals/$dealId/notes", bodyJson)
+
+    override suspend fun undoCreateDealNote(noteId: String): UndoCreateDealNoteResult = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/notes/$noteId/undo-create").post("".toRequestBody(jsonMedia)))
+        UndoCreateDealNoteResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
 
     override suspend fun editDealNote(noteId: String, bodyJson: String) = noteResult("/v1/notes/$noteId/edits", bodyJson)
 

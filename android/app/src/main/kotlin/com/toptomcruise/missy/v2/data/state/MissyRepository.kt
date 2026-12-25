@@ -271,7 +271,7 @@ class MissyRepository(
 
     /** 聯絡人清單被 Pull 更新過就通知畫面重畫；換帳號跟著 Repository 消失。 */
     val contactsRevision: StateFlow<Long> = contactCloud.sync.revision
-    val brandImport = com.toptomcruise.missy.v2.data.brandimport.BrandImportRun(vault, cloudApi, brandCatalog, timeline, contactCloud, connectivity::isOnlineNow)
+    val brandImport = com.toptomcruise.missy.v2.data.brandimport.BrandImportRun(vault, cloudApi, brandCatalog, timeline, contactCloud, deals, { java.time.LocalDate.now(zone()) }, connectivity::isOnlineNow)
 
     /** 品牌目錄快取換過（登入補拉或建立新品牌）就通知畫面重畫；換帳號跟著 Repository 消失。 */
     val brandCatalogRevision: StateFlow<Long> = brandCatalog.revision

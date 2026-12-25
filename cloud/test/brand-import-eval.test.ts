@@ -16,14 +16,30 @@ describe("匯入名單真模型題庫", () => {
     }
   });
 
+  it("至少 10 份寫到案子的名單，含一格塞好幾次往來", () => {
+    const deals = fixture.cases.filter((item) => item.category === "deals");
+    expect(deals.length).toBeGreaterThanOrEqual(10);
+    const crammed = deals.some((item) =>
+      item.expect.companies.some((company) =>
+        (company.deals ?? []).some((deal) => deal.notes.filter((note) => rowsOf(item).flat().some((cell) => cell.includes(`${note.date} ${note.text}`))).length >= 3),
+      ),
+    );
+    expect(crammed).toBe(true);
+  });
+
   it("每個期望值都在原格裡，電話一律是代號、沒有號碼原文", () => {
     for (const item of fixture.cases) {
       const cells = rowsOf(item).flat();
       for (const company of item.expect.companies) {
-        const values = [company.name, ...company.contacts.flatMap((c) => [c.name, c.title, c.email, ...(c.phones ?? [])])];
+        const values = [
+          company.name,
+          ...company.contacts.flatMap((c) => [c.name, c.title, c.email, ...(c.phones ?? [])]),
+          ...(company.deals ?? []).flatMap((d) => [d.name, d.stageText, ...[...d.notes, ...d.todos].flatMap((n) => [n.text, n.date])]),
+        ];
         for (const value of values) if (value) expect(cells.some((cell) => cell.includes(value)), `${item.id}：${value}`).toBe(true);
       }
-      expect(cells.join(" "), item.id).not.toMatch(/\d{7,}|09\d\d[- ]?\d{3}/);
+      // 緊湊日期（20261105）不是號碼。
+      expect(cells.join(" ").replace(/(?<!\d)20\d{6}(?!\d)/g, ""), item.id).not.toMatch(/\d{7,}|09\d\d[- ]?\d{3}/);
       for (const cell of cells) for (const [, domain] of cell.matchAll(/@([\w.-]+)/g)) expect(domain).toMatch(/(^|\.)example\./);
     }
   });
@@ -52,6 +68,26 @@ describe("評分", () => {
     expect(score.fabricatedShown).toBe(1);
   });
 
+  it("日期抄錯、階段看錯、往來漏掉各自算；原格沒有的往來算編造", () => {
+    const rows = [{ row: 1, sheet: "", cells: ["山嵐茶行", "議價中", "10/3 初訪；10/21 寄樣品"] }];
+    const want = {
+      companies: [{
+        name: "山嵐茶行",
+        contacts: [],
+        deals: [{ stage: "NEGOTIATION" as const, notes: [{ text: "初訪", date: "10/3" }, { text: "寄樣品", date: "10/21" }], todos: [] }],
+      }],
+    };
+    const got = {
+      headerRows: [],
+      companies: [{
+        name: "山嵐茶行", rows: [1], unsure: false, contacts: [], notes: [],
+        deals: [{ name: "", stage: 2, notes: [{ row: 1, text: "初訪", date: "10/21" }, { row: 1, text: "簽約了", date: "" }], todos: [] }],
+      }],
+    };
+    const score = scoreImport(want, rows, [got], { companies: got.companies, unclearRows: [] });
+    expect(score).toMatchObject({ stageWrong: 1, dateWrong: 1, entryMissed: 1, entryExtra: 1, fabricatedRaw: 1, dealMissed: 0, dealExtra: 0 });
+  });
+
   it("漏掉的公司與多出的公司分開算", () => {
     const other = plan({}, "陳怡君");
     expect(scoreImport(expected, batchRows, [other], { companies: other.companies, unclearRows: [] })).toMatchObject({ missed: 1, extra: 1 });
@@ -75,11 +111,22 @@ describe("題庫和程式核對一致", () => {
         phones: [...(c.phones ?? [])],
       })),
       notes: (company.notes ?? []).map((text) => ({ row: rowWith([company.name, text]), text })),
+      deals: (company.deals ?? []).map((deal) => {
+        const entry = (n: { text: string; date?: string }) => ({ row: rowWith([n.text, n.date]), text: n.text, date: n.date ?? "" });
+        const stages = { PROSPECT: 1, PROPOSAL: 2, NEGOTIATION: 3, WON: 4, LOST: 5 };
+        return {
+          name: deal.name ?? "",
+          stage: deal.stage ? stages[deal.stage] : 0,
+          stageText: deal.stageText ?? "",
+          notes: deal.notes.map(entry),
+          todos: deal.todos.map(entry),
+        };
+      }),
     }));
     const placed = new Set([...companies.flatMap((company) => company.rows), ...(item.expect.unclearRows ?? [])]);
     const headerRows = rows.filter((row) => !placed.has(row.row)).map((row) => row.row);
-    const plans = importBatches(rows).map((batch) => ({ batch, plan: { companies, headerRows } }));
+    const plans = importBatches(rows, true).map((batch) => ({ batch, plan: { companies, headerRows } }));
     const score = scoreImport(item.expect, rows, plans.map(({ plan }) => plan), materializeImport(plans));
-    expect(Object.values(score)).toEqual(Array(8).fill(0));
+    expect(Object.values(score)).toEqual(Array(14).fill(0));
   });
 });

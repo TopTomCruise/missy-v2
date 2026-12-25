@@ -123,7 +123,9 @@ private fun fold(source: String): Folded {
 
 private val CANDIDATE = Regex("〔(?:電話|號碼)\\d+〕|(?:\\+ ?)?\\(?\\d(?:[ \\t\\-.()/_~+,、|*\\r\\n]{0,4}\\d)*")
 private val LIST_SEPARATOR = setOf(',', '、', '|', '/', '\n')
-private val DATE = Regex("(?:19|20)\\d\\d[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])(?: \\d{1,2})?")
+/** 西元或民國年（115/11/28 是日期不是電話）。 */
+private const val YEAR = "(?:(?:19|20)\\d\\d|1[01]\\d)"
+private val DATE = Regex("$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])(?: \\d{1,2})?")
 private val EXTENSION = Regex("^ {0,2}(?:分機|轉接|轉|ext\\.?|#) {0,2}\\d{1,6}", RegexOption.IGNORE_CASE)
 private val PHONE_LABEL = Regex("(?:電話|手機|市話|聯絡|tel|phone|mobile)[是:.]? {0,3}$", RegexOption.IGNORE_CASE)
 private val ID_LABEL = Regex("(?:(?:統編|統一編號)(?:號碼)?|帳號|匯款|訂單|單號)[是:#]? {0,3}$")
@@ -192,7 +194,7 @@ private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
 private fun isBreak(char: Char) = char.isWhitespace() || char == '、' || char == ',' || char == '|'
 
 private const val MONTH_DAY = "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])"
-private const val FULL_DATE = "(?:19|20)\\d\\d[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
+private const val FULL_DATE = "$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
 private val DATE_TOKEN = Regex("$FULL_DATE|$MONTH_DAY")
 private val DATE_OR_TIME_AHEAD = Regex("^[\\s、,|]*(?:(?:$FULL_DATE|$MONTH_DAY)(?!\\d)|\\d{1,2}:\\d\\d)")
 private val MOBILE_AHEAD = Regex("^[\\s、,|]*(?:09\\d\\d[ \\-.]?\\d{3}[ \\-.]?\\d{3}|\\+ ?886)")
