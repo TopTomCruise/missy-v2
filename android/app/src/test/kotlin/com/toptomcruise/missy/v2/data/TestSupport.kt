@@ -323,7 +323,15 @@ private class PhoneLikeDriver(
 
     override fun notifyListeners(vararg queryKeys: String) = source.notifyListeners(*queryKeys)
 
-    override fun close() = source.close()
+    override fun close() {
+        // 等正在執行 SQL 的執行緒把鎖還回來才關連線，避免把原生 stmt 抽走變成 stmt pointer is closed。
+        val acquired = lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+        try {
+            source.close()
+        } finally {
+            if (acquired) lock.unlock()
+        }
+    }
 }
 
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {

@@ -119,4 +119,37 @@ class AccountFileDatabaseThreadsTest : AccountSwitchTestBase() {
             second.close()
         }
     }
+
+    @Test
+    fun 檔案型資料庫背景交易進行中呼叫close會等做完不會抽走stmt() {
+        val file = File(databaseDir, "close-wait.db")
+        val driver = testFileDriver(file)
+        MissyDatabase.Schema.create(driver).value
+        val database = MissyDatabase(driver)
+        val vault = Vault(database, clock) { ZoneId.of("Asia/Taipei") }
+        val inside = CountDownLatch(1)
+        val errors = ConcurrentLinkedQueue<Throwable>()
+
+        val writer = thread {
+            runCatching {
+                database.transaction {
+                    inside.countDown()
+                    Thread.sleep(300)
+                    vault.setSetting("committed", "before-close")
+                }
+            }.onFailure(errors::add)
+        }
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        driver.close()
+        writer.join(10_000)
+
+        assertTrue("close 不應把進行中的交易抽走：$errors", errors.isEmpty())
+        val reopened = testFileDriver(file)
+        try {
+            val reopenedVault = Vault(MissyDatabase(reopened), clock) { ZoneId.of("Asia/Taipei") }
+            assertEquals("before-close", reopenedVault.setting("committed"))
+        } finally {
+            reopened.close()
+        }
+    }
 }
