@@ -5,7 +5,7 @@
  * - 沒有依據的段落不顯示；模型彙整的「上次談到哪」標 `estimated: true`（「Missy 估」）。
  * - 問項來自現有資料（待查、MEDDIC 缺口、客戶希望）；模型只排先後，不捏造問題。
  */
-import { grounded } from "./briefPlan";
+import { grounded, groundedText } from "./briefPlan";
 
 export const MAX_MEETING_PREP_TITLE_CHARS = 200;
 export const MAX_MEETING_PREP_DEALS = 40;
@@ -178,17 +178,16 @@ export function readMeetingPrepOutput(raw: unknown): RawMeetingPrepOutput | null
   return { suggestedDeals, lastTalked, questionOrder };
 }
 
-/** `lastTalked` 用：允許 1–2 句（最多 120 字），仍沿用 `briefPlan.grounded` 的數字、未回覆、連結檢查。 */
+/** `lastTalked` 用：允許 1–2 句（最多 120 字），完整檢查數字、未回覆、連結（不先截成 40 字）。 */
 function groundedSummary(sentence: string, material: string): boolean {
   const trimmed = sentence.trim();
-  if (trimmed === "" || [...trimmed].length > MAX_LAST_TALKED_CHARS) return false;
-  // grounded 的單行長度上限是 40；先把句子拆成短片各自檢驗，整段另外限 120 字。
+  if (!groundedText(trimmed, material, MAX_LAST_TALKED_CHARS)) return false;
   const chunks = trimmed
     .split(/[。！？；\n]+/)
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
   if (chunks.length === 0) return false;
-  return chunks.every((chunk) => grounded(oneLine(chunk, 40), material) && [...chunk].length <= 80);
+  return chunks.every((chunk) => groundedText(chunk, material, 80));
 }
 
 /** 確定性的「上次談到哪」回退：直接拿最新一筆真實紀錄（estimated: false）。 */

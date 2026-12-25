@@ -6,14 +6,19 @@ import com.toptomcruise.missy.v2.data.calendar.CalendarEvent
 import com.toptomcruise.missy.v2.data.calendar.NextEventFormat
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.toPhase
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.MeddicSource
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.ProgressKind
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.domain.facetState
 import com.toptomcruise.missy.v2.data.domain.meddicCells
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
+import com.toptomcruise.missy.v2.data.timeline.TimelineKind
+import com.toptomcruise.missy.v2.data.timeline.dealTimeline
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.data.prep.ConfirmedMeetingDeal
 import com.toptomcruise.missy.v2.data.prep.MeetingDealOption
 import com.toptomcruise.missy.v2.data.prep.MeetingMappingStore
@@ -28,6 +33,8 @@ import com.toptomcruise.missy.v2.data.prep.buildMeetingPrepRequest
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+
+private fun LocalDate.shortDate(): String = "${monthValue}/${dayOfMonth}"
 
 private fun DealPhase.stageText(): String = when (this) {
     DealPhase.PROSPECT -> "潛在"
@@ -120,21 +127,54 @@ internal fun MissyRepository.buildLocalMeetingPrep(
     val dealRecord = confirmed?.let { c -> snapshot?.deal ?: vault.allDeals().firstOrNull { it.dealId == c.dealId } }
     val today = Instant.ofEpochMilli(nowMs).atZone(z).toLocalDate()
 
-    // 答應過還沒做的（未完成待辦）：從商機快照＋本機待辦取（只留 ADDED 與 SUGGESTED 還沒完成的）。
+    // 答應過還沒做的（未完成待辦）：與商機頁共用 DealProjection（版號與本機優先），再補尚未進快照的本機已加入待辦。
     val openTodos = if (confirmed != null) {
-        val rawTodos = (snapshot?.todosList.orEmpty() + vault.allTodos().filter { it.dealId == confirmed.dealId })
-            .distinctBy { it.todoId }
-            .filter { it.state == TodoState.TODO_STATE_ADDED }
-        rawTodos.map { todo ->
-            val dueDate = DueReminder.dueDateOf(todo, z)
+        val snapshotTodosById = snapshot?.todosList.orEmpty().associateBy { it.todoId }
+        val projected = DealProjection.summaryOf(
+            vault = vault,
+            brandId = confirmed.brandId,
+            dealId = confirmed.dealId,
+            shortName = confirmed.dealName,
+            nowMs = nowMs,
+            displayFact = { it },
+            dataState = { DealDataState.READY },
+        ).todos
+        val shownIds = projected.map { it.todoId }.toSet()
+        val fromProjection = projected.mapNotNull { row ->
+            if (row.done) return@mapNotNull null
+            val local = vault.todo(row.todoId)
+            val snap = snapshotTodosById[row.todoId]
+            val state = local?.state ?: snap?.state ?: return@mapNotNull null
+            if (state != TodoState.TODO_STATE_ADDED) return@mapNotNull null
+            val dueDate = row.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: local?.let { DueReminder.dueDateOf(it, z) }
             MeetingPrepTodoUi(
-                todoId = todo.todoId,
-                draftId = todo.draftId,
-                text = todo.text,
-                dueLabel = dueDate?.let { "${it.monthValue}/${it.dayOfMonth}" },
+                todoId = row.todoId,
+                draftId = local?.draftId ?: snap?.draftId.orEmpty(),
+                text = row.text,
+                dueLabel = dueDate?.shortDate(),
                 overdue = dueDate != null && dueDate.isBefore(today),
             )
         }
+        val localOnly = vault.allTodos()
+            .filter {
+                it.dealId == confirmed.dealId &&
+                    it.todoId !in snapshotTodosById &&
+                    it.todoId !in shownIds &&
+                    it.state == TodoState.TODO_STATE_ADDED &&
+                    TodoSnooze.visible(listOf(it), nowMs).isNotEmpty()
+            }
+            .map { todo ->
+                val dueDate = DueReminder.dueDateOf(todo, z)
+                MeetingPrepTodoUi(
+                    todoId = todo.todoId,
+                    draftId = todo.draftId,
+                    text = todo.text,
+                    dueLabel = dueDate?.shortDate(),
+                    overdue = dueDate != null && dueDate.isBefore(today),
+                )
+            }
+        fromProjection + localOnly
     } else {
         emptyList()
     }
@@ -163,50 +203,41 @@ internal fun MissyRepository.buildLocalMeetingPrep(
         )
     }
 
-    // 往來紀錄（筆記＋來信＋過往草稿，新到舊）。
+    // 往來紀錄：與商機頁共用 dealTimeline（含這支手機剛整理好、尚未進快照的會議），新到舊。
     val history = if (confirmed != null) {
-        val rows = mutableListOf<Pair<String, MeetingPrepHistoryRowUi>>()
-        snapshot?.notesList.orEmpty().forEach { note ->
-            val dateKey = note.occurredOn.takeIf { it.isNotBlank() } ?: ""
-            val label = dateKey.takeIf { it.length >= 10 }?.let { "${it.substring(5, 7).toIntOrNull()}/${it.substring(8, 10).toIntOrNull()}" } ?: ""
-            rows += dateKey to MeetingPrepHistoryRowUi(
-                key = "note:${note.noteId}",
-                title = note.text,
-                meta = listOfNotNull(label.takeIf { it.isNotBlank() }, "人工紀錄").joinToString("・"),
-                draftId = null,
-            )
-        }
-        snapshot?.mailsList.orEmpty().forEach { mail ->
-            val day = mail.receivedOn.takeIf { it.isNotBlank() } ?: ""
-            val label = day.takeIf { it.length >= 10 }?.let { "${it.substring(5, 7).toIntOrNull()}/${it.substring(8, 10).toIntOrNull()}" } ?: ""
-            rows += day to MeetingPrepHistoryRowUi(
-                key = "mail:${mail.mailId}",
-                title = mail.excerpt.ifBlank { mail.senderName.ifBlank { "來信" } },
-                meta = listOfNotNull(label.takeIf { it.isNotBlank() }, "來信").joinToString("・"),
-                draftId = null,
-            )
-        }
-        snapshot?.draftIdsList.orEmpty().forEach { draftId ->
-            val localDraft = runCatching { vault.draft(draftId) }.getOrNull()
-            val atMs = if (localDraft != null && localDraft.hasTranscript() && localDraft.transcript.hasCompletedAt()) {
-                localDraft.transcript.completedAt.seconds * 1000L
-            } else {
-                0L
+        dealTimeline(vault, confirmed.dealId, nowMs, z)
+            .sortedWith(compareByDescending<com.toptomcruise.missy.v2.data.timeline.TimelineItem> { it.date }.thenByDescending { it.atMs })
+            .mapNotNull { item ->
+                val label = if (item.undated || item.date == LocalDate.MIN) "" else item.date.shortDate()
+                when (item.kind) {
+                    TimelineKind.NOTE -> MeetingPrepHistoryRowUi(
+                        key = "note:${item.noteId}",
+                        title = item.title,
+                        meta = metaLine(listOf(label, if (item.imported) "匯入" else "人工紀錄")),
+                        draftId = null,
+                        noteId = item.noteId.takeIf { it.isNotBlank() },
+                    )
+                    TimelineKind.MAIL -> {
+                        val content = item.excerpt.ifBlank { item.title.ifBlank { "來信" } }
+                        MeetingPrepHistoryRowUi(
+                            key = "mail:${item.mailId}",
+                            title = content,
+                            meta = metaLine(listOf(label, item.title.takeIf { it.isNotBlank() && it != content }, "來信")),
+                            draftId = null,
+                            mailId = item.mailId.takeIf { it.isNotBlank() },
+                            mailSender = item.title,
+                            mailDate = label,
+                        )
+                    }
+                    TimelineKind.UPDATE -> null
+                    else -> MeetingPrepHistoryRowUi(
+                        key = "draft:${item.draftId}",
+                        title = item.title.ifBlank { "對話紀錄" },
+                        meta = metaLine(listOf(label, "對話紀錄")),
+                        draftId = item.draftId.takeIf { it.isNotBlank() },
+                    )
+                }
             }
-            val day = if (atMs > 0L) Instant.ofEpochMilli(atMs).atZone(z).toLocalDate().toString() else ""
-            val label = if (atMs > 0L) {
-                val ld = Instant.ofEpochMilli(atMs).atZone(z).toLocalDate()
-                "${ld.monthValue}/${ld.dayOfMonth}"
-            } else ""
-            val title = localDraft?.summary?.conclusion?.takeIf { it.isNotBlank() } ?: "對話紀錄"
-            rows += day to MeetingPrepHistoryRowUi(
-                key = "draft:$draftId",
-                title = title,
-                meta = listOfNotNull(label.takeIf { it.isNotBlank() }, "對話紀錄").joinToString("・"),
-                draftId = draftId,
-            )
-        }
-        rows.sortedByDescending { it.first }.map { it.second }
     } else {
         emptyList()
     }

@@ -67,6 +67,10 @@ data class MeetingPrepHistoryRowUi(
     val title: String,
     val meta: String,
     val draftId: String?,
+    val noteId: String? = null,
+    val mailId: String? = null,
+    val mailSender: String = "",
+    val mailDate: String = "",
 )
 
 data class MeetingPrepProgressUi(
@@ -113,5 +117,6 @@ interface MeetingPrepActions {
     fun openMeetingPrepDeal()
     fun openMeetingPrepTodo(todoId: String)
     fun openMeetingPrepDraft(draftId: String)
+    fun openMeetingPrepNote(noteId: String) = Unit
     fun startRecordingFromPrep()
 }

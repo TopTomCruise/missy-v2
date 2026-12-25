@@ -322,6 +322,33 @@ class ArmedRepositoryTest {
         assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
     }
 
+    /** 票 #435：確認過商機的會議，到點自動開錄也要帶入同一個品牌與商機。 */
+    @Test
+    fun `到點自動開錄帶入確認過的品牌與商機`() = runBlocking {
+        com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault).confirm(
+            event,
+            com.toptomcruise.missy.v2.data.prep.ConfirmedMeetingDeal("brand_1", "晴禾選品", "deal_1", "五店導入", 1L),
+        )
+        assertTrue(repository.enableArmed())
+        repository.toggleArmedEvent("work|ev1|0", true)
+        drainServices()
+        clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()
+        repository.onArmedAlarm(clock.now)
+        val started = drainServices().single { it.action == RecordingService.ACTION_START }
+        val session = RecordingStart.beginAuthorized(
+            accountWorkspaceId = "ws_a",
+            accountVault = vault,
+            startWorkspaceId = "ws_a",
+            recordingId = started.getStringExtra(RecordingService.EXTRA_RECORDING_ID).orEmpty(),
+            deviceId = "dev_test",
+            meetingId = started.getStringExtra(RecordingService.EXTRA_MEETING_ID).orEmpty(),
+            brandId = started.getStringExtra(RecordingService.EXTRA_BRAND_ID).orEmpty(),
+            consentVersion = 0,
+            nowMs = clock.now,
+        )?.session
+        assertEquals("brand_1", session?.brand_id)
+    }
+
     private suspend fun armedRepoWithSurfaces(): MissyRepository {
         val prefs = context.getSharedPreferences("armed_surfaces_${System.nanoTime()}", Context.MODE_PRIVATE)
         val surfaces = DeviceSurfaces(DraftNotifier(context), ReminderNotifier(context), ReminderAlarms(context), SurfaceOwnership(prefs))

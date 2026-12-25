@@ -327,7 +327,7 @@ class MissyRepository(
         override fun startRecorder(meetingKey: String, autoStopAtMs: Long): Boolean {
             if (surfaces != null && !surfaces.isCurrent(workspaceId)) return false
             val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
-            RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs)
+            RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs, confirmedDealForOccurrence(meetingKey)?.brandId.orEmpty())
         }
     }, judge = gmailApi?.let(::CloudArmedEventJudge))
     val armedRevision: StateFlow<Long> = armedRecording.revision

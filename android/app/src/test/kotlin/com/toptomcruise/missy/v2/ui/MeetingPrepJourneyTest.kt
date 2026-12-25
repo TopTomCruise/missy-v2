@@ -135,6 +135,7 @@ class MeetingPrepJourneyTest {
             questions = listOf(
                 MeetingPrepQuestionUi("meddic:I", "meddic", "I", "確認目前痛點", "首次見面先了解現況", "MEDDIC I", null),
             ),
+            progress = MeetingPrepProgressUi("潛在", listOf("約初次會議"), emptyList()),
         )
         compose.setContent { MissyTheme { MeetingPrepScreen(view, recording = false, armed = false, actions = FakeActions()) } }
         compose.waitForIdle()
@@ -143,6 +144,46 @@ class MeetingPrepJourneyTest {
         compose.onNode(textNorm("確認目前痛點"), useUnmergedTree = true).assertExists()
         compose.onAllNodes(hasTestTag("meeting-prep-last-talked")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("meeting-prep-history")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("meeting-prep-progress")).assertCountEquals(0)
+    }
+
+    @Test
+    fun mailHistoryRowOpensFullContentSheet() {
+        val actions = FakeActions()
+        val view = MeetingPrepView(
+            occurrenceKey = "work|mail|0",
+            title = "晴禾週會",
+            timeLabel = "14:00–15:00",
+            countdownLabel = "還有 15 分鐘",
+            calendarName = "工作",
+            confirmed = ConfirmedMeetingDeal("brand_q", "晴禾選品", "deal_q", "五店 POS", 1L),
+            hasHistory = true,
+            history = listOf(
+                MeetingPrepHistoryRowUi(
+                    key = "mail:m_1",
+                    title = "王經理確認先試兩家門市，報價預計下週三前簽核完成。",
+                    meta = "12/20・王經理・來信",
+                    draftId = null,
+                    mailId = "m_1",
+                    mailSender = "王經理",
+                    mailDate = "12/20",
+                ),
+            ),
+        )
+        compose.setContent { MissyTheme { MeetingPrepScreen(view, recording = false, armed = false, actions = actions) } }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("meeting-prep-history:mail:m_1").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(
+            textNorm("王經理") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.Heading,
+                Unit,
+            ),
+            useUnmergedTree = true,
+        ).assertExists()
+        compose.onNode(textNorm("開啟商機") and hasClickAction()).performClick()
+        assertEquals(listOf("openDeal"), actions.calls)
     }
 
     @Test

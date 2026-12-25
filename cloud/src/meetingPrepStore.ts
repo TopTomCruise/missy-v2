@@ -188,19 +188,17 @@ export function readMeetingPrepContext(
     }
   }
   const hasAnyDraft = rowsOf(sql, "SELECT 1 FROM draft WHERE deal_id = ? LIMIT 1", dealId).length > 0;
-  if (hasAnyDraft || records.length > 0) {
-    for (const facet of MEDDIC_ORDER) {
-      if (documentedFacets.has(facet) || pendingFacets.has(facet)) continue;
-      questions.push({
-        id: `meddic:${facet}`,
-        kind: "meddic",
-        category: facet,
-        text: `確認${MEDDIC_LABELS[facet] ?? facet}`,
-        reason: "還沒有原話依據",
-        sourceLabel: `MEDDIC ${facet}`,
-        draftId: "",
-      });
-    }
+  for (const facet of MEDDIC_ORDER) {
+    if (documentedFacets.has(facet) || pendingFacets.has(facet)) continue;
+    questions.push({
+      id: `meddic:${facet}`,
+      kind: "meddic",
+      category: facet,
+      text: `確認${MEDDIC_LABELS[facet] ?? facet}`,
+      reason: hasAnyDraft || records.length > 0 ? "還沒有原話依據" : "第一次見面先了解",
+      sourceLabel: `MEDDIC ${facet}`,
+      draftId: "",
+    });
   }
 
   return {

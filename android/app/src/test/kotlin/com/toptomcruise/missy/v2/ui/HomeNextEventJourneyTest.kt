@@ -1154,6 +1154,243 @@ class HomeNextEventJourneyTest {
         assertFalse("舊帳號的行程不再出現", presenter.ui.value.home.nextEvent is HomeNextEvent.Present && (presenter.ui.value.home.nextEvent as HomeNextEvent.Present).title.contains("晴禾"))
     }
 
+    /** 票 #435：完成過的待辦，舊的商機快照不能讓它又出現在「答應過還沒做的」。 */
+    @Test
+    fun meetingPrepDoesNotBringBackTodoCompletedOnThisPhone() {
+        openPrepSetup()
+        val promised = prepTodo(revision = 1, state = com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED)
+        vault.saveDealSnapshot(
+            com.toptomcruise.missy.v2.DealSnapshot.newBuilder().setWorkspaceId("ws_a")
+                .setDeal(com.toptomcruise.missy.v2.Deal.newBuilder().setWorkspaceId("ws_a").setBrandId("brand_1").setDealId("deal_1").setShortName("五店導入"))
+                .addTodos(promised)
+                .build(),
+        )
+        vault.saveTodo(promised)
+        presenter.openMeetingPrep("work|ev_next|0")
+        assertEquals(listOf("寄欄位對照表"), presenter.meetingPrep.state.value.openTodos.map { it.text })
+
+        // 在這支手機按完成，雲端回執落地（版號 2）；商機快照要等下一次補拉才會換。
+        vault.saveTodo(prepTodo(revision = 2, state = com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE))
+        presenter.openMeetingPrep("work|ev_next|0")
+        assertEquals(emptyList<String>(), presenter.meetingPrep.state.value.openTodos.map { it.text })
+    }
+
+    /** 票 #435：從會前準備點進待辦做完，返回時那一件要不見。 */
+    @Test
+    fun meetingPrepRefreshesAfterFinishingTodoAndGoingBack() {
+        openPrepSetup()
+        vault.saveTodo(prepTodo(revision = 1, state = com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED))
+        presenter.openMeetingPrep("work|ev_next|0")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep && !presenter.meetingPrep.state.value.loading }
+        assertEquals(listOf("寄欄位對照表"), presenter.meetingPrep.state.value.openTodos.map { it.text })
+
+        presenter.meetingPrep.openMeetingPrepTodo("todo_1")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Due }
+        vault.saveTodo(prepTodo(revision = 2, state = com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE))
+        presenter.goBack()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep }
+        awaitPresenter(3_000) { presenter.meetingPrep.state.value.openTodos.isEmpty() }
+    }
+
+    /** 票 #435：往來紀錄的每一筆（人工紀錄、來信）都點得到原本那一筆。 */
+    @Test
+    fun meetingPrepNoteAndMailHistoryRowsAreTappable() {
+        openPrepSetup()
+        vault.saveDealSnapshot(
+            com.toptomcruise.missy.v2.DealSnapshot.newBuilder().setWorkspaceId("ws_a")
+                .setDeal(com.toptomcruise.missy.v2.Deal.newBuilder().setWorkspaceId("ws_a").setBrandId("brand_1").setDealId("deal_1").setShortName("五店導入"))
+                .addNotes(com.toptomcruise.missy.v2.DealNote.newBuilder().setNoteId("note_1").setText("電話確認先試兩家門市").setOccurredOn("2026-12-10"))
+                .build(),
+        )
+        presenter.openMeetingPrep("work|ev_next|0")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep && !presenter.meetingPrep.state.value.loading }
+        show()
+        waitForText("電話確認先試兩家門市")
+        compose.onNode(textContains("電話確認先試兩家門市") and hasClickAction()).assertExists()
+    }
+
+    /** 票 #435：這支手機剛整理好、歸在這個商機的會議，就算商機快照還沒補拉也要在往來紀錄裡。 */
+    @Test
+    fun meetingPrepHistoryIncludesDraftOnThisPhoneBeforeSnapshotRefresh() {
+        openPrepSetup()
+        vault.saveDraft(
+            draft {
+                workspaceId = "ws_a"
+                draftId = "draft_1"
+                recordingId = "rec_1"
+                brandId = "brand_1"
+                dealId = "deal_1"
+                revision = 1
+                state = DraftState.DRAFT_STATE_READY
+                summary = summary { conclusion = "想先試兩家門市。" }
+            },
+        )
+        assertEquals(
+            "商機頁看得到這一場",
+            listOf("draft_1"),
+            com.toptomcruise.missy.v2.data.timeline.dealTimeline(vault, "deal_1", clock.nowMs(), taipei).map { it.draftId },
+        )
+        presenter.openMeetingPrep("work|ev_next|0")
+        assertEquals(listOf("draft_1"), presenter.meetingPrep.state.value.history.map { it.draftId })
+    }
+
+    /** 票 #435：手動從會前準備開始錄音，到整理送出草稿，都帶入已確認的 brandId 與 dealId。 */
+    @Test
+    fun manualStartRecordingAndProcessingCarryConfirmedBrandAndDealId() = runBlocking {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        openPrepSetup()
+        presenter.meetingPrep.openMeetingPrep("work|ev_next|0")
+        presenter.meetingPrep.startRecordingFromPrep()
+
+        val started = shadowOf(context).nextStartedService!!
+        assertEquals(RecordingService.ACTION_START, started.action)
+        assertEquals("work|ev_next|0", started.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertEquals("brand_1", started.getStringExtra(RecordingService.EXTRA_BRAND_ID))
+
+        val recordingId = started.getStringExtra(RecordingService.EXTRA_RECORDING_ID)!!
+        RecordingStart.begin(
+            vault = vault,
+            recordingId = recordingId,
+            workspaceId = "ws_a",
+            deviceId = "dev_test",
+            meetingId = started.getStringExtra(RecordingService.EXTRA_MEETING_ID).orEmpty(),
+            brandId = started.getStringExtra(RecordingService.EXTRA_BRAND_ID).orEmpty(),
+            consentVersion = 0,
+            nowMs = clock.now,
+        )
+        vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = recordingId,
+                idx = 0L,
+                start_ms = 0L,
+                end_ms = 1_000L,
+                file_path = "",
+                local_digest = "d0",
+                state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                attempts = 1L,
+                failure = null,
+                transcribed_at = clock.now,
+                audio_removed = 0L,
+            ),
+        )
+        vault.replaceSegmentTranscript(
+            recordingId = recordingId,
+            segmentIndex = 0,
+            lines = listOf(com.toptomcruise.missy.v2.data.db.TranscriptLineInput("Tom", 0L, 1_000L, "今天確認五店擴點時程。")),
+            state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+            attempts = 1,
+            failure = null,
+            transcribedAt = clock.now,
+            audioRemoved = false,
+        )
+        authApi.draft = draft {
+            workspaceId = "ws_a"
+            this.draftId = "draft_1"
+            this.recordingId = recordingId
+            brandId = "brand_1"
+            dealId = "deal_1"
+            revision = 1
+            state = DraftState.DRAFT_STATE_READY
+        }
+        val processor = ProcessingCoordinator(
+            vault = vault,
+            api = authApi,
+            uploader = SegmentUploader(authApi) { emptyList() },
+            clock = clock,
+            timezone = { taipei.id },
+            onDraftReady = {},
+        )
+        processor.process(recordingId)
+
+        val call = authApi.draftCalls.single()
+        assertEquals("brand_1", call.brandId)
+        assertEquals("deal_1", call.dealId)
+    }
+
+    /** 票 #435：在途的舊會前準備回應（切走／換帳號後才回來）必須丟棄，不得蓋回新狀態。 */
+    @Test
+    fun meetingPrepControllerDiscardsStaleAndCrossAccountResponses() {
+        val localBuilt = newRepo(vault, source, { permission.get() }, "ws_a", clock, cloudApi = authApi)
+        val localRepo = localBuilt.repo
+        val localPresenter = newPresenter(localRepo, localBuilt.auth)
+        awaitCalendarReady(localRepo)
+        source.events = listOf(
+            event("ev_1", "晴禾週會", start = "2026-12-18T06:00:00Z", end = "2026-12-18T07:00:00Z"),
+            event("ev_2", "海風初訪", start = "2026-12-18T08:00:00Z", end = "2026-12-18T09:00:00Z"),
+        )
+        localRepo.setCalendarSelected("work", true)
+        awaitPresenter { (localRepo.calendarSnapshot()?.events?.size ?: 0) == 2 }
+
+        val firstGate = CountDownLatch(1)
+        val firstEntered = CountDownLatch(1)
+        val firstResponse = com.toptomcruise.missy.v2.MeetingPrepResponse.newBuilder()
+            .setOccurrenceKey("work|ev_1|0")
+            .addSuggestedDeals(
+                com.toptomcruise.missy.v2.MeetingPrepSuggestedDeal.newBuilder()
+                    .setDealId("deal_stale").setBrandId("brand_stale").setBrandName("舊回應品牌").setDealName("舊案"),
+            )
+            .build()
+        val secondResponse = com.toptomcruise.missy.v2.MeetingPrepResponse.newBuilder()
+            .setOccurrenceKey("work|ev_2|0")
+            .addSuggestedDeals(
+                com.toptomcruise.missy.v2.MeetingPrepSuggestedDeal.newBuilder()
+                    .setDealId("deal_fresh").setBrandId("brand_fresh").setBrandName("新回應品牌").setDealName("新案"),
+            )
+            .build()
+        authApi.meetingPrepHandler = { req ->
+            if (req.occurrenceKey == "work|ev_1|0") {
+                firstEntered.countDown()
+                firstGate.await()
+                firstResponse
+            } else {
+                secondResponse
+            }
+        }
+
+        // 1) 開第一場（卡在網路）→ 切第二場 → 第一場晚到不得蓋掉第二場
+        localPresenter.meetingPrep.openMeetingPrep("work|ev_1|0")
+        assertTrue(firstEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        localPresenter.meetingPrep.openMeetingPrep("work|ev_2|0")
+        awaitPresenter { localPresenter.meetingPrep.state.value.suggestedDeals.any { it.dealId == "deal_fresh" } }
+        firstGate.countDown()
+        Thread.sleep(150)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("deal_fresh"), localPresenter.meetingPrep.state.value.suggestedDeals.map { it.dealId })
+
+        // 2) 開第一場（卡在網路）→ 換帳號清空 → 第一場晚到不得寫進畫面
+        val switchGate = CountDownLatch(1)
+        val switchEntered = CountDownLatch(1)
+        authApi.meetingPrepHandler = {
+            switchEntered.countDown()
+            switchGate.await()
+            firstResponse
+        }
+        localPresenter.meetingPrep.openMeetingPrep("work|ev_1|0")
+        assertTrue(switchEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        localPresenter.meetingPrep.resetForAccountSwitch()
+        switchGate.countDown()
+        Thread.sleep(150)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", localPresenter.meetingPrep.state.value.occurrenceKey)
+        assertTrue(localPresenter.meetingPrep.state.value.suggestedDeals.isEmpty())
+    }
+
+    private fun openPrepSetup() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { presenter.ui.value.home.nextEvent is HomeNextEvent.Present }
+        com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault).confirm(
+            event("ev_next", "晴禾選品・五店擴點討論"),
+            com.toptomcruise.missy.v2.data.prep.ConfirmedMeetingDeal("brand_1", "晴禾選品", "deal_1", "五店導入", 1L),
+        )
+    }
+
+    private fun prepTodo(revision: Long, state: com.toptomcruise.missy.v2.TodoState) =
+        com.toptomcruise.missy.v2.TodoCard.newBuilder().setWorkspaceId("ws_a").setTodoId("todo_1").setDealId("deal_1")
+            .setText("寄欄位對照表").setState(state).setRevision(revision)
+            .setDue(com.toptomcruise.missy.v2.TodoDue.newBuilder().setState(com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_PENDING))
+            .build()
+
     private fun show() {
         compose.setContent { MissyTheme { T1App(presenter) } }
         compose.waitForIdle()
@@ -1187,10 +1424,11 @@ class HomeNextEventJourneyTest {
         workspaceId: String,
         clock: FixedClock,
         storageAvailableBytes: () -> Long = { Long.MAX_VALUE / 4 },
+        cloudApi: FakeCloudApi? = null,
     ): Built {
         val dir = TestDatabaseDirs.newDir("home-next-")
         cleanup += { dir.deleteRecursively() }
-        val api = FakeCloudApi()
+        val api = cloudApi ?: FakeCloudApi()
         val session = FakeSession(workspaceId)
         val authRepo = AuthRepository(api, session, { _, _ -> "id-token" }, "client-id")
         val editor = DraftEditor(vault, api, clock, schedule = {})
@@ -1217,6 +1455,7 @@ class HomeNextEventJourneyTest {
             calendarSource = source,
             calendarPermission = permission,
             storageAvailableBytes = storageAvailableBytes,
+            cloudApi = cloudApi,
         )
         return Built(repo, authRepo, api)
     }

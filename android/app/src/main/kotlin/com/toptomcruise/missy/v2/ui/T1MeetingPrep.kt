@@ -240,11 +240,6 @@ private fun MeetingBriefContent(view: MeetingPrepView, actions: MeetingPrepActio
             PrepSectionHeader("這次要問")
             PrepQuestionsList(view.questions, actions::openMeetingPrepDraft)
         }
-        BrandBriefProgress(view.progress)
-        if (view.openTodos.isNotEmpty()) {
-            PrepSectionHeader("答應過還沒做的")
-            view.openTodos.forEach { todo -> PrepTodoRow(todo, actions::openMeetingPrepTodo) }
-        }
     } else {
         BrandBriefSection(view, actions)
     }
@@ -306,7 +301,7 @@ private fun SuggestedDealCard(deal: MeetingPrepSuggestedDealUi, onConfirm: () ->
 @Composable
 private fun BrandBriefSection(view: MeetingPrepView, actions: MeetingPrepActions) {
     view.lastTalked?.let { lt ->
-        LastTalkedCard(lt, actions::openMeetingPrepDraft)
+        LastTalkedCard(lt, actions::openMeetingPrepDraft, actions::openMeetingPrepDeal)
         Spacer(Modifier.height(MissySpacing.x12))
     }
 
@@ -325,24 +320,21 @@ private fun BrandBriefSection(view: MeetingPrepView, actions: MeetingPrepActions
     }
 
     BrandBriefProgress(view.progress)
-    BriefHistorySection(view.history, actions::openMeetingPrepDraft)
+    BriefHistorySection(view.history, actions)
 }
 
 @Composable
-private fun LastTalkedCard(lt: MeetingPrepLastTalkedUi, onOpenDraft: (String) -> Unit) {
-    val clickable = lt.draftId != null
+private fun LastTalkedCard(lt: MeetingPrepLastTalkedUi, onOpenDraft: (String) -> Unit, onOpenDeal: () -> Unit) {
+    val onClick: () -> Unit = {
+        val draftId = lt.draftId
+        if (draftId != null) onOpenDraft(draftId) else onOpenDeal()
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MissyRadii.hero))
             .background(if (lt.estimated) MissyColors.sunken else MissyColors.textPrimary)
-            .then(
-                if (clickable) {
-                    Modifier.clickable(role = Role.Button) { lt.draftId?.let(onOpenDraft) }
-                } else {
-                    Modifier
-                },
-            )
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(MissySpacing.x20)
             .testTag("meeting-prep-last-talked"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -442,30 +434,58 @@ private fun BrandBriefProgress(progress: MeetingPrepProgressUi?) {
     }
 }
 
-/** 對照 V0 `BriefHistorySection`。 */
+/** 對照 V0 `BriefHistorySection`。人工紀錄打開編輯面板、來信展開全文面板、對話打開草稿。 */
 @Composable
-private fun BriefHistorySection(history: List<MeetingPrepHistoryRowUi>, onOpenDraft: (String) -> Unit) {
+private fun BriefHistorySection(history: List<MeetingPrepHistoryRowUi>, actions: MeetingPrepActions) {
     if (history.isEmpty()) return
+    var openedMail by androidx.compose.runtime.remember { mutableStateOf<MeetingPrepHistoryRowUi?>(null) }
     PrepSectionHeader("往來紀錄")
     Column(Modifier.testTag("meeting-prep-history"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         history.forEach { entry ->
-            val clickable = entry.draftId != null
+            val onClick: (() -> Unit)? = when {
+                entry.draftId != null -> ({ actions.openMeetingPrepDraft(entry.draftId) })
+                entry.noteId != null -> ({ actions.openMeetingPrepNote(entry.noteId) })
+                entry.mailId != null -> ({ openedMail = entry })
+                else -> null
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.rowMinHeight)
                     .then(
-                        if (clickable) {
-                            Modifier.clickable(role = Role.Button) { entry.draftId?.let(onOpenDraft) }
+                        if (onClick != null) {
+                            Modifier.clickable(role = Role.Button, onClick = onClick)
                         } else {
                             Modifier
                         },
                     )
-                    .padding(vertical = MissySpacing.x4),
+                    .padding(vertical = MissySpacing.x4)
+                    .testTag("meeting-prep-history:${entry.key}"),
             ) {
                 T1Text(entry.title, MissyType.titleRow, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Meta(entry.meta)
             }
+        }
+    }
+    openedMail?.let { mail ->
+        MissyBottomSheet(
+            title = mail.mailSender.ifBlank { "來信內容" },
+            onDismissRequest = { openedMail = null },
+        ) {
+            if (mail.mailDate.isNotBlank()) {
+                Meta(mail.mailDate)
+                Spacer(Modifier.height(MissySpacing.x8))
+            }
+            T1Text(noOrphan(mail.title), MissyType.body)
+            Spacer(Modifier.height(MissySpacing.x16))
+            SecondaryPillButton(
+                "開啟商機",
+                onClick = {
+                    openedMail = null
+                    actions.openMeetingPrepDeal()
+                },
+                fill = true,
+            )
         }
     }
 }

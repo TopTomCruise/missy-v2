@@ -128,13 +128,17 @@ const NOT_REPLIED = new RegExp(
 const LINK = /https?:|www\.|[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
 
 /** 這句話裡沒有資料裡沒有的東西：數字對得上、沒有憑空說對方沒回、沒有網址信箱。 */
-export function grounded(sentence: string, material: string): boolean {
-  if (sentence === "" || [...sentence].length > MAX_LINE_CHARS || LINK.test(sentence)) return false;
+export function groundedText(sentence: string, material: string, maxChars: number): boolean {
+  if (sentence === "" || [...sentence].length > maxChars || LINK.test(sentence)) return false;
   // 編號裡的亂數不算資料裡有的數字。
   const known = new Set(numbersIn(material.replace(/\b(?:deal|todo)_\w+/g, "")));
   if (numbersIn(sentence).some((number) => !known.has(number))) return false;
   const claim = NOT_REPLIED.exec(sentence)?.[0];
   return claim === undefined || material.includes(claim);
+}
+
+export function grounded(sentence: string, material: string): boolean {
+  return groundedText(sentence, material, MAX_LINE_CHARS);
 }
 
 /** 模型的理由用不了時，程式照事實寫一句；卡片本身就是那件待辦時不再抄它的原文。 */

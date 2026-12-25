@@ -297,7 +297,7 @@ class T1Presenter(
     // ------------------------------------------------------------ 票 #185 讀手機行事曆
     private var calendarState: CalendarSettingsUi = CalendarSettingsUi()
     private var calendarPage: CalendarPage = CalendarPage.NONE
-    internal val meetingPrep = MeetingPrepController(boundScope = { boundScope }, repository = { repository }, online = { _ui.value.home.online }, onNavigateOpen = { turnPage { _ui.value = _ui.value.copy(screen = T1Screen.MeetingPrep) } }, onNavigateBack = ::leavePage, onOpenDeal = ::openDealOf, onOpenTodo = ::openTodoById, onOpenDraft = { id -> openDraftById(id, DraftTab.Summary) }, onStartRecording = ::startRecordingForOccurrence, onNotice = ::notice)
+    internal val meetingPrep = MeetingPrepController(boundScope = { boundScope }, repository = { repository }, online = { _ui.value.home.online }, onNavigateOpen = { turnPage { _ui.value = _ui.value.copy(screen = T1Screen.MeetingPrep) } }, onNavigateBack = ::leavePage, onOpenDeal = ::openDealOf, onOpenTodo = ::openTodoById, onOpenDraft = { id -> openDraftById(id, DraftTab.Summary) }, onStartRecording = ::startRecordingForOccurrence, onNotice = ::notice, onOpenNote = { b, d, n -> openDealOf(b, d); notes.openWhenLoaded(d, n) })
     /** 已經跳過「下一場已更新」快訊的版本（同識別＋新起訖）；只留記憶體，綁新帳號就清掉。 */
     private var announcedNextUpdate: String? = null
     /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
@@ -2458,7 +2458,7 @@ class T1Presenter(
             settings = SettingsView(),
             callHelperSheet = null,
         )
-        rebuild()
+        rebuild(); if (page.screen == T1Screen.MeetingPrep) meetingPrep.refreshLocal()
     }
 
     // ------------------------------------------------------------ 票 #224 更新狀況

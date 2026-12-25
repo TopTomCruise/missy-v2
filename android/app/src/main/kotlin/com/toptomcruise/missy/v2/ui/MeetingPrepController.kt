@@ -30,6 +30,7 @@ class MeetingPrepController(
     private val onOpenDraft: (draftId: String) -> Unit,
     private val onStartRecording: (occurrenceKey: String) -> Unit,
     private val onNotice: (String) -> Unit,
+    private val onOpenNote: (brandId: String, dealId: String, noteId: String) -> Unit = { _, _, _ -> },
 ) : MeetingPrepActions {
     private val _state = MutableStateFlow(MeetingPrepView())
     val state: StateFlow<MeetingPrepView> = _state.asStateFlow()
@@ -158,6 +159,32 @@ class MeetingPrepController(
 
     override fun openMeetingPrepDraft(draftId: String) {
         if (draftId.isNotBlank()) onOpenDraft(draftId)
+    }
+
+    override fun openMeetingPrepNote(noteId: String) {
+        val confirmed = _state.value.confirmed ?: return
+        if (noteId.isNotBlank()) onOpenNote(confirmed.brandId, confirmed.dealId, noteId)
+    }
+
+    /** 從待辦／草稿／商機頁返回或畫面重畫時，重讀本機 Vault（保留進行中的狀態與已取回的遠端內容）。 */
+    fun refreshLocal() {
+        val data = repository() ?: return
+        val key = activeKey ?: return
+        val current = _state.value
+        val fresh = data.buildLocalMeetingPrep(
+            occurrenceKey = key,
+            loading = current.loading,
+            offline = current.offline,
+            error = current.error,
+        ) ?: return
+        val sameDeal = fresh.confirmed?.dealId == current.confirmed?.dealId
+        _state.value = fresh.copy(
+            dealPickerOpen = current.dealPickerOpen,
+            suggestedDeals = if (fresh.suggestedDeals.isNotEmpty() || !sameDeal) fresh.suggestedDeals else current.suggestedDeals,
+            lastTalked = if (fresh.lastTalked != null || !sameDeal) fresh.lastTalked else current.lastTalked,
+            questions = if (fresh.questions.isNotEmpty() || !sameDeal) fresh.questions else current.questions,
+            hasHistory = fresh.hasHistory || (sameDeal && current.lastTalked != null),
+        )
     }
 
     override fun startRecordingFromPrep() {

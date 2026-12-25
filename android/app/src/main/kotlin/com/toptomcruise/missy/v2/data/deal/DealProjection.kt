@@ -332,7 +332,7 @@ object DealProjection {
         runCatching { row.draft_id to vault.draft(row.draft_id) }.getOrNull()
     }
 
-    private fun summaryOf(
+    internal fun summaryOf(
         vault: Vault,
         brandId: String,
         dealId: String,
