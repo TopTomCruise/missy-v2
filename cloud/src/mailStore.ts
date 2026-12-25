@@ -393,16 +393,20 @@ export function applyPendingMailAction(
   const row = rowsOf(sql, "SELECT * FROM mail_pending WHERE message_id = ?", mailId)[0];
   if (row === undefined) return { ok: true };
   const senderEmail = textOf(row, "sender_email");
+  const normalizedSender = senderEmail.trim().toLowerCase();
   const senderName = textOf(row, "sender_name");
-  const receivedMs = Number(row["received_ms"]);
-  const day = textOf(row, "day");
-  const excerpt = textOf(row, "excerpt");
-  const summary = textOf(row, "summary");
-  const threadId = textOf(row, "thread_id");
+  const relatedRows =
+    normalizedSender === ""
+      ? [row]
+      : rowsOf(sql, "SELECT * FROM mail_pending WHERE LOWER(sender_email) = ?", normalizedSender);
 
   if (action.kind === PendingMailActionKind.NOT_CUSTOMER) {
     saveSenderChoice(sql, senderEmail, "not_customer", "", nowMs);
-    sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+    if (normalizedSender === "") {
+      sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+    } else {
+      sql.exec("DELETE FROM mail_pending WHERE LOWER(sender_email) = ?", normalizedSender);
+    }
     return { ok: true };
   }
   let brandId = action.brandId.trim();
@@ -425,21 +429,29 @@ export function applyPendingMailAction(
     throw ApiError.badRequest("不支援的來信動作");
   }
   saveSenderChoice(sql, senderEmail, "brand", brandId, nowMs);
-  sql.exec(
-    `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-    mailId,
-    brandId,
-    dealOfBrand(sql, brandId),
-    senderEmail,
-    senderName,
-    receivedMs,
-    day,
-    excerpt,
-    threadId,
-    summary,
-  );
-  sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+  const dealId = dealOfBrand(sql, brandId);
+  for (const target of relatedRows) {
+    const targetMailId = textOf(target, "message_id");
+    sql.exec(
+      `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      targetMailId,
+      brandId,
+      dealId,
+      textOf(target, "sender_email"),
+      textOf(target, "sender_name"),
+      Number(target["received_ms"]),
+      textOf(target, "day"),
+      textOf(target, "excerpt"),
+      textOf(target, "thread_id"),
+      textOf(target, "summary"),
+    );
+  }
+  if (normalizedSender === "") {
+    sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+  } else {
+    sql.exec("DELETE FROM mail_pending WHERE LOWER(sender_email) = ?", normalizedSender);
+  }
   return { ok: true };
 }
 
@@ -461,6 +473,14 @@ export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, de
   );
   const lastSentMs = Number(rows[0]?.["last_sent_ms"] ?? 0);
   if (lastSentMs <= 0) return null;
+  const dealBrand = rowsOf(sql, "SELECT brand_id FROM deal WHERE deal_id = ?", dealId)[0];
+  const brandId = dealBrand === undefined ? "" : textOf(dealBrand, "brand_id");
+  if (brandId !== "") {
+    const latestBrandMailMs = Number(
+      rowsOf(sql, "SELECT COALESCE(MAX(received_ms), 0) AS ms FROM mail_record WHERE brand_id = ?", brandId)[0]?.["ms"] ?? 0,
+    );
+    if (latestBrandMailMs >= lastSentMs) return null;
+  }
   const sentDay = taipeiDay.format(lastSentMs);
   const days = Math.round((Date.parse(`${today}T00:00:00+08:00`) - Date.parse(`${sentDay}T00:00:00+08:00`)) / DAY);
   return days >= 1 ? days : null;

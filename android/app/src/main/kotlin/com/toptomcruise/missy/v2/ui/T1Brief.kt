@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /** 首頁「今天先追」一張卡要畫的東西。[sync] 只有本來就是待辦的卡才有（完成、移除沒送出時重試）。 */
 data class BriefCardView(val card: BriefCardUi, val sync: MutationSyncView? = null)
@@ -184,7 +185,8 @@ private fun PendingMailCard(
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            Meta(mail.receivedOn)
+            val dateLabel = runCatching { T1Format.date(LocalDate.parse(mail.receivedOn)) }.getOrDefault("")
+            if (dateLabel.isNotEmpty()) Meta(dateLabel)
             T1Text(senderLabel, MissyType.titleRow)
             if (mail.excerpt.isNotEmpty()) T1Text("「${mail.excerpt}」", MissyType.meta, MissyColors.pen)
             T1Text(if (unknown) "看起來是客戶，要怎麼處理？" else "這個信箱屬於兩家品牌，要歸給哪一家？", MissyType.meta)

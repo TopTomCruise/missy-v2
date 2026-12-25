@@ -343,8 +343,9 @@ async function handleInboxMessage(
       : "disconnected";
   }
 
+  const savedContacts = brandsOfSender(sql, mail.senderEmail);
   const remembered = loadSenderChoice(sql, mail.senderEmail);
-  if (remembered?.choice === "not_customer") {
+  if (remembered?.choice === "not_customer" && savedContacts.length !== 1) {
     return session.write(() => {
       markMailSeen(sql, id, mail.receivedMs);
       dequeue();
@@ -353,9 +354,11 @@ async function handleInboxMessage(
       : "disconnected";
   }
   const contacts =
-    remembered?.choice === "brand"
-      ? [{ brandId: remembered.brandId, name: mail.senderName || mail.senderEmail }]
-      : brandsOfSender(sql, mail.senderEmail);
+    savedContacts.length === 1
+      ? savedContacts
+      : remembered?.choice === "brand"
+        ? [{ brandId: remembered.brandId, name: mail.senderName || mail.senderEmail }]
+        : savedContacts;
   const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
   const inCircle = contacts.length > 0 || inSent;
   if (!scanAll && !inCircle) {

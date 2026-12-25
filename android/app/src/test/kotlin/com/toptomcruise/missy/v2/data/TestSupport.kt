@@ -448,6 +448,17 @@ class FakeCloudApi : CloudApi {
         return brief
     }
 
+    val pendingMailActions = mutableListOf<Pair<String, String>>()
+
+    override suspend fun pendingMailAction(mailId: String, bodyJson: String): Boolean {
+        pendingMailActions += mailId to bodyJson
+        brief = brief.toBuilder().also { next ->
+            val kept = next.pendingMailsList.filterNot { it.mailId == mailId }
+            next.clearPendingMails().addAllPendingMails(kept)
+        }.build()
+        return true
+    }
+
     override suspend fun morningBriefAction(itemId: String, bodyJson: String): Receipt {
         failIfExpired()
         val action = MorningBriefAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
