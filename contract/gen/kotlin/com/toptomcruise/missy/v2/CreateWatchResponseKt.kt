@@ -82,7 +82,7 @@ public object CreateWatchResponseKt {
 
     /**
      * ```
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * ```
      *
      * `string note = 3 [json_name = "note"];`
@@ -96,13 +96,112 @@ public object CreateWatchResponseKt {
       }
     /**
      * ```
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * ```
      *
      * `string note = 3 [json_name = "note"];`
      */
     public fun clearNote() {
       _builder.clearNote()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class ContactCandidatesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     */
+     public val contactCandidates: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.contactCandidatesList
+      )
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     * @param value The contactCandidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addContactCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.add(value: com.toptomcruise.missy.v2.WatchContactCandidate) {
+      _builder.addContactCandidates(value)
+    }
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     * @param value The contactCandidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignContactCandidates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.plusAssign(value: com.toptomcruise.missy.v2.WatchContactCandidate) {
+      add(value)
+    }
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     * @param values The contactCandidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllContactCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.WatchContactCandidate>) {
+      _builder.addAllContactCandidates(values)
+    }
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     * @param values The contactCandidates to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllContactCandidates")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.WatchContactCandidate>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     * @param index The index to set the value at.
+     * @param value The contactCandidates to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setContactCandidates")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.WatchContactCandidate) {
+      _builder.setContactCandidates(index, value)
+    }
+    /**
+     * ```
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * ```
+     *
+     * `repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearContactCandidates")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchContactCandidate, ContactCandidatesProxy>.clear() {
+      _builder.clearContactCandidates()
     }
   }
 }

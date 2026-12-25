@@ -47,6 +47,9 @@ message WatchRule {
   string trigger_body = 20; // 觸發通知內文
   bool fallback_from_mail = 21; // 說「幾天沒回」但未連 Gmail，改盯「幾天沒有新往來」
   bool moved_to_morning = 22; // 指定時間落在安靜時段，已提示改到隔天早上 07:30
+  string contact_id = 23; // MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+  bool any_sender = 24; // MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+  string trigger_mail_id = 25; // MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
 }
 
 // GET /v1/watches
@@ -69,12 +72,21 @@ message CreateWatchRequest {
   string expires_on = 10;
   bool fallback_from_mail = 11;
   bool moved_to_morning = 12;
+  string contact_id = 13; // 明確指定聯絡人（例如選項點選後）
+  bool any_sender = 14;
+}
+
+message WatchContactCandidate {
+  string contact_id = 1;
+  string name = 2;
+  string title = 3;
 }
 
 message CreateWatchResponse {
   WatchRule watch = 1;
   bool merged = 2; // 同一家、同一條件說了兩次，改成最新說的
-  string note = 3; // 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+  string note = 3; // 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
+  repeated WatchContactCandidate contact_candidates = 4; // 對到兩位以上有信箱的聯絡人時給可按選項
 }
 
 // POST /v1/watches/:watchId/update
@@ -87,6 +99,7 @@ message UpdateWatchRequest {
   string time_of_day = 6;
   string contact_label = 7;
   string expires_on = 8;
+  string contact_id = 9;
 }
 
 // POST /v1/watches/:watchId/stop、resume、undo-create

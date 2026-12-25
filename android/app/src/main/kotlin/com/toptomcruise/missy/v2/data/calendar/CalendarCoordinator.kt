@@ -454,7 +454,7 @@ class CalendarCoordinator(
     private fun applySuccessLocked(success: ReadSuccess) {
         val events = success.events.filter { it.calendarId in selected.keys }
         val nowZone = zone()
-        val previousEvents = lastReadEvents.orEmpty()
+        val previousEvents = lastReadEvents ?: snapshot?.events.orEmpty()
         val previousNext = lastReadEvents?.let { NextEventRules.select(it, success.atMs, nowZone) }
         val currentNext = NextEventRules.select(events, success.atMs, nowZone)
         updatedNext = if (NextEventRules.isUpdated(previousNext, currentNext)) currentNext?.occurrenceKey() else null

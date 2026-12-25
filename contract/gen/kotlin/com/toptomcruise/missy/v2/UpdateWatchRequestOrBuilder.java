@@ -92,4 +92,16 @@ public interface UpdateWatchRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getExpiresOnBytes();
+
+  /**
+   * <code>string contact_id = 9 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  java.lang.String getContactId();
+  /**
+   * <code>string contact_id = 9 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  com.google.protobuf.ByteString
+      getContactIdBytes();
 }

@@ -161,4 +161,26 @@ class WatchCardJourneyTest {
         rule.onNodeWithText("幾點").assertIsDisplayed()
         rule.onNodeWithText(noOrphan("提醒完就結束")).assertIsDisplayed()
     }
+
+    @Test
+    fun `回信追蹤對不到人時卡片直接寫這家任何人回信都會告訴你`() {
+        rule.setContent {
+            MissyTheme {
+                WatchCard(
+                    watch = WatchRule.newBuilder()
+                        .setWatchId("w_any")
+                        .setBrandName("山霧美業")
+                        .setKind(WatchKind.WATCH_KIND_MAIL_REPLY)
+                        .setState(WatchState.WATCH_STATE_ACTIVE)
+                        .setAnySender(true)
+                        .setExpiresOn("2027-01-24")
+                        .build(),
+                    onUpdate = {},
+                    onStop = {},
+                    onResume = {},
+                )
+            }
+        }
+        rule.onNodeWithText(noOrphan("這家任何人回信都會告訴你")).assertIsDisplayed()
+    }
 }

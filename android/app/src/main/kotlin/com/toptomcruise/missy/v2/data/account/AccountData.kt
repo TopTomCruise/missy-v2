@@ -93,17 +93,13 @@ class AccountData internal constructor(
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
         val wake = checkMailWake()
-        val watchRetry = if (surfaces.isCurrent(workspaceId)) {
+        if (surfaces.isCurrent(workspaceId)) {
             val watchFetch = scope.async(Dispatchers.IO) {
-                if (surfaces.isCurrent(workspaceId)) runCatching { repository.watches.refresh() }.getOrNull() else null
+                if (surfaces.isCurrent(workspaceId)) runCatching { repository.watches.refresh(dispatch = false) }.getOrNull() else null
             }
             withTimeoutOrNull(MAIL_WAIT_MS) { watchFetch.await() }
-            if (surfaces.isCurrent(workspaceId)) repository.watches.dispatchPendingNotices().retryAtMs else null
-        } else {
-            null
         }
-        val nextWake = listOfNotNull(wake.nextWakeMs, watchRetry).minOrNull()
-        rescheduleNow(wake.mails, nextWake)
+        rescheduleNow(wake.mails, wake.nextWakeMs)
     }
 
     /** 查 Gmail 連接狀態與等回覆清單；斷網時改看上次確認存進 Vault 的狀態，程序被關掉也能排重試。 */
@@ -138,14 +134,18 @@ class AccountData internal constructor(
         return MailWake(emptyList(), null)
     }
 
-    /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
+    /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。客戶回信先跑，幫我盯著接著去重與併入早報。 */
     fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList(), nextMailWakeMs: Long? = null) {
         surfaces.onlyFor(workspaceId) {
-            val outcome = reminders.run()
             val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
-            val earliestMail = listOfNotNull(retryAt, nextMailWakeMs).minOrNull()
-            if (earliestMail != null && (outcome.nextAtMs == null || earliestMail < outcome.nextAtMs)) {
-                reminders.ensureAlarmAt(earliestMail)
+            val watchPlan = repository.watches.dispatchPendingNotices()
+            val outcome = reminders.run(
+                watchItems = watchPlan.morningItems,
+                onWatchesShown = repository.watches::markMorningItemsShown,
+            )
+            val earliestExtra = listOfNotNull(retryAt, nextMailWakeMs, watchPlan.retryAtMs).minOrNull()
+            if (earliestExtra != null && (outcome.nextAtMs == null || earliestExtra < outcome.nextAtMs)) {
+                reminders.ensureAlarmAt(earliestExtra)
             }
         }
     }

@@ -242,6 +242,48 @@ public object CreateWatchRequestKt {
     public fun clearMovedToMorning() {
       _builder.clearMovedToMorning()
     }
+
+    /**
+     * ```
+     * 明確指定聯絡人（例如選項點選後）
+     * ```
+     *
+     * `string contact_id = 13 [json_name = "contactId"];`
+     */
+    public var contactId: kotlin.String
+      @kotlin.jvm.JvmName("getContactId")
+        get() = _builder.contactId
+      @kotlin.jvm.JvmName("setContactId")
+        set(value) {
+        _builder.contactId = value
+      }
+    /**
+     * ```
+     * 明確指定聯絡人（例如選項點選後）
+     * ```
+     *
+     * `string contact_id = 13 [json_name = "contactId"];`
+     */
+    public fun clearContactId() {
+      _builder.clearContactId()
+    }
+
+    /**
+     * `bool any_sender = 14 [json_name = "anySender"];`
+     */
+    public var anySender: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAnySender")
+        get() = _builder.anySender
+      @kotlin.jvm.JvmName("setAnySender")
+        set(value) {
+        _builder.anySender = value
+      }
+    /**
+     * `bool any_sender = 14 [json_name = "anySender"];`
+     */
+    public fun clearAnySender() {
+      _builder.clearAnySender()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

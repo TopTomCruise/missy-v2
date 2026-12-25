@@ -433,6 +433,13 @@ class FakeCloudApi : CloudApi {
     @Volatile var briefReads = 0
 
     /** 票 #433：雲端 `GET /v1/mails/waiting` 現在回的那一份。 */
+    @Volatile var watchList: () -> com.toptomcruise.missy.v2.WatchListResponse = { com.toptomcruise.missy.v2.WatchListResponse.getDefaultInstance() }
+
+    override suspend fun listWatches(): com.toptomcruise.missy.v2.WatchListResponse {
+        failIfExpired()
+        return watchList()
+    }
+
     @Volatile var waiting: com.toptomcruise.missy.v2.WaitingMailsResponse = com.toptomcruise.missy.v2.WaitingMailsResponse.getDefaultInstance()
     @Volatile var waitingFailure: ApiException? = null
 
@@ -449,13 +456,24 @@ class FakeCloudApi : CloudApi {
     }
 
     val pendingMailActions = mutableListOf<Pair<String, String>>()
+    var gmailExpiryAcks = 0
 
     override suspend fun pendingMailAction(mailId: String, bodyJson: String): Boolean {
         pendingMailActions += mailId to bodyJson
+        val action = com.toptomcruise.missy.v2.PendingMailAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        if (action.kind == com.toptomcruise.missy.v2.PendingMailActionKind.PENDING_MAIL_ACTION_KIND_CREATE_BRAND && action.brandName.isNotBlank()) {
+            val id = "brand_mail_${brands.size + 1}"
+            brands[id] = Brand.newBuilder().setWorkspaceId("ws_test").setBrandId(id).setDisplayName(action.brandName).setRevision(1).build()
+        }
         brief = brief.toBuilder().also { next ->
             val kept = next.pendingMailsList.filterNot { it.mailId == mailId }
             next.clearPendingMails().addAllPendingMails(kept)
         }.build()
+        return true
+    }
+
+    override suspend fun ackGmailExpiryNotice(): Boolean {
+        gmailExpiryAcks++
         return true
     }
 

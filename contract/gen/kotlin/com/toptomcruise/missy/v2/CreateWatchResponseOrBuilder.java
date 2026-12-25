@@ -37,7 +37,7 @@ public interface CreateWatchResponseOrBuilder extends
 
   /**
    * <pre>
-   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
    * </pre>
    *
    * <code>string note = 3 [json_name = "note"];</code>
@@ -46,7 +46,7 @@ public interface CreateWatchResponseOrBuilder extends
   java.lang.String getNote();
   /**
    * <pre>
-   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
    * </pre>
    *
    * <code>string note = 3 [json_name = "note"];</code>
@@ -54,4 +54,48 @@ public interface CreateWatchResponseOrBuilder extends
    */
   com.google.protobuf.ByteString
       getNoteBytes();
+
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate> 
+      getContactCandidatesList();
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  com.toptomcruise.missy.v2.WatchContactCandidate getContactCandidates(int index);
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  int getContactCandidatesCount();
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder> 
+      getContactCandidatesOrBuilderList();
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder getContactCandidatesOrBuilder(
+      int index);
 }

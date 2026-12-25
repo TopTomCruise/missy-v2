@@ -37,6 +37,15 @@
       ]
     },
     {
+      "action": "gmail.ackExpiryNotice",
+      "ai": "human-only",
+      "reason": "授權過期刪前提醒要使用者畫面真的顯示過才標成已提醒（#466）。",
+      "sources": [
+        "android:T1Actions.ackGmailExpiryNotice",
+        "cloud:POST /v1/gmail/expiry-notice/ack"
+      ]
+    },
+    {
       "action": "recording.start",
       "ai": "supported",
       "reason": "使用者開口才做",

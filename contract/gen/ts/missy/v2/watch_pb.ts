@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/watch.proto.
  */
 export const file_missy_v2_watch: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi93YXRjaC5wcm90bxIIbWlzc3kudjIi+wMKCVdhdGNoUnVsZRIQCgh3YXRjaF9pZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEAoIYnJhbmRfaWQYAyABKAkSEgoKYnJhbmRfbmFtZRgEIAEoCRIPCgdkZWFsX2lkGAUgASgJEhEKCWRlYWxfbmFtZRgGIAEoCRIhCgRraW5kGAcgASgOMhMubWlzc3kudjIuV2F0Y2hLaW5kEiMKBXN0YXRlGAggASgOMhQubWlzc3kudjIuV2F0Y2hTdGF0ZRISCgpxdWlldF9kYXlzGAkgASgNEhMKC3RhcmdldF9kYXRlGAogASgJEhMKC3RpbWVfb2ZfZGF5GAsgASgJEhUKDWNvbnRhY3RfbGFiZWwYDCABKAkSFQoNcmVtaW5kZXJfdGV4dBgNIAEoCRISCgpleHBpcmVzX29uGA4gASgJEhAKCHJldmlzaW9uGA8gASgEEhIKCmNyZWF0ZWRfYXQYECABKAkSEgoKdXBkYXRlZF9hdBgRIAEoCRIXCg90cmlnZ2VyZWRfYXRfbXMYEiABKAMSFQoNdHJpZ2dlcl90aXRsZRgTIAEoCRIUCgx0cmlnZ2VyX2JvZHkYFCABKAkSGgoSZmFsbGJhY2tfZnJvbV9tYWlsGBUgASgIEhgKEG1vdmVkX3RvX21vcm5pbmcYFiABKAgiTwoRV2F0Y2hMaXN0UmVzcG9uc2USFAoMd29ya3NwYWNlX2lkGAEgASgJEiQKB3dhdGNoZXMYAiADKAsyEy5taXNzeS52Mi5XYXRjaFJ1bGUirAIKEkNyZWF0ZVdhdGNoUmVxdWVzdBIaChJjbGllbnRfbXV0YXRpb25faWQYASABKAkSEAoIYnJhbmRfaWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCRIhCgRraW5kGAQgASgOMhMubWlzc3kudjIuV2F0Y2hLaW5kEhIKCnF1aWV0X2RheXMYBSABKA0SEwoLdGFyZ2V0X2RhdGUYBiABKAkSEwoLdGltZV9vZl9kYXkYByABKAkSFQoNY29udGFjdF9sYWJlbBgIIAEoCRIVCg1yZW1pbmRlcl90ZXh0GAkgASgJEhIKCmV4cGlyZXNfb24YCiABKAkSGgoSZmFsbGJhY2tfZnJvbV9tYWlsGAsgASgIEhgKEG1vdmVkX3RvX21vcm5pbmcYDCABKAgiVwoTQ3JlYXRlV2F0Y2hSZXNwb25zZRIiCgV3YXRjaBgBIAEoCzITLm1pc3N5LnYyLldhdGNoUnVsZRIOCgZtZXJnZWQYAiABKAgSDAoEbm90ZRgDIAEoCSLTAQoSVXBkYXRlV2F0Y2hSZXF1ZXN0EhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRIVCg1iYXNlX3JldmlzaW9uGAIgASgEEiEKBGtpbmQYAyABKA4yEy5taXNzeS52Mi5XYXRjaEtpbmQSEgoKcXVpZXRfZGF5cxgEIAEoDRITCgt0YXJnZXRfZGF0ZRgFIAEoCRITCgt0aW1lX29mX2RheRgGIAEoCRIVCg1jb250YWN0X2xhYmVsGAcgASgJEhIKCmV4cGlyZXNfb24YCCABKAkiMgoUV2F0Y2hNdXRhdGlvblJlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJIn0KGlRyaWdnZXJNZWV0aW5nV2F0Y2hSZXF1ZXN0EhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRITCgtjaGFuZ2Vfa2luZBgCIAEoCRIWCg5jaGFuZ2Vfc3VtbWFyeRgDIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgEIAEoAyKCAQoQV2F0Y2hCcmllZk5vdGljZRIQCgh3YXRjaF9pZBgBIAEoCRISCgpicmFuZF9uYW1lGAIgASgJEhEKCWRlYWxfbmFtZRgDIAEoCRIkCgZyZWFzb24YBCABKA4yFC5taXNzeS52Mi5XYXRjaFN0YXRlEg8KB21lc3NhZ2UYBSABKAkqlQEKCVdhdGNoS2luZBIaChZXQVRDSF9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVV0FUQ0hfS0lORF9RVUlFVF9EQVlTEAESFgoSV0FUQ0hfS0lORF9BVF9USU1FEAISGQoVV0FUQ0hfS0lORF9NQUlMX1JFUExZEAMSHgoaV0FUQ0hfS0lORF9NRUVUSU5HX0NIQU5HRUQQBCrDAQoKV2F0Y2hTdGF0ZRIbChdXQVRDSF9TVEFURV9VTlNQRUNJRklFRBAAEhYKEldBVENIX1NUQVRFX0FDVElWRRABEhkKFVdBVENIX1NUQVRFX1RSSUdHRVJFRBACEhcKE1dBVENIX1NUQVRFX1NUT1BQRUQQAxIXChNXQVRDSF9TVEFURV9FWFBJUkVEEAQSGwoXV0FUQ0hfU1RBVEVfREVBTF9DTE9TRUQQBRIWChJXQVRDSF9TVEFURV9VTkRPTkUQBkJuCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgpXYXRjaFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
+  fileDesc("ChRtaXNzeS92Mi93YXRjaC5wcm90bxIIbWlzc3kudjIivAQKCVdhdGNoUnVsZRIQCgh3YXRjaF9pZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEAoIYnJhbmRfaWQYAyABKAkSEgoKYnJhbmRfbmFtZRgEIAEoCRIPCgdkZWFsX2lkGAUgASgJEhEKCWRlYWxfbmFtZRgGIAEoCRIhCgRraW5kGAcgASgOMhMubWlzc3kudjIuV2F0Y2hLaW5kEiMKBXN0YXRlGAggASgOMhQubWlzc3kudjIuV2F0Y2hTdGF0ZRISCgpxdWlldF9kYXlzGAkgASgNEhMKC3RhcmdldF9kYXRlGAogASgJEhMKC3RpbWVfb2ZfZGF5GAsgASgJEhUKDWNvbnRhY3RfbGFiZWwYDCABKAkSFQoNcmVtaW5kZXJfdGV4dBgNIAEoCRISCgpleHBpcmVzX29uGA4gASgJEhAKCHJldmlzaW9uGA8gASgEEhIKCmNyZWF0ZWRfYXQYECABKAkSEgoKdXBkYXRlZF9hdBgRIAEoCRIXCg90cmlnZ2VyZWRfYXRfbXMYEiABKAMSFQoNdHJpZ2dlcl90aXRsZRgTIAEoCRIUCgx0cmlnZ2VyX2JvZHkYFCABKAkSGgoSZmFsbGJhY2tfZnJvbV9tYWlsGBUgASgIEhgKEG1vdmVkX3RvX21vcm5pbmcYFiABKAgSEgoKY29udGFjdF9pZBgXIAEoCRISCgphbnlfc2VuZGVyGBggASgIEhcKD3RyaWdnZXJfbWFpbF9pZBgZIAEoCSJPChFXYXRjaExpc3RSZXNwb25zZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSJAoHd2F0Y2hlcxgCIAMoCzITLm1pc3N5LnYyLldhdGNoUnVsZSLUAgoSQ3JlYXRlV2F0Y2hSZXF1ZXN0EhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIPCgdkZWFsX2lkGAMgASgJEiEKBGtpbmQYBCABKA4yEy5taXNzeS52Mi5XYXRjaEtpbmQSEgoKcXVpZXRfZGF5cxgFIAEoDRITCgt0YXJnZXRfZGF0ZRgGIAEoCRITCgt0aW1lX29mX2RheRgHIAEoCRIVCg1jb250YWN0X2xhYmVsGAggASgJEhUKDXJlbWluZGVyX3RleHQYCSABKAkSEgoKZXhwaXJlc19vbhgKIAEoCRIaChJmYWxsYmFja19mcm9tX21haWwYCyABKAgSGAoQbW92ZWRfdG9fbW9ybmluZxgMIAEoCBISCgpjb250YWN0X2lkGA0gASgJEhIKCmFueV9zZW5kZXIYDiABKAgiSAoVV2F0Y2hDb250YWN0Q2FuZGlkYXRlEhIKCmNvbnRhY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgV0aXRsZRgDIAEoCSKUAQoTQ3JlYXRlV2F0Y2hSZXNwb25zZRIiCgV3YXRjaBgBIAEoCzITLm1pc3N5LnYyLldhdGNoUnVsZRIOCgZtZXJnZWQYAiABKAgSDAoEbm90ZRgDIAEoCRI7ChJjb250YWN0X2NhbmRpZGF0ZXMYBCADKAsyHy5taXNzeS52Mi5XYXRjaENvbnRhY3RDYW5kaWRhdGUi5wEKElVwZGF0ZVdhdGNoUmVxdWVzdBIaChJjbGllbnRfbXV0YXRpb25faWQYASABKAkSFQoNYmFzZV9yZXZpc2lvbhgCIAEoBBIhCgRraW5kGAMgASgOMhMubWlzc3kudjIuV2F0Y2hLaW5kEhIKCnF1aWV0X2RheXMYBCABKA0SEwoLdGFyZ2V0X2RhdGUYBSABKAkSEwoLdGltZV9vZl9kYXkYBiABKAkSFQoNY29udGFjdF9sYWJlbBgHIAEoCRISCgpleHBpcmVzX29uGAggASgJEhIKCmNvbnRhY3RfaWQYCSABKAkiMgoUV2F0Y2hNdXRhdGlvblJlcXVlc3QSGgoSY2xpZW50X211dGF0aW9uX2lkGAEgASgJIn0KGlRyaWdnZXJNZWV0aW5nV2F0Y2hSZXF1ZXN0EhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRITCgtjaGFuZ2Vfa2luZBgCIAEoCRIWCg5jaGFuZ2Vfc3VtbWFyeRgDIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgEIAEoAyKCAQoQV2F0Y2hCcmllZk5vdGljZRIQCgh3YXRjaF9pZBgBIAEoCRISCgpicmFuZF9uYW1lGAIgASgJEhEKCWRlYWxfbmFtZRgDIAEoCRIkCgZyZWFzb24YBCABKA4yFC5taXNzeS52Mi5XYXRjaFN0YXRlEg8KB21lc3NhZ2UYBSABKAkqlQEKCVdhdGNoS2luZBIaChZXQVRDSF9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVV0FUQ0hfS0lORF9RVUlFVF9EQVlTEAESFgoSV0FUQ0hfS0lORF9BVF9USU1FEAISGQoVV0FUQ0hfS0lORF9NQUlMX1JFUExZEAMSHgoaV0FUQ0hfS0lORF9NRUVUSU5HX0NIQU5HRUQQBCrDAQoKV2F0Y2hTdGF0ZRIbChdXQVRDSF9TVEFURV9VTlNQRUNJRklFRBAAEhYKEldBVENIX1NUQVRFX0FDVElWRRABEhkKFVdBVENIX1NUQVRFX1RSSUdHRVJFRBACEhcKE1dBVENIX1NUQVRFX1NUT1BQRUQQAxIXChNXQVRDSF9TVEFURV9FWFBJUkVEEAQSGwoXV0FUQ0hfU1RBVEVfREVBTF9DTE9TRUQQBRIWChJXQVRDSF9TVEFURV9VTkRPTkUQBkJuCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgpXYXRjaFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * @generated from message missy.v2.WatchRule
@@ -147,6 +147,27 @@ export type WatchRule = Message<"missy.v2.WatchRule"> & {
    * @generated from field: bool moved_to_morning = 22;
    */
   movedToMorning: boolean;
+
+  /**
+   * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+   *
+   * @generated from field: string contact_id = 23;
+   */
+  contactId: string;
+
+  /**
+   * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+   *
+   * @generated from field: bool any_sender = 24;
+   */
+  anySender: boolean;
+
+  /**
+   * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+   *
+   * @generated from field: string trigger_mail_id = 25;
+   */
+  triggerMailId: string;
 };
 
 /**
@@ -245,6 +266,18 @@ export type CreateWatchRequest = Message<"missy.v2.CreateWatchRequest"> & {
    * @generated from field: bool moved_to_morning = 12;
    */
   movedToMorning: boolean;
+
+  /**
+   * 明確指定聯絡人（例如選項點選後）
+   *
+   * @generated from field: string contact_id = 13;
+   */
+  contactId: string;
+
+  /**
+   * @generated from field: bool any_sender = 14;
+   */
+  anySender: boolean;
 };
 
 /**
@@ -253,6 +286,33 @@ export type CreateWatchRequest = Message<"missy.v2.CreateWatchRequest"> & {
  */
 export const CreateWatchRequestSchema: GenMessage<CreateWatchRequest> = /*@__PURE__*/
   messageDesc(file_missy_v2_watch, 2);
+
+/**
+ * @generated from message missy.v2.WatchContactCandidate
+ */
+export type WatchContactCandidate = Message<"missy.v2.WatchContactCandidate"> & {
+  /**
+   * @generated from field: string contact_id = 1;
+   */
+  contactId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message missy.v2.WatchContactCandidate.
+ * Use `create(WatchContactCandidateSchema)` to create a new message.
+ */
+export const WatchContactCandidateSchema: GenMessage<WatchContactCandidate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_watch, 3);
 
 /**
  * @generated from message missy.v2.CreateWatchResponse
@@ -271,11 +331,18 @@ export type CreateWatchResponse = Message<"missy.v2.CreateWatchResponse"> & {
   merged: boolean;
 
   /**
-   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
    *
    * @generated from field: string note = 3;
    */
   note: string;
+
+  /**
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   *
+   * @generated from field: repeated missy.v2.WatchContactCandidate contact_candidates = 4;
+   */
+  contactCandidates: WatchContactCandidate[];
 };
 
 /**
@@ -283,7 +350,7 @@ export type CreateWatchResponse = Message<"missy.v2.CreateWatchResponse"> & {
  * Use `create(CreateWatchResponseSchema)` to create a new message.
  */
 export const CreateWatchResponseSchema: GenMessage<CreateWatchResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_watch, 3);
+  messageDesc(file_missy_v2_watch, 4);
 
 /**
  * POST /v1/watches/:watchId/update
@@ -330,6 +397,11 @@ export type UpdateWatchRequest = Message<"missy.v2.UpdateWatchRequest"> & {
    * @generated from field: string expires_on = 8;
    */
   expiresOn: string;
+
+  /**
+   * @generated from field: string contact_id = 9;
+   */
+  contactId: string;
 };
 
 /**
@@ -337,7 +409,7 @@ export type UpdateWatchRequest = Message<"missy.v2.UpdateWatchRequest"> & {
  * Use `create(UpdateWatchRequestSchema)` to create a new message.
  */
 export const UpdateWatchRequestSchema: GenMessage<UpdateWatchRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_watch, 4);
+  messageDesc(file_missy_v2_watch, 5);
 
 /**
  * POST /v1/watches/:watchId/stop、resume、undo-create
@@ -356,7 +428,7 @@ export type WatchMutationRequest = Message<"missy.v2.WatchMutationRequest"> & {
  * Use `create(WatchMutationRequestSchema)` to create a new message.
  */
 export const WatchMutationRequestSchema: GenMessage<WatchMutationRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_watch, 5);
+  messageDesc(file_missy_v2_watch, 6);
 
 /**
  * POST /v1/watches/:watchId/trigger-meeting
@@ -395,7 +467,7 @@ export type TriggerMeetingWatchRequest = Message<"missy.v2.TriggerMeetingWatchRe
  * Use `create(TriggerMeetingWatchRequestSchema)` to create a new message.
  */
 export const TriggerMeetingWatchRequestSchema: GenMessage<TriggerMeetingWatchRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_watch, 6);
+  messageDesc(file_missy_v2_watch, 7);
 
 /**
  * 早報裡交代的盯著結果（到期沒發生、商機結束自動停掉）。
@@ -434,7 +506,7 @@ export type WatchBriefNotice = Message<"missy.v2.WatchBriefNotice"> & {
  * Use `create(WatchBriefNoticeSchema)` to create a new message.
  */
 export const WatchBriefNoticeSchema: GenMessage<WatchBriefNotice> = /*@__PURE__*/
-  messageDesc(file_missy_v2_watch, 7);
+  messageDesc(file_missy_v2_watch, 8);
 
 /**
  * @generated from enum missy.v2.WatchKind

@@ -134,4 +134,30 @@ public interface CreateWatchRequestOrBuilder extends
    * @return The movedToMorning.
    */
   boolean getMovedToMorning();
+
+  /**
+   * <pre>
+   * 明確指定聯絡人（例如選項點選後）
+   * </pre>
+   *
+   * <code>string contact_id = 13 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  java.lang.String getContactId();
+  /**
+   * <pre>
+   * 明確指定聯絡人（例如選項點選後）
+   * </pre>
+   *
+   * <code>string contact_id = 13 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  com.google.protobuf.ByteString
+      getContactIdBytes();
+
+  /**
+   * <code>bool any_sender = 14 [json_name = "anySender"];</code>
+   * @return The anySender.
+   */
+  boolean getAnySender();
 }

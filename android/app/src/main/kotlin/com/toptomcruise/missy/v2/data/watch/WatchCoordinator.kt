@@ -126,14 +126,14 @@ class WatchCoordinator(
     fun activeWatches(): List<WatchRule> =
         _watches.value.filter { it.state == WatchState.WATCH_STATE_ACTIVE }
 
-    suspend fun refresh(): List<WatchRule> {
+    suspend fun refresh(dispatch: Boolean = true): List<WatchRule> {
         return try {
             val response = api.listWatches()
             if (response.watchesList != _watches.value) {
                 saveCached(response)
                 _watches.value = response.watchesList
             }
-            dispatchPendingNotices(response.watchesList)
+            if (dispatch) dispatchPendingNotices(response.watchesList)
             response.watchesList
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -214,15 +214,24 @@ class WatchCoordinator(
     fun dispatchPendingNotices(list: List<WatchRule> = _watches.value): WatchNotice.Plan {
         val activeNotifier = notifier ?: return WatchNotice.Plan(emptyList(), emptyList(), null)
         if (!notificationsAllowed()) return WatchNotice.Plan(emptyList(), emptyList(), null)
-        if (list.none { it.state == WatchState.WATCH_STATE_TRIGGERED && it.triggeredAtMs > 0L }) {
+        val hasTriggered = list.any { it.state == WatchState.WATCH_STATE_TRIGGERED && it.triggeredAtMs > 0L }
+        val hasScheduledActive = list.any {
+            it.state == WatchState.WATCH_STATE_ACTIVE && it.kind == WatchKind.WATCH_KIND_AT_TIME && it.targetDate.isNotBlank()
+        }
+        if (!hasTriggered && !hasScheduledActive) {
             return WatchNotice.Plan(emptyList(), emptyList(), null)
         }
         val now = clock.nowMs()
         val state = busy(now)
-        val schedKeys = vault.settings().keys.filter { it.startsWith(SCHED_KEY_PREFIX) }.map { it.removePrefix(SCHED_KEY_PREFIX) }.toSet()
+        val told = if (hasTriggered) toldNotices.all() else emptyList()
+        val schedKeys = if (hasTriggered) {
+            vault.settings().keys.filter { it.startsWith(SCHED_KEY_PREFIX) }.map { it.removePrefix(SCHED_KEY_PREFIX) }.toSet()
+        } else {
+            emptySet()
+        }
         val plan = WatchNotice.plan(
             watches = list,
-            told = toldNotices.all(),
+            told = told,
             toldScheduledKeys = schedKeys,
             moment = NoticeRule.Moment(now, zone(), state.recording, state.meetingEndsAtMs),
         )
@@ -235,6 +244,15 @@ class WatchCoordinator(
             }
         }
         return plan
+    }
+
+    /** 併入早報通知的盯著項目已貼出，記帳避免重複出現。 */
+    fun markMorningItemsShown(items: List<WatchRule>) {
+        if (items.isEmpty()) return
+        val now = clock.nowMs()
+        for (item in items) {
+            vault.setSetting("$SCHED_KEY_PREFIX${WatchNotice.scheduledKeyOf(item)}", now.toString())
+        }
     }
 
     private fun upsertLocal(watch: WatchRule) {

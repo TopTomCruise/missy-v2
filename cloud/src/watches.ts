@@ -1,181 +1,220 @@
 /**
- * 幫我盯著（票 #434）：資料庫存取、時間與事件條件計算、合併去重、到期與結案處理。
- * 條件成不成立一律由程式算，不為了盯而定時叫模型；帳號隔離由 WorkspaceDO 的 authorize 把關。
+ * 幫我盯著（票 #434）：資料庫 CRUD、合併去重、聯絡人綁定與復原（上一步還原／整筆取消）。
+ * 條件計算、觸發與早報交代見 `./watchRules.ts`。
  */
 import { create, toJson } from "@bufbuild/protobuf";
 
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import {
+  CreateWatchRequestSchema,
   CreateWatchResponseSchema,
-  WatchBriefNoticeSchema,
+  TriggerMeetingWatchRequestSchema,
+  UpdateWatchRequestSchema,
+  WatchContactCandidateSchema,
   WatchKind,
-  WatchListResponseSchema,
+  WatchMutationRequestSchema,
   WatchRuleSchema,
   WatchState,
   type CreateWatchRequest,
-  type TriggerMeetingWatchRequest,
   type UpdateWatchRequest,
-  type WatchBriefNotice,
-  type WatchRule,
+  type WatchContactCandidate,
 } from "../../contract/gen/ts/missy/v2/watch_pb.js";
-import { lastContacts } from "./chatDirectory";
-import { taipeiDay, textOf, type Row } from "./chatLookups";
+import { openBody, type CheckedBody } from "./body";
+import { textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
+import {
+  clip,
+  DEFAULT_WATCH_DAYS,
+  isQuietTimeOfDay,
+  isValidDate,
+  isValidTime,
+  loadWatch,
+  MAX_LABEL_CHARS,
+  MAX_QUIET_DAYS,
+  MAX_TEXT_CHARS,
+  rowsOf,
+  rowToWatch,
+  SELECT_WATCH,
+  toWatchProto,
+  watchCreateNote,
+  watchDay,
+  addDays,
+  type WatchRow,
+} from "./watchCore";
+import { triggerMeetingWatch } from "./watchRules";
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const QUIET_HOURS_END = "07:30";
-const QUIET_HOURS_START = "21:00";
-const MORNING_HOUR_MS = 7.5 * HOUR;
-export const DEFAULT_WATCH_DAYS = 30;
-export const MAX_QUIET_DAYS = 90;
-const MAX_TEXT_CHARS = 80;
-const MAX_LABEL_CHARS = 40;
-const RECENT_TRIGGERED_MS = 7 * DAY;
+export {
+  addDays,
+  DEFAULT_WATCH_DAYS,
+  isQuietTimeOfDay,
+  isValidDate,
+  isValidTime,
+  loadWatch,
+  MAX_QUIET_DAYS,
+  toWatchProto,
+  watchCreateNote,
+  watchDay,
+  type WatchRow,
+} from "./watchCore";
+export {
+  evaluateTimeWatches,
+  listActiveWatches,
+  listWatches,
+  listWatchesJson,
+  nextWatchAlarmMs,
+  pendingWatchBriefNotices,
+  settleClosedAndExpiredWatches,
+  triggerMailWatches,
+  triggerMeetingWatch,
+} from "./watchRules";
 
-const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] =>
-  sql.exec(query, ...args).toArray() as Row[];
-
-const dayStartMs = (day: string): number => Date.parse(`${day}T00:00:00+08:00`);
-export const watchDay = (nowMs: number): string => taipeiDay.format(nowMs);
-const daysBetween = (from: string, to: string): number => Math.round((dayStartMs(to) - dayStartMs(from)) / DAY);
-
-export function addDays(day: string, days: number): string {
-  return watchDay(dayStartMs(day) + days * DAY);
-}
-
-export function isValidDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = Date.parse(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().startsWith(value);
-}
-
-export function isValidTime(value: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-/** 21:00 到隔天 07:30 前為安靜時段。 */
-export function isQuietTimeOfDay(timeOfDay: string): boolean {
-  if (timeOfDay === "") return false;
-  return timeOfDay < QUIET_HOURS_END || timeOfDay >= QUIET_HOURS_START;
-}
-
-function clip(raw: string, max: number): string {
-  return [...raw.replace(/\s+/g, " ").trim()].slice(0, max).join("");
-}
-
-function formatShortDay(day: string): string {
-  const parts = day.split("-");
-  if (parts.length !== 3) return day;
-  return `${Number(parts[1])}/${Number(parts[2])}`;
-}
-
-export interface WatchRow {
-  readonly watchId: string;
-  readonly brandId: string;
-  readonly brandName: string;
-  readonly dealId: string;
-  readonly dealName: string;
+interface PreviousWatchSnapshot {
   readonly kind: WatchKind;
-  readonly state: WatchState;
   readonly quietDays: number;
   readonly targetDate: string;
   readonly timeOfDay: string;
+  readonly contactId: string;
   readonly contactLabel: string;
+  readonly anySender: boolean;
   readonly reminderText: string;
   readonly expiresOn: string;
-  readonly revision: number;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly triggeredAtMs: number;
-  readonly triggerTitle: string;
-  readonly triggerBody: string;
   readonly fallbackFromMail: boolean;
   readonly movedToMorning: boolean;
-  readonly settledDay: string;
 }
 
-const SELECT_WATCH = `
-  SELECT w.*, COALESCE(b.display_name, '') AS brand_name, COALESCE(d.short_name, '') AS deal_name
-    FROM watch_rule w
-    LEFT JOIN brand b ON b.brand_id = w.brand_id
-    LEFT JOIN deal d ON d.deal_id = w.deal_id
-`;
-
-function rowToWatch(row: Row): WatchRow {
+function snapshotOf(row: WatchRow): PreviousWatchSnapshot {
   return {
-    watchId: textOf(row, "watch_id"),
-    brandId: textOf(row, "brand_id"),
-    brandName: textOf(row, "brand_name"),
-    dealId: textOf(row, "deal_id"),
-    dealName: textOf(row, "deal_name"),
-    kind: Number(row["kind"]) as WatchKind,
-    state: Number(row["state"]) as WatchState,
-    quietDays: Number(row["quiet_days"]),
-    targetDate: textOf(row, "target_date"),
-    timeOfDay: textOf(row, "time_of_day"),
-    contactLabel: textOf(row, "contact_label"),
-    reminderText: textOf(row, "reminder_text"),
-    expiresOn: textOf(row, "expires_on"),
-    revision: Number(row["revision"]),
-    createdAt: textOf(row, "created_at"),
-    updatedAt: textOf(row, "updated_at"),
-    triggeredAtMs: Number(row["triggered_at_ms"]),
-    triggerTitle: textOf(row, "trigger_title"),
-    triggerBody: textOf(row, "trigger_body"),
-    fallbackFromMail: Number(row["fallback_from_mail"]) === 1,
-    movedToMorning: Number(row["moved_to_morning"]) === 1,
-    settledDay: textOf(row, "settled_day"),
-  };
-}
-
-export function toWatchProto(workspaceId: string, row: WatchRow): WatchRule {
-  return create(WatchRuleSchema, {
-    watchId: row.watchId,
-    workspaceId,
-    brandId: row.brandId,
-    brandName: row.brandName,
-    dealId: row.dealId,
-    dealName: row.dealName,
     kind: row.kind,
-    state: row.state,
     quietDays: row.quietDays,
     targetDate: row.targetDate,
     timeOfDay: row.timeOfDay,
+    contactId: row.contactId,
     contactLabel: row.contactLabel,
+    anySender: row.anySender,
     reminderText: row.reminderText,
     expiresOn: row.expiresOn,
-    revision: BigInt(row.revision),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    triggeredAtMs: BigInt(row.triggeredAtMs),
-    triggerTitle: row.triggerTitle,
-    triggerBody: row.triggerBody,
     fallbackFromMail: row.fallbackFromMail,
     movedToMorning: row.movedToMorning,
+  };
+}
+
+function resolveMailWatchContact(
+  sql: SqlExecutor,
+  brandId: string,
+  requestedContactId: string,
+  contactLabel: string,
+): {
+  readonly contactId: string;
+  readonly contactLabel: string;
+  readonly anySender: boolean;
+  readonly candidates: WatchContactCandidate[];
+} {
+  const contacts = rowsOf(
+    sql,
+    `SELECT c.contact_id, c.name, c.title, c.email_norm
+       FROM contact c
+       JOIN contact_brand cb ON cb.contact_id = c.contact_id
+      WHERE cb.brand_id = ? AND c.state = 1
+      ORDER BY c.name, c.contact_id`,
+    brandId,
+  );
+  const reqId = requestedContactId.trim();
+  if (reqId !== "") {
+    const found = contacts.find((c) => textOf(c, "contact_id") === reqId);
+    if (found !== undefined && textOf(found, "email_norm") !== "") {
+      const name = textOf(found, "name");
+      const label = contactLabel !== "" ? contactLabel : `${name}回信`;
+      return { contactId: reqId, contactLabel: label, anySender: false, candidates: [] };
+    }
+    return { contactId: "", contactLabel: "", anySender: true, candidates: [] };
+  }
+  const query = contactLabel.replace(/(回信|寄信|來信|回覆)$/, "").trim();
+  if (query === "" || query === "對方" || query === "客戶" || query === "任何人") {
+    return { contactId: "", contactLabel: "", anySender: true, candidates: [] };
+  }
+  const exact = contacts.filter((c) => {
+    const name = textOf(c, "name").trim();
+    const title = textOf(c, "title").trim();
+    return name === query || title === query || name + title === query || title + name === query;
   });
+  const matches =
+    exact.length > 0
+      ? exact
+      : contacts.filter((c) => {
+          const name = textOf(c, "name").trim();
+          const title = textOf(c, "title").trim();
+          return query.length >= 2 && title !== "" && name.startsWith(query[0]!) && query.slice(1) === title;
+        });
+  if (matches.length === 1) {
+    const one = matches[0]!;
+    if (textOf(one, "email_norm") !== "") {
+      return { contactId: textOf(one, "contact_id"), contactLabel, anySender: false, candidates: [] };
+    }
+    return { contactId: "", contactLabel: "", anySender: true, candidates: [] };
+  }
+  if (matches.length > 1) {
+    const candidates = matches.map((c) =>
+      create(WatchContactCandidateSchema, {
+        contactId: textOf(c, "contact_id"),
+        name: textOf(c, "name"),
+        title: textOf(c, "title"),
+      }),
+    );
+    return { contactId: "", contactLabel: "", anySender: true, candidates };
+  }
+  return { contactId: "", contactLabel: "", anySender: true, candidates: [] };
 }
 
-export function loadWatch(sql: SqlExecutor, watchId: string): WatchRow | null {
-  const row = rowsOf(sql, `${SELECT_WATCH} WHERE w.watch_id = ?`, watchId)[0];
+function findMergeTarget(
+  sql: SqlExecutor,
+  brandId: string,
+  dealId: string,
+  kind: WatchKind,
+  targetDate: string,
+  contactId: string,
+  anySender: boolean,
+): WatchRow | null {
+  let row: Row | undefined;
+  if (kind === WatchKind.AT_TIME) {
+    row = rowsOf(
+      sql,
+      `${SELECT_WATCH}
+        WHERE w.brand_id = ? AND w.deal_id = ? AND w.kind = ? AND w.target_date = ? AND w.state = ?
+        ORDER BY w.rowid DESC LIMIT 1`,
+      brandId,
+      dealId,
+      kind,
+      targetDate,
+      WatchState.ACTIVE,
+    )[0];
+  } else if (kind === WatchKind.MAIL_REPLY) {
+    row = rowsOf(
+      sql,
+      `${SELECT_WATCH}
+        WHERE w.brand_id = ? AND w.deal_id = ? AND w.kind = ? AND w.contact_id = ? AND w.any_sender = ? AND w.state = ?
+        ORDER BY w.rowid DESC LIMIT 1`,
+      brandId,
+      dealId,
+      kind,
+      contactId,
+      anySender ? 1 : 0,
+      WatchState.ACTIVE,
+    )[0];
+  } else {
+    row = rowsOf(
+      sql,
+      `${SELECT_WATCH}
+        WHERE w.brand_id = ? AND w.deal_id = ? AND w.kind = ? AND w.state = ?
+        ORDER BY w.rowid DESC LIMIT 1`,
+      brandId,
+      dealId,
+      kind,
+      WatchState.ACTIVE,
+    )[0];
+  }
   return row === undefined ? null : rowToWatch(row);
-}
-
-/** 建立這筆盯著的補充說明（未連 Gmail 改盯／落在安靜時段改早上）。 */
-export function watchCreateNote(input: {
-  readonly fallbackFromMail: boolean;
-  readonly quietDays: number;
-  readonly movedToMorning: boolean;
-}): string {
-  if (input.fallbackFromMail) {
-    return `目前還沒連 Gmail，先改盯 ${input.quietDays} 天沒有新往來。`;
-  }
-  if (input.movedToMorning) {
-    return "這個時間在安靜時段，會改到早上 7:30 提醒你。";
-  }
-  return "";
 }
 
 function validateWatchFields(
@@ -287,36 +326,38 @@ export function createOrMergeWatch(
     today,
   );
   const reminderText = clip(req.reminderText, MAX_TEXT_CHARS);
+  const mailTarget =
+    checked.kind === WatchKind.MAIL_REPLY
+      ? resolveMailWatchContact(sql, req.brandId, req.contactId, checked.contactLabel)
+      : { contactId: "", contactLabel: "", anySender: false, candidates: [] as WatchContactCandidate[] };
+  const contactId = mailTarget.contactId;
+  const contactLabel = checked.kind === WatchKind.MAIL_REPLY ? mailTarget.contactLabel : checked.contactLabel;
+  const anySender = checked.kind === WatchKind.MAIL_REPLY ? mailTarget.anySender : false;
   const nowIso = new Date(nowMs).toISOString();
-  const existing = rowsOf(
-    sql,
-    `SELECT watch_id, revision FROM watch_rule
-      WHERE brand_id = ? AND deal_id = ? AND kind = ? AND state = ?
-      ORDER BY rowid DESC LIMIT 1`,
-    req.brandId,
-    dealId,
-    checked.kind,
-    WatchState.ACTIVE,
-  )[0];
+  const existing = findMergeTarget(sql, req.brandId, dealId, checked.kind, checked.targetDate, contactId, anySender);
   let watchId: string;
   let merged = false;
-  if (existing !== undefined) {
-    watchId = textOf(existing, "watch_id");
+  if (existing !== null) {
+    watchId = existing.watchId;
     merged = true;
+    const previousJson = JSON.stringify(snapshotOf(existing));
     sql.exec(
       `UPDATE watch_rule
-          SET quiet_days = ?, target_date = ?, time_of_day = ?, contact_label = ?,
-              reminder_text = ?, expires_on = ?, fallback_from_mail = ?, moved_to_morning = ?,
+          SET quiet_days = ?, target_date = ?, time_of_day = ?, contact_label = ?, contact_id = ?, any_sender = ?,
+              reminder_text = ?, expires_on = ?, fallback_from_mail = ?, moved_to_morning = ?, previous_json = ?,
               revision = revision + 1, updated_at = ?
         WHERE watch_id = ?`,
       checked.quietDays,
       checked.targetDate,
       checked.timeOfDay,
-      checked.contactLabel,
+      contactLabel,
+      contactId,
+      anySender ? 1 : 0,
       reminderText,
       checked.expiresOn,
       fallbackFromMail ? 1 : 0,
       checked.movedToMorning ? 1 : 0,
+      previousJson,
       nowIso,
       watchId,
     );
@@ -325,9 +366,10 @@ export function createOrMergeWatch(
     sql.exec(
       `INSERT INTO watch_rule (
          watch_id, brand_id, deal_id, kind, state, quiet_days, target_date, time_of_day,
-         contact_label, reminder_text, expires_on, revision, created_at, updated_at,
-         triggered_at_ms, trigger_title, trigger_body, fallback_from_mail, moved_to_morning, settled_day
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, '', '', ?, ?, '')`,
+         contact_label, contact_id, any_sender, reminder_text, expires_on, revision, created_at, updated_at,
+         triggered_at_ms, trigger_title, trigger_body, trigger_mail_id, fallback_from_mail, moved_to_morning,
+         settled_day, previous_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, '', '', '', ?, ?, '', '')`,
       watchId,
       req.brandId,
       dealId,
@@ -336,7 +378,9 @@ export function createOrMergeWatch(
       checked.quietDays,
       checked.targetDate,
       checked.timeOfDay,
-      checked.contactLabel,
+      contactLabel,
+      contactId,
+      anySender ? 1 : 0,
       reminderText,
       checked.expiresOn,
       nowIso,
@@ -346,8 +390,18 @@ export function createOrMergeWatch(
     );
   }
   const watch = loadWatch(sql, watchId)!;
-  const note = watchCreateNote({ fallbackFromMail, quietDays: checked.quietDays, movedToMorning: checked.movedToMorning });
-  const payload = create(CreateWatchResponseSchema, { watch: toWatchProto(workspaceId, watch), merged, note });
+  const note = watchCreateNote({
+    fallbackFromMail,
+    quietDays: checked.quietDays,
+    movedToMorning: checked.movedToMorning,
+    anySender,
+  });
+  const payload = create(CreateWatchResponseSchema, {
+    watch: toWatchProto(workspaceId, watch),
+    merged,
+    note,
+    contactCandidates: mailTarget.candidates,
+  });
   return { watch, merged, note, json: JSON.stringify(toJson(CreateWatchResponseSchema, payload)) };
 }
 
@@ -380,16 +434,22 @@ export function updateWatch(
     },
     watchDay(nowMs),
   );
+  const mailTarget =
+    checked.kind === WatchKind.MAIL_REPLY
+      ? resolveMailWatchContact(sql, current.brandId, req.contactId || current.contactId, checked.contactLabel)
+      : { contactId: "", contactLabel: "", anySender: false, candidates: [] as WatchContactCandidate[] };
   sql.exec(
     `UPDATE watch_rule
-        SET kind = ?, quiet_days = ?, target_date = ?, time_of_day = ?, contact_label = ?,
-            expires_on = ?, moved_to_morning = ?, revision = revision + 1, updated_at = ?
+        SET kind = ?, quiet_days = ?, target_date = ?, time_of_day = ?, contact_label = ?, contact_id = ?, any_sender = ?,
+            expires_on = ?, moved_to_morning = ?, previous_json = '', revision = revision + 1, updated_at = ?
       WHERE watch_id = ?`,
     checked.kind,
     checked.quietDays,
     checked.targetDate,
     checked.timeOfDay,
-    checked.contactLabel,
+    checked.kind === WatchKind.MAIL_REPLY ? mailTarget.contactLabel : checked.contactLabel,
+    mailTarget.contactId,
+    checked.kind === WatchKind.MAIL_REPLY && mailTarget.anySender ? 1 : 0,
     checked.expiresOn,
     checked.movedToMorning ? 1 : 0,
     new Date(nowMs).toISOString(),
@@ -429,9 +489,33 @@ export function resumeWatch(sql: SqlExecutor, workspaceId: string, watchId: stri
 export function undoCreateWatch(sql: SqlExecutor, workspaceId: string, watchId: string, nowMs: number): string {
   const current = loadWatch(sql, watchId);
   if (current === null) throw ApiError.notFound("找不到這筆追蹤");
+  if (current.state === WatchState.ACTIVE && current.previousJson !== "") {
+    const prev = JSON.parse(current.previousJson) as PreviousWatchSnapshot;
+    sql.exec(
+      `UPDATE watch_rule
+          SET kind = ?, quiet_days = ?, target_date = ?, time_of_day = ?, contact_id = ?, contact_label = ?,
+              any_sender = ?, reminder_text = ?, expires_on = ?, fallback_from_mail = ?, moved_to_morning = ?,
+              previous_json = '', revision = revision + 1, updated_at = ?
+        WHERE watch_id = ?`,
+      prev.kind,
+      prev.quietDays,
+      prev.targetDate,
+      prev.timeOfDay,
+      prev.contactId,
+      prev.contactLabel,
+      prev.anySender ? 1 : 0,
+      prev.reminderText,
+      prev.expiresOn,
+      prev.fallbackFromMail ? 1 : 0,
+      prev.movedToMorning ? 1 : 0,
+      new Date(nowMs).toISOString(),
+      watchId,
+    );
+    return JSON.stringify(toJson(WatchRuleSchema, toWatchProto(workspaceId, loadWatch(sql, watchId)!)));
+  }
   if (current.state === WatchState.ACTIVE || current.state === WatchState.STOPPED) {
     sql.exec(
-      "UPDATE watch_rule SET state = ?, revision = revision + 1, updated_at = ? WHERE watch_id = ?",
+      "UPDATE watch_rule SET state = ?, previous_json = '', revision = revision + 1, updated_at = ? WHERE watch_id = ?",
       WatchState.UNDONE,
       new Date(nowMs).toISOString(),
       watchId,
@@ -440,337 +524,67 @@ export function undoCreateWatch(sql: SqlExecutor, workspaceId: string, watchId: 
   return JSON.stringify(toJson(WatchRuleSchema, toWatchProto(workspaceId, loadWatch(sql, watchId)!)));
 }
 
-function lastActivitySummary(sql: SqlExecutor, brandId: string, dealId: string, lastDay: string): string {
-  if (lastDay === "") return "這段期間沒有新的會議、紀錄或來信。";
-  const note = rowsOf(
-    sql,
-    `SELECT n.text FROM deal_note n JOIN deal d ON d.deal_id = n.deal_id
-      WHERE d.brand_id = ? AND (? = '' OR n.deal_id = ?) AND n.occurred_on = ?
-      ORDER BY n.rowid DESC LIMIT 1`,
-    brandId,
-    dealId,
-    dealId,
-    lastDay,
-  )[0];
-  if (note !== undefined) return `上次是 ${formatShortDay(lastDay)} ${clip(textOf(note, "text"), 40)}。`;
-  const mail = rowsOf(
-    sql,
-    `SELECT sender_name, summary, excerpt FROM mail_record
-      WHERE brand_id = ? AND day = ?
-      ORDER BY received_ms DESC LIMIT 1`,
-    brandId,
-    lastDay,
-  )[0];
-  if (mail !== undefined) {
-    const snippet = clip(textOf(mail, "summary") || textOf(mail, "excerpt"), 36);
-    return snippet === "" ? `上次是 ${formatShortDay(lastDay)} 有來信往來。` : `上次是 ${formatShortDay(lastDay)} 來信：${snippet}`;
-  }
-  return `上次往來是 ${formatShortDay(lastDay)}。`;
-}
+export type WatchOpKind = "create" | "update" | "stop" | "resume" | "undo" | "meeting";
+export type WatchOpReceiptName =
+  | "watch_create"
+  | "watch_update"
+  | "watch_stop"
+  | "watch_resume"
+  | "watch_undo_create"
+  | "watch_trigger_meeting";
+export type WatchOpBody =
+  | CheckedBody<typeof CreateWatchRequestSchema>
+  | CheckedBody<typeof UpdateWatchRequestSchema>
+  | CheckedBody<typeof WatchMutationRequestSchema>
+  | CheckedBody<typeof TriggerMeetingWatchRequestSchema>;
 
-/** 結束已成交／未成交／已刪除商機的追蹤，以及已超過結束日仍未發生的追蹤（早報說一句）。 */
-export function settleClosedAndExpiredWatches(sql: SqlExecutor, nowMs: number): number {
-  const today = watchDay(nowMs);
-  const nowIso = new Date(nowMs).toISOString();
-  const active = rowsOf(sql, `${SELECT_WATCH} WHERE w.state = ?`, WatchState.ACTIVE).map(rowToWatch);
-  let settled = 0;
-  for (const watch of active) {
-    if (watch.dealId !== "") {
-      const deal = rowsOf(sql, "SELECT stage FROM deal WHERE deal_id = ?", watch.dealId)[0];
-      if (deal === undefined || isClosedStage(Number(deal["stage"]) as DealStage)) {
-        sql.exec(
-          "UPDATE watch_rule SET state = ?, settled_day = ?, revision = revision + 1, updated_at = ? WHERE watch_id = ?",
-          WatchState.DEAL_CLOSED,
-          today,
-          nowIso,
-          watch.watchId,
-        );
-        settled += 1;
-        continue;
-      }
-    }
-    const brandExists = rowsOf(sql, "SELECT brand_id FROM brand WHERE brand_id = ?", watch.brandId)[0];
-    if (brandExists === undefined) {
-      sql.exec(
-        "UPDATE watch_rule SET state = ?, settled_day = ?, revision = revision + 1, updated_at = ? WHERE watch_id = ?",
-        WatchState.DEAL_CLOSED,
-        today,
-        nowIso,
-        watch.watchId,
-      );
-      settled += 1;
-      continue;
-    }
-    if (watch.kind !== WatchKind.AT_TIME && watch.expiresOn !== "" && today > watch.expiresOn) {
-      sql.exec(
-        "UPDATE watch_rule SET state = ?, settled_day = ?, revision = revision + 1, updated_at = ? WHERE watch_id = ?",
-        WatchState.EXPIRED,
-        today,
-        nowIso,
-        watch.watchId,
-      );
-      settled += 1;
-      continue;
-    }
-    if (watch.kind === WatchKind.AT_TIME && watch.timeOfDay === "" && today > watch.targetDate) {
-      sql.exec(
-        "UPDATE watch_rule SET state = ?, settled_day = ?, revision = revision + 1, updated_at = ? WHERE watch_id = ?",
-        WatchState.EXPIRED,
-        today,
-        nowIso,
-        watch.watchId,
-      );
-      settled += 1;
-    }
-  }
-  return settled;
-}
-
-/** 計算時間類追蹤（幾天沒動靜、指定日期與時間）；完全不用模型，可重複呼叫。 */
-export function evaluateTimeWatches(sql: SqlExecutor, nowMs: number): number {
-  settleClosedAndExpiredWatches(sql, nowMs);
-  const today = watchDay(nowMs);
-  const nowIso = new Date(nowMs).toISOString();
-  const active = rowsOf(
-    sql,
-    `${SELECT_WATCH} WHERE w.state = ? AND w.kind IN (?, ?)`,
-    WatchState.ACTIVE,
-    WatchKind.QUIET_DAYS,
-    WatchKind.AT_TIME,
-  ).map(rowToWatch);
-  if (active.length === 0) return 0;
-  const contacts = lastContacts(sql, nowMs);
-  let triggered = 0;
-  for (const watch of active) {
-    const label = watch.brandName || "這一家";
-    if (watch.kind === WatchKind.QUIET_DAYS) {
-      const last = contacts.get(watch.brandId) ?? "";
-      const baseline = last !== "" ? last : watchDay(Date.parse(watch.createdAt));
-      const elapsed = daysBetween(baseline, today);
-      if (elapsed >= watch.quietDays) {
-        const title = `${label} ${elapsed} 天沒有新往來`;
-        const body = lastActivitySummary(sql, watch.brandId, watch.dealId, last);
-        sql.exec(
-          `UPDATE watch_rule
-              SET state = ?, triggered_at_ms = ?, trigger_title = ?, trigger_body = ?,
-                  revision = revision + 1, updated_at = ?
-            WHERE watch_id = ? AND state = ?`,
-          WatchState.TRIGGERED,
-          nowMs,
-          title,
-          body,
-          nowIso,
-          watch.watchId,
-          WatchState.ACTIVE,
-        );
-        triggered += 1;
-      }
-      continue;
-    }
-    if (watch.kind === WatchKind.AT_TIME) {
-      if (watch.timeOfDay === "") {
-        // 只說日期沒說幾點：當天 07:30 起觸發，手機併進早報那一則，不多響一次。
-        const morningMs = dayStartMs(watch.targetDate) + MORNING_HOUR_MS;
-        if (today === watch.targetDate && nowMs >= morningMs) {
-          const title = label;
-          const body = watch.reminderText || "今天有排定的提醒";
-          sql.exec(
-            `UPDATE watch_rule
-                SET state = ?, triggered_at_ms = ?, trigger_title = ?, trigger_body = ?,
-                    revision = revision + 1, updated_at = ?
-              WHERE watch_id = ? AND state = ?`,
-            WatchState.TRIGGERED,
-            morningMs,
-            title,
-            body,
-            nowIso,
-            watch.watchId,
-            WatchState.ACTIVE,
-          );
-          triggered += 1;
-        }
-        continue;
-      }
-      const targetMs = Date.parse(`${watch.targetDate}T${watch.timeOfDay}:00+08:00`);
-      if (Number.isFinite(targetMs) && nowMs >= targetMs) {
-        const title = label;
-        const body = watch.reminderText || "提醒時間到了";
-        sql.exec(
-          `UPDATE watch_rule
-              SET state = ?, triggered_at_ms = ?, trigger_title = ?, trigger_body = ?,
-                  revision = revision + 1, updated_at = ?
-            WHERE watch_id = ? AND state = ?`,
-          WatchState.TRIGGERED,
-          targetMs,
-          title,
-          body,
-          nowIso,
-          watch.watchId,
-          WatchState.ACTIVE,
-        );
-        triggered += 1;
-      }
-    }
-  }
-  return triggered;
-}
-
-/** 既有來信同步寫入客戶信時順手檢查（不另開輪詢）：只在來信晚於建立時間才觸發。 */
-export function triggerMailWatches(
-  sql: SqlExecutor,
-  event: {
-    readonly brandId: string;
-    readonly dealId: string;
-    readonly senderName: string;
-    readonly senderEmail: string;
-    readonly receivedMs: number;
-    readonly summary: string;
-    readonly nowMs: number;
-  },
-): number {
-  const watches = rowsOf(
-    sql,
-    `${SELECT_WATCH} WHERE w.state = ? AND w.kind = ? AND w.brand_id = ? AND (w.deal_id = '' OR w.deal_id = ?)`,
-    WatchState.ACTIVE,
-    WatchKind.MAIL_REPLY,
-    event.brandId,
-    event.dealId,
-  ).map(rowToWatch);
-  let count = 0;
-  const nowIso = new Date(event.nowMs).toISOString();
-  for (const watch of watches) {
-    const createdMs = Date.parse(watch.createdAt);
-    if (Number.isFinite(createdMs) && event.receivedMs < createdMs) continue;
-    const label = watch.brandName || "客戶";
-    const who = watch.contactLabel !== "" ? watch.contactLabel : "回信了";
-    const title = who.includes("回信") ? `${label}：${who}` : `${label}回信了`;
-    const body = clip(event.summary, MAX_TEXT_CHARS) || `${event.senderName || event.senderEmail} 剛回信。`;
-    sql.exec(
-      `UPDATE watch_rule
-          SET state = ?, triggered_at_ms = ?, trigger_title = ?, trigger_body = ?,
-              revision = revision + 1, updated_at = ?
-        WHERE watch_id = ? AND state = ?`,
-      WatchState.TRIGGERED,
-      event.receivedMs,
-      title,
-      body,
-      nowIso,
-      watch.watchId,
-      WatchState.ACTIVE,
-    );
-    count += 1;
-  }
-  return count;
-}
-
-/** 手機行事曆偵測到會議改時間或取消時上報（只收短摘要，不收地點、參加者、備註）。 */
-export function triggerMeetingWatch(
+/** 統一分派六種幫我盯著寫入，讓 WorkspaceDO 保持精簡可讀。 */
+export function runWatchOp(
   sql: SqlExecutor,
   workspaceId: string,
+  op: WatchOpKind,
   watchId: string,
-  req: TriggerMeetingWatchRequest,
+  raw: WatchOpBody,
   nowMs: number,
+  gmailConnected: () => boolean,
+  withReceipt: (name: WatchOpReceiptName, clientMutationId: string, entityId: string, baseRev: number, fn: () => string) => string,
 ): string {
-  const current = loadWatch(sql, watchId);
-  if (current === null) throw ApiError.notFound("找不到這筆追蹤");
-  if (current.kind !== WatchKind.MEETING_CHANGED) throw ApiError.badRequest("這筆追蹤不是會議異動類型");
-  if (current.state === WatchState.ACTIVE) {
-    const cancelled = req.changeKind === "cancelled";
-    const label = current.brandName || "這一家";
-    const title = cancelled ? `${label}會議已取消` : `${label}會議改時間`;
-    const body = clip(req.changeSummary, MAX_TEXT_CHARS) || (cancelled ? "這場會議已經取消。" : "這場會議的時間有異動。");
-    const atMs = Number(req.occurredAtMs) > 0 ? Number(req.occurredAtMs) : nowMs;
-    sql.exec(
-      `UPDATE watch_rule
-          SET state = ?, triggered_at_ms = ?, trigger_title = ?, trigger_body = ?,
-              revision = revision + 1, updated_at = ?
-        WHERE watch_id = ? AND state = ?`,
-      WatchState.TRIGGERED,
-      atMs,
-      title,
-      body,
-      new Date(nowMs).toISOString(),
-      watchId,
-      WatchState.ACTIVE,
-    );
-  }
-  return JSON.stringify(toJson(WatchRuleSchema, toWatchProto(workspaceId, loadWatch(sql, watchId)!)));
-}
-
-/** 列出正在盯、以及最近 7 天剛觸發的（讓手機不漏通知，用共用 ToldNotices 去重）。 */
-export function listWatches(sql: SqlExecutor, workspaceId: string, nowMs: number): WatchRow[] {
-  evaluateTimeWatches(sql, nowMs);
-  const cutoff = nowMs - RECENT_TRIGGERED_MS;
-  return rowsOf(
-    sql,
-    `${SELECT_WATCH}
-      WHERE w.state = ? OR (w.state = ? AND w.triggered_at_ms >= ?)
-      ORDER BY CASE WHEN w.state = ? THEN 0 ELSE 1 END, w.rowid DESC`,
-    WatchState.ACTIVE,
-    WatchState.TRIGGERED,
-    cutoff,
-    WatchState.ACTIVE,
-  ).map(rowToWatch);
-}
-
-export function listWatchesJson(sql: SqlExecutor, workspaceId: string, nowMs: number): string {
-  const watches = listWatches(sql, workspaceId, nowMs).map((row) => toWatchProto(workspaceId, row));
-  return JSON.stringify(toJson(WatchListResponseSchema, create(WatchListResponseSchema, { workspaceId, watches })));
-}
-
-export function listActiveWatches(sql: SqlExecutor): WatchRow[] {
-  return rowsOf(sql, `${SELECT_WATCH} WHERE w.state = ? ORDER BY w.rowid DESC`, WatchState.ACTIVE).map(rowToWatch);
-}
-
-/** 早報要交代的盯著結果：今天到期沒發生、商機結束自動停掉。 */
-export function pendingWatchBriefNotices(sql: SqlExecutor, nowMs: number): WatchBriefNotice[] {
-  evaluateTimeWatches(sql, nowMs);
-  const today = watchDay(nowMs);
-  const rows = rowsOf(
-    sql,
-    `${SELECT_WATCH} WHERE w.state IN (?, ?) AND w.settled_day = ? ORDER BY w.rowid`,
-    WatchState.EXPIRED,
-    WatchState.DEAL_CLOSED,
-    today,
-  ).map(rowToWatch);
-  return rows.map((watch) => {
-    const label = watch.brandName || "這一家";
-    const message =
-      watch.state === WatchState.DEAL_CLOSED
-        ? `${label}商機已結束，已停止追蹤。`
-        : `${label}盯到今天，沒有發生。`;
-    return create(WatchBriefNoticeSchema, {
-      watchId: watch.watchId,
-      brandName: watch.brandName,
-      dealName: watch.dealName,
-      reason: watch.state,
-      message,
-    });
-  });
-}
-
-/** 下一次時間類追蹤需要醒來的時間；沒 active 追蹤回 null。 */
-export function nextWatchAlarmMs(sql: SqlExecutor, nowMs: number): number | null {
-  const active = listActiveWatches(sql);
-  if (active.length === 0) return null;
-  const today = watchDay(nowMs);
-  let earliest: number | null = null;
-  const consider = (ms: number): void => {
-    if (!Number.isFinite(ms)) return;
-    const target = Math.max(nowMs + 1000, ms);
-    earliest = earliest === null ? target : Math.min(earliest, target);
-  };
-  for (const watch of active) {
-    if (watch.kind === WatchKind.AT_TIME) {
-      if (watch.timeOfDay !== "") {
-        consider(Date.parse(`${watch.targetDate}T${watch.timeOfDay}:00+08:00`));
-      } else {
-        consider(dayStartMs(watch.targetDate) + MORNING_HOUR_MS);
-      }
-    } else {
-      const morning = dayStartMs(today) + MORNING_HOUR_MS;
-      consider(nowMs < morning ? morning : morning + DAY);
+  switch (op) {
+    case "create": {
+      const req = openBody(CreateWatchRequestSchema, raw as CheckedBody<typeof CreateWatchRequestSchema>);
+      return withReceipt("watch_create", req.clientMutationId, req.brandId, 0, () =>
+        createOrMergeWatch(sql, workspaceId, req, nowMs, gmailConnected()).json,
+      );
+    }
+    case "update": {
+      const req = openBody(UpdateWatchRequestSchema, raw as CheckedBody<typeof UpdateWatchRequestSchema>);
+      return withReceipt("watch_update", req.clientMutationId, watchId, Number(req.baseRevision), () =>
+        updateWatch(sql, workspaceId, watchId, req, nowMs, gmailConnected()),
+      );
+    }
+    case "stop": {
+      const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>);
+      return withReceipt("watch_stop", req.clientMutationId, watchId, 0, () =>
+        stopWatch(sql, workspaceId, watchId, nowMs),
+      );
+    }
+    case "resume": {
+      const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>);
+      return withReceipt("watch_resume", req.clientMutationId, watchId, 0, () =>
+        resumeWatch(sql, workspaceId, watchId, nowMs),
+      );
+    }
+    case "undo": {
+      const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>);
+      return withReceipt("watch_undo_create", req.clientMutationId, watchId, 0, () =>
+        undoCreateWatch(sql, workspaceId, watchId, nowMs),
+      );
+    }
+    case "meeting": {
+      const req = openBody(TriggerMeetingWatchRequestSchema, raw as CheckedBody<typeof TriggerMeetingWatchRequestSchema>);
+      return withReceipt("watch_trigger_meeting", req.clientMutationId, watchId, 0, () =>
+        triggerMeetingWatch(sql, workspaceId, watchId, req, nowMs),
+      );
     }
   }
-  return earliest;
 }

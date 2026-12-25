@@ -38,6 +38,7 @@ private static final long serialVersionUID = 0L;
     timeOfDay_ = "";
     contactLabel_ = "";
     expiresOn_ = "";
+    contactId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -288,6 +289,45 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int CONTACT_ID_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object contactId_ = "";
+  /**
+   * <code>string contact_id = 9 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  @java.lang.Override
+  public java.lang.String getContactId() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      contactId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <code>string contact_id = 9 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getContactIdBytes() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      contactId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -326,6 +366,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(expiresOn_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 8, expiresOn_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 9, contactId_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -362,6 +405,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(expiresOn_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(8, expiresOn_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(9, contactId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -392,6 +438,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getContactLabel())) return false;
     if (!getExpiresOn()
         .equals(other.getExpiresOn())) return false;
+    if (!getContactId()
+        .equals(other.getContactId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -420,6 +468,8 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getContactLabel().hashCode();
     hash = (37 * hash) + EXPIRES_ON_FIELD_NUMBER;
     hash = (53 * hash) + getExpiresOn().hashCode();
+    hash = (37 * hash) + CONTACT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getContactId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -563,6 +613,7 @@ private static final long serialVersionUID = 0L;
       timeOfDay_ = "";
       contactLabel_ = "";
       expiresOn_ = "";
+      contactId_ = "";
       return this;
     }
 
@@ -620,6 +671,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.expiresOn_ = expiresOn_;
       }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.contactId_ = contactId_;
+      }
     }
 
     @java.lang.Override
@@ -666,6 +720,11 @@ private static final long serialVersionUID = 0L;
       if (!other.getExpiresOn().isEmpty()) {
         expiresOn_ = other.expiresOn_;
         bitField0_ |= 0x00000080;
+        onChanged();
+      }
+      if (!other.getContactId().isEmpty()) {
+        contactId_ = other.contactId_;
+        bitField0_ |= 0x00000100;
         onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
@@ -734,6 +793,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 66
+            case 74: {
+              contactId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1222,6 +1286,78 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       expiresOn_ = value;
       bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object contactId_ = "";
+    /**
+     * <code>string contact_id = 9 [json_name = "contactId"];</code>
+     * @return The contactId.
+     */
+    public java.lang.String getContactId() {
+      java.lang.Object ref = contactId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        contactId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <code>string contact_id = 9 [json_name = "contactId"];</code>
+     * @return The bytes for contactId.
+     */
+    public com.google.protobuf.ByteString
+        getContactIdBytes() {
+      java.lang.Object ref = contactId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        contactId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <code>string contact_id = 9 [json_name = "contactId"];</code>
+     * @param value The contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      contactId_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string contact_id = 9 [json_name = "contactId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearContactId() {
+      contactId_ = getDefaultInstance().getContactId();
+      bitField0_ = (bitField0_ & ~0x00000100);
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>string contact_id = 9 [json_name = "contactId"];</code>
+     * @param value The bytes for contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      contactId_ = value;
+      bitField0_ |= 0x00000100;
       onChanged();
       return this;
     }

@@ -680,6 +680,8 @@ const V32: readonly MigrationStep[] = [
      target_date TEXT NOT NULL DEFAULT '',
      time_of_day TEXT NOT NULL DEFAULT '',
      contact_label TEXT NOT NULL DEFAULT '',
+     contact_id TEXT NOT NULL DEFAULT '',
+     any_sender INTEGER NOT NULL DEFAULT 0,
      reminder_text TEXT NOT NULL DEFAULT '',
      expires_on TEXT NOT NULL,
      revision INTEGER NOT NULL,
@@ -688,9 +690,11 @@ const V32: readonly MigrationStep[] = [
      triggered_at_ms INTEGER NOT NULL DEFAULT 0,
      trigger_title TEXT NOT NULL DEFAULT '',
      trigger_body TEXT NOT NULL DEFAULT '',
+     trigger_mail_id TEXT NOT NULL DEFAULT '',
      fallback_from_mail INTEGER NOT NULL DEFAULT 0,
      moved_to_morning INTEGER NOT NULL DEFAULT 0,
-     settled_day TEXT NOT NULL DEFAULT ''
+     settled_day TEXT NOT NULL DEFAULT '',
+     previous_json TEXT NOT NULL DEFAULT ''
    )`,
   `CREATE INDEX IF NOT EXISTS watch_rule_state ON watch_rule (state)`,
   `CREATE INDEX IF NOT EXISTS watch_rule_brand ON watch_rule (brand_id)`,

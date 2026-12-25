@@ -503,6 +503,81 @@ public object WatchRuleKt {
     public fun clearMovedToMorning() {
       _builder.clearMovedToMorning()
     }
+
+    /**
+     * ```
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * ```
+     *
+     * `string contact_id = 23 [json_name = "contactId"];`
+     */
+    public var contactId: kotlin.String
+      @kotlin.jvm.JvmName("getContactId")
+        get() = _builder.contactId
+      @kotlin.jvm.JvmName("setContactId")
+        set(value) {
+        _builder.contactId = value
+      }
+    /**
+     * ```
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * ```
+     *
+     * `string contact_id = 23 [json_name = "contactId"];`
+     */
+    public fun clearContactId() {
+      _builder.clearContactId()
+    }
+
+    /**
+     * ```
+     * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+     * ```
+     *
+     * `bool any_sender = 24 [json_name = "anySender"];`
+     */
+    public var anySender: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAnySender")
+        get() = _builder.anySender
+      @kotlin.jvm.JvmName("setAnySender")
+        set(value) {
+        _builder.anySender = value
+      }
+    /**
+     * ```
+     * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+     * ```
+     *
+     * `bool any_sender = 24 [json_name = "anySender"];`
+     */
+    public fun clearAnySender() {
+      _builder.clearAnySender()
+    }
+
+    /**
+     * ```
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * ```
+     *
+     * `string trigger_mail_id = 25 [json_name = "triggerMailId"];`
+     */
+    public var triggerMailId: kotlin.String
+      @kotlin.jvm.JvmName("getTriggerMailId")
+        get() = _builder.triggerMailId
+      @kotlin.jvm.JvmName("setTriggerMailId")
+        set(value) {
+        _builder.triggerMailId = value
+      }
+    /**
+     * ```
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * ```
+     *
+     * `string trigger_mail_id = 25 [json_name = "triggerMailId"];`
+     */
+    public fun clearTriggerMailId() {
+      _builder.clearTriggerMailId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

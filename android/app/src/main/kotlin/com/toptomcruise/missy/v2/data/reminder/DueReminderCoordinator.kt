@@ -89,7 +89,10 @@ class DueReminderCoordinator(
     }
 
     @Synchronized
-    fun run(): Outcome {
+    fun run(
+        watchItems: List<com.toptomcruise.missy.v2.WatchRule> = emptyList(),
+        onWatchesShown: (List<com.toptomcruise.missy.v2.WatchRule>) -> Unit = {},
+    ): Outcome {
         val now = clock.nowMs()
         // 沒有早報可拿的帳號用不到起算時刻，不寫。
         if (brief?.available() == true && (ownerSinceMs != null || vault.setting(KEY_SINCE) == null)) {
@@ -100,7 +103,7 @@ class DueReminderCoordinator(
         for (item in plan.start) vault.putDueReminder(item.todoId, item.dueDate, DueReminderState.PENDING)
         for (item in plan.skip) vault.putDueReminder(item.todoId, item.dueDate, DueReminderState.SKIPPED)
         refreshPosted(now)
-        val morning = ring(plan, now)
+        val morning = ring(plan, now, watchItems, onWatchesShown)
         // 直接更新同一個 PendingIntent：先 cancel 再排，中途被殺會兩頭空。
         val next = listOfNotNull(plan.nextAtMs, morning.retryAtMs, nextMorning(now)).minOrNull()
         if (next != null) alarms.scheduleAt(next) else alarms.cancel()
@@ -114,7 +117,12 @@ class DueReminderCoordinator(
         alarms.scheduleAt(epochMs)
     }
 
-    private fun ring(plan: DueReminderPlan, now: Long): Ring {
+    private fun ring(
+        plan: DueReminderPlan,
+        now: Long,
+        watchItems: List<com.toptomcruise.missy.v2.WatchRule> = emptyList(),
+        onWatchesShown: (List<com.toptomcruise.missy.v2.WatchRule>) -> Unit = {},
+    ): Ring {
         val today = dayOf(now)
         val rang = toldNotices.has(morningKey(today))
         val open = briefOpen(now)
@@ -134,24 +142,30 @@ class DueReminderCoordinator(
         }
         if (rang) {
             // 今天已經響過：晚到的併進還貼著的那一則（不出聲）；滑掉了就不再打擾。
-            if (due.isEmpty()) return Ring()
+            if (due.isEmpty() && watchItems.isEmpty()) return Ring()
             val current = posted.read()?.takeIf { it.day == today.toString() && notifier.showing(it.day) }
             if (current == null) {
                 skip(due)
                 return Ring()
             }
             val kept = current.due.mapNotNull(::itemOf)
-            val notice = MorningNotice(current.day, (kept + due).distinctBy { it.key }, if (current.chase.isEmpty()) null else chaseOf(snapshot))
+            val notice = MorningNotice(
+                current.day,
+                (kept + due).distinctBy { it.key },
+                if (current.chase.isEmpty()) null else chaseOf(snapshot),
+                watchItems,
+            )
             notifier.notify(notice)
             vault.atomically {
                 posted.write(notice)
                 due.forEach(::shown)
             }
+            if (watchItems.isNotEmpty()) onWatchesShown(watchItems)
             return Ring(fired = due.size)
         }
         val pending = open && brief?.fetchedSince(morningOf(today)) == false
-        if (due.isEmpty() && chase == null && !pending) {
-            // 沒有要追的、也沒有到期的：今天早上的早報到此為止。
+        if (due.isEmpty() && chase == null && watchItems.isEmpty() && !pending) {
+            // 沒有要追的、沒有到期的、也沒有盯著提醒：今天早上的早報到此為止。
             if (open) settle(today)
             return Ring()
         }
@@ -163,10 +177,10 @@ class DueReminderCoordinator(
         )
         if (verdict is NoticeRule.Verdict.Wait) return Ring(retryAtMs = verdict.atMs)
         if (verdict != NoticeRule.Verdict.Ring) return Ring()
-        // 沒拿到早報又沒有到期的：晚一點再拿。
-        if (due.isEmpty() && chase == null) return Ring(retryAtMs = now + FETCH_RETRY_MS)
+        // 沒拿到早報又沒有到期或盯著提醒：晚一點再拿。
+        if (due.isEmpty() && chase == null && watchItems.isEmpty()) return Ring(retryAtMs = now + FETCH_RETRY_MS)
 
-        val notice = MorningNotice(today.toString(), due, chase)
+        val notice = MorningNotice(today.toString(), due, chase, watchItems)
         posted.read()?.takeIf { it.day != notice.day }?.let { notifier.dismiss(it.day) }
         notifier.notify(notice)
         vault.atomically {
@@ -175,6 +189,7 @@ class DueReminderCoordinator(
             posted.write(notice)
             due.forEach(::shown)
         }
+        if (watchItems.isNotEmpty()) onWatchesShown(watchItems)
         return Ring(fired = due.size)
     }
 

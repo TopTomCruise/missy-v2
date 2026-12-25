@@ -174,6 +174,23 @@ public object UpdateWatchRequestKt {
     public fun clearExpiresOn() {
       _builder.clearExpiresOn()
     }
+
+    /**
+     * `string contact_id = 9 [json_name = "contactId"];`
+     */
+    public var contactId: kotlin.String
+      @kotlin.jvm.JvmName("getContactId")
+        get() = _builder.contactId
+      @kotlin.jvm.JvmName("setContactId")
+        set(value) {
+        _builder.contactId = value
+      }
+    /**
+     * `string contact_id = 9 [json_name = "contactId"];`
+     */
+    public fun clearContactId() {
+      _builder.clearContactId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

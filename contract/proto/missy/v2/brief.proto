@@ -52,6 +52,7 @@ message PendingMailItem {
   string received_on = 5; // YYYY-MM-DD（Asia/Taipei）
   string excerpt = 6; // 一句重點（不含全文）
   repeated PendingMailCandidate candidates = 7;
+  bool excerpt_is_summary = 8; // true＝Missy 整理的一句重點，false＝客戶原話開頭
 }
 
 enum PendingMailActionKind {

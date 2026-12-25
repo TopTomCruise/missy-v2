@@ -206,6 +206,7 @@ internal class ChatController(
             if (entry.state == ChatState.RENAME_PICK || entry.state == ChatState.RENAMING) applyRename(data, entry)
             return
         }
+        ChatWatches.parsePick(pending)?.let { ChatWatches.pickContact(data, watches, slot, it, clock()); return }
         val child = when (parse(pending)?.actionsList?.firstOrNull()?.fieldsCase) {
             ChatAction.FieldsCase.TODO_ADD -> todos
             ChatAction.FieldsCase.CONTACT_CREATE -> contacts

@@ -313,4 +313,54 @@ public interface WatchRuleOrBuilder extends
    * @return The movedToMorning.
    */
   boolean getMovedToMorning();
+
+  /**
+   * <pre>
+   * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+   * </pre>
+   *
+   * <code>string contact_id = 23 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  java.lang.String getContactId();
+  /**
+   * <pre>
+   * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+   * </pre>
+   *
+   * <code>string contact_id = 23 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  com.google.protobuf.ByteString
+      getContactIdBytes();
+
+  /**
+   * <pre>
+   * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+   * </pre>
+   *
+   * <code>bool any_sender = 24 [json_name = "anySender"];</code>
+   * @return The anySender.
+   */
+  boolean getAnySender();
+
+  /**
+   * <pre>
+   * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+   * </pre>
+   *
+   * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+   * @return The triggerMailId.
+   */
+  java.lang.String getTriggerMailId();
+  /**
+   * <pre>
+   * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+   * </pre>
+   *
+   * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+   * @return The bytes for triggerMailId.
+   */
+  com.google.protobuf.ByteString
+      getTriggerMailIdBytes();
 }

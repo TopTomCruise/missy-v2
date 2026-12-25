@@ -45,6 +45,8 @@ private static final long serialVersionUID = 0L;
     updatedAt_ = "";
     triggerTitle_ = "";
     triggerBody_ = "";
+    contactId_ = "";
+    triggerMailId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -808,6 +810,115 @@ private static final long serialVersionUID = 0L;
     return movedToMorning_;
   }
 
+  public static final int CONTACT_ID_FIELD_NUMBER = 23;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object contactId_ = "";
+  /**
+   * <pre>
+   * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+   * </pre>
+   *
+   * <code>string contact_id = 23 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  @java.lang.Override
+  public java.lang.String getContactId() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      contactId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+   * </pre>
+   *
+   * <code>string contact_id = 23 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getContactIdBytes() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      contactId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int ANY_SENDER_FIELD_NUMBER = 24;
+  private boolean anySender_ = false;
+  /**
+   * <pre>
+   * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+   * </pre>
+   *
+   * <code>bool any_sender = 24 [json_name = "anySender"];</code>
+   * @return The anySender.
+   */
+  @java.lang.Override
+  public boolean getAnySender() {
+    return anySender_;
+  }
+
+  public static final int TRIGGER_MAIL_ID_FIELD_NUMBER = 25;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object triggerMailId_ = "";
+  /**
+   * <pre>
+   * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+   * </pre>
+   *
+   * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+   * @return The triggerMailId.
+   */
+  @java.lang.Override
+  public java.lang.String getTriggerMailId() {
+    java.lang.Object ref = triggerMailId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      triggerMailId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+   * </pre>
+   *
+   * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+   * @return The bytes for triggerMailId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getTriggerMailIdBytes() {
+    java.lang.Object ref = triggerMailId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      triggerMailId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -887,6 +998,15 @@ private static final long serialVersionUID = 0L;
     }
     if (movedToMorning_ != false) {
       output.writeBool(22, movedToMorning_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 23, contactId_);
+    }
+    if (anySender_ != false) {
+      output.writeBool(24, anySender_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(triggerMailId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 25, triggerMailId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -970,6 +1090,16 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(22, movedToMorning_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(23, contactId_);
+    }
+    if (anySender_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(24, anySender_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(triggerMailId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(25, triggerMailId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1027,6 +1157,12 @@ private static final long serialVersionUID = 0L;
         != other.getFallbackFromMail()) return false;
     if (getMovedToMorning()
         != other.getMovedToMorning()) return false;
+    if (!getContactId()
+        .equals(other.getContactId())) return false;
+    if (getAnySender()
+        != other.getAnySender()) return false;
+    if (!getTriggerMailId()
+        .equals(other.getTriggerMailId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1086,6 +1222,13 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + MOVED_TO_MORNING_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getMovedToMorning());
+    hash = (37 * hash) + CONTACT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getContactId().hashCode();
+    hash = (37 * hash) + ANY_SENDER_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAnySender());
+    hash = (37 * hash) + TRIGGER_MAIL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getTriggerMailId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1239,6 +1382,9 @@ private static final long serialVersionUID = 0L;
       triggerBody_ = "";
       fallbackFromMail_ = false;
       movedToMorning_ = false;
+      contactId_ = "";
+      anySender_ = false;
+      triggerMailId_ = "";
       return this;
     }
 
@@ -1337,6 +1483,15 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00200000) != 0)) {
         result.movedToMorning_ = movedToMorning_;
+      }
+      if (((from_bitField0_ & 0x00400000) != 0)) {
+        result.contactId_ = contactId_;
+      }
+      if (((from_bitField0_ & 0x00800000) != 0)) {
+        result.anySender_ = anySender_;
+      }
+      if (((from_bitField0_ & 0x01000000) != 0)) {
+        result.triggerMailId_ = triggerMailId_;
       }
     }
 
@@ -1447,6 +1602,19 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getMovedToMorning() != false) {
         setMovedToMorning(other.getMovedToMorning());
+      }
+      if (!other.getContactId().isEmpty()) {
+        contactId_ = other.contactId_;
+        bitField0_ |= 0x00400000;
+        onChanged();
+      }
+      if (other.getAnySender() != false) {
+        setAnySender(other.getAnySender());
+      }
+      if (!other.getTriggerMailId().isEmpty()) {
+        triggerMailId_ = other.triggerMailId_;
+        bitField0_ |= 0x01000000;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -1584,6 +1752,21 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00200000;
               break;
             } // case 176
+            case 186: {
+              contactId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00400000;
+              break;
+            } // case 186
+            case 192: {
+              anySender_ = input.readBool();
+              bitField0_ |= 0x00800000;
+              break;
+            } // case 192
+            case 202: {
+              triggerMailId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x01000000;
+              break;
+            } // case 202
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3127,6 +3310,234 @@ private static final long serialVersionUID = 0L;
     public Builder clearMovedToMorning() {
       bitField0_ = (bitField0_ & ~0x00200000);
       movedToMorning_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object contactId_ = "";
+    /**
+     * <pre>
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * </pre>
+     *
+     * <code>string contact_id = 23 [json_name = "contactId"];</code>
+     * @return The contactId.
+     */
+    public java.lang.String getContactId() {
+      java.lang.Object ref = contactId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        contactId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * </pre>
+     *
+     * <code>string contact_id = 23 [json_name = "contactId"];</code>
+     * @return The bytes for contactId.
+     */
+    public com.google.protobuf.ByteString
+        getContactIdBytes() {
+      java.lang.Object ref = contactId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        contactId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * </pre>
+     *
+     * <code>string contact_id = 23 [json_name = "contactId"];</code>
+     * @param value The contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      contactId_ = value;
+      bitField0_ |= 0x00400000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * </pre>
+     *
+     * <code>string contact_id = 23 [json_name = "contactId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearContactId() {
+      contactId_ = getDefaultInstance().getContactId();
+      bitField0_ = (bitField0_ & ~0x00400000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+     * </pre>
+     *
+     * <code>string contact_id = 23 [json_name = "contactId"];</code>
+     * @param value The bytes for contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      contactId_ = value;
+      bitField0_ |= 0x00400000;
+      onChanged();
+      return this;
+    }
+
+    private boolean anySender_ ;
+    /**
+     * <pre>
+     * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+     * </pre>
+     *
+     * <code>bool any_sender = 24 [json_name = "anySender"];</code>
+     * @return The anySender.
+     */
+    @java.lang.Override
+    public boolean getAnySender() {
+      return anySender_;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+     * </pre>
+     *
+     * <code>bool any_sender = 24 [json_name = "anySender"];</code>
+     * @param value The anySender to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnySender(boolean value) {
+
+      anySender_ = value;
+      bitField0_ |= 0x00800000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+     * </pre>
+     *
+     * <code>bool any_sender = 24 [json_name = "anySender"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAnySender() {
+      bitField0_ = (bitField0_ & ~0x00800000);
+      anySender_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object triggerMailId_ = "";
+    /**
+     * <pre>
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * </pre>
+     *
+     * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+     * @return The triggerMailId.
+     */
+    public java.lang.String getTriggerMailId() {
+      java.lang.Object ref = triggerMailId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        triggerMailId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * </pre>
+     *
+     * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+     * @return The bytes for triggerMailId.
+     */
+    public com.google.protobuf.ByteString
+        getTriggerMailIdBytes() {
+      java.lang.Object ref = triggerMailId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        triggerMailId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * </pre>
+     *
+     * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+     * @param value The triggerMailId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTriggerMailId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      triggerMailId_ = value;
+      bitField0_ |= 0x01000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * </pre>
+     *
+     * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearTriggerMailId() {
+      triggerMailId_ = getDefaultInstance().getTriggerMailId();
+      bitField0_ = (bitField0_ & ~0x01000000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+     * </pre>
+     *
+     * <code>string trigger_mail_id = 25 [json_name = "triggerMailId"];</code>
+     * @param value The bytes for triggerMailId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTriggerMailIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      triggerMailId_ = value;
+      bitField0_ |= 0x01000000;
       onChanged();
       return this;
     }

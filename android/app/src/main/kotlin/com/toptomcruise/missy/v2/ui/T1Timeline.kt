@@ -136,7 +136,7 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
             TimelineKind.MAIL -> {
                 T1Text("來信", MissyType.micro)
                 SpineTitle(item.title)
-                if (item.excerpt.isNotEmpty()) T1Text("「${item.excerpt}」", MissyType.meta, MissyColors.pen)
+                if (item.excerpt.isNotEmpty()) MailSnippetText(item.excerpt, item.excerptIsSummary)
             }
             TimelineKind.UPDATE -> {
                 SpineTitle("更新狀況")

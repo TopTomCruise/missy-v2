@@ -121,6 +121,9 @@ class MorningBriefCoordinator(
     @Volatile
     private var answeredAtMs: Long? = null
 
+    @Volatile
+    private var expiryAckedDay: String? = null
+
     private fun changed() {
         changes.update { it + 1 }
         onChanged?.invoke()
@@ -293,6 +296,15 @@ class MorningBriefCoordinator(
             store(Cached(next, current.marks))
         }
         return true
+    }
+
+    /** 票 #466：畫面真的顯示過授權過期刪前提醒時呼叫一次，背景讀早報不會呼叫。 */
+    suspend fun ackGmailExpiryNotice(): Boolean {
+        val day = today()
+        if (expiryAckedDay == day) return true
+        val ok = runCatching { api.ackGmailExpiryNotice() }.getOrDefault(false)
+        if (ok) expiryAckedDay = day
+        return ok
     }
 
     /** 按下右滑、左滑或移除。這張已經有一筆在路上就回 null。 */

@@ -58,7 +58,7 @@ export function summarizeWatch(row: WatchRow): string {
       return row.reminderText !== "" ? `${when}，提醒你${row.reminderText}` : `${when}，提醒你`;
     }
     case WatchKind.MAIL_REPLY:
-      return `${row.contactLabel || "對方回信"}，就馬上告訴你`;
+      return row.anySender ? "這家任何人回信都會告訴你" : `${row.contactLabel || "對方回信"}，就馬上告訴你`;
     case WatchKind.MEETING_CHANGED:
       return "會議改時間或取消，就馬上告訴你";
     default:

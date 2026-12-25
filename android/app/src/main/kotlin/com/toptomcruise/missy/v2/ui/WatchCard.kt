@@ -64,7 +64,7 @@ object WatchCardDisplay {
             val what = watch.reminderText.ifBlank { "看一下這一家" }
             "$day $time，提醒你$what"
         }
-        WatchKind.WATCH_KIND_MAIL_REPLY -> "${watch.contactLabel.ifBlank { "對方回信" }}，就馬上告訴你"
+        WatchKind.WATCH_KIND_MAIL_REPLY -> if (watch.anySender) "這家任何人回信都會告訴你" else "${watch.contactLabel.ifBlank { "對方回信" }}，就馬上告訴你"
         WatchKind.WATCH_KIND_MEETING_CHANGED -> "會議改時間或取消，就馬上告訴你"
         else -> watch.reminderText.ifBlank { "追蹤中" }
     }
@@ -324,7 +324,7 @@ fun WatchCard(
                         }
                     }
                     WatchKind.WATCH_KIND_MAIL_REPLY, WatchKind.WATCH_KIND_MEETING_CHANGED -> {
-                        val replyLabel = watch.contactLabel.ifBlank { "對方回信" }
+                        val replyLabel = if (watch.anySender) "這家任何人回信" else watch.contactLabel.ifBlank { "對方回信" }
                         WatchOptionGroup("發生什麼") {
                             WatchChoiceChip(
                                 label = replyLabel,

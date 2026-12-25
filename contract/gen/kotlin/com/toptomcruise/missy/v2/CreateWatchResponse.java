@@ -29,6 +29,7 @@ private static final long serialVersionUID = 0L;
   }
   private CreateWatchResponse() {
     note_ = "";
+    contactCandidates_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -91,7 +92,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object note_ = "";
   /**
    * <pre>
-   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
    * </pre>
    *
    * <code>string note = 3 [json_name = "note"];</code>
@@ -112,7 +113,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+   * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
    * </pre>
    *
    * <code>string note = 3 [json_name = "note"];</code>
@@ -131,6 +132,67 @@ private static final long serialVersionUID = 0L;
     } else {
       return (com.google.protobuf.ByteString) ref;
     }
+  }
+
+  public static final int CONTACT_CANDIDATES_FIELD_NUMBER = 4;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate> contactCandidates_;
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate> getContactCandidatesList() {
+    return contactCandidates_;
+  }
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder> 
+      getContactCandidatesOrBuilderList() {
+    return contactCandidates_;
+  }
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  @java.lang.Override
+  public int getContactCandidatesCount() {
+    return contactCandidates_.size();
+  }
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.WatchContactCandidate getContactCandidates(int index) {
+    return contactCandidates_.get(index);
+  }
+  /**
+   * <pre>
+   * 對到兩位以上有信箱的聯絡人時給可按選項
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder getContactCandidatesOrBuilder(
+      int index) {
+    return contactCandidates_.get(index);
   }
 
   private byte memoizedIsInitialized = -1;
@@ -156,6 +218,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(note_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, note_);
     }
+    for (int i = 0; i < contactCandidates_.size(); i++) {
+      output.writeMessage(4, contactCandidates_.get(i));
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -175,6 +240,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(note_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(3, note_);
+    }
+    for (int i = 0; i < contactCandidates_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(4, contactCandidates_.get(i));
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -200,6 +269,8 @@ private static final long serialVersionUID = 0L;
         != other.getMerged()) return false;
     if (!getNote()
         .equals(other.getNote())) return false;
+    if (!getContactCandidatesList()
+        .equals(other.getContactCandidatesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -220,6 +291,10 @@ private static final long serialVersionUID = 0L;
         getMerged());
     hash = (37 * hash) + NOTE_FIELD_NUMBER;
     hash = (53 * hash) + getNote().hashCode();
+    if (getContactCandidatesCount() > 0) {
+      hash = (37 * hash) + CONTACT_CANDIDATES_FIELD_NUMBER;
+      hash = (53 * hash) + getContactCandidatesList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -351,6 +426,7 @@ private static final long serialVersionUID = 0L;
       if (com.google.protobuf.GeneratedMessage
               .alwaysUseFieldBuilders) {
         internalGetWatchFieldBuilder();
+        internalGetContactCandidatesFieldBuilder();
       }
     }
     @java.lang.Override
@@ -364,6 +440,13 @@ private static final long serialVersionUID = 0L;
       }
       merged_ = false;
       note_ = "";
+      if (contactCandidatesBuilder_ == null) {
+        contactCandidates_ = java.util.Collections.emptyList();
+      } else {
+        contactCandidates_ = null;
+        contactCandidatesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000008);
       return this;
     }
 
@@ -390,9 +473,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.CreateWatchResponse buildPartial() {
       com.toptomcruise.missy.v2.CreateWatchResponse result = new com.toptomcruise.missy.v2.CreateWatchResponse(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.CreateWatchResponse result) {
+      if (contactCandidatesBuilder_ == null) {
+        if (((bitField0_ & 0x00000008) != 0)) {
+          contactCandidates_ = java.util.Collections.unmodifiableList(contactCandidates_);
+          bitField0_ = (bitField0_ & ~0x00000008);
+        }
+        result.contactCandidates_ = contactCandidates_;
+      } else {
+        result.contactCandidates_ = contactCandidatesBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.CreateWatchResponse result) {
@@ -435,6 +531,32 @@ private static final long serialVersionUID = 0L;
         note_ = other.note_;
         bitField0_ |= 0x00000004;
         onChanged();
+      }
+      if (contactCandidatesBuilder_ == null) {
+        if (!other.contactCandidates_.isEmpty()) {
+          if (contactCandidates_.isEmpty()) {
+            contactCandidates_ = other.contactCandidates_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+          } else {
+            ensureContactCandidatesIsMutable();
+            contactCandidates_.addAll(other.contactCandidates_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.contactCandidates_.isEmpty()) {
+          if (contactCandidatesBuilder_.isEmpty()) {
+            contactCandidatesBuilder_.dispose();
+            contactCandidatesBuilder_ = null;
+            contactCandidates_ = other.contactCandidates_;
+            bitField0_ = (bitField0_ & ~0x00000008);
+            contactCandidatesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetContactCandidatesFieldBuilder() : null;
+          } else {
+            contactCandidatesBuilder_.addAllMessages(other.contactCandidates_);
+          }
+        }
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -479,6 +601,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 34: {
+              com.toptomcruise.missy.v2.WatchContactCandidate m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.WatchContactCandidate.parser(),
+                      extensionRegistry);
+              if (contactCandidatesBuilder_ == null) {
+                ensureContactCandidatesIsMutable();
+                contactCandidates_.add(m);
+              } else {
+                contactCandidatesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 34
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -664,7 +799,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object note_ = "";
     /**
      * <pre>
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * </pre>
      *
      * <code>string note = 3 [json_name = "note"];</code>
@@ -684,7 +819,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * </pre>
      *
      * <code>string note = 3 [json_name = "note"];</code>
@@ -705,7 +840,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * </pre>
      *
      * <code>string note = 3 [json_name = "note"];</code>
@@ -722,7 +857,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * </pre>
      *
      * <code>string note = 3 [json_name = "note"];</code>
@@ -736,7 +871,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上）
+     * 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
      * </pre>
      *
      * <code>string note = 3 [json_name = "note"];</code>
@@ -751,6 +886,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000004;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate> contactCandidates_ =
+      java.util.Collections.emptyList();
+    private void ensureContactCandidatesIsMutable() {
+      if (!((bitField0_ & 0x00000008) != 0)) {
+        contactCandidates_ = new java.util.ArrayList<com.toptomcruise.missy.v2.WatchContactCandidate>(contactCandidates_);
+        bitField0_ |= 0x00000008;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.WatchContactCandidate, com.toptomcruise.missy.v2.WatchContactCandidate.Builder, com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder> contactCandidatesBuilder_;
+
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate> getContactCandidatesList() {
+      if (contactCandidatesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(contactCandidates_);
+      } else {
+        return contactCandidatesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public int getContactCandidatesCount() {
+      if (contactCandidatesBuilder_ == null) {
+        return contactCandidates_.size();
+      } else {
+        return contactCandidatesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchContactCandidate getContactCandidates(int index) {
+      if (contactCandidatesBuilder_ == null) {
+        return contactCandidates_.get(index);
+      } else {
+        return contactCandidatesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder setContactCandidates(
+        int index, com.toptomcruise.missy.v2.WatchContactCandidate value) {
+      if (contactCandidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.set(index, value);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder setContactCandidates(
+        int index, com.toptomcruise.missy.v2.WatchContactCandidate.Builder builderForValue) {
+      if (contactCandidatesBuilder_ == null) {
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder addContactCandidates(com.toptomcruise.missy.v2.WatchContactCandidate value) {
+      if (contactCandidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.add(value);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder addContactCandidates(
+        int index, com.toptomcruise.missy.v2.WatchContactCandidate value) {
+      if (contactCandidatesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.add(index, value);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder addContactCandidates(
+        com.toptomcruise.missy.v2.WatchContactCandidate.Builder builderForValue) {
+      if (contactCandidatesBuilder_ == null) {
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.add(builderForValue.build());
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder addContactCandidates(
+        int index, com.toptomcruise.missy.v2.WatchContactCandidate.Builder builderForValue) {
+      if (contactCandidatesBuilder_ == null) {
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder addAllContactCandidates(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.WatchContactCandidate> values) {
+      if (contactCandidatesBuilder_ == null) {
+        ensureContactCandidatesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, contactCandidates_);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder clearContactCandidates() {
+      if (contactCandidatesBuilder_ == null) {
+        contactCandidates_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000008);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public Builder removeContactCandidates(int index) {
+      if (contactCandidatesBuilder_ == null) {
+        ensureContactCandidatesIsMutable();
+        contactCandidates_.remove(index);
+        onChanged();
+      } else {
+        contactCandidatesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchContactCandidate.Builder getContactCandidatesBuilder(
+        int index) {
+      return internalGetContactCandidatesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder getContactCandidatesOrBuilder(
+        int index) {
+      if (contactCandidatesBuilder_ == null) {
+        return contactCandidates_.get(index);  } else {
+        return contactCandidatesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder> 
+         getContactCandidatesOrBuilderList() {
+      if (contactCandidatesBuilder_ != null) {
+        return contactCandidatesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(contactCandidates_);
+      }
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchContactCandidate.Builder addContactCandidatesBuilder() {
+      return internalGetContactCandidatesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.WatchContactCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchContactCandidate.Builder addContactCandidatesBuilder(
+        int index) {
+      return internalGetContactCandidatesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.WatchContactCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 對到兩位以上有信箱的聯絡人時給可按選項
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchContactCandidate contact_candidates = 4 [json_name = "contactCandidates"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.WatchContactCandidate.Builder> 
+         getContactCandidatesBuilderList() {
+      return internalGetContactCandidatesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.WatchContactCandidate, com.toptomcruise.missy.v2.WatchContactCandidate.Builder, com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder> 
+        internalGetContactCandidatesFieldBuilder() {
+      if (contactCandidatesBuilder_ == null) {
+        contactCandidatesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.WatchContactCandidate, com.toptomcruise.missy.v2.WatchContactCandidate.Builder, com.toptomcruise.missy.v2.WatchContactCandidateOrBuilder>(
+                contactCandidates_,
+                ((bitField0_ & 0x00000008) != 0),
+                getParentForChildren(),
+                isClean());
+        contactCandidates_ = null;
+      }
+      return contactCandidatesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.CreateWatchResponse)

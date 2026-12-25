@@ -278,6 +278,21 @@ private static final long serialVersionUID = 0L;
     return waitingForReply_;
   }
 
+  public static final int EXCERPT_IS_SUMMARY_FIELD_NUMBER = 7;
+  private boolean excerptIsSummary_ = false;
+  /**
+   * <pre>
+   * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+   * </pre>
+   *
+   * <code>bool excerpt_is_summary = 7 [json_name = "excerptIsSummary"];</code>
+   * @return The excerptIsSummary.
+   */
+  @java.lang.Override
+  public boolean getExcerptIsSummary() {
+    return excerptIsSummary_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -310,6 +325,9 @@ private static final long serialVersionUID = 0L;
     if (waitingForReply_ != false) {
       output.writeBool(6, waitingForReply_);
     }
+    if (excerptIsSummary_ != false) {
+      output.writeBool(7, excerptIsSummary_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -338,6 +356,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(6, waitingForReply_);
     }
+    if (excerptIsSummary_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(7, excerptIsSummary_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -365,6 +387,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getExcerpt())) return false;
     if (getWaitingForReply()
         != other.getWaitingForReply()) return false;
+    if (getExcerptIsSummary()
+        != other.getExcerptIsSummary()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -389,6 +413,9 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + WAITING_FOR_REPLY_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getWaitingForReply());
+    hash = (37 * hash) + EXCERPT_IS_SUMMARY_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getExcerptIsSummary());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -530,6 +557,7 @@ private static final long serialVersionUID = 0L;
       receivedOn_ = "";
       excerpt_ = "";
       waitingForReply_ = false;
+      excerptIsSummary_ = false;
       return this;
     }
 
@@ -581,6 +609,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.waitingForReply_ = waitingForReply_;
       }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.excerptIsSummary_ = excerptIsSummary_;
+      }
     }
 
     @java.lang.Override
@@ -622,6 +653,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getWaitingForReply() != false) {
         setWaitingForReply(other.getWaitingForReply());
+      }
+      if (other.getExcerptIsSummary() != false) {
+        setExcerptIsSummary(other.getExcerptIsSummary());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -679,6 +713,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 48
+            case 56: {
+              excerptIsSummary_ = input.readBool();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 56
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1136,6 +1175,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearWaitingForReply() {
       bitField0_ = (bitField0_ & ~0x00000020);
       waitingForReply_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean excerptIsSummary_ ;
+    /**
+     * <pre>
+     * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 7 [json_name = "excerptIsSummary"];</code>
+     * @return The excerptIsSummary.
+     */
+    @java.lang.Override
+    public boolean getExcerptIsSummary() {
+      return excerptIsSummary_;
+    }
+    /**
+     * <pre>
+     * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 7 [json_name = "excerptIsSummary"];</code>
+     * @param value The excerptIsSummary to set.
+     * @return This builder for chaining.
+     */
+    public Builder setExcerptIsSummary(boolean value) {
+
+      excerptIsSummary_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 7 [json_name = "excerptIsSummary"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearExcerptIsSummary() {
+      bitField0_ = (bitField0_ & ~0x00000040);
+      excerptIsSummary_ = false;
       onChanged();
       return this;
     }

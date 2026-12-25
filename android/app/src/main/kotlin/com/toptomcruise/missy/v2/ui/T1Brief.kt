@@ -99,6 +99,9 @@ internal fun MissyRepository?.actOnPendingMail(
     val brief = this?.deals?.brief ?: return
     scope.launch(Dispatchers.IO) {
         val ok = brief.actOnPendingMail(mailId, kind, brandId, brandName)
+        if (ok && kind == PendingMailActionKind.PENDING_MAIL_ACTION_KIND_CREATE_BRAND) {
+            runCatching { refreshBrandCatalog() }
+        }
         notify(
             when {
                 !ok -> "送出失敗，請再試一次"
@@ -108,6 +111,11 @@ internal fun MissyRepository?.actOnPendingMail(
             },
         )
     }
+}
+
+internal fun MissyRepository?.ackGmailExpiryNotice(scope: CoroutineScope) {
+    val brief = this?.deals?.brief ?: return
+    scope.launch(Dispatchers.IO) { brief.ackGmailExpiryNotice() }
 }
 
 internal fun HomeBriefUi.toViews(repository: MissyRepository?, toSync: (MutationSyncUi) -> MutationSyncView): List<BriefCardView> =
@@ -126,7 +134,7 @@ internal fun HomeBriefSection(
     brandChoices: List<PendingMailCandidate> = emptyList(),
     watchNotices: List<com.toptomcruise.missy.v2.WatchBriefNotice> = emptyList(),
 ) {
-    if (gmailExpiryNotice.isNotBlank()) GmailExpiryNoticeCard(gmailExpiryNotice)
+    if (gmailExpiryNotice.isNotBlank()) GmailExpiryNoticeCard(gmailExpiryNotice, actions)
     if (watchNotices.isNotEmpty()) WatchBriefNoticesCard(watchNotices)
     if (pendingMails.isNotEmpty()) PendingMailSection(pendingMails, brandChoices, online, actions)
     if (cards.isEmpty()) return
@@ -137,7 +145,8 @@ internal fun HomeBriefSection(
 }
 
 @Composable
-private fun GmailExpiryNoticeCard(message: String) {
+private fun GmailExpiryNoticeCard(message: String, actions: T1Actions) {
+    LaunchedEffect(message) { actions.ackGmailExpiryNotice() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -207,7 +216,7 @@ private fun PendingMailCard(
             val dateLabel = runCatching { T1Format.date(LocalDate.parse(mail.receivedOn)) }.getOrDefault("")
             if (dateLabel.isNotEmpty()) Meta(dateLabel)
             T1Text(senderLabel, MissyType.titleRow)
-            if (mail.excerpt.isNotEmpty()) T1Text("「${mail.excerpt}」", MissyType.meta, MissyColors.pen)
+            if (mail.excerpt.isNotEmpty()) MailSnippetText(mail.excerpt, mail.excerptIsSummary)
             T1Text(if (unknown) "看起來是客戶，要怎麼處理？" else "這個信箱屬於兩家品牌，要歸給哪一家？", MissyType.meta)
         }
         FlowRow(
@@ -260,6 +269,15 @@ private fun PendingMailCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun MailSnippetText(text: String, isSummary: Boolean) {
+    if (isSummary) {
+        Meta("Missy 整理：$text")
+    } else {
+        T1Text("「$text」", MissyType.meta, MissyColors.pen)
     }
 }
 

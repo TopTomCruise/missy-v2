@@ -41,6 +41,7 @@ private static final long serialVersionUID = 0L;
     contactLabel_ = "";
     reminderText_ = "";
     expiresOn_ = "";
+    contactId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -419,6 +420,64 @@ private static final long serialVersionUID = 0L;
     return movedToMorning_;
   }
 
+  public static final int CONTACT_ID_FIELD_NUMBER = 13;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object contactId_ = "";
+  /**
+   * <pre>
+   * 明確指定聯絡人（例如選項點選後）
+   * </pre>
+   *
+   * <code>string contact_id = 13 [json_name = "contactId"];</code>
+   * @return The contactId.
+   */
+  @java.lang.Override
+  public java.lang.String getContactId() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      contactId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 明確指定聯絡人（例如選項點選後）
+   * </pre>
+   *
+   * <code>string contact_id = 13 [json_name = "contactId"];</code>
+   * @return The bytes for contactId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getContactIdBytes() {
+    java.lang.Object ref = contactId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      contactId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int ANY_SENDER_FIELD_NUMBER = 14;
+  private boolean anySender_ = false;
+  /**
+   * <code>bool any_sender = 14 [json_name = "anySender"];</code>
+   * @return The anySender.
+   */
+  @java.lang.Override
+  public boolean getAnySender() {
+    return anySender_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -469,6 +528,12 @@ private static final long serialVersionUID = 0L;
     if (movedToMorning_ != false) {
       output.writeBool(12, movedToMorning_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 13, contactId_);
+    }
+    if (anySender_ != false) {
+      output.writeBool(14, anySender_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -518,6 +583,13 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(12, movedToMorning_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(contactId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(13, contactId_);
+    }
+    if (anySender_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(14, anySender_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -556,6 +628,10 @@ private static final long serialVersionUID = 0L;
         != other.getFallbackFromMail()) return false;
     if (getMovedToMorning()
         != other.getMovedToMorning()) return false;
+    if (!getContactId()
+        .equals(other.getContactId())) return false;
+    if (getAnySender()
+        != other.getAnySender()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -593,6 +669,11 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + MOVED_TO_MORNING_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getMovedToMorning());
+    hash = (37 * hash) + CONTACT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getContactId().hashCode();
+    hash = (37 * hash) + ANY_SENDER_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAnySender());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -740,6 +821,8 @@ private static final long serialVersionUID = 0L;
       expiresOn_ = "";
       fallbackFromMail_ = false;
       movedToMorning_ = false;
+      contactId_ = "";
+      anySender_ = false;
       return this;
     }
 
@@ -809,6 +892,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000800) != 0)) {
         result.movedToMorning_ = movedToMorning_;
       }
+      if (((from_bitField0_ & 0x00001000) != 0)) {
+        result.contactId_ = contactId_;
+      }
+      if (((from_bitField0_ & 0x00002000) != 0)) {
+        result.anySender_ = anySender_;
+      }
     }
 
     @java.lang.Override
@@ -874,6 +963,14 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getMovedToMorning() != false) {
         setMovedToMorning(other.getMovedToMorning());
+      }
+      if (!other.getContactId().isEmpty()) {
+        contactId_ = other.contactId_;
+        bitField0_ |= 0x00001000;
+        onChanged();
+      }
+      if (other.getAnySender() != false) {
+        setAnySender(other.getAnySender());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -961,6 +1058,16 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000800;
               break;
             } // case 96
+            case 106: {
+              contactId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00001000;
+              break;
+            } // case 106
+            case 112: {
+              anySender_ = input.readBool();
+              bitField0_ |= 0x00002000;
+              break;
+            } // case 112
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1697,6 +1804,130 @@ private static final long serialVersionUID = 0L;
     public Builder clearMovedToMorning() {
       bitField0_ = (bitField0_ & ~0x00000800);
       movedToMorning_ = false;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object contactId_ = "";
+    /**
+     * <pre>
+     * 明確指定聯絡人（例如選項點選後）
+     * </pre>
+     *
+     * <code>string contact_id = 13 [json_name = "contactId"];</code>
+     * @return The contactId.
+     */
+    public java.lang.String getContactId() {
+      java.lang.Object ref = contactId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        contactId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 明確指定聯絡人（例如選項點選後）
+     * </pre>
+     *
+     * <code>string contact_id = 13 [json_name = "contactId"];</code>
+     * @return The bytes for contactId.
+     */
+    public com.google.protobuf.ByteString
+        getContactIdBytes() {
+      java.lang.Object ref = contactId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        contactId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 明確指定聯絡人（例如選項點選後）
+     * </pre>
+     *
+     * <code>string contact_id = 13 [json_name = "contactId"];</code>
+     * @param value The contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      contactId_ = value;
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 明確指定聯絡人（例如選項點選後）
+     * </pre>
+     *
+     * <code>string contact_id = 13 [json_name = "contactId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearContactId() {
+      contactId_ = getDefaultInstance().getContactId();
+      bitField0_ = (bitField0_ & ~0x00001000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 明確指定聯絡人（例如選項點選後）
+     * </pre>
+     *
+     * <code>string contact_id = 13 [json_name = "contactId"];</code>
+     * @param value The bytes for contactId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setContactIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      contactId_ = value;
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+
+    private boolean anySender_ ;
+    /**
+     * <code>bool any_sender = 14 [json_name = "anySender"];</code>
+     * @return The anySender.
+     */
+    @java.lang.Override
+    public boolean getAnySender() {
+      return anySender_;
+    }
+    /**
+     * <code>bool any_sender = 14 [json_name = "anySender"];</code>
+     * @param value The anySender to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnySender(boolean value) {
+
+      anySender_ = value;
+      bitField0_ |= 0x00002000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>bool any_sender = 14 [json_name = "anySender"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAnySender() {
+      bitField0_ = (bitField0_ & ~0x00002000);
+      anySender_ = false;
       onChanged();
       return this;
     }

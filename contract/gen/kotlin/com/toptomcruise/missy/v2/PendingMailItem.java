@@ -320,6 +320,21 @@ private static final long serialVersionUID = 0L;
     return candidates_.get(index);
   }
 
+  public static final int EXCERPT_IS_SUMMARY_FIELD_NUMBER = 8;
+  private boolean excerptIsSummary_ = false;
+  /**
+   * <pre>
+   * true＝Missy 整理的一句重點，false＝客戶原話開頭
+   * </pre>
+   *
+   * <code>bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];</code>
+   * @return The excerptIsSummary.
+   */
+  @java.lang.Override
+  public boolean getExcerptIsSummary() {
+    return excerptIsSummary_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -355,6 +370,9 @@ private static final long serialVersionUID = 0L;
     for (int i = 0; i < candidates_.size(); i++) {
       output.writeMessage(7, candidates_.get(i));
     }
+    if (excerptIsSummary_ != false) {
+      output.writeBool(8, excerptIsSummary_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -387,6 +405,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, candidates_.get(i));
     }
+    if (excerptIsSummary_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(8, excerptIsSummary_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -415,6 +437,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getExcerpt())) return false;
     if (!getCandidatesList()
         .equals(other.getCandidatesList())) return false;
+    if (getExcerptIsSummary()
+        != other.getExcerptIsSummary()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -442,6 +466,9 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + CANDIDATES_FIELD_NUMBER;
       hash = (53 * hash) + getCandidatesList().hashCode();
     }
+    hash = (37 * hash) + EXCERPT_IS_SUMMARY_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getExcerptIsSummary());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -586,6 +613,7 @@ private static final long serialVersionUID = 0L;
         candidatesBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000040);
+      excerptIsSummary_ = false;
       return this;
     }
 
@@ -649,6 +677,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.excerpt_ = excerpt_;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.excerptIsSummary_ = excerptIsSummary_;
       }
     }
 
@@ -717,6 +748,9 @@ private static final long serialVersionUID = 0L;
             candidatesBuilder_.addAllMessages(other.candidates_);
           }
         }
+      }
+      if (other.getExcerptIsSummary() != false) {
+        setExcerptIsSummary(other.getExcerptIsSummary());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -787,6 +821,11 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 58
+            case 64: {
+              excerptIsSummary_ = input.readBool();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1493,6 +1532,50 @@ private static final long serialVersionUID = 0L;
         candidates_ = null;
       }
       return candidatesBuilder_;
+    }
+
+    private boolean excerptIsSummary_ ;
+    /**
+     * <pre>
+     * true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];</code>
+     * @return The excerptIsSummary.
+     */
+    @java.lang.Override
+    public boolean getExcerptIsSummary() {
+      return excerptIsSummary_;
+    }
+    /**
+     * <pre>
+     * true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];</code>
+     * @param value The excerptIsSummary to set.
+     * @return This builder for chaining.
+     */
+    public Builder setExcerptIsSummary(boolean value) {
+
+      excerptIsSummary_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * true＝Missy 整理的一句重點，false＝客戶原話開頭
+     * </pre>
+     *
+     * <code>bool excerpt_is_summary = 8 [json_name = "excerptIsSummary"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearExcerptIsSummary() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      excerptIsSummary_ = false;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.PendingMailItem)

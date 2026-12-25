@@ -153,9 +153,7 @@ import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
 import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNotice, lastMailOn, listPendingMails, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
-import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
-import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
-import { createOrMergeWatch, evaluateTimeWatches, listWatchesJson, nextWatchAlarmMs, pendingWatchBriefNotices, resumeWatch, stopWatch, triggerMeetingWatch, undoCreateWatch, updateWatch } from "./watches";
+import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities"; import { evaluateTimeWatches, listWatchesJson, nextWatchAlarmMs, pendingWatchBriefNotices, runWatchOp, type WatchOpBody, type WatchOpKind } from "./watches";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -223,7 +221,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
-import { expireGmail, loadGmailConnection, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
+import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -926,8 +924,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       await runBudgetedMailRead(this.env, this.#workspaceId, this.sql(), transaction);
       // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
       const store = { sql: this.sql(), transaction };
-      await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
-      transaction(() => evaluateTimeWatches(this.sql(), Date.now()));
+      await runMorningBrief(this.env, this.#workspaceId, store, Date.now()); transaction(() => evaluateTimeWatches(this.sql(), Date.now()));
     } finally {
       // 清掉旗標後才排下一次：若新待刪檔剛好在最後排程的 await 期間進來，它會自己排程。
       this.#alarmRunning = false;
@@ -1029,6 +1026,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     resetMailSyncOnConnect(this.sql());
     await this.scheduleEarliestAlarm();
     return stored;
+  }
+
+  /** 票 #466：畫面真的顯示過刪前提醒後才記已提醒。 */
+  async ackGmailExpiryNotice(ctx: WorkspaceContext, nowMs: number): Promise<{ readonly ok: true }> {
+    this.authorize(ctx);
+    markGmailExpiryReminded(this.sql(), this.#workspaceId, nowMs);
+    return { ok: true };
   }
 
   /** 票 #433：處理早報上的待確認來信按鈕（歸到品牌／新增品牌／不是客戶）。 */
@@ -1748,8 +1752,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 票 #431：首頁「今天先追」。第一次讀到就排下一個半夜的整理。 */
-  async listWatches(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); const j = this.ctx.storage.transactionSync(() => listWatchesJson(this.sql(), this.#workspaceId, nowMs)); await this.scheduleEarliestAlarm(); return j; }
-  async watchOp(ctx: WorkspaceContext, op: "create" | "update" | "stop" | "resume" | "undo" | "meeting", id: string, raw: CheckedBody<typeof CreateWatchRequestSchema> | CheckedBody<typeof UpdateWatchRequestSchema> | CheckedBody<typeof WatchMutationRequestSchema> | CheckedBody<typeof TriggerMeetingWatchRequestSchema>, nowMs: number): Promise<string> { this.authorize(ctx); const sql = this.sql(); const g = () => loadGmailConnection(sql, this.#workspaceId)?.state === GmailConnectionState.CONNECTED; const run = <T extends { clientMutationId: string }>(name: ReceiptOperation, req: T, entityId: string, base: number, fn: () => string) => { const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId: req.clientMutationId, entityId, baseRevision: BigInt(base) }); const row = sql.exec("SELECT operation, receipt_json FROM receipt WHERE client_mutation_id = ?", req.clientMutationId).toArray()[0]; if (row !== undefined) { if (maybeText(row, "operation") !== name) throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的"); return text(row, "receipt_json"); } return this.ctx.storage.transactionSync(() => this.saveReceipt(name, m, fn())); }; let out: string; if (op === "create") { const req = openBody(CreateWatchRequestSchema, raw as CheckedBody<typeof CreateWatchRequestSchema>); out = run("watch_create", req, req.brandId, 0, () => createOrMergeWatch(sql, this.#workspaceId, req, nowMs, g()).json); } else if (op === "update") { const req = openBody(UpdateWatchRequestSchema, raw as CheckedBody<typeof UpdateWatchRequestSchema>); out = run("watch_update", req, id, Number(req.baseRevision), () => updateWatch(sql, this.#workspaceId, id, req, nowMs, g())); } else if (op === "stop") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_stop", req, id, 0, () => stopWatch(sql, this.#workspaceId, id, nowMs)); } else if (op === "resume") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_resume", req, id, 0, () => resumeWatch(sql, this.#workspaceId, id, nowMs)); } else if (op === "undo") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_undo_create", req, id, 0, () => undoCreateWatch(sql, this.#workspaceId, id, nowMs)); } else { const req = openBody(TriggerMeetingWatchRequestSchema, raw as CheckedBody<typeof TriggerMeetingWatchRequestSchema>); out = run("watch_trigger_meeting", req, id, 0, () => triggerMeetingWatch(sql, this.#workspaceId, id, req, nowMs)); } if (op === "create" || op === "update" || op === "resume") await this.scheduleEarliestAlarm(); return out; }
+  async listWatches(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); const j = this.ctx.storage.transactionSync(() => listWatchesJson(this.sql(), this.#workspaceId, nowMs)); await this.scheduleEarliestAlarm(); return j; }; async watchOp(ctx: WorkspaceContext, op: WatchOpKind, id: string, raw: WatchOpBody, nowMs: number): Promise<string> { this.authorize(ctx); const sql = this.sql(); const g = () => loadGmailConnection(sql, this.#workspaceId)?.state === GmailConnectionState.CONNECTED; const out = runWatchOp(sql, this.#workspaceId, op, id, raw, nowMs, g, (name, rawId, entityId, base, fn) => { const cid = rawId.trim(); if (cid === "") throw ApiError.badRequest("缺少 client_mutation_id"); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId: cid, entityId, baseRevision: BigInt(base) }); return this.replayReceipt(name, m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt(name, m, fn())); }); if (op === "create" || op === "update" || op === "resume") await this.scheduleEarliestAlarm(); return out; }
   async getMorningBrief(ctx: WorkspaceContext, nowMs: number): Promise<string> {
     this.authorize(ctx);
     ensureBriefScheduled(this.sql(), nowMs);
@@ -1767,8 +1770,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       items,
       snoozedTodoIds,
       pendingMails: listPendingMails(this.sql()),
-      gmailExpiryNotice: gmailExpiryNotice(this.sql(), this.#workspaceId, nowMs),
-      watchNotices: this.ctx.storage.transactionSync(() => pendingWatchBriefNotices(this.sql(), nowMs)),
+      gmailExpiryNotice: gmailExpiryNotice(this.sql(), this.#workspaceId, nowMs), watchNotices: this.ctx.storage.transactionSync(() => pendingWatchBriefNotices(this.sql(), nowMs)),
     });
     return JSON.stringify(toJson(MorningBriefSchema, brief));
   }

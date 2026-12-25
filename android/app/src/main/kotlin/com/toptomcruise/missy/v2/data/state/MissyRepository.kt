@@ -253,7 +253,7 @@ class MissyRepository(
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
     internal val brandCatalog = BrandCatalog(vault, cloudApi)
     val timeline = TimelineWrites(vault, cloudApi, brandCatalog, workspaceId, connectivity::isOnlineNow)
-    val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog); val watches = com.toptomcruise.missy.v2.data.watch.WatchCoordinator(vault, cloudApi ?: object : com.toptomcruise.missy.v2.data.net.WatchApi {}, clock, { "cm_watch_" + java.util.UUID.randomUUID().toString().replace("-", "") }, zone, com.toptomcruise.missy.v2.data.platform.ReminderNotifier(appContext))
+    val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog); val watches = com.toptomcruise.missy.v2.data.watch.WatchCoordinator(vault, cloudApi ?: object : com.toptomcruise.missy.v2.data.net.WatchApi {}, clock, { "cm_watch_" + java.util.UUID.randomUUID().toString().replace("-", "") }, zone, com.toptomcruise.missy.v2.data.platform.ReminderNotifier(appContext), notificationsAllowed = { notificationsAllowed() }, busy = { nowMs -> com.toptomcruise.missy.v2.data.reminder.Busy(RecorderState.capturing, meetingEndsAt(nowMs)) })
     /** 票 #415：私人通話在雲端那一份的刪除。 */
     val privateDeletionSync = PrivateDeletionSync(vault, cloudApi, workspaceId, connectivity) {
         auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId

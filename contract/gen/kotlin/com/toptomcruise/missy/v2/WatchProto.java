@@ -42,6 +42,11 @@ public final class WatchProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_CreateWatchRequest_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_WatchContactCandidate_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_WatchContactCandidate_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_CreateWatchResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -75,7 +80,7 @@ public final class WatchProto {
       descriptor;
   static {
     java.lang.String[] descriptorData = {
-      "\n\024missy/v2/watch.proto\022\010missy.v2\"\371\005\n\tWat" +
+      "\n\024missy/v2/watch.proto\022\010missy.v2\"\337\006\n\tWat" +
       "chRule\022\031\n\010watch_id\030\001 \001(\tR\007watchId\022!\n\014wor" +
       "kspace_id\030\002 \001(\tR\013workspaceId\022\031\n\010brand_id" +
       "\030\003 \001(\tR\007brandId\022\035\n\nbrand_name\030\004 \001(\tR\tbra" +
@@ -94,54 +99,64 @@ public final class WatchProto {
       "trigger_title\030\023 \001(\tR\014triggerTitle\022!\n\014tri" +
       "gger_body\030\024 \001(\tR\013triggerBody\022,\n\022fallback" +
       "_from_mail\030\025 \001(\010R\020fallbackFromMail\022(\n\020mo" +
-      "ved_to_morning\030\026 \001(\010R\016movedToMorning\"e\n\021" +
-      "WatchListResponse\022!\n\014workspace_id\030\001 \001(\tR" +
-      "\013workspaceId\022-\n\007watches\030\002 \003(\0132\023.missy.v2" +
-      ".WatchRuleR\007watches\"\300\003\n\022CreateWatchReque" +
-      "st\022,\n\022client_mutation_id\030\001 \001(\tR\020clientMu" +
-      "tationId\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022\027\n\007d" +
-      "eal_id\030\003 \001(\tR\006dealId\022\'\n\004kind\030\004 \001(\0162\023.mis" +
-      "sy.v2.WatchKindR\004kind\022\035\n\nquiet_days\030\005 \001(" +
-      "\rR\tquietDays\022\037\n\013target_date\030\006 \001(\tR\ntarge" +
-      "tDate\022\036\n\013time_of_day\030\007 \001(\tR\ttimeOfDay\022#\n" +
-      "\rcontact_label\030\010 \001(\tR\014contactLabel\022#\n\rre" +
-      "minder_text\030\t \001(\tR\014reminderText\022\035\n\nexpir" +
-      "es_on\030\n \001(\tR\texpiresOn\022,\n\022fallback_from_" +
-      "mail\030\013 \001(\010R\020fallbackFromMail\022(\n\020moved_to" +
-      "_morning\030\014 \001(\010R\016movedToMorning\"l\n\023Create" +
-      "WatchResponse\022)\n\005watch\030\001 \001(\0132\023.missy.v2." +
-      "WatchRuleR\005watch\022\026\n\006merged\030\002 \001(\010R\006merged" +
-      "\022\022\n\004note\030\003 \001(\tR\004note\"\264\002\n\022UpdateWatchRequ" +
-      "est\022,\n\022client_mutation_id\030\001 \001(\tR\020clientM" +
-      "utationId\022#\n\rbase_revision\030\002 \001(\004R\014baseRe" +
-      "vision\022\'\n\004kind\030\003 \001(\0162\023.missy.v2.WatchKin" +
-      "dR\004kind\022\035\n\nquiet_days\030\004 \001(\rR\tquietDays\022\037" +
-      "\n\013target_date\030\005 \001(\tR\ntargetDate\022\036\n\013time_" +
-      "of_day\030\006 \001(\tR\ttimeOfDay\022#\n\rcontact_label" +
-      "\030\007 \001(\tR\014contactLabel\022\035\n\nexpires_on\030\010 \001(\t" +
-      "R\texpiresOn\"D\n\024WatchMutationRequest\022,\n\022c" +
-      "lient_mutation_id\030\001 \001(\tR\020clientMutationI" +
-      "d\"\270\001\n\032TriggerMeetingWatchRequest\022,\n\022clie" +
-      "nt_mutation_id\030\001 \001(\tR\020clientMutationId\022\037" +
-      "\n\013change_kind\030\002 \001(\tR\nchangeKind\022%\n\016chang" +
-      "e_summary\030\003 \001(\tR\rchangeSummary\022$\n\016occurr" +
-      "ed_at_ms\030\004 \001(\003R\014occurredAtMs\"\261\001\n\020WatchBr" +
-      "iefNotice\022\031\n\010watch_id\030\001 \001(\tR\007watchId\022\035\n\n" +
-      "brand_name\030\002 \001(\tR\tbrandName\022\033\n\tdeal_name" +
-      "\030\003 \001(\tR\010dealName\022,\n\006reason\030\004 \001(\0162\024.missy" +
-      ".v2.WatchStateR\006reason\022\030\n\007message\030\005 \001(\tR" +
-      "\007message*\225\001\n\tWatchKind\022\032\n\026WATCH_KIND_UNS" +
-      "PECIFIED\020\000\022\031\n\025WATCH_KIND_QUIET_DAYS\020\001\022\026\n" +
-      "\022WATCH_KIND_AT_TIME\020\002\022\031\n\025WATCH_KIND_MAIL" +
-      "_REPLY\020\003\022\036\n\032WATCH_KIND_MEETING_CHANGED\020\004" +
-      "*\303\001\n\nWatchState\022\033\n\027WATCH_STATE_UNSPECIFI" +
-      "ED\020\000\022\026\n\022WATCH_STATE_ACTIVE\020\001\022\031\n\025WATCH_ST" +
-      "ATE_TRIGGERED\020\002\022\027\n\023WATCH_STATE_STOPPED\020\003" +
-      "\022\027\n\023WATCH_STATE_EXPIRED\020\004\022\033\n\027WATCH_STATE" +
-      "_DEAL_CLOSED\020\005\022\026\n\022WATCH_STATE_UNDONE\020\006Bh" +
-      "\n\031com.toptomcruise.missy.v2B\nWatchProtoP" +
-      "\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2" +
-      "\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "ved_to_morning\030\026 \001(\010R\016movedToMorning\022\035\n\n" +
+      "contact_id\030\027 \001(\tR\tcontactId\022\035\n\nany_sende" +
+      "r\030\030 \001(\010R\tanySender\022&\n\017trigger_mail_id\030\031 " +
+      "\001(\tR\rtriggerMailId\"e\n\021WatchListResponse\022" +
+      "!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022-\n\007wa" +
+      "tches\030\002 \003(\0132\023.missy.v2.WatchRuleR\007watche" +
+      "s\"\376\003\n\022CreateWatchRequest\022,\n\022client_mutat" +
+      "ion_id\030\001 \001(\tR\020clientMutationId\022\031\n\010brand_" +
+      "id\030\002 \001(\tR\007brandId\022\027\n\007deal_id\030\003 \001(\tR\006deal" +
+      "Id\022\'\n\004kind\030\004 \001(\0162\023.missy.v2.WatchKindR\004k" +
+      "ind\022\035\n\nquiet_days\030\005 \001(\rR\tquietDays\022\037\n\013ta" +
+      "rget_date\030\006 \001(\tR\ntargetDate\022\036\n\013time_of_d" +
+      "ay\030\007 \001(\tR\ttimeOfDay\022#\n\rcontact_label\030\010 \001" +
+      "(\tR\014contactLabel\022#\n\rreminder_text\030\t \001(\tR" +
+      "\014reminderText\022\035\n\nexpires_on\030\n \001(\tR\texpir" +
+      "esOn\022,\n\022fallback_from_mail\030\013 \001(\010R\020fallba" +
+      "ckFromMail\022(\n\020moved_to_morning\030\014 \001(\010R\016mo" +
+      "vedToMorning\022\035\n\ncontact_id\030\r \001(\tR\tcontac" +
+      "tId\022\035\n\nany_sender\030\016 \001(\010R\tanySender\"`\n\025Wa" +
+      "tchContactCandidate\022\035\n\ncontact_id\030\001 \001(\tR" +
+      "\tcontactId\022\022\n\004name\030\002 \001(\tR\004name\022\024\n\005title\030" +
+      "\003 \001(\tR\005title\"\274\001\n\023CreateWatchResponse\022)\n\005" +
+      "watch\030\001 \001(\0132\023.missy.v2.WatchRuleR\005watch\022" +
+      "\026\n\006merged\030\002 \001(\010R\006merged\022\022\n\004note\030\003 \001(\tR\004n" +
+      "ote\022N\n\022contact_candidates\030\004 \003(\0132\037.missy." +
+      "v2.WatchContactCandidateR\021contactCandida" +
+      "tes\"\323\002\n\022UpdateWatchRequest\022,\n\022client_mut" +
+      "ation_id\030\001 \001(\tR\020clientMutationId\022#\n\rbase" +
+      "_revision\030\002 \001(\004R\014baseRevision\022\'\n\004kind\030\003 " +
+      "\001(\0162\023.missy.v2.WatchKindR\004kind\022\035\n\nquiet_" +
+      "days\030\004 \001(\rR\tquietDays\022\037\n\013target_date\030\005 \001" +
+      "(\tR\ntargetDate\022\036\n\013time_of_day\030\006 \001(\tR\ttim" +
+      "eOfDay\022#\n\rcontact_label\030\007 \001(\tR\014contactLa" +
+      "bel\022\035\n\nexpires_on\030\010 \001(\tR\texpiresOn\022\035\n\nco" +
+      "ntact_id\030\t \001(\tR\tcontactId\"D\n\024WatchMutati" +
+      "onRequest\022,\n\022client_mutation_id\030\001 \001(\tR\020c" +
+      "lientMutationId\"\270\001\n\032TriggerMeetingWatchR" +
+      "equest\022,\n\022client_mutation_id\030\001 \001(\tR\020clie" +
+      "ntMutationId\022\037\n\013change_kind\030\002 \001(\tR\nchang" +
+      "eKind\022%\n\016change_summary\030\003 \001(\tR\rchangeSum" +
+      "mary\022$\n\016occurred_at_ms\030\004 \001(\003R\014occurredAt" +
+      "Ms\"\261\001\n\020WatchBriefNotice\022\031\n\010watch_id\030\001 \001(" +
+      "\tR\007watchId\022\035\n\nbrand_name\030\002 \001(\tR\tbrandNam" +
+      "e\022\033\n\tdeal_name\030\003 \001(\tR\010dealName\022,\n\006reason" +
+      "\030\004 \001(\0162\024.missy.v2.WatchStateR\006reason\022\030\n\007" +
+      "message\030\005 \001(\tR\007message*\225\001\n\tWatchKind\022\032\n\026" +
+      "WATCH_KIND_UNSPECIFIED\020\000\022\031\n\025WATCH_KIND_Q" +
+      "UIET_DAYS\020\001\022\026\n\022WATCH_KIND_AT_TIME\020\002\022\031\n\025W" +
+      "ATCH_KIND_MAIL_REPLY\020\003\022\036\n\032WATCH_KIND_MEE" +
+      "TING_CHANGED\020\004*\303\001\n\nWatchState\022\033\n\027WATCH_S" +
+      "TATE_UNSPECIFIED\020\000\022\026\n\022WATCH_STATE_ACTIVE" +
+      "\020\001\022\031\n\025WATCH_STATE_TRIGGERED\020\002\022\027\n\023WATCH_S" +
+      "TATE_STOPPED\020\003\022\027\n\023WATCH_STATE_EXPIRED\020\004\022" +
+      "\033\n\027WATCH_STATE_DEAL_CLOSED\020\005\022\026\n\022WATCH_ST" +
+      "ATE_UNDONE\020\006Bh\n\031com.toptomcruise.missy.v" +
+      "2B\nWatchProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy" +
+      "\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006" +
+      "proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -152,7 +167,7 @@ public final class WatchProto {
     internal_static_missy_v2_WatchRule_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_WatchRule_descriptor,
-        new java.lang.String[] { "WatchId", "WorkspaceId", "BrandId", "BrandName", "DealId", "DealName", "Kind", "State", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ReminderText", "ExpiresOn", "Revision", "CreatedAt", "UpdatedAt", "TriggeredAtMs", "TriggerTitle", "TriggerBody", "FallbackFromMail", "MovedToMorning", });
+        new java.lang.String[] { "WatchId", "WorkspaceId", "BrandId", "BrandName", "DealId", "DealName", "Kind", "State", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ReminderText", "ExpiresOn", "Revision", "CreatedAt", "UpdatedAt", "TriggeredAtMs", "TriggerTitle", "TriggerBody", "FallbackFromMail", "MovedToMorning", "ContactId", "AnySender", "TriggerMailId", });
     internal_static_missy_v2_WatchListResponse_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_WatchListResponse_fieldAccessorTable = new
@@ -164,33 +179,39 @@ public final class WatchProto {
     internal_static_missy_v2_CreateWatchRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateWatchRequest_descriptor,
-        new java.lang.String[] { "ClientMutationId", "BrandId", "DealId", "Kind", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ReminderText", "ExpiresOn", "FallbackFromMail", "MovedToMorning", });
-    internal_static_missy_v2_CreateWatchResponse_descriptor =
+        new java.lang.String[] { "ClientMutationId", "BrandId", "DealId", "Kind", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ReminderText", "ExpiresOn", "FallbackFromMail", "MovedToMorning", "ContactId", "AnySender", });
+    internal_static_missy_v2_WatchContactCandidate_descriptor =
       getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_WatchContactCandidate_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_WatchContactCandidate_descriptor,
+        new java.lang.String[] { "ContactId", "Name", "Title", });
+    internal_static_missy_v2_CreateWatchResponse_descriptor =
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_CreateWatchResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateWatchResponse_descriptor,
-        new java.lang.String[] { "Watch", "Merged", "Note", });
+        new java.lang.String[] { "Watch", "Merged", "Note", "ContactCandidates", });
     internal_static_missy_v2_UpdateWatchRequest_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_UpdateWatchRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UpdateWatchRequest_descriptor,
-        new java.lang.String[] { "ClientMutationId", "BaseRevision", "Kind", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ExpiresOn", });
+        new java.lang.String[] { "ClientMutationId", "BaseRevision", "Kind", "QuietDays", "TargetDate", "TimeOfDay", "ContactLabel", "ExpiresOn", "ContactId", });
     internal_static_missy_v2_WatchMutationRequest_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_WatchMutationRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_WatchMutationRequest_descriptor,
         new java.lang.String[] { "ClientMutationId", });
     internal_static_missy_v2_TriggerMeetingWatchRequest_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_TriggerMeetingWatchRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TriggerMeetingWatchRequest_descriptor,
         new java.lang.String[] { "ClientMutationId", "ChangeKind", "ChangeSummary", "OccurredAtMs", });
     internal_static_missy_v2_WatchBriefNotice_descriptor =
-      getDescriptor().getMessageTypes().get(7);
+      getDescriptor().getMessageTypes().get(8);
     internal_static_missy_v2_WatchBriefNotice_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_WatchBriefNotice_descriptor,

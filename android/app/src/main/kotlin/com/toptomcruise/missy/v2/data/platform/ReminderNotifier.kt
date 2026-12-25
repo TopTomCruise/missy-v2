@@ -38,7 +38,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         )
         val tag = tagOf(notice.day)
         posted(manager).filter { it.tag != tag }.forEach { manager.cancel(it.tag, it.id) }
-        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null }
+        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null && notice.watchItems.isEmpty() }
         val intent = Intent()
             .setClassName(context, NOTIFICATION_ENTRY)
             .setData(Uri.Builder().scheme("missy").authority("morning").appendPath(notice.day).build())
@@ -190,17 +190,27 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
     private class Text(val title: String, val line: String, val full: String = line)
 
     private fun textOf(notice: MorningNotice): Text {
+        val watchLines = notice.watchItems.map { item ->
+            val who = item.brandName.ifBlank { item.triggerTitle.ifBlank { "提醒" } }
+            val detail = item.triggerBody.ifBlank { item.reminderText.ifBlank { item.triggerTitle } }
+            if (detail.isBlank()) who else "$who：$detail"
+        }
+        val watchSuffix = if (watchLines.isEmpty()) "" else "\n" + watchLines.joinToString("\n")
         val chase = notice.chase
         if (chase != null) {
             val line = "${chase.brandName}：${chase.reason}"
             // 第一家那張卡本來就是今天到期的待辦時，上面已經講了。
             val others = notice.due.filter { it.todoId != chase.todoId }
             val more = if (others.isEmpty()) "" else "\n今天到期 ${numberWithUnit(others.size, "件")}${named(others.map { it.title }, "：")}"
-            return Text("今天先追 ${numberWithUnit(chase.count, "家")}", line, "$line\n${chase.nextStep}$more")
+            return Text("今天先追 ${numberWithUnit(chase.count, "家")}", line, "$line\n${chase.nextStep}$more$watchSuffix")
         }
-        notice.due.singleOrNull()?.let { return Text("今天到期", it.title) }
+        if (notice.due.isEmpty() && watchLines.isNotEmpty()) {
+            val first = watchLines.first()
+            return Text("今天提醒", first, watchLines.joinToString("\n"))
+        }
+        notice.due.singleOrNull()?.let { return Text("今天到期", it.title, it.title + watchSuffix) }
         val titles = named(notice.due.map { it.title }, "").ifEmpty { "有 ${numberWithUnit(notice.due.size, "件")}待辦今天到期" }
-        return Text("今天到期 ${numberWithUnit(notice.due.size, "件")}", titles)
+        return Text("今天到期 ${numberWithUnit(notice.due.size, "件")}", titles, titles + watchSuffix)
     }
 
     /** 有短主題的列出來；模型沒給的不重複列通用句。 */
@@ -211,6 +221,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
 
     private fun publicTextOf(notice: MorningNotice): Text = when {
         notice.chase != null -> Text("今天先追", "打開看今天要追誰")
+        notice.due.isEmpty() && notice.watchItems.isNotEmpty() -> Text("今天提醒", "打開查看今天要提醒的事")
         notice.due.size == 1 -> Text("今天到期", DueReminder.FALLBACK_TITLE)
         else -> Text("今天到期", "有幾件待辦今天到期")
     }
