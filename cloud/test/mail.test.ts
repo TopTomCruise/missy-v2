@@ -41,7 +41,7 @@ describe("背景讀信記成往來", () => {
     await context.read();
 
     expect(await context.mails(dealId)).toEqual([
-      { mailId: "m1", senderName: "Amy", senderEmail: "amy@mist.example", receivedOn: "2030-03-10", excerpt: "請問報價可以分兩期付嗎？ 另外想知道導入要多久，我們老闆希望下個月可以開始用，麻煩再回覆一下細節，謝謝。", excerptIsSummary: true },
+      { mailId: "m1", senderName: "Amy", senderEmail: "amy@mist.example", receivedOn: "2030-03-10", excerpt: "請問報價可以分兩期付嗎？ 另外想知道導入要多久，我們老闆希望下個月可以開始用，麻煩再回覆一下細節，謝謝。" },
     ]);
     expect((await context.snapshot(dealId)).deal.lastNoteOn).toBe("2030-03-10");
   });

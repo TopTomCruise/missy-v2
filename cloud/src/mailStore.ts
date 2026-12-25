@@ -19,7 +19,7 @@ import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
-import type { MailJudgeBrand, MailJudgement } from "./mailJudgement";
+import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import type { SqlExecutor } from "./migrations";
 
@@ -625,7 +625,7 @@ export function recordJudgedMail(
   const senderName = contacts[0]?.name || mail.senderName || mail.senderEmail;
   const day = taipeiDay.format(mail.receivedMs);
   const summary = judgement.summary;
-  const excerpt = summary !== "" ? "" : excerptOf(mail);
+  const excerpt = summary !== "" ? "" : cleanMailSummary(excerptOf(mail));
   if (contacts.length > 1) {
     sql.exec(
       `INSERT OR IGNORE INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)

@@ -179,6 +179,7 @@ describe("票 #466", () => {
     const savedName = created[0]!.display_name;
     expect(normalizeBrandDisplayName(savedName)).toEqual({ ok: true, value: savedName });
     expect([...savedName].length).toBeLessThanOrEqual(40);
+    expect(savedName).toBe(`店名 ${"長".repeat(37)}`);
     expect(/[\u0000-\u001f\u007f]/.test(savedName)).toBe(false);
   });
 });
