@@ -993,6 +993,14 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     )
                 }
                 CustomerEmailCard(deal.dealId, ui, actions)
+                DealWatchSection(
+                    dealId = deal.dealId,
+                    watches = ui.watches,
+                    online = ui.sync.online,
+                    onUpdate = actions::updateWatch,
+                    onStop = actions::stopWatch,
+                    onResume = actions::resumeWatch,
+                )
                 DealTimelineSection(deal, actions)
                 ui.brandPage?.let { page ->
                     ContactsSection(

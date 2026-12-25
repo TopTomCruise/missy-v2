@@ -57,6 +57,7 @@ private static final long serialVersionUID = 0L;
     CONTACT_CREATE(6),
     DEAL_CREATE(7),
     TODO_ADD(8),
+    WATCH_CREATE(9),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -81,6 +82,7 @@ private static final long serialVersionUID = 0L;
         case 6: return CONTACT_CREATE;
         case 7: return DEAL_CREATE;
         case 8: return TODO_ADD;
+        case 9: return WATCH_CREATE;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -360,6 +362,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatTodoAdd.getDefaultInstance();
   }
 
+  public static final int WATCH_CREATE_FIELD_NUMBER = 9;
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   * @return Whether the watchCreate field is set.
+   */
+  @java.lang.Override
+  public boolean hasWatchCreate() {
+    return fieldsCase_ == 9;
+  }
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   * @return The watchCreate.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatWatchCreate getWatchCreate() {
+    if (fieldsCase_ == 9) {
+       return (com.toptomcruise.missy.v2.ChatWatchCreate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder getWatchCreateOrBuilder() {
+    if (fieldsCase_ == 9) {
+       return (com.toptomcruise.missy.v2.ChatWatchCreate) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -397,6 +430,9 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 8) {
       output.writeMessage(8, (com.toptomcruise.missy.v2.ChatTodoAdd) fields_);
+    }
+    if (fieldsCase_ == 9) {
+      output.writeMessage(9, (com.toptomcruise.missy.v2.ChatWatchCreate) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -437,6 +473,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 8) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(8, (com.toptomcruise.missy.v2.ChatTodoAdd) fields_);
+    }
+    if (fieldsCase_ == 9) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, (com.toptomcruise.missy.v2.ChatWatchCreate) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -485,6 +525,10 @@ private static final long serialVersionUID = 0L;
         if (!getTodoAdd()
             .equals(other.getTodoAdd())) return false;
         break;
+      case 9:
+        if (!getWatchCreate()
+            .equals(other.getWatchCreate())) return false;
+        break;
       case 0:
       default:
     }
@@ -529,6 +573,10 @@ private static final long serialVersionUID = 0L;
       case 8:
         hash = (37 * hash) + TODO_ADD_FIELD_NUMBER;
         hash = (53 * hash) + getTodoAdd().hashCode();
+        break;
+      case 9:
+        hash = (37 * hash) + WATCH_CREATE_FIELD_NUMBER;
+        hash = (53 * hash) + getWatchCreate().hashCode();
         break;
       case 0:
       default:
@@ -686,6 +734,9 @@ private static final long serialVersionUID = 0L;
       if (todoAddBuilder_ != null) {
         todoAddBuilder_.clear();
       }
+      if (watchCreateBuilder_ != null) {
+        watchCreateBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -758,6 +809,10 @@ private static final long serialVersionUID = 0L;
           todoAddBuilder_ != null) {
         result.fields_ = todoAddBuilder_.build();
       }
+      if (fieldsCase_ == 9 &&
+          watchCreateBuilder_ != null) {
+        result.fields_ = watchCreateBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -804,6 +859,10 @@ private static final long serialVersionUID = 0L;
         }
         case TODO_ADD: {
           mergeTodoAdd(other.getTodoAdd());
+          break;
+        }
+        case WATCH_CREATE: {
+          mergeWatchCreate(other.getWatchCreate());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -890,6 +949,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 8;
               break;
             } // case 66
+            case 74: {
+              input.readMessage(
+                  internalGetWatchCreateFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 9;
+              break;
+            } // case 74
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2006,6 +2072,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 8;
       onChanged();
       return todoAddBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatWatchCreate, com.toptomcruise.missy.v2.ChatWatchCreate.Builder, com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder> watchCreateBuilder_;
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     * @return Whether the watchCreate field is set.
+     */
+    @java.lang.Override
+    public boolean hasWatchCreate() {
+      return fieldsCase_ == 9;
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     * @return The watchCreate.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatWatchCreate getWatchCreate() {
+      if (watchCreateBuilder_ == null) {
+        if (fieldsCase_ == 9) {
+          return (com.toptomcruise.missy.v2.ChatWatchCreate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 9) {
+          return watchCreateBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    public Builder setWatchCreate(com.toptomcruise.missy.v2.ChatWatchCreate value) {
+      if (watchCreateBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        watchCreateBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    public Builder setWatchCreate(
+        com.toptomcruise.missy.v2.ChatWatchCreate.Builder builderForValue) {
+      if (watchCreateBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        watchCreateBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    public Builder mergeWatchCreate(com.toptomcruise.missy.v2.ChatWatchCreate value) {
+      if (watchCreateBuilder_ == null) {
+        if (fieldsCase_ == 9 &&
+            fields_ != com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatWatchCreate.newBuilder((com.toptomcruise.missy.v2.ChatWatchCreate) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 9) {
+          watchCreateBuilder_.mergeFrom(value);
+        } else {
+          watchCreateBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 9;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    public Builder clearWatchCreate() {
+      if (watchCreateBuilder_ == null) {
+        if (fieldsCase_ == 9) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 9) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        watchCreateBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatWatchCreate.Builder getWatchCreateBuilder() {
+      return internalGetWatchCreateFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder getWatchCreateOrBuilder() {
+      if ((fieldsCase_ == 9) && (watchCreateBuilder_ != null)) {
+        return watchCreateBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 9) {
+          return (com.toptomcruise.missy.v2.ChatWatchCreate) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatWatchCreate, com.toptomcruise.missy.v2.ChatWatchCreate.Builder, com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder> 
+        internalGetWatchCreateFieldBuilder() {
+      if (watchCreateBuilder_ == null) {
+        if (!(fieldsCase_ == 9)) {
+          fields_ = com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
+        }
+        watchCreateBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatWatchCreate, com.toptomcruise.missy.v2.ChatWatchCreate.Builder, com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatWatchCreate) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 9;
+      onChanged();
+      return watchCreateBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

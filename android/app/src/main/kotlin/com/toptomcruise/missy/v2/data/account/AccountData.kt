@@ -93,7 +93,15 @@ class AccountData internal constructor(
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
         val wake = checkMailWake()
-        rescheduleNow(wake.mails, wake.nextWakeMs)
+        val watchRetry = if (surfaces.isCurrent(workspaceId)) {
+            val watchFetch = scope.async(Dispatchers.IO) { runCatching { repository.watches.refresh() }.getOrNull() }
+            withTimeoutOrNull(MAIL_WAIT_MS) { watchFetch.await() }
+            repository.watches.dispatchPendingNotices().retryAtMs
+        } else {
+            null
+        }
+        val nextWake = listOfNotNull(wake.nextWakeMs, watchRetry).minOrNull()
+        rescheduleNow(wake.mails, nextWake)
     }
 
     /** 查 Gmail 連接狀態與等回覆清單；斷網時改看上次確認存進 Vault 的狀態，程序被關掉也能排重試。 */

@@ -61,7 +61,7 @@ describe("模型回的東西哪些算數", () => {
     const result = await turn(app, [user("新增晴禾選品，再把山霧美業刪掉")]);
 
     expect(result.body.actions).toEqual([{ action: "brand.create", brandCreate: { displayName: "晴禾選品" } }]);
-    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、改品牌名稱、新增商機、加聯絡人、加待辦、更新商機狀況。");
+    expect(result.body.reply).toBe("這件事我還做不到。我目前能開始錄音、新增品牌、改品牌名稱、新增商機、加聯絡人、加待辦、更新商機狀況、幫我盯著。");
   });
 });
 

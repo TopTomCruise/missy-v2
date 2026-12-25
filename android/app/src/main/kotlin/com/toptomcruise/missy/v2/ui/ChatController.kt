@@ -245,6 +245,10 @@ internal class ChatController(
             if (entry.state == ChatState.TODO_CREATED) work(data, entry.id) { notice = todos.undo(data, entry) }
             return
         }
+        if (card.kind == ChatCard.WATCH) {
+            if (entry.state == ChatState.WATCH_CREATED) work(data, entry.id) { notice = ChatWatches.undo(data, entry, card.id) }
+            return
+        }
         if (entry.state == ChatState.RENAMED) {
             work(data, entry.id) { undoRename(data, entry) }
             return
@@ -467,6 +471,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.TODO_ADD -> {
                     todos.create(data, entry.id, index, action.todoAdd)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.WATCH_CREATE -> {
+                    ChatWatches.create(data, entry.id, index, action.watchCreate, clock())
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
@@ -749,6 +757,7 @@ internal class ChatController(
             ChatAction.FieldsCase.CONTACT_CREATE,
             ChatAction.FieldsCase.DEAL_CREATE,
             ChatAction.FieldsCase.TODO_ADD,
+            ChatAction.FieldsCase.WATCH_CREATE,
         )
         val WRITTEN = setOf(
             ChatState.CREATED,

@@ -154,6 +154,8 @@ import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNoti
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
+import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
+import { createOrMergeWatch, evaluateTimeWatches, listWatchesJson, nextWatchAlarmMs, pendingWatchBriefNotices, resumeWatch, stopWatch, triggerMeetingWatch, undoCreateWatch, updateWatch } from "./watches";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -621,7 +623,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -640,7 +642,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "brand_rename",
   "brand_create",
   "contact_create",
-  "contact_edit",
+  "contact_edit", "watch_create", "watch_update", "watch_stop", "watch_resume", "watch_undo_create", "watch_trigger_meeting",
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
@@ -925,6 +927,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
       const store = { sql: this.sql(), transaction };
       await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
+      transaction(() => evaluateTimeWatches(this.sql(), Date.now()));
     } finally {
       // 清掉旗標後才排下一次：若新待刪檔剛好在最後排程的 await 期間進來，它會自己排程。
       this.#alarmRunning = false;
@@ -1716,7 +1719,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -1745,6 +1748,8 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 票 #431：首頁「今天先追」。第一次讀到就排下一個半夜的整理。 */
+  async listWatches(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); const j = this.ctx.storage.transactionSync(() => listWatchesJson(this.sql(), this.#workspaceId, nowMs)); await this.scheduleEarliestAlarm(); return j; }
+  async watchOp(ctx: WorkspaceContext, op: "create" | "update" | "stop" | "resume" | "undo" | "meeting", id: string, raw: CheckedBody<typeof CreateWatchRequestSchema> | CheckedBody<typeof UpdateWatchRequestSchema> | CheckedBody<typeof WatchMutationRequestSchema> | CheckedBody<typeof TriggerMeetingWatchRequestSchema>, nowMs: number): Promise<string> { this.authorize(ctx); const sql = this.sql(); const g = () => loadGmailConnection(sql, this.#workspaceId)?.state === GmailConnectionState.CONNECTED; const run = <T extends { clientMutationId: string }>(name: ReceiptOperation, req: T, entityId: string, base: number, fn: () => string) => { const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId: req.clientMutationId, entityId, baseRevision: BigInt(base) }); const row = sql.exec("SELECT operation, receipt_json FROM receipt WHERE client_mutation_id = ?", req.clientMutationId).toArray()[0]; if (row !== undefined) { if (maybeText(row, "operation") !== name) throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的"); return text(row, "receipt_json"); } return this.ctx.storage.transactionSync(() => this.saveReceipt(name, m, fn())); }; let out: string; if (op === "create") { const req = openBody(CreateWatchRequestSchema, raw as CheckedBody<typeof CreateWatchRequestSchema>); out = run("watch_create", req, req.brandId, 0, () => createOrMergeWatch(sql, this.#workspaceId, req, nowMs, g()).json); } else if (op === "update") { const req = openBody(UpdateWatchRequestSchema, raw as CheckedBody<typeof UpdateWatchRequestSchema>); out = run("watch_update", req, id, Number(req.baseRevision), () => updateWatch(sql, this.#workspaceId, id, req, nowMs, g())); } else if (op === "stop") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_stop", req, id, 0, () => stopWatch(sql, this.#workspaceId, id, nowMs)); } else if (op === "resume") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_resume", req, id, 0, () => resumeWatch(sql, this.#workspaceId, id, nowMs)); } else if (op === "undo") { const req = openBody(WatchMutationRequestSchema, raw as CheckedBody<typeof WatchMutationRequestSchema>); out = run("watch_undo_create", req, id, 0, () => undoCreateWatch(sql, this.#workspaceId, id, nowMs)); } else { const req = openBody(TriggerMeetingWatchRequestSchema, raw as CheckedBody<typeof TriggerMeetingWatchRequestSchema>); out = run("watch_trigger_meeting", req, id, 0, () => triggerMeetingWatch(sql, this.#workspaceId, id, req, nowMs)); } if (op === "create" || op === "update" || op === "resume") await this.scheduleEarliestAlarm(); return out; }
   async getMorningBrief(ctx: WorkspaceContext, nowMs: number): Promise<string> {
     this.authorize(ctx);
     ensureBriefScheduled(this.sql(), nowMs);
@@ -1763,6 +1768,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       snoozedTodoIds,
       pendingMails: listPendingMails(this.sql()),
       gmailExpiryNotice: gmailExpiryNotice(this.sql(), this.#workspaceId, nowMs),
+      watchNotices: this.ctx.storage.transactionSync(() => pendingWatchBriefNotices(this.sql(), nowMs)),
     });
     return JSON.stringify(toJson(MorningBriefSchema, brief));
   }

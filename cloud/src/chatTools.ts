@@ -5,6 +5,7 @@
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import type { ChatHistoryBasis, ChatHistoryEntry, ChatHistoryKind } from "./chatHistory";
 import type { BrandHit, BrandQuery, ChatRecord, ChatRecordKind, ChatRecordRef, ContactHit, ContactQuery, DealHit, DealQuery } from "./chatDirectory";
+import type { WatchHit } from "./chatWatches";
 import { fold, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { OptionLookup } from "./chatOptions";
 import { HISTORY_KIND_LABELS } from "./chatPoints";
@@ -28,6 +29,8 @@ export interface ChatLookups {
   records(refs: readonly ChatRecordRef[]): Promise<readonly (ChatRecord | null)[]>;
   /** 這一家的全部紀錄（票 #421）。 */
   history(brandId: string): Promise<readonly ChatHistoryEntry[]>;
+  /** 正在盯的規則（票 #434）。 */
+  watches?(brandId?: string): Promise<readonly WatchHit[]>;
 }
 
 /** 看過紀錄的一家；`records` 是商機現況以外的筆數。 */
@@ -239,6 +242,17 @@ const READ_HISTORY: ChatToolSpec = {
   },
 };
 
+const SEARCH_WATCHES: ChatToolSpec = {
+  name: "search_watches",
+  description: "查使用者現在正在盯的所有提醒規則（票 #434）。條件選填。回傳 total 與 watches（代號 w1、w2…、品牌、商機、條件摘要、結束日）。",
+  parameters: {
+    type: "object",
+    properties: {
+      brandCode: { type: "string", description: "只看這個品牌（brands 裡的代號）" },
+    },
+  },
+};
+
 const brandCode = (index: number): string => `b${index + 1}`;
 
 const given = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -292,7 +306,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   };
 
   /** 品牌的代號就是 brands 裡那一個；其他種類照查到的先後編號。 */
-  const codeOf = (prefix: "t" | "d" | "p", card: ChatCardPick): string => {
+  const codeOf = (prefix: "t" | "d" | "p" | "w", card: ChatCardPick): string => {
     const key = `${card.kind}:${card.id}`;
     const known = codes.get(key);
     if (known !== undefined) return known;
@@ -338,6 +352,8 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
         return codeOf("d", { kind: "deal", id: record.id });
       case "contact":
         return codeOf("p", { kind: "contact", id: record.id });
+      case "watch":
+        return codeOf("w", { kind: "watch", id: record.id });
     }
   };
 
@@ -487,6 +503,27 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     },
   };
 
+  const searchWatches: ChatQueryTool = {
+    spec: SEARCH_WATCHES,
+    progress: "正在查目前在盯什麼",
+    async run(args) {
+      const { brandId } = brandFilter(args);
+      const hits = lookups.watches === undefined ? [] : await lookups.watches(brandId);
+      const { total, listed } = found(
+        hits,
+        (hit) => [hit.brandId],
+        (hit) => codeOf("w", { kind: "watch", id: hit.watchId }),
+        (hit) => ({
+          brand: hit.brandName,
+          ...(hit.dealName === "" ? {} : { deal: maskPhones(hit.dealName) }),
+          summary: hit.summary,
+          expiresOn: hit.expiresOn,
+        }),
+      );
+      return { total, watches: listed };
+    },
+  };
+
   const current = async (codes: readonly string[]) => {
     const wanted = [...new Set(codes)].flatMap((code) => {
       const brand = context.brands.find((_brand, index) => brandCode(index) === code);
@@ -500,7 +537,7 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
   const toTarget = (record: ChatRecord): ChatTarget => ({ brandIds: record.brandIds, dealId: record.dealId, dealName: record.dealName });
 
   return {
-    tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory],
+    tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory, searchWatches],
     looked: () => matches.length > 0 || read.size > 0 || showed,
     // 品牌清單連代號本來就在給模型的資料裡，不用查也指得到。
     known: (code) => cards.has(code) || seenBrands.has(code) || context.brands.some((_brand, index) => brandCode(index) === code),

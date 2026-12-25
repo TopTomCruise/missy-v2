@@ -53,6 +53,8 @@ class CalendarCoordinator(
     internal val changes: StateFlow<Long> = _changes.asStateFlow()
     /** 成功套用新快照後通知待錄重排鬧鐘（改時間、刪除）。 */
     internal var onCalendarApplied: (() -> Unit)? = null
+    /** 成功套用新快照後通知幫我盯著比對改時間／取消（票 #434；只比對本機資料，地點參加者備註不外傳）。 */
+    internal var onCalendarChanged: ((previous: List<CalendarEvent>, current: List<CalendarEvent>) -> Unit)? = null
 
     private var allowed = false
     private var generation = 0L
@@ -452,6 +454,7 @@ class CalendarCoordinator(
     private fun applySuccessLocked(success: ReadSuccess) {
         val events = success.events.filter { it.calendarId in selected.keys }
         val nowZone = zone()
+        val previousEvents = lastReadEvents.orEmpty()
         val previousNext = lastReadEvents?.let { NextEventRules.select(it, success.atMs, nowZone) }
         val currentNext = NextEventRules.select(events, success.atMs, nowZone)
         updatedNext = if (NextEventRules.isUpdated(previousNext, currentNext)) currentNext?.occurrenceKey() else null
@@ -464,6 +467,7 @@ class CalendarCoordinator(
         initialReadDone = true
         store.saveSuccess(selected, catalog, events, success.atMs)
         publishLocked()
+        if (previousEvents.isNotEmpty()) onCalendarChanged?.invoke(previousEvents, events)
     }
 
     private fun applyFailureLocked(error: Throwable) {

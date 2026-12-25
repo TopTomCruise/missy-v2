@@ -10,11 +10,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import com.toptomcruise.missy.v2.WaitingMail
+import com.toptomcruise.missy.v2.WatchRule
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.MailNotice
 import com.toptomcruise.missy.v2.data.domain.MorningNotice
+import com.toptomcruise.missy.v2.data.domain.WatchNotice
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import com.toptomcruise.missy.v2.data.reminder.MailReplyNotifier
+import com.toptomcruise.missy.v2.data.watch.WatchNotifier
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /**
@@ -24,7 +27,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
  *
  * tag 固定是那一天：重貼只換內容、不再響一次。通知列上只留最新那一天的。
  */
-class ReminderNotifier(private val context: Context) : DueReminderNotifier, MailReplyNotifier {
+class ReminderNotifier(private val context: Context) : DueReminderNotifier, MailReplyNotifier, WatchNotifier {
     override fun notify(notice: MorningNotice) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -122,6 +125,52 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         manager.notify(tag, id, notification)
     }
 
+    /** 幫我盯著條件成立才貼（票 #434）：點開商機或首頁，鎖定畫面隱藏品牌名與內容。 */
+    override fun notifyWatch(watch: WatchRule) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_WATCH, "幫我盯著", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "你請 Missy 盯的事成立時提醒一次"
+                setShowBadge(true)
+            },
+        )
+        val tag = WatchNotice.keyOf(watch)
+        val id = tag.hashCode()
+        val intent = Intent()
+            .setClassName(context, NOTIFICATION_ENTRY)
+            .setData(Uri.Builder().scheme("missy").authority("watch").appendPath(watch.watchId).build())
+            .apply {
+                if (watch.brandId.isNotBlank() && watch.dealId.isNotBlank()) {
+                    putExtra(EXTRA_BRAND_ID, watch.brandId)
+                    putExtra(EXTRA_DEAL_ID, watch.dealId)
+                } else {
+                    putExtra(EXTRA_OPEN_HOME, true)
+                }
+            }
+        val open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = watch.triggerTitle.ifBlank { watch.brandName.ifBlank { "Missy 提醒" } }
+        val body = watch.triggerBody.ifBlank { watch.reminderText.ifBlank { "打開查看" } }
+        val icon = android.R.drawable.ic_dialog_info
+        val publicVersion = Notification.Builder(context, CHANNEL_WATCH)
+            .setSmallIcon(icon)
+            .setContentTitle("Missy 提醒")
+            .setContentText("打開查看你請 Missy 盯的事")
+            .setContentIntent(open)
+            .build()
+        val notification = Notification.Builder(context, CHANNEL_WATCH)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag, id, notification)
+    }
+
     /** 按下完成的當下就收掉只講這一件的那一則；還講到別的事的，等下一次重算換內容。 */
     fun cancel(todoId: String, dueDate: String) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -177,6 +226,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         const val NOTIFICATION_ENTRY = "com.toptomcruise.missy.v2.NotificationEntry"
         private const val CHANNEL_ID = "due_reminder"
         private const val CHANNEL_MAIL_REPLY = "mail_reply"
+        private const val CHANNEL_WATCH = "watch_for_me"
         private const val TAG_PREFIX = "morning:"
 
         fun tagOf(day: String): String = "$TAG_PREFIX$day"

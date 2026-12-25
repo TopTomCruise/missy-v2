@@ -376,7 +376,7 @@ class T1Presenter(
         recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
     override val contactCards: ContactCardActions get() = contactEditor.cards
-    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope)
+    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { val repo = repository ?: return; scope.launch { repo.watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { val repo = repository ?: return; scope.launch { repo.watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { val repo = repository ?: return; scope.launch { repo.watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
@@ -712,7 +712,7 @@ class T1Presenter(
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
-            dealPage = dealView,
+            dealPage = dealView, watches = repository?.watches?.watches?.value.orEmpty(),
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
             dealUpdates = updateCards,

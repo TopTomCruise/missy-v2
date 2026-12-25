@@ -67,53 +67,55 @@ public final class BriefProto {
     java.lang.String[] descriptorData = {
       "\n\024missy/v2/brief.proto\022\010missy.v2\032\023missy/" +
       "v2/card.proto\032\027missy/v2/mutation.proto\032\023" +
-      "missy/v2/todo.proto\"\370\001\n\020MorningBriefItem" +
-      "\022\027\n\007item_id\030\001 \001(\tR\006itemId\022\027\n\007deal_id\030\002 \001" +
-      "(\tR\006dealId\022\031\n\010brand_id\030\003 \001(\tR\007brandId\022\035\n" +
-      "\nbrand_name\030\004 \001(\tR\tbrandName\022\033\n\tdeal_nam" +
-      "e\030\005 \001(\tR\010dealName\022\026\n\006reason\030\006 \001(\tR\006reaso" +
-      "n\022\033\n\tnext_step\030\007 \001(\tR\010nextStep\022&\n\004todo\030\010" +
-      " \001(\0132\022.missy.v2.TodoCardR\004todo\"\217\002\n\014Morni" +
-      "ngBrief\022!\n\014workspace_id\030\001 \001(\tR\013workspace" +
-      "Id\022\020\n\003day\030\002 \001(\tR\003day\0220\n\005items\030\003 \003(\0132\032.mi" +
-      "ssy.v2.MorningBriefItemR\005items\022(\n\020snooze" +
-      "d_todo_ids\030\004 \003(\tR\016snoozedTodoIds\022>\n\rpend" +
-      "ing_mails\030\005 \003(\0132\031.missy.v2.PendingMailIt" +
-      "emR\014pendingMails\022.\n\023gmail_expiry_notice\030" +
-      "\006 \001(\tR\021gmailExpiryNotice\"P\n\024PendingMailC" +
-      "andidate\022\031\n\010brand_id\030\001 \001(\tR\007brandId\022\035\n\nb" +
-      "rand_name\030\002 \001(\tR\tbrandName\"\230\002\n\017PendingMa" +
-      "ilItem\022\027\n\007mail_id\030\001 \001(\tR\006mailId\022-\n\004kind\030" +
-      "\002 \001(\0162\031.missy.v2.PendingMailKindR\004kind\022\037" +
-      "\n\013sender_name\030\003 \001(\tR\nsenderName\022!\n\014sende" +
-      "r_email\030\004 \001(\tR\013senderEmail\022\037\n\013received_o" +
-      "n\030\005 \001(\tR\nreceivedOn\022\030\n\007excerpt\030\006 \001(\tR\007ex" +
-      "cerpt\022>\n\ncandidates\030\007 \003(\0132\036.missy.v2.Pen" +
-      "dingMailCandidateR\ncandidates\"\260\001\n\021Pendin" +
-      "gMailAction\022,\n\022client_mutation_id\030\001 \001(\tR" +
-      "\020clientMutationId\0223\n\004kind\030\002 \001(\0162\037.missy." +
-      "v2.PendingMailActionKindR\004kind\022\031\n\010brand_" +
-      "id\030\003 \001(\tR\007brandId\022\035\n\nbrand_name\030\004 \001(\tR\tb" +
-      "randName\"\301\001\n\022MorningBriefAction\0221\n\010mutat" +
-      "ion\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutati" +
-      "on\0224\n\004kind\030\002 \001(\0162 .missy.v2.MorningBrief" +
-      "ActionKindR\004kind\022B\n\016removal_reason\030\003 \001(\016" +
-      "2\033.missy.v2.SuppressionReasonR\rremovalRe" +
-      "ason*t\n\017PendingMailKind\022!\n\035PENDING_MAIL_" +
-      "KIND_UNSPECIFIED\020\000\022\037\n\033PENDING_MAIL_KIND_" +
-      "AMBIGUOUS\020\001\022\035\n\031PENDING_MAIL_KIND_UNKNOWN" +
-      "\020\002*\302\001\n\025PendingMailActionKind\022(\n$PENDING_" +
-      "MAIL_ACTION_KIND_UNSPECIFIED\020\000\022)\n%PENDIN" +
-      "G_MAIL_ACTION_KIND_ASSIGN_BRAND\020\001\022)\n%PEN" +
-      "DING_MAIL_ACTION_KIND_CREATE_BRAND\020\002\022)\n%" +
-      "PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER\020\003*" +
-      "\217\001\n\026MorningBriefActionKind\022)\n%MORNING_BR" +
-      "IEF_ACTION_KIND_UNSPECIFIED\020\000\022$\n MORNING" +
-      "_BRIEF_ACTION_KIND_SNOOZE\020\001\022$\n MORNING_B" +
-      "RIEF_ACTION_KIND_REMOVE\020\002Bh\n\031com.toptomc" +
-      "ruise.missy.v2B\nBriefProtoP\001\242\002\003MXX\252\002\010Mis" +
-      "sy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352" +
-      "\002\tMissy::V2b\006proto3"
+      "missy/v2/todo.proto\032\024missy/v2/watch.prot" +
+      "o\"\370\001\n\020MorningBriefItem\022\027\n\007item_id\030\001 \001(\tR" +
+      "\006itemId\022\027\n\007deal_id\030\002 \001(\tR\006dealId\022\031\n\010bran" +
+      "d_id\030\003 \001(\tR\007brandId\022\035\n\nbrand_name\030\004 \001(\tR" +
+      "\tbrandName\022\033\n\tdeal_name\030\005 \001(\tR\010dealName\022" +
+      "\026\n\006reason\030\006 \001(\tR\006reason\022\033\n\tnext_step\030\007 \001" +
+      "(\tR\010nextStep\022&\n\004todo\030\010 \001(\0132\022.missy.v2.To" +
+      "doCardR\004todo\"\320\002\n\014MorningBrief\022!\n\014workspa" +
+      "ce_id\030\001 \001(\tR\013workspaceId\022\020\n\003day\030\002 \001(\tR\003d" +
+      "ay\0220\n\005items\030\003 \003(\0132\032.missy.v2.MorningBrie" +
+      "fItemR\005items\022(\n\020snoozed_todo_ids\030\004 \003(\tR\016" +
+      "snoozedTodoIds\022>\n\rpending_mails\030\005 \003(\0132\031." +
+      "missy.v2.PendingMailItemR\014pendingMails\022." +
+      "\n\023gmail_expiry_notice\030\006 \001(\tR\021gmailExpiry" +
+      "Notice\022?\n\rwatch_notices\030\007 \003(\0132\032.missy.v2" +
+      ".WatchBriefNoticeR\014watchNotices\"P\n\024Pendi" +
+      "ngMailCandidate\022\031\n\010brand_id\030\001 \001(\tR\007brand" +
+      "Id\022\035\n\nbrand_name\030\002 \001(\tR\tbrandName\"\230\002\n\017Pe" +
+      "ndingMailItem\022\027\n\007mail_id\030\001 \001(\tR\006mailId\022-" +
+      "\n\004kind\030\002 \001(\0162\031.missy.v2.PendingMailKindR" +
+      "\004kind\022\037\n\013sender_name\030\003 \001(\tR\nsenderName\022!" +
+      "\n\014sender_email\030\004 \001(\tR\013senderEmail\022\037\n\013rec" +
+      "eived_on\030\005 \001(\tR\nreceivedOn\022\030\n\007excerpt\030\006 " +
+      "\001(\tR\007excerpt\022>\n\ncandidates\030\007 \003(\0132\036.missy" +
+      ".v2.PendingMailCandidateR\ncandidates\"\260\001\n" +
+      "\021PendingMailAction\022,\n\022client_mutation_id" +
+      "\030\001 \001(\tR\020clientMutationId\0223\n\004kind\030\002 \001(\0162\037" +
+      ".missy.v2.PendingMailActionKindR\004kind\022\031\n" +
+      "\010brand_id\030\003 \001(\tR\007brandId\022\035\n\nbrand_name\030\004" +
+      " \001(\tR\tbrandName\"\301\001\n\022MorningBriefAction\0221" +
+      "\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationRefR" +
+      "\010mutation\0224\n\004kind\030\002 \001(\0162 .missy.v2.Morni" +
+      "ngBriefActionKindR\004kind\022B\n\016removal_reaso" +
+      "n\030\003 \001(\0162\033.missy.v2.SuppressionReasonR\rre" +
+      "movalReason*t\n\017PendingMailKind\022!\n\035PENDIN" +
+      "G_MAIL_KIND_UNSPECIFIED\020\000\022\037\n\033PENDING_MAI" +
+      "L_KIND_AMBIGUOUS\020\001\022\035\n\031PENDING_MAIL_KIND_" +
+      "UNKNOWN\020\002*\302\001\n\025PendingMailActionKind\022(\n$P" +
+      "ENDING_MAIL_ACTION_KIND_UNSPECIFIED\020\000\022)\n" +
+      "%PENDING_MAIL_ACTION_KIND_ASSIGN_BRAND\020\001" +
+      "\022)\n%PENDING_MAIL_ACTION_KIND_CREATE_BRAN" +
+      "D\020\002\022)\n%PENDING_MAIL_ACTION_KIND_NOT_CUST" +
+      "OMER\020\003*\217\001\n\026MorningBriefActionKind\022)\n%MOR" +
+      "NING_BRIEF_ACTION_KIND_UNSPECIFIED\020\000\022$\n " +
+      "MORNING_BRIEF_ACTION_KIND_SNOOZE\020\001\022$\n MO" +
+      "RNING_BRIEF_ACTION_KIND_REMOVE\020\002Bh\n\031com." +
+      "toptomcruise.missy.v2B\nBriefProtoP\001\242\002\003MX" +
+      "X\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMe" +
+      "tadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -121,6 +123,7 @@ public final class BriefProto {
           com.toptomcruise.missy.v2.CardProto.getDescriptor(),
           com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
           com.toptomcruise.missy.v2.TodoProto.getDescriptor(),
+          com.toptomcruise.missy.v2.WatchProto.getDescriptor(),
         });
     internal_static_missy_v2_MorningBriefItem_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -133,7 +136,7 @@ public final class BriefProto {
     internal_static_missy_v2_MorningBrief_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_MorningBrief_descriptor,
-        new java.lang.String[] { "WorkspaceId", "Day", "Items", "SnoozedTodoIds", "PendingMails", "GmailExpiryNotice", });
+        new java.lang.String[] { "WorkspaceId", "Day", "Items", "SnoozedTodoIds", "PendingMails", "GmailExpiryNotice", "WatchNotices", });
     internal_static_missy_v2_PendingMailCandidate_descriptor =
       getDescriptor().getMessageTypes().get(2);
     internal_static_missy_v2_PendingMailCandidate_fieldAccessorTable = new
@@ -162,6 +165,7 @@ public final class BriefProto {
     com.toptomcruise.missy.v2.CardProto.getDescriptor();
     com.toptomcruise.missy.v2.MutationProto.getDescriptor();
     com.toptomcruise.missy.v2.TodoProto.getDescriptor();
+    com.toptomcruise.missy.v2.WatchProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)

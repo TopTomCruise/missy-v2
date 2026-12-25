@@ -15,6 +15,7 @@ import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
+import { triggerMailWatches } from "./watches";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { loadGmailExpiry, markGmailExpiryReminded } from "./gmailStore";
@@ -627,12 +628,13 @@ export function recordJudgedMail(
     );
     return;
   }
-  sql.exec(
+  const dealId = dealOfBrand(sql, brandId);
+  const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     mail.id,
     brandId,
-    dealOfBrand(sql, brandId),
+    dealId,
     mail.senderEmail,
     senderName,
     mail.receivedMs,
@@ -642,6 +644,17 @@ export function recordJudgedMail(
     mail.threadId,
     summary,
   );
+  if (inserted.rowsWritten > 0) {
+    triggerMailWatches(sql, {
+      brandId,
+      dealId,
+      senderName,
+      senderEmail: mail.senderEmail,
+      receivedMs: mail.receivedMs,
+      summary: summary || excerpt,
+      nowMs: mail.receivedMs,
+    });
+  }
 }
 
 /**

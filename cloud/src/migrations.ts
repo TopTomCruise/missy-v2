@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 31;
+export const SCHEMA_VERSION = 32;
 
 interface Migration {
   readonly version: number;
@@ -668,6 +668,35 @@ const V31: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 票 #434：幫我盯著（watch_rule）。條件成立由程式算，不為了盯而定時叫模型。 */
+const V32: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS watch_rule (
+     watch_id TEXT PRIMARY KEY,
+     brand_id TEXT NOT NULL,
+     deal_id TEXT NOT NULL DEFAULT '',
+     kind INTEGER NOT NULL,
+     state INTEGER NOT NULL,
+     quiet_days INTEGER NOT NULL DEFAULT 0,
+     target_date TEXT NOT NULL DEFAULT '',
+     time_of_day TEXT NOT NULL DEFAULT '',
+     contact_label TEXT NOT NULL DEFAULT '',
+     reminder_text TEXT NOT NULL DEFAULT '',
+     expires_on TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     triggered_at_ms INTEGER NOT NULL DEFAULT 0,
+     trigger_title TEXT NOT NULL DEFAULT '',
+     trigger_body TEXT NOT NULL DEFAULT '',
+     fallback_from_mail INTEGER NOT NULL DEFAULT 0,
+     moved_to_morning INTEGER NOT NULL DEFAULT 0,
+     settled_day TEXT NOT NULL DEFAULT ''
+   )`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_state ON watch_rule (state)`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_brand ON watch_rule (brand_id)`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_deal ON watch_rule (deal_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -700,6 +729,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 29, statements: V29 },
   { version: 30, statements: V30 },
   { version: 31, statements: V31 },
+  { version: 32, statements: V32 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

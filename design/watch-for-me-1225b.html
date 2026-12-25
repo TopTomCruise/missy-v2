@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>幫我盯著</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--background,#fff);color:var(--foreground,#171717);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.55}
+.step{margin:0 0 36px}.step h3{font-size:19px;margin:0 0 4px}.step>p{margin:0 0 12px;font-size:16px}
+.ph{width:100%;max-width:400px;background:#E9EBEC;color:#26222F;border-radius:28px;padding:20px 16px 24px;border:1px solid #D3D7D9;overflow:hidden}
+.sky{background:linear-gradient(#E3DDF2,#EFE3EA 150px,#E9EBEC 330px)}
+.lock{background:linear-gradient(#3b3550,#6d6385);color:#fff;text-align:center;padding-bottom:28px}
+.clock{font-size:60px;font-weight:500;line-height:1.1;margin-top:10px;font-variant-numeric:tabular-nums}
+.noti{background:#fff;color:#26222F;border-radius:20px;padding:14px 16px;text-align:left;margin-top:20px}
+.noti small{display:block;font-size:14px;color:#595D61}.noti b{display:block;font-size:17px;font-weight:600}
+.ttl{font-size:28px;font-weight:500;margin:0 0 14px}
+.card{background:#fff;border-radius:20px;padding:16px}
+.next{border-radius:24px;box-shadow:0 6px 18px #26222f1f}
+.org{font-size:14px;font-weight:700;color:#B23C0B}
+.nm{font-size:22px;font-weight:500;line-height:1.35;margin:4px 0 14px}
+.rec{background:#D32F27;color:#fff;text-align:center;border-radius:99px;padding:12px;font-size:16px;font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 10px}.sec b{font-size:18px;font-weight:600}.sec span{font-size:14px;color:#595D61}
+.wrap{position:relative;margin-bottom:12px}
+.under{position:absolute;inset:0;border-radius:20px;background:#DDE0E2;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-weight:600;font-size:16px}
+.sw{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.rowt{display:flex;gap:12px;align-items:flex-start}
+.mo{flex:none;width:40px;height:40px;border-radius:50%;background:#E3F0E8;color:#3B7354;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:18px}
+.bn{font-size:14px;color:#595D61}.why{font-size:16px;font-weight:600}
+.do{font-size:19px;font-weight:500;line-height:1.4;margin:12px 0 0}
+.ft{display:flex;justify-content:flex-end;margin-top:12px;min-height:44px}
+button{font:inherit;color:#26222F;background:#fff;border:1.5px solid #D3D7D9;border-radius:99px;padding:8px 18px;min-height:44px;font-weight:600;cursor:pointer}
+button:focus-visible{outline:3px solid #3560D4;outline-offset:2px}
+.done{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffffffcc;border-radius:16px;padding:10px 14px;font-size:16px}
+.why3{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.why3 button{padding:6px 14px;font-size:15px}
+.st{text-align:right;font-size:14px;color:#595D61}
+
+.me{margin:0 0 14px auto;width:fit-content;max-width:85%;background:#26222F;color:#fff;border-radius:20px 20px 6px 20px;padding:10px 16px;font-size:16px}
+.ms{font-size:17px;margin:0 0 10px}
+.w{margin-bottom:12px}.w .do{margin-top:10px}
+.tap{all:unset;cursor:pointer;border-bottom:1.5px dashed #9A9EA2;font-weight:600;min-height:0}
+.tap:focus-visible{outline:3px solid #3560D4;outline-offset:3px}
+.end{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;font-size:15px;color:#595D61}
+.hit{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;min-height:44px}.hit:focus-visible{outline:3px solid #3560D4;outline-offset:4px;border-radius:12px}.edit[hidden]{display:none}.lab{font-size:15px;color:#595D61;margin-top:16px}.lab+.pick{margin-top:6px}
+.pick[hidden]{display:none!important}.solo .rowt{display:none}.solo .do{margin-top:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pick button{padding:6px 14px;font-size:15px}
+.pick button[aria-pressed=true]{background:#26222F;color:#fff;border-color:#26222F}
+</style></head><body>
+<div class="step"><h3>1. 說一句就開始盯</h3><p>不用再確認。點卡片就能改，「停掉」後可以復原。</p>
+<div class="ph sky"><div class="me">山霧三天沒動靜就提醒我</div><div class="ms">好，開始盯了。</div><div data-w="0"></div></div></div>
+
+<div class="step"><h3>2. 問它在盯什麼</h3><p>同一張卡，全部列出來。第二張點開了，可以改哪一天、幾點。</p>
+<div class="ph sky"><div class="me">你現在在盯什麼</div><div class="ms">有 3 件。</div><div data-w="0"></div><div data-w="1" data-open="1"></div><div data-w="2"></div></div></div>
+
+<div class="step"><h3>3. 商機頁也看得到</h3><p>沒有在盯就不出現這一段。</p>
+<div class="ph"><div class="ttl" style="margin-bottom:2px">山霧美業</div><div style="font-size:16px;color:#595D61">會員系統</div><div class="sec"><b>Missy 在盯</b></div><div class="solo"><div data-w="0"></div></div></div></div>
+
+<div class="step"><h3>4. 發生了才響，只響一次</h3><p>晚上和開會時不響，改到隔天早上。</p>
+<div class="ph lock"><div style="font-size:16px">12月28日 星期一</div><div class="clock">10:05</div>
+<div class="noti"><small>Missy</small><b>山霧美業 3 天沒有新往來</b><div>上次是 12/25 寄報價給林經理。</div></div></div></div>
+<script>
+const DAYS=['1 天','3 天','5 天','7 天','14 天'],TIME=['7:30','9:00','12:00','18:00','選時間'],END=['1 月 8 日','1 月 24 日','2 月 23 日','選日期'];
+const D=[
+{m:'山',b:'山霧美業・會員系統',s:v=>`${v['幾天沒動靜']}沒有新往來，就提醒你`,e:v=>'盯到 '+v['盯到哪天'],f:{'幾天沒動靜':['3 天',DAYS],'盯到哪天':['1 月 24 日',END]}},
+{m:'晴',b:'晴禾選品・門市導入',s:v=>`${v['哪一天']} ${v['幾點']}，提醒你問預算`,e:()=>'提醒完就結束',f:{'哪一天':['12/30 週三',['12/29 週二','12/30 週三','12/31 週四','選日期']],'幾點':['7:30',TIME]}},
+{m:'島',b:'小島餐飲・POS 導入',s:v=>`${v['發生什麼']}，就馬上告訴你`,e:v=>'盯到 '+v['盯到哪天'],f:{'發生什麼':['老闆回信',['老闆回信','會議改時間或取消']],'盯到哪天':['1 月 24 日',END]}}];
+function card(i,vals,open){const x=D[i],v=vals||Object.fromEntries(Object.entries(x.f).map(([k,a])=>[k,a[0]])),w=document.createElement('div');w.className='card w';
+w.innerHTML=`<button type="button" class="hit" aria-expanded="${!!open}"><span class="rowt"><span class="mo">${x.m}</span><span class="bn" style="align-self:center;font-size:15px">${x.b}</span></span><span class="do" style="display:block">${x.s(v)}</span></button><div class="edit"${open?'':' hidden'}></div><div class="end"><span>${x.e(v)}</span><button type="button" class="stop">停掉</button></div>`;
+const ed=w.querySelector('.edit');
+for(const [k,[,o]] of Object.entries(x.f)){const h=document.createElement('div');h.className='lab';h.textContent=k;const p=document.createElement('div');p.className='pick';
+o.forEach(t=>{const c=document.createElement('button');c.type='button';c.textContent=t;c.setAttribute('aria-pressed',t===v[k]);c.onclick=()=>{if(!t.startsWith('選'))w.replaceWith(card(i,{...v,[k]:t},true))};p.append(c)});ed.append(h,p)}
+const hit=w.querySelector('.hit');hit.onclick=()=>{ed.hidden=!ed.hidden;hit.setAttribute('aria-expanded',!ed.hidden)};
+w.querySelector('.stop').onclick=()=>{const d=document.createElement('div');d.className='done w';d.innerHTML='<span>不盯了</span><button type="button">復原</button>';d.querySelector('button').onclick=()=>d.replaceWith(card(i,v));w.replaceWith(d)};
+return w}
+document.querySelectorAll('[data-w]').forEach(n=>{const i=+n.dataset.w;n.replaceWith(card(i,null,n.dataset.open==='1'))});
+</script></body></html>
