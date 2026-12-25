@@ -1,27 +1,67 @@
 /**
- * 票 #433：背景讀信。WorkspaceDO 的鬧鐘呼叫；一次最多一頁，沒讀完很快接著讀。
+ * 票 #433：背景讀信，兩步分開（先記下編號、再逐封處理）。
  *
- * 進度是一個時間窗加翻頁記號：整窗讀完才往前推，任何一步失敗下次從同一個地方接。
+ * 1. 列信階段：只抓編號存進 `mail_queue`（不存寄件人與內容）；先列收件匣、再列寄件備份，
+ *    各用獨立游標與分頁記號，整窗列完才推進游標。
+ * 2. 處理階段：一封一封從 `mail_queue` 拿出來處理（收件匣永遠排在寄件備份前），
+ *    成功才刪；單封慢或失敗不擋別封、不影響時間窗。
+ * 3. 已存聯絡人試滿次數仍判斷失敗：照第一段記日期與開頭 60 字、不通知；陌生人試滿就丟掉不留紀錄。
+ * 4. 還有沒處理完的就 1 分鐘後接著做，這不算失敗。
+ *
  * 每一次外呼前後都確認還是同一版 Gmail 連接：中斷或重新連接後，舊的這一輪什麼都不寫。
  * 信件內容不離開這個函式的記憶體；失敗只記代碼。
  */
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import type { Env } from "./env";
-import { gmailAccessToken, type GmailConnectionStore } from "./gmail";
+import { gmailAccessToken, type GmailConnectionRecord, type GmailConnectionStore } from "./gmail";
 import { gmailGet, googleOAuthClient, type GmailReply } from "./google";
 import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
-import { readListPage, readMessage } from "./mailbox";
-import { loadMailSync, MAIL_WINDOW_MS, mailSeen, markMailSeen, purgeMail, recordMail, saveMailSync } from "./mailStore";
+import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
+import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
+import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
+import {
+  brandsOfSender,
+  dueMailQueue,
+  enqueueMailQueue,
+  finishMailQueueItem,
+  hasSentQueue,
+  isSentRecipient,
+  isSentThread,
+  listBrandsForJudge,
+  loadMailSync,
+  MAIL_WINDOW_MS,
+  mailSeen,
+  markMailSeen,
+  matchesMailCircle,
+  nextMailQueueMs,
+  purgeMail,
+  recordJudgedMail,
+  recordSentMail,
+  retryMailQueueItem,
+  saveMailSync,
+  userRepliedAfter,
+  type MailQueueItem,
+  type MailSyncState,
+} from "./mailStore";
 import type { SqlExecutor } from "./migrations";
 
-/** 多久看一次有沒有新信。 */
-export const MAIL_INTERVAL_MS = 10 * 60_000;
 const CONTINUE_MS = 60_000;
 /** 下一個時間窗往前多抓一點，晚到的信才不會漏；重複的用編號擋掉。 */
 const OVERLAP_MS = 60 * 60_000;
+const DAY = 86_400_000;
 const PAGE_SIZE = 25;
+const MAX_LIST_PAGES = 40;
+const MAX_CONSECUTIVE_MODEL_FAILURES = 2;
+/** 單封信模型判斷最多試幾次；試滿後已存聯絡人退回開頭 60 字（不通知），陌生人丟掉。 */
+export const MAX_MAIL_ITEM_ATTEMPTS = 3;
+const DOORBELL_PAGE_SIZE = 10;
 const QUERY = "-in:spam -in:trash -in:sent -in:drafts -category:promotions -category:social";
+const SAFE_EMAIL_QUERY = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+export type MailJudgeOutcome =
+  | { readonly ok: true; readonly value: RawMailJudgement }
+  | { readonly ok: false; readonly failure: "quota" | "unavailable" };
 
 export interface MailHost {
   readonly sql: SqlExecutor;
@@ -29,10 +69,347 @@ export interface MailHost {
   readonly gmail: GmailConnectionStore;
   /** 現在的連接還是這一版嗎。同步查自己的資料表：跟寫入放在同一個交易裡。 */
   readonly isCurrent: (clientMutationId: string) => boolean;
+  /** 交給模型判斷這封信；失敗回 ok: false，不寫入、不標已讀（留待重試）。 */
+  readonly judge: (input: MailJudgeInput, nowMs: number) => Promise<MailJudgeOutcome>;
+  /** 讀信超時中止訊號：太慢時停手，不擋住早報整理。 */
+  readonly signal?: AbortSignal;
 }
 
+export interface DoorbellHint {
+  readonly email?: string;
+  readonly name?: string;
+}
+
+interface Session {
+  readonly current: () => boolean;
+  readonly write: (work: () => void) => boolean;
+  readonly get: (suffix: string) => Promise<GmailReply | null>;
+}
+
+function makeSession(env: Env, workspaceId: WorkspaceId, host: MailHost, connection: GmailConnectionRecord, nowMs: number): Session {
+  const current = (): boolean => host.isCurrent(connection.clientMutationId);
+  const write = (work: () => void): boolean =>
+    host.transaction(() => {
+      if (!current()) return false;
+      work();
+      return true;
+    });
+  const get = async (suffix: string): Promise<GmailReply | null> => {
+    if (host.signal?.aborted) return null;
+    for (const forceRefresh of [false, true]) {
+      const access = await gmailAccessToken({
+        store: host.gmail,
+        workspaceId,
+        client: googleOAuthClient({ clientId: env.GOOGLE_OAUTH_CLIENT_ID ?? "", clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET ?? "" }),
+        encryptionSecret: env.GMAIL_TOKEN_ENCRYPTION_KEY,
+        nowMs,
+        forceRefresh,
+      });
+      // 換權杖的途中可能已經中斷：不是同一版就不打 Gmail。
+      if (!access.ok || !current() || host.signal?.aborted) return null;
+      const reply = await gmailGet(access.accessToken, suffix, fetch, host.signal);
+      // 單次 401 不等於授權沒了：換一個新的權杖再試一次。
+      if (reply.status !== 401) return reply;
+    }
+    return null;
+  };
+  return { current, write, get };
+}
+
+type ListOutcome = {
+  readonly state: MailSyncState;
+  readonly listed: number;
+  readonly outcome: "done" | "more" | "page_token_expired" | "unavailable" | "disconnected" | "timeout";
+};
+
+/** 列出收件匣的信件編號存進 `mail_queue`（不抓內文）；整窗列完才往前推游標。 */
+async function listInboxPages(
+  host: MailHost,
+  session: Session,
+  initial: MailSyncState,
+  scanAll: boolean,
+  nowMs: number,
+): Promise<ListOutcome> {
+  const { sql } = host;
+  let state = initial;
+  let listed = 0;
+  for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES; pageIndex += 1) {
+    if (host.signal?.aborted) return { state, listed, outcome: "timeout" };
+    const query = new URLSearchParams({
+      q: `after:${Math.floor(state.fromMs / 1000)} before:${Math.ceil(state.toMs / 1000)} ${QUERY}`,
+      maxResults: String(PAGE_SIZE),
+      ...(state.pageToken === "" ? {} : { pageToken: state.pageToken }),
+    });
+    const reply = await session.get(`?${query.toString()}`);
+    if (host.signal?.aborted) return { state, listed, outcome: "timeout" };
+    if (reply === null) return { state, listed, outcome: session.current() ? "unavailable" : "disconnected" };
+    if (reply.status === 400 && state.pageToken !== "") {
+      const next: MailSyncState = { ...state, pageToken: "" };
+      if (!session.write(() => saveMailSync(sql, next))) return { state, listed, outcome: "disconnected" };
+      return { state: next, listed, outcome: "page_token_expired" };
+    }
+    const page = reply.status === 200 ? readListPage(reply.body) : null;
+    if (page === null) return { state, listed, outcome: "unavailable" };
+    listed += page.ids.length;
+
+    const toQueue = page.ids
+      .filter((id) => !mailSeen(sql, id))
+      .map((id) => ({ messageId: id, kind: "inbox" as const, threadId: page.threadIds[id] ?? "", scanAll }));
+    const next: MailSyncState =
+      page.nextPageToken === ""
+        ? {
+            ...state,
+            cursorMs: state.toMs,
+            earlyCursorMs: scanAll ? state.toMs : state.earlyCursorMs,
+            fromMs: 0,
+            toMs: 0,
+            pageToken: "",
+          }
+        : { ...state, pageToken: page.nextPageToken };
+    const saved = session.write(() => {
+      enqueueMailQueue(sql, toQueue, nowMs);
+      saveMailSync(sql, next);
+    });
+    if (!saved) return { state, listed, outcome: "disconnected" };
+    state = next;
+    if (page.nextPageToken === "") return { state, listed, outcome: "done" };
+  }
+  return { state, listed, outcome: "more" };
+}
+
+/** 列出寄件備份的信件編號存進 `mail_queue`（不抓內文）；獨立游標與分頁記號。 */
+async function listSentPages(host: MailHost, session: Session, initial: MailSyncState, nowMs: number): Promise<ListOutcome> {
+  const { sql } = host;
+  let state = initial;
+  let listed = 0;
+  for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES; pageIndex += 1) {
+    if (host.signal?.aborted) return { state, listed, outcome: "timeout" };
+    const query = new URLSearchParams({
+      q: `in:sent after:${Math.floor(state.sentFromMs / 1000)} before:${Math.ceil(state.sentToMs / 1000)}`,
+      maxResults: String(PAGE_SIZE),
+      ...(state.sentPageToken === "" ? {} : { pageToken: state.sentPageToken }),
+    });
+    const reply = await session.get(`?${query.toString()}`);
+    if (host.signal?.aborted) return { state, listed, outcome: "timeout" };
+    if (reply === null) return { state, listed, outcome: session.current() ? "unavailable" : "disconnected" };
+    if (reply.status === 400 && state.sentPageToken !== "") {
+      const next: MailSyncState = { ...state, sentPageToken: "" };
+      if (!session.write(() => saveMailSync(sql, next))) return { state, listed, outcome: "disconnected" };
+      return { state: next, listed, outcome: "page_token_expired" };
+    }
+    const page = reply.status === 200 ? readListPage(reply.body) : null;
+    if (page === null) return { state, listed, outcome: "unavailable" };
+
+    const toQueue = page.ids
+      .filter((id) => !mailSeen(sql, id))
+      .map((id) => ({ messageId: id, kind: "sent" as const, threadId: page.threadIds[id] ?? "", scanAll: false }));
+    const next: MailSyncState =
+      page.nextPageToken === ""
+        ? { ...state, sentCursorMs: state.sentToMs, sentFromMs: 0, sentToMs: 0, sentPageToken: "" }
+        : { ...state, sentPageToken: page.nextPageToken };
+    const saved = session.write(() => {
+      enqueueMailQueue(sql, toQueue, nowMs);
+      saveMailSync(sql, next);
+    });
+    if (!saved) return { state, listed, outcome: "disconnected" };
+    state = next;
+    if (page.nextPageToken === "") return { state, listed, outcome: "done" };
+  }
+  return { state, listed, outcome: "more" };
+}
+
+type MessageOutcome = "processed" | "skipped" | "deferred" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
+
+/** 處理一封寄件備份：只抓收件人標頭與討論串（不讀內文或主旨），清掉已回的等回覆記號。 */
+async function handleSentMessage(
+  host: MailHost,
+  session: Session,
+  connection: GmailConnectionRecord,
+  item: MailQueueItem,
+  nowMs: number,
+): Promise<MessageOutcome> {
+  const { sql } = host;
+  if (mailSeen(sql, item.messageId)) {
+    return session.write(() => finishMailQueueItem(sql, item.messageId, "sent")) ? "skipped" : "disconnected";
+  }
+  const meta = await session.get(`/${item.messageId}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc`);
+  if (meta === null) return "unavailable";
+  if (meta.status === 404) {
+    return session.write(() => {
+      markMailSeen(sql, item.messageId, nowMs);
+      finishMailQueueItem(sql, item.messageId, "sent");
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  const sent = meta.status === 200 ? readSentMetadata(meta.body) : null;
+  if (sent === null) {
+    // 單封寄件備份一直讀不到時，試滿次數就放掉，避免整個陌生人佇列每分鐘重抓。
+    if (item.attempts + 1 >= MAX_MAIL_ITEM_ATTEMPTS) {
+      return session.write(() => {
+        markMailSeen(sql, item.messageId, nowMs);
+        finishMailQueueItem(sql, item.messageId, "sent");
+      })
+        ? "skipped"
+        : "disconnected";
+    }
+    return "unavailable";
+  }
+  const saved = session.write(() => {
+    recordSentMail(sql, {
+      threadId: sent.threadId,
+      sentMs: sent.sentMs,
+      ownEmail: connection.googleAccountEmail,
+      recipients: sent.recipients,
+    });
+    markMailSeen(sql, item.messageId, sent.sentMs);
+    finishMailQueueItem(sql, item.messageId, "sent");
+  });
+  return saved ? "processed" : "disconnected";
+}
+
+/** 單封收件匣信件的判斷與存檔：排程佇列與門鈴共用同一條路。 */
+async function handleInboxMessage(
+  host: MailHost,
+  session: Session,
+  connection: GmailConnectionRecord,
+  input: {
+    readonly id: string;
+    readonly threadId: string;
+    readonly scanAll: boolean;
+    readonly attempts: number;
+    readonly quietBeforeMs: number;
+    readonly fromQueue: boolean;
+    /** 寄件備份還沒列完或還沒處理完時，暫時不在圈內的信先留著不丟。 */
+    readonly deferUnknown: boolean;
+    readonly nowMs: number;
+  },
+): Promise<MessageOutcome> {
+  const { sql } = host;
+  const { id, threadId, scanAll, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
+  const dequeue = (): void => {
+    if (fromQueue) finishMailQueueItem(sql, id, "inbox");
+  };
+  if (mailSeen(sql, id)) {
+    return session.write(dequeue) ? "skipped" : "disconnected";
+  }
+  // 不在早報前時段且串不在寄過清單：先只抓 From 標頭，陌生寄件人連內文都不下載、也不標已讀。
+  if (!scanAll && !isSentThread(sql, threadId)) {
+    const metaReply = await session.get(`/${id}?format=metadata&metadataHeaders=From`);
+    if (metaReply === null) return "unavailable";
+    if (metaReply.status === 404) {
+      return session.write(() => {
+        markMailSeen(sql, id, nowMs);
+        dequeue();
+      })
+        ? "skipped"
+        : "disconnected";
+    }
+    const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
+    if (meta === null) return "unavailable";
+    const knownMeta =
+      (meta.senderEmail !== "" && (brandsOfSender(sql, meta.senderEmail).length > 0 || isSentRecipient(sql, meta.senderEmail))) ||
+      isSentThread(sql, meta.threadId);
+    if (!knownMeta) {
+      if (fromQueue && deferUnknown) return "deferred";
+      return session.write(dequeue) ? "skipped" : "disconnected";
+    }
+  }
+
+  const fetched = await session.get(`/${id}?format=full`);
+  if (fetched === null) return "unavailable";
+  if (fetched.status === 404) {
+    return session.write(() => {
+      markMailSeen(sql, id, nowMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  const mail = fetched.status === 200 ? readMessage(fetched.body) : null;
+  if (mail === null || mail.id !== id) return "unavailable";
+  const inRange = mail.receivedMs >= nowMs - MAIL_WINDOW_MS;
+  const own = mail.senderEmail === connection.googleAccountEmail.toLowerCase();
+  if (!inRange || own || mail.ignorable) {
+    return session.write(() => {
+      markMailSeen(sql, id, mail.receivedMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+
+  const contacts = brandsOfSender(sql, mail.senderEmail);
+  const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
+  const inCircle = contacts.length > 0 || inSent;
+  if (!scanAll && !inCircle) {
+    if (fromQueue && deferUnknown) return "deferred";
+    return session.write(dequeue) ? "skipped" : "disconnected";
+  }
+
+  const brands = listBrandsForJudge(sql);
+  const judged = await host.judge(
+    {
+      senderEmail: mail.senderEmail,
+      senderName: mail.senderName,
+      subject: mail.subject,
+      body: mail.body,
+      brands,
+      contactBrandCount: contacts.length,
+    },
+    nowMs,
+  );
+  if (host.signal?.aborted) return "unavailable";
+  if (!judged.ok) {
+    // 額度用完沒有真的叫到模型：不算失敗次數，也不退回或丟掉信，等額度恢復再試。
+    if (judged.failure === "quota") return "quota";
+    const nextAttempts = attempts + 1;
+    // 試滿次數：已存聯絡人退回第一段做法（日期＋開頭 60 字、不通知）；陌生人丟掉不留紀錄。
+    if (fromQueue && nextAttempts >= MAX_MAIL_ITEM_ATTEMPTS) {
+      const settled = session.write(() => {
+        if (contacts.length > 0) {
+          recordJudgedMail(
+            sql,
+            mail,
+            {
+              isCustomer: true,
+              brandId: contacts.length === 1 ? contacts[0]!.brandId : null,
+              waitingForReply: false,
+              summary: "",
+            },
+            contacts,
+            true,
+          );
+        }
+        markMailSeen(sql, id, mail.receivedMs);
+        finishMailQueueItem(sql, id, "inbox");
+      });
+      return settled ? "processed" : "disconnected";
+    }
+    return "model_unavailable";
+  }
+
+  const stored = session.write(() => {
+    const replied = userRepliedAfter(sql, mail.threadId, mail.receivedMs);
+    const canNotify = inCircle && contacts.length <= 1 && !replied && mail.receivedMs >= quietBeforeMs;
+    const judgement = materializeMailJudgement(judged.value, {
+      brands,
+      fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
+      canNotify,
+      fallbackExcerpt: excerptOf(mail),
+    });
+    if (judgement.isCustomer) recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+    markMailSeen(sql, id, mail.receivedMs);
+    dequeue();
+  });
+  return stored ? "processed" : "disconnected";
+}
+
+/**
+ * 兩步執行：先列信進 `mail_queue`（收件匣先、寄件備份後），再逐封消化 `mail_queue`（收件匣先、寄件備份後）。
+ */
 export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: MailHost, nowMs: number): Promise<void> {
-  const { sql, transaction, gmail, isCurrent } = host;
+  const { sql, transaction, gmail } = host;
   let listed = 0;
   let read = 0;
   const log = (outcome: MailReadEvent["outcome"]): void => logMailRead({ evt: "mail_read", workspaceId, outcome, listed, read });
@@ -43,90 +420,247 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     const previous = loadMailSync(sql);
     if (nowMs < previous.nextAtMs) return;
 
-    const open = previous.toMs > 0;
-    const state = {
+    const firstConnect = previous.quietBeforeMs === 0;
+    const initialEarlyCursor = firstConnect ? lastEarlySlot(nowMs) : previous.earlyCursorMs;
+    const slotTarget = firstConnect ? nextMailSlot(nowMs) : previous.nextSlotAtMs || nextMailSlot(nowMs);
+    const slotDue = firstConnect || previous.nextSlotAtMs === 0 || nowMs >= slotTarget;
+    const scanAll = isEarlyDue(initialEarlyCursor, nowMs);
+    const nextSlot = slotDue ? nextMailSlot(nowMs) : slotTarget;
+
+    let state: MailSyncState = {
       ...previous,
-      fromMs: open ? previous.fromMs : Math.max(previous.cursorMs - OVERLAP_MS, nowMs - MAIL_WINDOW_MS),
-      toMs: open ? previous.toMs : nowMs,
-      pageToken: open ? previous.pageToken : "",
+      earlyCursorMs: initialEarlyCursor,
       quietBeforeMs: previous.quietBeforeMs || nowMs,
-      nextAtMs: nowMs + MAIL_INTERVAL_MS,
+      nextSlotAtMs: slotTarget,
+    };
+
+    const startInbox = slotDue || state.toMs > 0;
+    if (startInbox) {
+      const open = state.toMs > 0;
+      const baseCursor = scanAll ? initialEarlyCursor : state.cursorMs;
+      const earlyFromMs = Math.max(initialEarlyCursor - OVERLAP_MS, nowMs - MAIL_WINDOW_MS);
+      const expanding = open && scanAll && earlyFromMs < state.fromMs;
+      const resume = open && state.failures === 0 && !expanding;
+      state = {
+        ...state,
+        fromMs: open ? (expanding ? earlyFromMs : state.fromMs) : Math.max(baseCursor - OVERLAP_MS, nowMs - MAIL_WINDOW_MS),
+        toMs: resume ? state.toMs : nowMs,
+        pageToken: resume ? state.pageToken : "",
+      };
+    }
+
+    const startSent = slotDue || state.sentToMs > 0;
+    if (startSent) {
+      const sentOpen = state.sentToMs > 0;
+      const sentResume = sentOpen && state.failures === 0;
+      state = {
+        ...state,
+        sentFromMs: sentOpen ? state.sentFromMs : Math.max(state.sentCursorMs - OVERLAP_MS, nowMs - MAIL_WINDOW_MS),
+        sentToMs: sentResume ? state.sentToMs : nowMs,
+        sentPageToken: sentResume ? state.sentPageToken : "",
+      };
+    }
+
+    const failures = state.failures > MAIL_RETRIES ? 0 : state.failures;
+    // 先記成「這次還沒做完」，中途被中斷也接得上。
+    state = {
+      ...state,
+      failures: failures + 1,
+      nextAtMs: failures < MAIL_RETRIES ? Math.min(nowMs + MAIL_RETRY_MS, nextSlot) : nextSlot,
     };
     transaction(() => saveMailSync(sql, state));
 
-    const current = (): boolean => isCurrent(connection.clientMutationId);
-    /** 只在還是同一版連接時寫。 */
-    const write = (work: () => void): boolean =>
-      transaction(() => {
-        if (!current()) return false;
-        work();
-        return true;
-      });
-    const get = async (suffix: string): Promise<GmailReply | null> => {
-      for (const forceRefresh of [false, true]) {
-        const access = await gmailAccessToken({
-          store: gmail,
-          workspaceId,
-          client: googleOAuthClient({ clientId: env.GOOGLE_OAUTH_CLIENT_ID ?? "", clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET ?? "" }),
-          encryptionSecret: env.GMAIL_TOKEN_ENCRYPTION_KEY,
-          nowMs,
-          forceRefresh,
-        });
-        // 換權杖的途中可能已經中斷：不是同一版就不打 Gmail。
-        if (!access.ok || !current()) return null;
-        const reply = await gmailGet(access.accessToken, suffix);
-        // 單次 401 不等於授權沒了：換一個新的權杖再試一次。
-        if (reply.status !== 401) return reply;
+    const session = makeSession(env, workspaceId, host, connection, nowMs);
+    let listingOutcome: ListOutcome["outcome"] = "done";
+
+    if (startInbox) {
+      const inbox = await listInboxPages(host, session, state, scanAll, nowMs);
+      state = inbox.state;
+      listed += inbox.listed;
+      listingOutcome = inbox.outcome;
+      if (inbox.outcome === "disconnected") return log("disconnected");
+      if (inbox.outcome === "page_token_expired") {
+        session.write(() => saveMailSync(sql, { ...state, failures: 0, nextAtMs: Math.min(nowMs + CONTINUE_MS, nextSlot) }));
+        return log("page_token_expired");
       }
-      return null;
-    };
-
-    const query = new URLSearchParams({
-      q: `after:${Math.floor(state.fromMs / 1000)} before:${Math.ceil(state.toMs / 1000)} ${QUERY}`,
-      maxResults: String(PAGE_SIZE),
-      ...(state.pageToken === "" ? {} : { pageToken: state.pageToken }),
-    });
-    const reply = await get(`?${query.toString()}`);
-    if (reply === null) return log("unavailable");
-    if (reply.status === 400 && state.pageToken !== "") {
-      // 翻頁記號失效：同一個時間窗從第一頁重來。
-      write(() => saveMailSync(sql, { ...state, pageToken: "", nextAtMs: nowMs + CONTINUE_MS }));
-      return log("page_token_expired");
+      if (inbox.outcome === "done" && slotDue) {
+        state = { ...state, nextSlotAtMs: nextSlot };
+        if (!session.write(() => saveMailSync(sql, state))) return log("disconnected");
+      }
     }
-    const page = reply.status === 200 ? readListPage(reply.body) : null;
-    if (page === null) return log("unavailable");
-    listed = page.ids.length;
 
-    for (const id of page.ids) {
-      if (mailSeen(sql, id)) continue;
-      const fetched = await get(`/${id}?format=full`);
-      if (fetched === null) return log("unavailable");
-      if (fetched.status === 404) {
-        write(() => markMailSeen(sql, id, nowMs));
+    if (startSent && !host.signal?.aborted) {
+      const sent = await listSentPages(host, session, state, nowMs);
+      state = sent.state;
+      if (sent.outcome === "disconnected") return log("disconnected");
+      if (sent.outcome === "page_token_expired") {
+        session.write(() => saveMailSync(sql, { ...state, failures: 0, nextAtMs: Math.min(nowMs + CONTINUE_MS, nextSlot) }));
+        return log("page_token_expired");
+      }
+      if (listingOutcome === "done" && sent.outcome !== "done") listingOutcome = sent.outcome;
+    }
+
+    // 第二步：逐封消化待處理清單（收件匣永遠優先於寄件備份）。
+    let consecutiveModelFailures = 0;
+    let hadModelFailure = false;
+    let hadTransientError = false;
+    const deferUnknown = state.sentToMs > 0 || hasSentQueue(sql);
+    const items = dueMailQueue(sql, nowMs, 50);
+    for (const item of items) {
+      if (host.signal?.aborted) break;
+      const outcome =
+        item.kind === "sent"
+          ? await handleSentMessage(host, session, connection, item, nowMs)
+          : await handleInboxMessage(host, session, connection, {
+              id: item.messageId,
+              threadId: item.threadId,
+              scanAll: item.scanAll,
+              attempts: item.attempts,
+              quietBeforeMs: state.quietBeforeMs,
+              fromQueue: true,
+              deferUnknown,
+              nowMs,
+            });
+      if (outcome === "disconnected") return log("disconnected");
+      if (outcome === "deferred") {
+        // 寄件備份還沒補完：先往後排 1 分鐘（不加 attempts），讓寄件備份先補進名單再重新判斷。
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + CONTINUE_MS));
         continue;
       }
-      const mail = fetched.status === 200 ? readMessage(fetched.body) : null;
-      if (mail === null || mail.id !== id) return log("unavailable");
-      const stored = write(() => {
-        const inRange = mail.receivedMs >= nowMs - MAIL_WINDOW_MS;
-        const own = mail.senderEmail === connection.googleAccountEmail.toLowerCase();
-        if (inRange && !own && !mail.ignorable) recordMail(sql, mail);
-        markMailSeen(sql, id, mail.receivedMs);
-      });
-      if (!stored) return log("disconnected");
-      read += 1;
+      if (outcome === "quota") {
+        hadModelFailure = true;
+        // 額度用完不等於模型判斷失敗：不加 attempts，1 小時後再試（額度在台北 08:00 恢復）。
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + 60 * 60_000));
+        break;
+      }
+      if (outcome === "model_unavailable") {
+        hadModelFailure = true;
+        consecutiveModelFailures += 1;
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts + 1, nowMs + MAIL_RETRY_MS));
+        // 連錯 2 封先停手省預扣額度；這 2 封已推到 10 分鐘後，下一分鐘會自動處理第 3 封。
+        if (consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) break;
+        continue;
+      }
+      if (outcome === "unavailable") {
+        if (host.signal?.aborted) break;
+        hadTransientError = true;
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts + 1, nowMs + MAIL_RETRY_MS));
+        continue;
+      }
+      if (outcome === "processed") {
+        consecutiveModelFailures = 0;
+        read += 1;
+      }
     }
 
-    const advanced = write(() =>
-      saveMailSync(
-        sql,
-        page.nextPageToken === ""
-          ? { ...state, cursorMs: state.toMs, fromMs: 0, toMs: 0, pageToken: "" }
-          : { ...state, pageToken: page.nextPageToken, nextAtMs: nowMs + CONTINUE_MS },
-      ),
+    const openListing = state.toMs > 0 || state.sentToMs > 0;
+    const dueRemaining = dueMailQueue(sql, nowMs, 1).length > 0;
+    const nextQueued = nextMailQueueMs(sql);
+    const listFailed = listingOutcome === "unavailable";
+    const nextAtMs = listFailed
+      ? state.nextAtMs
+      : openListing || dueRemaining
+        ? Math.min(nowMs + CONTINUE_MS, state.nextSlotAtMs)
+        : nextQueued !== null
+          ? Math.min(nextQueued, state.nextSlotAtMs)
+          : state.nextSlotAtMs;
+    const nextFailures = listFailed ? state.failures : 0;
+    const saved = session.write(() =>
+      saveMailSync(sql, { ...state, nextAtMs, failures: nextFailures }),
     );
-    log(advanced ? "read" : "disconnected");
+    if (!saved) return log("disconnected");
+    if (host.signal?.aborted) return log("timeout");
+    if (listFailed || hadTransientError) return log("unavailable");
+    if (hadModelFailure) return log("model_unavailable");
+    log("read");
   } catch {
     log("error");
+  }
+}
+
+/**
+ * 給門鈴（#453）的入口：手機通知說這個人寄信來了。
+ * 只有對上「已存聯絡人」或「寄過信的人」才打 Gmail；不動固定時段排程也不推游標。
+ */
+export async function checkMailFromSender(
+  env: Env,
+  workspaceId: WorkspaceId,
+  host: MailHost,
+  hint: DoorbellHint,
+  nowMs: number,
+): Promise<{ readonly checked: boolean; readonly read: number }> {
+  const { sql, transaction, gmail } = host;
+  let listed = 0;
+  let read = 0;
+  const log = (outcome: MailReadEvent["outcome"]): void => logMailRead({ evt: "mail_read", workspaceId, outcome, listed, read });
+  try {
+    transaction(() => purgeMail(sql, nowMs));
+    const connection = await gmail.connection();
+    if (connection === null || connection.state !== GmailConnectionState.CONNECTED) return { checked: false, read: 0 };
+    if (!matchesMailCircle(sql, hint)) return { checked: false, read: 0 };
+
+    const session = makeSession(env, workspaceId, host, connection, nowMs);
+    const sync = loadMailSync(sql);
+    const normalizedEmail = (hint.email ?? "").trim().toLowerCase();
+    const fromFilter = SAFE_EMAIL_QUERY.test(normalizedEmail) ? ` from:${normalizedEmail}` : "";
+    const query = new URLSearchParams({
+      q: `after:${Math.floor((nowMs - DAY) / 1000)}${fromFilter} ${QUERY}`,
+      maxResults: String(DOORBELL_PAGE_SIZE),
+    });
+    const reply = await session.get(`?${query.toString()}`);
+    if (reply === null || reply.status !== 200) {
+      log(host.signal?.aborted ? "timeout" : "unavailable");
+      return { checked: true, read: 0 };
+    }
+    const page = readListPage(reply.body);
+    if (page === null) {
+      log("unavailable");
+      return { checked: true, read: 0 };
+    }
+    listed = page.ids.length;
+    let hadModelFailure = false;
+    let consecutiveModelFailures = 0;
+    for (const id of page.ids) {
+      const outcome = await handleInboxMessage(host, session, connection, {
+        id,
+        threadId: page.threadIds[id] ?? "",
+        scanAll: false,
+        attempts: 0,
+        quietBeforeMs: sync.quietBeforeMs || nowMs,
+        fromQueue: false,
+        deferUnknown: false,
+        nowMs,
+      });
+      if (outcome === "disconnected") {
+        log("disconnected");
+        return { checked: true, read };
+      }
+      if (outcome === "quota") {
+        log("model_unavailable");
+        return { checked: true, read };
+      }
+      if (outcome === "model_unavailable") {
+        hadModelFailure = true;
+        consecutiveModelFailures += 1;
+        if (consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) {
+          log("model_unavailable");
+          return { checked: true, read };
+        }
+        continue;
+      }
+      if (outcome === "unavailable") {
+        log(host.signal?.aborted ? "timeout" : "unavailable");
+        return { checked: true, read };
+      }
+      if (outcome === "processed") {
+        consecutiveModelFailures = 0;
+        read += 1;
+      }
+    }
+    log(hadModelFailure ? "model_unavailable" : "read");
+    return { checked: true, read };
+  } catch {
+    log("error");
+    return { checked: true, read };
   }
 }

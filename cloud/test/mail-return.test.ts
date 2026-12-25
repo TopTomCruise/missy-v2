@@ -50,8 +50,12 @@ describe("往來上那一句＝信件本文的開頭，不猜哪段是招呼或�
     "好的週五見\n\nOn Tue, 5 Mar 2030 at 10:00, Tom Chen <tom@qinghe.example> wrote:\n> 舊信裡的報價",
     "好的週五見\n\nOn Tue, 5 Mar 2030 at 10:00, Tom Chen <tom@qinghe.example>\nwrote:\n\n> 舊信裡的報價",
     "好的週五見\n\nTom <tom@qinghe.example> 於 2030年3月5日 週二 上午10:00寫道：\n> 舊信裡的報價",
+    "好的週五見\n\nTom Chen <tom@qinghe.example> 於 2030年3月5日 週二\n上午10:00寫道：\n> 舊信裡的報價",
+    "好的週五見\n\nTom Chen <tom@qinghe.example>\n於 2030年3月5日 週二 上午10:00 寫道：\n> 舊信裡的報價",
     "好的週五見\n\n________________________________\n寄件者: Tom\n舊信裡的報價",
+    "好的週五見\n\n寄件人: Tom Chen <tom@qinghe.example>\n日期: 2030年3月5日\n舊信裡的報價",
     "好的週五見\n\n-----原始郵件-----\n舊信裡的報價",
+    "好的週五見\n\n-----Original message-----\n舊信裡的報價",
   ])("引用的舊信不會出現：%j", async (text) => {
     const { context, dealId } = await withLetter(text);
 
@@ -71,12 +75,15 @@ describe("中斷 Gmail：由來信日期推出來的也不留", () => {
     stubModel(() => [{ dealId, reason: "4 天沒有新往來", nextStep: "寄合約給 Amy", todoId: todo.body.todo.todoId }]);
     const gmail = context.gmail.fetch;
     const openkodo = globalThis.fetch;
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-      /googleapis\.com/.test(String(input)) ? gmail(input, init) : openkodo(input, init),
-    );
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/googleapis\.com/.test(String(input))) return gmail(input, init);
+      const body = String(init?.body ?? "");
+      if (body.includes("isCustomer")) return gmail(input, init);
+      return openkodo(input, init);
+    });
     const brief = async () => (await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token })).body;
     await brief();
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.read();
     vi.setSystemTime(at("2030-03-11T08:00:00"));
     expect((await brief()).items?.map((item) => item.reason)).toEqual(["4 天沒有新往來"]);
@@ -131,12 +138,15 @@ describe("中斷 Gmail：由來信日期推出來的也不留", () => {
     stubModel(() => [{ dealId, reason: "4 天沒有新往來", nextStep: "寄合約給 Amy", todoId: todo.body.todo.todoId }]);
     const gmail = context.gmail.fetch;
     const openkodo = globalThis.fetch;
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-      /googleapis\.com/.test(String(input)) ? gmail(input, init) : openkodo(input, init),
-    );
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/googleapis\.com/.test(String(input))) return gmail(input, init);
+      const body = String(init?.body ?? "");
+      if (body.includes("isCustomer")) return gmail(input, init);
+      return openkodo(input, init);
+    });
     const brief = async () => (await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token })).body;
     await brief();
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.read();
     vi.setSystemTime(at("2030-03-11T08:00:00"));
     const itemId = (await brief()).items?.[0]?.itemId ?? "";

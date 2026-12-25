@@ -1,8 +1,8 @@
 /**
  * 票 #431：「今天先追」的排程、收集事實、存取與左滑／移除。只讀寫這個帳號的資料；帳號檢查在 WorkspaceDO。
  *
- * 一晚最多整理一次（03:00），失敗早上再試一次。叫模型之前就先記下「試過了」，
- * 中途被中斷也不會重複跑。今天沒整理出來就什麼都不顯示，不拿前一天的充數。
+ * 一晚最多整理一次（台北 06:30，在早上 06:00 讀信與兩次重試之後），失敗 07:00 再試一次（手機 07:30 通知前拿到）。
+ * 叫模型之前就先記下「試過了」，中途被中斷也不會重複跑。今天沒整理出來就什麼都不顯示，不拿前一天的充數。
  */
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
@@ -24,8 +24,8 @@ import type { SqlExecutor } from "./migrations";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const RUN_AT = 3 * HOUR;
-const RETRY_AT = 6.5 * HOUR;
+const RUN_AT = 6.5 * HOUR;
+const RETRY_AT = 7 * HOUR;
 const RETRY_GAP = 30 * 60_000;
 const MAX_ATTEMPTS = 2;
 const MAX_RECORDS = 8;

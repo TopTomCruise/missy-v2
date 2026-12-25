@@ -59,9 +59,9 @@ const fromAmy = (id: string, time: string, text: string, extra: Partial<FakeMail
 const idsOf = async (context: Awaited<ReturnType<typeof mailSetup>>, dealId: string) =>
   (await context.mails(dealId)).map((mail) => mail.mailId).sort();
 
-/** 走過半個小時，鬧鐘響一次。 */
+/** 走過半天（一定跨過下一個讀信時段），鬧鐘響一次。 */
 async function later(context: Awaited<ReturnType<typeof mailSetup>>) {
-  vi.setSystemTime(Date.now() + 30 * 60_000);
+  vi.setSystemTime(Date.now() + 12 * 3_600_000);
   await context.read();
 }
 
@@ -95,7 +95,9 @@ describe("不是客戶的信不留紀錄", () => {
 
     await context.read();
 
-    expect(context.gmail.gets()).toHaveLength(noise.length + 1);
+    // 陌生人在非早報前時段只查 From 標頭，連內文都不下載。
+    expect(context.gmail.gets()).toHaveLength(noise.length);
+    expect(context.gmail.metadataGets()).toContain("stranger");
     expect(await idsOf(context, dealId)).toEqual(["real"]);
     for (const needle of ["私事甲", "吃飯嗎甲", "someone@elsewhere", "內容乙", "內容丙", "內容丁", "內容戊", "內容己", "內容庚", "內容辛", "通知壬", "寄的癸"]) {
       expect(await storageContains(context.workspace, needle), needle).toBe(false);
@@ -126,7 +128,7 @@ describe("舊 PR #226 的九點", () => {
     context.gmail.mails = [fromAmy("m1", "2030-03-10T09:00:00", "第一封"), fromAmy("m2", "2030-03-10T09:30:00", "第二封")];
     await context.connect();
     context.gmail.intercept = async (url) => {
-      if (url.pathname.endsWith("/messages")) return null;
+      if (url.searchParams.get("format") !== "full") return null;
       context.gmail.intercept = null;
       await context.disconnect();
       return null;
@@ -204,7 +206,8 @@ describe("舊 PR #226 的九點", () => {
     const { context, dealId } = await withCustomer();
     context.gmail.mails = [fromAmy("m1", "2030-03-08T09:00:00", "兩天前那一封")];
     await context.connect();
-    context.gmail.intercept = () => {
+    context.gmail.intercept = (url) => {
+      if ((url.searchParams.get("q") ?? "").includes("in:sent")) return null;
       context.gmail.intercept = null;
       return broken();
     };
@@ -391,12 +394,15 @@ describe("幾天沒有新往來", () => {
     const model = stubModel(() => [{ dealId, reason: "信之後沒下文", nextStep: "打給 Amy" }]);
     const gmail = context.gmail.fetch;
     const openkodo = globalThis.fetch;
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-      /googleapis\.com/.test(String(input)) ? gmail(input, init) : openkodo(input, init),
-    );
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/googleapis\.com/.test(String(input))) return gmail(input, init);
+      const body = String(init?.body ?? "");
+      if (body.includes("isCustomer")) return gmail(input, init);
+      return openkodo(input, init);
+    });
 
     await call(context.app, "GET", "/v1/brief", { token: context.token });
-    vi.setSystemTime(at("2030-03-11T03:00:05"));
+    vi.setSystemTime(at("2030-03-11T06:30:05"));
     await context.read();
 
     expect(model.prompts[0]).toContain("最後一次往來：2030-03-09（2 天沒有新往來）");

@@ -147,12 +147,12 @@ export async function setup() {
 
 export type Context = Awaited<ReturnType<typeof setup>>;
 
-/** 前一晚打開過首頁（排好半夜那次）→ 03:00 整理 → 早上 8 點。 */
+/** 前一晚打開過首頁（排好隔天 06:30 那次）→ 06:30 整理 → 早上 8 點。 */
 export async function overnight(context: Context, day = TODAY): Promise<void> {
   const previous = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   vi.setSystemTime(at(`${previous}T22:00:00`));
   await context.brief();
-  vi.setSystemTime(at(`${day}T03:00:05`));
+  vi.setSystemTime(at(`${day}T06:30:05`));
   await context.alarm();
   vi.setSystemTime(at(`${day}T08:00:00`));
 }

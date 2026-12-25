@@ -169,7 +169,7 @@ export function logMorningBrief(event: MorningBriefEvent): void {
 export interface MailReadEvent {
   readonly evt: "mail_read";
   readonly workspaceId: WorkspaceId;
-  readonly outcome: "read" | "unavailable" | "page_token_expired" | "disconnected" | "error";
+  readonly outcome: "read" | "unavailable" | "model_unavailable" | "timeout" | "page_token_expired" | "disconnected" | "error";
   readonly listed: number;
   readonly read: number;
 }
