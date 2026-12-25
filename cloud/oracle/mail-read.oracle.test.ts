@@ -60,6 +60,7 @@ const planArb: fc.Arbitrary<Plan> = fc.record({
 interface Expectation {
   readonly recorded: readonly string[];
   readonly waiting: readonly string[];
+  readonly queue: readonly string[];
 }
 
 /** 晚到的信收件時間是它寄到那一輪；一開始就在的照 ageDays。 */
@@ -149,6 +150,7 @@ async function run(plan: Plan): Promise<Expectation> {
       });
     }
     const q = url.searchParams.get("q") ?? "";
+    if (/(?:^|\s)in:sent(?:\s|$)/.test(q)) return Response.json({ resultSizeEstimate: 0 });
     const after = Number(/after:(\d+)/.exec(q)?.[1]) * 1000;
     const before = Number(/before:(\d+)/.exec(q)?.[1]) * 1000;
     const matched = present()
@@ -173,7 +175,7 @@ async function run(plan: Plan): Promise<Expectation> {
 
   const ids = (table: string): string[] =>
     (sql.exec(`SELECT message_id FROM ${table} ORDER BY message_id`).toArray() as { message_id: string }[]).map((row) => row.message_id);
-  return { recorded: ids("mail_record"), waiting: ids("mail_pending") };
+  return { recorded: ids("mail_record"), waiting: ids("mail_pending"), queue: ids("mail_queue") };
 }
 
 function observed(trace: ReadonlyArray<Observation>): unknown {
@@ -198,7 +200,7 @@ oracleProperty<Plan, Expectation>({
         .filter(({ mail }) => mail.sender === sender && !mail.promo && (mail.arrives > 0 || mail.ageDays < 30))
         .map(({ id }) => id)
         .sort();
-    return { recorded: keep("one"), waiting: keep("two") };
+    return { recorded: keep("one"), waiting: keep("two"), queue: [] };
   },
   async driver(plan, observe) {
     observe("settled", await run(plan));

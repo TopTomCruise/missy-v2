@@ -17,21 +17,40 @@ const DAY = 86_400_000;
 export const MAIL_WINDOW_MS = 30 * DAY;
 
 export interface MailSyncState {
-  /** 這個時間以前的「圈內」信都處理完了；還沒讀完第一輪是 0。 */
+  /** 這個時間以前的「圈內」信都已列進待處理清單；還沒列完第一輪是 0。 */
   readonly cursorMs: number;
-  /** 這個時間以前的所有信（含陌生寄件人）都處理完了；只在早報前那次推進。 */
+  /** 這個時間以前的所有信（含陌生寄件人）都已列進待處理清單；只在早報前那次推進。 */
   readonly earlyCursorMs: number;
-  /** 寄件備份看到這個時間以前（找寄過信的人與串）。 */
+  /** 寄件備份已列進待處理清單到這個時間以前（找寄過信的人與串）。 */
   readonly sentCursorMs: number;
-  /** 正在讀的時間窗；沒有是 0。 */
+  /** 正在列的收件匣時間窗；沒有是 0。 */
   readonly fromMs: number;
   readonly toMs: number;
   readonly pageToken: string;
+  /** 正在列的寄件備份時間窗；沒有是 0。 */
+  readonly sentFromMs: number;
+  readonly sentToMs: number;
+  readonly sentPageToken: string;
+  /** 下一次鬧鐘要醒來的時間（可能是 1 分鐘後繼續消化清單）。 */
   readonly nextAtMs: number;
+  /** 下一個固定時段（06:00／12:00／18:00）列信的時間。 */
+  readonly nextSlotAtMs: number;
   /** 第一次連接那一刻：更早收到的信只記往來。 */
   readonly quietBeforeMs: number;
-  /** 這個時段連著幾次沒讀完。 */
+  /** 列信連著幾次失敗（清單還沒消化完不算失敗）。 */
   readonly failures: number;
+}
+
+export type MailQueueKind = "inbox" | "sent";
+
+export interface MailQueueItem {
+  readonly messageId: string;
+  readonly kind: MailQueueKind;
+  readonly threadId: string;
+  readonly scanAll: boolean;
+  readonly attempts: number;
+  readonly nextAtMs: number;
+  readonly enqueuedMs: number;
 }
 
 const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] => sql.exec(query, ...args).toArray() as Row[];
@@ -46,7 +65,11 @@ export function loadMailSync(sql: SqlExecutor): MailSyncState {
     fromMs: number("from_ms"),
     toMs: number("to_ms"),
     pageToken: row === undefined ? "" : textOf(row, "page_token"),
+    sentFromMs: number("sent_from_ms"),
+    sentToMs: number("sent_to_ms"),
+    sentPageToken: row === undefined ? "" : textOf(row, "sent_page_token"),
     nextAtMs: number("next_at"),
+    nextSlotAtMs: number("next_slot_at"),
     quietBeforeMs: number("quiet_before_ms"),
     failures: number("failures"),
   };
@@ -54,22 +77,94 @@ export function loadMailSync(sql: SqlExecutor): MailSyncState {
 
 export function saveMailSync(sql: SqlExecutor, state: MailSyncState): void {
   sql.exec(
-    `INSERT INTO mail_sync (id, cursor_ms, early_cursor_ms, sent_cursor_ms, from_ms, to_ms, page_token, next_at, quiet_before_ms, failures)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET cursor_ms = excluded.cursor_ms, early_cursor_ms = excluded.early_cursor_ms,
-       sent_cursor_ms = excluded.sent_cursor_ms, from_ms = excluded.from_ms, to_ms = excluded.to_ms,
-       page_token = excluded.page_token, next_at = excluded.next_at, quiet_before_ms = excluded.quiet_before_ms,
-       failures = excluded.failures`,
+    `INSERT INTO mail_sync (
+       id, cursor_ms, early_cursor_ms, sent_cursor_ms,
+       from_ms, to_ms, page_token,
+       sent_from_ms, sent_to_ms, sent_page_token,
+       next_at, next_slot_at, quiet_before_ms, failures
+     )
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       cursor_ms = excluded.cursor_ms, early_cursor_ms = excluded.early_cursor_ms, sent_cursor_ms = excluded.sent_cursor_ms,
+       from_ms = excluded.from_ms, to_ms = excluded.to_ms, page_token = excluded.page_token,
+       sent_from_ms = excluded.sent_from_ms, sent_to_ms = excluded.sent_to_ms, sent_page_token = excluded.sent_page_token,
+       next_at = excluded.next_at, next_slot_at = excluded.next_slot_at,
+       quiet_before_ms = excluded.quiet_before_ms, failures = excluded.failures`,
     state.cursorMs,
     state.earlyCursorMs,
     state.sentCursorMs,
     state.fromMs,
     state.toMs,
     state.pageToken,
+    state.sentFromMs,
+    state.sentToMs,
+    state.sentPageToken,
     state.nextAtMs,
+    state.nextSlotAtMs,
     state.quietBeforeMs,
     state.failures,
   );
+}
+
+/** 把列到的信件編號放進待處理清單（不存寄件人與內容）；重複編號不覆蓋試過幾次。 */
+export function enqueueMailQueue(
+  sql: SqlExecutor,
+  items: readonly { readonly messageId: string; readonly kind: MailQueueKind; readonly threadId: string; readonly scanAll: boolean }[],
+  nowMs: number,
+): void {
+  for (const item of items) {
+    sql.exec(
+      `INSERT INTO mail_queue (message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms)
+       VALUES (?, ?, ?, ?, 0, 0, ?)
+       ON CONFLICT (message_id, kind) DO UPDATE SET
+         scan_all = MAX(mail_queue.scan_all, excluded.scan_all),
+         thread_id = CASE WHEN excluded.thread_id != '' THEN excluded.thread_id ELSE mail_queue.thread_id END`,
+      item.messageId,
+      item.kind,
+      item.threadId,
+      item.scanAll ? 1 : 0,
+      nowMs,
+    );
+  }
+}
+
+/** 撈現在到期要處理的信：收件匣永遠排在寄件備份前面。 */
+export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQueueItem[] {
+  return rowsOf(
+    sql,
+    `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms
+       FROM mail_queue
+      WHERE next_at <= ?
+      ORDER BY CASE kind WHEN 'inbox' THEN 0 ELSE 1 END, next_at ASC, enqueued_ms DESC, message_id ASC
+      LIMIT ?`,
+    nowMs,
+    limit,
+  ).map((row) => ({
+    messageId: textOf(row, "message_id"),
+    kind: textOf(row, "kind") as MailQueueKind,
+    threadId: textOf(row, "thread_id"),
+    scanAll: Number(row["scan_all"]) === 1,
+    attempts: Number(row["attempts"]),
+    nextAtMs: Number(row["next_at"]),
+    enqueuedMs: Number(row["enqueued_ms"]),
+  }));
+}
+
+export function finishMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind): void {
+  sql.exec("DELETE FROM mail_queue WHERE message_id = ? AND kind = ?", messageId, kind);
+}
+
+export function retryMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind, attempts: number, nextAtMs: number): void {
+  sql.exec("UPDATE mail_queue SET attempts = ?, next_at = ? WHERE message_id = ? AND kind = ?", attempts, nextAtMs, messageId, kind);
+}
+
+export function nextMailQueueMs(sql: SqlExecutor): number | null {
+  const value = rowsOf(sql, "SELECT MIN(next_at) AS at FROM mail_queue")[0]?.["at"];
+  return typeof value === "number" ? value : null;
+}
+
+export function mailQueueCount(sql: SqlExecutor): number {
+  return Number(rowsOf(sql, "SELECT COUNT(*) AS count FROM mail_queue")[0]?.["count"] ?? 0);
 }
 
 export const mailSeen = (sql: SqlExecutor, messageId: string): boolean =>
@@ -83,6 +178,7 @@ export function markMailSeen(sql: SqlExecutor, messageId: string, receivedMs: nu
 export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_pending WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor): number | null {
@@ -117,6 +213,7 @@ export function forgetMail(sql: SqlExecutor): void {
   scrubMailDates(sql);
   sql.exec("DELETE FROM mail_sync");
   sql.exec("DELETE FROM mail_seen");
+  sql.exec("DELETE FROM mail_queue");
   sql.exec("DELETE FROM mail_pending");
   sql.exec("DELETE FROM mail_record");
   sql.exec("DELETE FROM mail_known_sender");

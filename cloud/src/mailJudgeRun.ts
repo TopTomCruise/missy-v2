@@ -5,7 +5,7 @@
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
-import { buildMailJudgeUserMessage, MAIL_JUDGE_SYSTEM, type MailJudgeInput } from "./mailJudgement";
+import { buildMailJudgeUserMessage, MAIL_JUDGE_MODEL_OPTIONS, MAIL_JUDGE_SYSTEM, type MailJudgeInput } from "./mailJudgement";
 import type { MailJudgeOutcome } from "./mailSync";
 import { createOpenkodoLlmClient } from "./providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
@@ -19,9 +19,7 @@ export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJud
     if (spec === undefined) return { ok: false, failure: "unavailable" };
     const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
       apiKey,
-      idleTimeoutMs: 10_000,
-      totalTimeoutMs: 10_000,
-      attempts: 1,
+      ...MAIL_JUDGE_MODEL_OPTIONS,
     });
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const reserved = estimateTextTokens(`${MAIL_JUDGE_SYSTEM}\n${buildMailJudgeUserMessage(input)}`);

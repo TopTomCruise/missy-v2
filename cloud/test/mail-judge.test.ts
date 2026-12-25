@@ -320,7 +320,7 @@ describe("早報等早上讀信完成；讀信失敗／太慢／沒連 Gmail 也
     // 模擬讀信卡住直到中止訊號響起：縮短測試時間，改用 vi.useFakeTimers 驗證中止行為。
     const originalSetTimeout = globalThis.setTimeout;
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
-      originalSetTimeout(fn, ms === 25_000 ? 20 : ms, ...args)) as typeof setTimeout);
+      originalSetTimeout(fn, ms === 45_000 ? 20 : ms, ...args)) as typeof setTimeout);
     context.gmail.intercept = () => new Promise(() => undefined);
     const model = routeBriefAndMail(context.gmail.fetch, dealId, "還沒有下一步");
     await call(context.app, "GET", "/v1/brief", { token: context.token });

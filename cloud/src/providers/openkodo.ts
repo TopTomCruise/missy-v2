@@ -38,6 +38,8 @@ export interface OpenkodoOptions {
    */
   readonly attempts?: number;
   readonly retryDelayMs?: number;
+  /** 推理強度（預設 `"high"`，維持既有流程行為）。 */
+  readonly reasoningEffort?: "low" | "medium" | "high";
   /** 核對碼與重打隨機行的來源（預設安全亂數）；測試注入固定值。 */
   readonly random?: () => string;
 }
@@ -233,6 +235,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 240_000);
   const attempts = Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 3)));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
+  const reasoningEffort = options.reasoningEffort ?? "high";
   const random = options.random ?? randomHex;
 
   /** 一次 SSE 呼叫；送出請求就開始算 idle，headers 到與每個 chunk 都重設，總時間由呼叫端給。 */
@@ -261,7 +264,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       model: endpoint.model,
       ...request,
       temperature: 0,
-      reasoning_effort: "high",
+      reasoning_effort: reasoningEffort,
       stream: true,
     };
     const controller = new AbortController();

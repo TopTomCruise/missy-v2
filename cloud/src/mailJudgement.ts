@@ -9,6 +9,14 @@ import { MAX_EXCERPT_CHARS } from "./mailbox";
 export const MAX_JUDGE_BODY_CHARS = 2000;
 const MAX_SUMMARY_CHARS = MAX_EXCERPT_CHARS;
 
+/** 正式程式與題庫腳本共用的模型設定（依 32 封實測：high 32/32 全對且耗時／token 與 low 幾乎相同）。 */
+export const MAIL_JUDGE_MODEL_OPTIONS = {
+  idleTimeoutMs: 30_000,
+  totalTimeoutMs: 30_000,
+  attempts: 1,
+  reasoningEffort: "high",
+} as const;
+
 export interface MailJudgeBrand {
   readonly brandId: string;
   readonly name: string;

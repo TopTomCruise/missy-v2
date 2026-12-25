@@ -60,13 +60,25 @@ async function main(argv) {
   const { createServer } = await import("vite");
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
+    const { MAIL_JUDGE_MODEL_OPTIONS } = await server.ssrLoadModule("/src/mailJudgement.ts");
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: apiKey.trim() });
+    let rateLimited = false;
+    const stopOn429Fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (response.status === 429) rateLimited = true;
+      return response;
+    };
+    const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
+      apiKey: apiKey.trim(),
+      fetch: stopOn429Fetch,
+      ...MAIL_JUDGE_MODEL_OPTIONS,
+    });
     const results = [];
     let tokens = 0;
     for (const item of cases) {
+      if (rateLimited) break;
       const angled = /<([^<>]+)>/.exec(item.from);
       const senderEmail = (angled?.[1] ?? item.from).trim().toLowerCase();
       const senderName = angled === null ? "" : item.from.slice(0, angled.index).trim();
@@ -79,6 +91,10 @@ async function main(argv) {
         contactBrandCount: item.contactBrandCount,
       });
       tokens += result.usage?.totalTokens ?? 0;
+      if (rateLimited) {
+        results.push({ id: item.id, failed: "rate_limited_429" });
+        break;
+      }
       if (!result.ok) {
         results.push({ id: item.id, failed: result.failure });
         continue;

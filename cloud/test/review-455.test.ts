@@ -76,7 +76,14 @@ describe("PR #455 審查", () => {
     await context.connect();
     await runAlarmsUntil(context, "2030-03-12T19:00:00");
 
-    expect(await idsIn(context, "mail_record")).toEqual(["good"]);
+    expect(await idsIn(context, "mail_record")).toEqual(["bad", "good"]);
+    const rows = await runInDurableObject(context.stub, (_instance, state) =>
+      (state.storage.sql as unknown as SqlExecutor).exec("SELECT message_id, waiting, summary, excerpt FROM mail_record ORDER BY message_id").toArray(),
+    );
+    expect(rows).toEqual([
+      { message_id: "bad", waiting: 0, summary: "", excerpt: "怪信" },
+      { message_id: "good", waiting: 0, summary: "問報價", excerpt: "" },
+    ]);
   });
 
   it("傍晚那次讀信失敗：白天的陌生客戶信，隔天早上照樣放進待選", async () => {

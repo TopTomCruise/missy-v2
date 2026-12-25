@@ -570,11 +570,15 @@ const V27: readonly MigrationStep[] = [
    )`,
 ];
 
-/** 票 #433 第二段：固定時段重試次數、兩圈讀信進度、寄過信的人／串、模型判斷結果（等回覆／一句重點）。 */
+/** 票 #433 第二段：兩步分開（先列編號進待處理清單、再逐封處理）、兩圈讀信進度、寄過信的人／串、模型判斷結果。 */
 const V28: readonly MigrationStep[] = [
   { addColumn: ["mail_sync", "failures"], sql: "ALTER TABLE mail_sync ADD COLUMN failures INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["mail_sync", "early_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN early_cursor_ms INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["mail_sync", "sent_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_cursor_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_from_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_from_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_to_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_to_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_page_token"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_page_token TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_sync", "next_slot_at"], sql: "ALTER TABLE mail_sync ADD COLUMN next_slot_at INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["mail_record", "waiting"], sql: "ALTER TABLE mail_record ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["mail_record", "thread_id"], sql: "ALTER TABLE mail_record ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''" },
   { addColumn: ["mail_record", "summary"], sql: "ALTER TABLE mail_record ADD COLUMN summary TEXT NOT NULL DEFAULT ''" },
@@ -592,6 +596,18 @@ const V28: readonly MigrationStep[] = [
      thread_id TEXT PRIMARY KEY,
      last_sent_ms INTEGER NOT NULL
    )`,
+  // 待處理清單：只存編號、哪種信、討論串、早報前旗標、試過幾次、下次時間；不存寄件人與內容。
+  `CREATE TABLE IF NOT EXISTS mail_queue (
+     message_id TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     thread_id TEXT NOT NULL DEFAULT '',
+     scan_all INTEGER NOT NULL DEFAULT 0,
+     attempts INTEGER NOT NULL DEFAULT 0,
+     next_at INTEGER NOT NULL DEFAULT 0,
+     enqueued_ms INTEGER NOT NULL,
+     PRIMARY KEY (message_id, kind)
+   )`,
+  `CREATE INDEX IF NOT EXISTS mail_queue_next ON mail_queue (next_at, kind)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [
