@@ -16,7 +16,8 @@
     "build:staging": "cf build --mode staging",
     "deploy:staging": "cf deploy --mode staging",
     "eval:event-judgement": "node scripts/eventJudgementEval.mjs",
-    "eval:morning-brief": "node scripts/morningBriefEval.mjs"
+    "eval:morning-brief": "node scripts/morningBriefEval.mjs",
+    "eval:brand-import": "node scripts/brandImportEval.mjs"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
