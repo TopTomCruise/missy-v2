@@ -123,4 +123,27 @@ describe("POST /v1/mails/doorbell", () => {
     expect(throttled.body.checked ?? false).toBe(false);
     expect(context.gmail.requests).toHaveLength(requestsAfterFirst);
   });
+
+  it("同一則通知有兩位客戶、門鈴只帶排第一的信箱：後面那位剛回信也要查得到", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.contact([mist.brandId], "Bo", "bo@mist.example");
+    await context.connect();
+    await context.read();
+
+    // 門鈴帶的是排第一的 Amy，真正剛回信的是排第二的 Bo。
+    context.gmail.mails = [
+      { id: "m_bo_reply", at: "2030-03-11T09:59:00", from: "Bo <bo@mist.example>", text: "週三下午方便簽約嗎？" },
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: true, summary: "問週三能否簽約" });
+
+    const hit = await call<DoorbellJson>(context.app, "POST", "/v1/mails/doorbell", {
+      token: context.token,
+      json: { email: "amy@mist.example", name: "Amy" },
+    });
+    expect(hit.status).toBe(200);
+    expect(hit.body).toEqual({ checked: true, read: 1 });
+    expect((await context.mails(mist.dealId)).map((mail) => mail.mailId)).toEqual(["m_bo_reply"]);
+  });
 });

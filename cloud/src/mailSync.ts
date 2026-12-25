@@ -61,7 +61,6 @@ export const MAX_MAIL_ITEM_ATTEMPTS = 3;
 export const SENT_ONLY_RETRY_WINDOW_MS = 3 * DAY;
 const DOORBELL_PAGE_SIZE = 10;
 const QUERY = "-in:spam -in:trash -in:sent -in:drafts -category:promotions -category:social";
-const SAFE_EMAIL_QUERY = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 export type MailJudgeOutcome =
   | { readonly ok: true; readonly value: RawMailJudgement }
@@ -638,10 +637,9 @@ export async function checkMailFromSender(
 
     const session = makeSession(env, workspaceId, host, connection, nowMs);
     const sync = loadMailSync(sql);
-    const normalizedEmail = (hint.email ?? "").trim().toLowerCase();
-    const fromFilter = SAFE_EMAIL_QUERY.test(normalizedEmail) ? ` from:${normalizedEmail}` : "";
+    // 同一則通知有多位客戶時，小 app 只會帶排第一的信箱；這裡不綁 from:，改查近一天並逐封照圈內規則過濾。
     const query = new URLSearchParams({
-      q: `after:${Math.floor((nowMs - DAY) / 1000)}${fromFilter} ${QUERY}`,
+      q: `after:${Math.floor((nowMs - DAY) / 1000)} ${QUERY}`,
       maxResults: String(DOORBELL_PAGE_SIZE),
     });
     const reply = await session.get(`?${query.toString()}`);
