@@ -37,6 +37,7 @@ import com.toptomcruise.missy.v2.data.brief.BriefActionKind
 import com.toptomcruise.missy.v2.data.brief.BriefCardUi
 import com.toptomcruise.missy.v2.data.brief.HomeBriefUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -82,7 +83,7 @@ internal fun MissyRepository?.retryBrief(clientMutationId: String, scope: Corout
 
 internal fun MissyRepository?.pendingMailBrands(): List<PendingMailCandidate> =
     this?.knownBrands().orEmpty().map {
-        PendingMailCandidate.newBuilder().setBrandId(it.brandId).setBrandName(it.displayName).build()
+        PendingMailCandidate.newBuilder().setBrandId(it.id).setBrandName(it.name).build()
     }
 
 internal fun MissyRepository?.actOnPendingMail(

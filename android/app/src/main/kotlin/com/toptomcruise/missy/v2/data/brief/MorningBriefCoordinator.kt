@@ -276,7 +276,7 @@ class MorningBriefCoordinator(
         brandName: String = "",
     ): Boolean {
         val payload = PendingMailAction.newBuilder()
-            .setClientMutationId(ids.newId())
+            .setClientMutationId(ids.nextClientMutationId())
             .setKind(kind)
             .setBrandId(brandId)
             .setBrandName(brandName)
