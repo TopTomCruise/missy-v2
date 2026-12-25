@@ -30,9 +30,9 @@ object GmailDoorbellScope {
         vault: Vault,
         api: CloudApi,
         clock: Clock,
-        broadcast: (Intent) -> Unit = { runCatching { context.sendBroadcast(it, HandoffProtocol.PERMISSION) } },
         shouldSend: () -> Boolean = { true },
         onlyIfChanged: Boolean = false,
+        broadcast: (Intent) -> Unit = { runCatching { context.sendBroadcast(it, HandoffProtocol.PERMISSION) } },
     ): Boolean {
         if (!shouldSend()) return false
         val contacts = vault.allContacts()
