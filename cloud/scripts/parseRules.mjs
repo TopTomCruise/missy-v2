@@ -12,12 +12,13 @@ export const PARSE_BUDGET = {
   "src/dealUpdateProgress.ts": 3, // 資料庫欄位（已記下的值）與自己剛編碼的值；模型輸出在呼叫端就解析好了
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
+  "src/gmailStore.ts": 1, // 資料庫欄位（授權範圍清單）
   "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,
   "src/receiptEntity.ts": 1, // 自己寫的回執
-  "src/workspace-do.ts": 33,
+  "src/workspace-do.ts": 32,
 };
 
 // 每條路由把 DO 回的 JSON 原樣轉出去的固定寫法，不算（解析的是自己寫出去的東西）。

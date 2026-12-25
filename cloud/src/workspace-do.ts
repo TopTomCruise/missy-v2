@@ -148,6 +148,8 @@ import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
+import { forgetMail, lastMailOn, loadMailSync, mailMessages, nextMailPurgeMs, saveMailSync } from "./mailStore";
+import { runMailRead } from "./mailSync";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -215,6 +217,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
+import { expireGmail, loadGmailConnection, mailGmail, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -912,8 +915,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     let retryDeadline: number | null = null;
     try {
       retryDeadline = await this.runAlarmWork();
+      const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
+      // 票 #433：先讀信，半夜那次整理才看得到最新的往來。
+      await runMailRead(this.env, this.#workspaceId, { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId) }, Date.now());
       // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
-      const store = { sql: this.sql(), transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work) };
+      const store = { sql: this.sql(), transaction };
       await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
     } finally {
       // 清掉旗標後才排下一次：若新待刪檔剛好在最後排程的 await 期間進來，它會自己排程。
@@ -1004,7 +1010,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 一個 workspace 最多一個連接；沒有就回 null（未連接）。 */
   async gmailConnection(ctx: WorkspaceContext): Promise<GmailConnectionRecord | null> {
     this.authorize(ctx);
-    return this.loadGmailConnection();
+    return loadGmailConnection(this.sql(), this.#workspaceId);
   }
 
   /** 新連接直接覆蓋舊的（同一個 Google 帳號重新授權）；單一揮發性語句，不會留一半。 */
@@ -1033,8 +1039,12 @@ export class WorkspaceDO extends DurableObject<Env> {
       record.accessTokenExpiresAt,
       record.clientMutationId,
     );
-    const stored = this.loadGmailConnection();
+    const stored = loadGmailConnection(this.sql(), this.#workspaceId);
     if (stored === null) throw ApiError.notFound("找不到 Gmail 連接");
+    // 剛接上就去讀；重新連接時，舊那一版讀到一半的時間窗作廢、進度留著。
+    const sync = loadMailSync(this.sql());
+    saveMailSync(this.sql(), { ...sync, fromMs: 0, toMs: 0, pageToken: "", nextAtMs: 0 });
+    await this.scheduleEarliestAlarm();
     return stored;
   }
 
@@ -1051,15 +1061,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     },
   ): Promise<boolean> {
     this.authorize(ctx);
-    const result = this.sql().exec(
-      `UPDATE gmail_connection SET access_token_sealed = ?, access_token_expires_at = ?
-        WHERE workspace_id = ? AND client_mutation_id = ?`,
-      input.accessTokenSealed,
-      input.accessTokenExpiresAt,
-      this.#workspaceId,
-      input.expectedClientMutationId,
-    );
-    return result.rowsWritten > 0;
+    return writeGmailAccessToken(this.sql(), this.#workspaceId, input);
   }
 
   /**
@@ -1070,37 +1072,16 @@ export class WorkspaceDO extends DurableObject<Env> {
    */
   async markGmailExpired(ctx: WorkspaceContext, expectedClientMutationId: string): Promise<boolean> {
     this.authorize(ctx);
-    const result = this.sql().exec(
-      `UPDATE gmail_connection
-         SET state = ?, refresh_token_sealed = NULL, access_token_sealed = NULL, access_token_expires_at = NULL
-       WHERE workspace_id = ? AND client_mutation_id = ?`,
-      GmailConnectionState.EXPIRED,
-      this.#workspaceId,
-      expectedClientMutationId,
-    );
-    return result.rowsWritten > 0;
+    return expireGmail(this.sql(), this.#workspaceId, expectedClientMutationId);
   }
 
   /** 中斷連接：整列刪掉（憑證與帳號資訊都不留）。 */
   async clearGmailConnection(ctx: WorkspaceContext): Promise<void> {
     this.authorize(ctx);
-    this.sql().exec("DELETE FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId);
-  }
-
-  private loadGmailConnection(): GmailConnectionRecord | null {
-    const row = this.sql().exec("SELECT * FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId).toArray()[0];
-    if (row === undefined) return null;
-    const scopes = JSON.parse(text(row, "scopes_json")) as unknown;
-    return {
-      state: num(row, "state") as GmailConnectionState,
-      googleAccountEmail: text(row, "google_account_email"),
-      scopes: Array.isArray(scopes) ? scopes.filter((entry): entry is string => typeof entry === "string") : [],
-      connectedAt: text(row, "connected_at"),
-      refreshTokenSealed: maybeText(row, "refresh_token_sealed"),
-      accessTokenSealed: maybeText(row, "access_token_sealed"),
-      accessTokenExpiresAt: maybeText(row, "access_token_expires_at"),
-      clientMutationId: text(row, "client_mutation_id"),
-    };
+    this.ctx.storage.transactionSync(() => {
+      this.sql().exec("DELETE FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId);
+      forgetMail(this.sql());
+    });
   }
 
   // ---------------------------------------------------------------- 更新狀況（票 #222）
@@ -1733,7 +1714,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       earliest = earliest === null ? due : Math.min(earliest, due);
     }
     const sql = this.sql();
-    for (const expiry of [this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
+    // 票 #433：連著 Gmail 就定時看信；等你決定的信到期要刪。
+    const mailNext = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED ? loadMailSync(sql).nextAtMs || nowMs : null;
+    for (const expiry of [mailNext, nextMailPurgeMs(sql), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -3326,6 +3309,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           todos: todos.map((row) => this.todoMessage(row, text(row, "draft_id"))),
           draftIds: drafts.map((row) => text(row, "draft_id")),
           notes: noteMessages(this.sql(), dealId),
+          mails: mailMessages(this.sql(), dealId),
           appliedUpdates: this.appliedDealUpdates(dealId),
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
           progress: dealProgress(this.sql(), dealId),
@@ -4195,7 +4179,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandDisplayName: this.brandDisplayNameOf(deal.brandId),
       stage: deal.stage,
       stageHistory: this.dealStageHistory(deal.dealId),
-      lastNoteOn: lastNoteOn(this.sql(), deal.dealId),
+      // 票 #433：來信也是往來。
+      lastNoteOn: [lastNoteOn(this.sql(), deal.dealId), lastMailOn(this.sql(), deal.dealId)].sort().at(-1) ?? "",
       notesRevision: BigInt(deal.notesRevision),
     });
   }

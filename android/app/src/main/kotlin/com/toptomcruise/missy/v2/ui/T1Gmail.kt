@@ -44,6 +44,9 @@ import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import kotlinx.coroutines.delay
 
+/** 票 #433：連接前後都要看得到 Missy 拿信做什麼。 */
+internal const val GMAIL_READING_NOTICE = "Missy 會在背景讀你的新信，把客戶來信記成往來；只留寄件人、日期和信的開頭（最多 60 字）。"
+
 /**
  * 票 #60：連接與中斷都是連網動作（沿用 PR #93 的離線按鈕）：
  * 沒網路時按鈕變灰、點一下閃離線圖示；送出中停用；兩者都不進離線佇列。
@@ -261,6 +264,7 @@ internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
                     Meta("Gmail 未連接")
                 }
             }
+            Meta(GMAIL_READING_NOTICE)
             GmailStatusMessage(gmail, actions, online = online)
             if (!gmail.retryAvailable) {
                 GmailActionButton(

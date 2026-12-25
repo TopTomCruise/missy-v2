@@ -3,11 +3,10 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import { GmailConnectionSchema, GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 
-import { base64UrlDecode, type WorkspaceContext } from "./auth";
+import { base64UrlDecode } from "./auth";
 import { ApiError } from "./errors";
 import type { GoogleOAuthClient } from "./google";
 import type { WorkspaceId } from "./ids";
-import type { WorkspaceDO } from "./workspace-do";
 
 /**
  * Gmail 連接（T1.5）：一個 workspace 只有一個連接，憑證加密後只存在該帳號的 WorkspaceDO。
@@ -161,12 +160,25 @@ export type GmailAccessResult =
   | { readonly ok: true; readonly accessToken: string }
   | { readonly ok: false; readonly failure: GmailAccessFailure };
 
+/** 連接紀錄怎麼讀寫：HTTP 路由走 DO 的 RPC，背景讀信直接讀自己的 SQLite。 */
+export interface GmailConnectionStore {
+  connection(): Promise<GmailConnectionRecord | null>;
+  saveAccessToken(input: {
+    readonly accessTokenSealed: string;
+    readonly accessTokenExpiresAt: string;
+    readonly expectedClientMutationId: string;
+  }): Promise<unknown>;
+  markExpired(expectedClientMutationId: string): Promise<boolean>;
+}
+
 export interface GmailAccessDeps {
-  readonly workspace: DurableObjectStub<WorkspaceDO>;
-  readonly ctx: WorkspaceContext;
+  readonly store: GmailConnectionStore;
+  readonly workspaceId: WorkspaceId;
   readonly client: GoogleOAuthClient;
   readonly encryptionSecret: string | undefined;
   readonly nowMs: number;
+  /** Gmail 剛回 401：快取的 access token 不用了，直接換新的。 */
+  readonly forceRefresh?: boolean;
 }
 
 /** 快取剩不到 60 秒就先換，避免「剛拿到就過期」的邊界。 */
@@ -175,7 +187,7 @@ const ACCESS_TOKEN_SKEW_MS = 60_000;
 async function expireConnection(deps: GmailAccessDeps, record: GmailConnectionRecord): Promise<GmailAccessResult> {
   // 先標記再回錯：狀態端點與下一個呼叫端看到的是同一件事，不會各自重試一次死權杖。
   // 標記帶上這一版連接：外呼回來時使用者已經重新連接，就碰不到新的憑證。
-  const applied = await deps.workspace.markGmailExpired(deps.ctx, record.clientMutationId);
+  const applied = await deps.store.markExpired(record.clientMutationId);
   return applied ? { ok: false, failure: "expired" } : { ok: false, failure: "stale" };
 }
 
@@ -186,16 +198,16 @@ async function expireConnection(deps: GmailAccessDeps, record: GmailConnectionRe
  * 只是連不上就回 `upstream`，不改狀態（暫時失敗不能讓使用者被強迫重新授權）。
  */
 export async function gmailAccessToken(deps: GmailAccessDeps): Promise<GmailAccessResult> {
-  const record = await deps.workspace.gmailConnection(deps.ctx);
+  const record = await deps.store.connection();
   if (record === null) return { ok: false, failure: "not_connected" };
   if (record.state !== GmailConnectionState.CONNECTED) return { ok: false, failure: "expired" };
 
-  if (record.accessTokenSealed !== null && record.accessTokenExpiresAt !== null) {
+  if (deps.forceRefresh !== true && record.accessTokenSealed !== null && record.accessTokenExpiresAt !== null) {
     const expiresAt = Date.parse(record.accessTokenExpiresAt);
     if (Number.isFinite(expiresAt) && expiresAt - deps.nowMs > ACCESS_TOKEN_SKEW_MS) {
       const cached = await openGmailSecret({
         secret: deps.encryptionSecret,
-        workspaceId: deps.ctx.workspaceId,
+        workspaceId: deps.workspaceId,
         purpose: "access",
         sealed: record.accessTokenSealed,
       });
@@ -206,7 +218,7 @@ export async function gmailAccessToken(deps: GmailAccessDeps): Promise<GmailAcce
   if (record.refreshTokenSealed === null) return expireConnection(deps, record);
   const refreshToken = await openGmailSecret({
     secret: deps.encryptionSecret,
-    workspaceId: deps.ctx.workspaceId,
+    workspaceId: deps.workspaceId,
     purpose: "refresh",
     sealed: record.refreshTokenSealed,
   });
@@ -218,12 +230,12 @@ export async function gmailAccessToken(deps: GmailAccessDeps): Promise<GmailAcce
   }
   const sealed = await sealGmailSecret({
     secret: deps.encryptionSecret,
-    workspaceId: deps.ctx.workspaceId,
+    workspaceId: deps.workspaceId,
     purpose: "access",
     plaintext: refreshed.value.accessToken,
   });
   // 只是快取：比對版本後才寫，寫不進去（使用者剛重連）就丟掉，下次用新的連接再取。
-  await deps.workspace.saveGmailAccessToken(deps.ctx, {
+  await deps.store.saveAccessToken({
     accessTokenSealed: sealed,
     accessTokenExpiresAt: new Date(deps.nowMs + refreshed.value.expiresInSeconds * 1000).toISOString(),
     expectedClientMutationId: record.clientMutationId,

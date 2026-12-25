@@ -620,8 +620,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const record = await stub.gmailConnection(ctx);
     if (record === null || record.state !== GmailConnectionState.CONNECTED) return jsonResponse(gmailStatusJson(record), 200);
     const result = await gmailAccessToken({
-      workspace: stub,
-      ctx,
+      store: {
+        connection: () => stub.gmailConnection(ctx),
+        saveAccessToken: (input) => stub.saveGmailAccessToken(ctx, input),
+        markExpired: (clientMutationId) => stub.markGmailExpired(ctx, clientMutationId),
+      },
+      workspaceId: ctx.workspaceId,
       client: gmailClientOrThrow(c),
       encryptionSecret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
       nowMs: deps.now(),

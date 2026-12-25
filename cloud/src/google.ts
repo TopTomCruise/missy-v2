@@ -157,6 +157,39 @@ export async function workspaceForGoogleAccount(subject: string): Promise<Worksp
   return WorkspaceId.trust(`ws_g${hex}`);
 }
 
+// ---------------------------------------------------------------- 讀信（票 #433）
+
+export const GMAIL_MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+const GMAIL_TIMEOUT_MS = 15_000;
+
+/** `status` 0＝連不上、逾時、轉址或本文不是 JSON；其他照 Google 回的。本文不進日誌與錯誤訊息。 */
+export interface GmailReply {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/** 讀信唯一的外呼：只有 GET。`suffix` 是清單的查詢字串（`?q=…`）或某一封的 `/{id}?format=full`。 */
+export async function gmailGet(accessToken: string, suffix: string, fetchImpl: typeof fetch = fetch): Promise<GmailReply> {
+  try {
+    const response = await fetchImpl(`${GMAIL_MESSAGES_URL}${suffix}`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      return { status: 0, body: null };
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return { status: response.status, body: null };
+    }
+    return { status: 200, body: (await response.json()) as unknown };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
 // ---------------------------------------------------------------- Gmail 連接（T1.5）
 
 /**

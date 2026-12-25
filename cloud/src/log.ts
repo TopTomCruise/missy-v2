@@ -163,3 +163,16 @@ export interface MorningBriefEvent {
 export function logMorningBrief(event: MorningBriefEvent): void {
   console.log(JSON.stringify(event));
 }
+
+/** 背景讀信（票 #433）：只記代碼與封數，寄件人、主旨、內容在型別上就進不來。 */
+export interface MailReadEvent {
+  readonly evt: "mail_read";
+  readonly workspaceId: WorkspaceId;
+  readonly outcome: "read" | "unavailable" | "page_token_expired" | "disconnected" | "error";
+  readonly listed: number;
+  readonly read: number;
+}
+
+export function logMailRead(event: MailReadEvent): void {
+  console.log(JSON.stringify(event));
+}

@@ -640,6 +640,8 @@ class DealFakeCloud(
 
     /** 依商機放紀錄；新到舊的排序照雲端。 */
     val serverNotes = mutableMapOf<String, MutableList<com.toptomcruise.missy.v2.DealNote>>()
+    /** 票 #433：讀信記下的往來，隨商機快照一起回。 */
+    val serverMails = mutableMapOf<String, List<com.toptomcruise.missy.v2.MailRecord>>()
     /** 套用過的更新狀況，隨商機快照一起回。 */
     val appliedUpdates = mutableMapOf<String, MutableList<com.toptomcruise.missy.v2.DealUpdateSuggestion>>()
     /** 四個寫入收到的 client_mutation_id，依送到的順序。 */
@@ -795,6 +797,7 @@ class DealFakeCloud(
             .addAllDraftIds(draftIds)
             .addAllMeddic(draftIds.flatMap { meddicOf(serverDrafts[it]!!) })
             .addAllNotes(sortedNotes(dealId))
+            .addAllMails(serverMails[dealId].orEmpty())
             .addAllAppliedUpdates(appliedUpdates[dealId].orEmpty())
             .apply { serverCloses[dealId]?.let { expectedClose = it } }
             .apply { serverProgress[dealId]?.let { progress = it } }
