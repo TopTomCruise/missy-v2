@@ -79,7 +79,7 @@ data class GoogleSession(
 private const val OLD_CLOUD_BRAND_NOTE = "這個版本的雲端還不能寫備註"
 private const val OLD_CLOUD_TODO = "這個版本的雲端還不能新增待辦"
 
-interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, DealNoteApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
+interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, DealNoteApi, MeetingPrepApi, com.toptomcruise.missy.v2.data.brandimport.BrandImportApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
     /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */
@@ -113,6 +113,8 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, DealNoteA
         rememberedTerms: List<String> = emptyList(),
         /** 票 #415：救回已標私人的通話時，撤銷的是哪一次雲端刪除；沒有就空字串。 */
         revokePrivateDeletionId: String = "",
+        /** 票 #435：會議已確認對應的商機；沒有就空字串。 */
+        dealId: String = "",
     ): Draft
     /** 票 #415：刪掉雲端這場錄音的草稿與整理出的內容；同一個編號重送結果一樣。 */
     suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =
@@ -375,6 +377,7 @@ class ApiClient(
         missingRanges: List<TimeRange>,
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
+        dealId: String,
     ): Draft = withContext(Dispatchers.IO) {
         val ranges = JSONArray()
         for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
@@ -402,6 +405,7 @@ class ApiClient(
             body.put("rememberedTerms", terms)
         }
         if (revokePrivateDeletionId.isNotEmpty()) body.put("revokePrivateDeletionId", revokePrivateDeletionId)
+        if (dealId.isNotEmpty()) body.put("dealId", dealId)
         val response = execute(
             request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,

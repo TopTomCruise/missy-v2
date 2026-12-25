@@ -297,6 +297,7 @@ class T1Presenter(
     // ------------------------------------------------------------ 票 #185 讀手機行事曆
     private var calendarState: CalendarSettingsUi = CalendarSettingsUi()
     private var calendarPage: CalendarPage = CalendarPage.NONE
+    internal val meetingPrep = MeetingPrepController(boundScope = { boundScope }, repository = { repository }, online = { _ui.value.home.online }, onNavigateOpen = { turnPage { _ui.value = _ui.value.copy(screen = T1Screen.MeetingPrep) } }, onNavigateBack = ::leavePage, onOpenDeal = ::openDealOf, onOpenTodo = ::openTodoById, onOpenDraft = { id -> openDraftById(id, DraftTab.Summary) }, onStartRecording = ::startRecordingForOccurrence, onNotice = ::notice)
     /** 已經跳過「下一場已更新」快訊的版本（同識別＋新起訖）；只留記憶體，綁新帳號就清掉。 */
     private var announcedNextUpdate: String? = null
     /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
@@ -478,8 +479,7 @@ class T1Presenter(
         gmailDisconnectBusy = false
         gmailDisconnectError = null
         gmailAttemptWorkspace = null
-        calendarState = CalendarSettingsUi()
-        calendarPage = CalendarPage.NONE
+        calendarState = CalendarSettingsUi(); calendarPage = CalendarPage.NONE; meetingPrep.resetForAccountSwitch()
         pendingArmedEnable = false
         announcedNextUpdate = null
         // 換帳號／登出立刻清掉舊的助手畫面與晚到的回應；上次交接也依新帳號金庫重讀。
@@ -919,6 +919,7 @@ class T1Presenter(
 
     override fun startRecordingForOccurrence(occurrenceKey: String) =
         beginStartRecording(occurrenceKey.takeIf { it.isNotBlank() })
+    override fun openMeetingPrep(occurrenceKey: String) = meetingPrep.openMeetingPrep(occurrenceKey)
 
     private fun beginStartRecording(occurrenceKey: String?) {
         val data = repository ?: return
@@ -2413,7 +2414,7 @@ class T1Presenter(
     }
 
     private fun stillThere(page: PageRef): Boolean = when (page.screen) {
-        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped -> true
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.BrandList, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped, T1Screen.MeetingPrep -> true
         T1Screen.Recording -> recording != null
         T1Screen.Processing -> page.processingId != null
         T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
@@ -4097,7 +4098,7 @@ class T1Presenter(
                 countdownLabel = next.countdownLabel,
                 startClock = next.startClock,
                 calendarName = next.calendarName,
-                updated = next.updated,
+                updated = next.updated, dealLabel = next.dealLabel,
             )
         }
         val nowMs = ui.nowMs

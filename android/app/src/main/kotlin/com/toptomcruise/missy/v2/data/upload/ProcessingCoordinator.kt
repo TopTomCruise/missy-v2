@@ -167,6 +167,8 @@ class ProcessingCoordinator(
             return ProcessOutcome.Failed(PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
         }
         return try {
+            val confirmedDealId = com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault)
+                .resolveByKey(session.meeting_id)?.dealId.orEmpty()
             val draft = api.createDraft(
                 recordingId = recordingId,
                 brandId = session.brand_id,
@@ -178,6 +180,7 @@ class ProcessingCoordinator(
                 missingRanges = missingRanges(recordingId, segments),
                 rememberedTerms = rememberedTermsForDraft(),
                 revokePrivateDeletionId = vault.cloudDeletions.revocation(recordingId),
+                dealId = confirmedDealId,
             )
             vault.saveDraft(draft)
             draftRounds.reset(recordingId)

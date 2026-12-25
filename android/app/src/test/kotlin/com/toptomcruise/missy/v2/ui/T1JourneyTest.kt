@@ -3721,6 +3721,8 @@ class T1JourneyTest {
                 }
                 T1Screen.CallRecording -> presenter.openCallHelperPage()
                 T1Screen.Skipped -> presenter.openSkippedCalls()
+                // 會前準備需要真實行事曆行程，返回路徑在 MeetingPrepJourneyTest 驗證。
+                T1Screen.MeetingPrep -> continue
             }
             awaitPage { currentScreen() == screen }
             compose.waitForIdle()

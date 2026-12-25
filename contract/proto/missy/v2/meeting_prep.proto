@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 會前準備（票 #435）：無狀態請求，只送行程標題與已確認商機編號。
+// 行程的地點、參加者、備註嚴禁離開手機，連模型也不給；雲端也不保存建議結果。
+
+message MeetingPrepRequest {
+  string occurrence_key = 1; // 手機行事曆 occurrence 識別
+  string title = 2; // 只有行程標題（不含地點、參加者、備註）
+  string confirmed_deal_id = 3; // 使用者確認過的商機；未確認為空
+  string today = 4; // 可選 YYYY-MM-DD（台北），空則由雲端決定
+}
+
+message MeetingPrepSuggestedDeal {
+  string deal_id = 1;
+  string brand_id = 2;
+  string brand_name = 3;
+  string deal_name = 4;
+  string reason = 5; // Missy 建議的簡短理由（不寫入資料）
+}
+
+message MeetingPrepLastTalked {
+  string text = 1; // 1–2 句「上次談到哪」
+  bool estimated = 2; // true 表示由模型彙整，畫面標「Missy 估」
+  string date = 3; // YYYY-MM-DD（若對應到真實紀錄）
+  string draft_id = 4; // 若對應到既有會議草稿，點了回到那一筆
+}
+
+message MeetingPrepQuestion {
+  string id = 1; // pending_id / meddic:<key> / hope:<brand_fact_id>
+  string kind = 2; // pending | meddic | hope
+  string category = 3; // M | E | D1 | D2 | I | C 或空
+  string text = 4;
+  string reason = 5;
+  string source_label = 6;
+  string draft_id = 7; // 可回查原筆草稿
+}
+
+message MeetingPrepResponse {
+  string occurrence_key = 1;
+  string deal_id = 2; // 已確認且存在於本帳號的商機；未確認或不存在則空
+  string brand_id = 3;
+  string brand_name = 4;
+  string deal_name = 5;
+  repeated MeetingPrepSuggestedDeal suggested_deals = 6; // 0–3 筆，僅在未確認時出現
+  MeetingPrepLastTalked last_talked = 7; // 沒有歷史紀錄時不填
+  repeated MeetingPrepQuestion questions = 8; // 依這場會議最該問的先後排序
+  bool has_history = 9; // 這一家是否有過往紀錄
+}
