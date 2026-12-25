@@ -31,7 +31,7 @@ import kotlinx.coroutines.CancellationException
 
 private fun DealPhase.stageText(): String = when (this) {
     DealPhase.PROSPECT -> "潛在"
-    DealPhase.PROPOSAL -> "提案／報價"
+    DealPhase.PROPOSAL -> "提案\u2060／報價"
     DealPhase.NEGOTIATION -> "議價"
     DealPhase.WON -> "成交"
     DealPhase.LOST -> "未成交"
