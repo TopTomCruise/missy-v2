@@ -27,6 +27,7 @@ internal class BrandNameController(
     private val rebuild: () -> Unit,
     private val notify: (String) -> Unit,
 ) {
+    val import = BrandImportController(repository, online, launchBound, rebuild, notify)
     private var panel: BrandNamePanelView? = null
     private var panelSeq = 0
     /** 改名要帶的版本。 */
@@ -36,6 +37,7 @@ internal class BrandNameController(
 
     /** 換帳號整組清掉。 */
     fun reset() {
+        import.reset()
         panel = null
         createRequestIds.clear()
         renameMutationIds.clear()
@@ -47,6 +49,7 @@ internal class BrandNameController(
             rows = rows(dealsReady = read?.dealsReady == true),
             ready = read?.brandsReady == true,
             loading = (read?.loading ?: 0) > 0,
+            import = import.view(),
         )
     }
 
@@ -111,6 +114,18 @@ internal class BrandNameController(
         val data = repository() ?: return
         val open = panel ?: return
         if (open.busy || !online()) return
+        // 票 #442：貼的是一整串，就改走匯入名單；什麼都還沒建。
+        if (open.brandId == null && looksLikeList(name)) {
+            // 上一份還在寫：面板留著，貼的字不丟。
+            if (import.writing) {
+                panel = open.copy(error = BUSY_WRITING)
+                rebuild()
+                return
+            }
+            panel = null
+            import.start(name)
+            return
+        }
         val normalized = when (val checked = BrandNameRules.normalize(name)) {
             is BrandNameResult.Ok -> checked.name
             is BrandNameResult.Invalid -> {

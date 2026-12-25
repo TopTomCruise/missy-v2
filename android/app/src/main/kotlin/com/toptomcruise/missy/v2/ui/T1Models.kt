@@ -202,6 +202,8 @@ enum class T1StateId(val group: String, val label: String) {
     K31("K", "聯絡人・沒網路不能刪除"),
     K32("K", "信稿・存回時其他裝置改過"),
     K33("K", "品牌清單・階段長條與分區"),
+    K34("K", "匯入名單・先看過"),
+    K35("K", "匯入名單・加入後"),
     S34("S", "商機・階段紀錄"),
     S35("S", "商機・預期成交日"),
     S36("S", "商機・成交日建議"),
@@ -1418,6 +1420,7 @@ interface T1Actions {
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit
     fun openNewBrand() = Unit
+    val brandImport: BrandImportActions get() = BrandImportActions.None
     fun openRenameBrand(fromChat: String? = null) = Unit
     fun submitBrandName(name: String) = Unit
     fun dismissBrandName() = Unit
@@ -1647,7 +1650,7 @@ data class BrandRowView(
 )
 
 /** [ready]＝品牌清單讀到過；false 時不寫「還沒有品牌」。[loading]＝正在讀。 */
-data class BrandListView(val rows: List<BrandRowView>, val ready: Boolean, val loading: Boolean)
+data class BrandListView(val rows: List<BrandRowView>, val ready: Boolean, val loading: Boolean, val import: BrandImportView? = null)
 
 /**
  * 票 #366：新增品牌（[brandId] 是 null）或改名稱的面板。[token] 認這一次開啟：

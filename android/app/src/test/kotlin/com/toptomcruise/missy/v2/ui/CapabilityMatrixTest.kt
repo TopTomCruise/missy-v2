@@ -62,6 +62,7 @@ class CapabilityMatrixTest {
         )
         return (t1.map { "android:T1Actions.$it" } +
             cardActions().map { "android:ContactCardActions.$it" } +
+            importActions().map { "android:BrandImportActions.$it" } +
             controllers.flatMap { (name, methods) -> methods.map { "android:$name.$it" } }).toSet()
     }
 
@@ -85,6 +86,15 @@ class CapabilityMatrixTest {
         val start = text.indexOf("interface ContactCardActions {")
         val end = text.indexOf("object None", start)
         assertTrue(start >= 0 && end > start, "找不到 ContactCardActions 介面")
+        return Regex("""fun\s+(\w+)\s*\(""").findAll(text.substring(start, end)).map { it.groupValues[1] }.toSet()
+    }
+
+    /** 票 #442：匯入名單畫面的動作也自成一個介面。 */
+    private fun importActions(): Set<String> {
+        val text = File(uiDir, "T1BrandImport.kt").readText()
+        val start = text.indexOf("interface BrandImportActions {")
+        val end = text.indexOf("object None", start)
+        assertTrue(start >= 0 && end > start, "找不到 BrandImportActions 介面")
         return Regex("""fun\s+(\w+)\s*\(""").findAll(text.substring(start, end)).map { it.groupValues[1] }.toSet()
     }
 
@@ -183,6 +193,22 @@ class CapabilityMatrixTest {
     private companion object {
         /** 只讀畫面、導覽、尚未送出的輸入暫存、讀取、丟掉待送動作與本機一次性提示；不改業務資料。 */
         val NON_MUTATING: Set<String> = setOf(
+            // 票 #442：匯入名單只讀檔、整理、改手機上還沒加入的預覽
+            "android:BrandImportActions.start",
+            "android:BrandImportActions.pickFile",
+            "android:BrandImportActions.takeFirst",
+            "android:BrandImportActions.resume",
+            "android:BrandImportActions.close",
+            "android:BrandImportActions.discard",
+            "android:BrandImportActions.finish",
+            "android:BrandImportActions.edit",
+            "android:BrandImportActions.exclude",
+            "android:BrandImportActions.merge",
+            "android:BrandImportActions.separate",
+            "android:BrandImportActions.addRow",
+            "android:BrandImportActions.dropRow",
+            "android:BrandImportController.view",
+            "android:BrandImportController.reset",
             // 畫面／對話框／導覽／分頁
             "android:T1Actions.openStopConfirm",
             "android:T1Actions.openSettings",

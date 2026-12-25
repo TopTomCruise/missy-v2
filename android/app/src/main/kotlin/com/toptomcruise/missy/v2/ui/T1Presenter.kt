@@ -2837,6 +2837,7 @@ class T1Presenter(
     }
 
     override fun openNewBrand() = brandNames.openNew()
+    override val brandImport: BrandImportActions get() = brandNames.import
     override fun openRenameBrand(fromChat: String?) = brandNames.openRename(fromChat)
     override fun dismissBrandName() = brandNames.close()
     override fun submitBrandName(name: String) = brandNames.submit(name)
@@ -2874,7 +2875,6 @@ class T1Presenter(
     override fun openBrandNote() = brandNotes.open()
     override fun dismissBrandNote() = brandNotes.close()
     override fun submitBrandNote(text: String) = brandNotes.submit(text)
-
     override fun dismissNotification() {
         _ui.value = _ui.value.copy(notificationVisible = false)
     }
