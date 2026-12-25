@@ -132,6 +132,7 @@ class HomeBriefJourneyTest {
             recovery = RecordingRecovery(temp, vault),
             scope = scope,
             zone = { taipei },
+            cloudApi = api,
             deals = deals,
         )
         vault.saveDealSnapshot(dealSnapshot("a", "山霧美業", "會員系統"))
