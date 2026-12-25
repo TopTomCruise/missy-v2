@@ -97,22 +97,29 @@ object DealProjection {
 
     /** 票 #396、#411：往來與 MEDDIC 只有品牌頁與商機頁要看，選案清單不算。 */
     private fun withTimeline(vault: Vault, summary: DealSummaryUi, nowMs: Long, zone: ZoneId): DealSummaryUi {
-        val meddic = meddicCells(dealMeddicSources(vault, summary.dealId, zone))
+        val reads = dealMeetingReads(vault, summary.dealId)
+        val meddic = meddicCells(dealMeddicSources(vault, summary.dealId, zone, reads))
         return summary.copy(
             timeline = timelineSpine(
                 dealTimeline(vault, summary.dealId, nowMs, zone),
                 Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(),
             ),
-            appliedUpdates = vault.dealSnapshot(summary.dealId)?.appliedUpdatesList.orEmpty(),
+            appliedUpdates = reads.snapshot?.appliedUpdatesList.orEmpty(),
             meddic = meddic,
-            progress = progressOf(vault, summary, meddic, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()),
+            progress = progressOf(vault, summary, meddic, reads, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()),
         )
     }
 
     /** 票 #413：推進清單的完成與階段建議，會議與小蛇卡那幾項現算不另存。 */
-    private fun progressOf(vault: Vault, summary: DealSummaryUi, meddic: List<MeddicCell>, today: LocalDate): DealProgressUi? {
-        val progress = vault.dealSnapshot(summary.dealId)?.progress ?: return null
-        val done = completedProgress(progress.entriesList, meddic, dealHasMeeting(vault, summary.dealId))
+    private fun progressOf(
+        vault: Vault,
+        summary: DealSummaryUi,
+        meddic: List<MeddicCell>,
+        reads: DealMeetingReads,
+        today: LocalDate,
+    ): DealProgressUi? {
+        val progress = reads.snapshot?.progress ?: return null
+        val done = completedProgress(progress.entriesList, meddic, dealHasMeeting(vault, reads))
         return DealProgressUi(
             revision = progress.revision,
             entries = progress.entriesList.associateBy { it.itemId },
