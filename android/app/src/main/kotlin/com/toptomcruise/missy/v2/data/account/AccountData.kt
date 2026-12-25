@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.refreshBriefSince
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -27,12 +28,14 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 一個帳號那一組：資料庫、雲端身分、舊列 drain、補拉、處理流程與 Repository 都在這裡。
@@ -64,11 +67,25 @@ class AccountData internal constructor(
     fun requestReminderReschedule() {
         synchronized(reminderLock) {
             reminderJob?.cancel()
-            reminderJob = scope.launch(Dispatchers.IO) { runCatching { rescheduleNow() } }
+            reminderJob = scope.launch(Dispatchers.IO) { runCatching { reschedule() } }
         }
     }
 
-    /** 同步重算一次（鬧鐘響了要等它做完）；換帳號的判斷與貼出在同一個鎖內。 */
+    /**
+     * 早上那一則要用到「今天先追」時先向雲端拿（最多等 [BRIEF_WAIT_MS]），再重算。
+     * 拿不到照樣重算：到期待辦不等早報。
+     */
+    suspend fun reschedule() {
+        val since = if (surfaces.isCurrent(workspaceId)) reminders.briefNeededSince() else null
+        if (since != null) {
+            // 另外一個 job：逾時只是不再等，不打斷讀寫到一半的那一次。
+            val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
+            withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
+        }
+        rescheduleNow()
+    }
+
+    /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
     fun rescheduleNow() {
         surfaces.onlyFor(workspaceId) { reminders.run() }
     }
@@ -107,6 +124,9 @@ class AccountData internal constructor(
     }
 }
 
+/** 鬧鐘叫醒後等早報的上限：背景廣播要在系統的時限內收工。 */
+private const val BRIEF_WAIT_MS = 8_000L
+
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
 class AccountEnvironment(
     val context: Context,
@@ -130,7 +150,7 @@ class AccountEnvironment(
     val openExistingDatabase: (fileName: String) -> OpenedDatabase,
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
-    val reminders: (Vault) -> DueReminderCoordinator,
+    val reminders: (Vault, MissyRepository) -> DueReminderCoordinator,
     /** 票 #339：判成私人要略過還是只標記。 */
     val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 )
@@ -218,8 +238,9 @@ class Accounts(
             return
         }
         _current.value?.takeIf { it.workspaceId != wanted }?.disarmArmedForAccountChange()
-        env.surfaces.switchTo(wanted)
+        val newOwner = env.surfaces.switchTo(wanted)
         val next = wanted?.let(::group)
+        if (newOwner) next?.reminders?.ownerChanged()
         _current.value = next
         if (next != null) {
             // 換組一定重排：登入序號沒變卻換了帳號是不可能的事，遇到也寧可再排一次。
@@ -354,11 +375,12 @@ class Accounts(
             processing = processing,
             repository = repository,
             api = api,
-            reminders = env.reminders(vault),
+            reminders = env.reminders(vault, repository),
             surfaces = env.surfaces,
             scope = env.scope,
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
+        deals.brief.onChanged = { data.requestReminderReschedule() }
         data
     }
 

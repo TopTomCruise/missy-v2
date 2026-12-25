@@ -28,6 +28,9 @@ import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.SurfaceOwnership
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.reminder.Busy
+import com.toptomcruise.missy.v2.data.state.meetingEndsAt
+import com.toptomcruise.missy.v2.data.state.morningBriefSource
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -112,7 +115,7 @@ class AppContainer(
             openExistingDatabase = openExistingDatabase,
             api = apiFor,
             callSkipMode = callSkipMode,
-            reminders = { vault ->
+            reminders = { vault, repository ->
                 DueReminderCoordinator(
                     vault = vault,
                     notifier = reminderNotifier,
@@ -120,6 +123,8 @@ class AppContainer(
                     clock = clock,
                     zone = zone,
                     notificationsAllowed = { notificationsAllowed() },
+                    brief = repository.morningBriefSource(),
+                    busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
                 )
             },
         ),

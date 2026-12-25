@@ -28,10 +28,27 @@ data class DueReminderItem(
     val key: DueReminderKey get() = DueReminderKey(todoId, dueDate)
 }
 
+/** 早上那一則裡「今天先追」的部分：幾家、第一家的重點。[todoId] 是第一家那張卡本身的待辦。 */
+data class Chase(
+    val count: Int,
+    val brandName: String,
+    val reason: String,
+    val nextStep: String,
+    val todoId: String?,
+)
+
+/** 早上那一則（票 #432）：同一天只有一則，今天到期的待辦和「今天先追」併在一起。 */
+data class MorningNotice(
+    /** YYYY-MM-DD（手機時區）。 */
+    val day: String,
+    val due: List<DueReminderItem>,
+    val chase: Chase?,
+)
+
 /**
  * 排程器一次要執行的全部動作。純函式算出來的結果，Android 元件只照著做：
  * [start] 是新排的（先寫 PENDING）、[fire] 是現在要響、[skip] 是直接標 SKIPPED、
- * [cancel] 是已經不在清單上的通知要收掉、[nextAtMs] 是下一個鬧鐘時刻。
+ * [cancel] 是已經不在清單上的提醒列、[nextAtMs] 是下一個鬧鐘時刻。
  */
 data class DueReminderPlan(
     val start: List<DueReminderItem>,
@@ -43,7 +60,7 @@ data class DueReminderPlan(
 
 /**
  * 期限提醒的純規則（不碰 Android、不碰資料庫）：
- * 已加入（ADDED）的待辦，在期限當天 07:30（手機時區）響一次。
+ * 已加入（ADDED）的待辦，在期限當天 07:30（手機時區）提醒一次；要不要現在響由 [NoticeRule] 決定。
  * - 期限設定／改變時已經過 07:30，就標 SKIPPED（下午改到今天不立刻響）。
  * - 07:30 手機關機、同一天稍後才排程：原本就是 PENDING 的會補響；過了那天就不補。
  * - 只有 due_at 的待辦先換成手機時區的日期，再套同一條規則。

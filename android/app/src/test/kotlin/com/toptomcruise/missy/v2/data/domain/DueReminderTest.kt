@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.domain.MorningNotice
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
@@ -183,15 +184,14 @@ class DueReminderTest {
     }
 
     @Test
-    fun `響之前再核對 Vault：剛被完成的那件不響`() {
+    fun `響之前再核對 Vault：剛被完成的那件不列進早上那一則`() {
         val clock = FixedClock(at(7, 30))
         val vault = testVault(clock)
         vault.saveDraft(draftWith(todo("a"), todo("b")))
         vault.putDueReminder("a", date.toString(), DueReminderState.PENDING)
         vault.putDueReminder("b", date.toString(), DueReminderState.PENDING)
-        val notifier = FakeNotifier().apply {
-            afterNotify = { vault.saveTodo(vault.todo("b")!!.toBuilder().setState(TodoState.TODO_STATE_DONE).build()) }
-        }
+        vault.saveTodo(vault.todo("b")!!.toBuilder().setState(TodoState.TODO_STATE_DONE).build())
+        val notifier = FakeNotifier()
         DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
 
         assertEquals(listOf("a"), notifier.delivered)
@@ -361,7 +361,7 @@ class DueReminderTest {
         vault.saveDraft(draftWith(todo(dueDate = date.plusDays(1).toString())))
         coordinator.run()
         assertEquals(at(7, 30, date.plusDays(1)), alarms.at)
-        assertTrue(notifier.visible.keys.none { it.endsWith(date.toString()) })
+        assertTrue(notifier.visible.isEmpty())
         assertEquals(
             listOf(DueReminderRecord("todo_1", date.plusDays(1).toString(), DueReminderState.PENDING)),
             vault.dueReminders(),
@@ -635,24 +635,27 @@ class DueReminderTest {
 
     private class FakeNotifier : DueReminderNotifier {
         val delivered = mutableListOf<String>()
-        val visible = mutableMapOf<String, DueReminderItem>()
+        /** 通知列：一天一則（key 是那一天）。 */
+        val visible = mutableMapOf<String, MorningNotice>()
         var attempts = 0
         var failOnce = false
-        var afterNotify: (() -> Unit)? = null
 
-        override fun notify(item: DueReminderItem) {
+        override fun notify(notice: MorningNotice) {
             attempts++
             if (failOnce) {
                 failOnce = false
                 throw IllegalStateException("當在通知與標記之間")
             }
-            delivered += item.todoId
-            visible["due:${item.todoId}:${item.dueDate}"] = item
-            afterNotify?.invoke()
+            // 同一天重貼只換內容：新出現的那幾件才算提醒到。
+            delivered += notice.due.map { it.todoId } - visible[notice.day]?.due?.map { it.todoId }.orEmpty().toSet()
+            visible.clear()
+            visible[notice.day] = notice
         }
 
-        override fun cancel(todoId: String, dueDate: String) {
-            visible.remove("due:$todoId:$dueDate")
+        override fun showing(day: String): Boolean = day in visible
+
+        override fun dismiss(day: String) {
+            visible.remove(day)
         }
     }
 

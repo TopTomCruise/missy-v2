@@ -1,6 +1,9 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.data.brief.HomeBriefUi
+import com.toptomcruise.missy.v2.data.calendar.CalendarStore
+import com.toptomcruise.missy.v2.data.calendar.meetingEndsAt
+import com.toptomcruise.missy.v2.data.reminder.MorningBriefSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -9,7 +12,32 @@ import kotlinx.coroutines.launch
 internal fun MissyRepository.homeBrief(scope: CoroutineScope, online: Boolean): HomeBriefUi {
     val brief = deals?.brief ?: return HomeBriefUi()
     // 先算畫面：手機上看到某張卡的事情變了，算的時候就會要求重讀。
-    val ui = brief.snapshot { todoId -> vault.todo(todoId)?.let(editor::displayTodo) }
+    val ui = briefNow()
     if (online && brief.stale()) scope.launch(Dispatchers.IO) { brief.refresh() }
     return ui
 }
+
+private fun MissyRepository.briefNow(): HomeBriefUi =
+    deals?.brief?.snapshot { todoId -> vault.todo(todoId)?.let(editor::displayTodo) } ?: HomeBriefUi()
+
+/** 早上那一則看的「今天先追」：跟首頁同一份（票 #432）。 */
+internal fun MissyRepository.morningBriefSource(): MorningBriefSource? {
+    val brief = deals?.brief ?: return null
+    return object : MorningBriefSource {
+        override fun available() = brief.available()
+
+        override fun fetchedSince(atMs: Long) = brief.answeredSince(atMs)
+
+        override fun snapshot() = briefNow()
+    }
+}
+
+internal suspend fun MissyRepository.refreshBriefSince(sinceMs: Long) {
+    deals?.brief?.refreshSince(sinceMs)
+}
+
+/** 使用者勾選的行事曆上，現在開著的會到幾點；沒權限或讀不到＝當成沒在開會。 */
+internal fun MissyRepository.meetingEndsAt(nowMs: Long): Long? = runCatching {
+    if (!calendarPermission()) return null
+    meetingEndsAt(calendarSource, CalendarStore(vault).load().selected.keys, nowMs)
+}.getOrNull()

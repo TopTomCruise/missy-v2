@@ -104,7 +104,23 @@ class MorningBriefCoordinator(
     @Volatile
     private var fetchedAtMs: Long? = null
 
-    private fun changed() = changes.update { it + 1 }
+    /** 這一份變了（拿到新的、滑掉一張）：早上那一則跟著對一次。 */
+    @Volatile
+    var onChanged: (() -> Unit)? = null
+
+    /** 最後一次雲端有回話的時刻。 */
+    @Volatile
+    private var answeredAtMs: Long? = null
+
+    private fun changed() {
+        changes.update { it + 1 }
+        onChanged?.invoke()
+    }
+
+    /** 雲端給過這個帳號早報、或手機上有商機：每天早上值得去拿一次。 */
+    fun available(): Boolean = vault.setting(KEY) != null || vault.allDeals().isNotEmpty()
+
+    fun answeredSince(atMs: Long): Boolean = answeredAtMs.let { it != null && it >= atMs }
 
     private fun today(): String = Instant.ofEpochMilli(clock.nowMs()).atZone(TAIPEI).toLocalDate().toString()
 
@@ -115,23 +131,39 @@ class MorningBriefCoordinator(
     suspend fun refresh() {
         if (!fetching.tryLock()) return
         try {
-            fetchedAtMs = clock.nowMs()
+            fetch()
+        } finally {
+            fetching.unlock()
+        }
+    }
+
+    /** 早上那一則要用：別人正在拿就等他拿完；[sinceMs] 之後已經拿到過就不再拿。 */
+    suspend fun refreshSince(sinceMs: Long) {
+        fetching.withLock { if (!answeredSince(sinceMs)) fetch() }
+    }
+
+    private suspend fun fetch() {
+        try {
+            val asked = clock.nowMs()
+            fetchedAtMs = asked
             // 私人刪除雲端還沒回覆刪好：這時讀回來的那一份可能還含那場通話。
             if (deletionUnsettled()) return
             val brief = api.morningBrief()
-            if (brief.day.isEmpty() || deletionUnsettled()) return
-            for (item in brief.itemsList) {
-                if (item.hasTodo() && item.todo.revision > (vault.todo(item.todo.todoId)?.revision ?: 0L)) vault.saveTodo(item.todo)
+            if (deletionUnsettled()) return
+            if (brief.day.isNotEmpty()) {
+                for (item in brief.itemsList) {
+                    if (item.hasTodo() && item.todo.revision > (vault.todo(item.todo.todoId)?.revision ?: 0L)) vault.saveTodo(item.todo)
+                }
+                val marks = JSONObject()
+                brief.itemsList.filterNot { it.hasTodo() }.forEach { marks.put(it.itemId, dealMark(it.dealId)) }
+                store(Cached(brief, marks))
             }
-            val marks = JSONObject()
-            brief.itemsList.filterNot { it.hasTodo() }.forEach { marks.put(it.itemId, dealMark(it.dealId)) }
-            store(Cached(brief, marks))
+            // 舊雲端沒有早報也算回過話：不必一直重試。
+            answeredAtMs = asked
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             // 下一次快照過了間隔再試。
-        } finally {
-            fetching.unlock()
         }
     }
 

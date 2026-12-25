@@ -237,8 +237,8 @@ class MissyRepository(
     /** 票 #415：標成私人後，排背景工作去刪雲端那一份。 */
     private val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
-    calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
-    private val calendarPermission: () -> Boolean = {
+    internal val calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
+    internal val calendarPermission: () -> Boolean = {
         appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
