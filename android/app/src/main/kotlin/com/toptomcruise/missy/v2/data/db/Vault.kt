@@ -1725,12 +1725,15 @@ class Vault(
     }.map(cloudDeletions::withoutPrivateCalls)
 
     fun saveDealSnapshot(incoming: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
-        val snapshot = keepNewerParts(dealSnapshot(incoming.deal.dealId), incoming)
-        q.insertDealSnapshot(
-            deal_id = snapshot.deal.dealId, workspace_id = snapshot.workspaceId,
-            payload_json = ProtoJson.write(snapshot), fetched_at = fetchedAt,
-        )
-        mirrorDraftlessTodos(snapshot)
+        // 讀、合併、寫在同一個交易：中間插進來的回執才不會被舊的那一份蓋掉（票 #450）。
+        q.transaction {
+            val snapshot = keepNewerParts(dealSnapshot(incoming.deal.dealId), incoming)
+            q.insertDealSnapshot(
+                deal_id = snapshot.deal.dealId, workspace_id = snapshot.workspaceId,
+                payload_json = ProtoJson.write(snapshot), fetched_at = fetchedAt,
+            )
+            mirrorDraftlessTodos(snapshot)
+        }
     }
 
     /**
