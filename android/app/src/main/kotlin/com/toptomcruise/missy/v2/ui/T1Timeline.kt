@@ -111,15 +111,15 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
         modifier = Modifier.testTag("timeline:${item.key()}"),
         labelWidth = 72.dp,
         node = when (item.kind) {
-            TimelineKind.NOTE, TimelineKind.UPDATE -> SpineNode.OTHER
+            TimelineKind.NOTE, TimelineKind.UPDATE, TimelineKind.MAIL -> SpineNode.OTHER
             else -> if (item.hasTranscript) SpineNode.DONE else SpineNode.FUTURE
         },
-        onClick = {
-            when (item.kind) {
-                TimelineKind.NOTE -> actions.openNote(item.noteId)
-                TimelineKind.UPDATE -> actions.openUpdateRecord(item.suggestionId)
-                else -> actions.openDraftById(item.draftId)
-            }
+        onClick = when (item.kind) {
+            TimelineKind.NOTE -> ({ actions.openNote(item.noteId) })
+            TimelineKind.UPDATE -> ({ actions.openUpdateRecord(item.suggestionId) })
+            // 來信只能看：列上就是全部內容。
+            TimelineKind.MAIL -> null
+            else -> ({ actions.openDraftById(item.draftId) })
         },
         wave = true,
         gapBelow = gap,
@@ -128,6 +128,11 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
             TimelineKind.NOTE -> {
                 SpineTitle(item.title)
                 T1Text("人工紀錄", MissyType.micro)
+            }
+            TimelineKind.MAIL -> {
+                T1Text("來信", MissyType.micro)
+                SpineTitle(item.title)
+                if (item.excerpt.isNotEmpty()) T1Text("「${item.excerpt}」", MissyType.meta, MissyColors.pen)
             }
             TimelineKind.UPDATE -> {
                 SpineTitle("更新狀況")
@@ -154,7 +159,7 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
 private fun SpineTitle(text: String) =
     T1Text(text, MissyType.titleRow, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
-private fun TimelineItem.key(): String = noteId.ifEmpty { suggestionId.ifEmpty { draftId } }
+private fun TimelineItem.key(): String = noteId.ifEmpty { suggestionId.ifEmpty { mailId.ifEmpty { draftId } } }
 
 private fun TimelineItem.sourceLabel(): String = when (kind) {
     TimelineKind.CALL -> "通話"

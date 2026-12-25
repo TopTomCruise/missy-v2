@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -265,6 +265,35 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.atV4).toBe(4);
     expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.todo).toEqual({ text: "v4 的待辦", state: 2, revision: 7, reminder_title: "" });
+  });
+
+  it("v26 → v27 只補背景讀信的表，舊的 Gmail 連接原封不動（票 #433）", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV26 = migrate(sql, 26);
+      sql.exec(
+        `INSERT INTO gmail_connection (workspace_id, state, google_account_email, scopes_json, connected_at,
+                                       refresh_token_sealed, access_token_sealed, access_token_expires_at, client_mutation_id)
+         VALUES (?, 2, 'tom@qinghe.example', '[]', '2030-01-01T00:00:00Z', 'sealed', NULL, NULL, 'cm_v26')`,
+        workspace,
+      );
+
+      const atLatest = migrate(sql);
+      const connection = sql.exec("SELECT state, client_mutation_id FROM gmail_connection").one() as Record<string, unknown>;
+      const mail = sql.exec("SELECT COUNT(*) AS count FROM mail_record").one() as { count: number };
+      return { atV26, atLatest, connection, mail: mail.count };
+    });
+
+    expect(result.atV26).toBe(26);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.connection).toEqual({ state: 2, client_mutation_id: "cm_v26" });
+    expect(result.mail).toBe(0);
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {
@@ -954,7 +983,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }]);
   });
 });
 
@@ -1005,7 +1034,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }]);
   });
 });
 

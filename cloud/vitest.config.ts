@@ -23,6 +23,9 @@ export default defineConfig({
           SONIOX_API_KEY: "test-soniox-key-not-real",
           OPENKODO_API_KEY: "test-openkodo-key-not-real",
           GEMINI_API_KEY: "test-gemini-key-not-real",
+          // 票 #433：背景讀信在 DO 裡解密權杖，吃的是 DO 自己的綁定。
+          GOOGLE_OAUTH_CLIENT_SECRET: "test-web-client-secret",
+          GMAIL_TOKEN_ENCRYPTION_KEY: "test-gmail-token-encryption-key-not-real",
         },
       },
     }),

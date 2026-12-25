@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -2371,6 +2372,27 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.brandList?.rows?.singleOrNull()?.lastContact != null }
         compose.waitForIdle()
         assertTrue(normalizedTexts("brand-row:$brandId").contains("上次聯絡 12/14"))
+    }
+
+    @Test
+    fun 讀信記下的來信出現在往來_寫寄件人日期和客戶那一句_只能看() {
+        seedTwoDeals()
+        api.serverMails[dealA] = listOf(
+            com.toptomcruise.missy.v2.MailRecord.newBuilder()
+                .setMailId("mail_1")
+                .setSenderName("王經理")
+                .setSenderEmail("wang@qinghe.example")
+                .setReceivedOn("2026-12-12")
+                .setExcerpt("報價可以分兩期付嗎？")
+                .build(),
+        )
+
+        openDealPage(dealA)
+        waitForTag("timeline:mail_1")
+
+        val texts = normalizedTexts("timeline:mail_1")
+        listOf("12/12", "來信", "王經理", "「報價可以分兩期付嗎？」").forEach { assertTrue(texts, texts.contains(it)) }
+        compose.onNodeWithTag("timeline:mail_1").assert(androidx.compose.ui.test.hasClickAction().not())
     }
 
     @Test

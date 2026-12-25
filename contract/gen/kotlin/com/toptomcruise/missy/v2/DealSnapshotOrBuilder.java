@@ -295,4 +295,48 @@ public interface DealSnapshotOrBuilder extends
    * <code>.missy.v2.DealProgress progress = 10 [json_name = "progress"];</code>
    */
   com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.MailRecord> 
+      getMailsList();
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  com.toptomcruise.missy.v2.MailRecord getMails(int index);
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  int getMailsCount();
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.MailRecordOrBuilder> 
+      getMailsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #433：歸在這一案的來信，新到舊；舊雲端不回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.MailRecord mails = 11 [json_name = "mails"];</code>
+   */
+  com.toptomcruise.missy.v2.MailRecordOrBuilder getMailsOrBuilder(
+      int index);
 }

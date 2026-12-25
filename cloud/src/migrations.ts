@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 26;
+export const SCHEMA_VERSION = 27;
 
 interface Migration {
   readonly version: number;
@@ -536,6 +536,40 @@ const V26: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS morning_brief_removed (todo_id TEXT PRIMARY KEY)`,
 ];
 
+/** 背景讀信（票 #433）：讀到哪裡、讀過哪幾封（只有編號）、記成往來的、等使用者選品牌的。 */
+const V27: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS mail_sync (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     cursor_ms INTEGER NOT NULL,
+     from_ms INTEGER NOT NULL,
+     to_ms INTEGER NOT NULL,
+     page_token TEXT NOT NULL,
+     next_at INTEGER NOT NULL,
+     quiet_before_ms INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS mail_seen (message_id TEXT PRIMARY KEY, received_ms INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mail_record (
+     message_id TEXT PRIMARY KEY,
+     brand_id TEXT NOT NULL,
+     deal_id TEXT NOT NULL,
+     sender_email TEXT NOT NULL,
+     sender_name TEXT NOT NULL,
+     received_ms INTEGER NOT NULL,
+     day TEXT NOT NULL,
+     excerpt TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS mail_record_deal ON mail_record (deal_id)`,
+  `CREATE TABLE IF NOT EXISTS mail_pending (
+     message_id TEXT PRIMARY KEY,
+     sender_email TEXT NOT NULL,
+     sender_name TEXT NOT NULL,
+     received_ms INTEGER NOT NULL,
+     day TEXT NOT NULL,
+     excerpt TEXT NOT NULL,
+     brand_ids_json TEXT NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -563,6 +597,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 24, statements: V24 },
   { version: 25, statements: V25 },
   { version: 26, statements: V26 },
+  { version: 27, statements: V27 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
