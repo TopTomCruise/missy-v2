@@ -69,7 +69,7 @@ import {
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
-import { MorningBriefActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
+import { MorningBriefActionSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
 import {
   MAX_REMEMBERED_TERMS_IN_DRAFT,
@@ -1058,8 +1058,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 由模型從這個帳號的既有品牌挑一個或提案；未歸時用錄音派生的穩定鍵（每場各自一個，重試同一個值）。
     const requestedBrandId = request.brandId === "" ? null : BrandId.parse(request.brandId);
     if (request.brandId !== "" && requestedBrandId === null) throw ApiError.badRequest("brandId 格式不正確");
-    const requestedDealId = request.dealId === "" ? null : DealId.parse(request.dealId);
-    if (request.dealId !== "" && requestedDealId === null) throw ApiError.badRequest("dealId 格式不正確");
+    const requestedDealId = request.dealId === "" ? null : DealId.parse(request.dealId); if (request.dealId !== "" && requestedDealId === null) throw ApiError.badRequest("dealId 格式不正確");
     const fallbackBrandId = brandIdFor(recordingId);
     if (request.transcript.length === 0 || request.transcript.every((segment) => segment.text.trim().length === 0)) {
       throw ApiError.badRequest("缺少逐字稿");
@@ -1149,10 +1148,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
 
       const result = await stub.createDraft(ctx, {
-        recordingId,
-        requestedBrandId,
-        requestedDealId,
-        fallbackBrandId,
+        recordingId, requestedBrandId, requestedDealId, fallbackBrandId,
         deviceId: ctx.deviceId,
         plan: drafted.value,
         startedAt: startedAt.toISOString(),
@@ -1383,6 +1379,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => {
     const waiting = await durableObject(c).waitingMails(workspace(c));
     return jsonResponse(JSON.parse(waiting), 200);
+  });
+
+  /** 票 #433：處理早報裡的待確認來信（歸到品牌／新增品牌／不是客戶，並記住選擇）。 */
+  registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => {
+    const raw = await checkedBody(c, PendingMailActionSchema);
+    const result = await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), raw, deps.now());
+    return jsonResponse(result, 200);
   });
 
   // ---------------------------------------------------------------- 今天先追（票 #431）

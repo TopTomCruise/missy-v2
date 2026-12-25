@@ -27,6 +27,44 @@ message MorningBrief {
   string day = 2; // YYYY-MM-DD（Asia/Taipei）
   repeated MorningBriefItem items = 3;
   repeated string snoozed_todo_ids = 4; // 今天按了「明天再提」的待辦：首頁的待辦清單也不列
+  repeated PendingMailItem pending_mails = 5; // 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+  string gmail_expiry_notice = 6; // 票 #433：授權過期滿 30 天刪資料前的單次提醒
+}
+
+enum PendingMailKind {
+  PENDING_MAIL_KIND_UNSPECIFIED = 0;
+  PENDING_MAIL_KIND_AMBIGUOUS = 1; // 同一個 Email 屬於兩個以上品牌
+  PENDING_MAIL_KIND_UNKNOWN = 2; // 不在聯絡人裡，但看起來是客戶
+}
+
+message PendingMailCandidate {
+  string brand_id = 1;
+  string brand_name = 2;
+}
+
+message PendingMailItem {
+  string mail_id = 1;
+  PendingMailKind kind = 2;
+  string sender_name = 3;
+  string sender_email = 4;
+  string received_on = 5; // YYYY-MM-DD（Asia/Taipei）
+  string excerpt = 6; // 一句重點（不含全文）
+  repeated PendingMailCandidate candidates = 7;
+}
+
+enum PendingMailActionKind {
+  PENDING_MAIL_ACTION_KIND_UNSPECIFIED = 0;
+  PENDING_MAIL_ACTION_KIND_ASSIGN_BRAND = 1;
+  PENDING_MAIL_ACTION_KIND_CREATE_BRAND = 2;
+  PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER = 3;
+}
+
+// POST /v1/mails/pending/:mailId/actions，回 { "ok": true }。
+message PendingMailAction {
+  string client_mutation_id = 1;
+  PendingMailActionKind kind = 2;
+  string brand_id = 3;
+  string brand_name = 4;
 }
 
 enum MorningBriefActionKind {

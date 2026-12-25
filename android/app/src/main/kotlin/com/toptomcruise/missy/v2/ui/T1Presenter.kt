@@ -377,7 +377,7 @@ class T1Presenter(
         recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
     override val contactCards: ContactCardActions get() = contactEditor.cards
-    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope)
+    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope)
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
@@ -4140,7 +4140,7 @@ class T1Presenter(
                 )
             },
             processings = ui.processings.map { toProcessing(it) },
-            brief = ui.brief.cards.map { BriefCardView(it, it.todo?.let { todo -> repository?.todoSync(todo.todoId)?.let(::toSync) }) }, opportunities = ui.opportunities,
+            brief = ui.brief.toViews(repository, ::toSync), mailBrief = ui.brief.mailBrief(repository), opportunities = ui.opportunities,
             drafts = ui.drafts.map { card(it) },
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },

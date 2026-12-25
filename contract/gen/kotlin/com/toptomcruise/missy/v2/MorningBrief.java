@@ -37,6 +37,8 @@ private static final long serialVersionUID = 0L;
     items_ = java.util.Collections.emptyList();
     snoozedTodoIds_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    pendingMails_ = java.util.Collections.emptyList();
+    gmailExpiryNotice_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -232,6 +234,114 @@ private static final long serialVersionUID = 0L;
     return snoozedTodoIds_.getByteString(index);
   }
 
+  public static final int PENDING_MAILS_FIELD_NUMBER = 5;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.PendingMailItem> pendingMails_;
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.PendingMailItem> getPendingMailsList() {
+    return pendingMails_;
+  }
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.PendingMailItemOrBuilder> 
+      getPendingMailsOrBuilderList() {
+    return pendingMails_;
+  }
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  @java.lang.Override
+  public int getPendingMailsCount() {
+    return pendingMails_.size();
+  }
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.PendingMailItem getPendingMails(int index) {
+    return pendingMails_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.PendingMailItemOrBuilder getPendingMailsOrBuilder(
+      int index) {
+    return pendingMails_.get(index);
+  }
+
+  public static final int GMAIL_EXPIRY_NOTICE_FIELD_NUMBER = 6;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object gmailExpiryNotice_ = "";
+  /**
+   * <pre>
+   * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+   * </pre>
+   *
+   * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+   * @return The gmailExpiryNotice.
+   */
+  @java.lang.Override
+  public java.lang.String getGmailExpiryNotice() {
+    java.lang.Object ref = gmailExpiryNotice_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      gmailExpiryNotice_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+   * </pre>
+   *
+   * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+   * @return The bytes for gmailExpiryNotice.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getGmailExpiryNoticeBytes() {
+    java.lang.Object ref = gmailExpiryNotice_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      gmailExpiryNotice_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -257,6 +367,12 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < snoozedTodoIds_.size(); i++) {
       com.google.protobuf.GeneratedMessage.writeString(output, 4, snoozedTodoIds_.getRaw(i));
+    }
+    for (int i = 0; i < pendingMails_.size(); i++) {
+      output.writeMessage(5, pendingMails_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(gmailExpiryNotice_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 6, gmailExpiryNotice_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -285,6 +401,13 @@ private static final long serialVersionUID = 0L;
       size += dataSize;
       size += 1 * getSnoozedTodoIdsList().size();
     }
+    for (int i = 0; i < pendingMails_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, pendingMails_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(gmailExpiryNotice_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(6, gmailExpiryNotice_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -308,6 +431,10 @@ private static final long serialVersionUID = 0L;
         .equals(other.getItemsList())) return false;
     if (!getSnoozedTodoIdsList()
         .equals(other.getSnoozedTodoIdsList())) return false;
+    if (!getPendingMailsList()
+        .equals(other.getPendingMailsList())) return false;
+    if (!getGmailExpiryNotice()
+        .equals(other.getGmailExpiryNotice())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -331,6 +458,12 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + SNOOZED_TODO_IDS_FIELD_NUMBER;
       hash = (53 * hash) + getSnoozedTodoIdsList().hashCode();
     }
+    if (getPendingMailsCount() > 0) {
+      hash = (37 * hash) + PENDING_MAILS_FIELD_NUMBER;
+      hash = (53 * hash) + getPendingMailsList().hashCode();
+    }
+    hash = (37 * hash) + GMAIL_EXPIRY_NOTICE_FIELD_NUMBER;
+    hash = (53 * hash) + getGmailExpiryNotice().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -477,6 +610,14 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000004);
       snoozedTodoIds_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
+      if (pendingMailsBuilder_ == null) {
+        pendingMails_ = java.util.Collections.emptyList();
+      } else {
+        pendingMails_ = null;
+        pendingMailsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000010);
+      gmailExpiryNotice_ = "";
       return this;
     }
 
@@ -519,6 +660,15 @@ private static final long serialVersionUID = 0L;
       } else {
         result.items_ = itemsBuilder_.build();
       }
+      if (pendingMailsBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0)) {
+          pendingMails_ = java.util.Collections.unmodifiableList(pendingMails_);
+          bitField0_ = (bitField0_ & ~0x00000010);
+        }
+        result.pendingMails_ = pendingMails_;
+      } else {
+        result.pendingMails_ = pendingMailsBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.MorningBrief result) {
@@ -532,6 +682,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000008) != 0)) {
         snoozedTodoIds_.makeImmutable();
         result.snoozedTodoIds_ = snoozedTodoIds_;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.gmailExpiryNotice_ = gmailExpiryNotice_;
       }
     }
 
@@ -593,6 +746,37 @@ private static final long serialVersionUID = 0L;
         }
         onChanged();
       }
+      if (pendingMailsBuilder_ == null) {
+        if (!other.pendingMails_.isEmpty()) {
+          if (pendingMails_.isEmpty()) {
+            pendingMails_ = other.pendingMails_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+          } else {
+            ensurePendingMailsIsMutable();
+            pendingMails_.addAll(other.pendingMails_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.pendingMails_.isEmpty()) {
+          if (pendingMailsBuilder_.isEmpty()) {
+            pendingMailsBuilder_.dispose();
+            pendingMailsBuilder_ = null;
+            pendingMails_ = other.pendingMails_;
+            bitField0_ = (bitField0_ & ~0x00000010);
+            pendingMailsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetPendingMailsFieldBuilder() : null;
+          } else {
+            pendingMailsBuilder_.addAllMessages(other.pendingMails_);
+          }
+        }
+      }
+      if (!other.getGmailExpiryNotice().isEmpty()) {
+        gmailExpiryNotice_ = other.gmailExpiryNotice_;
+        bitField0_ |= 0x00000020;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -648,6 +832,24 @@ private static final long serialVersionUID = 0L;
               snoozedTodoIds_.add(s);
               break;
             } // case 34
+            case 42: {
+              com.toptomcruise.missy.v2.PendingMailItem m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.PendingMailItem.parser(),
+                      extensionRegistry);
+              if (pendingMailsBuilder_ == null) {
+                ensurePendingMailsIsMutable();
+                pendingMails_.add(m);
+              } else {
+                pendingMailsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 42
+            case 50: {
+              gmailExpiryNotice_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 50
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1212,6 +1414,410 @@ private static final long serialVersionUID = 0L;
       ensureSnoozedTodoIdsIsMutable();
       snoozedTodoIds_.add(value);
       bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.PendingMailItem> pendingMails_ =
+      java.util.Collections.emptyList();
+    private void ensurePendingMailsIsMutable() {
+      if (!((bitField0_ & 0x00000010) != 0)) {
+        pendingMails_ = new java.util.ArrayList<com.toptomcruise.missy.v2.PendingMailItem>(pendingMails_);
+        bitField0_ |= 0x00000010;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.PendingMailItem, com.toptomcruise.missy.v2.PendingMailItem.Builder, com.toptomcruise.missy.v2.PendingMailItemOrBuilder> pendingMailsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.PendingMailItem> getPendingMailsList() {
+      if (pendingMailsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(pendingMails_);
+      } else {
+        return pendingMailsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public int getPendingMailsCount() {
+      if (pendingMailsBuilder_ == null) {
+        return pendingMails_.size();
+      } else {
+        return pendingMailsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public com.toptomcruise.missy.v2.PendingMailItem getPendingMails(int index) {
+      if (pendingMailsBuilder_ == null) {
+        return pendingMails_.get(index);
+      } else {
+        return pendingMailsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder setPendingMails(
+        int index, com.toptomcruise.missy.v2.PendingMailItem value) {
+      if (pendingMailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePendingMailsIsMutable();
+        pendingMails_.set(index, value);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder setPendingMails(
+        int index, com.toptomcruise.missy.v2.PendingMailItem.Builder builderForValue) {
+      if (pendingMailsBuilder_ == null) {
+        ensurePendingMailsIsMutable();
+        pendingMails_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        pendingMailsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder addPendingMails(com.toptomcruise.missy.v2.PendingMailItem value) {
+      if (pendingMailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePendingMailsIsMutable();
+        pendingMails_.add(value);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder addPendingMails(
+        int index, com.toptomcruise.missy.v2.PendingMailItem value) {
+      if (pendingMailsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensurePendingMailsIsMutable();
+        pendingMails_.add(index, value);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder addPendingMails(
+        com.toptomcruise.missy.v2.PendingMailItem.Builder builderForValue) {
+      if (pendingMailsBuilder_ == null) {
+        ensurePendingMailsIsMutable();
+        pendingMails_.add(builderForValue.build());
+        onChanged();
+      } else {
+        pendingMailsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder addPendingMails(
+        int index, com.toptomcruise.missy.v2.PendingMailItem.Builder builderForValue) {
+      if (pendingMailsBuilder_ == null) {
+        ensurePendingMailsIsMutable();
+        pendingMails_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        pendingMailsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder addAllPendingMails(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.PendingMailItem> values) {
+      if (pendingMailsBuilder_ == null) {
+        ensurePendingMailsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, pendingMails_);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder clearPendingMails() {
+      if (pendingMailsBuilder_ == null) {
+        pendingMails_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000010);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public Builder removePendingMails(int index) {
+      if (pendingMailsBuilder_ == null) {
+        ensurePendingMailsIsMutable();
+        pendingMails_.remove(index);
+        onChanged();
+      } else {
+        pendingMailsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public com.toptomcruise.missy.v2.PendingMailItem.Builder getPendingMailsBuilder(
+        int index) {
+      return internalGetPendingMailsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public com.toptomcruise.missy.v2.PendingMailItemOrBuilder getPendingMailsOrBuilder(
+        int index) {
+      if (pendingMailsBuilder_ == null) {
+        return pendingMails_.get(index);  } else {
+        return pendingMailsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.PendingMailItemOrBuilder> 
+         getPendingMailsOrBuilderList() {
+      if (pendingMailsBuilder_ != null) {
+        return pendingMailsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(pendingMails_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public com.toptomcruise.missy.v2.PendingMailItem.Builder addPendingMailsBuilder() {
+      return internalGetPendingMailsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.PendingMailItem.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public com.toptomcruise.missy.v2.PendingMailItem.Builder addPendingMailsBuilder(
+        int index) {
+      return internalGetPendingMailsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.PendingMailItem.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.PendingMailItem.Builder> 
+         getPendingMailsBuilderList() {
+      return internalGetPendingMailsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.PendingMailItem, com.toptomcruise.missy.v2.PendingMailItem.Builder, com.toptomcruise.missy.v2.PendingMailItemOrBuilder> 
+        internalGetPendingMailsFieldBuilder() {
+      if (pendingMailsBuilder_ == null) {
+        pendingMailsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.PendingMailItem, com.toptomcruise.missy.v2.PendingMailItem.Builder, com.toptomcruise.missy.v2.PendingMailItemOrBuilder>(
+                pendingMails_,
+                ((bitField0_ & 0x00000010) != 0),
+                getParentForChildren(),
+                isClean());
+        pendingMails_ = null;
+      }
+      return pendingMailsBuilder_;
+    }
+
+    private java.lang.Object gmailExpiryNotice_ = "";
+    /**
+     * <pre>
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * </pre>
+     *
+     * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+     * @return The gmailExpiryNotice.
+     */
+    public java.lang.String getGmailExpiryNotice() {
+      java.lang.Object ref = gmailExpiryNotice_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        gmailExpiryNotice_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * </pre>
+     *
+     * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+     * @return The bytes for gmailExpiryNotice.
+     */
+    public com.google.protobuf.ByteString
+        getGmailExpiryNoticeBytes() {
+      java.lang.Object ref = gmailExpiryNotice_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        gmailExpiryNotice_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * </pre>
+     *
+     * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+     * @param value The gmailExpiryNotice to set.
+     * @return This builder for chaining.
+     */
+    public Builder setGmailExpiryNotice(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      gmailExpiryNotice_ = value;
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * </pre>
+     *
+     * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearGmailExpiryNotice() {
+      gmailExpiryNotice_ = getDefaultInstance().getGmailExpiryNotice();
+      bitField0_ = (bitField0_ & ~0x00000020);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+     * </pre>
+     *
+     * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+     * @param value The bytes for gmailExpiryNotice to set.
+     * @return This builder for chaining.
+     */
+    public Builder setGmailExpiryNoticeBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      gmailExpiryNotice_ = value;
+      bitField0_ |= 0x00000020;
       onChanged();
       return this;
     }

@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/brief.proto.
  */
 export const file_missy_v2_brief: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9icmllZi5wcm90bxIIbWlzc3kudjIisgEKEE1vcm5pbmdCcmllZkl0ZW0SDwoHaXRlbV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEhAKCGJyYW5kX2lkGAMgASgJEhIKCmJyYW5kX25hbWUYBCABKAkSEQoJZGVhbF9uYW1lGAUgASgJEg4KBnJlYXNvbhgGIAEoCRIRCgluZXh0X3N0ZXAYByABKAkSIAoEdG9kbxgIIAEoCzISLm1pc3N5LnYyLlRvZG9DYXJkInYKDE1vcm5pbmdCcmllZhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSCwoDZGF5GAIgASgJEikKBWl0ZW1zGAMgAygLMhoubWlzc3kudjIuTW9ybmluZ0JyaWVmSXRlbRIYChBzbm9vemVkX3RvZG9faWRzGAQgAygJIqIBChJNb3JuaW5nQnJpZWZBY3Rpb24SJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIuCgRraW5kGAIgASgOMiAubWlzc3kudjIuTW9ybmluZ0JyaWVmQWN0aW9uS2luZBIzCg5yZW1vdmFsX3JlYXNvbhgDIAEoDjIbLm1pc3N5LnYyLlN1cHByZXNzaW9uUmVhc29uKo8BChZNb3JuaW5nQnJpZWZBY3Rpb25LaW5kEikKJU1PUk5JTkdfQlJJRUZfQUNUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIkCiBNT1JOSU5HX0JSSUVGX0FDVElPTl9LSU5EX1NOT09aRRABEiQKIE1PUk5JTkdfQlJJRUZfQUNUSU9OX0tJTkRfUkVNT1ZFEAJCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKQnJpZWZQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_missy_v2_card, file_missy_v2_mutation, file_missy_v2_todo]);
+  fileDesc("ChRtaXNzeS92Mi9icmllZi5wcm90bxIIbWlzc3kudjIisgEKEE1vcm5pbmdCcmllZkl0ZW0SDwoHaXRlbV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEhAKCGJyYW5kX2lkGAMgASgJEhIKCmJyYW5kX25hbWUYBCABKAkSEQoJZGVhbF9uYW1lGAUgASgJEg4KBnJlYXNvbhgGIAEoCRIRCgluZXh0X3N0ZXAYByABKAkSIAoEdG9kbxgIIAEoCzISLm1pc3N5LnYyLlRvZG9DYXJkIsUBCgxNb3JuaW5nQnJpZWYSFAoMd29ya3NwYWNlX2lkGAEgASgJEgsKA2RheRgCIAEoCRIpCgVpdGVtcxgDIAMoCzIaLm1pc3N5LnYyLk1vcm5pbmdCcmllZkl0ZW0SGAoQc25vb3plZF90b2RvX2lkcxgEIAMoCRIwCg1wZW5kaW5nX21haWxzGAUgAygLMhkubWlzc3kudjIuUGVuZGluZ01haWxJdGVtEhsKE2dtYWlsX2V4cGlyeV9ub3RpY2UYBiABKAkiPAoUUGVuZGluZ01haWxDYW5kaWRhdGUSEAoIYnJhbmRfaWQYASABKAkSEgoKYnJhbmRfbmFtZRgCIAEoCSLQAQoPUGVuZGluZ01haWxJdGVtEg8KB21haWxfaWQYASABKAkSJwoEa2luZBgCIAEoDjIZLm1pc3N5LnYyLlBlbmRpbmdNYWlsS2luZBITCgtzZW5kZXJfbmFtZRgDIAEoCRIUCgxzZW5kZXJfZW1haWwYBCABKAkSEwoLcmVjZWl2ZWRfb24YBSABKAkSDwoHZXhjZXJwdBgGIAEoCRIyCgpjYW5kaWRhdGVzGAcgAygLMh4ubWlzc3kudjIuUGVuZGluZ01haWxDYW5kaWRhdGUihAEKEVBlbmRpbmdNYWlsQWN0aW9uEhoKEmNsaWVudF9tdXRhdGlvbl9pZBgBIAEoCRItCgRraW5kGAIgASgOMh8ubWlzc3kudjIuUGVuZGluZ01haWxBY3Rpb25LaW5kEhAKCGJyYW5kX2lkGAMgASgJEhIKCmJyYW5kX25hbWUYBCABKAkiogEKEk1vcm5pbmdCcmllZkFjdGlvbhInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEi4KBGtpbmQYAiABKA4yIC5taXNzeS52Mi5Nb3JuaW5nQnJpZWZBY3Rpb25LaW5kEjMKDnJlbW92YWxfcmVhc29uGAMgASgOMhsubWlzc3kudjIuU3VwcHJlc3Npb25SZWFzb24qdAoPUGVuZGluZ01haWxLaW5kEiEKHVBFTkRJTkdfTUFJTF9LSU5EX1VOU1BFQ0lGSUVEEAASHwobUEVORElOR19NQUlMX0tJTkRfQU1CSUdVT1VTEAESHQoZUEVORElOR19NQUlMX0tJTkRfVU5LTk9XThACKsIBChVQZW5kaW5nTWFpbEFjdGlvbktpbmQSKAokUEVORElOR19NQUlMX0FDVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASKQolUEVORElOR19NQUlMX0FDVElPTl9LSU5EX0FTU0lHTl9CUkFORBABEikKJVBFTkRJTkdfTUFJTF9BQ1RJT05fS0lORF9DUkVBVEVfQlJBTkQQAhIpCiVQRU5ESU5HX01BSUxfQUNUSU9OX0tJTkRfTk9UX0NVU1RPTUVSEAMqjwEKFk1vcm5pbmdCcmllZkFjdGlvbktpbmQSKQolTU9STklOR19CUklFRl9BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEiQKIE1PUk5JTkdfQlJJRUZfQUNUSU9OX0tJTkRfU05PT1pFEAESJAogTU9STklOR19CUklFRl9BQ1RJT05fS0lORF9SRU1PVkUQAkJuCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgpCcmllZlByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_missy_v2_card, file_missy_v2_mutation, file_missy_v2_todo]);
 
 /**
  * @generated from message missy.v2.MorningBriefItem
@@ -103,6 +103,20 @@ export type MorningBrief = Message<"missy.v2.MorningBrief"> & {
    * @generated from field: repeated string snoozed_todo_ids = 4;
    */
   snoozedTodoIds: string[];
+
+  /**
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   *
+   * @generated from field: repeated missy.v2.PendingMailItem pending_mails = 5;
+   */
+  pendingMails: PendingMailItem[];
+
+  /**
+   * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+   *
+   * @generated from field: string gmail_expiry_notice = 6;
+   */
+  gmailExpiryNotice: string;
 };
 
 /**
@@ -111,6 +125,113 @@ export type MorningBrief = Message<"missy.v2.MorningBrief"> & {
  */
 export const MorningBriefSchema: GenMessage<MorningBrief> = /*@__PURE__*/
   messageDesc(file_missy_v2_brief, 1);
+
+/**
+ * @generated from message missy.v2.PendingMailCandidate
+ */
+export type PendingMailCandidate = Message<"missy.v2.PendingMailCandidate"> & {
+  /**
+   * @generated from field: string brand_id = 1;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: string brand_name = 2;
+   */
+  brandName: string;
+};
+
+/**
+ * Describes the message missy.v2.PendingMailCandidate.
+ * Use `create(PendingMailCandidateSchema)` to create a new message.
+ */
+export const PendingMailCandidateSchema: GenMessage<PendingMailCandidate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brief, 2);
+
+/**
+ * @generated from message missy.v2.PendingMailItem
+ */
+export type PendingMailItem = Message<"missy.v2.PendingMailItem"> & {
+  /**
+   * @generated from field: string mail_id = 1;
+   */
+  mailId: string;
+
+  /**
+   * @generated from field: missy.v2.PendingMailKind kind = 2;
+   */
+  kind: PendingMailKind;
+
+  /**
+   * @generated from field: string sender_name = 3;
+   */
+  senderName: string;
+
+  /**
+   * @generated from field: string sender_email = 4;
+   */
+  senderEmail: string;
+
+  /**
+   * YYYY-MM-DD（Asia/Taipei）
+   *
+   * @generated from field: string received_on = 5;
+   */
+  receivedOn: string;
+
+  /**
+   * 一句重點（不含全文）
+   *
+   * @generated from field: string excerpt = 6;
+   */
+  excerpt: string;
+
+  /**
+   * @generated from field: repeated missy.v2.PendingMailCandidate candidates = 7;
+   */
+  candidates: PendingMailCandidate[];
+};
+
+/**
+ * Describes the message missy.v2.PendingMailItem.
+ * Use `create(PendingMailItemSchema)` to create a new message.
+ */
+export const PendingMailItemSchema: GenMessage<PendingMailItem> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brief, 3);
+
+/**
+ * POST /v1/mails/pending/:mailId/actions，回 { "ok": true }。
+ *
+ * @generated from message missy.v2.PendingMailAction
+ */
+export type PendingMailAction = Message<"missy.v2.PendingMailAction"> & {
+  /**
+   * @generated from field: string client_mutation_id = 1;
+   */
+  clientMutationId: string;
+
+  /**
+   * @generated from field: missy.v2.PendingMailActionKind kind = 2;
+   */
+  kind: PendingMailActionKind;
+
+  /**
+   * @generated from field: string brand_id = 3;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: string brand_name = 4;
+   */
+  brandName: string;
+};
+
+/**
+ * Describes the message missy.v2.PendingMailAction.
+ * Use `create(PendingMailActionSchema)` to create a new message.
+ */
+export const PendingMailActionSchema: GenMessage<PendingMailAction> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brief, 4);
 
 /**
  * POST /v1/brief/items/:itemId/actions，回 Receipt。
@@ -143,7 +264,68 @@ export type MorningBriefAction = Message<"missy.v2.MorningBriefAction"> & {
  * Use `create(MorningBriefActionSchema)` to create a new message.
  */
 export const MorningBriefActionSchema: GenMessage<MorningBriefAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brief, 2);
+  messageDesc(file_missy_v2_brief, 5);
+
+/**
+ * @generated from enum missy.v2.PendingMailKind
+ */
+export enum PendingMailKind {
+  /**
+   * @generated from enum value: PENDING_MAIL_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 同一個 Email 屬於兩個以上品牌
+   *
+   * @generated from enum value: PENDING_MAIL_KIND_AMBIGUOUS = 1;
+   */
+  AMBIGUOUS = 1,
+
+  /**
+   * 不在聯絡人裡，但看起來是客戶
+   *
+   * @generated from enum value: PENDING_MAIL_KIND_UNKNOWN = 2;
+   */
+  UNKNOWN = 2,
+}
+
+/**
+ * Describes the enum missy.v2.PendingMailKind.
+ */
+export const PendingMailKindSchema: GenEnum<PendingMailKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_brief, 0);
+
+/**
+ * @generated from enum missy.v2.PendingMailActionKind
+ */
+export enum PendingMailActionKind {
+  /**
+   * @generated from enum value: PENDING_MAIL_ACTION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PENDING_MAIL_ACTION_KIND_ASSIGN_BRAND = 1;
+   */
+  ASSIGN_BRAND = 1,
+
+  /**
+   * @generated from enum value: PENDING_MAIL_ACTION_KIND_CREATE_BRAND = 2;
+   */
+  CREATE_BRAND = 2,
+
+  /**
+   * @generated from enum value: PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER = 3;
+   */
+  NOT_CUSTOMER = 3,
+}
+
+/**
+ * Describes the enum missy.v2.PendingMailActionKind.
+ */
+export const PendingMailActionKindSchema: GenEnum<PendingMailActionKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_brief, 1);
 
 /**
  * @generated from enum missy.v2.MorningBriefActionKind
@@ -173,5 +355,5 @@ export enum MorningBriefActionKind {
  * Describes the enum missy.v2.MorningBriefActionKind.
  */
 export const MorningBriefActionKindSchema: GenEnum<MorningBriefActionKind> = /*@__PURE__*/
-  enumDesc(file_missy_v2_brief, 0);
+  enumDesc(file_missy_v2_brief, 2);
 

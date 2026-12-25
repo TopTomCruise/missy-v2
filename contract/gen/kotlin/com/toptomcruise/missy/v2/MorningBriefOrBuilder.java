@@ -106,4 +106,68 @@ public interface MorningBriefOrBuilder extends
    */
   com.google.protobuf.ByteString
       getSnoozedTodoIdsBytes(int index);
+
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.PendingMailItem> 
+      getPendingMailsList();
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  com.toptomcruise.missy.v2.PendingMailItem getPendingMails(int index);
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  int getPendingMailsCount();
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.PendingMailItemOrBuilder> 
+      getPendingMailsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.PendingMailItem pending_mails = 5 [json_name = "pendingMails"];</code>
+   */
+  com.toptomcruise.missy.v2.PendingMailItemOrBuilder getPendingMailsOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+   * </pre>
+   *
+   * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+   * @return The gmailExpiryNotice.
+   */
+  java.lang.String getGmailExpiryNotice();
+  /**
+   * <pre>
+   * 票 #433：授權過期滿 30 天刪資料前的單次提醒
+   * </pre>
+   *
+   * <code>string gmail_expiry_notice = 6 [json_name = "gmailExpiryNotice"];</code>
+   * @return The bytes for gmailExpiryNotice.
+   */
+  com.google.protobuf.ByteString
+      getGmailExpiryNoticeBytes();
 }
