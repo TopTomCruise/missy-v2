@@ -16,9 +16,11 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.reminder.MailReplyCoordinator
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.refreshBriefSince
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -36,6 +38,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -85,7 +90,21 @@ class AccountData internal constructor(
             val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
-        val waitingResult: Pair<Boolean, List<WaitingMail>> = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+        val gmailState = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+            val fetch = scope.async(Dispatchers.IO) { runCatching { api.gmailConnection().state }.getOrNull() }
+            withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+        } else {
+            null
+        }
+        val gmailConnected = when (gmailState) {
+            GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED -> true
+            GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED,
+            GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED,
+            GmailConnectionState.GMAIL_CONNECTION_STATE_UNSPECIFIED,
+            -> false
+            null -> null
+        }
+        val waitingResult: Pair<Boolean, List<WaitingMail>> = if (gmailConnected == true && mailReplies != null) {
             val fetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
             val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
             if (fetched != null) true to fetched else false to emptyList()
@@ -93,7 +112,12 @@ class AccountData internal constructor(
             true to emptyList()
         }
         val nextMailWakeMs = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
-            if (waitingResult.first) mailReplies.nextCheckAtMs() else mailReplies.retryAfterFailureAtMs()
+            when {
+                gmailConnected == true -> if (waitingResult.first) mailReplies.nextCheckAtMs() else mailReplies.retryAfterFailureAtMs()
+                gmailConnected == null && repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED ->
+                    mailReplies.retryAfterFailureAtMs()
+                else -> null
+            }
         } else {
             null
         }
@@ -406,6 +430,11 @@ class Accounts(
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
+        env.scope.launch {
+            repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect {
+                data.requestReminderReschedule()
+            }
+        }
         data
     }
 

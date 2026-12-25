@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.MailRecord
 import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.WaitingMail
@@ -182,12 +183,22 @@ class MailReplyJourneyTest : AccountSwitchTestBase() {
     @Volatile private var letterRead = false
     @Volatile private var snapshotReads = 0
 
-    private fun startApp(now: Long): AccountData {
+    @Test
+    fun 沒連Gmail時不排白天讀信叫醒鬧鐘() {
+        val account = startApp(at(8, 0), gmailConnected = false)
+        wake(account)
+        assertTrue("沒連 Gmail 不應排 12:15 鬧鐘", alarms().isEmpty())
+    }
+
+    private fun startApp(now: Long, gmailConnected: Boolean = true): AccountData {
         clock.now = now
         val app = launchApp()
         (context as LeaveTestApp).container = app
         app.signIn("ws_jia")
         val account = app.currentAccount()
+        if (gmailConnected) {
+            cloud("ws_jia").reference.fallback.seedGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED, "tom@qinghe.example")
+        }
         for (id in listOf("a", "b")) runBlocking { retryBusy { account.vault.saveDeal(deal(id)) } }
         cloud("ws_jia").reference.fallback.dealSnapshotReply = { dealId ->
             val id = dealId.removePrefix("deal_")

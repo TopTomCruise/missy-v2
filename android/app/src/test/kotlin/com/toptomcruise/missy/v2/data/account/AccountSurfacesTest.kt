@@ -341,8 +341,7 @@ class AccountSurfacesTest : AccountSwitchTestBase() {
             Thread.sleep(10)
             waited++
         }
-        // 重開後會跑完整 reschedule()：取今天 12:15 白天讀信檢查與明天 07:30 到期待辦兩者中較早的單一鬧鐘。
-        assertEquals("重開後要排回最早的鬧鐘", listOf(at(12, 15, "2025-12-18")), alarms().map { it.triggerAtTime })
+        assertEquals("重開後要自己排回下一個 07:30", listOf(at(7, 30, "2025-12-19")), alarms().map { it.triggerAtTime })
     }
 
     /** 把整支手機的時間搬到這個時刻（測試的固定時鐘）。 */
