@@ -27,6 +27,7 @@ class ImportSessionTest {
                         brandId = "brand_1",
                         targets = listOf("山嵐茶行", "山嵐"),
                         excluded = true,
+                        heldNumbers = listOf("20261103"),
                     ),
                     ImportItem(id = 3, name = "雲朵童裝", contacts = emptyList(), note = ""),
                 ),

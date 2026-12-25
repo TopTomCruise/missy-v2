@@ -135,7 +135,13 @@ private fun contactSummary(item: ImportItem): String {
     ).joinToString("，").ifEmpty { "只有名稱" }
 }
 
-private fun heldNote(item: ImportItem): String? = "Email 是電話號碼，沒有帶上".takeIf { item.contacts.any { it.emailHeld } }
+private fun numberNote(item: ImportItem): String? =
+    item.heldNumbers.takeIf { it.isNotEmpty() }?.let { "有號碼沒帶上：${it.joinToString("、")}" }
+
+private fun heldNote(item: ImportItem): String? = listOfNotNull(
+    numberNote(item),
+    "Email 是電話號碼，沒有帶上".takeIf { item.contacts.any { it.emailHeld } },
+).joinToString("，").ifEmpty { null }
 
 private fun additionSummary(item: ImportItem, additions: Additions?): String = listOfNotNull(
     listOfNotNull(
@@ -225,11 +231,14 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
     val existing = kept.filter { it.kind == ImportKind.EXISTING }
     val unsure = kept.filter { it.kind == ImportKind.UNSURE }
     var allNew by rememberSaveable { mutableStateOf(false) }
-    var openExisting by rememberSaveable { mutableStateOf(false) }
-    var openUnclear by rememberSaveable { mutableStateOf(false) }
+    // 沒按過之前，有東西沒帶上的那一組自己打開。
+    var existingChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var unclearChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val openExisting = existingChoice ?: existing.any { it.leftBehind }
+    val openUnclear = unclearChoice ?: unsure.any { it.leftBehind }
     if (new.isNotEmpty()) {
         // 示意稿：先露兩家，其餘收在「還有 N 家」。三家以內直接全列。
-        val shown = if (allNew || new.size <= 3) new else new.take(2)
+        val shown = if (allNew || new.size <= 3) new else new.filterIndexed { index, item -> index < 2 || item.leftBehind }
         ImportRows(shown, onItem, ::contactSummary)
         if (shown.size < new.size) {
             ImportFold("還有 ${numberWithUnit(new.size - shown.size, "家")}", null, open = false, tag = "import-more") { allNew = true }
@@ -237,14 +246,14 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
     }
     if (existing.isNotEmpty()) {
         ImportFold("${numberWithUnit(existing.size, "家")}已經有了", "只補空的欄位", openExisting, "import-existing") {
-            openExisting = !openExisting
+            existingChoice = !openExisting
         }
         if (openExisting) ImportRows(existing, onItem) { additionSummary(it, view.additions[it.id]) }
     }
     val unclear = unsure.size + draft.unclear.size
     if (unclear > 0) {
         ImportFold("${numberWithUnit(unclear, "列")}看不懂", "點進去自己選，或不加入", openUnclear, "import-unclear") {
-            openUnclear = !openUnclear
+            unclearChoice = !openUnclear
         }
         if (openUnclear) {
             if (unsure.isNotEmpty()) ImportRows(unsure, onItem, ::unsureSummary)
@@ -436,6 +445,7 @@ private fun ImportItemSheet(item: ImportItem, actions: BrandImportActions, onClo
                     modifier = Modifier.testTag("import-separate"),
                 )
             }
+            numberNote(item)?.let { Meta(it) }
             ImportField("品牌名稱", name, "import-edit-name") { name = it }
             contacts.forEachIndexed { index, contact ->
                 if (contacts.size > 1) Meta("聯絡人 ${index + 1}")

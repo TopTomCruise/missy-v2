@@ -20,7 +20,7 @@ class ImportMask {
 
 /** 要寫回雲端的字（品牌名、聯絡人姓名與職稱、備註、Email）：拿掉電話，其他原樣。 */
 fun cloudSafe(text: String): String {
-    val phones = spans(text).filter { it.number?.mustStayOnPhone == true }
+    val phones = phoneSpans(text)
     if (phones.isEmpty()) return text
     var out = replaceSpans(text, phones) { HOLE }
     out = EMPTY_BRACKETS.replace(out, "")
@@ -32,6 +32,20 @@ private val TOKEN = Regex("〔(?:電話|號碼)\\d+〕")
 private const val HOLE = "\u0001"
 private val EMPTY_BRACKETS = Regex("[（(【\\[]\\s*$HOLE(?:\\s*[、,，/]?\\s*$HOLE)*\\s*[）)】\\]]")
 private val SPACED_HOLE = Regex("[ \\t　]*$HOLE[ \\t　]*")
+
+private fun phoneSpans(text: String) = spans(text).filter { it.number?.mustStayOnPhone == true }
+
+/** [cloudSafe] 會拿掉的那些號碼，原樣。 */
+fun numbersRemoved(text: String): List<String> = phoneSpans(text).map { text.substring(it.start, it.end) }
+
+/** 連成一串的八碼（緊湊日期除外）。 */
+internal fun isBareEightDigits(number: String): Boolean {
+    val text = fold(number).text
+    return EIGHT_DIGITS.matches(text) && !COMPACT_DATE.matches(text)
+}
+
+private val EIGHT_DIGITS = Regex("\\d{8}")
+private val COMPACT_DATE = Regex("(?:19|20)\\d\\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])")
 
 /** Email 裡是不是夾著電話（生日、年份不算）。夾著就整個不上傳：拿掉數字的 Email 是另一個信箱。 */
 fun emailCarriesPhone(email: String): Boolean {
@@ -112,7 +126,7 @@ private val LIST_SEPARATOR = setOf(',', '、', '|', '/', '\n')
 private val DATE = Regex("(?:19|20)\\d\\d[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])(?: \\d{1,2})?")
 private val EXTENSION = Regex("^ {0,2}(?:分機|轉接|轉|ext\\.?|#) {0,2}\\d{1,6}", RegexOption.IGNORE_CASE)
 private val PHONE_LABEL = Regex("(?:電話|手機|市話|聯絡|tel|phone|mobile)[是:.]? {0,3}$", RegexOption.IGNORE_CASE)
-private val ID_LABEL = Regex("(?:統編|統一編號|帳號|匯款|訂單|單號)[是:#]? {0,3}$")
+private val ID_LABEL = Regex("(?:(?:統編|統一編號)(?:號碼)?|帳號|匯款|訂單|單號)[是:#]? {0,3}$")
 private val MONEY_BEFORE = Regex("(?:\\$|NT|預算|金額|價格?|報價|營業額|營收) {0,2}:? {0,2}$")
 /** 「萬小姐」「元老闆」是人，不是金額單位。 */
 private val MONEY_AFTER = Regex("^ {0,2}(?:[元萬千億](?!小姐|先生|太太|女士|經理|老闆|主任|店長|總|董|姐|姊|哥)|塊|%)")

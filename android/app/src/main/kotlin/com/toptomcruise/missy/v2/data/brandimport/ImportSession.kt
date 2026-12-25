@@ -88,6 +88,7 @@ private fun itemJson(item: ImportItem) = JSONObject()
     .put("brandId", item.brandId.orEmpty())
     .put("targets", JSONArray(item.targets))
     .put("excluded", item.excluded)
+    .put("heldNumbers", JSONArray(item.heldNumbers))
     .put(
         "contacts",
         array(item.contacts) {
@@ -106,6 +107,7 @@ private fun readItem(json: JSONObject) = ImportItem(
     brandId = json.getString("brandId").ifEmpty { null },
     targets = strings(json.getJSONArray("targets")),
     excluded = json.getBoolean("excluded"),
+    heldNumbers = strings(json.getJSONArray("heldNumbers")),
     contacts = objects(json.getJSONArray("contacts")) {
         ImportedContact(
             it.getString("name"), it.getString("title"), it.getString("email"), it.getString("phone"),

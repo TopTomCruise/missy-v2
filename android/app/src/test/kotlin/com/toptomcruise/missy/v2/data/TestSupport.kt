@@ -695,6 +695,8 @@ class FakeCloudApi : CloudApi {
     private val contactReceipts = mutableMapOf<String, ContactMutationResult>()
     var contactListCalls = 0
     var contactCreateGate: CompletableDeferred<Unit>? = null
+    /** 雲端收到聯絡人寫入之前要發生的事（別的手機在這一刻改了資料）。 */
+    var beforeContactWrite: () -> Unit = {}
     var contactCreateFailure: ApiException? = null
     var loseNextContactResponse = false
 
@@ -758,6 +760,7 @@ class FakeCloudApi : CloudApi {
     override suspend fun updateContact(request: UpdateContact): ContactMutationResult {
         failIfExpired()
         contactUpdateCalls += request
+        beforeContactWrite()
         contactUpdateGate?.await()
         val mutation = request.mutation
         contactReceipts[mutation.clientMutationId]?.let { return it }
@@ -821,6 +824,7 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         val clientId = request.mutation.clientMutationId
         contactCreateCalls += ContactCreateCall(clientId, request)
+        beforeContactWrite()
         contactCreateGate?.await()
         contactCreateFailure?.let { failure ->
             contactCreateFailure = null

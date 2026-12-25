@@ -184,6 +184,8 @@ class BrandImportUiJourneyTest {
         val title: String = "",
         val email: String = "",
         val note: String = "",
+        /** false＝模型不把這一列的號碼當電話。 */
+        val takesCodes: Boolean = true,
     )
 
     /** 每一家認領第一列含有它名字的那一列；那一列的電話代號都給那位聯絡人。 */
@@ -196,6 +198,7 @@ class BrandImportUiJourneyTest {
             val builder = BrandImportCompany.newBuilder().setName(company.name).addAllRows(rows.map { it.row })
             for (row in rows) {
                 val codes = row.cellsList.flatMap { cell -> Regex("〔(?:電話|號碼)\\d+〕").findAll(cell).map { it.value } }
+                    .filter { company.takesCodes }
                 fun has(value: String) = value.isNotEmpty() && row.cellsList.any { value in it }
                 if (has(company.person) || codes.isNotEmpty()) {
                     builder.addContacts(
@@ -508,6 +511,67 @@ class BrandImportUiJourneyTest {
         click("import-apply")
         awaitText("加入了 2 家")
         assertTrue(vault.allContacts().all { it.email.isNullOrEmpty() })
+    }
+
+    private fun heldAndAdd(row: String, name: String) {
+        click("import-unclear")
+        click("import-unclear-row:$row")
+        type("import-unclear-name", name)
+        click("import-unclear-add")
+    }
+
+    @Test
+    fun 備註裡拿掉又沒放進電話欄的號碼_那一家寫出來_不送雲端() {
+        paste(
+            "山霧美業，陳老闆\n禾日選物，周店長\n泓宇餐飲，林經理\n晴禾選品，王小姐，20261103",
+            model(
+                Found("山霧美業", "陳老闆"),
+                Found("禾日選物", "周店長"),
+                Found("泓宇餐飲", "林經理"),
+                Found("晴禾選品", "王小姐", note = "〔號碼1〕", takesCodes = false),
+            ),
+        )
+        // 排在第四家也要看得到，不能收在「還有 N 家」裡。
+        awaitText("有號碼沒帶上：20261103")
+        click("import-apply")
+        awaitText("加入了 4 家")
+        assertTrue(api.brands.values.none { "20261103" in it.note })
+        assertTrue(api.importRequests.none { "20261103" in it.toString() })
+    }
+
+    @Test
+    fun 一個人放不下的第三支號碼_寫出來() {
+        paste("山霧美業，陳老闆，0911-222-333，0922-333-444，0933-444-555", model(Found("山霧美業", "陳老闆")))
+        awaitText("有號碼沒帶上：0933-444-555")
+    }
+
+    @Test
+    fun 自己指定品牌的列_八碼當公司電話() {
+        paste("山霧美業 陳老闆\n周小姐 27123456 想要目錄", model(Found("山霧美業", "陳老闆")))
+        heldAndAdd("2", "雲朵童裝")
+        click("import-apply")
+        awaitText("加入了 2 家")
+        assertTrue(vault.allContacts().any { it.companyPhone == "27123456" })
+    }
+
+    @Test
+    fun 自己指定品牌的列_緊湊日期不當電話_寫沒帶上() {
+        paste("山霧美業 陳老闆\n周小姐 20261103 來過 統編 12345675", model(Found("山霧美業", "陳老闆")))
+        heldAndAdd("2", "雲朵童裝")
+        awaitText("有號碼沒帶上：20261103")
+        click("import-apply")
+        awaitText("加入了 2 家")
+        assertTrue(vault.allContacts().none { it.companyPhone == "20261103" || it.companyPhone == "12345675" })
+        assertTrue("12345675" in api.brands.values.single { it.displayName == "雲朵童裝" }.note)
+    }
+
+    @Test
+    fun 預覽裡自己打進備註的號碼_寫沒帶上() {
+        paste("山霧美業，陳老闆", model(Found("山霧美業", "陳老闆")))
+        click("import-row:0")
+        type("import-edit-note", "回電 0955-666-777")
+        click("import-edit-save")
+        awaitText("有號碼沒帶上：0955-666-777")
     }
 
     @Test

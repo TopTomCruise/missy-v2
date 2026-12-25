@@ -38,7 +38,12 @@ data class ImportItem(
     val brandId: String? = null,
     val targets: List<String> = emptyList(),
     val excluded: Boolean = false,
-)
+    /** 會拿掉、又沒放進任何電話欄的號碼：只在手機上給使用者看。 */
+    val heldNumbers: List<String> = emptyList(),
+) {
+    /** 有東西沒帶上，預覽不能把這一家收起來。 */
+    val leftBehind: Boolean get() = heldNumbers.isNotEmpty() || contacts.any { it.emailHeld }
+}
 
 /** 看不懂的一列，原樣給使用者看（只在手機上）。 */
 data class UnclearRow(val row: Int, val sheet: String, val text: String)
@@ -78,6 +83,37 @@ private fun ImportedContact.with(number: String): ImportedContact {
 
 private fun ImportedContact.numbers() = listOf(phone, companyPhone).filter { it.isNotEmpty() }.map(::phoneDigits)
 
+/** 號碼裡沒進任何聯絡人電話欄的那些。 */
+private fun unplaced(numbers: List<String>, contacts: List<ImportedContact>): List<String> {
+    val placed = contacts.flatMap { listOf(it.phone, it.companyPhone, it.companyPhone + it.extension) }.filter { it.isNotEmpty() }
+    val digits = placed.map(::phoneDigits).toSet()
+    val phones = placed.mapNotNull(ContactMatcher::normalizePhone).toSet()
+    return numbers.filter { it.isNotEmpty() && phoneDigits(it) !in digits && ContactMatcher.normalizePhone(it) !in phones }
+        .distinctBy(::phoneDigits)
+}
+
+/**
+ * 使用者在預覽裡改完一家：夾電話的 Email、寫進文字欄的號碼在這裡就拿掉，
+ * 畫面上看到的就是會寫出去的，沒帶上的列得出來。
+ */
+fun checkedEdit(before: ImportItem, after: ImportItem): ImportItem {
+    val contacts = after.contacts.map {
+        val checked = it.copy(name = cloudSafe(it.name), title = cloudSafe(it.title))
+        when {
+            emailCarriesPhone(it.email) -> checked.copy(email = "", emailHeld = true)
+            it.email.isNotEmpty() -> checked.copy(emailHeld = false)
+            else -> checked
+        }
+    }
+    val typed = listOf(after.name, after.note) + after.contacts.flatMap { listOf(it.name, it.title) }
+    return after.copy(
+        name = cloudSafe(after.name),
+        note = cloudSafe(after.note),
+        contacts = contacts,
+        heldNumbers = unplaced(before.heldNumbers + typed.flatMap(::numbersRemoved), contacts),
+    )
+}
+
 /**
  * 雲端回覆對回原列。雲端已經核對過一次，手機再核一次：值要在那一列裡、代號要屬於那一列；
  * 之後把號碼換回來，要寫回雲端的字全部拿掉電話。
@@ -116,6 +152,12 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
         val notes = company.notesList.mapNotNull { note ->
             own.firstOrNull { it.row == note.row }?.takeIf { within(note.text, it) }?.let { note.text }
         }
+        // 模型指的電話，以及每一段會被拿掉號碼的字；最後沒進電話欄的要讓使用者看到。
+        val mentioned = company.contactsList.flatMap { entry ->
+            val row = own.firstOrNull { it.row == entry.row } ?: return@flatMap emptyList()
+            entry.phonesList.map { number(it, row) } +
+                listOf(entry.name, entry.title).flatMap { numbersRemoved(verified(it, row)) }
+        } + (notes + company.name).flatMap { numbersRemoved(mask.unmask(it)) }
         // 只寫在備註裡的電話也不能丟：市話掛給第一位，手機號碼另存成還沒有名字的聯絡人。
         for (code in notes.flatMap { PHONE_CODE.findAll(it).map { match -> match.value } }) {
             val number = mask.unmask(code)
@@ -132,6 +174,7 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
             note = clipNote(notes.map { cloudSafe(mask.unmask(it)) }.filter { it.isNotEmpty() }.distinct().joinToString("\n")),
             unsure = company.unsure,
             sheet = rows.firstOrNull { it.row == source.row }?.sheet.orEmpty(),
+            heldNumbers = unplaced(mentioned, contacts),
         )
     }
     val unclear = response.unclearRowsList.toSet() + response.companiesList.flatMap { it.rowsList }
@@ -143,14 +186,24 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
 
 private val PHONE_CODE = Regex("〔電話\\d+〕")
 
-/** 看不懂的一列由使用者指定品牌：號碼留在手機另存成聯絡人，其餘的字當備註。 */
+/**
+ * 看不懂的一列由使用者指定品牌：號碼留在手機另存成聯絡人，其餘的字當備註。
+ * 這裡沒有模型看欄名，連成一串的八碼也當市話；使用者加入前看得到、改得掉。
+ */
 fun unclearItem(id: Int, name: String, row: UnclearRow): ImportItem {
     val mask = ImportMask()
-    val contacts = PHONE_CODE.findAll(mask.mask(row.text))
-        .map { ImportedContact("").with(mask.unmask(it.value)) }
-        .distinct()
-        .toList()
-    return ImportItem(id, name.trim(), contacts, clipNote(cloudSafe(row.text)), sheet = row.sheet)
+    val phones = PHONE_CODE.findAll(mask.mask(row.text)).map { mask.unmask(it.value) }.toList()
+    val removed = numbersRemoved(row.text)
+    val landlines = removed.filter { isBareEightDigits(PHONE_EXTENSION.find(it)?.groupValues?.get(1) ?: it) }
+    val contacts = (phones + landlines).map { ImportedContact("").with(it) }.distinct()
+    return ImportItem(
+        id,
+        name.trim(),
+        contacts,
+        clipNote(cloudSafe(row.text)),
+        sheet = row.sheet,
+        heldNumbers = unplaced(removed, contacts),
+    )
 }
 
 internal fun clipNote(note: String): String =
@@ -174,6 +227,12 @@ private fun differentNames(a: String, b: String): Boolean {
     return x.isNotEmpty() && y.isNotEmpty() && !x.contains(y, ignoreCase = true) && !y.contains(x, ignoreCase = true)
 }
 
+/** 一個 Email 只能掛一位聯絡人：已經在別人身上就回空字串，新增不帶、補空欄位也不補。 */
+private fun unclaimedEmail(email: String, contacts: List<Contact>, ownerId: String? = null): String {
+    val keys = ContactMatcher.identityKeys(null, email)
+    return email.takeIf { contacts.none { it.id != ownerId && ContactMatcher.identityKeys(null, it.email).any(keys::contains) } }.orEmpty()
+}
+
 /** 同一個人：手機相同；Email 相同且名字不衝突（共用信箱是兩個人）；同一個品牌裡同名；沒有名字的看同一支公司電話。 */
 private fun samePerson(imported: ImportedContact, brandId: String?, contacts: List<Contact>): Contact? {
     val byPhone = ContactMatcher.identityKeys(imported.phone, null)
@@ -194,9 +253,7 @@ fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Cont
     if (imported.copy(emailHeld = false) == ImportedContact("")) return null
     val brandIds = listOfNotNull(brandId)
     val known = samePerson(imported, brandId, contacts) ?: run {
-        // 一個 Email 只能掛一位：共用信箱已經在別人身上，這位就不帶。
-        val byEmail = ContactMatcher.identityKeys(null, imported.email)
-        val email = imported.email.takeIf { contacts.none { ContactMatcher.identityKeys(null, it.email).any(byEmail::contains) } }.orEmpty()
+        val email = unclaimedEmail(imported.email, contacts)
         val reachable = listOf(imported.phone, imported.companyPhone, email).any { it.isNotEmpty() }
         return ContactStep.Create(
             ContactDraft(
@@ -232,7 +289,7 @@ fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Cont
         companyPhone = companyPhone,
         phoneExtension = if ("companyPhone" in filled) fill("phoneExtension", known.phoneExtension, imported.extension) else known.phoneExtension,
         lineName = known.lineName,
-        email = fill("email", known.email, imported.email),
+        email = fill("email", known.email, unclaimedEmail(imported.email, contacts, known.id)),
         company = known.company,
         title = fill("title", known.title, imported.title),
         taxId = known.taxId,

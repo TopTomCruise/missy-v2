@@ -176,7 +176,7 @@ class BrandImportRun(
     )
 
     private suspend fun writeContact(mutationId: String, index: Int, imported: ImportedContact, brandId: String): ContactRecord? {
-        // 第二輪：雲端說這個 Email 已經有人、或別處剛改過，讀回現況後改成補空欄位。
+        // 第二輪：雲端說這個 Email 已經有人、或別處剛改過，讀回現況後重算要寫什麼。
         repeat(2) {
             when (val step = contactStep(imported, brandId, allContacts()) ?: return null) {
                 is ContactStep.Create -> {
@@ -184,7 +184,9 @@ class BrandImportRun(
                     val saved = if (draft.name.isBlank() && draft.email.isNullOrBlank()) {
                         (vault.createContact(draft) as? ContactWriteResult.Saved)?.contact
                     } else {
-                        when (val result = contacts.sync.createContact(draft, mutationId, vault::saveCloudCreatedContact)) {
+                        // 拿掉 Email 是另一份內容：沿用舊 id，雲端只會重放上次的拒絕。
+                        val id = if (draft.email.isNullOrBlank() && imported.email.isNotEmpty()) "${mutationId}_noemail" else mutationId
+                        when (val result = contacts.sync.createContact(draft, id, vault::saveCloudCreatedContact)) {
                             is ContactCreateOutcome.Saved -> result.contact
                             is ContactCreateOutcome.Existing -> null
                             is ContactCreateOutcome.Failed -> fail(result.message)
@@ -195,10 +197,13 @@ class BrandImportRun(
                 }
                 is ContactStep.Fill -> {
                     when (val result = contacts.edits.save(step.contact.id, null, step.draft, vault::updateContact)) {
-                        is ContactEditResult.Written -> {
-                            val saved = (result.result as? ContactWriteResult.Saved)?.contact ?: return null
-                            val joined = if (brandId in step.contact.brandIds) "" else brandId
-                            return ContactRecord(index, saved.id, created = false, step.filled, saved.values(), joined)
+                        is ContactEditResult.Written -> when (val written = result.result) {
+                            is ContactWriteResult.Saved -> {
+                                val joined = if (brandId in step.contact.brandIds) "" else brandId
+                                return ContactRecord(index, written.contact.id, created = false, step.filled, written.contact.values(), joined)
+                            }
+                            is ContactWriteResult.Existing -> Unit
+                            else -> fail(FAILED)
                         }
                         is ContactEditResult.Failed -> fail(result.message)
                         is ContactEditResult.Stale, ContactEditResult.Gone -> Unit
@@ -206,6 +211,8 @@ class BrandImportRun(
                 }
             }
         }
+        // 兩輪都沒收下、還有東西沒寫：不能算完成。
+        if (contactStep(imported, brandId, allContacts()) != null) fail(ContactSyncCoordinator.UNAVAILABLE)
         return null
     }
 

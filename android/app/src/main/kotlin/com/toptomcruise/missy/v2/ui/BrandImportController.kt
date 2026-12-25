@@ -9,7 +9,7 @@ import com.toptomcruise.missy.v2.data.brandimport.ImportRead
 import com.toptomcruise.missy.v2.data.brandimport.ImportSession
 import com.toptomcruise.missy.v2.data.brandimport.ImportStage
 import com.toptomcruise.missy.v2.data.brandimport.additionsOf
-import com.toptomcruise.missy.v2.data.brandimport.emailCarriesPhone
+import com.toptomcruise.missy.v2.data.brandimport.checkedEdit
 import com.toptomcruise.missy.v2.data.brandimport.matchImport
 import com.toptomcruise.missy.v2.data.brandimport.readImportFile
 import com.toptomcruise.missy.v2.data.brandimport.readPastedText
@@ -274,16 +274,7 @@ internal class BrandImportController(
     }
 
     override fun edit(item: ImportItem) = changeItem(item.id) { before, run ->
-        // 自己打進 Email 欄的電話一樣不上傳，畫面要看得到。
-        val checked = item.copy(
-            contacts = item.contacts.map {
-                when {
-                    emailCarriesPhone(it.email) -> it.copy(email = "", emailHeld = true)
-                    it.email.isNotEmpty() -> it.copy(emailHeld = false)
-                    else -> it
-                }
-            },
-        )
+        val checked = checkedEdit(before, item)
         // 改了名字要重新比一次；沒改名就維持原本的歸屬。
         if (checked.name == before.name) checked else matchImport(listOf(checked.copy(unsure = false)), run.brands(), run.allContacts()).single()
     }
