@@ -83,6 +83,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
           todoReply: base.todoReply,
           dealUpdate: base.dealUpdate,
           chat: base.chat,
+          brandImport: base.brandImport,
         }
       : kind === "draft"
         ? {
@@ -91,6 +92,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
             todoReply: base.todoReply,
             dealUpdate: base.dealUpdate,
             chat: base.chat,
+            brandImport: base.brandImport,
           }
         : {
             draft: base.draft,
@@ -98,6 +100,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
             todoReply: async () => ({ ok: true, value: await gate(() => ({ dueDate: DUE_DATE })) }),
             dealUpdate: base.dealUpdate,
             chat: base.chat,
+            brandImport: base.brandImport,
           };
   return { llm, calls, reached, open };
 }

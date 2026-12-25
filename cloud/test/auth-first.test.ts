@@ -157,6 +157,10 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
         calls.llm += 1;
         return base.llm.todoReply(input);
       },
+      async brandImport(input) {
+        calls.llm += 1;
+        return base.llm.brandImport(input);
+      },
       async dealUpdate(input) {
         calls.llm += 1;
         return base.llm.dealUpdate(input);
@@ -378,6 +382,7 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/contacts/:contactId/delete": { body: JSON.stringify({ mutation: mutationBody("cm_slow_contact_delete", "contact_auth_first") }) },
   "POST /v1/brands": { body: JSON.stringify({ request_id: "brand_req_slow_body", display_name: "慢速本文品牌" }) },
+  "POST /v1/brand-imports/analyze": { body: JSON.stringify({ rows: [{ row: 1, cells: ["慢速本文品牌"] }] }) },
   "POST /v1/brands/:brandId/renames": { body: JSON.stringify(mutationBody("cm_slow_brand", "brand_auth_first")) },
   "POST /v1/drafts/:draftId/brand-assignments": {
     body: JSON.stringify(mutationBody("cm_slow_brand_assign", "draft_auth_first")),

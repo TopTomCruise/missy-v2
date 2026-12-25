@@ -41,4 +41,24 @@ public interface CreateBrandRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDisplayNameBytes();
+
+  /**
+   * <pre>
+   * 票 #442：建立時一併寫備註（版本仍是 1，才收得回）；最多 1000 字，空字串＝沒有。
+   * </pre>
+   *
+   * <code>string note = 3 [json_name = "note"];</code>
+   * @return The note.
+   */
+  java.lang.String getNote();
+  /**
+   * <pre>
+   * 票 #442：建立時一併寫備註（版本仍是 1，才收得回）；最多 1000 字，空字串＝沒有。
+   * </pre>
+   *
+   * <code>string note = 3 [json_name = "note"];</code>
+   * @return The bytes for note.
+   */
+  com.google.protobuf.ByteString
+      getNoteBytes();
 }

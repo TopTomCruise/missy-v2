@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 票 #442：匯入名單。雲端只「看懂」，不寫任何資料；寫入由手機走既有的新增品牌、聯絡人、備註。
+// 手機送出前把電話換成「〔電話N〕」、其他長串數字換成「〔號碼N〕」，對照表只留手機。
+// 回應裡的每一個字串都是請求裡那幾列原文的一段；電話只回代號。
+
+message BrandImportRow {
+  int32 row = 1; // 這次請求內的列號，從 1 起、不重複
+  string sheet = 2; // 工作表名稱；貼上或 CSV 是空字串
+  repeated string cells = 3;
+}
+
+// POST /v1/brand-imports/analyze。最多 300 列。
+message BrandImportRequest {
+  repeated BrandImportRow rows = 1;
+}
+
+message BrandImportContact {
+  int32 row = 1;
+  string name = 2;
+  string title = 3;
+  string email = 4;
+  repeated string phones = 5; // 只放代號
+}
+
+message BrandImportNote {
+  int32 row = 1;
+  string text = 2;
+}
+
+message BrandImportCompany {
+  string name = 1;
+  repeated int32 rows = 2;
+  repeated BrandImportContact contacts = 3;
+  repeated BrandImportNote notes = 4;
+  bool unsure = 5; // 名字像、但看不出是不是同一家
+}
+
+message BrandImportResponse {
+  repeated BrandImportCompany companies = 1;
+  repeated int32 unclear_rows = 2; // 看不懂、沒歸到任何一家的列
+}

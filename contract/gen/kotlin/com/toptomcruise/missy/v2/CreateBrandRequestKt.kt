@@ -76,6 +76,31 @@ public object CreateBrandRequestKt {
     public fun clearDisplayName() {
       _builder.clearDisplayName()
     }
+
+    /**
+     * ```
+     * 票 #442：建立時一併寫備註（版本仍是 1，才收得回）；最多 1000 字，空字串＝沒有。
+     * ```
+     *
+     * `string note = 3 [json_name = "note"];`
+     */
+    public var note: kotlin.String
+      @kotlin.jvm.JvmName("getNote")
+        get() = _builder.note
+      @kotlin.jvm.JvmName("setNote")
+        set(value) {
+        _builder.note = value
+      }
+    /**
+     * ```
+     * 票 #442：建立時一併寫備註（版本仍是 1，才收得回）；最多 1000 字，空字串＝沒有。
+     * ```
+     *
+     * `string note = 3 [json_name = "note"];`
+     */
+    public fun clearNote() {
+      _builder.clearNote()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
