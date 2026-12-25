@@ -4,6 +4,8 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { purgeExpiredOpportunities } from "../src/importOpportunities";
 import { collectCandidates } from "../src/morningBrief";
 import type { SqlExecutor } from "../src/migrations";
 import { createFakeProviders } from "../src/providers/index";
@@ -474,5 +476,123 @@ describe("審查 #456", () => {
     ]);
     expect(res.status).toBe(200);
     expect(JSON.stringify(res.body.items ?? [])).not.toContain("〔號碼");
+  });
+});
+
+describe("審查 #456 第二輪", () => {
+  it("一次匯入 65 個商機：前 60 個已經挑滿 5 家時，後面更值得追的照樣出現", async () => {
+    // 假模型照急迫程度挑：「本週要簽約」排在「想看報價」前面，一次最多 5 家。
+    const ctx = await setupWithModel((request) => {
+      const urgent = (candidate: (typeof request.candidates)[number]) => (candidate.sourceLines[0]!.includes("本週要簽約") ? 0 : 1);
+      return {
+        items: [...request.candidates].sort((x, y) => urgent(x) - urgent(y)).slice(0, 5).map((candidate) => ({
+          dealId: candidate.dealId, suggestedStage: "PROPOSAL", nextStep: "約時間談", dueDate: "", quote: candidate.sourceLines[0]!,
+        })),
+      };
+    });
+    const deals: { dealId: string; brandId: string }[] = [];
+    for (let i = 0; i < 65; i += 1) deals.push(await ctx.importedDeal(`客戶${i}`, `案子${i}`));
+    const res = await ctx.generate(
+      "batch_65",
+      "2030-03-09",
+      deals.map((deal, i) => ({ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: [i === 64 ? "本週要簽約" : "想看報價"] })),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.items).toHaveLength(5);
+    expect(res.body.items!.map((item) => item.dealId)).toContain(deals[64]!.dealId);
+  });
+
+  it("超過一批時第二次呼叫失敗，不留半份結果而且可以重試", async () => {
+    let calls = 0;
+    const ctx = await setupWithModel((request) => {
+      calls += 1;
+      // 兩批各挑 1 家後，第三次（最終比較）失敗；重試時全部成功。
+      if (calls === 3) return SummarizeFailure.UPSTREAM_UNAVAILABLE;
+      const urgent = (candidate: (typeof request.candidates)[number]) => (candidate.sourceLines[0]!.includes("本週要簽約") ? 0 : 1);
+      return {
+        items: [...request.candidates].sort((x, y) => urgent(x) - urgent(y)).slice(0, 5).map((candidate) => ({
+          dealId: candidate.dealId, suggestedStage: "PROPOSAL", nextStep: "約時間談", dueDate: "", quote: candidate.sourceLines[0]!,
+        })),
+      };
+    });
+    const deals: { dealId: string; brandId: string }[] = [];
+    for (let i = 0; i < 65; i += 1) deals.push(await ctx.importedDeal(`客戶${i}`, `案子${i}`));
+    const payload = deals.map((deal, i) => ({ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: [i === 64 ? "本週要簽約" : "想看報價"] }));
+
+    const first = await ctx.generate("batch_retry_final", "2030-03-09", payload);
+    expect(first.status).toBe(502);
+    expect(calls).toBe(3);
+    expect((await ctx.list()).body.items ?? []).toEqual([]);
+
+    const second = await ctx.generate("batch_retry_final", "2030-03-09", payload);
+    expect(second.status).toBe(200);
+    expect(second.body.items).toHaveLength(5);
+    expect(second.body.items!.map((item) => item.dealId)).toContain(deals[64]!.dealId);
+    expect(calls).toBe(6);
+  });
+
+  it("移除建議時點的原因要留下來：之後這家進「今天先追」候選時，模型看得到他移除過什麼、為什麼", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "寄報價", dueDate: "", quote: "想看報價" }],
+    }));
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    target = deal.dealId;
+    const made = await ctx.generate("batch_reason", "2030-03-09", [{ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["想看報價"] }]);
+    await ctx.act(made.body.items![0]!.opportunityId, "REMOVE", { removal_reason: "SUPPRESSION_REASON_TOO_EARLY" });
+    await ctx.importedNote(deal.dealId, "今天打電話", "2030-03-09", false);
+
+    const candidates = await runInDurableObject(ctx.stub, (_i, state) =>
+      collectCandidates(state.storage.sql as unknown as SqlExecutor, at("2030-03-10T03:00:05")),
+    );
+    expect(candidates.map((c) => [c.dealId, c.removed])).toEqual([[deal.dealId, ["寄報價（時機太早）"]]]);
+  });
+
+  it("建議過期清掉之後，移除原因還在（含以後別推這類）", async () => {
+    let nowMs = at("2030-03-09T12:00:00");
+    let target = "";
+    const ctx = await setupWithModel(
+      () => ({
+        items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "寄報價", dueDate: "", quote: "想看報價" }],
+      }),
+      () => nowMs,
+    );
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    target = deal.dealId;
+    const made = await ctx.generate("batch_expire_reason", "2030-03-09", [{ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["想看報價"] }]);
+    await ctx.act(made.body.items![0]!.opportunityId, "REMOVE", { removal_reason: "SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND" });
+    await ctx.importedNote(deal.dealId, "今天打電話", "2030-03-09", false);
+
+    // 超過 7 天建議過期並由 alarm 清理，但在 14 天移除保留窗內。
+    nowMs = at("2030-03-18T12:00:00");
+    await runInDurableObject(ctx.stub, (_i, state) =>
+      purgeExpiredOpportunities(state.storage.sql as unknown as SqlExecutor, nowMs),
+    );
+    expect((await ctx.list()).body.items ?? []).toEqual([]);
+    const leftover = await runInDurableObject(ctx.stub, (_i, state) =>
+      (state.storage.sql as unknown as SqlExecutor).exec("SELECT COUNT(*) AS count FROM import_opportunity").one() as { count: number },
+    );
+    expect(leftover.count).toBe(0);
+
+    const candidates = await runInDurableObject(ctx.stub, (_i, state) =>
+      collectCandidates(state.storage.sql as unknown as SqlExecutor, nowMs),
+    );
+    expect(candidates.map((c) => [c.dealId, c.removed, c.dontSuggest])).toEqual([[deal.dealId, ["寄報價"], ["寄報價"]]]);
+  });
+
+  it("移除建議之後，整批復原仍收得回這個商機，且移除紀錄跟著收掉", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "寄報價", dueDate: "", quote: "想看報價" }],
+    }));
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    target = deal.dealId;
+    const made = await ctx.generate("batch_undo", "2030-03-09", [{ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["想看報價"] }]);
+    await ctx.act(made.body.items![0]!.opportunityId, "REMOVE", { removal_reason: "SUPPRESSION_REASON_TOO_EARLY" });
+    expect((await call(ctx.app, "POST", `/v1/deals/${deal.dealId}/undo-create`, { token: ctx.token })).status).toBe(200);
+    const removedCount = await runInDurableObject(ctx.stub, (_i, state) =>
+      (state.storage.sql as unknown as SqlExecutor).exec("SELECT COUNT(*) AS count FROM import_opportunity_removed WHERE deal_id = ?", deal.dealId).one() as { count: number },
+    );
+    expect(removedCount.count).toBe(0);
   });
 });

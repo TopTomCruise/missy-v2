@@ -117,19 +117,31 @@ function dealBasis(sql: SqlExecutor, dealId: string, lastContact: string, nowMs:
   return JSON.stringify({ lastContact, todos, close: readClose(sql, dealId).date ?? "" });
 }
 
-/** 他移除過的待辦（最近兩週，帶原因），給模型參考。 */
+/** 他移除過的待辦或匯入建議（最近兩週，帶原因），給模型參考。 */
 function removedRecently(sql: SqlExecutor, dealId: string, nowMs: number): string[] {
   const labels: Readonly<Record<number, string>> = {
     [SuppressionReason.ALREADY_HANDLED]: "已私下處理",
     [SuppressionReason.TOO_EARLY]: "時機太早",
   };
-  return rowsOf(
-    sql,
-    "SELECT text, removal_reason FROM todo WHERE deal_id = ? AND state = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
-    dealId,
-    TodoState.DISMISSED,
-    new Date(nowMs - REMOVED_WINDOW).toISOString(),
-  ).map((row) => {
+  const cutoff = new Date(nowMs - REMOVED_WINDOW).toISOString();
+  const rows = [
+    ...rowsOf(
+      sql,
+      "SELECT text, removal_reason, removed_at FROM todo WHERE deal_id = ? AND state = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
+      dealId,
+      TodoState.DISMISSED,
+      cutoff,
+    ),
+    ...rowsOf(
+      sql,
+      "SELECT text, removal_reason, removed_at FROM import_opportunity_removed WHERE deal_id = ? AND removed_at >= ? ORDER BY removed_at DESC LIMIT 5",
+      dealId,
+      cutoff,
+    ),
+  ]
+    .sort((a, b) => textOf(b, "removed_at").localeCompare(textOf(a, "removed_at")))
+    .slice(0, 5);
+  return rows.map((row) => {
     const reason = labels[Number(row["removal_reason"])];
     return reason === undefined ? textOf(row, "text") : `${textOf(row, "text")}（${reason}）`;
   });

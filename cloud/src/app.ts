@@ -48,7 +48,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
-import { buildOpportunityUserMessage, checkOpportunityRequest, opportunityBatches, OPPORTUNITY_SYSTEM } from "./importOpportunities";
+import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1315,22 +1315,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       return jsonResponse(JSON.parse(listJson), 200);
     }
     const providers = providersFor(c.env);
-    const batches = opportunityBatches(prepared.candidates);
-    const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, batch)), 0);
-    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-    const answers = await Promise.all(
-      batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, today, candidates })),
-    );
-    const actualTokens = answers.some((answer) => answer.usage === undefined)
-      ? null
-      : answers.reduce((sum, answer) => sum + (answer.usage?.totalTokens ?? 0), 0);
-    const failed = answers.find((answer) => !answer.ok);
-    if (failed !== undefined) {
-      await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      throw mapSummarizeFailure(failed.failure);
-    }
-    await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-    const picks = answers.flatMap((answer) => (answer.ok ? answer.value : []));
+    const picks = await runOpportunitySelection(prepared.candidates, today, async (batches) => {
+      const reserved = batches.reduce((sum, batch) => sum + estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, batch)), 0);
+      const day = await spendQuota(c, { audioMs: 0, tokens: reserved });
+      const answers = await Promise.all(batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, today, candidates })));
+      const actual = answers.some((answer) => answer.usage === undefined) ? null : answers.reduce((sum, answer) => sum + (answer.usage?.totalTokens ?? 0), 0);
+      const failed = answers.find((answer) => !answer.ok);
+      if (failed !== undefined) {
+        await refundTokenQuota(c, day, reserved, actual);
+        throw mapSummarizeFailure(failed.failure);
+      }
+      await settleTokenQuota(c, day, reserved, actual);
+      return answers.map((answer) => (answer.ok ? answer.value : []));
+    });
     const listJson = await durableObject(c).finishImportOpportunities(ctx, batchId, entries, picks, today, deps.now());
     return jsonResponse(JSON.parse(listJson), 200);
   });

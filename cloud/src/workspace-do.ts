@@ -153,7 +153,7 @@ import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
 import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
-import { actOnOpportunity, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
+import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -1745,13 +1745,13 @@ export class WorkspaceDO extends DurableObject<Env> {
   async listImportOpportunities(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return importOpportunityListJson(this.sql(), this.#workspaceId, nowMs); }
   async applyImportOpportunityAction(ctx: WorkspaceContext, opportunityId: string, raw: CheckedBody<typeof ImportOpportunityActionSchema>, nowMs: number): Promise<string> {
     this.authorize(ctx);
-    const { mutation: ref, kind } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
+    const { mutation: ref, kind, removalReason } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
     if (mutation.entityId !== opportunityId) throw ApiError.badRequest("mutation.entity_id 必須等於 opportunity_id");
     const action = kind === ImportOpportunityActionKind.ADOPT ? "adopt" : kind === ImportOpportunityActionKind.SNOOZE ? "snooze" : kind === ImportOpportunityActionKind.REMOVE ? "remove" : null;
     if (action === null) throw ApiError.badRequest("不支援的動作");
     const replayed = this.replayReceipt("import_opportunity_action", mutation); if (replayed !== null) return replayed;
     return this.ctx.storage.transactionSync(() => {
-      const { applied } = actOnOpportunity(this.sql(), opportunityId, action, nowMs);
+      const { applied } = actOnOpportunity(this.sql(), opportunityId, action, nowMs, removalReason);
       return this.saveReceipt("import_opportunity_action", mutation, applied ? this.appliedReceipt(mutation, 0, nowMs) : this.staleReceipt(mutation, "state", 0));
     });
   }
@@ -3402,7 +3402,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         const deal = this.loadDeal(dealId);
         if (deal === null) throw ApiError.notFound("找不到這個商機");
         if (deal.revision !== 1 || dealInUse(this.sql(), dealId)) throw ApiError.conflict("這個商機已經用過，不能復原");
-        this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
+        forgetDealOpportunities(this.sql(), dealId); this.sql().exec("DELETE FROM deal WHERE deal_id = ?", dealId);
         return JSON.stringify(toJson(UndoCreateDealResultSchema, create(UndoCreateDealResultSchema, { dealId })));
       }),
     );

@@ -640,6 +640,15 @@ const V29: readonly MigrationStep[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS import_opportunity_deal ON import_opportunity (deal_id)`,
   `CREATE INDEX IF NOT EXISTS import_opportunity_expires ON import_opportunity (expires_at)`,
+  // 移除建議的紀錄與原因獨立存放：不算使用者動過商機、不擋整批復原，且不跟著 7 天建議過期刪掉。
+  `CREATE TABLE IF NOT EXISTS import_opportunity_removed (
+     opportunity_id TEXT PRIMARY KEY,
+     deal_id TEXT NOT NULL,
+     text TEXT NOT NULL,
+     removal_reason INTEGER,
+     removed_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_removed_deal ON import_opportunity_removed (deal_id)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [

@@ -11,6 +11,7 @@
  */
 import { create, toJson } from "@bufbuild/protobuf";
 import { ImportOpportunityListSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
+import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
@@ -137,6 +138,44 @@ export function opportunityBatches(candidates: readonly OpportunityCandidate[]):
     batches.push(candidates.slice(start, start + OPPORTUNITY_BATCH_SIZE));
   }
   return batches;
+}
+
+/** 超過一批時，先各批跑過程式核對，保留原本的檔案原文，合在一起給模型做最後一次比較。 */
+export function finalistCandidates(
+  batches: readonly (readonly OpportunityCandidate[])[],
+  batchPicks: readonly (readonly OpportunityPick[])[],
+  today: string,
+): OpportunityCandidate[] {
+  const seen = new Set<string>();
+  const finalists: OpportunityCandidate[] = [];
+  batches.forEach((batch, i) => {
+    const byDeal = new Map(batch.map((candidate) => [candidate.dealId, candidate]));
+    for (const item of materializeOpportunities(batchPicks[i] ?? [], batch, new Set(), today)) {
+      if (seen.has(item.dealId)) continue;
+      const original = byDeal.get(item.dealId);
+      if (original === undefined) continue;
+      seen.add(item.dealId);
+      finalists.push(original);
+    }
+  });
+  return finalists;
+}
+
+/**
+ * 只有一批就直接採用模型回傳；超過一批時，各批核對後合在一起（帶原本的檔案原文）
+ * 再交給模型在同一次比較裡挑最後 5 家與先後。任一步驟失敗由呼叫端中止，不留半份結果。
+ */
+export async function runOpportunitySelection(
+  candidates: readonly OpportunityCandidate[],
+  today: string,
+  runBatches: (batches: readonly (readonly OpportunityCandidate[])[]) => Promise<readonly (readonly OpportunityPick[])[]>,
+): Promise<readonly OpportunityPick[]> {
+  const batches = opportunityBatches(candidates);
+  const stage1 = await runBatches(batches);
+  if (batches.length <= 1) return stage1.flat();
+  const finalists = finalistCandidates(batches, stage1, today);
+  if (finalists.length === 0) return [];
+  return (await runBatches([finalists]))[0] ?? [];
 }
 
 export const OPPORTUNITY_SYSTEM = `你是 Missy，剛幫業務匯入一批客戶名單。請從這些商機裡，只挑「近期真的有機會推進、現在值得先追」的幾家。
@@ -296,6 +335,12 @@ export function purgeExpiredOpportunities(sql: SqlExecutor, nowMs: number): void
   sql.exec("DELETE FROM import_opportunity WHERE expires_at <= ?", new Date(nowMs).toISOString());
 }
 
+/** 整批復原收回這個商機時，對應的建議與移除紀錄一併清掉。 */
+export function forgetDealOpportunities(sql: SqlExecutor, dealId: string): void {
+  sql.exec("DELETE FROM import_opportunity WHERE deal_id = ?", dealId);
+  sql.exec("DELETE FROM import_opportunity_removed WHERE deal_id = ?", dealId);
+}
+
 export function nextOpportunityExpiryMs(sql: SqlExecutor): number | null {
   const row = rowsOf(sql, "SELECT MIN(expires_at) AS expires_at FROM import_opportunity")[0];
   const raw = row === undefined ? "" : textOf(row, "expires_at");
@@ -357,8 +402,9 @@ export function actOnOpportunity(
   opportunityId: string,
   action: "adopt" | "snooze" | "remove",
   nowMs: number,
+  removalReason: SuppressionReason = SuppressionReason.UNSPECIFIED,
 ): { readonly applied: boolean } {
-  const row = rowsOf(sql, "SELECT opportunity_id, state FROM import_opportunity WHERE opportunity_id = ?", opportunityId)[0];
+  const row = rowsOf(sql, "SELECT opportunity_id, deal_id, next_step, state FROM import_opportunity WHERE opportunity_id = ?", opportunityId)[0];
   if (row === undefined) throw ApiError.notFound("找不到這則建議");
   const state = textOf(row, "state");
   if (action === "adopt") {
@@ -374,6 +420,14 @@ export function actOnOpportunity(
   if (state === "adopted") return { applied: false };
   if (state === "removed") return { applied: true };
   sql.exec("UPDATE import_opportunity SET state = 'removed', snoozed_until_day = '' WHERE opportunity_id = ?", opportunityId);
+  sql.exec(
+    "INSERT OR IGNORE INTO import_opportunity_removed (opportunity_id, deal_id, text, removal_reason, removed_at) VALUES (?, ?, ?, ?, ?)",
+    opportunityId,
+    textOf(row, "deal_id"),
+    textOf(row, "next_step"),
+    removalReason === SuppressionReason.UNSPECIFIED ? null : removalReason,
+    new Date(nowMs).toISOString(),
+  );
   return { applied: true };
 }
 
