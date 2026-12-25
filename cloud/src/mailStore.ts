@@ -167,6 +167,10 @@ export function mailQueueCount(sql: SqlExecutor): number {
   return Number(rowsOf(sql, "SELECT COUNT(*) AS count FROM mail_queue")[0]?.["count"] ?? 0);
 }
 
+export function hasSentQueue(sql: SqlExecutor): boolean {
+  return rowsOf(sql, "SELECT 1 FROM mail_queue WHERE kind = 'sent' LIMIT 1").length > 0;
+}
+
 export const mailSeen = (sql: SqlExecutor, messageId: string): boolean =>
   rowsOf(sql, "SELECT 1 FROM mail_seen WHERE message_id = ?", messageId).length > 0;
 

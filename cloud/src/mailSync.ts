@@ -25,6 +25,7 @@ import {
   dueMailQueue,
   enqueueMailQueue,
   finishMailQueueItem,
+  hasSentQueue,
   isSentRecipient,
   isSentThread,
   listBrandsForJudge,
@@ -217,7 +218,7 @@ async function listSentPages(host: MailHost, session: Session, initial: MailSync
   return { state, listed, outcome: "more" };
 }
 
-type MessageOutcome = "processed" | "skipped" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
+type MessageOutcome = "processed" | "skipped" | "deferred" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
 
 /** 處理一封寄件備份：只抓收件人標頭與討論串（不讀內文或主旨），清掉已回的等回覆記號。 */
 async function handleSentMessage(
@@ -268,11 +269,13 @@ async function handleInboxMessage(
     readonly attempts: number;
     readonly quietBeforeMs: number;
     readonly fromQueue: boolean;
+    /** 寄件備份還沒列完或還沒處理完時，暫時不在圈內的信先留著不丟。 */
+    readonly deferUnknown: boolean;
     readonly nowMs: number;
   },
 ): Promise<MessageOutcome> {
   const { sql } = host;
-  const { id, threadId, scanAll, attempts, quietBeforeMs, fromQueue, nowMs } = input;
+  const { id, threadId, scanAll, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
   const dequeue = (): void => {
     if (fromQueue) finishMailQueueItem(sql, id, "inbox");
   };
@@ -297,6 +300,7 @@ async function handleInboxMessage(
       (meta.senderEmail !== "" && (brandsOfSender(sql, meta.senderEmail).length > 0 || isSentRecipient(sql, meta.senderEmail))) ||
       isSentThread(sql, meta.threadId);
     if (!knownMeta) {
+      if (fromQueue && deferUnknown) return "deferred";
       return session.write(dequeue) ? "skipped" : "disconnected";
     }
   }
@@ -328,6 +332,7 @@ async function handleInboxMessage(
   const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
   const inCircle = contacts.length > 0 || inSent;
   if (!scanAll && !inCircle) {
+    if (fromQueue && deferUnknown) return "deferred";
     return session.write(dequeue) ? "skipped" : "disconnected";
   }
 
@@ -345,6 +350,8 @@ async function handleInboxMessage(
   );
   if (host.signal?.aborted) return "unavailable";
   if (!judged.ok) {
+    // 額度用完沒有真的叫到模型：不算失敗次數，也不退回或丟掉信，等額度恢復再試。
+    if (judged.failure === "quota") return "quota";
     const nextAttempts = attempts + 1;
     // 試滿次數：已存聯絡人退回第一段做法（日期＋開頭 60 字、不通知）；陌生人丟掉不留紀錄。
     if (fromQueue && nextAttempts >= MAX_MAIL_ITEM_ATTEMPTS) {
@@ -368,7 +375,7 @@ async function handleInboxMessage(
       });
       return settled ? "processed" : "disconnected";
     }
-    return judged.failure === "quota" ? "quota" : "model_unavailable";
+    return "model_unavailable";
   }
 
   const stored = session.write(() => {
@@ -405,7 +412,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     const firstConnect = previous.quietBeforeMs === 0;
     const initialEarlyCursor = firstConnect ? lastEarlySlot(nowMs) : previous.earlyCursorMs;
     const slotTarget = firstConnect ? nextMailSlot(nowMs) : previous.nextSlotAtMs || nextMailSlot(nowMs);
-    const slotDue = firstConnect || nowMs >= slotTarget;
+    const slotDue = firstConnect || previous.nextSlotAtMs === 0 || nowMs >= slotTarget;
     const scanAll = isEarlyDue(initialEarlyCursor, nowMs);
     const nextSlot = slotDue ? nextMailSlot(nowMs) : slotTarget;
 
@@ -486,6 +493,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     let consecutiveModelFailures = 0;
     let hadModelFailure = false;
     let hadTransientError = false;
+    const deferUnknown = state.sentToMs > 0 || hasSentQueue(sql);
     const items = dueMailQueue(sql, nowMs, 50);
     for (const item of items) {
       if (host.signal?.aborted) break;
@@ -499,12 +507,19 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
               attempts: item.attempts,
               quietBeforeMs: state.quietBeforeMs,
               fromQueue: true,
+              deferUnknown,
               nowMs,
             });
       if (outcome === "disconnected") return log("disconnected");
+      if (outcome === "deferred") {
+        // 寄件備份還沒補完：先往後排 1 分鐘（不加 attempts），讓寄件備份先補進名單再重新判斷。
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + CONTINUE_MS));
+        continue;
+      }
       if (outcome === "quota") {
         hadModelFailure = true;
-        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts + 1, nowMs + MAIL_RETRY_MS));
+        // 額度用完不等於模型判斷失敗：不加 attempts，1 小時後再試（額度在台北 08:00 恢復）。
+        session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + 60 * 60_000));
         break;
       }
       if (outcome === "model_unavailable") {
@@ -602,6 +617,7 @@ export async function checkMailFromSender(
         attempts: 0,
         quietBeforeMs: sync.quietBeforeMs || nowMs,
         fromQueue: false,
+        deferUnknown: false,
         nowMs,
       });
       if (outcome === "disconnected") {
