@@ -192,7 +192,8 @@ export function readMessage(body: unknown): MailMessage | null {
   };
 }
 
-const GREETING = /^.{0,12}(?:您好|你好|妳好|哈囉|嗨|hi|hello|dear)[^。？！?!]{0,12}$/i;
+/** 整行只有招呼：招呼詞後面逗號再接文字就是正文；英文招呼要在行首、完整的字。 */
+const GREETING = /^(?:[^，,。？！?!]{0,12}(?:您好|你好|妳好|哈囉|嗨)[^，,。？！?!]{0,12}|(?:hi|hello|dear)\b[^，,。？！?!]{0,20})[，,：:～~。.！!\s]*$/i;
 
 /** 客戶原話的開頭一句（最多 60 字）；本文是空的用主旨。 */
 export function excerptOf(mail: MailMessage): string {

@@ -75,14 +75,30 @@ export function nextMailPurgeMs(sql: SqlExecutor): number | null {
 }
 
 /**
- * 中斷 Gmail：從信裡讀來的一起刪（Google 條款 2(d)：中斷後不留取得的資料）。自己寫的紀錄與待辦不動。
- * 早報卡的依據欄記著「最後一次往來」那天（可能來自信），同一家的那幾張一起拿掉。
+ * 來信日期抄到別處的兩份：
+ * 1. 讀過信那幾家的早報卡（理由寫得出「N 天沒有新往來」）。按過「明天再提」的列只清文字，今天照樣不冒出來。
+ * 2. 回執裡存的整包商機：「上次聯絡」改回自己寫的紀錄那天，回執本身留著給重送。
+ */
+function scrubMailDates(sql: SqlExecutor): void {
+  const read = "SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record)";
+  sql.exec(`DELETE FROM morning_brief_item WHERE state != 'snoozed' AND deal_id IN (${read})`);
+  sql.exec(
+    `UPDATE morning_brief_item SET reason = '', next_step = '', basis_json = CASE todo_id WHEN '' THEN '' ELSE basis_json END
+      WHERE deal_id IN (${read})`,
+  );
+  sql.exec(
+    `UPDATE receipt SET receipt_json = json_set(receipt_json, '$.deal.lastNoteOn',
+       COALESCE((SELECT MAX(occurred_on) FROM deal_note WHERE deal_id = json_extract(receipt_json, '$.deal.dealId')), ''))
+      WHERE json_extract(receipt_json, '$.deal.lastNoteOn') IS NOT NULL`,
+  );
+}
+
+/**
+ * 中斷 Gmail：從信裡讀來的、和由來信日期推出來的一起拿掉（Google 條款 2(d)：中斷後不留取得的資料）。
+ * 自己寫的紀錄與待辦不動。
  */
 export function forgetMail(sql: SqlExecutor): void {
-  sql.exec(
-    `DELETE FROM morning_brief_item WHERE todo_id = ''
-       AND deal_id IN (SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record))`,
-  );
+  scrubMailDates(sql);
   sql.exec("DELETE FROM mail_sync");
   sql.exec("DELETE FROM mail_seen");
   sql.exec("DELETE FROM mail_pending");
