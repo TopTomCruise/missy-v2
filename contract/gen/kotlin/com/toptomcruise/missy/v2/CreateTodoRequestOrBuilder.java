@@ -76,4 +76,14 @@ public interface CreateTodoRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDueDateBytes();
+
+  /**
+   * <pre>
+   * 票 #444：來自匯入檔案；不算使用者在 Missy 動過這個商機
+   * </pre>
+   *
+   * <code>bool imported = 4 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  boolean getImported();
 }

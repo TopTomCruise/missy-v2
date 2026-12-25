@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi
 import com.toptomcruise.missy.v2.data.brief.HomeBriefUi
 import com.toptomcruise.missy.v2.data.calendar.CalendarStore
 import com.toptomcruise.missy.v2.data.calendar.meetingEndsAt
@@ -15,6 +16,17 @@ internal fun MissyRepository.homeBrief(scope: CoroutineScope, online: Boolean): 
     val ui = briefNow()
     if (online && brief.stale()) scope.launch(Dispatchers.IO) { brief.refresh() }
     return ui
+}
+
+/** 票 #444：首頁的「近期有機會」建議；已在今天先追的品牌不重複列。 */
+internal fun MissyRepository.homeOpportunities(
+    scope: CoroutineScope,
+    online: Boolean,
+    briefBrandIds: Set<String>,
+): List<ImportOpportunityCardUi> {
+    val opportunities = deals?.opportunities ?: return emptyList()
+    if (online && opportunities.stale()) scope.launch(Dispatchers.IO) { opportunities.refresh() }
+    return opportunities.snapshot(briefBrandIds)
 }
 
 private fun MissyRepository.briefNow(): HomeBriefUi =

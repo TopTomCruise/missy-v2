@@ -2,7 +2,9 @@ syntax = "proto3";
 
 package missy.v2;
 
+import "missy/v2/card.proto";
 import "missy/v2/deal.proto";
+import "missy/v2/mutation.proto";
 
 // 票 #442：匯入名單。雲端只「看懂」，不寫任何資料；寫入由手機走既有的新增品牌、聯絡人、備註。
 // 手機送出前把電話換成「〔電話N〕」、其他長串數字換成「〔號碼N〕」，對照表只留手機。
@@ -62,4 +64,55 @@ message BrandImportCompany {
 message BrandImportResponse {
   repeated BrandImportCompany companies = 1;
   repeated int32 unclear_rows = 2; // 看不懂、沒歸到任何一家的列
+}
+
+// 票 #444：匯入名單完成後，只替近期有機會的幾家給建議（最多 5 家）。
+// 手機送出已遮蔽電話的原文列；雲端只收原文找得到、不含電話代號的引用。
+message ImportOpportunityCandidate {
+  string deal_id = 1;
+  string brand_id = 2;
+  repeated string source_lines = 3;
+}
+
+// POST /v1/brand-imports/opportunities。同一個 batch_id 重送不重複產生。
+message GenerateImportOpportunitiesRequest {
+  string batch_id = 1;
+  string today = 2; // YYYY-MM-DD（手機時區），判斷近期與換算期限
+  repeated ImportOpportunityCandidate candidates = 3;
+}
+
+message ImportOpportunity {
+  string opportunity_id = 1;
+  string batch_id = 2;
+  string deal_id = 3;
+  string brand_id = 4;
+  string brand_name = 5;
+  string deal_name = 6;
+  DealStage current_stage = 7;
+  DealStage suggested_stage = 8;
+  string next_step = 9;
+  string due_date = 10; // YYYY-MM-DD；沒有是空字串
+  string quote = 11; // 一定在原列裡找得到
+  string expires_at = 12; // RFC3339，建立後 7 天
+}
+
+// GET /v1/brand-imports/opportunities 與 POST generate 的回應。
+// 只回尚未處理、未過期、商機仍未結束、且該品牌今天不在「今天先追」的建議。
+message ImportOpportunityList {
+  string workspace_id = 1;
+  repeated ImportOpportunity items = 2;
+}
+
+enum ImportOpportunityActionKind {
+  IMPORT_OPPORTUNITY_ACTION_KIND_UNSPECIFIED = 0;
+  IMPORT_OPPORTUNITY_ACTION_KIND_ADOPT = 1; // 採用建議（改階段與加待辦走既有端點）
+  IMPORT_OPPORTUNITY_ACTION_KIND_SNOOZE = 2; // 左滑稍後：明天再出現（仍在 7 天內）
+  IMPORT_OPPORTUNITY_ACTION_KIND_REMOVE = 3; // 移除，可選填原因
+}
+
+// POST /v1/brand-imports/opportunities/:opportunityId/actions，回 Receipt。
+message ImportOpportunityAction {
+  MutationRef mutation = 1; // entity_id 是 opportunity_id
+  ImportOpportunityActionKind kind = 2;
+  SuppressionReason removal_reason = 3; // 選填；只有 REMOVE 用
 }

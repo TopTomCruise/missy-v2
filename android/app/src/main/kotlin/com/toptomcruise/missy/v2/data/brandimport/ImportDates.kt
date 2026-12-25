@@ -64,9 +64,8 @@ internal fun entryDate(raw: String, text: String, cells: List<String>, today: Lo
     val answer = wanted.toString()
     val written = folded(text)
     val own = dateTokens(written, today, preferNearest)
-    val leadsWithDate = own.firstOrNull()?.let { written.substring(0, it.range.first).none(Char::isLetterOrDigit) } == true
-    if (leadsWithDate) return if (own.first().date == wanted) answer else ""
     if (own.any { it.date == wanted }) return answer
-    val squeezedRaw = folded(raw).filterNot(Char::isWhitespace)
-    return if (squeezedRaw.isNotEmpty() && cells.any { squeezedRaw in folded(it).filterNot(Char::isWhitespace) }) answer else ""
+    val leadsWithDate = own.firstOrNull()?.let { written.substring(0, it.range.first).none(Char::isLetterOrDigit) } == true
+    if (leadsWithDate) return ""
+    return if (cells.any { cell -> dateTokens(folded(cell), today, preferNearest).any { it.date == wanted } }) answer else ""
 }

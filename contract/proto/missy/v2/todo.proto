@@ -101,6 +101,7 @@ message CreateTodoRequest {
   MutationRef mutation = 1; // entity_id 是 deal_id；同一個 client_mutation_id 重送拿回同一件
   string text = 2; // 1–120 字
   string due_date = 3; // YYYY-MM-DD；沒有期限就空
+  bool imported = 4; // 票 #444：來自匯入檔案；不算使用者在 Missy 動過這個商機
 }
 
 message TodoMutationResult {

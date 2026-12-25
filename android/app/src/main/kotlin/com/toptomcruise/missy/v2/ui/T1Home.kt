@@ -149,6 +149,7 @@ fun HomeScreen(
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
                 HomeBriefSection(home.brief, home.online, actions)
+                ImportOpportunitiesSection(home.opportunities, home.online, actions)
                 if (home.processings.isNotEmpty()) {
                     HomeSection(title = "正在處理")
                     home.processings.forEach { processing ->

@@ -135,6 +135,35 @@ function removedRecently(sql: SqlExecutor, dealId: string, nowMs: number): strin
   });
 }
 
+/** 匯入的舊客戶：使用者在 Missy 動過它、或檔案裡的待辦在匯入之後才到期，才進「今天先追」（票 #444）。 */
+function eligibleForBrief(sql: SqlExecutor, row: Row, todos: readonly TodoRow[], today: string): boolean {
+  const importedAt = textOf(row, "imported_at");
+  if (importedAt === "") return true;
+  if (Number(row["revision"]) > 1) return true;
+  const importedDay = taipeiDay.format(new Date(importedAt));
+  if (todos.some((todo) => todo.due !== "" && todo.due >= importedDay && todo.due <= today)) return true;
+  const dealId = textOf(row, "deal_id");
+  // DO SQLite 限制 UNION ALL 項數：改用單一 SELECT＋EXISTS。
+  const touched = rowsOf(
+    sql,
+    `SELECT 1 WHERE
+       EXISTS (SELECT 1 FROM todo WHERE deal_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
+         AND (imported = 0 OR revision > 1 OR state NOT IN (?2, ?3)))
+       OR EXISTS (SELECT 1 FROM deal_stage_change WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_note WHERE deal_id = ?1 AND (note_id NOT LIKE 'note_imp_%' OR revision > 1))
+       OR EXISTS (SELECT 1 FROM draft WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM mail_record WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1)
+       OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1 AND (date IS NOT NULL OR previous_json IS NOT NULL))
+       OR EXISTS (SELECT 1 FROM deal_progress_state WHERE deal_id = ?1)`,
+    dealId,
+    TodoState.ADDED,
+    TodoState.SUGGESTED,
+  );
+  return touched.length > 0;
+}
+
 /** 還沒結束的商機與算好的事實。超過上限時有逾期的、很久沒往來的優先。 */
 export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandidate[] {
   const today = briefDay(nowMs);
@@ -144,17 +173,19 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandida
   const histories = new Map<string, ChatHistoryEntry[]>();
   const rows = rowsOf(
     sql,
-    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, brand.display_name
+    `SELECT deal.deal_id, deal.brand_id, deal.short_name, deal.stage, deal.revision, deal.imported_at, brand.display_name
        FROM deal JOIN brand ON brand.brand_id = deal.brand_id ORDER BY deal.rowid`,
   ).filter((row) => !isClosedStage(Number(row["stage"]) as DealStage));
-  const candidates = rows.map((row): BriefCandidate => {
+  const candidates = rows.flatMap((row): BriefCandidate[] => {
     const dealId = textOf(row, "deal_id");
+    const todos = openTodos(sql, dealId, nowMs);
+    if (!eligibleForBrief(sql, row, todos, today)) return [];
     const brandId = textOf(row, "brand_id");
     const history = histories.get(brandId) ?? queryHistory(sql, brandId);
     histories.set(brandId, history);
     const lastContact = contacts.get(brandId) ?? "";
     const expectedClose = readClose(sql, dealId).date ?? "";
-    return {
+    return [{
       dealId,
       brandId,
       brandName: textOf(row, "display_name"),
@@ -164,7 +195,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandida
       quietDays: lastContact === "" ? null : daysBetween(lastContact, today),
       expectedClose,
       closePassedDays: expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0,
-      todos: openTodos(sql, dealId, nowMs),
+      todos,
       records: history
         .filter((entry) => (entry.dealId === dealId || entry.dealId === "") && KIND_LABELS[entry.kind] !== undefined)
         .slice(0, MAX_RECORDS)
@@ -172,7 +203,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandida
       dontSuggest: (dismissed.get(dealId) ?? []).map((todo) => todo.text),
       removed: removedRecently(sql, dealId, nowMs),
       carried: carried.get(dealId) ?? "",
-    };
+    }];
   });
   const urgency = (candidate: BriefCandidate): number =>
     (candidate.carried !== "" ? 1_000_000 : 0) +

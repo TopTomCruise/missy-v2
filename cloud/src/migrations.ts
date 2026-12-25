@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 interface Migration {
   readonly version: number;
@@ -570,6 +570,33 @@ const V27: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 匯入名單的「近期有機會」建議與早報隔離欄位（票 #444）。 */
+const V28: readonly MigrationStep[] = [
+  ...addColumn("deal", "imported_at", "ALTER TABLE deal ADD COLUMN imported_at TEXT"),
+  ...addColumn("todo", "imported", "ALTER TABLE todo ADD COLUMN imported INTEGER NOT NULL DEFAULT 0"),
+  `CREATE TABLE IF NOT EXISTS import_opportunity_batch (
+     batch_id TEXT PRIMARY KEY,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS import_opportunity (
+     opportunity_id TEXT PRIMARY KEY,
+     batch_id TEXT NOT NULL,
+     deal_id TEXT NOT NULL,
+     brand_id TEXT NOT NULL,
+     rank INTEGER NOT NULL,
+     suggested_stage INTEGER NOT NULL,
+     next_step TEXT NOT NULL,
+     due_date TEXT NOT NULL,
+     quote TEXT NOT NULL,
+     state TEXT NOT NULL,
+     snoozed_until_day TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     expires_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_deal ON import_opportunity (deal_id)`,
+  `CREATE INDEX IF NOT EXISTS import_opportunity_expires ON import_opportunity (expires_at)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -598,6 +625,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 25, statements: V25 },
   { version: 26, statements: V26 },
   { version: 27, statements: V27 },
+  { version: 28, statements: V28 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

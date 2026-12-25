@@ -418,6 +418,7 @@ class MissyRepository(
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
     private val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
     private val briefRevision = deals?.brief?.revision ?: MutableStateFlow(0L)
+    private val opportunitiesRevision = deals?.opportunities?.revision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
@@ -531,6 +532,7 @@ class MissyRepository(
                 editor.onlineRevision,
                 homeRevision,
                 briefRevision,
+                opportunitiesRevision,
                 vault.dealRowsFlow(), // 票 #431：商機結案、有新紀錄或成交日，「今天先追」要跟著收
                 vault.dealSnapshotsFlow(),
                 vault.callSkips.skippedFlow(),
@@ -1541,6 +1543,9 @@ class MissyRepository(
     /** 票 #431：「今天先追」的右滑、左滑、移除。 */
     suspend fun flushBriefActions(): Long? = deals?.brief?.flush()
 
+    /** 票 #444：「近期有機會」的採用、稍後、移除。 */
+    suspend fun flushImportOpportunityActions(): Long? = deals?.opportunities?.flush()
+
     /**
      * 送出復原窗已過的所有連網動作，回傳下一筆還要幾毫秒（null＝沒有在等的）。
      * App 內計時與背景工作共用這一個；一次只有一邊在送，後到的等它送完才回報（背景工作因此撐住程序）。
@@ -1556,6 +1561,7 @@ class MissyRepository(
             flushOnlineFactActions(),
             flushStatusUpdateApplies(),
             flushBriefActions(),
+            flushImportOpportunityActions(),
         ).minOrNull()
     }
 
@@ -1732,6 +1738,7 @@ class MissyRepository(
             return true
         }
         if (deals?.brief?.undo(clientMutationId) == true) return true
+        if (deals?.opportunities?.undo(clientMutationId) == true) return true
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
         // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
@@ -2176,6 +2183,7 @@ class MissyRepository(
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         val armedPage = armedRecording.page(nowMs)
         val brief = homeBrief(scope, online.value)
+        val opportunities = homeOpportunities(scope, online.value, brief.cards.map { it.brandId }.toSet())
         return HomeUi(
             nextEvent = nextEventUi(nowMs),
             armed = armedPage,
@@ -2189,6 +2197,7 @@ class MissyRepository(
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
             brief = brief,
+            opportunities = opportunities,
             dueTodos = dueTodos(today, nowMs).filterNot { it.todoId in brief.hiddenTodoIds },
             todayIso = today.toString(),
             nowMs = nowMs,

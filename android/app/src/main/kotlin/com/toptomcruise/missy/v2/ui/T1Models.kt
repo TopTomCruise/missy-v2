@@ -290,6 +290,7 @@ sealed interface HomeNextEvent {
 data class HomeView(
     val nextEvent: HomeNextEvent = HomeNextEvent.Absent,
     val brief: List<BriefCardView> = emptyList(),
+    val opportunities: List<com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi> = emptyList(),
     val armedPrompt: Boolean = false,
     val online: Boolean = true,
     val signedIn: Boolean = true,
@@ -1295,6 +1296,8 @@ interface T1Actions {
     val contactCards: ContactCardActions get() = ContactCardActions.None
     fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit
     fun retryBrief(clientMutationId: String) = Unit
+    fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit
+    fun retryImportOpportunity(clientMutationId: String) = Unit
     // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
     // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit

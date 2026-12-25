@@ -5,6 +5,7 @@ import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtoco
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
+import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, DealId, WorkspaceId } from "../ids";
@@ -188,6 +189,13 @@ export interface BrandImportBatch extends ImportBatch {
   readonly workspaceId: WorkspaceId;
 }
 
+/** 票 #444：從匯入的商機挑最多 5 家近期有機會的。 */
+export interface ImportOpportunitiesRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly today: string;
+  readonly candidates: readonly OpportunityCandidate[];
+}
+
 export interface LlmClient {
   /** 一次模型呼叫、回它叫的工具；迴圈在 chatLoop.ts。 */
   chat(request: ChatRequest): Promise<LlmResult<ChatStep>>;
@@ -196,6 +204,7 @@ export interface LlmClient {
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
   dealUpdate(request: DealUpdateRequest): Promise<LlmResult<DealUpdatePlan>>;
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
+  importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
 }
 
 export interface FakeLlmOptions {
@@ -211,6 +220,8 @@ export interface FakeLlmOptions {
   readonly chat?: (request: ChatRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 票 #442：同樣回原始模型 JSON；沒給就當作什麼都看不懂。 */
   readonly brandImport?: (request: BrandImportBatch) => unknown | SummarizeFailure;
+  /** 票 #444：同樣回原始模型 JSON；沒給就回空清單。 */
+  readonly importOpportunities?: (request: ImportOpportunitiesRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -381,6 +392,14 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const plan = readImportPlan(raw);
       if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async importOpportunities(request) {
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.importOpportunities === undefined ? { items: [] } : await options.importOpportunities(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const picks = readOpportunityPicks(raw);
+      if (picks === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: picks, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async dealUpdate(request) {
       await sleep(options.delayMs ?? 0);

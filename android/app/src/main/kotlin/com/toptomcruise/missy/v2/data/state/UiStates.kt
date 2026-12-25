@@ -67,6 +67,8 @@ data class HomeUi(
     val dueTodos: List<HomeDueUi> = emptyList(),
     /** 票 #431：首頁最上面的「今天先追」。 */
     val brief: HomeBriefUi = HomeBriefUi(),
+    /** 票 #444：匯入名單完成後的「近期有機會」（不在今天先追裡、7 天內未處理）。 */
+    val opportunities: List<com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi> = emptyList(),
     /** 這份快照的當地日期（手機時區）；畫面拿它跟 [dueTodos] 的日期比。 */
     val todayIso: String = "",
     /** 這份快照所用的時鐘；畫面格式化「今天／明天」用。 */

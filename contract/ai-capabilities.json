@@ -217,6 +217,26 @@
       ]
     },
     {
+      "action": "importOpportunity.generate",
+      "ai": "supported",
+      "noPhoneEntry": "匯入完成後自動在背景執行，失敗時由匯入結果頁「再試一次」（BrandImportActions.retryOpportunities）重試。",
+      "evidence": "OPPORTUNITY_SYSTEM（cloud/src/importOpportunities.ts）從匯入名單的遮蔽原文挑最多 5 家近期有機會的商機並建議階段、下一步與引句；POST /v1/brand-imports/opportunities 只存建議，不改商機也不加待辦。",
+      "sources": [
+        "android:BrandImportActions.retryOpportunities",
+        "cloud:POST /v1/brand-imports/opportunities"
+      ]
+    },
+    {
+      "action": "importOpportunity.act",
+      "ai": "human-only",
+      "reason": "「近期有機會」建議卡的採用、稍後或移除由使用者決定；採用走既有的改階段與加待辦端點（#444）。",
+      "sources": [
+        "android:T1Actions.startImportOpportunity",
+        "android:T1Actions.retryImportOpportunity",
+        "cloud:POST /v1/brand-imports/opportunities/:opportunityId/actions"
+      ]
+    },
+    {
       "action": "draft.assignBrand",
       "ai": "supported",
       "evidence": "DRAFT_SYSTEM 讓模型挑既有品牌（brandId）或建議新品牌名（brandName）；POST /v1/drafts/:draftId/brand-assignments 儲存確認、改選與新品牌歸屬。",
