@@ -565,6 +565,7 @@
     {
       "action": "mail.doorbell",
       "ai": "human-only",
+      "noPhoneEntry": "由小 app 收到 Gmail 通知後發廣播觸發（RecorderHandoffReceiver），不是手動按鈕；設定頁只顯示即時通知狀態。",
       "reason": "門鈴由手機收到 Gmail 通知觸發，去查信走既有讀信流程（#453）。",
       "sources": [
         "cloud:POST /v1/mails/doorbell"
