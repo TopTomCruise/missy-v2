@@ -398,9 +398,8 @@ class MissyRepository(
             .also { if (it == GmailDisconnectResult.Disconnected) forgetMailIfDisconnected() }
 
     /** 雲端確認「未連接」才清（票 #433）：這支按中斷，或別支按了、這支查到。授權過期不算中斷。 */
-    private suspend fun forgetMailIfDisconnected() {
-        if (gmail?.connection?.value?.state == GmailConnectionStateUi.NOT_CONNECTED) withContext(Dispatchers.IO) { vault.forgetMail() }
-    }
+    private suspend fun forgetMailIfDisconnected() =
+        withContext(Dispatchers.IO) { if (gmail?.connection?.value?.state == GmailConnectionStateUi.NOT_CONNECTED) vault.forgetMail() }
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
