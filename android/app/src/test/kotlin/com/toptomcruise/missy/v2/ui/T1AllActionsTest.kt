@@ -405,7 +405,7 @@ class T1AllActionsTest {
         override fun dismissDealStage() = record("dismissDealStage")
         override fun openNote(noteId: String?) = record("openNote")
         override fun closeNote() = record("closeNote")
-        override fun submitNote(text: String, date: java.time.LocalDate) = record("submitNote")
+        override fun submitNote(text: String, date: java.time.LocalDate?) = record("submitNote")
         override fun deleteNote() = record("deleteNote")
         override fun openUpdateRecord(suggestionId: String) = record("openUpdateRecord")
         override fun dismissUpdateRecord() = record("dismissUpdateRecord")

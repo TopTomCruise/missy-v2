@@ -154,6 +154,21 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int IMPORTED_FIELD_NUMBER = 4;
+  private boolean imported_ = false;
+  /**
+   * <pre>
+   * 票 #443
+   * </pre>
+   *
+   * <code>bool imported = 4 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  @java.lang.Override
+  public boolean getImported() {
+    return imported_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -177,6 +192,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(occurredOn_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 3, occurredOn_);
     }
+    if (imported_ != false) {
+      output.writeBool(4, imported_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -195,6 +213,10 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(occurredOn_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(3, occurredOn_);
+    }
+    if (imported_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(4, imported_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -220,6 +242,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getText())) return false;
     if (!getOccurredOn()
         .equals(other.getOccurredOn())) return false;
+    if (getImported()
+        != other.getImported()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -239,6 +263,9 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getText().hashCode();
     hash = (37 * hash) + OCCURRED_ON_FIELD_NUMBER;
     hash = (53 * hash) + getOccurredOn().hashCode();
+    hash = (37 * hash) + IMPORTED_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getImported());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -387,6 +414,7 @@ private static final long serialVersionUID = 0L;
       }
       text_ = "";
       occurredOn_ = "";
+      imported_ = false;
       return this;
     }
 
@@ -433,6 +461,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.occurredOn_ = occurredOn_;
       }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.imported_ = imported_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -460,6 +491,9 @@ private static final long serialVersionUID = 0L;
         occurredOn_ = other.occurredOn_;
         bitField0_ |= 0x00000004;
         onChanged();
+      }
+      if (other.getImported() != false) {
+        setImported(other.getImported());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -504,6 +538,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 26
+            case 32: {
+              imported_ = input.readBool();
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 32
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -782,6 +821,50 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       occurredOn_ = value;
       bitField0_ |= 0x00000004;
+      onChanged();
+      return this;
+    }
+
+    private boolean imported_ ;
+    /**
+     * <pre>
+     * 票 #443
+     * </pre>
+     *
+     * <code>bool imported = 4 [json_name = "imported"];</code>
+     * @return The imported.
+     */
+    @java.lang.Override
+    public boolean getImported() {
+      return imported_;
+    }
+    /**
+     * <pre>
+     * 票 #443
+     * </pre>
+     *
+     * <code>bool imported = 4 [json_name = "imported"];</code>
+     * @param value The imported to set.
+     * @return This builder for chaining.
+     */
+    public Builder setImported(boolean value) {
+
+      imported_ = value;
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443
+     * </pre>
+     *
+     * <code>bool imported = 4 [json_name = "imported"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearImported() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      imported_ = false;
       onChanged();
       return this;
     }

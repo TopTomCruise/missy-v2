@@ -1,5 +1,7 @@
 // 「復原」只收回剛剛那次建立（票 #374、#375）。帳號檢查在 WorkspaceDO；呼叫端要包在同一個交易裡。
 import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import { isImportedNote, type NoteRow } from "./dealNotes";
+import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
 
 /**
@@ -37,7 +39,7 @@ export function brandInUse(sql: SqlExecutor, brandId: string): boolean {
 /**
  * 底下有沒有東西：草稿、事實、待辦、更新建議、往來紀錄、預期成交日、推進清單任一個（改名與改階段會推版本，另外擋）。
  * 紀錄看 notes_revision：寫過又刪掉也算用過。
- * 復原收掉的待辦不算；[exceptTodoId] 是這一次正要收掉的那一件。
+ * 復原收掉的待辦與匯入往來（建一次、收一次＝版號走兩步）不算；[exceptTodoId] 是這一次正要收掉的那一件。
  */
 export function dealInUse(sql: SqlExecutor, dealId: string, exceptTodoId = ""): boolean {
   return (
@@ -49,7 +51,8 @@ export function dealInUse(sql: SqlExecutor, dealId: string, exceptTodoId = ""): 
                    AND NOT EXISTS (SELECT 1 FROM receipt WHERE client_mutation_id = 'undo-create/' || todo.todo_id)
          UNION ALL SELECT 1 FROM deal_update_suggestion WHERE deal_id = ?1
          UNION ALL SELECT 1 FROM deal WHERE deal_id = ?1
-           AND (notes_revision > 0 OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1 AND (date IS NOT NULL OR previous_json IS NOT NULL))
+           AND (notes_revision > 2 * (SELECT COUNT(*) FROM receipt
+                  WHERE operation = 'deal_note_undo_create' AND json_extract(receipt_json, '$.dealId') = ?1) OR EXISTS (SELECT 1 FROM deal_expected_close WHERE deal_id = ?1 AND (date IS NOT NULL OR previous_json IS NOT NULL))
              OR EXISTS (SELECT 1 FROM deal_progress_state WHERE deal_id = ?1))
          LIMIT 1`,
         dealId,
@@ -57,4 +60,11 @@ export function dealInUse(sql: SqlExecutor, dealId: string, exceptTodoId = ""): 
       )
       .toArray().length > 0
   );
+}
+
+/** 票 #443：只收匯入的、建好之後沒人改過的那一筆。 */
+export function checkNoteUndo(note: NoteRow | null): NoteRow {
+  if (note === null) throw ApiError.notFound("找不到這筆紀錄");
+  if (!isImportedNote(note.noteId) || note.revision !== 1) throw ApiError.conflict("這筆紀錄已經改過，不能復原");
+  return note;
 }

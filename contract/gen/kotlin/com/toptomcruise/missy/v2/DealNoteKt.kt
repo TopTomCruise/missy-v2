@@ -178,6 +178,31 @@ public object DealNoteKt {
 
     public val DealNoteKt.Dsl.updatedAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.updatedAtOrNull
+
+    /**
+     * ```
+     * 票 #443：匯入名單帶進來的；只有這種的 occurred_on 可以是空字串（原文算不出日期）
+     * ```
+     *
+     * `bool imported = 8 [json_name = "imported"];`
+     */
+    public var imported: kotlin.Boolean
+      @kotlin.jvm.JvmName("getImported")
+        get() = _builder.imported
+      @kotlin.jvm.JvmName("setImported")
+        set(value) {
+        _builder.imported = value
+      }
+    /**
+     * ```
+     * 票 #443：匯入名單帶進來的；只有這種的 occurred_on 可以是空字串（原文算不出日期）
+     * ```
+     *
+     * `bool imported = 8 [json_name = "imported"];`
+     */
+    public fun clearImported() {
+      _builder.clearImported()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

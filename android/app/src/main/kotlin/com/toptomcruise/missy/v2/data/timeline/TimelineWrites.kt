@@ -45,7 +45,7 @@ class TimelineWrites(
     private val vault: Vault,
     private val api: CloudApi?,
     private val catalog: BrandCatalog,
-    private val workspaceId: String,
+    val workspaceId: String,
     private val online: () -> Boolean,
 ) {
     suspend fun addNote(dealId: String, rawText: String, date: LocalDate, today: LocalDate, clientMutationId: String): NoteWriteResult {
@@ -59,13 +59,40 @@ class TimelineWrites(
         return send(noteId = null, NoteWriteResult.SAVE_FAILED) { it.createDealNote(dealId, ProtoJson.write(body)) }
     }
 
-    suspend fun editNote(noteId: String, rawText: String, date: LocalDate, today: LocalDate, baseRevision: Long, clientMutationId: String): NoteWriteResult {
+    /**
+     * 票 #443：匯入名單帶進來的往來；日期可以是空的（原文算不出來）。
+     * 回雲端給的紀錄編號；雲端沒收下就丟例外。
+     */
+    suspend fun addImportedNote(dealId: String, text: String, date: String, clientMutationId: String): String {
+        val client = api?.takeIf { online() } ?: throw ApiException(ApiException.CODE_NETWORK, 0, NoteWriteResult.OFFLINE)
+        val body = CreateDealNote.newBuilder()
+            .setMutation(mutation(clientMutationId, dealId, 0))
+            .setText(text)
+            .setOccurredOn(date)
+            .setImported(true)
+            .build()
+        val result = client.createDealNote(dealId, ProtoJson.write(body))
+        if (result.receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED || result.createdNoteId.isBlank()) {
+            throw ApiException("upstream_unavailable", 502, "雲端沒有收下這筆往來")
+        }
+        vault.saveNoteResult(workspaceId, result.deal, result.notesList)
+        return result.createdNoteId
+    }
+
+    /** 收回匯入剛建的那一筆；改過了雲端回 409。 */
+    suspend fun undoImportedNote(noteId: String) {
+        val client = api?.takeIf { online() } ?: throw ApiException(ApiException.CODE_NETWORK, 0, NoteWriteResult.OFFLINE)
+        val result = client.undoCreateDealNote(noteId)
+        vault.saveNoteResult(workspaceId, result.deal, result.notesList)
+    }
+
+    suspend fun editNote(noteId: String, rawText: String, date: LocalDate?, today: LocalDate, baseRevision: Long, clientMutationId: String): NoteWriteResult {
         val text = rawText.trim()
         problem(text, date, today)?.let { return NoteWriteResult.Failed(it) }
         val body = EditDealNote.newBuilder()
             .setMutation(mutation(clientMutationId, noteId, baseRevision))
             .setText(text)
-            .setOccurredOn(date.toString())
+            .setOccurredOn(date?.toString().orEmpty())
             .build()
         return send(noteId, NoteWriteResult.SAVE_FAILED) { it.editDealNote(noteId, ProtoJson.write(body)) }
     }
@@ -119,10 +146,10 @@ class TimelineWrites(
         return NoteWriteResult.Conflict(latest?.text, latest?.revision)
     }
 
-    private fun problem(text: String, date: LocalDate, today: LocalDate): String? = when {
+    private fun problem(text: String, date: LocalDate?, today: LocalDate): String? = when {
         text.isEmpty() -> NoteWriteResult.TEXT_REQUIRED
         text.codePointCount(0, text.length) > NOTE_MAX_CHARS -> NoteWriteResult.TEXT_TOO_LONG
-        date > today -> NoteWriteResult.FUTURE_DATE
+        date != null && date > today -> NoteWriteResult.FUTURE_DATE
         else -> null
     }
 

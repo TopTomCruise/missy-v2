@@ -123,6 +123,30 @@ class DealCoordinator(
         return writeDeal(workspaceId, DealWriteResult.CREATE_FAILED) { api.createDeal(brandId, ProtoJson.write(body)) }
     }
 
+    /**
+     * 票 #443：匯入名單開的商機，檔案寫了哪一階就從那一階開始（null＝沒寫，雲端記潛在）。
+     * 雲端沒收下就丟例外；同一個 [clientMutationId] 重送拿回同一案。
+     */
+    suspend fun createImportedDeal(workspaceId: String, brandId: String, name: String, stage: DealPhase?, clientMutationId: String): Deal {
+        val body = CreateDeal.newBuilder()
+            .setMutation(dealMutation(workspaceId, clientMutationId, brandId, 0))
+            .setBrandId(brandId)
+            .setShortName(name)
+        stage?.let { body.setStage(it.toProto()) }
+        val result = api.createDeal(brandId, ProtoJson.write(body.build()))
+        if (result.receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED || result.deal.dealId.isBlank()) {
+            throw ApiException("upstream_unavailable", 502, "雲端沒有收下這個商機")
+        }
+        val deal = result.deal.toBuilder().setWorkspaceId(result.deal.workspaceId.ifBlank { workspaceId }).build()
+        vault.transaction {
+            vault.saveDeal(deal)
+            if (vault.dealSnapshot(deal.dealId) == null) {
+                vault.saveDealSnapshot(DealSnapshot.newBuilder().setWorkspaceId(deal.workspaceId).setDeal(deal).build())
+            }
+        }
+        return deal
+    }
+
     /** 版本對不上時雲端不改，回它現在的樣子。 */
     suspend fun renameDeal(
         workspaceId: String,

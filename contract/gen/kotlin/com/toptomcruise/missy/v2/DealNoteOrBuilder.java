@@ -101,4 +101,14 @@ public interface DealNoteOrBuilder extends
    * <code>.google.protobuf.Timestamp updated_at = 7 [json_name = "updatedAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getUpdatedAtOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #443：匯入名單帶進來的；只有這種的 occurred_on 可以是空字串（原文算不出日期）
+   * </pre>
+   *
+   * <code>bool imported = 8 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  boolean getImported();
 }

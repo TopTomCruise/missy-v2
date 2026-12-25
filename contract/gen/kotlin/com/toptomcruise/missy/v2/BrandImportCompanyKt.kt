@@ -276,6 +276,105 @@ public object BrandImportCompanyKt {
     public fun clearUnsure() {
       _builder.clearUnsure()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class DealsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     */
+     public val deals: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.dealsList
+      )
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     * @param value The deals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.add(value: com.toptomcruise.missy.v2.BrandImportDeal) {
+      _builder.addDeals(value)
+    }
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     * @param value The deals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignDeals")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.plusAssign(value: com.toptomcruise.missy.v2.BrandImportDeal) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     * @param values The deals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandImportDeal>) {
+      _builder.addAllDeals(values)
+    }
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     * @param values The deals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllDeals")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.BrandImportDeal>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     * @param index The index to set the value at.
+     * @param value The deals to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setDeals")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.BrandImportDeal) {
+      _builder.setDeals(index, value)
+    }
+    /**
+     * ```
+     * 票 #443；request.with_deals 才回
+     * ```
+     *
+     * `repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportDeal, DealsProxy>.clear() {
+      _builder.clearDeals()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

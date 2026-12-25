@@ -120,6 +120,38 @@ public object CreateDealKt {
     public fun clearReuseUnnamed() {
       _builder.clearReuseUnnamed()
     }
+
+    /**
+     * ```
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * ```
+     *
+     * `.missy.v2.DealStage stage = 5 [json_name = "stage"];`
+     */
+    public var stage: com.toptomcruise.missy.v2.DealStage
+      @kotlin.jvm.JvmName("getStage")
+        get() = _builder.stage
+      @kotlin.jvm.JvmName("setStage")
+        set(value) {
+        _builder.stage = value
+      }
+    public var stageValue: kotlin.Int
+      @kotlin.jvm.JvmName("getStageValue")
+        get() = _builder.stageValue
+      @kotlin.jvm.JvmName("setStageValue")
+        set(value) {
+        _builder.stageValue = value
+      }
+    /**
+     * ```
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * ```
+     *
+     * `.missy.v2.DealStage stage = 5 [json_name = "stage"];`
+     */
+    public fun clearStage() {
+      _builder.clearStage()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

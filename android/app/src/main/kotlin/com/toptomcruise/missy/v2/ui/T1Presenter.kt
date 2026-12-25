@@ -2868,7 +2868,7 @@ class T1Presenter(
     override fun submitDealStage(stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = dealStages.submit(stage)
     override fun openNote(noteId: String?) = notes.open(noteId)
     override fun closeNote() = notes.close()
-    override fun submitNote(text: String, date: java.time.LocalDate) = notes.submit(text, date)
+    override fun submitNote(text: String, date: java.time.LocalDate?) = notes.submit(text, date)
     override fun deleteNote() = notes.delete()
     override fun openUpdateRecord(suggestionId: String) = notes.openRecord(suggestionId)
     override fun dismissUpdateRecord() = notes.closeRecord()

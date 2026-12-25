@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { DealStage } from "./deal_pb.js";
+import { file_missy_v2_deal } from "./deal_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/brand_import.proto.
  */
 export const file_missy_v2_brand_import: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXNzeS92Mi9icmFuZF9pbXBvcnQucHJvdG8SCG1pc3N5LnYyIjsKDkJyYW5kSW1wb3J0Um93EgsKA3JvdxgBIAEoBRINCgVzaGVldBgCIAEoCRINCgVjZWxscxgDIAMoCSI8ChJCcmFuZEltcG9ydFJlcXVlc3QSJgoEcm93cxgBIAMoCzIYLm1pc3N5LnYyLkJyYW5kSW1wb3J0Um93Il0KEkJyYW5kSW1wb3J0Q29udGFjdBILCgNyb3cYASABKAUSDAoEbmFtZRgCIAEoCRINCgV0aXRsZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIOCgZwaG9uZXMYBSADKAkiLAoPQnJhbmRJbXBvcnROb3RlEgsKA3JvdxgBIAEoBRIMCgR0ZXh0GAIgASgJIpoBChJCcmFuZEltcG9ydENvbXBhbnkSDAoEbmFtZRgBIAEoCRIMCgRyb3dzGAIgAygFEi4KCGNvbnRhY3RzGAMgAygLMhwubWlzc3kudjIuQnJhbmRJbXBvcnRDb250YWN0EigKBW5vdGVzGAQgAygLMhkubWlzc3kudjIuQnJhbmRJbXBvcnROb3RlEg4KBnVuc3VyZRgFIAEoCCJcChNCcmFuZEltcG9ydFJlc3BvbnNlEi8KCWNvbXBhbmllcxgBIAMoCzIcLm1pc3N5LnYyLkJyYW5kSW1wb3J0Q29tcGFueRIUCgx1bmNsZWFyX3Jvd3MYAiADKAVCdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQQnJhbmRJbXBvcnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
+  fileDesc("ChttaXNzeS92Mi9icmFuZF9pbXBvcnQucHJvdG8SCG1pc3N5LnYyIjsKDkJyYW5kSW1wb3J0Um93EgsKA3JvdxgBIAEoBRINCgVzaGVldBgCIAEoCRINCgVjZWxscxgDIAMoCSJQChJCcmFuZEltcG9ydFJlcXVlc3QSJgoEcm93cxgBIAMoCzIYLm1pc3N5LnYyLkJyYW5kSW1wb3J0Um93EhIKCndpdGhfZGVhbHMYAiABKAgiXQoSQnJhbmRJbXBvcnRDb250YWN0EgsKA3JvdxgBIAEoBRIMCgRuYW1lGAIgASgJEg0KBXRpdGxlGAMgASgJEg0KBWVtYWlsGAQgASgJEg4KBnBob25lcxgFIAMoCSIsCg9CcmFuZEltcG9ydE5vdGUSCwoDcm93GAEgASgFEgwKBHRleHQYAiABKAkiOwoQQnJhbmRJbXBvcnRFbnRyeRILCgNyb3cYASABKAUSDAoEdGV4dBgCIAEoCRIMCgRkYXRlGAMgASgJIpkBCg9CcmFuZEltcG9ydERlYWwSDAoEbmFtZRgBIAEoCRIiCgVzdGFnZRgCIAEoDjITLm1pc3N5LnYyLkRlYWxTdGFnZRIpCgVub3RlcxgDIAMoCzIaLm1pc3N5LnYyLkJyYW5kSW1wb3J0RW50cnkSKQoFdG9kb3MYBCADKAsyGi5taXNzeS52Mi5CcmFuZEltcG9ydEVudHJ5IsQBChJCcmFuZEltcG9ydENvbXBhbnkSDAoEbmFtZRgBIAEoCRIMCgRyb3dzGAIgAygFEi4KCGNvbnRhY3RzGAMgAygLMhwubWlzc3kudjIuQnJhbmRJbXBvcnRDb250YWN0EigKBW5vdGVzGAQgAygLMhkubWlzc3kudjIuQnJhbmRJbXBvcnROb3RlEg4KBnVuc3VyZRgFIAEoCBIoCgVkZWFscxgGIAMoCzIZLm1pc3N5LnYyLkJyYW5kSW1wb3J0RGVhbCJcChNCcmFuZEltcG9ydFJlc3BvbnNlEi8KCWNvbXBhbmllcxgBIAMoCzIcLm1pc3N5LnYyLkJyYW5kSW1wb3J0Q29tcGFueRIUCgx1bmNsZWFyX3Jvd3MYAiADKAVCdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQQnJhbmRJbXBvcnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_missy_v2_deal]);
 
 /**
  * @generated from message missy.v2.BrandImportRow
@@ -53,6 +55,13 @@ export type BrandImportRequest = Message<"missy.v2.BrandImportRequest"> & {
    * @generated from field: repeated missy.v2.BrandImportRow rows = 1;
    */
   rows: BrandImportRow[];
+
+  /**
+   * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+   *
+   * @generated from field: bool with_deals = 2;
+   */
+  withDeals: boolean;
 };
 
 /**
@@ -124,6 +133,72 @@ export const BrandImportNoteSchema: GenMessage<BrandImportNote> = /*@__PURE__*/
   messageDesc(file_missy_v2_brand_import, 3);
 
 /**
+ * 票 #443：一次往來，或一件接下來要做的事。text 是原文的一段；date 是同一列裡寫日期的那幾個字，
+ * 換算成哪一天由手機做；原文沒寫就空。
+ *
+ * @generated from message missy.v2.BrandImportEntry
+ */
+export type BrandImportEntry = Message<"missy.v2.BrandImportEntry"> & {
+  /**
+   * @generated from field: int32 row = 1;
+   */
+  row: number;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: string date = 3;
+   */
+  date: string;
+};
+
+/**
+ * Describes the message missy.v2.BrandImportEntry.
+ * Use `create(BrandImportEntrySchema)` to create a new message.
+ */
+export const BrandImportEntrySchema: GenMessage<BrandImportEntry> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 4);
+
+/**
+ * 票 #443：檔案寫到的一個在談的案子。沒寫案名 name 就是空字串；沒寫階段就是 UNSPECIFIED。
+ *
+ * @generated from message missy.v2.BrandImportDeal
+ */
+export type BrandImportDeal = Message<"missy.v2.BrandImportDeal"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: missy.v2.DealStage stage = 2;
+   */
+  stage: DealStage;
+
+  /**
+   * 往來
+   *
+   * @generated from field: repeated missy.v2.BrandImportEntry notes = 3;
+   */
+  notes: BrandImportEntry[];
+
+  /**
+   * @generated from field: repeated missy.v2.BrandImportEntry todos = 4;
+   */
+  todos: BrandImportEntry[];
+};
+
+/**
+ * Describes the message missy.v2.BrandImportDeal.
+ * Use `create(BrandImportDealSchema)` to create a new message.
+ */
+export const BrandImportDealSchema: GenMessage<BrandImportDeal> = /*@__PURE__*/
+  messageDesc(file_missy_v2_brand_import, 5);
+
+/**
  * @generated from message missy.v2.BrandImportCompany
  */
 export type BrandImportCompany = Message<"missy.v2.BrandImportCompany"> & {
@@ -153,6 +228,13 @@ export type BrandImportCompany = Message<"missy.v2.BrandImportCompany"> & {
    * @generated from field: bool unsure = 5;
    */
   unsure: boolean;
+
+  /**
+   * 票 #443；request.with_deals 才回
+   *
+   * @generated from field: repeated missy.v2.BrandImportDeal deals = 6;
+   */
+  deals: BrandImportDeal[];
 };
 
 /**
@@ -160,7 +242,7 @@ export type BrandImportCompany = Message<"missy.v2.BrandImportCompany"> & {
  * Use `create(BrandImportCompanySchema)` to create a new message.
  */
 export const BrandImportCompanySchema: GenMessage<BrandImportCompany> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand_import, 4);
+  messageDesc(file_missy_v2_brand_import, 6);
 
 /**
  * @generated from message missy.v2.BrandImportResponse
@@ -184,5 +266,5 @@ export type BrandImportResponse = Message<"missy.v2.BrandImportResponse"> & {
  * Use `create(BrandImportResponseSchema)` to create a new message.
  */
 export const BrandImportResponseSchema: GenMessage<BrandImportResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_brand_import, 5);
+  messageDesc(file_missy_v2_brand_import, 7);
 
