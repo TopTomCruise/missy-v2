@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
+import com.toptomcruise.missy.v2.data.deal.toProto
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -93,17 +94,7 @@ class ImportOpportunityCoordinatorTest {
             schedule = {},
             changeStage = { _, dealId, stage, _, mutationId ->
                 calls.stageChanges += Triple(dealId, stage, mutationId)
-                DealWriteResult.Saved(
-                    Deal.newBuilder().setDealId(dealId).setStage(
-                        when (stage) {
-                            DealPhase.PROSPECT -> DealStage.DEAL_STAGE_PROSPECT
-                            DealPhase.PROPOSAL -> DealStage.DEAL_STAGE_PROPOSAL
-                            DealPhase.NEGOTIATION -> DealStage.DEAL_STAGE_NEGOTIATION
-                            DealPhase.WON -> DealStage.DEAL_STAGE_WON
-                            DealPhase.LOST -> DealStage.DEAL_STAGE_LOST
-                        },
-                    ).setRevision(2).build(),
-                )
+                DealWriteResult.Saved(Deal.newBuilder().setDealId(dealId).setStage(stage.toProto()).setRevision(2).build())
             },
             addTodo = { _, dealId, text, _, mutationId ->
                 calls.todosAdded += Triple(dealId, text, mutationId)
