@@ -206,6 +206,81 @@ class HomeBriefJourneyTest {
     }
 
     @Test
+    fun 刪前提醒只有背景讀早報不算已看_畫面顯示後才ack() {
+        api.brief = brief().toBuilder().setGmailExpiryNotice("Gmail 授權已過期，7 天後將自動刪除從信讀來的紀錄；重新連接即可保留。").build()
+        runBlocking { repository.deals!!.brief.refresh() }
+        assertEquals(0, api.gmailExpiryAcks)
+        show()
+        waitForText("Gmail 提醒")
+        awaitPresenter { api.gmailExpiryAcks == 1 }
+    }
+
+    @Test
+    fun 來信重點顯示Missy整理不加引號_客戶原話才加引號() {
+        api.brief = brief().toBuilder()
+            .addPendingMails(
+                com.toptomcruise.missy.v2.PendingMailItem.newBuilder()
+                    .setMailId("pm_sum")
+                    .setKind(com.toptomcruise.missy.v2.PendingMailKind.PENDING_MAIL_KIND_UNKNOWN)
+                    .setSenderName("林經理")
+                    .setSenderEmail("lin@mist.example")
+                    .setReceivedOn("2026-12-14")
+                    .setExcerpt("詢問報價時間")
+                    .setExcerptIsSummary(true),
+            )
+            .addPendingMails(
+                com.toptomcruise.missy.v2.PendingMailItem.newBuilder()
+                    .setMailId("pm_raw")
+                    .setKind(com.toptomcruise.missy.v2.PendingMailKind.PENDING_MAIL_KIND_UNKNOWN)
+                    .setSenderName("陳店長")
+                    .setSenderEmail("chen@newshop.example")
+                    .setReceivedOn("2026-12-14")
+                    .setExcerpt("請問何時方便通話？")
+                    .setExcerptIsSummary(false),
+            )
+            .build()
+        show()
+        waitForText("Missy 整理：詢問報價時間")
+        waitForText("「請問何時方便通話？」")
+        compose.onAllNodes(textContains("「詢問報價時間」")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 早報按新增品牌後_下一封歸到品牌馬上看到新品牌() {
+        api.brief = brief().toBuilder()
+            .addPendingMails(
+                com.toptomcruise.missy.v2.PendingMailItem.newBuilder()
+                    .setMailId("pm_1")
+                    .setKind(com.toptomcruise.missy.v2.PendingMailKind.PENDING_MAIL_KIND_UNKNOWN)
+                    .setSenderName("新店美學")
+                    .setSenderEmail("new@shop.example")
+                    .setReceivedOn("2026-12-14")
+                    .setExcerpt("詢問導入")
+                    .setExcerptIsSummary(true),
+            )
+            .addPendingMails(
+                com.toptomcruise.missy.v2.PendingMailItem.newBuilder()
+                    .setMailId("pm_2")
+                    .setKind(com.toptomcruise.missy.v2.PendingMailKind.PENDING_MAIL_KIND_UNKNOWN)
+                    .setSenderName("王小姐")
+                    .setSenderEmail("wang@other.example")
+                    .setReceivedOn("2026-12-14")
+                    .setExcerpt("詢問合作")
+                    .setExcerptIsSummary(true),
+            )
+            .build()
+        show()
+        waitForText("新店美學")
+        compose.onNodeWithTag("pending-mail-create:pm_1").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("pending-mail:pm_1")).fetchSemanticsNodes().isEmpty()
+        }
+        awaitPresenter { repository.knownBrands().any { it.name == "新店美學" } }
+        compose.onNodeWithTag("pending-mail-pick:pm_2").performScrollTo().performClick()
+        waitForText("新店美學")
+    }
+
+    @Test
     fun 只有一家就只列一家() {
         api.brief = brief(api.brief.getItems(0))
         show()

@@ -109,6 +109,15 @@ export function loadGmailExpiry(sql: SqlExecutor, workspaceId: string): GmailExp
   };
 }
 
+export function backfillGmailExpiredAt(sql: SqlExecutor, workspaceId: string, nowMs: number): void {
+  sql.exec(
+    "UPDATE gmail_connection SET expired_at_ms = ? WHERE workspace_id = ? AND state = ? AND expired_at_ms = 0",
+    nowMs,
+    workspaceId,
+    GmailConnectionState.EXPIRED,
+  );
+}
+
 export function markGmailExpiryReminded(sql: SqlExecutor, workspaceId: string, nowMs: number): void {
   sql.exec("UPDATE gmail_connection SET expiry_reminded_ms = ? WHERE workspace_id = ? AND expiry_reminded_ms = 0", nowMs, workspaceId);
 }
