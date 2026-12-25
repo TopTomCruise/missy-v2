@@ -68,6 +68,7 @@ message DealNote {
   int64 revision = 5;
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
+  bool imported = 8; // 票 #443：匯入名單帶進來的；只有這種的 occurred_on 可以是空字串（原文算不出日期）
 }
 
 message DealList {
@@ -139,6 +140,8 @@ message CreateDeal {
   string short_name = 3;
   // 對話開商機（票 #375）：這個品牌有沒人取過名的「未命名商機」就改它的名字，不另開一個。
   bool reuse_unnamed = 4;
+  // 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+  DealStage stage = 5;
 }
 
 // 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。
@@ -158,6 +161,7 @@ message CreateDealNote {
   MutationRef mutation = 1;
   string text = 2;
   string occurred_on = 3;
+  bool imported = 4; // 票 #443
 }
 
 // 改紀錄。entity_id 是 note_id，base_revision 是 DealNote.revision。
@@ -177,6 +181,15 @@ message DealNoteMutationResult {
   Receipt receipt = 1;
   Deal deal = 2;
   repeated DealNote notes = 3;
+  string created_note_id = 4; // 票 #443：只有新增紀錄回；重送拿回同一個，整批復原認這個
+}
+
+// POST /v1/notes/:noteId/undo-create（票 #443）：收回匯入剛建的那一筆，沒有請求本文。
+// 只收匯入的、版本仍是 1 的；改過回 409。重送回同一份結果。收回的不算商機「用過」。
+message UndoCreateDealNoteResult {
+  string note_id = 1;
+  Deal deal = 2;
+  repeated DealNote notes = 3; // 收回後剩下的全部紀錄
 }
 
 // 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。

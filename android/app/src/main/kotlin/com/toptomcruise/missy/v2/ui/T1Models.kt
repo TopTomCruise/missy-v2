@@ -1461,7 +1461,7 @@ interface T1Actions {
     /** 票 #396：往來紀錄（null＝新增）與品牌備註；都只走連網。 */
     fun openNote(noteId: String?) = Unit
     fun closeNote() = Unit
-    fun submitNote(text: String, date: java.time.LocalDate) = Unit
+    fun submitNote(text: String, date: java.time.LocalDate?) = Unit
     fun deleteNote() = Unit
     fun openUpdateRecord(suggestionId: String) = Unit
     fun dismissUpdateRecord() = Unit
@@ -1720,7 +1720,8 @@ data class NoteEditorView(
     val brandName: String,
     val noteId: String?,
     val initialText: String,
-    val initialDate: java.time.LocalDate,
+    /** null＝匯入時看不出哪一天。 */
+    val initialDate: java.time.LocalDate?,
     val today: java.time.LocalDate,
     val online: Boolean,
     val busy: Boolean = false,

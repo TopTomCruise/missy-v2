@@ -47,6 +47,7 @@ import {
   DealMutationResultSchema,
   DealSchema,
   DealSnapshotSchema,
+  UndoCreateDealNoteResultSchema,
   UndoCreateDealResultSchema,
   AssignDraftSchema,
   DraftAssignmentSource,
@@ -141,9 +142,9 @@ import {
 
 import { runChatLookup, type ChatLookupHits, type ChatLookupRequest } from "./chatDirectory";
 import { openBody, type CheckedBody } from "./body";
-import { brandNoteText, deleteNote, insertNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
+import { brandNoteText, deleteNote, insertNote, isImportedNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
-import { brandInUse, dealInUse, undoOnce } from "./undoCreate";
+import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
@@ -3349,13 +3350,15 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (request.brandId !== brandId) throw ApiError.badRequest("路徑與內容的 brand_id 不一致");
     if (mutation.entityId !== brandId) throw ApiError.badRequest("mutation.entity_id 必須等於 brand_id");
     const shortName = dealShortName(request.shortName);
+    if (!(request.stage in DealStage)) throw ApiError.badRequest("沒有這個階段");
+    const stage = request.stage === DealStage.UNSPECIFIED ? DealStage.PROSPECT : request.stage;
     const replayed = this.replayReceipt("deal_create", mutation);
     if (replayed !== null) return replayed;
     // 案子只能掛在這個帳號真的有的品牌底下：客戶端說一個沒建立過的 id 不會長出品牌或孤兒案。
     if (this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
     return this.ctx.storage.transactionSync(() => {
       const taken = request.reuseUnnamed ? takeUnnamedDeal(this.sql(), brandId, shortName) : null;
-      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName);
+      const deal = (taken === null ? null : this.loadDeal(DealId.trust(taken))) ?? this.insertDeal(brandId, shortName, stage);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
     });
   }
@@ -3553,13 +3556,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
     const text = noteText(request.text);
-    const occurredOn = noteDate(request.occurredOn, Date.now());
+    const occurredOn = noteDate(request.occurredOn, Date.now(), request.imported);
     const replayed = this.replayReceipt("deal_note_create", mutation);
     if (replayed !== null) return this.noteResult(replayed);
     if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個商機");
     return this.ctx.storage.transactionSync(() => {
-      insertNote(this.sql(), dealId, text, occurredOn, new Date().toISOString());
-      return this.saveNoteReceipt("deal_note_create", mutation, this.appliedReceipt(mutation, 1), dealId);
+      const noteId = insertNote(this.sql(), dealId, text, occurredOn, new Date().toISOString(), request.imported);
+      return this.saveNoteReceipt("deal_note_create", mutation, this.appliedReceipt(mutation, 1), dealId, noteId);
     });
   }
 
@@ -3571,7 +3574,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const mutation = this.mutationOf(request.mutation);
     if (mutation.entityId !== noteId) throw ApiError.badRequest("mutation.entity_id 必須等於 note_id");
     const text = noteText(request.text);
-    const occurredOn = noteDate(request.occurredOn, Date.now());
+    const occurredOn = noteDate(request.occurredOn, Date.now(), isImportedNote(noteId));
     const replayed = this.replayReceipt("deal_note_edit", mutation);
     if (replayed !== null) return this.noteResult(replayed);
     const note = loadNote(this.sql(), noteId);
@@ -3605,17 +3608,44 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  private saveNoteReceipt(operation: ReceiptOperation, mutation: MutationRef, receiptJson: string, dealId: string): string {
-    const stored = `{"receipt":${receiptJson},"dealId":${JSON.stringify(dealId)}}`;
+  /** 票 #443：匯入整批復原用；只收還沒人動過的匯入紀錄，重送回同一份結果。 */
+  async undoCreateDealNote(ctx: WorkspaceContext, noteIdRaw: string): Promise<string> {
+    this.authorize(ctx);
+    const noteId = NoteId.parse(noteIdRaw);
+    if (!noteId) throw ApiError.badRequest("note_id 格式不正確");
+    return this.ctx.storage.transactionSync(() => {
+      const stored = undoOnce(this.sql(), `undo-create/${noteId}`, "deal_note_undo_create", () => {
+        const note = checkNoteUndo(loadNote(this.sql(), noteId));
+        deleteNote(this.sql(), note);
+        return JSON.stringify({ noteId, dealId: note.dealId });
+      });
+      const { dealId } = JSON.parse(stored) as { dealId: string };
+      const deal = this.loadDeal(DealId.trust(dealId));
+      return JSON.stringify(
+        toJson(
+          UndoCreateDealNoteResultSchema,
+          create(UndoCreateDealNoteResultSchema, {
+            noteId,
+            ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
+            notes: noteMessages(this.sql(), dealId),
+          }),
+        ),
+      );
+    });
+  }
+
+  private saveNoteReceipt(operation: ReceiptOperation, mutation: MutationRef, receiptJson: string, dealId: string, createdNoteId = ""): string {
+    const stored = `{"receipt":${receiptJson},"dealId":${JSON.stringify(dealId)},"createdNoteId":${JSON.stringify(createdNoteId)}}`;
     return this.noteResult(this.saveReceipt(operation, mutation, stored));
   }
 
   /** 回執加上商機與它現在的全部紀錄；重送拿到的也是現在的內容。 */
   private noteResult(stored: string): string {
-    const { receipt, dealId } = JSON.parse(stored) as { receipt: JsonValue; dealId: string };
+    const { receipt, dealId, createdNoteId = "" } = JSON.parse(stored) as { receipt: JsonValue; dealId: string; createdNoteId?: string };
     const deal = this.loadDeal(DealId.trust(dealId));
     const latest = create(DealNoteMutationResultSchema, {
       ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
+      createdNoteId,
       notes: noteMessages(this.sql(), dealId),
     });
     return JSON.stringify({ ...(toJson(DealNoteMutationResultSchema, latest) as Record<string, JsonValue>), receipt });
@@ -4185,13 +4215,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  private insertDeal(brandId: BrandId, shortName: string): DealRow {
+  private insertDeal(brandId: BrandId, shortName: string, stage: DealStage = DealStage.PROSPECT): DealRow {
     const now = new Date().toISOString();
     const deal: DealRow = {
       dealId: mintDealId(),
       brandId,
       shortName,
-      stage: DealStage.PROSPECT,
+      stage,
       notesRevision: 0,
       revision: 1,
       createdAt: now,

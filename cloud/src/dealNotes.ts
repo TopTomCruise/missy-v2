@@ -9,6 +9,10 @@ import type { SqlExecutor } from "./migrations";
 
 export const NOTE_MAX_CHARS = 1000;
 
+/** 票 #443：匯入的紀錄認編號前綴（不必多一欄）。只有這種可以沒有日期。 */
+const IMPORTED_PREFIX = "note_imp";
+export const isImportedNote = (noteId: string): boolean => noteId.startsWith(`${IMPORTED_PREFIX}_`);
+
 /** 手機時區最多比 UTC 快 14 小時：雲端只擋「任何時區看來都還沒到」的日期，手機照本地日期擋。 */
 const MAX_AHEAD_MS = 14 * 60 * 60 * 1000;
 
@@ -37,7 +41,9 @@ export function brandNoteText(raw: string): string {
   return value;
 }
 
-export function noteDate(raw: string, nowMs: number): string {
+/** `undated`＝匯入時原文算不出日期：空著，不替使用者編一天。 */
+export function noteDate(raw: string, nowMs: number, undated = false): string {
+  if (undated && raw === "") return "";
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00.000Z`) : null;
   // 2026-02-30 會被進位成 3 月：轉回字串不一樣就是不存在的日期。
   if (parsed === null || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) {
@@ -79,6 +85,7 @@ export function noteMessages(sql: SqlExecutor, dealId: string): DealNote[] {
         revision: BigInt(note.revision),
         createdAt: timestampFromDate(new Date(note.createdAt)),
         updatedAt: timestampFromDate(new Date(note.updatedAt)),
+        imported: isImportedNote(note.noteId),
       });
     });
 }
@@ -95,10 +102,11 @@ function touch(sql: SqlExecutor, dealId: string): void {
   sql.exec("UPDATE deal SET notes_revision = notes_revision + 1 WHERE deal_id = ?", dealId);
 }
 
-export function insertNote(sql: SqlExecutor, dealId: string, text: string, occurredOn: string, now: string): void {
+export function insertNote(sql: SqlExecutor, dealId: string, text: string, occurredOn: string, now: string, imported = false): string {
+  const noteId = mintId(imported ? IMPORTED_PREFIX : "note");
   sql.exec(
     "INSERT INTO deal_note (note_id, deal_id, text, occurred_on, revision, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
-    mintId("note"),
+    noteId,
     dealId,
     text,
     occurredOn,
@@ -106,6 +114,7 @@ export function insertNote(sql: SqlExecutor, dealId: string, text: string, occur
     now,
   );
   touch(sql, dealId);
+  return noteId;
 }
 
 export function updateNote(sql: SqlExecutor, note: NoteRow, text: string, occurredOn: string, now: string): void {

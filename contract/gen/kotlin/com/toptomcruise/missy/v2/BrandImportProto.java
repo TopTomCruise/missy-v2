@@ -47,6 +47,16 @@ public final class BrandImportProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_BrandImportNote_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_BrandImportEntry_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_BrandImportEntry_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_BrandImportDeal_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_BrandImportDeal_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_BrandImportCompany_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -65,31 +75,41 @@ public final class BrandImportProto {
       descriptor;
   static {
     java.lang.String[] descriptorData = {
-      "\n\033missy/v2/brand_import.proto\022\010missy.v2\"" +
-      "N\n\016BrandImportRow\022\020\n\003row\030\001 \001(\005R\003row\022\024\n\005s" +
-      "heet\030\002 \001(\tR\005sheet\022\024\n\005cells\030\003 \003(\tR\005cells\"" +
-      "B\n\022BrandImportRequest\022,\n\004rows\030\001 \003(\0132\030.mi" +
-      "ssy.v2.BrandImportRowR\004rows\"~\n\022BrandImpo" +
-      "rtContact\022\020\n\003row\030\001 \001(\005R\003row\022\022\n\004name\030\002 \001(" +
-      "\tR\004name\022\024\n\005title\030\003 \001(\tR\005title\022\024\n\005email\030\004" +
-      " \001(\tR\005email\022\026\n\006phones\030\005 \003(\tR\006phones\"7\n\017B" +
-      "randImportNote\022\020\n\003row\030\001 \001(\005R\003row\022\022\n\004text" +
-      "\030\002 \001(\tR\004text\"\277\001\n\022BrandImportCompany\022\022\n\004n" +
-      "ame\030\001 \001(\tR\004name\022\022\n\004rows\030\002 \003(\005R\004rows\0228\n\010c" +
-      "ontacts\030\003 \003(\0132\034.missy.v2.BrandImportCont" +
-      "actR\010contacts\022/\n\005notes\030\004 \003(\0132\031.missy.v2." +
-      "BrandImportNoteR\005notes\022\026\n\006unsure\030\005 \001(\010R\006" +
-      "unsure\"t\n\023BrandImportResponse\022:\n\tcompani" +
-      "es\030\001 \003(\0132\034.missy.v2.BrandImportCompanyR\t" +
-      "companies\022!\n\014unclear_rows\030\002 \003(\005R\013unclear" +
-      "RowsBn\n\031com.toptomcruise.missy.v2B\020Brand" +
-      "ImportProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V" +
-      "2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006pr" +
-      "oto3"
+      "\n\033missy/v2/brand_import.proto\022\010missy.v2\032" +
+      "\023missy/v2/deal.proto\"N\n\016BrandImportRow\022\020" +
+      "\n\003row\030\001 \001(\005R\003row\022\024\n\005sheet\030\002 \001(\tR\005sheet\022\024" +
+      "\n\005cells\030\003 \003(\tR\005cells\"a\n\022BrandImportReque" +
+      "st\022,\n\004rows\030\001 \003(\0132\030.missy.v2.BrandImportR" +
+      "owR\004rows\022\035\n\nwith_deals\030\002 \001(\010R\twithDeals\"" +
+      "~\n\022BrandImportContact\022\020\n\003row\030\001 \001(\005R\003row\022" +
+      "\022\n\004name\030\002 \001(\tR\004name\022\024\n\005title\030\003 \001(\tR\005titl" +
+      "e\022\024\n\005email\030\004 \001(\tR\005email\022\026\n\006phones\030\005 \003(\tR" +
+      "\006phones\"7\n\017BrandImportNote\022\020\n\003row\030\001 \001(\005R" +
+      "\003row\022\022\n\004text\030\002 \001(\tR\004text\"L\n\020BrandImportE" +
+      "ntry\022\020\n\003row\030\001 \001(\005R\003row\022\022\n\004text\030\002 \001(\tR\004te" +
+      "xt\022\022\n\004date\030\003 \001(\tR\004date\"\264\001\n\017BrandImportDe" +
+      "al\022\022\n\004name\030\001 \001(\tR\004name\022)\n\005stage\030\002 \001(\0162\023." +
+      "missy.v2.DealStageR\005stage\0220\n\005notes\030\003 \003(\013" +
+      "2\032.missy.v2.BrandImportEntryR\005notes\0220\n\005t" +
+      "odos\030\004 \003(\0132\032.missy.v2.BrandImportEntryR\005" +
+      "todos\"\360\001\n\022BrandImportCompany\022\022\n\004name\030\001 \001" +
+      "(\tR\004name\022\022\n\004rows\030\002 \003(\005R\004rows\0228\n\010contacts" +
+      "\030\003 \003(\0132\034.missy.v2.BrandImportContactR\010co" +
+      "ntacts\022/\n\005notes\030\004 \003(\0132\031.missy.v2.BrandIm" +
+      "portNoteR\005notes\022\026\n\006unsure\030\005 \001(\010R\006unsure\022" +
+      "/\n\005deals\030\006 \003(\0132\031.missy.v2.BrandImportDea" +
+      "lR\005deals\"t\n\023BrandImportResponse\022:\n\tcompa" +
+      "nies\030\001 \003(\0132\034.missy.v2.BrandImportCompany" +
+      "R\tcompanies\022!\n\014unclear_rows\030\002 \003(\005R\013uncle" +
+      "arRowsBn\n\031com.toptomcruise.missy.v2B\020Bra" +
+      "ndImportProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy" +
+      "\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006" +
+      "proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
+          com.toptomcruise.missy.v2.DealProto.getDescriptor(),
         });
     internal_static_missy_v2_BrandImportRow_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -102,7 +122,7 @@ public final class BrandImportProto {
     internal_static_missy_v2_BrandImportRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandImportRequest_descriptor,
-        new java.lang.String[] { "Rows", });
+        new java.lang.String[] { "Rows", "WithDeals", });
     internal_static_missy_v2_BrandImportContact_descriptor =
       getDescriptor().getMessageTypes().get(2);
     internal_static_missy_v2_BrandImportContact_fieldAccessorTable = new
@@ -115,19 +135,32 @@ public final class BrandImportProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandImportNote_descriptor,
         new java.lang.String[] { "Row", "Text", });
-    internal_static_missy_v2_BrandImportCompany_descriptor =
+    internal_static_missy_v2_BrandImportEntry_descriptor =
       getDescriptor().getMessageTypes().get(4);
+    internal_static_missy_v2_BrandImportEntry_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_BrandImportEntry_descriptor,
+        new java.lang.String[] { "Row", "Text", "Date", });
+    internal_static_missy_v2_BrandImportDeal_descriptor =
+      getDescriptor().getMessageTypes().get(5);
+    internal_static_missy_v2_BrandImportDeal_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_BrandImportDeal_descriptor,
+        new java.lang.String[] { "Name", "Stage", "Notes", "Todos", });
+    internal_static_missy_v2_BrandImportCompany_descriptor =
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_BrandImportCompany_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandImportCompany_descriptor,
-        new java.lang.String[] { "Name", "Rows", "Contacts", "Notes", "Unsure", });
+        new java.lang.String[] { "Name", "Rows", "Contacts", "Notes", "Unsure", "Deals", });
     internal_static_missy_v2_BrandImportResponse_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_BrandImportResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandImportResponse_descriptor,
         new java.lang.String[] { "Companies", "UnclearRows", });
     descriptor.resolveAllFeaturesImmutable();
+    com.toptomcruise.missy.v2.DealProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)

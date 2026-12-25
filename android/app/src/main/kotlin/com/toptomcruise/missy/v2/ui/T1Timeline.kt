@@ -105,7 +105,11 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
     }
     TimeSpineRow(
         // 150% 以上時間欄移到內容上方，寫完整日期。
-        label = if (largeText) T1Format.date(item.date) else "${item.date.monthValue}/${item.date.dayOfMonth}",
+        label = when {
+            item.undated -> UNDATED_LABEL
+            largeText -> T1Format.date(item.date)
+            else -> "${item.date.monthValue}/${item.date.dayOfMonth}"
+        },
         first = first,
         last = last,
         modifier = Modifier.testTag("timeline:${item.key()}"),
@@ -127,7 +131,7 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
         when (item.kind) {
             TimelineKind.NOTE -> {
                 SpineTitle(item.title)
-                T1Text("人工紀錄", MissyType.micro)
+                T1Text(if (item.imported) "匯入" else "人工紀錄", MissyType.micro)
             }
             TimelineKind.MAIL -> {
                 T1Text("來信", MissyType.micro)
@@ -154,6 +158,9 @@ private fun TimelineRow(entry: SpineEntry, largeText: Boolean, first: Boolean, l
         }
     }
 }
+
+/** 原文看不出是哪一天的往來。 */
+internal const val UNDATED_LABEL = "日期不明"
 
 @Composable
 private fun SpineTitle(text: String) =
@@ -220,11 +227,13 @@ private fun DealUpdateItemKindUi.recordLabel(): String = when (this) {
 @Composable
 internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorView) {
     var text by rememberSaveable(editor.token) { mutableStateOf(editor.initialText) }
-    var date by rememberSaveable(editor.token) { mutableStateOf(editor.initialDate.toString()) }
+    // 空字串＝匯入時看不出哪一天；不改日期就照舊沒有。
+    var date by rememberSaveable(editor.token) { mutableStateOf(editor.initialDate?.toString().orEmpty()) }
     var showDatePicker by rememberSaveable(editor.token) { mutableStateOf(false) }
     var showDiscard by rememberSaveable(editor.token) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(editor.token) { mutableStateOf(false) }
-    val dirty = text != editor.initialText || date != editor.initialDate.toString()
+    val dirty = text != editor.initialText || date != editor.initialDate?.toString().orEmpty()
+    fun chosen(): LocalDate? = date.takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
     val goneElsewhere = editor.conflict != null && editor.conflict.latest == null
 
     fun leave() {
@@ -260,7 +269,7 @@ internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorVi
                     readOnly = editor.busy,
                 )
                 T1Text("日期", MissyType.label, MissyColors.textSecondary, Modifier.padding(top = MissySpacing.x4))
-                NoteDateRow(LocalDate.parse(date), enabled = !editor.busy) { showDatePicker = true }
+                NoteDateRow(chosen(), enabled = !editor.busy) { showDatePicker = true }
                 editor.conflict?.let { conflict ->
                     Body(
                         conflict.latest?.let { "這筆紀錄剛在別處改成「$it」。" } ?: "這筆紀錄已經在別處刪掉了。",
@@ -271,7 +280,7 @@ internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorVi
                 if (!editor.online) Meta("沒有網路，連上後再試", modifier = Modifier.testTag("note-offline"))
                 PrimaryPillButton(
                     text = if (editor.busy) "保存中" else "保存紀錄",
-                    onClick = { actions.submitNote(text, LocalDate.parse(date)) },
+                    onClick = { actions.submitNote(text, chosen()) },
                     enabled = !editor.busy && editor.online && !goneElsewhere && text.isNotBlank(),
                     fill = true,
                     modifier = Modifier.fillMaxWidth().padding(top = MissySpacing.x8).testTag("note-save"),
@@ -298,7 +307,7 @@ internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorVi
 
     if (showDatePicker) {
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis = (chosen() ?: editor.today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
             selectableDates = upToToday(editor.today),
         )
         DatePickerDialog(
@@ -317,7 +326,7 @@ internal fun NoteEditorScreen(ui: T1Ui, actions: T1Actions, editor: NoteEditorVi
     if (confirmDelete) {
         MissyAlertDialog(
             title = "刪除這筆紀錄？",
-            text = "只刪除這筆手動紀錄；會議、錄音與其他品牌紀錄不變",
+            text = "只刪除這一筆紀錄；會議、錄音與其他品牌紀錄不變",
             confirmLabel = "刪除",
             onConfirm = {
                 confirmDelete = false
@@ -347,7 +356,7 @@ internal fun upToToday(today: LocalDate): SelectableDates = object : SelectableD
 }
 
 @Composable
-private fun NoteDateRow(date: LocalDate, enabled: Boolean, onClick: () -> Unit) {
+private fun NoteDateRow(date: LocalDate?, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.row)
     Row(
         Modifier
@@ -361,7 +370,7 @@ private fun NoteDateRow(date: LocalDate, enabled: Boolean, onClick: () -> Unit) 
             .padding(horizontal = MissySpacing.x16),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        T1Text(T1Format.date(date), MissyType.body, modifier = Modifier.weight(1f))
+        T1Text(date?.let(T1Format::date) ?: UNDATED_LABEL, MissyType.body, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }
 }

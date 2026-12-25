@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.brandimport
 
+import com.toptomcruise.missy.v2.data.deal.DealPhase
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,6 +17,23 @@ data class ContactRecord(
     val joinedBrand: String = "",
 )
 
+/** 一筆往來或待辦。`sent`＝送出去了；`id` 空＝還沒收到雲端給的編號。`index` 是名單裡的位置。 */
+data class EntryRecord(val index: Int, val id: String = "", val sent: Boolean = false)
+
+/**
+ * 一個案子要寫到哪個商機；動手前整份記下來，接著做時照這份，不重算。
+ * `created`＝這次開的（復原時收回）；`name`＝要開的名稱；`dealId` 空＝還沒開好。
+ */
+data class DealRecord(
+    val index: Int,
+    val dealId: String = "",
+    val created: Boolean = false,
+    val name: String = "",
+    val sent: Boolean = false,
+    val notes: List<EntryRecord> = emptyList(),
+    val todos: List<EntryRecord> = emptyList(),
+)
+
 /** 一家寫到哪裡；每做完一步就存，斷網或被關掉之後接著做。 */
 data class ItemOutcome(
     val done: Boolean = false,
@@ -27,7 +45,12 @@ data class ItemOutcome(
     val noteBase: Long = -1,
     val noteSaved: Boolean = false,
     val contacts: List<ContactRecord> = emptyList(),
-)
+    val deals: List<DealRecord> = emptyList(),
+    val dealsPlanned: Boolean = false,
+) {
+    /** 這一家在商機上寫了（或正在寫）東西。 */
+    val wroteDeals: Boolean get() = deals.any { it.created || it.notes.isNotEmpty() || it.todos.isNotEmpty() }
+}
 
 /** 一次匯入的全部狀態，只存這支手機；完成或放棄就清掉。 */
 data class ImportSession(
@@ -48,6 +71,8 @@ data class ImportSession(
         .put("rows", array(rows) { JSONObject().put("row", it.row).put("sheet", it.sheet).put("cells", JSONArray(it.cells)) })
         .put("items", array(draft.items, ::itemJson))
         .put("unclear", array(draft.unclear) { JSONObject().put("row", it.row).put("sheet", it.sheet).put("text", it.text) })
+        .put("known", array(draft.known, ::knownJson))
+        .putOpt("keepOverdue", draft.keepOverdue)
         .put("outcomes", JSONObject().also { out -> outcomes.forEach { (id, outcome) -> out.put(id.toString(), outcomeJson(outcome)) } })
         .toString()
 
@@ -65,6 +90,8 @@ data class ImportSession(
                 draft = ImportDraft(
                     objects(root.getJSONArray("items"), ::readItem),
                     objects(root.getJSONArray("unclear")) { UnclearRow(it.getInt("row"), it.getString("sheet"), it.getString("text")) },
+                    known = optObjects(root, "known", ::readKnown),
+                    keepOverdue = if (root.has("keepOverdue")) root.getBoolean("keepOverdue") else null,
                 ),
                 outcomes = outcomes.keys().asSequence().associate { it.toInt() to readOutcome(outcomes.getJSONObject(it)) },
             )
@@ -78,6 +105,70 @@ private fun <T> objects(array: JSONArray, decode: (JSONObject) -> T): List<T> = 
 
 private fun strings(array: JSONArray): List<String> = List(array.length()) { array.getString(it) }
 
+/** 上一版存的名單沒有這幾欄，讀成空的，不能整份作廢。 */
+private fun <T> optObjects(json: JSONObject, key: String, decode: (JSONObject) -> T): List<T> =
+    json.optJSONArray(key)?.let { objects(it, decode) }.orEmpty()
+
+private fun entries(items: List<ImportedEntry>) = array(items) { JSONObject().put("text", it.text).put("date", it.date) }
+
+private fun readEntry(json: JSONObject) = ImportedEntry(json.getString("text"), json.getString("date"))
+
+private fun dealJson(deal: ImportedDeal) = JSONObject()
+    .put("name", deal.name)
+    .put("stage", deal.stage?.name.orEmpty())
+    .put("notes", entries(deal.notes))
+    .put("todos", entries(deal.todos))
+    .put("picked", deal.pickedDealId)
+
+private fun readDeal(json: JSONObject) = ImportedDeal(
+    name = json.getString("name"),
+    stage = json.getString("stage").takeIf { it.isNotEmpty() }?.let(DealPhase::valueOf),
+    notes = objects(json.getJSONArray("notes"), ::readEntry),
+    todos = objects(json.getJSONArray("todos"), ::readEntry),
+    pickedDealId = json.getString("picked"),
+)
+
+private fun knownJson(deal: KnownDeal) = JSONObject()
+    .put("dealId", deal.dealId)
+    .put("brandId", deal.brandId)
+    .put("name", deal.name)
+    .put("notes", entries(deal.notes))
+    .put("todos", entries(deal.todos))
+    .put("stage", deal.stage.name)
+
+private fun readKnown(json: JSONObject) = KnownDeal(
+    json.getString("dealId"),
+    json.getString("brandId"),
+    json.getString("name"),
+    objects(json.getJSONArray("notes"), ::readEntry),
+    objects(json.getJSONArray("todos"), ::readEntry),
+    DealPhase.valueOf(json.getString("stage")),
+)
+
+private fun records(items: List<EntryRecord>) =
+    array(items) { JSONObject().put("index", it.index).put("id", it.id).put("sent", it.sent) }
+
+private fun readRecord(json: JSONObject) = EntryRecord(json.getInt("index"), json.getString("id"), json.getBoolean("sent"))
+
+private fun dealRecordJson(record: DealRecord) = JSONObject()
+    .put("index", record.index)
+    .put("dealId", record.dealId)
+    .put("created", record.created)
+    .put("name", record.name)
+    .put("sent", record.sent)
+    .put("notes", records(record.notes))
+    .put("todos", records(record.todos))
+
+private fun readDealRecord(json: JSONObject) = DealRecord(
+    index = json.getInt("index"),
+    dealId = json.getString("dealId"),
+    created = json.getBoolean("created"),
+    name = json.getString("name"),
+    sent = json.getBoolean("sent"),
+    notes = objects(json.getJSONArray("notes"), ::readRecord),
+    todos = objects(json.getJSONArray("todos"), ::readRecord),
+)
+
 private fun itemJson(item: ImportItem) = JSONObject()
     .put("id", item.id)
     .put("name", item.name)
@@ -89,6 +180,8 @@ private fun itemJson(item: ImportItem) = JSONObject()
     .put("targets", JSONArray(item.targets))
     .put("excluded", item.excluded)
     .put("heldNumbers", JSONArray(item.heldNumbers))
+    .put("deals", array(item.deals, ::dealJson))
+    .put("sources", JSONArray(item.sources))
     .put(
         "contacts",
         array(item.contacts) {
@@ -108,6 +201,8 @@ private fun readItem(json: JSONObject) = ImportItem(
     targets = strings(json.getJSONArray("targets")),
     excluded = json.getBoolean("excluded"),
     heldNumbers = strings(json.getJSONArray("heldNumbers")),
+    deals = optObjects(json, "deals", ::readDeal),
+    sources = json.optJSONArray("sources")?.let(::strings).orEmpty(),
     contacts = objects(json.getJSONArray("contacts")) {
         ImportedContact(
             it.getString("name"), it.getString("title"), it.getString("email"), it.getString("phone"),
@@ -124,6 +219,8 @@ private fun outcomeJson(outcome: ItemOutcome) = JSONObject()
     .put("noteWritten", outcome.noteWritten)
     .put("noteBase", outcome.noteBase)
     .put("noteSaved", outcome.noteSaved)
+    .put("deals", array(outcome.deals, ::dealRecordJson))
+    .put("dealsPlanned", outcome.dealsPlanned)
     .put(
         "contacts",
         array(outcome.contacts) { record ->
@@ -140,6 +237,8 @@ private fun readOutcome(json: JSONObject) = ItemOutcome(
     noteWritten = json.getString("noteWritten"),
     noteBase = json.getLong("noteBase"),
     noteSaved = json.getBoolean("noteSaved"),
+    deals = optObjects(json, "deals", ::readDealRecord),
+    dealsPlanned = json.optBoolean("dealsPlanned"),
     contacts = objects(json.getJSONArray("contacts")) { record ->
         val values = record.getJSONObject("values")
         ContactRecord(

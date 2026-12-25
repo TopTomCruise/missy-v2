@@ -92,6 +92,31 @@ public object CreateDealNoteKt {
     public fun clearOccurredOn() {
       _builder.clearOccurredOn()
     }
+
+    /**
+     * ```
+     * 票 #443
+     * ```
+     *
+     * `bool imported = 4 [json_name = "imported"];`
+     */
+    public var imported: kotlin.Boolean
+      @kotlin.jvm.JvmName("getImported")
+        get() = _builder.imported
+      @kotlin.jvm.JvmName("setImported")
+        set(value) {
+        _builder.imported = value
+      }
+    /**
+     * ```
+     * 票 #443
+     * ```
+     *
+     * `bool imported = 4 [json_name = "imported"];`
+     */
+    public fun clearImported() {
+      _builder.clearImported()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

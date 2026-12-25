@@ -33,6 +33,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.toptomcruise.missy.v2.data.brandimport.Additions
+import com.toptomcruise.missy.v2.data.brandimport.DealTarget
+import com.toptomcruise.missy.v2.data.brandimport.ItemOutcome
+import com.toptomcruise.missy.v2.data.brandimport.PlannedDeal
 import com.toptomcruise.missy.v2.data.brandimport.ImportDraft
 import com.toptomcruise.missy.v2.data.brandimport.ImportItem
 import com.toptomcruise.missy.v2.data.brandimport.ImportKind
@@ -42,6 +45,7 @@ import com.toptomcruise.missy.v2.data.brandimport.ImportedContact
 import com.toptomcruise.missy.v2.data.brandimport.UnclearRow
 import com.toptomcruise.missy.v2.data.brandimport.writable
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
+import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.designsystem.MissyAlertDialog
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -53,6 +57,7 @@ import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import java.time.LocalDate
 
 /** 匯入名單畫面要顯示的東西；`open`＝false 時只代表有一份還沒做完。 */
 data class BrandImportView(
@@ -67,6 +72,9 @@ data class BrandImportView(
     val undone: List<String>? = null,
     val notes: List<String> = emptyList(),
     val online: Boolean = true,
+    /** 預覽裡每一家的案子要寫到哪裡（票 #443）。 */
+    val plans: Map<Int, List<PlannedDeal>> = emptyMap(),
+    val today: LocalDate = LocalDate.now(),
 )
 
 data class ImportOverView(val total: Int, val take: Int)
@@ -89,12 +97,17 @@ interface BrandImportActions {
     fun separate(id: Int) = Unit
     fun addRow(row: Int, name: String) = Unit
     fun dropRow(row: Int) = Unit
+    /** 日期過了的待辦要不要留。 */
+    fun keepOverdue(keep: Boolean) = Unit
 
     object None : BrandImportActions
 }
 
 /** 按過加入之後：幾家建好、幾家補到、幾家還沒。 */
 private data class ImportTally(val added: Int, val filled: Int, val pending: Int)
+
+private val ItemOutcome.filledSomething: Boolean
+    get() = noteSaved || contacts.isNotEmpty() || wroteDeals
 
 private fun tally(session: ImportSession): ImportTally {
     val writable = session.draft.writable
@@ -103,8 +116,7 @@ private fun tally(session: ImportSession): ImportTally {
         // 併成同一個名字的兩列只算一家。
         added = done.filter { it.kind == ImportKind.NEW }.map { session.outcomes.getValue(it.id).brandId }.distinct().size,
         filled = done.count { item ->
-            val outcome = session.outcomes.getValue(item.id)
-            item.kind == ImportKind.EXISTING && (outcome.noteSaved || outcome.contacts.isNotEmpty())
+            item.kind == ImportKind.EXISTING && session.outcomes.getValue(item.id).filledSomething
         },
         pending = writable.size - done.size,
     )
@@ -119,7 +131,7 @@ internal fun importSummary(session: ImportSession): String {
     ).joinToString("，").ifEmpty { "沒有要加入的" }
 }
 
-private fun contactSummary(item: ImportItem): String {
+private fun contactSummary(item: ImportItem, planned: List<PlannedDeal>): String {
     val names = item.contacts.map { it.name }.filter { it.isNotEmpty() }
     val phone = item.contacts.any { it.phone.isNotEmpty() || it.companyPhone.isNotEmpty() }
     return listOfNotNull(
@@ -130,6 +142,8 @@ private fun contactSummary(item: ImportItem): String {
         },
         "有電話".takeIf { phone },
         "有 Email".takeIf { !phone && item.contacts.any { it.email.isNotEmpty() } },
+        planned.count { it.target is DealTarget.New }.takeIf { it > 1 }?.let { numberWithUnit(it, "個商機") },
+        entryCounts(planned),
         heldNote(item),
         item.sheet.takeIf { it.isNotEmpty() },
     ).joinToString("，").ifEmpty { "只有名稱" }
@@ -143,10 +157,12 @@ private fun heldNote(item: ImportItem): String? = listOfNotNull(
     "Email 是電話號碼，沒有帶上".takeIf { item.contacts.any { it.emailHeld } },
 ).joinToString("，").ifEmpty { null }
 
-private fun additionSummary(item: ImportItem, additions: Additions?): String = listOfNotNull(
+private fun additionSummary(item: ImportItem, additions: Additions?, planned: List<PlannedDeal>): String = listOfNotNull(
     listOfNotNull(
         additions?.contacts?.takeIf { it > 0 }?.let { "補聯絡人 ${numberWithUnit(it, "位")}" },
         "補備註".takeIf { !additions?.note.isNullOrEmpty() },
+        entryCounts(planned),
+        targetSummary(planned),
     ).joinToString("，").ifEmpty { "沒有要補的" },
     heldNote(item),
     item.sheet.takeIf { it.isNotEmpty() },
@@ -198,7 +214,8 @@ internal fun BrandImportScreen(view: BrandImportView, actions: BrandImportAction
                 )
                 applied != null -> ImportResult(view, applied)
                 view.error != null -> Body(view.error, modifier = Modifier.testTag("import-error"))
-                preview != null -> ImportPreview(view, preview.draft, onItem = { editing = it }, onRow = { reading = it })
+                preview != null ->
+                    ImportPreview(view, preview.draft, onItem = { editing = it }, onRow = { reading = it }, onKeep = actions::keepOverdue)
                 else -> Body("這份名單還沒整理。")
             }
             if (!view.online && view.undone == null) Meta("沒有網路，連上後再試")
@@ -212,7 +229,7 @@ internal fun BrandImportScreen(view: BrandImportView, actions: BrandImportAction
         }
     }
     val items = session?.takeIf { it.stage == ImportStage.PREVIEW }?.draft
-    items?.items?.firstOrNull { it.id == editing }?.let { item -> ImportItemSheet(item, actions) { editing = null } }
+    items?.items?.firstOrNull { it.id == editing }?.let { item -> ImportItemSheet(item, items, view.today, actions) { editing = null } }
     items?.unclear?.firstOrNull { it.row == reading }?.let { row -> ImportRowSheet(row, actions) { reading = null } }
 }
 
@@ -225,7 +242,13 @@ private fun ImportWorking(label: String) {
 }
 
 @Composable
-private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (Int) -> Unit, onRow: (Int) -> Unit) {
+private fun ImportPreview(
+    view: BrandImportView,
+    draft: ImportDraft,
+    onItem: (Int) -> Unit,
+    onRow: (Int) -> Unit,
+    onKeep: (Boolean) -> Unit,
+) {
     val kept = draft.items.filter { !it.excluded }
     val new = kept.filter { it.kind == ImportKind.NEW }
     val existing = kept.filter { it.kind == ImportKind.EXISTING }
@@ -234,12 +257,13 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
     // 沒按過之前，有東西沒帶上的那一組自己打開。
     var existingChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var unclearChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val openExisting = existingChoice ?: existing.any { it.leftBehind }
+    fun plan(item: ImportItem) = view.plans[item.id].orEmpty()
+    val openExisting = existingChoice ?: existing.any { item -> item.leftBehind || plan(item).any { it.target is DealTarget.NeedsPick } }
     val openUnclear = unclearChoice ?: unsure.any { it.leftBehind }
     if (new.isNotEmpty()) {
         // 示意稿：先露兩家，其餘收在「還有 N 家」。三家以內直接全列。
         val shown = if (allNew || new.size <= 3) new else new.filterIndexed { index, item -> index < 2 || item.leftBehind }
-        ImportRows(shown, onItem, ::contactSummary)
+        ImportRows(shown, onItem, stage = { previewStage(it, draft.known, plan(it)) }) { contactSummary(it, plan(it)) }
         if (shown.size < new.size) {
             ImportFold("還有 ${numberWithUnit(new.size - shown.size, "家")}", null, open = false, tag = "import-more") { allNew = true }
         }
@@ -248,7 +272,16 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
         ImportFold("${numberWithUnit(existing.size, "家")}已經有了", "只補空的欄位", openExisting, "import-existing") {
             existingChoice = !openExisting
         }
-        if (openExisting) ImportRows(existing, onItem) { additionSummary(it, view.additions[it.id]) }
+        if (openExisting) {
+            // 點進去改過之後這一組保持打開：改完要看得到結果。
+            val openItem: (Int) -> Unit = { id ->
+                existingChoice = true
+                onItem(id)
+            }
+            ImportRows(existing, openItem, stage = { previewStage(it, draft.known, plan(it)) }) {
+                additionSummary(it, view.additions[it.id], plan(it))
+            }
+        }
     }
     val unclear = unsure.size + draft.unclear.size
     if (unclear > 0) {
@@ -256,7 +289,7 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
             unclearChoice = !openUnclear
         }
         if (openUnclear) {
-            if (unsure.isNotEmpty()) ImportRows(unsure, onItem, ::unsureSummary)
+            if (unsure.isNotEmpty()) ImportRows(unsure, onItem, subtitle = ::unsureSummary)
             if (draft.unclear.isNotEmpty()) {
                 BrandCard {
                     draft.unclear.forEachIndexed { index, row ->
@@ -282,16 +315,24 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
         }
     }
     if (new.isEmpty() && existing.isEmpty() && unclear == 0) Body("沒有要加入的")
+    ImportOverdue(overdueOf(draft, view.today), draft.keepOverdue, view.today, onKeep)
 }
 
 @Composable
-private fun ImportRows(items: List<ImportItem>, onItem: ((Int) -> Unit)?, subtitle: (ImportItem) -> String) {
+private fun ImportRows(
+    items: List<ImportItem>,
+    onItem: ((Int) -> Unit)?,
+    stage: (ImportItem) -> DealPhase? = { null },
+    subtitle: (ImportItem) -> String,
+) {
     BrandCard {
         items.forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+            val phase = stage(item)
             BrandRow(
-                BrandRowView("import:${item.id}", item.name, null),
+                BrandRowView("import:${item.id}", item.name, phase?.let { 1 }),
                 subtitle = subtitle(item),
+                stage = phase,
                 tag = "import-row:${item.id}",
                 onClick = onItem?.let { open -> { open(item.id) } },
             )
@@ -333,10 +374,10 @@ private fun ImportResult(view: BrandImportView, session: ImportSession) {
     ImportRows(session.draft.writable, onItem = null) { item ->
         val outcome = session.outcomes[item.id]
         val state = when {
-            undoing -> if (outcome?.createdBrand == true || outcome?.contacts?.isNotEmpty() == true || outcome?.noteSaved == true) "還沒收回" else "已收回"
+            undoing -> if (outcome?.createdBrand == true || outcome?.filledSomething == true) "還沒收回" else "已收回"
             outcome?.done != true -> "還沒加入"
             item.kind == ImportKind.NEW -> "已加入"
-            outcome.noteSaved || outcome.contacts.isNotEmpty() -> "已補上"
+            outcome.filledSomething -> "已補上"
             else -> "沒有要補的"
         }
         listOfNotNull(state, outcome?.message?.takeIf { it.isNotEmpty() }).joinToString("，")
@@ -391,29 +432,46 @@ private fun ImportButtons(view: BrandImportView, actions: BrandImportActions) {
                 Meta("沒有要加入的")
                 SecondaryPillButton("完成", actions::finish, full.testTag("import-done"), fill = true)
             } else {
-                PrimaryPillButton(label, actions::apply, full.testTag("import-apply"), enabled = view.online, fill = true)
+                // 過期的待辦要先回答，不替使用者決定。
+                val unanswered = session.draft.keepOverdue == null && overdueOf(session.draft, view.today).isNotEmpty()
+                if (unanswered) Meta("先回答過期的待辦要不要留")
+                PrimaryPillButton(label, actions::apply, full.testTag("import-apply"), enabled = view.online && !unanswered, fill = true)
             }
         }
     }
 }
 
 @Composable
-private fun ImportField(label: String, value: String, tag: String, singleLine: Boolean = true, onChange: (String) -> Unit) {
+internal fun ImportField(
+    label: String,
+    value: String,
+    tag: String,
+    singleLine: Boolean = true,
+    placeholder: String = "",
+    onChange: (String) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
         Meta(label)
-        T1Input(value = value, onValueChange = onChange, singleLine = singleLine, modifier = Modifier.fillMaxWidth().testTag(tag))
+        T1Input(
+            value = value,
+            onValueChange = onChange,
+            singleLine = singleLine,
+            placeholder = placeholder,
+            modifier = Modifier.fillMaxWidth().testTag(tag),
+        )
     }
 }
 
 /** 點一家：改名稱、聯絡人、備註，或拿掉；看不懂的在這裡選是不是同一家。 */
 @Composable
-private fun ImportItemSheet(item: ImportItem, actions: BrandImportActions, onClose: () -> Unit) {
+private fun ImportItemSheet(item: ImportItem, draft: ImportDraft, today: LocalDate, actions: BrandImportActions, onClose: () -> Unit) {
     var name by rememberSaveable(item.id) { mutableStateOf(item.name) }
     var note by rememberSaveable(item.id) { mutableStateOf(item.note) }
     var contacts by remember(item.id) { mutableStateOf(item.contacts) }
     var asking by rememberSaveable(item.id) { mutableStateOf(false) }
-    val edited = item.copy(name = name.trim(), note = note.trim(), contacts = contacts)
-    val dirty = edited != item
+    val deals = remember(item.id) { DealEditState(item.deals) }
+    val edited = item.copy(name = name.trim(), note = note.trim(), contacts = contacts, deals = deals.result(today))
+    val dirty = edited != item || !deals.datesReadable(today)
     fun change(index: Int, transform: (ImportedContact) -> ImportedContact) {
         contacts = contacts.mapIndexed { at, contact -> if (at == index) transform(contact) else contact }
     }
@@ -458,6 +516,12 @@ private fun ImportItemSheet(item: ImportItem, actions: BrandImportActions, onClo
                 ImportField("Email", contact.email, "import-edit-email:$index") { value -> change(index) { it.copy(email = value) } }
             }
             ImportField("備註", note, "import-edit-note", singleLine = false) { note = it }
+            if (item.deals.isNotEmpty()) {
+                T1Text("原文", MissyType.label, MissyColors.textSecondary)
+                item.sources.forEach { Body(it) }
+                // 「併入哪一家」還沒決定時不知道有哪些商機，決定了再看。
+                if (item.kind != ImportKind.UNSURE) deals.Editor(edited, draft, today)
+            }
         }
         Column(
             Modifier.fillMaxWidth().padding(top = MissySpacing.x16),
@@ -471,7 +535,8 @@ private fun ImportItemSheet(item: ImportItem, actions: BrandImportActions, onClo
                     onClose()
                 },
                 modifier = Modifier.fillMaxWidth().testTag("import-edit-save"),
-                enabled = name.isNotBlank() && name.trim().let { it.codePointCount(0, it.length) } <= BrandNameRules.MAX_CHARS,
+                enabled = name.isNotBlank() && name.trim().let { it.codePointCount(0, it.length) } <= BrandNameRules.MAX_CHARS &&
+                    deals.datesReadable(today),
                 fill = true,
             )
             SmallPillButton(

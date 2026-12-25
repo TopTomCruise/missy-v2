@@ -37,6 +37,7 @@ private static final long serialVersionUID = 0L;
   private CreateDeal() {
     brandId_ = "";
     shortName_ = "";
+    stage_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -172,6 +173,32 @@ private static final long serialVersionUID = 0L;
     return reuseUnnamed_;
   }
 
+  public static final int STAGE_FIELD_NUMBER = 5;
+  private int stage_ = 0;
+  /**
+   * <pre>
+   * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+   * </pre>
+   *
+   * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+   * @return The enum numeric value on the wire for stage.
+   */
+  @java.lang.Override public int getStageValue() {
+    return stage_;
+  }
+  /**
+   * <pre>
+   * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+   * </pre>
+   *
+   * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+   * @return The stage.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DealStage getStage() {
+    com.toptomcruise.missy.v2.DealStage result = com.toptomcruise.missy.v2.DealStage.forNumber(stage_);
+    return result == null ? com.toptomcruise.missy.v2.DealStage.UNRECOGNIZED : result;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -198,6 +225,9 @@ private static final long serialVersionUID = 0L;
     if (reuseUnnamed_ != false) {
       output.writeBool(4, reuseUnnamed_);
     }
+    if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(5, stage_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -220,6 +250,10 @@ private static final long serialVersionUID = 0L;
     if (reuseUnnamed_ != false) {
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(4, reuseUnnamed_);
+    }
+    if (stage_ != com.toptomcruise.missy.v2.DealStage.DEAL_STAGE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(5, stage_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -247,6 +281,7 @@ private static final long serialVersionUID = 0L;
         .equals(other.getShortName())) return false;
     if (getReuseUnnamed()
         != other.getReuseUnnamed()) return false;
+    if (stage_ != other.stage_) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -269,6 +304,8 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + REUSE_UNNAMED_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getReuseUnnamed());
+    hash = (37 * hash) + STAGE_FIELD_NUMBER;
+    hash = (53 * hash) + stage_;
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -421,6 +458,7 @@ private static final long serialVersionUID = 0L;
       brandId_ = "";
       shortName_ = "";
       reuseUnnamed_ = false;
+      stage_ = 0;
       return this;
     }
 
@@ -470,6 +508,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000008) != 0)) {
         result.reuseUnnamed_ = reuseUnnamed_;
       }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.stage_ = stage_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -500,6 +541,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getReuseUnnamed() != false) {
         setReuseUnnamed(other.getReuseUnnamed());
+      }
+      if (other.stage_ != 0) {
+        setStageValue(other.getStageValue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -549,6 +593,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000008;
               break;
             } // case 32
+            case 40: {
+              stage_ = input.readEnum();
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 40
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -871,6 +920,77 @@ private static final long serialVersionUID = 0L;
     public Builder clearReuseUnnamed() {
       bitField0_ = (bitField0_ & ~0x00000008);
       reuseUnnamed_ = false;
+      onChanged();
+      return this;
+    }
+
+    private int stage_ = 0;
+    /**
+     * <pre>
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * </pre>
+     *
+     * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+     * @return The enum numeric value on the wire for stage.
+     */
+    @java.lang.Override public int getStageValue() {
+      return stage_;
+    }
+    /**
+     * <pre>
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * </pre>
+     *
+     * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+     * @param value The enum numeric value on the wire for stage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setStageValue(int value) {
+      stage_ = value;
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * </pre>
+     *
+     * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+     * @return The stage.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealStage getStage() {
+      com.toptomcruise.missy.v2.DealStage result = com.toptomcruise.missy.v2.DealStage.forNumber(stage_);
+      return result == null ? com.toptomcruise.missy.v2.DealStage.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * </pre>
+     *
+     * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+     * @param value The stage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setStage(com.toptomcruise.missy.v2.DealStage value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000010;
+      stage_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+     * </pre>
+     *
+     * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearStage() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      stage_ = 0;
       onChanged();
       return this;
     }

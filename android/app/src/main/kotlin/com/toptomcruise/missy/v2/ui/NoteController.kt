@@ -85,7 +85,7 @@ internal class NoteController(
             brandName = brand.brandDisplayName,
             noteId = noteId,
             initialText = note?.title.orEmpty(),
-            initialDate = note?.date ?: today(),
+            initialDate = if (note == null) today() else note.date.takeUnless { note.undated },
             today = today(),
             online = online(),
         )
@@ -108,7 +108,7 @@ internal class NoteController(
         rebuild()
     }
 
-    fun submit(text: String, date: LocalDate) {
+    fun submit(text: String, date: LocalDate?) {
         val data = repository() ?: return
         val open = editor ?: return
         if (open.busy || !online() || open.conflict?.latest == null && open.conflict != null) return
@@ -116,7 +116,7 @@ internal class NoteController(
         val base = editorRevision
         send("save|${open.dealId}|$noteId|$base|$date|${text.trim()}", "紀錄沒有存成") { mutationId ->
             if (noteId == null) {
-                data.timeline.addNote(open.dealId, text, date, today(), mutationId)
+                data.timeline.addNote(open.dealId, text, date ?: today(), today(), mutationId)
             } else {
                 data.timeline.editNote(noteId, text, date, today(), base, mutationId)
             }

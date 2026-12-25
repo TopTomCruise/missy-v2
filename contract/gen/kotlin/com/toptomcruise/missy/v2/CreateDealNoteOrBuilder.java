@@ -48,4 +48,14 @@ public interface CreateDealNoteOrBuilder extends
    */
   com.google.protobuf.ByteString
       getOccurredOnBytes();
+
+  /**
+   * <pre>
+   * 票 #443
+   * </pre>
+   *
+   * <code>bool imported = 4 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  boolean getImported();
 }

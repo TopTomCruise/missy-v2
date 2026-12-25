@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package missy.v2;
 
+import "missy/v2/deal.proto";
+
 // 票 #442：匯入名單。雲端只「看懂」，不寫任何資料；寫入由手機走既有的新增品牌、聯絡人、備註。
 // 手機送出前把電話換成「〔電話N〕」、其他長串數字換成「〔號碼N〕」，對照表只留手機。
 // 回應裡的每一個字串都是請求裡那幾列原文的一段；電話只回代號。
@@ -15,6 +17,8 @@ message BrandImportRow {
 // POST /v1/brand-imports/analyze。最多 300 列。
 message BrandImportRequest {
   repeated BrandImportRow rows = 1;
+  // 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+  bool with_deals = 2;
 }
 
 message BrandImportContact {
@@ -30,12 +34,29 @@ message BrandImportNote {
   string text = 2;
 }
 
+// 票 #443：一次往來，或一件接下來要做的事。text 是原文的一段；date 是同一列裡寫日期的那幾個字，
+// 換算成哪一天由手機做；原文沒寫就空。
+message BrandImportEntry {
+  int32 row = 1;
+  string text = 2;
+  string date = 3;
+}
+
+// 票 #443：檔案寫到的一個在談的案子。沒寫案名 name 就是空字串；沒寫階段就是 UNSPECIFIED。
+message BrandImportDeal {
+  string name = 1;
+  DealStage stage = 2;
+  repeated BrandImportEntry notes = 3; // 往來
+  repeated BrandImportEntry todos = 4;
+}
+
 message BrandImportCompany {
   string name = 1;
   repeated int32 rows = 2;
   repeated BrandImportContact contacts = 3;
   repeated BrandImportNote notes = 4;
   bool unsure = 5; // 名字像、但看不出是不是同一家
+  repeated BrandImportDeal deals = 6; // 票 #443；request.with_deals 才回
 }
 
 message BrandImportResponse {

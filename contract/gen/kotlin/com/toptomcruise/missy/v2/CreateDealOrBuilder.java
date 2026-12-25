@@ -58,4 +58,23 @@ public interface CreateDealOrBuilder extends
    * @return The reuseUnnamed.
    */
   boolean getReuseUnnamed();
+
+  /**
+   * <pre>
+   * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+   * </pre>
+   *
+   * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+   * @return The enum numeric value on the wire for stage.
+   */
+  int getStageValue();
+  /**
+   * <pre>
+   * 票 #443：匯入名單照檔案寫的階段建立。是起始值，不另記一筆階段紀錄、版本仍是 1。
+   * </pre>
+   *
+   * <code>.missy.v2.DealStage stage = 5 [json_name = "stage"];</code>
+   * @return The stage.
+   */
+  com.toptomcruise.missy.v2.DealStage getStage();
 }

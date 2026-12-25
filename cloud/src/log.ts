@@ -40,6 +40,7 @@ export type RouteName =
   | "deal_note_create"
   | "deal_note_edit"
   | "deal_note_delete"
+  | "deal_note_undo_create"
   | "deal_update_create"
   | "deal_update_list"
   | "deal_update_apply"

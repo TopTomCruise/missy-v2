@@ -96,4 +96,48 @@ public interface BrandImportCompanyOrBuilder extends
    * @return The unsure.
    */
   boolean getUnsure();
+
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.BrandImportDeal> 
+      getDealsList();
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandImportDeal getDeals(int index);
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  int getDealsCount();
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.BrandImportDealOrBuilder> 
+      getDealsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #443；request.with_deals 才回
+   * </pre>
+   *
+   * <code>repeated .missy.v2.BrandImportDeal deals = 6 [json_name = "deals"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandImportDealOrBuilder getDealsOrBuilder(
+      int index);
 }

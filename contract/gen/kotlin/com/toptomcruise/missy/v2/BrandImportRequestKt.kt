@@ -102,6 +102,31 @@ public object BrandImportRequestKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandImportRow, RowsProxy>.clear() {
       _builder.clearRows()
     }
+
+    /**
+     * ```
+     * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+     * ```
+     *
+     * `bool with_deals = 2 [json_name = "withDeals"];`
+     */
+    public var withDeals: kotlin.Boolean
+      @kotlin.jvm.JvmName("getWithDeals")
+        get() = _builder.withDeals
+      @kotlin.jvm.JvmName("setWithDeals")
+        set(value) {
+        _builder.withDeals = value
+      }
+    /**
+     * ```
+     * 票 #443：手機認得商機、往來與待辦。沒帶就照 #442 全部放 notes，舊版手機才不會掉字。
+     * ```
+     *
+     * `bool with_deals = 2 [json_name = "withDeals"];`
+     */
+    public fun clearWithDeals() {
+      _builder.clearWithDeals()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

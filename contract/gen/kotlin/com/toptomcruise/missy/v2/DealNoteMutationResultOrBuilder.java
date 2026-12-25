@@ -63,4 +63,24 @@ public interface DealNoteMutationResultOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealNoteOrBuilder getNotesOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #443：只有新增紀錄回；重送拿回同一個，整批復原認這個
+   * </pre>
+   *
+   * <code>string created_note_id = 4 [json_name = "createdNoteId"];</code>
+   * @return The createdNoteId.
+   */
+  java.lang.String getCreatedNoteId();
+  /**
+   * <pre>
+   * 票 #443：只有新增紀錄回；重送拿回同一個，整批復原認這個
+   * </pre>
+   *
+   * <code>string created_note_id = 4 [json_name = "createdNoteId"];</code>
+   * @return The bytes for createdNoteId.
+   */
+  com.google.protobuf.ByteString
+      getCreatedNoteIdBytes();
 }

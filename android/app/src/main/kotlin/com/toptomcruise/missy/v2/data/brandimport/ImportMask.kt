@@ -123,7 +123,9 @@ private fun fold(source: String): Folded {
 
 private val CANDIDATE = Regex("〔(?:電話|號碼)\\d+〕|(?:\\+ ?)?\\(?\\d(?:[ \\t\\-.()/_~+,、|*\\r\\n]{0,4}\\d)*")
 private val LIST_SEPARATOR = setOf(',', '、', '|', '/', '\n')
-private val DATE = Regex("(?:19|20)\\d\\d[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])(?: \\d{1,2})?")
+/** 西元或民國年（115/11/28 是日期不是電話）。 */
+private const val YEAR = "(?:(?:19|20)\\d\\d|1[01]\\d)"
+private val DATE = Regex("$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])(?: \\d{1,2})?")
 private val EXTENSION = Regex("^ {0,2}(?:分機|轉接|轉|ext\\.?|#) {0,2}\\d{1,6}", RegexOption.IGNORE_CASE)
 private val PHONE_LABEL = Regex("(?:電話|手機|市話|聯絡|tel|phone|mobile)[是:.]? {0,3}$", RegexOption.IGNORE_CASE)
 private val ID_LABEL = Regex("(?:(?:統編|統一編號)(?:號碼)?|帳號|匯款|訂單|單號)[是:#]? {0,3}$")
@@ -151,7 +153,7 @@ private fun spans(source: String): List<Span> {
             if (first < from) continue
             val value = text.substring(first, last + 1)
             val digits = value.filter(Char::isDigit)
-            if (digits.length < 6 || DATE.matches(value)) continue
+            if (digits.length < 6 || DATE.matches(value) || DATE_RANGE.matches(value)) continue
             val before = text.substring(maxOf(0, first - 12), first)
             val extension = EXTENSION.find(text.substring(last + 1))
             val end = if (extension == null) last else last + extension.value.length
@@ -163,6 +165,9 @@ private fun spans(source: String): List<Span> {
 }
 
 private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
+    val dateSpans = DATE_SPAN_IN_RUN.findAll(text.substring(range.first, range.last + 1))
+        .map { (range.first + it.range.first)..(range.first + it.range.last) }
+        .toList()
     val out = mutableListOf<Pair<Int, Int>>()
     var start = range.first
     var lastDigit = range.first
@@ -179,7 +184,9 @@ private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
             }
             digits += 1
             lastDigit = at
-        } else if (char in LIST_SEPARATOR && digits >= 8) {
+        } else if (dateSpans.any { at in it }) {
+            continue
+        } else if (char in LIST_SEPARATOR && (digits >= 8 || dateSpans.any { it.last + 1 == at })) {
             cut = true
         } else if (isBreak(char) && splitsHere(text.substring(start, lastDigit + 1), text.substring(at + 1))) {
             cut = true
@@ -191,9 +198,14 @@ private fun pieces(text: String, range: IntRange): List<Pair<Int, Int>> {
 
 private fun isBreak(char: Char) = char.isWhitespace() || char == '、' || char == ',' || char == '|'
 
+private const val DAY = "(?:3[01]|[12]\\d|0?[1-9])"
 private const val MONTH_DAY = "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])"
-private const val FULL_DATE = "(?:19|20)\\d\\d[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
-private val DATE_TOKEN = Regex("$FULL_DATE|$MONTH_DAY")
+private const val FULL_DATE = "$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
+/** 檔期起訖（11/28-12/3、2026/11/28-2026/12/3、2026/11/28-12/3、2026/12/5-7）是日期不是號碼。 */
+private const val SPAN_OF_DATES = "(?:$FULL_DATE|$MONTH_DAY) ?[\\-~] ?(?:$FULL_DATE|$MONTH_DAY|$DAY)"
+private val DATE_RANGE = Regex(SPAN_OF_DATES)
+private val DATE_TOKEN = Regex("$SPAN_OF_DATES|$FULL_DATE|$MONTH_DAY")
+private val DATE_SPAN_IN_RUN = Regex("(?<!\\d)(?:$SPAN_OF_DATES|$FULL_DATE|$MONTH_DAY)(?!\\d)")
 private val DATE_OR_TIME_AHEAD = Regex("^[\\s、,|]*(?:(?:$FULL_DATE|$MONTH_DAY)(?!\\d)|\\d{1,2}:\\d\\d)")
 private val MOBILE_AHEAD = Regex("^[\\s、,|]*(?:09\\d\\d[ \\-.]?\\d{3}[ \\-.]?\\d{3}|\\+ ?886)")
 private val TOKEN_BREAK = Regex("[\\s、,|]+")
