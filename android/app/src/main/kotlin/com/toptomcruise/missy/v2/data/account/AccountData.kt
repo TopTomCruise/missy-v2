@@ -101,6 +101,7 @@ class AccountData internal constructor(
             GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED,
             GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED,
             GmailConnectionState.GMAIL_CONNECTION_STATE_UNSPECIFIED,
+            GmailConnectionState.UNRECOGNIZED,
             -> false
             null -> null
         }
