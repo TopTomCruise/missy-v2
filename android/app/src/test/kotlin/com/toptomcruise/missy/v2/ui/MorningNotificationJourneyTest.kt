@@ -4,9 +4,17 @@ import android.Manifest
 import android.app.Notification
 import android.os.Looper
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftState
+import com.toptomcruise.missy.v2.Summary
 import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.MorningBrief
 import com.toptomcruise.missy.v2.MorningBriefItem
@@ -16,6 +24,7 @@ import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -162,6 +171,82 @@ class MorningNotificationJourneyTest : AccountSwitchTestBase() {
         assertTrue("明天 07:30 再叫醒", alarms().any { it.triggerAtTime == at(7, 30, "2025-12-19") })
     }
 
+    @Test
+    fun 首頁停在下面的草稿時點早上那一則_看得到今天先追() {
+        val account = homeScrolledToLastDraft()
+        compose.onNodeWithTag("brief-card:item_a").assertIsNotDisplayed()
+
+        tapMorningNotice(account)
+
+        compose.onNodeWithTag("brief-card:item_a").assertIsDisplayed()
+    }
+
+    @Test
+    fun 昨晚從首頁下面點開草稿就放著_早上點通知看得到今天先追() {
+        val account = homeScrolledToLastDraft()
+        compose.onNodeWithTag(lastDraft()).performClick()
+        waitTag("missy-screen:Draft")
+
+        tapMorningNotice(account)
+
+        compose.onNodeWithTag("brief-card:item_a").assertIsDisplayed()
+    }
+
+    @Test
+    fun 對話面板開著時點早上那一則_面板收起看得到今天先追() {
+        val account = startApp(at(6, 0)).currentAccount()
+        seedBrief(account)
+        launch()
+        waitTag("brief-card:item_a")
+        onScreen { openMissy() }
+        assertTrue("面板先開著", presenter().ui.value.missy != null)
+
+        tapMorningNotice(account)
+
+        compose.waitForIdle()
+        assertNull(presenter().ui.value.missy)
+    }
+
+    private fun homeScrolledToLastDraft(): AccountData {
+        val account = startApp(at(6, 0)).currentAccount()
+        seedBrief(account)
+        for (index in 1..6) {
+            val draft = Draft.newBuilder().setWorkspaceId("ws_jia").setDraftId("draft_$index").setRecordingId("rec_$index").setRevision(1)
+                .setState(DraftState.DRAFT_STATE_READY)
+                .setSummary(Summary.newBuilder().setConclusion("想先試兩家門市。"))
+                .build()
+            runBlocking { retryBusy { account.vault.saveDraft(draft) } }
+        }
+        launch()
+        waitTag("brief-card:item_a")
+        waitTag("draft-card:draft_1")
+        compose.onNodeWithTag("brief-card:item_a").assertIsDisplayed()
+        compose.onNodeWithTag(lastDraft()).performScrollTo()
+        return account
+    }
+
+    private fun lastDraft(): String =
+        (1..6).map { "draft-card:draft_$it" }.maxBy { compose.onNodeWithTag(it).fetchSemanticsNode().positionInRoot.y }
+
+    private fun tapMorningNotice(account: AccountData) {
+        clock.now = at(7, 30)
+        alarm(account)
+        requireNotNull(activity).newIntent(shadowOf(morning().single().contentIntent).savedIntent)
+        waitTag("missy-screen:Home")
+    }
+
+    @Test
+    fun 程序被系統關掉_隔天七點半才被鬧鐘叫醒也會響() {
+        val app = startApp(at(20, 0, "2025-12-17"))
+        seedBrief(app.currentAccount())
+        alarm(app.currentAccount())
+        clock.now = at(7, 30)
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_jia")
+        alarm(restarted.currentAccount())
+        assertEquals("今天先追 2\u00A0家", morning().single().extras.getString(Notification.EXTRA_TITLE))
+    }
+
     // ---------------------------------------------------------------- 場景
 
     private fun startApp(now: Long): AppContainer {
@@ -181,9 +266,8 @@ class MorningNotificationJourneyTest : AccountSwitchTestBase() {
             .addItems(item("b", "小島餐飲", "沒有下一步", "約老闆談價格"))
             .build()
         for (id in listOf("a", "b")) {
-            account.vault.saveDeal(
-                Deal.newBuilder().setWorkspaceId("ws_jia").setDealId("deal_$id").setBrandId("brand_$id").setShortName("案").setRevision(1).build(),
-            )
+            val deal = Deal.newBuilder().setWorkspaceId("ws_jia").setDealId("deal_$id").setBrandId("brand_$id").setShortName("案").setRevision(1).build()
+            runBlocking { retryBusy { account.vault.saveDeal(deal) } }
         }
     }
 

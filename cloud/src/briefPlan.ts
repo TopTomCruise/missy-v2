@@ -134,11 +134,11 @@ export function grounded(sentence: string, material: string): boolean {
 
 /** 模型的理由用不了時，程式照事實寫一句；卡片本身就是那件待辦時不再抄它的原文。 */
 export function factReason(candidate: BriefCandidate, cardTodoId = ""): string {
+  // 卡片本身就是那件逾期的待辦：講它自己的天數，不換成另一件的原文。
+  const card = candidate.todos.find((todo) => todo.todoId === cardTodoId && todo.overdueDays > 0);
+  if (card !== undefined) return `逾期 ${card.overdueDays} 天`;
   const overdue = [...candidate.todos].filter((todo) => todo.added && todo.overdueDays > 0).sort((a, b) => b.overdueDays - a.overdueDays)[0];
-  if (overdue !== undefined) {
-    const what = overdue.todoId === cardTodoId ? "" : `「${oneLine(overdue.text, 20)}」`;
-    return `${what}逾期 ${overdue.overdueDays} 天`;
-  }
+  if (overdue !== undefined) return `「${oneLine(overdue.text, 20)}」逾期 ${overdue.overdueDays} 天`;
   if (candidate.closePassedDays > 0) return `預期成交日過了 ${candidate.closePassedDays} 天`;
   if (candidate.quietDays !== null && candidate.quietDays > 0) return `${candidate.quietDays} 天沒有新往來`;
   return candidate.todos.some((todo) => todo.added) ? "還沒結束，今天看一下進度" : "還沒有下一步";

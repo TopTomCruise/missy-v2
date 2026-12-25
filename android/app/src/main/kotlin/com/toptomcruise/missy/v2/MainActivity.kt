@@ -14,6 +14,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.toptomcruise.missy.v2.data.AppContainer
@@ -24,6 +25,8 @@ import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.DraftTab
+import com.toptomcruise.missy.v2.ui.HomeTopRequest
+import com.toptomcruise.missy.v2.ui.LocalHomeTopRequest
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import com.toptomcruise.missy.v2.ui.T1Screen
@@ -77,6 +80,8 @@ class MainActivity : ComponentActivity() {
         session.gmailAuthContinuation = null
         if (continuation != null && continuation.isActive) continuation.resume(result.data)
     }
+
+    private val homeTop = HomeTopRequest()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,13 +149,15 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MissyTheme {
-                T1AccountHost(container.accounts, presenter) {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", packageName, null),
-                        ),
-                    )
+                CompositionLocalProvider(LocalHomeTopRequest provides homeTop) {
+                    T1AccountHost(container.accounts, presenter) {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -222,11 +229,14 @@ class MainActivity : ComponentActivity() {
         presenter.openTodoFromNotification(todoId)
     }
 
-    /** 早上那一則回首頁看「今天先追」與今天到期的；正在錄音時留在錄音頁。 */
+    /** 早上那一則回首頁看「今天先追」與今天到期的：收起對話面板、捲回最上面；正在錄音時留在錄音頁。 */
     private fun openHomeFromNotification(intent: Intent?) {
         if (!notificationOpensHome(intent)) return
         intent?.removeExtra(ReminderNotifier.EXTRA_OPEN_HOME)
-        if (presenter.ui.value.screen != T1Screen.Recording) presenter.backHome()
+        if (presenter.ui.value.screen == T1Screen.Recording) return
+        presenter.closeMissy()
+        presenter.backHome()
+        homeTop.pending = true
     }
 
     /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */

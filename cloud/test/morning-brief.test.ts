@@ -112,6 +112,16 @@ describe("挑誰交給模型，存在與否由程式對", () => {
     ]);
   });
 
+  it("同一案有兩件逾期：卡片的理由講卡片這一件，不換成另一件", async () => {
+    const { context, late, todoId } = await threeDeals();
+    await context.todo(late.dealId, "寄報價單", "2030-03-05");
+    stubModel(() => [{ dealId: late.dealId, reason: "逾期 2 天", nextStep: "寄案例給他", todoId }]);
+
+    await overnight(context);
+
+    expect((await context.brief()).items?.map((item) => [item.reason, item.nextStep])).toEqual([["逾期 2 天", "寄案例給他"]]);
+  });
+
   it("給模型的事實是程式算好的：有沒有下一步、最後往來、逾期、預期成交日過了沒", async () => {
     const { context, quiet, late } = await threeDeals();
     await context.expectedClose(quiet.dealId, "2030-03-01");
