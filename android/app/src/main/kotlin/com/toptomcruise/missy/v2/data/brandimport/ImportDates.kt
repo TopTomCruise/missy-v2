@@ -51,30 +51,46 @@ fun importDate(raw: String, today: LocalDate): LocalDate? = dateTokens(folded(ra
 private val TRAILING_GAP = Regex("^[ \\t:(\\[【]*$")
 private val TRAILING_END = Regex("^ ?(?:\\(.\\))? ?(?:以前|之前|前)?[)\\]】]?\\s*(?:$|[;,。、\\n|/])")
 
+/** 整格就是一個日期（後面頂多帶星期、時間、「前」）：日期欄、期限欄。 */
+private val DATE_CELL_TAIL = Regex("^ ?(?:\\(.\\))? ?(?:\\d{1,2}:\\d\\d(?::\\d\\d)?)? ?(?:以前|之前|前)?\\s*$")
+
+private fun dateCell(cell: String, today: LocalDate): LocalDate? {
+    val token = dateTokens(cell, today).singleOrNull() ?: return null
+    val alone = cell.substring(0, token.range.first).isBlank() && DATE_CELL_TAIL.matches(cell.substring(token.range.last + 1))
+    return token.date.takeIf { alone }
+}
+
 /**
- * 模型說這一段的日期是 [raw]，程式核對過才用，對不上就留空：
- * 段落自己寫了日期，只能是那幾個之一；段落沒寫，看同一格裡緊接在後或最靠近的前一個；
- * 那一格完全沒有日期，才用同一列別格寫的。
+ * 模型說這一段的日期是 [raw]，程式核對過才用，對不上就留空。認得的寫法：段落裡自己寫的；
+ * 同一格裡緊接在後或最靠近的前一個；同一列的日期欄（段落自己開頭、或同一格前面已經
+ * 寫了日期的不算，那一段有自己的日期）。那一格完全沒有日期，才用同一列別格裡寫的。
  */
 internal fun entryDate(raw: String, text: String, cells: List<String>, today: LocalDate): String {
     val wanted = importDate(raw, today) ?: return ""
     val answer = wanted.toString()
-    val own = dateTokens(folded(text), today)
-    if (own.isNotEmpty()) return if (own.any { it.date == wanted }) answer else ""
+    val written = folded(text)
+    val own = dateTokens(written, today)
+    if (own.any { it.date == wanted }) return answer
 
-    val letters = folded(text).filterNot(Char::isWhitespace)
+    val letters = written.filterNot(Char::isWhitespace)
     if (letters.isEmpty()) return ""
     val loose = Regex(letters.map { Regex.escape(it.toString()) }.joinToString("\\s*"))
     val whole = cells.map(::folded)
-    val (cell, at) = whole.firstNotNullOfOrNull { cell -> loose.find(cell)?.let { cell to it.range } } ?: return ""
-    val tokens = dateTokens(cell, today)
-    if (tokens.isEmpty()) {
-        val squeezedRaw = folded(raw).filterNot(Char::isWhitespace)
-        return if (whole.any { squeezedRaw in it.filterNot(Char::isWhitespace) }) answer else ""
+    val leadsWithDate = own.firstOrNull()?.let { written.substring(0, it.range.first).none(Char::isLetterOrDigit) } == true
+    val column = !leadsWithDate && whole.any { dateCell(it, today) == wanted }
+    val squeezedRaw = folded(raw).filterNot(Char::isWhitespace)
+
+    fun fits(cell: String, at: IntRange): Boolean {
+        val tokens = dateTokens(cell, today)
+        val before = tokens.lastOrNull { it.range.last < at.first }
+        if (before == null && column) return true
+        if (own.isNotEmpty()) return false
+        if (tokens.isEmpty()) return whole.any { squeezedRaw in it.filterNot(Char::isWhitespace) }
+        val trailing = tokens.firstOrNull { it.range.first > at.last }?.takeIf {
+            TRAILING_GAP.matches(cell.substring(at.last + 1, it.range.first)) && TRAILING_END.containsMatchIn(cell.substring(it.range.last + 1))
+        }
+        return (trailing ?: before)?.date == wanted
     }
-    val trailing = tokens.firstOrNull { it.range.first > at.last }?.takeIf {
-        TRAILING_GAP.matches(cell.substring(at.last + 1, it.range.first)) && TRAILING_END.containsMatchIn(cell.substring(it.range.last + 1))
-    }
-    val nearest = trailing ?: tokens.lastOrNull { it.range.last < at.first }
-    return if (nearest?.date == wanted) answer else ""
+    // 同樣的字可能寫了好幾次（流水帳的「電話聯絡」），每一處都看。
+    return if (whole.any { cell -> loose.findAll(cell).any { fits(cell, it.range) } }) answer else ""
 }

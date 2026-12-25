@@ -181,8 +181,10 @@ fun readImport(
         fun entry(sentEntry: BrandImportEntry): ImportedEntry? {
             val row = own.firstOrNull { it.row == sentEntry.row } ?: return null
             if (!within(sentEntry.text, row)) return null
-            val date = entryDate(sentEntry.date, sentEntry.text, row.cells, today)
-            return ImportedEntry(mask.unmask(sentEntry.text.trim()), date)
+            val text = mask.unmask(sentEntry.text.trim())
+            // 打成一串的日期（20261105）送出去是代號：換回原字再算。
+            val cells = rows.first { it.row == row.row }.cells
+            return ImportedEntry(text, entryDate(mask.unmask(sentEntry.date), text, cells, today))
         }
         val talks = company.dealsList.map { deal ->
             val row = own.firstOrNull { within(deal.name, it) }
@@ -208,6 +210,8 @@ fun readImport(
             if (first != null && first.companyPhone.isEmpty() && !isMobile(number)) contacts[0] = first.with(number)
             else contacts.add(ImportedContact("").with(number))
         }
+        // 打成一串的日期已經進了日期欄，不算沒帶上的號碼。
+        val dated = talks.flatMap { it.notes + it.todos }.mapTo(mutableSetOf()) { it.date }
         claimed += own.map { it.row }
         items += ImportItem(
             id = items.size,
@@ -216,7 +220,7 @@ fun readImport(
             note = clipNote(notes.map { cloudSafe(mask.unmask(it)) }.filter { it.isNotEmpty() }.distinct().joinToString("\n")),
             unsure = company.unsure,
             sheet = rows.firstOrNull { it.row == source.row }?.sheet.orEmpty(),
-            heldNumbers = unplaced(mentioned, contacts),
+            heldNumbers = unplaced(mentioned, contacts).filterNot { number -> importDate(number, today)?.let { "$it" in dated } == true },
             deals = talks.map { it.writable(today) },
             sources = own.map { row -> row.cells.filter(String::isNotEmpty).joinToString(" ") },
         )

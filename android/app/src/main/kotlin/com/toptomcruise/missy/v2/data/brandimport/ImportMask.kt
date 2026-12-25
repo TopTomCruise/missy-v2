@@ -153,7 +153,7 @@ private fun spans(source: String): List<Span> {
             if (first < from) continue
             val value = text.substring(first, last + 1)
             val digits = value.filter(Char::isDigit)
-            if (digits.length < 6 || DATE.matches(value)) continue
+            if (digits.length < 6 || DATE.matches(value) || DATE_RANGE.matches(value)) continue
             val before = text.substring(maxOf(0, first - 12), first)
             val extension = EXTENSION.find(text.substring(last + 1))
             val end = if (extension == null) last else last + extension.value.length
@@ -195,7 +195,10 @@ private fun isBreak(char: Char) = char.isWhitespace() || char == '、' || char =
 
 private const val MONTH_DAY = "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])"
 private const val FULL_DATE = "$YEAR[\\-/.](?:0?[1-9]|1[0-2])[\\-/.](?:0?[1-9]|[12]\\d|3[01])"
-private val DATE_TOKEN = Regex("$FULL_DATE|$MONTH_DAY")
+/** 檔期起訖（11/28-12/3）是日期不是號碼。 */
+private const val SPAN_OF_DATES = "(?:$FULL_DATE|$MONTH_DAY) ?[\\-~] ?(?:$FULL_DATE|$MONTH_DAY)"
+private val DATE_RANGE = Regex(SPAN_OF_DATES)
+private val DATE_TOKEN = Regex("$SPAN_OF_DATES|$FULL_DATE|$MONTH_DAY")
 private val DATE_OR_TIME_AHEAD = Regex("^[\\s、,|]*(?:(?:$FULL_DATE|$MONTH_DAY)(?!\\d)|\\d{1,2}:\\d\\d)")
 private val MOBILE_AHEAD = Regex("^[\\s、,|]*(?:09\\d\\d[ \\-.]?\\d{3}[ \\-.]?\\d{3}|\\+ ?886)")
 private val TOKEN_BREAK = Regex("[\\s、,|]+")
