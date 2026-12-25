@@ -271,6 +271,8 @@ class T1CatalogRenderTest {
         T1StateId.CALL_C7 -> "沒有網路，連上後再試"
         T1StateId.K32 -> "雲端現在的內容"
         T1StateId.K33 -> "晴禾選品"
+        T1StateId.K34 -> "加入 35 家"
+        T1StateId.K35 -> "加入了 3 家"
         T1StateId.S34 -> "階段紀錄"
         T1StateId.S35 -> "清除"
         T1StateId.S36 -> "略過"

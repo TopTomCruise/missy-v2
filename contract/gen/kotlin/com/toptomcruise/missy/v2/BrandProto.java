@@ -91,35 +91,35 @@ public final class BrandProto {
       "uf.TimestampR\tupdatedAt\022\022\n\004note\030\007 \001(\tR\004n" +
       "ote\"W\n\tBrandList\022!\n\014workspace_id\030\001 \001(\tR\013" +
       "workspaceId\022\'\n\006brands\030\002 \003(\0132\017.missy.v2.B" +
-      "randR\006brands\"V\n\022CreateBrandRequest\022\035\n\nre" +
+      "randR\006brands\"j\n\022CreateBrandRequest\022\035\n\nre" +
       "quest_id\030\001 \001(\tR\trequestId\022!\n\014display_nam" +
-      "e\030\002 \001(\tR\013displayName\"2\n\025UndoCreateBrandR" +
-      "esult\022\031\n\010brand_id\030\001 \001(\tR\007brandId\"c\n\013Rena" +
-      "meBrand\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mut" +
-      "ationRefR\010mutation\022!\n\014display_name\030\002 \001(\t" +
-      "R\013displayName\"U\n\014SetBrandNote\0221\n\010mutatio" +
-      "n\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutation" +
-      "\022\022\n\004note\030\002 \001(\tR\004note\"\344\001\n\020AssignDraftBran" +
-      "d\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.MutationR" +
-      "efR\010mutation\0227\n\006target\030\002 \001(\0162\037.missy.v2." +
-      "BrandAssignmentTargetR\006target\022\031\n\010brand_i" +
-      "d\030\003 \001(\tR\007brandId\022!\n\014display_name\030\004 \001(\tR\013" +
-      "displayName\022&\n\017restore_deal_id\030\005 \001(\tR\rre" +
-      "storeDealId\"i\n\023BrandMutationResult\022+\n\007re" +
-      "ceipt\030\001 \001(\0132\021.missy.v2.ReceiptR\007receipt\022" +
-      "%\n\005brand\030\002 \001(\0132\017.missy.v2.BrandR\005brand\"\301" +
-      "\001\n\025BrandAssignmentResult\022+\n\007receipt\030\001 \001(" +
-      "\0132\021.missy.v2.ReceiptR\007receipt\022%\n\005brand\030\002" +
-      " \001(\0132\017.missy.v2.BrandR\005brand\022*\n\021previous" +
-      "_brand_id\030\003 \001(\tR\017previousBrandId\022(\n\020prev" +
-      "ious_deal_id\030\004 \001(\tR\016previousDealId*\223\001\n\025B" +
-      "randAssignmentTarget\022\'\n#BRAND_ASSIGNMENT" +
-      "_TARGET_UNSPECIFIED\020\000\022*\n&BRAND_ASSIGNMEN" +
-      "T_TARGET_EXISTING_BRAND\020\001\022%\n!BRAND_ASSIG" +
-      "NMENT_TARGET_NEW_BRAND\020\002Bh\n\031com.toptomcr" +
-      "uise.missy.v2B\nBrandProtoP\001\242\002\003MXX\252\002\010Miss" +
-      "y.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002" +
-      "\tMissy::V2b\006proto3"
+      "e\030\002 \001(\tR\013displayName\022\022\n\004note\030\003 \001(\tR\004note" +
+      "\"2\n\025UndoCreateBrandResult\022\031\n\010brand_id\030\001 " +
+      "\001(\tR\007brandId\"c\n\013RenameBrand\0221\n\010mutation\030" +
+      "\001 \001(\0132\025.missy.v2.MutationRefR\010mutation\022!" +
+      "\n\014display_name\030\002 \001(\tR\013displayName\"U\n\014Set" +
+      "BrandNote\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.M" +
+      "utationRefR\010mutation\022\022\n\004note\030\002 \001(\tR\004note" +
+      "\"\344\001\n\020AssignDraftBrand\0221\n\010mutation\030\001 \001(\0132" +
+      "\025.missy.v2.MutationRefR\010mutation\0227\n\006targ" +
+      "et\030\002 \001(\0162\037.missy.v2.BrandAssignmentTarge" +
+      "tR\006target\022\031\n\010brand_id\030\003 \001(\tR\007brandId\022!\n\014" +
+      "display_name\030\004 \001(\tR\013displayName\022&\n\017resto" +
+      "re_deal_id\030\005 \001(\tR\rrestoreDealId\"i\n\023Brand" +
+      "MutationResult\022+\n\007receipt\030\001 \001(\0132\021.missy." +
+      "v2.ReceiptR\007receipt\022%\n\005brand\030\002 \001(\0132\017.mis" +
+      "sy.v2.BrandR\005brand\"\301\001\n\025BrandAssignmentRe" +
+      "sult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Receipt" +
+      "R\007receipt\022%\n\005brand\030\002 \001(\0132\017.missy.v2.Bran" +
+      "dR\005brand\022*\n\021previous_brand_id\030\003 \001(\tR\017pre" +
+      "viousBrandId\022(\n\020previous_deal_id\030\004 \001(\tR\016" +
+      "previousDealId*\223\001\n\025BrandAssignmentTarget" +
+      "\022\'\n#BRAND_ASSIGNMENT_TARGET_UNSPECIFIED\020" +
+      "\000\022*\n&BRAND_ASSIGNMENT_TARGET_EXISTING_BR" +
+      "AND\020\001\022%\n!BRAND_ASSIGNMENT_TARGET_NEW_BRA" +
+      "ND\020\002Bh\n\031com.toptomcruise.missy.v2B\nBrand" +
+      "ProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mi" +
+      "ssy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -144,7 +144,7 @@ public final class BrandProto {
     internal_static_missy_v2_CreateBrandRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateBrandRequest_descriptor,
-        new java.lang.String[] { "RequestId", "DisplayName", });
+        new java.lang.String[] { "RequestId", "DisplayName", "Note", });
     internal_static_missy_v2_UndoCreateBrandResult_descriptor =
       getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_UndoCreateBrandResult_fieldAccessorTable = new
