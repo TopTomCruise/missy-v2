@@ -156,4 +156,19 @@ describe("先記下、再處理（mail_queue）", () => {
     expect(await queryRows(context, "SELECT message_id FROM mail_record")).toHaveLength(5);
     expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
   });
+
+  it("一封寄件備份一直讀不到：試滿 3 次就放掉，不會讓陌生信每分鐘無限重抓", async () => {
+    const context = await mailSetup();
+    context.gmail.mails = [
+      { id: "bad_sent", at: "2030-03-08T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "x@shop.example" } },
+      { id: "stranger", at: "2030-03-09T10:00:00", from: "someone@else.example", text: "陌生信" },
+    ];
+    context.gmail.intercept = (url) => (url.pathname.endsWith("/bad_sent") ? new Response("boom", { status: 500 }) : null);
+    await context.connect();
+    await drainAlarms(context, "2030-03-10T16:00:00");
+
+    expect(await queryRows(context, "SELECT message_id FROM mail_queue")).toEqual([]);
+    const sentTries = context.gmail.requests.filter((request) => request.includes("/bad_sent?")).length;
+    expect(sentTries).toBeLessThanOrEqual(3);
+  });
 });

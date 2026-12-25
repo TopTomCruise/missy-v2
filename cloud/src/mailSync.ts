@@ -243,7 +243,18 @@ async function handleSentMessage(
       : "disconnected";
   }
   const sent = meta.status === 200 ? readSentMetadata(meta.body) : null;
-  if (sent === null) return "unavailable";
+  if (sent === null) {
+    // 單封寄件備份一直讀不到時，試滿次數就放掉，避免整個陌生人佇列每分鐘重抓。
+    if (item.attempts + 1 >= MAX_MAIL_ITEM_ATTEMPTS) {
+      return session.write(() => {
+        markMailSeen(sql, item.messageId, nowMs);
+        finishMailQueueItem(sql, item.messageId, "sent");
+      })
+        ? "skipped"
+        : "disconnected";
+    }
+    return "unavailable";
+  }
   const saved = session.write(() => {
     recordSentMail(sql, {
       threadId: sent.threadId,

@@ -128,14 +128,18 @@ export function enqueueMailQueue(
   }
 }
 
-/** 撈現在到期要處理的信：收件匣永遠排在寄件備份前面。 */
+/** 撈現在到期要處理的信：還沒看過的收件匣 → 寄件備份 → 延後／重試的收件匣（避免陌生信塞滿 50 格餓死寄件備份）。 */
 export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQueueItem[] {
   return rowsOf(
     sql,
     `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms
        FROM mail_queue
       WHERE next_at <= ?
-      ORDER BY CASE kind WHEN 'inbox' THEN 0 ELSE 1 END, next_at ASC, enqueued_ms DESC, message_id ASC
+      ORDER BY CASE
+        WHEN kind = 'inbox' AND next_at = 0 THEN 0
+        WHEN kind = 'sent' THEN 1
+        ELSE 2
+      END, next_at ASC, enqueued_ms DESC, message_id ASC
       LIMIT ?`,
     nowMs,
     limit,
