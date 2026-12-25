@@ -126,8 +126,7 @@ export function materializeMailJudgement(raw: RawMailJudgement, constraint: Mail
       : raw.brandId !== null && knownBrands.has(raw.brandId)
         ? raw.brandId
         : null;
-  const cleaned = cleanMailSummary(raw.summary);
-  const summary = cleaned !== "" ? cleaned : oneLine(constraint.fallbackExcerpt.replace(LINK_OR_EMAIL, ""), MAX_SUMMARY_CHARS);
+  const summary = cleanMailSummary(raw.summary);
   return {
     isCustomer: true,
     brandId,

@@ -26,6 +26,7 @@ import {
   enqueueMailQueue,
   finishMailQueueItem,
   hasSentQueue,
+  isRememberedBrandSender,
   isSentRecipient,
   isSentThread,
   listBrandsForJudge,
@@ -312,7 +313,10 @@ async function handleInboxMessage(
     const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
     if (meta === null) return "unavailable";
     const knownMeta =
-      (meta.senderEmail !== "" && (brandsOfSender(sql, meta.senderEmail).length > 0 || isSentRecipient(sql, meta.senderEmail))) ||
+      (meta.senderEmail !== "" &&
+        (brandsOfSender(sql, meta.senderEmail).length > 0 ||
+          isSentRecipient(sql, meta.senderEmail) ||
+          isRememberedBrandSender(sql, meta.senderEmail))) ||
       isSentThread(sql, meta.threadId);
     if (!knownMeta) {
       if (fromQueue && deferUnknown) return "deferred";
