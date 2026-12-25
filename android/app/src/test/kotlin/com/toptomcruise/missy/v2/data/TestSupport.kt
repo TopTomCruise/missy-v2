@@ -900,6 +900,7 @@ class FakeCloudApi : CloudApi {
     val gmailConnectCalls = mutableListOf<GmailConnectCall>()
     var gmailDisconnectCalls: Int = 0
     var gmailGetCalls: Int = 0
+    @Volatile var gmailGetFailure: ApiException? = null
     /** 同一個 client_mutation_id 真的套用幾次（重送回同一結果不算）。 */
     var gmailAppliedCount: Int = 0
     var gmailCurrent: GmailConnection = notConnectedGmail()
@@ -937,6 +938,7 @@ class FakeCloudApi : CloudApi {
     override suspend fun gmailConnection(): GmailConnection {
         failIfExpired()
         gmailGetCalls++
+        gmailGetFailure?.let { throw it }
         gmailGetGate?.await()
         return gmailCurrent
     }

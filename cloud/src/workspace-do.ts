@@ -147,10 +147,22 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
-import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
+import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
-import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
+import {
+  applyPendingMailAction,
+  enforceGmailExpiry,
+  forgetMail,
+  gmailExpiryNotice,
+  lastMailOn,
+  listPendingMails,
+  mailMessages,
+  nextMailAlarmMs,
+  nextMailPurgeMs,
+  resetMailSyncOnConnect,
+  waitingMailsJson,
+} from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
@@ -219,7 +231,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
-import { expireGmail, loadGmailConnection, writeGmailAccessToken } from "./gmailStore";
+import { expireGmail, loadGmailConnection, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -1018,35 +1030,18 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 新連接直接覆蓋舊的（同一個 Google 帳號重新授權）；單一揮發性語句，不會留一半。 */
   async saveGmailConnection(ctx: WorkspaceContext, record: GmailConnectionRecord): Promise<GmailConnectionRecord> {
     this.authorize(ctx);
-    this.sql().exec(
-      `INSERT INTO gmail_connection (workspace_id, state, google_account_email, scopes_json, connected_at,
-                                     refresh_token_sealed, access_token_sealed, access_token_expires_at, client_mutation_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (workspace_id) DO UPDATE SET
-         state = excluded.state,
-         google_account_email = excluded.google_account_email,
-         scopes_json = excluded.scopes_json,
-         connected_at = excluded.connected_at,
-         refresh_token_sealed = excluded.refresh_token_sealed,
-         access_token_sealed = excluded.access_token_sealed,
-         access_token_expires_at = excluded.access_token_expires_at,
-         client_mutation_id = excluded.client_mutation_id`,
-      this.#workspaceId,
-      record.state,
-      record.googleAccountEmail,
-      JSON.stringify([...record.scopes]),
-      record.connectedAt,
-      record.refreshTokenSealed,
-      record.accessTokenSealed,
-      record.accessTokenExpiresAt,
-      record.clientMutationId,
-    );
-    const stored = loadGmailConnection(this.sql(), this.#workspaceId);
+    const stored = saveGmailConnectionRow(this.sql(), this.#workspaceId, record);
     if (stored === null) throw ApiError.notFound("找不到 Gmail 連接");
-    // 剛接上就去讀；重新連接時，舊那一版讀到一半的時間窗作廢、進度留著。
     resetMailSyncOnConnect(this.sql());
     await this.scheduleEarliestAlarm();
     return stored;
+  }
+
+  /** 票 #433：處理早報上的待確認來信按鈕（歸到品牌／新增品牌／不是客戶）。 */
+  async applyPendingMailAction(ctx: WorkspaceContext, mailId: string, raw: CheckedBody<typeof PendingMailActionSchema>, nowMs: number): Promise<{ readonly ok: true }> {
+    this.authorize(ctx);
+    const action = openBody(PendingMailActionSchema, raw);
+    return this.ctx.storage.transactionSync(() => applyPendingMailAction(this.sql(), mailId, action, nowMs, () => mintId("brand")));
   }
 
   /** 票 #433：給手機通知用的「正在等回覆的客戶來信」。 */
@@ -1730,7 +1725,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) return;
@@ -1744,6 +1739,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   async getMorningBrief(ctx: WorkspaceContext, nowMs: number): Promise<string> {
     this.authorize(ctx);
     ensureBriefScheduled(this.sql(), nowMs);
+    this.ctx.storage.transactionSync(() => enforceGmailExpiry(this.sql(), this.#workspaceId, nowMs));
     await this.scheduleEarliestAlarm();
     const { cards, snoozedTodoIds } = readBrief(this.sql(), nowMs);
     const items = cards.map(({ todoId, ...card }) => {
@@ -1751,7 +1747,14 @@ export class WorkspaceDO extends DurableObject<Env> {
       const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).one();
       return { ...card, todo: this.todoMessage(row, text(row, "draft_id")) };
     });
-    const brief = create(MorningBriefSchema, { workspaceId: this.#workspaceId, day: briefDay(nowMs), items, snoozedTodoIds });
+    const brief = create(MorningBriefSchema, {
+      workspaceId: this.#workspaceId,
+      day: briefDay(nowMs),
+      items,
+      snoozedTodoIds,
+      pendingMails: listPendingMails(this.sql()),
+      gmailExpiryNotice: gmailExpiryNotice(this.sql(), this.#workspaceId, nowMs),
+    });
     return JSON.stringify(toJson(MorningBriefSchema, brief));
   }
 

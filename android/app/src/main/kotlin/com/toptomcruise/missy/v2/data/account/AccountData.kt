@@ -79,6 +79,8 @@ class AccountData internal constructor(
         }
     }
 
+    private data class MailWake(val mails: List<WaitingMail>, val nextWakeMs: Long?)
+
     /**
      * 早上那一則要用到「今天先追」時先向雲端拿（最多等 [BRIEF_WAIT_MS]），再重算。
      * 拿不到照樣重算：到期待辦不等早報。
@@ -90,12 +92,16 @@ class AccountData internal constructor(
             val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
-        val gmailState = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
-            val fetch = scope.async(Dispatchers.IO) { runCatching { api.gmailConnection().state }.getOrNull() }
-            withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
-        } else {
-            null
-        }
+        val wake = checkMailWake()
+        rescheduleNow(wake.mails, wake.nextWakeMs)
+    }
+
+    /** 查 Gmail 連接狀態與等回覆清單；斷網時改看上次確認存進 Vault 的狀態，程序被關掉也能排重試。 */
+    private suspend fun checkMailWake(): MailWake {
+        val replies = mailReplies ?: return MailWake(emptyList(), null)
+        if (!surfaces.isCurrent(workspaceId)) return MailWake(emptyList(), null)
+        val stateFetch = scope.async(Dispatchers.IO) { runCatching { api.gmailConnection().state }.getOrNull() }
+        val gmailState = withTimeoutOrNull(MAIL_WAIT_MS) { stateFetch.await() }
         val gmailConnected = when (gmailState) {
             GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED -> true
             GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED,
@@ -105,24 +111,20 @@ class AccountData internal constructor(
             -> false
             null -> null
         }
-        val waitingResult: Pair<Boolean, List<WaitingMail>> = if (gmailConnected == true && mailReplies != null) {
-            val fetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
-            val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
-            if (fetched != null) true to fetched else false to emptyList()
-        } else {
-            true to emptyList()
-        }
-        val nextMailWakeMs = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
-            when {
-                gmailConnected == true -> if (waitingResult.first) mailReplies.nextCheckAtMs() else mailReplies.retryAfterFailureAtMs()
-                gmailConnected == null && repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED ->
-                    mailReplies.retryAfterFailureAtMs()
-                else -> null
+        if (gmailConnected != null) vault.setSetting(KEY_GMAIL_CONNECTED_HINT, if (gmailConnected) "1" else "0")
+        val knownConnected =
+            vault.setting(KEY_GMAIL_CONNECTED_HINT) == "1" || repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED
+        if (gmailConnected == true) {
+            val mailFetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
+            val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { mailFetch.await() }
+            return if (fetched != null) {
+                MailWake(fetched, replies.nextCheckAtMs())
+            } else {
+                MailWake(emptyList(), replies.retryAfterFailureAtMs())
             }
-        } else {
-            null
         }
-        rescheduleNow(waitingResult.second, nextMailWakeMs)
+        if (gmailConnected == null && knownConnected) return MailWake(emptyList(), replies.retryAfterFailureAtMs())
+        return MailWake(emptyList(), null)
     }
 
     /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
@@ -174,6 +176,7 @@ class AccountData internal constructor(
 /** 鬧鐘叫醒後等早報的上限：背景廣播要在系統的時限內收工。 */
 private const val BRIEF_WAIT_MS = 8_000L
 private const val MAIL_WAIT_MS = 5_000L
+private const val KEY_GMAIL_CONNECTED_HINT = "gmail_connected_hint"
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
 class AccountEnvironment(
@@ -432,7 +435,8 @@ class Accounts(
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
         env.scope.launch {
-            repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect {
+            repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
+                vault.setSetting(KEY_GMAIL_CONNECTED_HINT, if (state == GmailConnectionStateUi.CONNECTED) "1" else "0")
                 data.requestReminderReschedule()
             }
         }

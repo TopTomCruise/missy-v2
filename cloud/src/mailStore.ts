@@ -4,10 +4,20 @@
  */
 import { create, toJson } from "@bufbuild/protobuf";
 
+import {
+  PendingMailActionKind,
+  PendingMailItemSchema,
+  PendingMailKind,
+  type PendingMailAction,
+  type PendingMailItem,
+} from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
+import { ApiError } from "./errors";
+import { loadGmailExpiry, markGmailExpiryReminded } from "./gmailStore";
 import type { MailJudgeBrand, MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import type { SqlExecutor } from "./migrations";
@@ -15,6 +25,9 @@ import type { SqlExecutor } from "./migrations";
 const DAY = 86_400_000;
 /** 第一次連接往回讀幾天，也是等你決定的信留幾天。 */
 export const MAIL_WINDOW_MS = 30 * DAY;
+/** 授權過期超過 30 天沒有重新連接，從信讀來的資料自動刪；刪前 7 天起早報提醒一次。 */
+export const GMAIL_EXPIRED_DELETE_MS = 30 * DAY;
+export const GMAIL_EXPIRED_REMIND_BEFORE_MS = 7 * DAY;
 
 export interface MailSyncState {
   /** 這個時間以前的「圈內」信都已列進待處理清單；還沒列完第一輪是 0。 */
@@ -226,9 +239,53 @@ export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
 }
 
-export function nextMailPurgeMs(sql: SqlExecutor): number | null {
-  const value = rowsOf(sql, "SELECT MIN(received_ms) AS at FROM mail_pending")[0]?.["at"];
-  return typeof value === "number" ? value + MAIL_WINDOW_MS : null;
+export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {
+  const pendingValue = rowsOf(sql, "SELECT MIN(received_ms) AS at FROM mail_pending")[0]?.["at"];
+  const pendingAt = typeof pendingValue === "number" ? pendingValue + MAIL_WINDOW_MS : null;
+  if (workspaceId === "") return pendingAt;
+  const expiry = loadGmailExpiry(sql, workspaceId);
+  const expiredAt =
+    expiry !== null && expiry.state === GmailConnectionState.EXPIRED && expiry.expiredAtMs > 0 && hasAnyMailData(sql)
+      ? expiry.expiredAtMs + GMAIL_EXPIRED_DELETE_MS
+      : null;
+  if (pendingAt === null) return expiredAt;
+  return expiredAt === null ? pendingAt : Math.min(pendingAt, expiredAt);
+}
+
+function hasAnyMailData(sql: SqlExecutor): boolean {
+  return (
+    rowsOf(sql, "SELECT 1 FROM mail_record LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_pending LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_known_sender LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0
+  );
+}
+
+/** 授權過期滿 30 天沒有重新連接：自動刪掉從信讀來的所有資料。 */
+export function enforceGmailExpiry(sql: SqlExecutor, workspaceId: string, nowMs: number): boolean {
+  const expiry = loadGmailExpiry(sql, workspaceId);
+  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED || expiry.expiredAtMs <= 0) return false;
+  if (nowMs - expiry.expiredAtMs < GMAIL_EXPIRED_DELETE_MS) return false;
+  if (!hasAnyMailData(sql)) return false;
+  forgetMail(sql);
+  return true;
+}
+
+/** 刪前 7 天起的早報單次提醒；同一天重複讀早報仍回同一句，隔天不再提醒。 */
+export function gmailExpiryNotice(sql: SqlExecutor, workspaceId: string, nowMs: number): string {
+  const expiry = loadGmailExpiry(sql, workspaceId);
+  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED || expiry.expiredAtMs <= 0) return "";
+  if (!hasAnyMailData(sql)) return "";
+  const remainingMs = expiry.expiredAtMs + GMAIL_EXPIRED_DELETE_MS - nowMs;
+  if (remainingMs <= 0 || remainingMs > GMAIL_EXPIRED_REMIND_BEFORE_MS) return "";
+  const today = taipeiDay.format(nowMs);
+  if (expiry.expiryRemindedMs === 0) {
+    markGmailExpiryReminded(sql, workspaceId, nowMs);
+  } else if (taipeiDay.format(expiry.expiryRemindedMs) !== today) {
+    return "";
+  }
+  const daysLeft = Math.max(1, Math.ceil(remainingMs / DAY));
+  return `Gmail 授權已過期，${daysLeft} 天後將自動刪除從信讀來的紀錄；重新連接即可保留。`;
 }
 
 /**
@@ -263,6 +320,150 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_record");
   sql.exec("DELETE FROM mail_known_sender");
   sql.exec("DELETE FROM mail_sent_thread");
+  sql.exec("DELETE FROM mail_sender_choice");
+}
+
+export type SenderChoice = { readonly choice: "brand"; readonly brandId: string } | { readonly choice: "not_customer" };
+
+export function loadSenderChoice(sql: SqlExecutor, email: string): SenderChoice | null {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === "") return null;
+  const row = rowsOf(sql, "SELECT choice, brand_id FROM mail_sender_choice WHERE email = ?", normalized)[0];
+  if (row === undefined) return null;
+  if (textOf(row, "choice") === "not_customer") return { choice: "not_customer" };
+  const brandId = textOf(row, "brand_id");
+  if (brandId === "") return null;
+  if (rowsOf(sql, "SELECT 1 FROM brand WHERE brand_id = ?", brandId).length === 0) return null;
+  return { choice: "brand", brandId };
+}
+
+export function saveSenderChoice(
+  sql: SqlExecutor,
+  email: string,
+  choice: "brand" | "not_customer",
+  brandId: string,
+  nowMs: number,
+): void {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === "") return;
+  sql.exec(
+    `INSERT INTO mail_sender_choice (email, choice, brand_id, chosen_ms)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (email) DO UPDATE SET choice = excluded.choice, brand_id = excluded.brand_id, chosen_ms = excluded.chosen_ms`,
+    normalized,
+    choice,
+    brandId,
+    nowMs,
+  );
+}
+
+/** 早報裡的待確認來信：兩品牌聯絡人與陌生寄件人（新到舊，最多 10 封）。 */
+export function listPendingMails(sql: SqlExecutor): PendingMailItem[] {
+  const rows = rowsOf(sql, "SELECT * FROM mail_pending ORDER BY received_ms DESC, message_id LIMIT 10");
+  const brandNames = new Map(
+    rowsOf(sql, "SELECT brand_id, display_name FROM brand").map((row) => [textOf(row, "brand_id"), textOf(row, "display_name")]),
+  );
+  return rows.map((row) => {
+    const rawIds = JSON.parse(textOf(row, "brand_ids_json") || "[]") as unknown;
+    const ids = Array.isArray(rawIds) ? rawIds.filter((id): id is string => typeof id === "string") : [];
+    const candidates = ids.flatMap((brandId) => {
+      const brandName = brandNames.get(brandId);
+      return brandName === undefined ? [] : [{ brandId, brandName }];
+    });
+    return create(PendingMailItemSchema, {
+      mailId: textOf(row, "message_id"),
+      kind: textOf(row, "kind") === "unknown" ? PendingMailKind.UNKNOWN : PendingMailKind.AMBIGUOUS,
+      senderName: textOf(row, "sender_name"),
+      senderEmail: textOf(row, "sender_email"),
+      receivedOn: textOf(row, "day"),
+      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+      candidates,
+    });
+  });
+}
+
+/** 處理早報上的來信按鈕（冪等）：歸到某品牌／新增品牌／不是客戶，並記住這個寄件人。 */
+export function applyPendingMailAction(
+  sql: SqlExecutor,
+  mailId: string,
+  action: PendingMailAction,
+  nowMs: number,
+  mintBrandId: () => string,
+): { readonly ok: true } {
+  const row = rowsOf(sql, "SELECT * FROM mail_pending WHERE message_id = ?", mailId)[0];
+  if (row === undefined) return { ok: true };
+  const senderEmail = textOf(row, "sender_email");
+  const senderName = textOf(row, "sender_name");
+  const receivedMs = Number(row["received_ms"]);
+  const day = textOf(row, "day");
+  const excerpt = textOf(row, "excerpt");
+  const summary = textOf(row, "summary");
+  const threadId = textOf(row, "thread_id");
+
+  if (action.kind === PendingMailActionKind.NOT_CUSTOMER) {
+    saveSenderChoice(sql, senderEmail, "not_customer", "", nowMs);
+    sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+    return { ok: true };
+  }
+  let brandId = action.brandId.trim();
+  if (action.kind === PendingMailActionKind.CREATE_BRAND) {
+    const displayName = action.brandName.trim() || senderName || senderEmail;
+    brandId = mintBrandId();
+    const nowIso = new Date(nowMs).toISOString();
+    sql.exec(
+      "INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at, listed) VALUES (?, ?, 1, ?, ?, 1)",
+      brandId,
+      displayName,
+      nowIso,
+      nowIso,
+    );
+  } else if (action.kind === PendingMailActionKind.ASSIGN_BRAND) {
+    if (brandId === "" || rowsOf(sql, "SELECT 1 FROM brand WHERE brand_id = ?", brandId).length === 0) {
+      throw ApiError.notFound("找不到這個品牌");
+    }
+  } else {
+    throw ApiError.badRequest("不支援的來信動作");
+  }
+  saveSenderChoice(sql, senderEmail, "brand", brandId, nowMs);
+  sql.exec(
+    `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+    mailId,
+    brandId,
+    dealOfBrand(sql, brandId),
+    senderEmail,
+    senderName,
+    receivedMs,
+    day,
+    excerpt,
+    threadId,
+    summary,
+  );
+  sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
+  return { ok: true };
+}
+
+/** 只有真的看得到「同一串寄出之後沒有新回信」且目前連著 Gmail，才回天數；否則回 null。 */
+export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, dealId: string, today: string): number | null {
+  const expiry = loadGmailExpiry(sql, workspaceId);
+  if (expiry === null || expiry.state !== GmailConnectionState.CONNECTED) return null;
+  const rows = rowsOf(
+    sql,
+    `SELECT mail_sent_thread.last_sent_ms AS last_sent_ms, MAX(mail_record.received_ms) AS last_received_ms
+       FROM mail_record
+       JOIN mail_sent_thread ON mail_sent_thread.thread_id = mail_record.thread_id
+      WHERE mail_record.deal_id = ? AND mail_record.thread_id != ''
+      GROUP BY mail_record.thread_id
+      HAVING mail_sent_thread.last_sent_ms > MAX(mail_record.received_ms)
+      ORDER BY mail_sent_thread.last_sent_ms DESC
+      LIMIT 1`,
+    dealId,
+  );
+  const lastSentMs = Number(rows[0]?.["last_sent_ms"] ?? 0);
+  if (lastSentMs <= 0) return null;
+  const sentDay = taipeiDay.format(lastSentMs);
+  const days = Math.round((Date.parse(`${today}T00:00:00+08:00`) - Date.parse(`${sentDay}T00:00:00+08:00`)) / DAY);
+  return days >= 1 ? days : null;
 }
 
 /** 記下一封自己寄出的信的收件人與討論串（不存主旨或內文）；同時把這串更早的「等你回覆」清掉。 */

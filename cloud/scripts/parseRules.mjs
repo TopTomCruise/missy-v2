@@ -13,6 +13,7 @@ export const PARSE_BUDGET = {
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,
   "src/gmailStore.ts": 1, // 資料庫欄位（授權範圍清單）
+  "src/mailStore.ts": 1, // 資料庫欄位（候選品牌清單）
   "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
   "src/providers/openkodo.ts": 2,

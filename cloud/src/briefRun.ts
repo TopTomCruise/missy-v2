@@ -25,7 +25,7 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
   try {
     const today = transaction(() => claimBriefRun(sql, nowMs));
     if (today === null) return;
-    const candidates = collectCandidates(sql, nowMs);
+    const candidates = collectCandidates(sql, nowMs, workspaceId);
     if (candidates.length === 0) {
       transaction(() => storeBrief(sql, [], [], nowMs));
       log("no_candidates");
@@ -58,7 +58,7 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
     // 模型在跑的時候資料可能變了（包括刪掉私人通話）：事實不一樣的商機整個不收。
     transaction(() => {
       const before = new Map<string, string>(candidates.map((candidate) => [candidate.dealId, candidateBlock(candidate)]));
-      const unchanged: BriefCandidate[] = collectCandidates(sql, nowMs).filter(
+      const unchanged: BriefCandidate[] = collectCandidates(sql, nowMs, workspaceId).filter(
         (candidate) => before.get(candidate.dealId) === candidateBlock(candidate),
       );
       storeBrief(sql, result.value, unchanged, nowMs);

@@ -30,6 +30,7 @@ import {
   isSentThread,
   listBrandsForJudge,
   loadMailSync,
+  loadSenderChoice,
   MAIL_WINDOW_MS,
   mailSeen,
   markMailSeen,
@@ -342,7 +343,19 @@ async function handleInboxMessage(
       : "disconnected";
   }
 
-  const contacts = brandsOfSender(sql, mail.senderEmail);
+  const remembered = loadSenderChoice(sql, mail.senderEmail);
+  if (remembered?.choice === "not_customer") {
+    return session.write(() => {
+      markMailSeen(sql, id, mail.receivedMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  const contacts =
+    remembered?.choice === "brand"
+      ? [{ brandId: remembered.brandId, name: mail.senderName || mail.senderEmail }]
+      : brandsOfSender(sql, mail.senderEmail);
   const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
   const inCircle = contacts.length > 0 || inSent;
   if (!scanAll && !inCircle) {

@@ -20,6 +20,7 @@ import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage, readClose } from "./dealExpectedClose";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
+import { sentNoReplyDaysForDeal } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
 
 const HOUR = 3_600_000;
@@ -136,7 +137,7 @@ function removedRecently(sql: SqlExecutor, dealId: string, nowMs: number): strin
 }
 
 /** 還沒結束的商機與算好的事實。超過上限時有逾期的、很久沒往來的優先。 */
-export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandidate[] {
+export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId = ""): BriefCandidate[] {
   const today = briefDay(nowMs);
   const contacts = lastContacts(sql, nowMs);
   const dismissed = dismissedTodosByDeal(sql, null);
@@ -172,6 +173,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number): BriefCandida
       dontSuggest: (dismissed.get(dealId) ?? []).map((todo) => todo.text),
       removed: removedRecently(sql, dealId, nowMs),
       carried: carried.get(dealId) ?? "",
+      sentNoReplyDays: workspaceId === "" ? null : sentNoReplyDaysForDeal(sql, workspaceId, dealId, today),
     };
   });
   const urgency = (candidate: BriefCandidate): number =>

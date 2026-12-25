@@ -40,6 +40,8 @@ export interface BriefCandidate {
   readonly removed: readonly string[];
   /** 前一次按了「明天再提」的那一張的下一步；沒有是空字串。 */
   readonly carried: string;
+  /** 票 #433：真的看得到「寄出後沒回」時的天數；拿不準是 null。 */
+  readonly sentNoReplyDays?: number | null;
 }
 
 export interface BriefPick {
@@ -90,6 +92,9 @@ export function candidateBlock(candidate: BriefCandidate): string {
   if (candidate.dontSuggest.length > 0) lines.push(`他按過以後別推這類：${candidate.dontSuggest.map((text) => oneLine(text, 60)).join("、")}`);
   if (candidate.removed.length > 0) lines.push(`他最近移除過：${candidate.removed.map((text) => oneLine(text, 80)).join("、")}`);
   if (candidate.carried !== "") lines.push(`昨天按了明天再提：${oneLine(candidate.carried, 120)}`);
+  if (candidate.sentNoReplyDays != null && candidate.sentNoReplyDays > 0) {
+    lines.push(`寄信追蹤：寄出 ${candidate.sentNoReplyDays} 天沒回`);
+  }
   return lines.join("\n");
 }
 
@@ -139,6 +144,7 @@ export function factReason(candidate: BriefCandidate, cardTodoId = ""): string {
   if (card !== undefined) return `逾期 ${card.overdueDays} 天`;
   const overdue = [...candidate.todos].filter((todo) => todo.added && todo.overdueDays > 0).sort((a, b) => b.overdueDays - a.overdueDays)[0];
   if (overdue !== undefined) return `「${oneLine(overdue.text, 20)}」逾期 ${overdue.overdueDays} 天`;
+  if (candidate.sentNoReplyDays != null && candidate.sentNoReplyDays > 0) return `寄出 ${candidate.sentNoReplyDays} 天沒回`;
   if (candidate.closePassedDays > 0) return `預期成交日過了 ${candidate.closePassedDays} 天`;
   if (candidate.quietDays !== null && candidate.quietDays > 0) return `${candidate.quietDays} 天沒有新往來`;
   return candidate.todos.some((todo) => todo.added) ? "還沒結束，今天看一下進度" : "還沒有下一步";
