@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.ui.DealFakeCloud
 import com.toptomcruise.missy.v2.ui.dealLabelDraft
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -552,6 +554,57 @@ class FactStatesTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, kept.question.status)
         assertEquals(2L, kept.question.revision)
         assertEquals("總部營運長", kept.answer)
+    }
+
+    // ---------------------------------------------------------------- 票 #450：比回執早出發的補拉
+
+    @Test
+    fun `snapshot fetched before the receipt and arriving after it keeps the confirmed fact`() {
+        seedDeal(listOf(hopeFact()))
+        val computed = CompletableDeferred<Unit>()
+        val reply = CompletableDeferred<Unit>()
+        api.onSnapshotComputed = { computed.complete(Unit) }
+        api.snapshotReplyGate = reply
+        // 背景補拉出發：雲端照「還是希望」算好了，回應卡在路上。
+        val refresh = scope.launch(Dispatchers.IO) { deals.refreshBrand(brandId) }
+        runBlocking { withTimeout(10_000) { computed.await() } }
+
+        repository.startFactAction(factId, FactActionKind.PROMOTE)
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushOnlineFactActions() }
+        assertEquals(BrandFactState.BRAND_FACT_STATE_CONFIRMED, storedFact().state)
+
+        reply.complete(Unit)
+        runBlocking { refresh.join() }
+
+        assertEquals("舊快照不能把已確認蓋回希望", BrandFactState.BRAND_FACT_STATE_CONFIRMED, storedFact().state)
+        assertEquals(2L, storedFact().revision)
+        assertEquals(DealFactState.CONFIRMED, awaitFacts().single().state)
+        assertEquals(FactActionAvailability.None, repository.factActions(factId))
+    }
+
+    @Test
+    fun `receipt written while a snapshot is being saved is not lost`() {
+        var onRelease: (() -> Unit)? = null
+        // 資料庫連線第一次放開就插進回執：存快照的讀與寫之間只要放開過，就插得進去。
+        val database = testDatabase { onRelease?.also { onRelease = null }?.invoke() }
+        val local = Vault(database, clock, { taipei })
+        val stale = DealSnapshot.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDeal(Deal.newBuilder().setWorkspaceId("ws_test").setDealId(dealId).setBrandId(brandId))
+            .addFacts(hopeFact())
+            .build()
+        local.saveDealSnapshot(stale)
+        val confirmed = hopeFact().toBuilder()
+            .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+            .setRevision(2)
+            .build()
+
+        onRelease = { local.saveBrandFactEverywhere(confirmed) }
+        local.saveDealSnapshot(stale)
+
+        assertNull("回執要真的插進去過", onRelease)
+        assertEquals(2L, local.dealSnapshot(dealId)!!.factsList.single().revision)
     }
 
     // ---------------------------------------------------------------- 駕駛

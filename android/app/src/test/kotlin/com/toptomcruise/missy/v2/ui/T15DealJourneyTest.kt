@@ -37,6 +37,7 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
@@ -1524,9 +1525,53 @@ class T15DealJourneyTest {
         }
     }
 
+    /** 票 #450：畫面重算的每一次讀取之後都插一次新會議，完成項目不能只算進一半。 */
+    @Test
+    fun 推進_算畫面的途中新會議寫進來_完成項目要嘛全算要嘛都不算() {
+        seedTwoDeals()
+        val deal = api.serverDeals[dealA]!!
+        val snapshot = api.snapshot(dealA).toBuilder()
+            .setProgress(com.toptomcruise.missy.v2.DealProgress.newBuilder().setRevision(1))
+            .build()
+        val fromMeeting = setOf("first_sales_meeting", "identify_pain", "metrics", "champion")
+        var insertAfter = 0
+        while (true) {
+            insertAfter++
+            var reads = 0
+            var armed = false
+            var insert: () -> Unit = {}
+            val database = testDatabase {
+                if (armed && ++reads == insertAfter) {
+                    armed = false
+                    insert()
+                }
+            }
+            val local = Vault(database, clock, { taipei })
+            local.saveDeal(deal)
+            local.saveDealSnapshot(snapshot)
+            insert = { local.saveDraft(prospectMeeting()) }
+
+            armed = true
+            val page = DealProjection.brandPage(local, brandId, clock.nowMs(), taipei)
+            armed = false
+            // 讀取次數用完了：每一個插入點都試過。
+            if (reads < insertAfter) break
+
+            val done = page.deals.single { it.dealId == dealA }.progress!!.done.intersect(fromMeeting)
+            assertTrue("第 $insertAfter 次讀取後寫入，只算進 $done", done.isEmpty() || done == fromMeeting)
+        }
+        assertTrue("要真的有插入點", insertAfter > 1)
+    }
+
     /** 一場歸到五店擴點的會議：痛點、指標、支持者都有原話。 */
     private fun seedProspectMeeting() {
-        val draft = draftLabel("draft_p", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+        val draft = prospectMeeting()
+        vault.saveDraft(draft)
+        api.seedDraft(draft)
+    }
+
+    private fun prospectMeeting(): Draft =
+        draftLabel("draft_p", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
             .toBuilder()
             .setOccurredAt(timestampOf("2026-12-10T02:00:00Z"))
             .addAllEvidence(
@@ -1543,9 +1588,6 @@ class T15DealJourneyTest {
                 },
             )
             .build()
-        vault.saveDraft(draft)
-        api.seedDraft(draft)
-    }
 
     // ---------------------------------------------------------------- 旅程駕駛
 

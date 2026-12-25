@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.DealMeddicEvidence
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidence
 import com.toptomcruise.missy.v2.PendingQuestion
@@ -16,16 +17,31 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
+ * 小蛇卡與「有沒有開過會」共用的一次讀取：重算途中寫進新會議，才不會一邊算到、一邊沒有（票 #450）。
+ */
+class DealMeetingReads(val onThisPhone: Set<String>, val drafts: List<Pair<Draft, Long>>, val snapshot: DealSnapshot?)
+
+fun dealMeetingReads(vault: Vault, dealId: String): DealMeetingReads {
+    // 先記本機有哪幾份再讀內容：中間下載下來的那一份寧可兩邊都算，不能兩邊都漏。
+    val onThisPhone = vault.allDrafts().mapTo(HashSet()) { it.draft_id }
+    val drafts = contactDrafts(vault).filter { (draft, _) -> draft.dealId == dealId }
+    return DealMeetingReads(onThisPhone, drafts, vault.dealSnapshot(dealId))
+}
+
+/**
  * 一個商機每一場的 MEDDIC（票 #411）。本機有那份草稿就以本機為準（改選、私人跟往來同一套），
  * 本機沒有的（換手機）用雲端快照帶的；同一筆兩邊都有時取版本新的。
  */
-fun dealMeddicSources(vault: Vault, dealId: String, zone: ZoneId): List<MeddicSource> {
-    val cloud = vault.dealSnapshot(dealId)?.meddicList.orEmpty()
+fun dealMeddicSources(
+    vault: Vault,
+    dealId: String,
+    zone: ZoneId,
+    reads: DealMeetingReads = dealMeetingReads(vault, dealId),
+): List<MeddicSource> {
+    val cloud = reads.snapshot?.meddicList.orEmpty()
     val cloudByFacet = cloud.associateBy { it.evidence.draftId to it.evidence.facetKey }
-    val local = contactDrafts(vault)
-        .filter { (draft, _) -> draft.dealId == dealId }
-        .flatMap { (draft, at) -> localSources(vault, draft, at, cloudByFacet, zone) }
-    val onThisPhone = vault.allDrafts().mapTo(HashSet()) { it.draft_id }
+    val local = reads.drafts.flatMap { (draft, at) -> localSources(vault, draft, at, cloudByFacet, zone) }
+    val onThisPhone = reads.onThisPhone
     val hidden = hiddenRecordings(vault)
     val elsewhere = cloud
         .filter { it.evidence.draftId !in onThisPhone && it.recordingId !in hidden }
@@ -37,13 +53,10 @@ fun dealMeddicSources(vault: Vault, dealId: String, zone: ZoneId): List<MeddicSo
 }
 
 /** 推進清單「約到第一場業務會議」（票 #413）：這一案有會議就算，通話不算；別支手機錄的分不出種類，照算。 */
-fun dealHasMeeting(vault: Vault, dealId: String): Boolean {
-    val here = contactDrafts(vault).any { (draft, _) ->
-        draft.dealId == dealId && recordingContact(vault, draft.recordingId).first == TimelineKind.MEETING
-    }
+fun dealHasMeeting(vault: Vault, reads: DealMeetingReads): Boolean {
+    val here = reads.drafts.any { (draft, _) -> recordingContact(vault, draft.recordingId).first == TimelineKind.MEETING }
     if (here) return true
-    val onThisPhone = vault.allDrafts().mapTo(HashSet()) { it.draft_id }
-    return vault.dealSnapshot(dealId)?.draftIdsList.orEmpty().any { it !in onThisPhone && !vault.isDraftDeleted(it) }
+    return reads.snapshot?.draftIdsList.orEmpty().any { it !in reads.onThisPhone && !vault.isDraftDeleted(it) }
 }
 
 private fun localSources(

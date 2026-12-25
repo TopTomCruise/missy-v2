@@ -897,11 +897,18 @@ class DealFakeCloud(
     /** 慢網路：案子清單早就到了，案子快照（事實與待辦）還卡在路上（票 #335）。 */
     var snapshotGate: CompletableDeferred<Unit>? = null
 
+    /** 快照照當下的雲端算好了，回應卡在路上：比之後的寫入早出發、晚回來（票 #450）。 */
+    var snapshotReplyGate: CompletableDeferred<Unit>? = null
+    var onSnapshotComputed: (() -> Unit)? = null
+
     override suspend fun dealSnapshot(dealId: String): DealSnapshot {
         if (offline) throw ApiException.network(IOException("offline"))
         snapshotGate?.await()
         if (dealId !in serverDeals) throw ApiException("not_found", 404, "找不到這個商機")
-        return snapshot(dealId)
+        val result = snapshot(dealId)
+        onSnapshotComputed?.invoke()
+        snapshotReplyGate?.await()
+        return result
     }
 
     /** 雲端套用了，但回應在網路途中掉了（歸案那一條）：照樣生效，這一台收不到。 */
