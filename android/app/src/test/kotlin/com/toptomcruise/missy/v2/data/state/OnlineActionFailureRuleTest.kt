@@ -22,6 +22,11 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.MorningBrief
 import com.toptomcruise.missy.v2.MorningBriefAction
 import com.toptomcruise.missy.v2.MorningBriefItem
+import com.toptomcruise.missy.v2.DealStage
+import com.toptomcruise.missy.v2.ImportOpportunity
+import com.toptomcruise.missy.v2.ImportOpportunityAction
+import com.toptomcruise.missy.v2.ImportOpportunityList
+import com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Receipt
@@ -152,6 +157,14 @@ class OnlineActionFailureRuleTest {
                 brief.start("brief_a", BriefActionKind.SNOOZE)
             },
             { brief.retry(it) },
+        ),
+        Action(
+            "OpportunityAction", "flushImportOpportunityActions",
+            {
+                runBlocking { opportunities.refresh() }
+                opportunities.start("impopp_a", OpportunityActionKind.SNOOZE)
+            },
+            { opportunities.retry(it) },
         ),
     )
 
@@ -288,6 +301,7 @@ class OnlineActionFailureRuleTest {
             cloudApi = cloud,
         )
         val brief = deals.brief
+        val opportunities = deals.opportunities
         val contact = (
             vault.createContact(
                 ContactDraft(
@@ -410,6 +424,23 @@ class OnlineActionFailureRuleTest {
 
         override suspend fun morningBriefAction(itemId: String, bodyJson: String): Receipt =
             reject(MorningBriefAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.mutation.clientMutationId)
+
+        override suspend fun importOpportunities(): ImportOpportunityList = ImportOpportunityList.newBuilder()
+            .setWorkspaceId("ws_test")
+            .addItems(
+                ImportOpportunity.newBuilder()
+                    .setOpportunityId("impopp_a")
+                    .setDealId("deal_a")
+                    .setBrandId("brand_a")
+                    .setBrandName("山嵐")
+                    .setSuggestedStage(DealStage.DEAL_STAGE_PROPOSAL)
+                    .setNextStep("追報價")
+                    .setQuote("想看報價"),
+            )
+            .build()
+
+        override suspend fun importOpportunityAction(opportunityId: String, bodyJson: String): Receipt =
+            reject(ImportOpportunityAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.mutation.clientMutationId)
 
         override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
             reject(AssignDraft.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.mutation.clientMutationId)

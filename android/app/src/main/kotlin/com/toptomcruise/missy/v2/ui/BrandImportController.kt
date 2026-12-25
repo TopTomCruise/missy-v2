@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.brandimport.BrandImportRun
+import com.toptomcruise.missy.v2.data.brandimport.OpportunityLoadState
+import com.toptomcruise.missy.v2.data.brandimport.writable
 import com.toptomcruise.missy.v2.data.brandimport.ImportAnalyzed
 import com.toptomcruise.missy.v2.data.brandimport.ImportItem
 import com.toptomcruise.missy.v2.data.brandimport.ImportKind
@@ -62,6 +64,7 @@ internal class BrandImportController(
 
     /** 換帳號整組清掉；上一個帳號沒做完的名單留在它自己的資料裡。 */
     fun reset() {
+        repository()?.deals?.opportunities?.clearLoadState()
         clearScreen()
         session = null
         loadedFor = null
@@ -105,6 +108,8 @@ internal class BrandImportController(
         } else {
             emptyMap()
         }
+        val opps = repository()?.deals?.opportunities
+        val briefBrands = repository()?.deals?.brief?.snapshot { null }?.cards?.map { it.brandId }?.toSet().orEmpty()
         return BrandImportView(
             plans = plans,
             today = today,
@@ -118,6 +123,8 @@ internal class BrandImportController(
             undone = undone,
             notes = notes,
             online = online(),
+            opportunities = opps?.snapshot(briefBrands).orEmpty(),
+            opportunityLoad = opps?.loadState?.value ?: OpportunityLoadState.Idle,
         )
     }
 
@@ -204,6 +211,7 @@ internal class BrandImportController(
     }
 
     override fun discard() {
+        repository()?.deals?.opportunities?.clearLoadState()
         repository()?.brandImport?.clear()
         clearScreen()
         session = null
@@ -244,6 +252,24 @@ internal class BrandImportController(
             session = result
             if (!shown) notify(importSummary(result))
             rebuild()
+            // 票 #444：匯入已經算完成；接著在背景整理「近期有機會」建議，失敗不影響匯入。
+            val allDone = result.draft.writable.all { result.outcomes[it.id]?.done == true }
+            val request = if (allDone) data.brandImport.opportunityRequest(result) else null
+            val opportunities = data.deals?.opportunities
+            if (request != null && opportunities != null) {
+                opportunities.generate(request)
+                if (repository() === data) rebuild()
+            }
+        }
+    }
+
+    override fun retryOpportunities() {
+        val data = repository() ?: return
+        val opportunities = data.deals?.opportunities ?: return
+        if (!online()) return
+        launchBound launch@{
+            opportunities.retryGenerate()
+            if (repository() === data) rebuild()
         }
     }
 

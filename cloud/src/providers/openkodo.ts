@@ -2,6 +2,7 @@ import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarizatio
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
+import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
 import { MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -603,6 +604,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     },
     async brandImport(request) {
       return single(importSystem(request.withDeals), buildImportUserMessage(request), readImportPlan);
+    },
+    async importOpportunities(request) {
+      return single(OPPORTUNITY_SYSTEM, buildOpportunityUserMessage(request.today, request.candidates), readOpportunityPicks);
     },
     async dealUpdate(request) {
       const user = buildDealUpdateUserMessage(request.context, request.inputText);

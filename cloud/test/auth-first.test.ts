@@ -75,6 +75,7 @@ const PARAM_VALUES: Record<string, string> = {
   todoId: "todo_auth_first",
   brandFactId: "bfact_auth_first",
   itemId: "brief_auth_first",
+  opportunityId: "impopp_auth_first",
   suggestionId: "sugg_auth_first",
 };
 
@@ -160,6 +161,10 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
       async brandImport(input) {
         calls.llm += 1;
         return base.llm.brandImport(input);
+      },
+      async importOpportunities(input) {
+        calls.llm += 1;
+        return base.llm.importOpportunities(input);
       },
       async dealUpdate(input) {
         calls.llm += 1;
@@ -388,6 +393,12 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/contacts/:contactId/delete": { body: JSON.stringify({ mutation: mutationBody("cm_slow_contact_delete", "contact_auth_first") }) },
   "POST /v1/brands": { body: JSON.stringify({ request_id: "brand_req_slow_body", display_name: "慢速本文品牌" }) },
   "POST /v1/brand-imports/analyze": { body: JSON.stringify({ rows: [{ row: 1, cells: ["慢速本文品牌"] }] }) },
+  "POST /v1/brand-imports/opportunities": {
+    body: JSON.stringify({ batch_id: "slow_batch", today: "2026-12-25", candidates: [] }),
+  },
+  "POST /v1/brand-imports/opportunities/:opportunityId/actions": {
+    body: JSON.stringify({ mutation: mutationBody("cm_slow_opp", "impopp_auth_first"), kind: "IMPORT_OPPORTUNITY_ACTION_KIND_SNOOZE" }),
+  },
   "POST /v1/brands/:brandId/renames": { body: JSON.stringify(mutationBody("cm_slow_brand", "brand_auth_first")) },
   "POST /v1/drafts/:draftId/brand-assignments": {
     body: JSON.stringify(mutationBody("cm_slow_brand_assign", "draft_auth_first")),

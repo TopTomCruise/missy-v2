@@ -100,8 +100,9 @@ class DealCoordinator(
         onScheduled(delayMs)
     }
 
-    /** 票 #431：首頁「今天先追」。 */
+    /** 票 #431／#444：首頁「今天先追」與匯入「近期有機會」。 */
     val brief = MorningBriefCoordinator(vault, api, clock, ids, ::scheduleSend, ::createTodo)
+    val opportunities = com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCoordinator(vault, api, clock, ids, ::scheduleSend, ::changeDealStage, ::createTodo)
 
     // ---------------------------------------------------------------- 品牌頁新增與改名（票 #367）
 
@@ -127,11 +128,19 @@ class DealCoordinator(
      * 票 #443：匯入名單開的商機，檔案寫了哪一階就從那一階開始（null＝沒寫，雲端記潛在）。
      * 雲端沒收下就丟例外；同一個 [clientMutationId] 重送拿回同一案。
      */
-    suspend fun createImportedDeal(workspaceId: String, brandId: String, name: String, stage: DealPhase?, clientMutationId: String): Deal {
+    suspend fun createImportedDeal(
+        workspaceId: String,
+        brandId: String,
+        name: String,
+        stage: DealPhase?,
+        clientMutationId: String,
+        imported: Boolean = true,
+    ): Deal {
         val body = CreateDeal.newBuilder()
             .setMutation(dealMutation(workspaceId, clientMutationId, brandId, 0))
             .setBrandId(brandId)
             .setShortName(name)
+            .setImported(imported)
         stage?.let { body.setStage(it.toProto()) }
         val result = api.createDeal(brandId, ProtoJson.write(body.build()))
         if (result.receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED || result.deal.dealId.isBlank()) {
@@ -197,6 +206,7 @@ class DealCoordinator(
         vault.transaction {
             vault.deleteDeal(dealId)
             vault.deleteDealSnapshot(dealId)
+            opportunities.forgetDeal(dealId)
         }
     }
 
@@ -204,11 +214,19 @@ class DealCoordinator(
      * 票 #375：在商機上加一件沒有草稿的待辦。寫進商機快照，首頁、單件頁與商機頁讀的是同一份。
      * 雲端沒收下就丟例外，本機一筆都不寫。
      */
-    suspend fun createTodo(workspaceId: String, dealId: String, text: String, dueDate: String, clientMutationId: String): TodoCard {
+    suspend fun createTodo(
+        workspaceId: String,
+        dealId: String,
+        text: String,
+        dueDate: String,
+        clientMutationId: String,
+        imported: Boolean = false,
+    ): TodoCard {
         val body = CreateTodoRequest.newBuilder()
             .setMutation(dealMutation(workspaceId, clientMutationId, dealId, 0))
             .setText(text)
             .setDueDate(dueDate)
+            .setImported(imported)
             .build()
         val result = api.createTodo(dealId, ProtoJson.write(body))
         val todo = result.todo
@@ -960,6 +978,7 @@ class DealCoordinator(
         if (cross.isNotEmpty()) bumpCross()
         return cross +
             brief.expireUndoWindows() +
+            opportunities.expireUndoWindows() +
             assignments.expireUndoWindows() +
             factActions.expireUndoWindows() +
             updates.expireUndoWindows()

@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -294,6 +294,45 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.connection).toEqual({ state: 2, client_mutation_id: "cm_v26" });
     expect(result.mail).toBe(0);
+  });
+
+  it("v29 → v30 補匯入建議表、移除原因表與早報隔離表，不改動舊商機與待辦（票 #444）", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV29 = migrate(sql, 29);
+      sql.exec(
+        "INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at) VALUES ('deal_v29', 'brand_v29', '舊商機', 1, '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+      );
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+         VALUES ('todo_v29', '', '舊待辦', 1, NULL, NULL, 1, 2, NULL, 0, '[]', NULL, NULL, 1, '', 'deal_v29')`,
+      );
+
+      const atLatest = migrate(sql);
+      const deal = sql.exec("SELECT deal_id FROM deal WHERE deal_id = 'deal_v29'").one() as Record<string, unknown>;
+      const todo = sql.exec("SELECT todo_id FROM todo WHERE todo_id = 'todo_v29'").one() as Record<string, unknown>;
+      const importedDeals = sql.exec("SELECT COUNT(*) AS count FROM imported_deal").one() as { count: number };
+      const importedTodos = sql.exec("SELECT COUNT(*) AS count FROM imported_todo").one() as { count: number };
+      const opps = sql.exec("SELECT COUNT(*) AS count FROM import_opportunity").one() as { count: number };
+      const removed = sql.exec("SELECT COUNT(*) AS count FROM import_opportunity_removed").one() as { count: number };
+      return { atV29, atLatest, deal, todo, importedDeals: importedDeals.count, importedTodos: importedTodos.count, opps: opps.count, removed: removed.count };
+    });
+
+    expect(result.atV29).toBe(29);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.deal).toEqual({ deal_id: "deal_v29" });
+    expect(result.todo).toEqual({ todo_id: "todo_v29" });
+    expect(result.importedDeals).toBe(0);
+    expect(result.importedTodos).toBe(0);
+    expect(result.opps).toBe(0);
+    expect(result.removed).toBe(0);
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {
@@ -983,7 +1022,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }]);
   });
 });
 
@@ -1034,7 +1073,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }]);
   });
 });
 

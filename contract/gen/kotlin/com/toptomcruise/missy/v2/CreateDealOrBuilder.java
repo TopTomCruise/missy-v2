@@ -77,4 +77,14 @@ public interface CreateDealOrBuilder extends
    * @return The stage.
    */
   com.toptomcruise.missy.v2.DealStage getStage();
+
+  /**
+   * <pre>
+   * 票 #444：由匯入名單建立。在使用者於 Missy 動過它、或匯入後有待辦到期之前，不進首頁「今天先追」。
+   * </pre>
+   *
+   * <code>bool imported = 6 [json_name = "imported"];</code>
+   * @return The imported.
+   */
+  boolean getImported();
 }

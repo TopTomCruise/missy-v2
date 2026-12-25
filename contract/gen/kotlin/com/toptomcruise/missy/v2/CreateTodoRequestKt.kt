@@ -120,6 +120,31 @@ public object CreateTodoRequestKt {
     public fun clearDueDate() {
       _builder.clearDueDate()
     }
+
+    /**
+     * ```
+     * 票 #444：來自匯入檔案；不算使用者在 Missy 動過這個商機
+     * ```
+     *
+     * `bool imported = 4 [json_name = "imported"];`
+     */
+    public var imported: kotlin.Boolean
+      @kotlin.jvm.JvmName("getImported")
+        get() = _builder.imported
+      @kotlin.jvm.JvmName("setImported")
+        set(value) {
+        _builder.imported = value
+      }
+    /**
+     * ```
+     * 票 #444：來自匯入檔案；不算使用者在 Missy 動過這個商機
+     * ```
+     *
+     * `bool imported = 4 [json_name = "imported"];`
+     */
+    public fun clearImported() {
+      _builder.clearImported()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

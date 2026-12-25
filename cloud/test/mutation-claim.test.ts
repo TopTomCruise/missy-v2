@@ -84,6 +84,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
           dealUpdate: base.dealUpdate,
           chat: base.chat,
           brandImport: base.brandImport,
+          importOpportunities: base.importOpportunities,
         }
       : kind === "draft"
         ? {
@@ -93,6 +94,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
             dealUpdate: base.dealUpdate,
             chat: base.chat,
             brandImport: base.brandImport,
+            importOpportunities: base.importOpportunities,
           }
         : {
             draft: base.draft,
@@ -101,6 +103,7 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
             dealUpdate: base.dealUpdate,
             chat: base.chat,
             brandImport: base.brandImport,
+            importOpportunities: base.importOpportunities,
           };
   return { llm, calls, reached, open };
 }

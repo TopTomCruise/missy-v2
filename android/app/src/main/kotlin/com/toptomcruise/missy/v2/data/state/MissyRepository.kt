@@ -530,7 +530,7 @@ class MissyRepository(
                 vault.legacyWritesFlow(),
                 editor.onlineRevision,
                 homeRevision,
-                briefRevision,
+                briefRevision, deals?.opportunities?.revision ?: MutableStateFlow(0L),
                 vault.dealRowsFlow(), // 票 #431：商機結案、有新紀錄或成交日，「今天先追」要跟著收
                 vault.dealSnapshotsFlow(),
                 vault.callSkips.skippedFlow(),
@@ -1538,8 +1538,8 @@ class MissyRepository(
      */
     private val flushing = Mutex()
 
-    /** 票 #431：「今天先追」的右滑、左滑、移除。 */
-    suspend fun flushBriefActions(): Long? = deals?.brief?.flush()
+    /** 票 #431／#444：「今天先追」與「近期有機會」。 */
+    suspend fun flushBriefActions(): Long? = deals?.brief?.flush(); suspend fun flushImportOpportunityActions(): Long? = deals?.opportunities?.flush()
 
     /**
      * 送出復原窗已過的所有連網動作，回傳下一筆還要幾毫秒（null＝沒有在等的）。
@@ -1555,7 +1555,7 @@ class MissyRepository(
             flushOnlineAssignments(),
             flushOnlineFactActions(),
             flushStatusUpdateApplies(),
-            flushBriefActions(),
+            flushBriefActions(), flushImportOpportunityActions(),
         ).minOrNull()
     }
 
@@ -1731,7 +1731,7 @@ class MissyRepository(
             if (cross != null) clearCallMatchChoiceFor(cross)
             return true
         }
-        if (deals?.brief?.undo(clientMutationId) == true) return true
+        if (deals?.brief?.undo(clientMutationId) == true || deals?.opportunities?.undo(clientMutationId) == true) return true
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
         // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
@@ -2188,7 +2188,7 @@ class MissyRepository(
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
-            brief = brief,
+            brief = brief, opportunities = homeOpportunities(scope, online.value, brief.cards.map { it.brandId }.toSet()),
             dueTodos = dueTodos(today, nowMs).filterNot { it.todoId in brief.hiddenTodoIds },
             todayIso = today.toString(),
             nowMs = nowMs,

@@ -66,6 +66,31 @@ public final class BrandImportProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_BrandImportResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ImportOpportunityCandidate_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ImportOpportunityCandidate_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_GenerateImportOpportunitiesRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_GenerateImportOpportunitiesRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ImportOpportunity_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ImportOpportunity_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ImportOpportunityList_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ImportOpportunityList_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ImportOpportunityAction_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ImportOpportunityAction_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -76,40 +101,74 @@ public final class BrandImportProto {
   static {
     java.lang.String[] descriptorData = {
       "\n\033missy/v2/brand_import.proto\022\010missy.v2\032" +
-      "\023missy/v2/deal.proto\"N\n\016BrandImportRow\022\020" +
-      "\n\003row\030\001 \001(\005R\003row\022\024\n\005sheet\030\002 \001(\tR\005sheet\022\024" +
-      "\n\005cells\030\003 \003(\tR\005cells\"a\n\022BrandImportReque" +
-      "st\022,\n\004rows\030\001 \003(\0132\030.missy.v2.BrandImportR" +
-      "owR\004rows\022\035\n\nwith_deals\030\002 \001(\010R\twithDeals\"" +
-      "~\n\022BrandImportContact\022\020\n\003row\030\001 \001(\005R\003row\022" +
-      "\022\n\004name\030\002 \001(\tR\004name\022\024\n\005title\030\003 \001(\tR\005titl" +
-      "e\022\024\n\005email\030\004 \001(\tR\005email\022\026\n\006phones\030\005 \003(\tR" +
-      "\006phones\"7\n\017BrandImportNote\022\020\n\003row\030\001 \001(\005R" +
-      "\003row\022\022\n\004text\030\002 \001(\tR\004text\"L\n\020BrandImportE" +
-      "ntry\022\020\n\003row\030\001 \001(\005R\003row\022\022\n\004text\030\002 \001(\tR\004te" +
-      "xt\022\022\n\004date\030\003 \001(\tR\004date\"\264\001\n\017BrandImportDe" +
-      "al\022\022\n\004name\030\001 \001(\tR\004name\022)\n\005stage\030\002 \001(\0162\023." +
-      "missy.v2.DealStageR\005stage\0220\n\005notes\030\003 \003(\013" +
-      "2\032.missy.v2.BrandImportEntryR\005notes\0220\n\005t" +
-      "odos\030\004 \003(\0132\032.missy.v2.BrandImportEntryR\005" +
-      "todos\"\360\001\n\022BrandImportCompany\022\022\n\004name\030\001 \001" +
-      "(\tR\004name\022\022\n\004rows\030\002 \003(\005R\004rows\0228\n\010contacts" +
-      "\030\003 \003(\0132\034.missy.v2.BrandImportContactR\010co" +
-      "ntacts\022/\n\005notes\030\004 \003(\0132\031.missy.v2.BrandIm" +
-      "portNoteR\005notes\022\026\n\006unsure\030\005 \001(\010R\006unsure\022" +
-      "/\n\005deals\030\006 \003(\0132\031.missy.v2.BrandImportDea" +
-      "lR\005deals\"t\n\023BrandImportResponse\022:\n\tcompa" +
-      "nies\030\001 \003(\0132\034.missy.v2.BrandImportCompany" +
-      "R\tcompanies\022!\n\014unclear_rows\030\002 \003(\005R\013uncle" +
-      "arRowsBn\n\031com.toptomcruise.missy.v2B\020Bra" +
-      "ndImportProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy" +
-      "\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006" +
-      "proto3"
+      "\023missy/v2/card.proto\032\023missy/v2/deal.prot" +
+      "o\032\027missy/v2/mutation.proto\"N\n\016BrandImpor" +
+      "tRow\022\020\n\003row\030\001 \001(\005R\003row\022\024\n\005sheet\030\002 \001(\tR\005s" +
+      "heet\022\024\n\005cells\030\003 \003(\tR\005cells\"a\n\022BrandImpor" +
+      "tRequest\022,\n\004rows\030\001 \003(\0132\030.missy.v2.BrandI" +
+      "mportRowR\004rows\022\035\n\nwith_deals\030\002 \001(\010R\twith" +
+      "Deals\"~\n\022BrandImportContact\022\020\n\003row\030\001 \001(\005" +
+      "R\003row\022\022\n\004name\030\002 \001(\tR\004name\022\024\n\005title\030\003 \001(\t" +
+      "R\005title\022\024\n\005email\030\004 \001(\tR\005email\022\026\n\006phones\030" +
+      "\005 \003(\tR\006phones\"7\n\017BrandImportNote\022\020\n\003row\030" +
+      "\001 \001(\005R\003row\022\022\n\004text\030\002 \001(\tR\004text\"L\n\020BrandI" +
+      "mportEntry\022\020\n\003row\030\001 \001(\005R\003row\022\022\n\004text\030\002 \001" +
+      "(\tR\004text\022\022\n\004date\030\003 \001(\tR\004date\"\264\001\n\017BrandIm" +
+      "portDeal\022\022\n\004name\030\001 \001(\tR\004name\022)\n\005stage\030\002 " +
+      "\001(\0162\023.missy.v2.DealStageR\005stage\0220\n\005notes" +
+      "\030\003 \003(\0132\032.missy.v2.BrandImportEntryR\005note" +
+      "s\0220\n\005todos\030\004 \003(\0132\032.missy.v2.BrandImportE" +
+      "ntryR\005todos\"\360\001\n\022BrandImportCompany\022\022\n\004na" +
+      "me\030\001 \001(\tR\004name\022\022\n\004rows\030\002 \003(\005R\004rows\0228\n\010co" +
+      "ntacts\030\003 \003(\0132\034.missy.v2.BrandImportConta" +
+      "ctR\010contacts\022/\n\005notes\030\004 \003(\0132\031.missy.v2.B" +
+      "randImportNoteR\005notes\022\026\n\006unsure\030\005 \001(\010R\006u" +
+      "nsure\022/\n\005deals\030\006 \003(\0132\031.missy.v2.BrandImp" +
+      "ortDealR\005deals\"t\n\023BrandImportResponse\022:\n" +
+      "\tcompanies\030\001 \003(\0132\034.missy.v2.BrandImportC" +
+      "ompanyR\tcompanies\022!\n\014unclear_rows\030\002 \003(\005R" +
+      "\013unclearRows\"s\n\032ImportOpportunityCandida" +
+      "te\022\027\n\007deal_id\030\001 \001(\tR\006dealId\022\031\n\010brand_id\030" +
+      "\002 \001(\tR\007brandId\022!\n\014source_lines\030\003 \003(\tR\013so" +
+      "urceLines\"\233\001\n\"GenerateImportOpportunitie" +
+      "sRequest\022\031\n\010batch_id\030\001 \001(\tR\007batchId\022\024\n\005t" +
+      "oday\030\002 \001(\tR\005today\022D\n\ncandidates\030\003 \003(\0132$." +
+      "missy.v2.ImportOpportunityCandidateR\ncan" +
+      "didates\"\252\003\n\021ImportOpportunity\022%\n\016opportu" +
+      "nity_id\030\001 \001(\tR\ropportunityId\022\031\n\010batch_id" +
+      "\030\002 \001(\tR\007batchId\022\027\n\007deal_id\030\003 \001(\tR\006dealId" +
+      "\022\031\n\010brand_id\030\004 \001(\tR\007brandId\022\035\n\nbrand_nam" +
+      "e\030\005 \001(\tR\tbrandName\022\033\n\tdeal_name\030\006 \001(\tR\010d" +
+      "ealName\0228\n\rcurrent_stage\030\007 \001(\0162\023.missy.v" +
+      "2.DealStageR\014currentStage\022<\n\017suggested_s" +
+      "tage\030\010 \001(\0162\023.missy.v2.DealStageR\016suggest" +
+      "edStage\022\033\n\tnext_step\030\t \001(\tR\010nextStep\022\031\n\010" +
+      "due_date\030\n \001(\tR\007dueDate\022\024\n\005quote\030\013 \001(\tR\005" +
+      "quote\022\035\n\nexpires_at\030\014 \001(\tR\texpiresAt\"m\n\025" +
+      "ImportOpportunityList\022!\n\014workspace_id\030\001 " +
+      "\001(\tR\013workspaceId\0221\n\005items\030\002 \003(\0132\033.missy." +
+      "v2.ImportOpportunityR\005items\"\313\001\n\027ImportOp" +
+      "portunityAction\0221\n\010mutation\030\001 \001(\0132\025.miss" +
+      "y.v2.MutationRefR\010mutation\0229\n\004kind\030\002 \001(\016" +
+      "2%.missy.v2.ImportOpportunityActionKindR" +
+      "\004kind\022B\n\016removal_reason\030\003 \001(\0162\033.missy.v2" +
+      ".SuppressionReasonR\rremovalReason*\315\001\n\033Im" +
+      "portOpportunityActionKind\022.\n*IMPORT_OPPO" +
+      "RTUNITY_ACTION_KIND_UNSPECIFIED\020\000\022(\n$IMP" +
+      "ORT_OPPORTUNITY_ACTION_KIND_ADOPT\020\001\022)\n%I" +
+      "MPORT_OPPORTUNITY_ACTION_KIND_SNOOZE\020\002\022)" +
+      "\n%IMPORT_OPPORTUNITY_ACTION_KIND_REMOVE\020" +
+      "\003Bn\n\031com.toptomcruise.missy.v2B\020BrandImp" +
+      "ortProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002" +
+      "\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto" +
+      "3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
+          com.toptomcruise.missy.v2.CardProto.getDescriptor(),
           com.toptomcruise.missy.v2.DealProto.getDescriptor(),
+          com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
         });
     internal_static_missy_v2_BrandImportRow_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -159,8 +218,40 @@ public final class BrandImportProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandImportResponse_descriptor,
         new java.lang.String[] { "Companies", "UnclearRows", });
+    internal_static_missy_v2_ImportOpportunityCandidate_descriptor =
+      getDescriptor().getMessageTypes().get(8);
+    internal_static_missy_v2_ImportOpportunityCandidate_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ImportOpportunityCandidate_descriptor,
+        new java.lang.String[] { "DealId", "BrandId", "SourceLines", });
+    internal_static_missy_v2_GenerateImportOpportunitiesRequest_descriptor =
+      getDescriptor().getMessageTypes().get(9);
+    internal_static_missy_v2_GenerateImportOpportunitiesRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_GenerateImportOpportunitiesRequest_descriptor,
+        new java.lang.String[] { "BatchId", "Today", "Candidates", });
+    internal_static_missy_v2_ImportOpportunity_descriptor =
+      getDescriptor().getMessageTypes().get(10);
+    internal_static_missy_v2_ImportOpportunity_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ImportOpportunity_descriptor,
+        new java.lang.String[] { "OpportunityId", "BatchId", "DealId", "BrandId", "BrandName", "DealName", "CurrentStage", "SuggestedStage", "NextStep", "DueDate", "Quote", "ExpiresAt", });
+    internal_static_missy_v2_ImportOpportunityList_descriptor =
+      getDescriptor().getMessageTypes().get(11);
+    internal_static_missy_v2_ImportOpportunityList_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ImportOpportunityList_descriptor,
+        new java.lang.String[] { "WorkspaceId", "Items", });
+    internal_static_missy_v2_ImportOpportunityAction_descriptor =
+      getDescriptor().getMessageTypes().get(12);
+    internal_static_missy_v2_ImportOpportunityAction_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ImportOpportunityAction_descriptor,
+        new java.lang.String[] { "Mutation", "Kind", "RemovalReason", });
     descriptor.resolveAllFeaturesImmutable();
+    com.toptomcruise.missy.v2.CardProto.getDescriptor();
     com.toptomcruise.missy.v2.DealProto.getDescriptor();
+    com.toptomcruise.missy.v2.MutationProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)
