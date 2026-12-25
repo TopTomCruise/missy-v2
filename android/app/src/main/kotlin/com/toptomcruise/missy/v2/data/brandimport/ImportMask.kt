@@ -33,6 +33,16 @@ private const val HOLE = "\u0001"
 private val EMPTY_BRACKETS = Regex("[（(【\\[]\\s*$HOLE(?:\\s*[、,，/]?\\s*$HOLE)*\\s*[）)】\\]]")
 private val SPACED_HOLE = Regex("[ \\t　]*$HOLE[ \\t　]*")
 
+/** Email 裡是不是夾著電話（生日、年份不算）。夾著就整個不上傳：拿掉數字的 Email 是另一個信箱。 */
+fun emailCarriesPhone(email: String): Boolean {
+    val text = fold(email).text
+    return EMAIL_PHONE.containsMatchIn(text.replace(DIGIT_SEPARATOR, "")) || EMAIL_LOCAL_NUMBER.matches(text.substringBefore('@'))
+}
+
+private val DIGIT_SEPARATOR = Regex("(?<=\\d)[\\-._+](?=\\d)")
+private val EMAIL_PHONE = Regex("09\\d{8}|886\\d{8,9}|0[2-8]\\d{7,8}|(?<!\\d)9\\d{8}(?!\\d)")
+private val EMAIL_LOCAL_NUMBER = Regex("[2-8]\\d{7}")
+
 /** 號碼裡的數字（含全形與中文數字）。 */
 internal fun phoneDigits(number: String): String = fold(number).text.filter(Char::isDigit)
 
@@ -104,7 +114,10 @@ private val EXTENSION = Regex("^ {0,2}(?:分機|轉接|轉|ext\\.?|#) {0,2}\\d{1
 private val PHONE_LABEL = Regex("(?:電話|手機|市話|聯絡|tel|phone|mobile)[是:.]? {0,3}$", RegexOption.IGNORE_CASE)
 private val ID_LABEL = Regex("(?:統編|統一編號|帳號|匯款|訂單|單號)[是:#]? {0,3}$")
 private val MONEY_BEFORE = Regex("(?:\\$|NT|預算|金額|價格?|報價|營業額|營收) {0,2}:? {0,2}$")
-private val MONEY_AFTER = Regex("^ {0,2}(?:元|萬|千|億|塊|%)")
+/** 「萬小姐」「元老闆」是人，不是金額單位。 */
+private val MONEY_AFTER = Regex("^ {0,2}(?:[元萬千億](?!小姐|先生|太太|女士|經理|老闆|主任|店長|總|董|姐|姊|哥)|塊|%)")
+/** 沒帶區碼的市話寫法。 */
+private val LOCAL_SHAPE = Regex("\\d{3,4}-\\d{4}")
 private val THOUSANDS = Regex("\\d{1,3}(?:,\\d{3})+")
 
 private fun spans(source: String): List<Span> {
@@ -179,10 +192,16 @@ private fun splitsHere(left: String, right: String): Boolean {
     val digits = left.filter(Char::isDigit)
     return DATE_TOKEN.matches(left.split(TOKEN_BREAK).last()) ||
         DATE_OR_TIME_AHEAD.containsMatchIn(right) ||
-        // 手機號碼已經寫完，後面的數字是別的東西。
+        // 號碼已經寫完，後面的數字是別的東西：另一支號碼、幾家、幾箱。
         digits.startsWith("09") && digits.length == 10 ||
-        digits.length < 6 && MOBILE_AHEAD.containsMatchIn(right)
+        landlineComplete(digits) ||
+        LOCAL_SHAPE.matches(left) ||
+        MOBILE_AHEAD.containsMatchIn(right)
 }
+
+/** 帶區碼的市話寫滿了：02 要十碼，其他區碼九碼起。 */
+private fun landlineComplete(digits: String) = digits.length >= 9 && digits[0] == '0' && digits[1] in '3'..'8' ||
+    digits.length >= 10 && digits.startsWith("02")
 
 private fun classify(value: String, digits: String, before: String, after: String): NumberSpan {
     val international = value.startsWith("+") || digits.startsWith("886") && digits.length >= 10
@@ -190,7 +209,8 @@ private fun classify(value: String, digits: String, before: String, after: Strin
     val identifier = ID_LABEL.containsMatchIn(before)
     val money = MONEY_BEFORE.containsMatchIn(before) || MONEY_AFTER.containsMatchIn(after) || THOUSANDS.matches(value)
     val mobileWithoutZero = digits.length == 9 && digits.startsWith("9")
-    val local = digits.length == 8 && digits[0] in '2'..'8'
+    // 連成一串的八碼可能是統編或日期，交給模型看欄位；有分隔的才直接當市話。
+    val local = digits.length == 8 && digits[0] in '2'..'8' && value.any { !it.isDigit() }
     val phoneLike = certain || !identifier && !money && (mobileWithoutZero || local)
     // 寫回雲端時更嚴：七碼以上、看不出是金額或統編帳號的，都當電話留在手機。
     val mustStay = certain || !identifier && !money && digits.length >= 7

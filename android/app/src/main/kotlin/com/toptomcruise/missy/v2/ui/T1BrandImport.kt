@@ -130,20 +130,25 @@ private fun contactSummary(item: ImportItem): String {
         },
         "有電話".takeIf { phone },
         "有 Email".takeIf { !phone && item.contacts.any { it.email.isNotEmpty() } },
+        heldNote(item),
         item.sheet.takeIf { it.isNotEmpty() },
     ).joinToString("，").ifEmpty { "只有名稱" }
 }
+
+private fun heldNote(item: ImportItem): String? = "Email 是電話號碼，沒有帶上".takeIf { item.contacts.any { it.emailHeld } }
 
 private fun additionSummary(item: ImportItem, additions: Additions?): String = listOfNotNull(
     listOfNotNull(
         additions?.contacts?.takeIf { it > 0 }?.let { "補聯絡人 ${numberWithUnit(it, "位")}" },
         "補備註".takeIf { !additions?.note.isNullOrEmpty() },
     ).joinToString("，").ifEmpty { "沒有要補的" },
+    heldNote(item),
     item.sheet.takeIf { it.isNotEmpty() },
 ).joinToString("，")
 
 private fun unsureSummary(item: ImportItem): String = listOfNotNull(
     item.targets.firstOrNull()?.let { "可能是「$it」" } ?: "不確定是不是同一家",
+    heldNote(item),
     item.sheet.takeIf { it.isNotEmpty() },
 ).joinToString("，")
 
@@ -247,16 +252,20 @@ private fun ImportPreview(view: BrandImportView, draft: ImportDraft, onItem: (In
                 BrandCard {
                     draft.unclear.forEachIndexed { index, row ->
                         if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
-                        Column(
+                        Row(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = MissySizes.rowMinHeight)
                                 .clickable(role = Role.Button) { onRow(row.row) }
                                 .testTag("import-unclear-row:${row.row}")
                                 .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Body(row.text)
-                            Meta(listOf(row.sheet, "第 ${row.row} 列").filter { it.isNotEmpty() }.joinToString("，"))
+                            Column(Modifier.weight(1f)) {
+                                Body(row.text)
+                                Meta(listOf(row.sheet, "第 ${row.row} 列").filter { it.isNotEmpty() }.joinToString("，"))
+                            }
+                            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
                         }
                     }
                 }

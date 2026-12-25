@@ -172,7 +172,7 @@ class BrandImportRun(
     private fun safe(contact: ImportedContact): ImportedContact = contact.copy(
         name = cloudSafe(contact.name),
         title = cloudSafe(contact.title),
-        email = contact.email.takeIf { cloudSafe(it) == it }.orEmpty(),
+        email = contact.email.takeUnless(::emailCarriesPhone).orEmpty(),
     )
 
     private suspend fun writeContact(mutationId: String, index: Int, imported: ImportedContact, brandId: String): ContactRecord? {

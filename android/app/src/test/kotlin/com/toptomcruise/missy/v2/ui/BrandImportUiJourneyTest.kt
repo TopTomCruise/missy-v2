@@ -202,7 +202,7 @@ class BrandImportUiJourneyTest {
                         BrandImportContact.newBuilder().setRow(row.row)
                             .setName(if (has(company.person)) company.person else "")
                             .setTitle(if (has(company.title)) company.title else "")
-                            .setEmail(if (has(company.email)) company.email else "")
+                            .setEmail(row.cellsList.flatMap { it.split(' ') }.firstOrNull { '@' in it && company.email.isNotEmpty() && company.email in it }.orEmpty())
                             .addAllPhones(codes),
                     )
                 }
@@ -492,6 +492,22 @@ class BrandImportUiJourneyTest {
         click("import-resume")
         awaitText("加入 3 家")
         assertEquals(1, api.importRequests.size)
+    }
+
+    @Test
+    fun 電話當信箱沒帶上時_預覽看得到_自己打進去的也一樣() {
+        paste(
+            "山霧美業 陳老闆 0912345678@example.com\n禾日選物 周店長",
+            model(Found("山霧美業", "陳老闆", email = "example.com"), Found("禾日選物", "周店長")),
+        )
+        awaitText("Email 是電話號碼，沒有帶上")
+        click("import-row:1")
+        type("import-edit-email:0", "0922333444@example.com")
+        click("import-edit-save")
+        awaitText("周店長，Email 是電話號碼，沒有帶上")
+        click("import-apply")
+        awaitText("加入了 2 家")
+        assertTrue(vault.allContacts().all { it.email.isNullOrEmpty() })
     }
 
     @Test

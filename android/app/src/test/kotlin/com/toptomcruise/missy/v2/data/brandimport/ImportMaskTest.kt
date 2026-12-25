@@ -8,6 +8,7 @@ import net.jqwik.api.ForAll
 import net.jqwik.api.Property
 import net.jqwik.api.Provide
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** 票 #442：電話不離開手機。送雲端的名單只有代號，寫回雲端的名稱與備註裡沒有號碼。 */
@@ -55,6 +56,50 @@ class ImportMaskTest {
             assertEquals(text, mask.unmask(out), text)
         }
         assertEquals("11/28 拜訪過", cloudSafe("0912-345-678 11/28 拜訪過"))
+    }
+
+    @Test
+    fun `what follows a landline is not part of it`() {
+        for ((text, out) in listOf(
+            "02-2712-3456 0912-345-678" to "〔電話1〕 〔電話2〕",
+            "02-2712-3456 3家分店" to "〔電話1〕 3家分店",
+            "02 2712 3456 3家" to "〔電話1〕 3家",
+            "(02)2712-3456 12 箱" to "〔電話1〕 12 箱",
+            "03-345-6789 2位" to "〔電話1〕 2位",
+            "03 345 6789 2位" to "〔電話1〕 2位",
+            "037 123456 0912345678" to "〔電話1〕 〔電話2〕",
+            "2712-3456 0912-345-678" to "〔電話1〕 〔電話2〕",
+            "0912345678 02-2712-3456" to "〔電話1〕 〔電話2〕",
+            "+886 912 345 678打" to "〔電話1〕打",
+        )) {
+            val mask = ImportMask()
+            assertEquals(out, mask.mask(text), text)
+            assertEquals(text, mask.unmask(out), text)
+        }
+    }
+
+    @Test
+    fun `eight digits written as one block are left for the model to judge by the column`() {
+        assertEquals("〔號碼1〕", masked("27123456"))
+        assertEquals("〔號碼1〕", masked("20261103"))
+        assertEquals("電話 〔電話1〕", masked("電話 27123456"))
+        assertEquals("〔電話1〕", masked("2712-3456"))
+        assertEquals("打 找他", cloudSafe("打 27123456 找他"))
+    }
+
+    @Test
+    fun `a local number before a surname that is also a unit stays on the phone`() {
+        assertEquals("找 萬小姐", cloudSafe("找 2712-3456 萬小姐"))
+    }
+
+    @Test
+    fun `only an email that carries a phone stays on the phone`() {
+        for (held in listOf("0912345678@example.com", "a0912-345-678@example.com", "886912345678@example.com", "912345678@example.com", "0227123456@example.com", "27123456@example.com")) {
+            assertTrue(emailCarriesPhone(held), held)
+        }
+        for (kept in listOf("wang19850312@example.com", "member20261103@example.com", "a1234567@example.com", "amy@example.com")) {
+            assertFalse(emailCarriesPhone(kept), kept)
+        }
     }
 
     @Test

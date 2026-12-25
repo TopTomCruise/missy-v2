@@ -97,7 +97,7 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
 
     fun person(entry: BrandImportContact, row: SourceRow): ImportedContact {
         val rawEmail = verified(entry.email, row)
-        val held = cloudSafe(rawEmail) != rawEmail
+        val held = emailCarriesPhone(rawEmail)
         val email = rawEmail.takeIf { !held && ContactRules.emailValid(it) }.orEmpty()
         var out = ImportedContact(cloudSafe(verified(entry.name, row)), cloudSafe(verified(entry.title, row)), email, emailHeld = held)
         for (code in entry.phonesList) number(code, row).takeIf { it.isNotEmpty() }?.let { out = out.with(it) }
@@ -111,7 +111,7 @@ fun readImport(response: BrandImportResponse, rows: List<SourceRow>, masked: Lis
         if (name.isEmpty() || name.codePointCount(0, name.length) > BrandNameRules.MAX_CHARS) continue
         val contacts = company.contactsList.mapNotNull { entry ->
             val row = own.firstOrNull { it.row == entry.row } ?: return@mapNotNull null
-            person(entry, row).takeIf { it != ImportedContact("", emailHeld = it.emailHeld) }
+            person(entry, row).takeIf { it != ImportedContact("") }
         }.distinct().toMutableList()
         val notes = company.notesList.mapNotNull { note ->
             own.firstOrNull { it.row == note.row }?.takeIf { within(note.text, it) }?.let { note.text }
@@ -168,10 +168,19 @@ sealed interface ContactStep {
     data class Fill(val contact: Contact, override val draft: ContactDraft, val filled: List<String>) : ContactStep
 }
 
-/** 同一個人：手機或 Email 相同；同一個品牌裡同名；沒有名字的看同一支公司電話。 */
+/** 兩邊都有名字、而且誰也不包含誰：是兩個人。 */
+private fun differentNames(a: String, b: String): Boolean {
+    val (x, y) = a.trim() to b.trim()
+    return x.isNotEmpty() && y.isNotEmpty() && !x.contains(y, ignoreCase = true) && !y.contains(x, ignoreCase = true)
+}
+
+/** 同一個人：手機相同；Email 相同且名字不衝突（共用信箱是兩個人）；同一個品牌裡同名；沒有名字的看同一支公司電話。 */
 private fun samePerson(imported: ImportedContact, brandId: String?, contacts: List<Contact>): Contact? {
-    val keys = ContactMatcher.identityKeys(imported.phone, imported.email)
-    contacts.firstOrNull { ContactMatcher.identityKeys(it.phone, it.email).any(keys::contains) }?.let { return it }
+    val byPhone = ContactMatcher.identityKeys(imported.phone, null)
+    contacts.firstOrNull { ContactMatcher.identityKeys(it.phone, null).any(byPhone::contains) }?.let { return it }
+    val byEmail = ContactMatcher.identityKeys(null, imported.email)
+    contacts.firstOrNull { !differentNames(imported.name, it.name) && ContactMatcher.identityKeys(null, it.email).any(byEmail::contains) }
+        ?.let { return it }
     val inBrand = contacts.filter { brandId != null && brandId in it.brandIds }
     if (imported.name.isNotBlank()) return inBrand.firstOrNull { it.name.trim().equals(imported.name.trim(), ignoreCase = true) }
     val numbers = listOfNotNull(ContactMatcher.normalizePhone(imported.phone), ContactMatcher.normalizePhone(imported.companyPhone))
@@ -185,7 +194,10 @@ fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Cont
     if (imported.copy(emailHeld = false) == ImportedContact("")) return null
     val brandIds = listOfNotNull(brandId)
     val known = samePerson(imported, brandId, contacts) ?: run {
-        val reachable = listOf(imported.phone, imported.companyPhone, imported.email).any { it.isNotEmpty() }
+        // 一個 Email 只能掛一位：共用信箱已經在別人身上，這位就不帶。
+        val byEmail = ContactMatcher.identityKeys(null, imported.email)
+        val email = imported.email.takeIf { contacts.none { ContactMatcher.identityKeys(null, it.email).any(byEmail::contains) } }.orEmpty()
+        val reachable = listOf(imported.phone, imported.companyPhone, email).any { it.isNotEmpty() }
         return ContactStep.Create(
             ContactDraft(
                 name = imported.name,
@@ -193,7 +205,7 @@ fun contactStep(imported: ImportedContact, brandId: String?, contacts: List<Cont
                 phone = imported.phone.ifEmpty { null },
                 companyPhone = imported.companyPhone.ifEmpty { null },
                 phoneExtension = imported.extension.ifEmpty { null },
-                email = imported.email.ifEmpty { null },
+                email = email.ifEmpty { null },
                 title = imported.title.ifEmpty { null },
                 origin = when {
                     !reachable -> ContactOrigin.CHAT
