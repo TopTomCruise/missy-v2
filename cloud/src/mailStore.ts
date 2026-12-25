@@ -8,6 +8,7 @@ import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
+import type { MailJudgeBrand, MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import type { SqlExecutor } from "./migrations";
 
@@ -16,8 +17,12 @@ const DAY = 86_400_000;
 export const MAIL_WINDOW_MS = 30 * DAY;
 
 export interface MailSyncState {
-  /** 這個時間以前的信都處理完了；還沒讀完第一輪是 0。 */
+  /** 這個時間以前的「圈內」信都處理完了；還沒讀完第一輪是 0。 */
   readonly cursorMs: number;
+  /** 這個時間以前的所有信（含陌生寄件人）都處理完了；只在早報前那次推進。 */
+  readonly earlyCursorMs: number;
+  /** 寄件備份看到這個時間以前（找寄過信的人與串）。 */
+  readonly sentCursorMs: number;
   /** 正在讀的時間窗；沒有是 0。 */
   readonly fromMs: number;
   readonly toMs: number;
@@ -25,6 +30,8 @@ export interface MailSyncState {
   readonly nextAtMs: number;
   /** 第一次連接那一刻：更早收到的信只記往來。 */
   readonly quietBeforeMs: number;
+  /** 這個時段連著幾次沒讀完。 */
+  readonly failures: number;
 }
 
 const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] => sql.exec(query, ...args).toArray() as Row[];
@@ -34,25 +41,34 @@ export function loadMailSync(sql: SqlExecutor): MailSyncState {
   const number = (key: string): number => Number(row?.[key] ?? 0);
   return {
     cursorMs: number("cursor_ms"),
+    earlyCursorMs: number("early_cursor_ms"),
+    sentCursorMs: number("sent_cursor_ms"),
     fromMs: number("from_ms"),
     toMs: number("to_ms"),
     pageToken: row === undefined ? "" : textOf(row, "page_token"),
     nextAtMs: number("next_at"),
     quietBeforeMs: number("quiet_before_ms"),
+    failures: number("failures"),
   };
 }
 
 export function saveMailSync(sql: SqlExecutor, state: MailSyncState): void {
   sql.exec(
-    `INSERT INTO mail_sync (id, cursor_ms, from_ms, to_ms, page_token, next_at, quiet_before_ms) VALUES (1, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET cursor_ms = excluded.cursor_ms, from_ms = excluded.from_ms, to_ms = excluded.to_ms,
-       page_token = excluded.page_token, next_at = excluded.next_at, quiet_before_ms = excluded.quiet_before_ms`,
+    `INSERT INTO mail_sync (id, cursor_ms, early_cursor_ms, sent_cursor_ms, from_ms, to_ms, page_token, next_at, quiet_before_ms, failures)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET cursor_ms = excluded.cursor_ms, early_cursor_ms = excluded.early_cursor_ms,
+       sent_cursor_ms = excluded.sent_cursor_ms, from_ms = excluded.from_ms, to_ms = excluded.to_ms,
+       page_token = excluded.page_token, next_at = excluded.next_at, quiet_before_ms = excluded.quiet_before_ms,
+       failures = excluded.failures`,
     state.cursorMs,
+    state.earlyCursorMs,
+    state.sentCursorMs,
     state.fromMs,
     state.toMs,
     state.pageToken,
     state.nextAtMs,
     state.quietBeforeMs,
+    state.failures,
   );
 }
 
@@ -103,10 +119,82 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_seen");
   sql.exec("DELETE FROM mail_pending");
   sql.exec("DELETE FROM mail_record");
+  sql.exec("DELETE FROM mail_known_sender");
+  sql.exec("DELETE FROM mail_sent_thread");
+}
+
+/** 記下一封自己寄出的信的收件人與討論串（不存主旨或內文）；同時把這串更早的「等你回覆」清掉。 */
+export function recordSentMail(
+  sql: SqlExecutor,
+  input: {
+    readonly threadId: string;
+    readonly sentMs: number;
+    readonly ownEmail: string;
+    readonly recipients: readonly { readonly email: string; readonly name: string }[];
+  },
+): void {
+  if (input.threadId !== "") {
+    sql.exec(
+      `INSERT INTO mail_sent_thread (thread_id, last_sent_ms) VALUES (?, ?)
+       ON CONFLICT (thread_id) DO UPDATE SET last_sent_ms = MAX(mail_sent_thread.last_sent_ms, excluded.last_sent_ms)`,
+      input.threadId,
+      input.sentMs,
+    );
+    // 使用者已經自己回了：同一串更早收到的信不再算「等回覆」。
+    sql.exec("UPDATE mail_record SET waiting = 0 WHERE thread_id = ? AND received_ms <= ? AND waiting != 0", input.threadId, input.sentMs);
+  }
+  const own = input.ownEmail.toLowerCase();
+  for (const recipient of input.recipients) {
+    const email = recipient.email.toLowerCase();
+    if (email === "" || email === own) continue;
+    sql.exec(
+      `INSERT INTO mail_known_sender (email, name, seen_ms) VALUES (?, ?, ?)
+       ON CONFLICT (email) DO UPDATE SET
+         name = CASE WHEN excluded.name != '' THEN excluded.name ELSE mail_known_sender.name END,
+         seen_ms = MAX(mail_known_sender.seen_ms, excluded.seen_ms)`,
+      email,
+      recipient.name,
+      input.sentMs,
+    );
+  }
+}
+
+export function isSentThread(sql: SqlExecutor, threadId: string): boolean {
+  return threadId !== "" && rowsOf(sql, "SELECT 1 FROM mail_sent_thread WHERE thread_id = ?", threadId).length > 0;
+}
+
+export function userRepliedAfter(sql: SqlExecutor, threadId: string, receivedMs: number): boolean {
+  if (threadId === "") return false;
+  const value = rowsOf(sql, "SELECT last_sent_ms FROM mail_sent_thread WHERE thread_id = ?", threadId)[0]?.["last_sent_ms"];
+  return typeof value === "number" && value >= receivedMs;
+}
+
+export function isSentRecipient(sql: SqlExecutor, email: string): boolean {
+  return email !== "" && rowsOf(sql, "SELECT 1 FROM mail_known_sender WHERE email = ?", email.toLowerCase()).length > 0;
+}
+
+/** 給門鈴（#453）比對：只有已存聯絡人或寄過信的人（比對完整信箱或完整名稱）才值得去查 Gmail。 */
+export function matchesMailCircle(sql: SqlExecutor, hint: { readonly email?: string; readonly name?: string }): boolean {
+  const email = (hint.email ?? "").trim().toLowerCase();
+  if (email !== "") {
+    if (brandsOfSender(sql, email).length > 0 || isSentRecipient(sql, email)) return true;
+  }
+  const name = (hint.name ?? "").trim();
+  if (name === "") return false;
+  const contactHit = rowsOf(sql, "SELECT 1 FROM contact WHERE state = 1 AND lower(trim(name)) = lower(?) LIMIT 1", name).length > 0;
+  if (contactHit) return true;
+  return rowsOf(sql, "SELECT 1 FROM mail_known_sender WHERE lower(trim(name)) = lower(?) LIMIT 1", name).length > 0;
+}
+
+export function listBrandsForJudge(sql: SqlExecutor): MailJudgeBrand[] {
+  return rowsOf(sql, "SELECT brand_id, display_name FROM brand ORDER BY brand_id").map((row) => ({
+    brandId: textOf(row, "brand_id"),
+    name: textOf(row, "display_name"),
+  }));
 }
 
 /** 這個寄件人是哪幾個品牌的聯絡人（完整信箱比對，不看網域）。 */
-function brandsOfSender(sql: SqlExecutor, email: string): { brandId: string; name: string }[] {
+export function brandsOfSender(sql: SqlExecutor, email: string): { brandId: string; name: string }[] {
   return rowsOf(
     sql,
     `SELECT contact_brand.brand_id AS brand_id, contact.name AS name FROM contact
@@ -125,6 +213,75 @@ function dealOfBrand(sql: SqlExecutor, brandId: string): string {
 }
 
 /**
+ * 存下模型判斷後的來信。不是客戶的信不呼叫這裡（什麼都不留）。
+ * - 單一品牌聯絡人（或圈內且模型指得出唯一品牌）：記進 mail_record，依 judgement.waitingForReply 記要不要響。
+ * - 兩品牌聯絡人：一定進 mail_pending(kind='ambiguous')，等使用者按按鈕選，絕不自動歸入或響。
+ * - 不在圈內的陌生寄件人但像客戶：一定進 mail_pending(kind='unknown')，絕不響，留給早報問（模型的 brandId 僅作候選提示）。
+ */
+export function recordJudgedMail(
+  sql: SqlExecutor,
+  mail: MailMessage,
+  judgement: MailJudgement,
+  contacts: readonly { readonly brandId: string; readonly name: string }[],
+  inCircle = contacts.length > 0,
+): void {
+  if (!judgement.isCustomer) return;
+  const senderName = contacts[0]?.name || mail.senderName || mail.senderEmail;
+  const day = taipeiDay.format(mail.receivedMs);
+  const summary = judgement.summary;
+  const excerpt = summary !== "" ? "" : excerptOf(mail);
+  if (contacts.length > 1) {
+    sql.exec(
+      `INSERT OR IGNORE INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ambiguous', ?, ?, 0)`,
+      mail.id,
+      mail.senderEmail,
+      senderName,
+      mail.receivedMs,
+      day,
+      excerpt,
+      JSON.stringify(contacts.map((brand) => brand.brandId)),
+      mail.threadId,
+      summary,
+    );
+    return;
+  }
+  const brandId = contacts.length === 1 ? contacts[0]!.brandId : inCircle ? judgement.brandId : null;
+  if (brandId === null) {
+    const hints = judgement.brandId === null ? [] : [judgement.brandId];
+    sql.exec(
+      `INSERT OR IGNORE INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?, 0)`,
+      mail.id,
+      mail.senderEmail,
+      senderName,
+      mail.receivedMs,
+      day,
+      excerpt,
+      JSON.stringify(hints),
+      mail.threadId,
+      summary,
+    );
+    return;
+  }
+  sql.exec(
+    `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    mail.id,
+    brandId,
+    dealOfBrand(sql, brandId),
+    mail.senderEmail,
+    senderName,
+    mail.receivedMs,
+    day,
+    excerpt,
+    judgement.waitingForReply ? 1 : 0,
+    mail.threadId,
+    summary,
+  );
+}
+
+/**
  * 一封認得出不是廣告的信：已知聯絡人只有一個品牌就記成往來；兩個品牌先放著等使用者選；
  * 其他什麼都不留。呼叫端包在交易裡。
  */
@@ -132,33 +289,11 @@ export function recordMail(sql: SqlExecutor, mail: MailMessage): void {
   const brands = brandsOfSender(sql, mail.senderEmail);
   const first = brands[0];
   if (first === undefined) return;
-  const name = first.name || mail.senderName || mail.senderEmail;
-  const day = taipeiDay.format(mail.receivedMs);
-  if (brands.length > 1) {
-    sql.exec(
-      `INSERT OR IGNORE INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      mail.id,
-      mail.senderEmail,
-      name,
-      mail.receivedMs,
-      day,
-      excerptOf(mail),
-      JSON.stringify(brands.map((brand) => brand.brandId)),
-    );
-    return;
-  }
-  sql.exec(
-    `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    mail.id,
-    first.brandId,
-    dealOfBrand(sql, first.brandId),
-    mail.senderEmail,
-    name,
-    mail.receivedMs,
-    day,
-    excerptOf(mail),
+  recordJudgedMail(
+    sql,
+    mail,
+    { isCustomer: true, brandId: brands.length === 1 ? first.brandId : null, waitingForReply: false, summary: "" },
+    brands,
   );
 }
 
@@ -173,7 +308,7 @@ export function mailMessages(sql: SqlExecutor, dealId: string): MailRecord[] {
       senderName: textOf(row, "sender_name"),
       senderEmail: textOf(row, "sender_email"),
       receivedOn: textOf(row, "day"),
-      excerpt: textOf(row, "excerpt"),
+      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
     }),
   );
 }

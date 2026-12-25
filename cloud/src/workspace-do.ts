@@ -148,8 +148,9 @@ import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
+import { createMailJudge } from "./mailJudgeRun";
 import { forgetMail, lastMailOn, loadMailSync, mailMessages, nextMailPurgeMs, saveMailSync } from "./mailStore";
-import { runMailRead } from "./mailSync";
+import { checkMailFromSender, runMailRead, type DoorbellHint } from "./mailSync";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
@@ -916,8 +917,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     try {
       retryDeadline = await this.runAlarmWork();
       const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
-      // 票 #433：先讀信，半夜那次整理才看得到最新的往來。
-      await runMailRead(this.env, this.#workspaceId, { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId) }, Date.now());
+      // 票 #433：先讀信（設時間上限，太慢或失敗也不擋早報），早上那次讀完才整理早報。
+      const mailBudget = new AbortController();
+      const mailTimer = setTimeout(() => mailBudget.abort(), 25_000);
+      try {
+        await runMailRead(
+          this.env,
+          this.#workspaceId,
+          { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId), judge: createMailJudge(this.env, mailBudget.signal), signal: mailBudget.signal },
+          Date.now(),
+        );
+      } finally {
+        clearTimeout(mailTimer);
+      }
       // 票 #431：放最後，整理失敗或很慢都不影響前面的工作。
       const store = { sql: this.sql(), transaction };
       await runMorningBrief(this.env, this.#workspaceId, store, Date.now());
@@ -1043,9 +1055,26 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (stored === null) throw ApiError.notFound("找不到 Gmail 連接");
     // 剛接上就去讀；重新連接時，舊那一版讀到一半的時間窗作廢、進度留著。
     const sync = loadMailSync(this.sql());
-    saveMailSync(this.sql(), { ...sync, fromMs: 0, toMs: 0, pageToken: "", nextAtMs: 0 });
+    saveMailSync(this.sql(), { ...sync, fromMs: 0, toMs: 0, pageToken: "", nextAtMs: 0, failures: 0 });
     await this.scheduleEarliestAlarm();
     return stored;
+  }
+
+  /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（不動固定時段排程）。 */
+  async checkMailFromSender(
+    ctx: WorkspaceContext,
+    hint: DoorbellHint,
+    nowMs: number,
+  ): Promise<{ readonly checked: boolean; readonly read: number }> {
+    this.authorize(ctx);
+    const transaction = <T>(work: () => T): T => this.ctx.storage.transactionSync(work);
+    return checkMailFromSender(
+      this.env,
+      this.#workspaceId,
+      { sql: this.sql(), transaction, ...mailGmail(this.sql(), this.#workspaceId), judge: createMailJudge(this.env) },
+      hint,
+      nowMs,
+    );
   }
 
   /**

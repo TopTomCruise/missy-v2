@@ -2,6 +2,7 @@ import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarizatio
 import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { IMPORT_SYSTEM, buildImportUserMessage, readImportPlan } from "../brandImport";
+import { MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
   buildDraftUserMessage,
@@ -13,7 +14,7 @@ import {
   type TokenUsage,
 } from "../draftProtocol";
 import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
-  LlmClient, LlmFailure, LlmResult } from "./llm";
+  MailJudgeClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import type { ZdrEndpoint } from "./zdr";
 
 /**
@@ -219,7 +220,7 @@ interface Prepared<T> {
   readonly judge: (streamed: Extract<StreamAttempt, { readonly ok: true }>) => Outcome<T>;
 }
 
-export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient {
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   if (options.apiKey.length === 0) throw new Error("openkodo client 缺少 OPENKODO_API_KEY");
   const fetchImpl = options.fetch ?? fetch;
@@ -593,6 +594,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     },
     async morningBrief(request) {
       return single(BRIEF_SYSTEM, buildBriefUserMessage(request.today, request.candidates), readBriefPicks);
+    },
+    async judgeMail(request) {
+      return single(MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage(request), readMailJudgement);
     },
     async brandImport(request) {
       return single(IMPORT_SYSTEM, buildImportUserMessage(request), readImportPlan);

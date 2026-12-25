@@ -197,7 +197,7 @@ class GmailUiTest {
         clickTag("gmail-disconnect")
         waitForText("中斷 Gmail 連接？")
         waitForText("Missy 不再讀取你的 Gmail 信件。")
-        waitForText("從信裡記下的來信（寄件人、日期和信的開頭）會一起刪掉。")
+        waitForText("從信裡記下的來信（寄件人、日期和一句重點）會一起刪掉。")
         waitForText("案情、事實與待辦都會留著。")
         clickTag("gmail-disconnect-cancel", scroll = false)
         waitForTextGone("中斷 Gmail 連接？")

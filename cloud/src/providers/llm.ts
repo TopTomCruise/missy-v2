@@ -3,6 +3,7 @@ import type { ChatContext } from "../chatProtocol";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
+import type { MailJudgeInput, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
@@ -181,6 +182,11 @@ export interface MorningBriefRequest {
 /** 「今天先追」挑哪幾家（票 #431）。只有半夜的鬧鐘用，回傳還要經過 `materializeBrief` 對事實。 */
 export interface BriefClient {
   morningBrief(request: MorningBriefRequest): Promise<LlmResult<readonly BriefPick[]>>;
+}
+
+/** 背景讀信判斷一封信（票 #433）：回傳還要經過 `materializeMailJudgement`。 */
+export interface MailJudgeClient {
+  judgeMail(request: MailJudgeInput): Promise<LlmResult<RawMailJudgement>>;
 }
 
 /** 票 #442：名單的一批列；電話已經是代號。 */

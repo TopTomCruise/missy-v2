@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 interface Migration {
   readonly version: number;
@@ -570,6 +570,30 @@ const V27: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 票 #433 第二段：固定時段重試次數、兩圈讀信進度、寄過信的人／串、模型判斷結果（等回覆／一句重點）。 */
+const V28: readonly MigrationStep[] = [
+  { addColumn: ["mail_sync", "failures"], sql: "ALTER TABLE mail_sync ADD COLUMN failures INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "early_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN early_cursor_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_sync", "sent_cursor_ms"], sql: "ALTER TABLE mail_sync ADD COLUMN sent_cursor_ms INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_record", "waiting"], sql: "ALTER TABLE mail_record ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0" },
+  { addColumn: ["mail_record", "thread_id"], sql: "ALTER TABLE mail_record ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_record", "summary"], sql: "ALTER TABLE mail_record ADD COLUMN summary TEXT NOT NULL DEFAULT ''" },
+  `CREATE INDEX IF NOT EXISTS mail_record_thread ON mail_record (thread_id)`,
+  { addColumn: ["mail_pending", "kind"], sql: "ALTER TABLE mail_pending ADD COLUMN kind TEXT NOT NULL DEFAULT 'ambiguous'" },
+  { addColumn: ["mail_pending", "thread_id"], sql: "ALTER TABLE mail_pending ADD COLUMN thread_id TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_pending", "summary"], sql: "ALTER TABLE mail_pending ADD COLUMN summary TEXT NOT NULL DEFAULT ''" },
+  { addColumn: ["mail_pending", "waiting"], sql: "ALTER TABLE mail_pending ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0" },
+  `CREATE TABLE IF NOT EXISTS mail_known_sender (
+     email TEXT PRIMARY KEY,
+     name TEXT NOT NULL DEFAULT '',
+     seen_ms INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS mail_sent_thread (
+     thread_id TEXT PRIMARY KEY,
+     last_sent_ms INTEGER NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -598,6 +622,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 25, statements: V25 },
   { version: 26, statements: V26 },
   { version: 27, statements: V27 },
+  { version: 28, statements: V28 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

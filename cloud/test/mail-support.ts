@@ -17,6 +17,7 @@ export const GMAIL_BINDINGS = {
 
 export interface FakeMail {
   readonly id: string;
+  readonly threadId?: string;
   /** 收件時間（台北）。 */
   readonly at: string;
   readonly from: string;
@@ -54,7 +55,7 @@ function wire(mail: FakeMail): Record<string, unknown> {
   ];
   return {
     id: mail.id,
-    threadId: `t_${mail.id}`,
+    threadId: mail.threadId ?? `t_${mail.id}`,
     labelIds: mail.labels ?? ["INBOX", "UNREAD"],
     internalDate: String(at(mail.at)),
     snippet: (mail.text ?? "").slice(0, 100),
@@ -62,34 +63,76 @@ function wire(mail: FakeMail): Record<string, unknown> {
   };
 }
 
+export interface FakeJudgeReply {
+  readonly isCustomer: boolean;
+  readonly brandId: string | null;
+  readonly waitingForReply: boolean;
+  readonly summary: string;
+}
+
 export interface FakeGmail {
   mails: FakeMail[];
   /** 每一次打 Gmail 的 `路徑?查詢`。 */
   readonly requests: string[];
+  /** 每一次打 OpenKodo 判斷信件的使用者訊息。 */
+  readonly judgeCalls: string[];
   refreshes: number;
   /** 回 `invalid_grant`＝使用者在 Google 那邊撤銷了授權。 */
   revokedByUser: boolean;
   /** 一次性插隊：回 Response 就用它取代正常回應；回 null 走預設。 */
   intercept: ((url: URL) => Response | Promise<Response | null> | null) | null;
+  /** 自訂模型判斷結果；回 null＝模擬模型 500。 */
+  judge: (userMessage: string) => FakeJudgeReply | null | Promise<FakeJudgeReply | null>;
   /** 一頁最多幾封（模擬翻頁）。 */
   pageSize: number;
+  /** 抓過全文（`format=full`）的信件編號。 */
   readonly gets: () => string[];
+  /** 只抓標頭（`format=metadata`）的信件編號。 */
+  readonly metadataGets: () => string[];
   readonly fetch: typeof fetch;
+}
+
+function sseJson(value: Record<string, unknown>): Response {
+  const events = [
+    { choices: [{ delta: { content: JSON.stringify(value) } }] },
+    { choices: [], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } },
+  ];
+  const body = `${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`;
+  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 export function fakeGmail(subject: string, email: string): FakeGmail {
   const requests: string[] = [];
+  const judgeCalls: string[] = [];
   const json = (value: unknown, status = 200): Response => Response.json(value, { status });
   const fake: FakeGmail = {
     mails: [],
     requests,
+    judgeCalls,
     refreshes: 0,
     revokedByUser: false,
     intercept: null,
+    judge: () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "" }),
     pageSize: 25,
-    gets: () => requests.flatMap((request) => /\/messages\/([^?]+)/.exec(request)?.[1] ?? []),
+    gets: () =>
+      requests.flatMap((request) =>
+        request.includes("format=full") ? /\/messages\/([^?]+)/.exec(request)?.[1] ?? [] : [],
+      ),
+    metadataGets: () =>
+      requests.flatMap((request) =>
+        request.includes("format=metadata") ? /\/messages\/([^?]+)/.exec(request)?.[1] ?? [] : [],
+      ),
     fetch: async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.hostname === "api.openkodo.ai") {
+        const { messages } = JSON.parse(String(init?.body ?? "{}")) as { messages: { content: string }[] };
+        const user = messages[1]?.content ?? "";
+        judgeCalls.push(user);
+        const judged = await fake.judge(user);
+        if (judged === null) return new Response("boom", { status: 500 });
+        const ack = (user.split("\n").at(-1) ?? "").replace("核對碼：", "");
+        return sseJson({ ...judged, ack });
+      }
       if (url.hostname === "oauth2.googleapis.com") {
         const form = new URLSearchParams(String(init?.body ?? ""));
         if (url.pathname === "/revoke") return json({});
@@ -108,8 +151,31 @@ export function fakeGmail(subject: string, email: string): FakeGmail {
       if (url.hostname === "openidconnect.googleapis.com") return json({ sub: subject, email });
       if (url.hostname !== "gmail.googleapis.com") throw new Error(`假 Gmail 不認得 ${url.hostname}`);
       requests.push(`${url.pathname}${url.search}`);
-      const forced = await fake.intercept?.(url);
-      if (forced) return forced;
+      const forced = fake.intercept?.(url);
+      if (forced) {
+        const signal = init?.signal;
+        const resolved = !signal
+          ? await forced
+          : signal.aborted
+            ? (() => {
+                throw new DOMException("aborted", "AbortError");
+              })()
+            : await new Promise<Response | null>((resolve, reject) => {
+                const onAbort = () => reject(new DOMException("aborted", "AbortError"));
+                signal.addEventListener("abort", onAbort, { once: true });
+                Promise.resolve(forced).then(
+                  (response) => {
+                    signal.removeEventListener("abort", onAbort);
+                    resolve(response);
+                  },
+                  (error: unknown) => {
+                    signal.removeEventListener("abort", onAbort);
+                    reject(error);
+                  },
+                );
+              });
+        if (resolved !== null) return resolved;
+      }
       const id = /\/messages\/([^/]+)$/.exec(url.pathname)?.[1];
       if (id !== undefined) {
         const mail = fake.mails.find((entry) => entry.id === id);
@@ -118,15 +184,24 @@ export function fakeGmail(subject: string, email: string): FakeGmail {
       const q = url.searchParams.get("q") ?? "";
       const after = Number(/after:(\d+)/.exec(q)?.[1] ?? 0) * 1000;
       const before = Number(/before:(\d+)/.exec(q)?.[1] ?? Number.MAX_SAFE_INTEGER) * 1000;
+      const wantSent = /(?:^|\s)in:sent(?:\s|$)/.test(q);
+      const excludeSent = /-in:sent(?:\s|$)/.test(q);
+      const fromFilter = /(?:^|\s)from:(\S+)/.exec(q)?.[1]?.toLowerCase() ?? "";
       const matched = fake.mails
-        .filter((mail) => at(mail.at) >= after && at(mail.at) < before)
+        .filter((mail) => {
+          const sent = (mail.labels ?? []).includes("SENT");
+          if (wantSent && !sent) return false;
+          if (excludeSent && sent) return false;
+          if (fromFilter !== "" && !mail.from.toLowerCase().includes(fromFilter)) return false;
+          return at(mail.at) >= after && at(mail.at) < before;
+        })
         .sort((a, b) => at(b.at) - at(a.at));
       const size = Math.min(fake.pageSize, Number(url.searchParams.get("maxResults") ?? 100));
       // 記號帶流水號：每次列出的下一頁記號都不一樣，像 Gmail 一樣不能猜。
       const start = Number((url.searchParams.get("pageToken") ?? "0").split(":")[0]);
       const page = matched.slice(start, start + size);
       return json({
-        ...(page.length === 0 ? {} : { messages: page.map((mail) => ({ id: mail.id, threadId: `t_${mail.id}` })) }),
+        ...(page.length === 0 ? {} : { messages: page.map((mail) => ({ id: mail.id, threadId: mail.threadId ?? `t_${mail.id}` })) }),
         ...(start + size < matched.length ? { nextPageToken: `${start + size}:${requests.length}` } : {}),
         resultSizeEstimate: matched.length,
       });

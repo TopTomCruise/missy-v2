@@ -285,7 +285,7 @@ private fun GmailDisconnectSheet(ui: T1Ui, actions: T1Actions) {
         },
     ) {
         Body("Missy 不再讀取你的 Gmail 信件。")
-        Body("從信裡記下的來信（寄件人、日期和信的開頭）會一起刪掉。")
+        Body("從信裡記下的來信（寄件人、日期和一句重點）會一起刪掉。")
         Meta("案情、事實與待辦都會留著。")
         gmail.disconnectError?.let { error ->
             Spacer(Modifier.height(MissySpacing.x12))

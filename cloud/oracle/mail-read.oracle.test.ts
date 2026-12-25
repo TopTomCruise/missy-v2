@@ -121,6 +121,7 @@ async function run(plan: Plan): Promise<Expectation> {
       markExpired: async () => false,
     },
     isCurrent: () => true,
+    judge: async (input) => ({ ok: true, value: { isCustomer: input.contactBrandCount > 0, brandId: null, waitingForReply: false, summary: "" } }),
   };
 
   let round = 0;

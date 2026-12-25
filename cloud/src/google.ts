@@ -169,12 +169,18 @@ export interface GmailReply {
 }
 
 /** 讀信唯一的外呼：只有 GET。`suffix` 是清單的查詢字串（`?q=…`）或某一封的 `/{id}?format=full`。 */
-export async function gmailGet(accessToken: string, suffix: string, fetchImpl: typeof fetch = fetch): Promise<GmailReply> {
+export async function gmailGet(
+  accessToken: string,
+  suffix: string,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<GmailReply> {
   try {
+    const combined = signal === undefined ? AbortSignal.timeout(GMAIL_TIMEOUT_MS) : AbortSignal.any([AbortSignal.timeout(GMAIL_TIMEOUT_MS), signal]);
     const response = await fetchImpl(`${GMAIL_MESSAGES_URL}${suffix}`, {
       headers: { authorization: `Bearer ${accessToken}` },
       redirect: "manual",
-      signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+      signal: combined,
     });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();

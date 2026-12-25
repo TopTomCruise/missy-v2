@@ -8,12 +8,15 @@ export const MAX_EXCERPT_CHARS = 60;
 
 export interface ListPage {
   readonly ids: readonly string[];
+  /** id → threadId（Gmail 沒有帶時是空字串）。 */
+  readonly threadIds: Readonly<Record<string, string>>;
   /** 沒有下一頁是空字串。 */
   readonly nextPageToken: string;
 }
 
 export interface MailMessage {
   readonly id: string;
+  readonly threadId: string;
   readonly receivedMs: number;
   /** 小寫；From 認不出來是空字串。 */
   readonly senderEmail: string;
@@ -39,17 +42,19 @@ export function readListPage(body: unknown): ListPage | null {
   const messages = body["messages"];
   if (messages === undefined) {
     return typeof body["resultSizeEstimate"] === "number" && body["nextPageToken"] === undefined
-      ? { ids: [], nextPageToken: "" }
+      ? { ids: [], threadIds: {}, nextPageToken: "" }
       : null;
   }
   if (!Array.isArray(messages)) return null;
   const ids: string[] = [];
+  const threadIds: Record<string, string> = {};
   for (const message of messages) {
     const id = isRecord(message) ? stringOf(message["id"]) : "";
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
     ids.push(id);
+    if (isRecord(message)) threadIds[id] = stringOf(message["threadId"]);
   }
-  return { ids, nextPageToken: stringOf(body["nextPageToken"]) };
+  return { ids, threadIds, nextPageToken: stringOf(body["nextPageToken"]) };
 }
 
 const IGNORED_LABELS = new Set(["SPAM", "TRASH", "SENT", "DRAFT", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL"]);
@@ -122,14 +127,22 @@ function htmlToText(html: string): string {
 }
 
 /** 回信裡引用的舊內容從這裡開始。 */
-const QUOTE_HEAD = /^(?:>|_{10,}$|-{2,} ?(?:Original Message|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:寫道|写道)[:：]$|(?:From|寄件者|发件人)[:：] ?\S)/;
+const QUOTE_HEAD =
+  /^(?:>|_{10,}$|-{2,} ?(?:Original [Mm]essage|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:於|于).+(?:寫道|写道)[:：]$|(?:From|寄件者|寄件人|发件人)\s*[:：] ?\S)/;
+const CHINESE_WRAPPED_HEAD = /(?:於|于).+(?:寫道|写道)[:：]$/;
 
 function newText(body: string): string {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   const cut = lines.findIndex((line, index) => {
     const head = line.trim();
-    // 長的「On … wrote:」會被信件軟體折成兩行。
-    return QUOTE_HEAD.test(head) || (head.startsWith("On ") && QUOTE_HEAD.test(`${head} ${lines[index + 1]?.trim() ?? ""}`));
+    const next = lines[index + 1]?.trim() ?? "";
+    const joined = `${head} ${next}`;
+    // 長的「On … wrote:」或中文「… 於 … 寫道：」會被信件軟體折成兩行。
+    return (
+      QUOTE_HEAD.test(head) ||
+      (head.startsWith("On ") && QUOTE_HEAD.test(joined)) ||
+      (next !== "" && CHINESE_WRAPPED_HEAD.test(joined))
+    );
   });
   return (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
 }
@@ -160,10 +173,55 @@ function sender(from: string): { email: string; name: string } {
   return ADDRESS.test(email) ? { email, name } : { email: "", name: "" };
 }
 
+/** 寄出信件的 To/Cc/Bcc 解析：只取合法信箱與顯示名稱，不讀內文。 */
+export function readSentMetadata(body: unknown): {
+  readonly id: string;
+  readonly threadId: string;
+  readonly sentMs: number;
+  readonly recipients: readonly { readonly email: string; readonly name: string }[];
+} | null {
+  if (!isRecord(body)) return null;
+  const id = stringOf(body["id"]);
+  const threadId = stringOf(body["threadId"]);
+  const sentMs = Number(stringOf(body["internalDate"]));
+  const payload = body["payload"];
+  if (id === "" || !(sentMs > 0) || !isRecord(payload) || !Array.isArray(payload["headers"])) return null;
+  const headers = headersOf(payload);
+  const recipients: { email: string; name: string }[] = [];
+  const seen = new Set<string>();
+  for (const field of ["to", "cc", "bcc"]) {
+    const raw = headers.get(field);
+    if (raw === "") continue;
+    for (const part of raw.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
+      const parsed = sender(part);
+      if (parsed.email === "" || seen.has(parsed.email)) continue;
+      seen.add(parsed.email);
+      recipients.push(parsed);
+    }
+  }
+  return { id, threadId, sentMs, recipients };
+}
+
+/** `messages.get?format=metadata&metadataHeaders=From` 的回應：只看寄件人，不下載內文。 */
+export function readFromMetadata(body: unknown): {
+  readonly id: string;
+  readonly threadId: string;
+  readonly senderEmail: string;
+  readonly senderName: string;
+} | null {
+  if (!isRecord(body)) return null;
+  const id = stringOf(body["id"]);
+  const payload = body["payload"];
+  if (id === "" || !isRecord(payload) || !Array.isArray(payload["headers"])) return null;
+  const from = sender(headersOf(payload).get("from"));
+  return { id, threadId: stringOf(body["threadId"]), senderEmail: from.email, senderName: from.name };
+}
+
 /** `messages.get?format=full` 的回應。形狀不對回 null（這次沒讀到，下次再讀）。 */
 export function readMessage(body: unknown): MailMessage | null {
   if (!isRecord(body)) return null;
   const id = stringOf(body["id"]);
+  const threadId = stringOf(body["threadId"]);
   const receivedMs = Number(stringOf(body["internalDate"]));
   const payload = body["payload"];
   if (id === "" || !(receivedMs > 0) || !isRecord(payload) || !Array.isArray(payload["headers"])) return null;
@@ -187,6 +245,7 @@ export function readMessage(body: unknown): MailMessage | null {
     bodies.calendar;
   return {
     id,
+    threadId,
     receivedMs,
     senderEmail: from.email,
     senderName: from.name,
