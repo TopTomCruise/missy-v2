@@ -8,5 +8,5 @@ message MailRecord {
   string sender_name = 2;
   string sender_email = 3;
   string received_on = 4; // YYYY-MM-DD（Asia/Taipei）
-  string excerpt = 5; // 客戶原話的開頭一句；顯示時加「」
+  string excerpt = 5; // 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
 }

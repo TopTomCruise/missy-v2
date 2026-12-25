@@ -45,7 +45,7 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import kotlinx.coroutines.delay
 
 /** 票 #433：連接前後都要看得到 Missy 拿信做什麼。 */
-internal const val GMAIL_READING_NOTICE = "Missy 會在背景讀你的新信，把客戶來信記成往來；只留寄件人、日期和一句話。"
+internal const val GMAIL_READING_NOTICE = "Missy 會在背景讀你的新信，把客戶來信記成往來；只留寄件人、日期和信的開頭（最多 60 字）。"
 
 /**
  * 票 #60：連接與中斷都是連網動作（沿用 PR #93 的離線按鈕）：

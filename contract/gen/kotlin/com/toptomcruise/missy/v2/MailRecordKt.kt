@@ -110,7 +110,7 @@ public object MailRecordKt {
 
     /**
      * ```
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * ```
      *
      * `string excerpt = 5 [json_name = "excerpt"];`
@@ -124,7 +124,7 @@ public object MailRecordKt {
       }
     /**
      * ```
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * ```
      *
      * `string excerpt = 5 [json_name = "excerpt"];`

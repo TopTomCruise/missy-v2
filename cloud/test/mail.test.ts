@@ -25,7 +25,7 @@ async function withCustomer() {
 }
 
 describe("背景讀信記成往來", () => {
-  it("已知聯絡人的來信出現在那個商機，只留寄件人、日期和開頭一句", async () => {
+  it("已知聯絡人的來信出現在那個商機，只留寄件人、日期和本文開頭", async () => {
     const { context, dealId } = await withCustomer();
     context.gmail.mails = [
       {
@@ -41,7 +41,7 @@ describe("背景讀信記成往來", () => {
     await context.read();
 
     expect(await context.mails(dealId)).toEqual([
-      { mailId: "m1", senderName: "Amy", senderEmail: "amy@mist.example", receivedOn: "2030-03-10", excerpt: "請問報價可以分兩期付嗎？" },
+      { mailId: "m1", senderName: "Amy", senderEmail: "amy@mist.example", receivedOn: "2030-03-10", excerpt: "請問報價可以分兩期付嗎？ 另外想知道導入要多久，我們老闆希望下個月可以開始用，麻煩再回覆一下細節，謝謝。" },
     ]);
     expect((await context.snapshot(dealId)).deal.lastNoteOn).toBe("2030-03-10");
   });
@@ -102,7 +102,7 @@ describe("不是客戶的信不留紀錄", () => {
     }
   });
 
-  it("信件全文不落地、不進日誌：只留開頭一句", async () => {
+  it("信件全文不落地、不進日誌：只留開頭 60 個字", async () => {
     const lines: string[] = [];
     vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
     const { context, dealId } = await withCustomer();
@@ -111,7 +111,7 @@ describe("不是客戶的信不留紀錄", () => {
 
     await context.read();
 
-    expect((await context.mails(dealId))[0]?.excerpt).toBe("想再確認交期。");
+    expect([...((await context.mails(dealId))[0]?.excerpt ?? "")]).toHaveLength(60);
     expect(await storageContains(context.workspace, "尾段祕密字串")).toBe(false);
     expect(lines.join("\n")).not.toContain("尾段祕密字串");
     expect(lines.join("\n")).not.toContain("想再確認交期");
@@ -160,7 +160,7 @@ describe("舊 PR #226 的九點", () => {
 
     await context.read();
 
-    expect((await context.mails(dealId))[0]?.excerpt).toBe("合約第三條想改。");
+    expect((await context.mails(dealId))[0]?.excerpt).toBe("Tom 您好， 合約第三條想改。");
     expect(await storageContains(context.workspace, "機器紀錄")).toBe(false);
   });
 

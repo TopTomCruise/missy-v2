@@ -41,7 +41,7 @@ export type MailRecord = Message<"missy.v2.MailRecord"> & {
   receivedOn: string;
 
   /**
-   * 客戶原話的開頭一句；顯示時加「」
+   * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
    *
    * @generated from field: string excerpt = 5;
    */

@@ -122,11 +122,15 @@ function htmlToText(html: string): string {
 }
 
 /** 回信裡引用的舊內容從這裡開始。 */
-const QUOTE_HEAD = /^(?:>|-{2,} ?(?:Original Message|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:寫道|写道)[:：]$|(?:From|寄件者|发件人)[:：] ?\S)/;
+const QUOTE_HEAD = /^(?:>|_{10,}$|-{2,} ?(?:Original Message|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:寫道|写道)[:：]$|(?:From|寄件者|发件人)[:：] ?\S)/;
 
 function newText(body: string): string {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
-  const cut = lines.findIndex((line) => QUOTE_HEAD.test(line.trim()));
+  const cut = lines.findIndex((line, index) => {
+    const head = line.trim();
+    // 長的「On … wrote:」會被信件軟體折成兩行。
+    return QUOTE_HEAD.test(head) || (head.startsWith("On ") && QUOTE_HEAD.test(`${head} ${lines[index + 1]?.trim() ?? ""}`));
+  });
   return (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
 }
 
@@ -192,13 +196,11 @@ export function readMessage(body: unknown): MailMessage | null {
   };
 }
 
-/** 整行只有招呼：招呼詞後面逗號再接文字就是正文；英文招呼要在行首、完整的字。 */
-const GREETING = /^(?:[^，,。？！?!]{0,12}(?:您好|你好|妳好|哈囉|嗨)[^，,。？！?!]{0,12}|(?:hi|hello|dear)\b[^，,。？！?!]{0,20})[，,：:～~。.！!\s]*$/i;
-
-/** 客戶原話的開頭一句（最多 60 字）；本文是空的用主旨。 */
+/**
+ * 往來上那一句＝本文開頭最多 60 字（空白與換行併成一格，招呼與簽名照留）；本文是空的用主旨。
+ * 哪一句是重點不由程式猜。
+ */
 export function excerptOf(mail: MailMessage): string {
-  const lines = mail.body.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line !== "");
-  const first = lines.find((line) => !GREETING.test(line)) ?? mail.subject;
-  const sentence = /^.*?(?:[。？！]|[?!](?=\s|$)|$)/.exec(first)?.[0] ?? first;
-  return [...sentence.trim()].slice(0, MAX_EXCERPT_CHARS).join("");
+  const opening = mail.body.replace(/\s+/g, " ").trim() || mail.subject;
+  return [...opening].slice(0, MAX_EXCERPT_CHARS).join("").trimEnd();
 }

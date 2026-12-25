@@ -221,7 +221,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object excerpt_ = "";
   /**
    * <pre>
-   * 客戶原話的開頭一句；顯示時加「」
+   * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
    * </pre>
    *
    * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -242,7 +242,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 客戶原話的開頭一句；顯示時加「」
+   * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
    * </pre>
    *
    * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -968,7 +968,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object excerpt_ = "";
     /**
      * <pre>
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * </pre>
      *
      * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -988,7 +988,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * </pre>
      *
      * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -1009,7 +1009,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * </pre>
      *
      * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -1026,7 +1026,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * </pre>
      *
      * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -1040,7 +1040,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 客戶原話的開頭一句；顯示時加「」
+     * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
      * </pre>
      *
      * <code>string excerpt = 5 [json_name = "excerpt"];</code>

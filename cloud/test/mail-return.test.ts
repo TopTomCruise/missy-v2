@@ -23,27 +23,41 @@ async function withLetter(text: string, time = "2030-03-07T18:00:00") {
   return { context, ...deal };
 }
 
-describe("往來上的那一句是客戶真的寫的", () => {
+describe("往來上那一句＝信件本文的開頭，不猜哪段是招呼或簽名", () => {
   it.each([
-    ["您好，報價單收到了，謝謝\n\n王小明\n山霧美業 採購部", "您好，報價單收到了，謝謝"],
-    ["Tom 你好，週五下午可以\n\nAmy", "Tom 你好，週五下午可以"],
-    ["Shipping today\n\nAmy Lin", "Shipping today"],
-  ])("招呼跟正文寫在同一行，不會換成簽名：%j", async (text, expected) => {
+    ["您好，報價單收到了，謝謝\n\n王小明\n山霧美業 採購部", "您好，報價單收到了，謝謝 王小明 山霧美業 採購部"],
+    ["您好 報價單收到了 謝謝\n\n王小明", "您好 報價單收到了 謝謝 王小明"],
+    ["Tom 你好 週五下午可以\n\nAmy", "Tom 你好 週五下午可以 Amy"],
+    ["Hi Tom thanks got it\n\nAmy Lin", "Hi Tom thanks got it Amy Lin"],
+    ["王小明\n山霧美業\u3000採購部\n\n\n分機 12", "王小明 山霧美業 採購部 分機 12"],
+  ])("招呼與簽名照留，空白與換行併成一格：%j", async (text, expected) => {
     const { context, dealId } = await withLetter(text);
 
     await context.read();
 
     expect((await context.mails(dealId))[0]?.excerpt).toBe(expected);
   });
-});
 
-describe("招呼行照樣跳過", () => {
-  it.each(["您好，", "王經理您好：", "Hi Amy,", "Dear Mr. Wang,", "哈囉～"])("只有招呼的那一行不當成客戶的話：%j", async (greeting) => {
-    const { context, dealId } = await withLetter(`${greeting}\n\n合約請寄給我。`);
+  it("只留開頭 60 個字", async () => {
+    const { context, dealId } = await withLetter("一二三四五六七八九十\n".repeat(8));
 
     await context.read();
 
-    expect((await context.mails(dealId))[0]?.excerpt).toBe("合約請寄給我。");
+    expect((await context.mails(dealId))[0]?.excerpt).toBe("一二三四五六七八九十 ".repeat(5) + "一二三四五");
+  });
+
+  it.each([
+    "好的週五見\n\nOn Tue, 5 Mar 2030 at 10:00, Tom Chen <tom@qinghe.example> wrote:\n> 舊信裡的報價",
+    "好的週五見\n\nOn Tue, 5 Mar 2030 at 10:00, Tom Chen <tom@qinghe.example>\nwrote:\n\n> 舊信裡的報價",
+    "好的週五見\n\nTom <tom@qinghe.example> 於 2030年3月5日 週二 上午10:00寫道：\n> 舊信裡的報價",
+    "好的週五見\n\n________________________________\n寄件者: Tom\n舊信裡的報價",
+    "好的週五見\n\n-----原始郵件-----\n舊信裡的報價",
+  ])("引用的舊信不會出現：%j", async (text) => {
+    const { context, dealId } = await withLetter(text);
+
+    await context.read();
+
+    expect((await context.mails(dealId))[0]?.excerpt).toBe("好的週五見");
   });
 });
 

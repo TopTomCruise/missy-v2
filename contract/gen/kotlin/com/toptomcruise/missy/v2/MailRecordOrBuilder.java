@@ -68,7 +68,7 @@ public interface MailRecordOrBuilder extends
 
   /**
    * <pre>
-   * 客戶原話的開頭一句；顯示時加「」
+   * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
    * </pre>
    *
    * <code>string excerpt = 5 [json_name = "excerpt"];</code>
@@ -77,7 +77,7 @@ public interface MailRecordOrBuilder extends
   java.lang.String getExcerpt();
   /**
    * <pre>
-   * 客戶原話的開頭一句；顯示時加「」
+   * 信件本文開頭最多 60 字（不含引用的舊信）；顯示時加「」
    * </pre>
    *
    * <code>string excerpt = 5 [json_name = "excerpt"];</code>

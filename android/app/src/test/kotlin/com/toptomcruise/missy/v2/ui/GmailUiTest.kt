@@ -197,7 +197,7 @@ class GmailUiTest {
         clickTag("gmail-disconnect")
         waitForText("中斷 Gmail 連接？")
         waitForText("Missy 不再讀取你的 Gmail 信件。")
-        waitForText("從信裡記下的來信（寄件人、日期和那一句）會一起刪掉。")
+        waitForText("從信裡記下的來信（寄件人、日期和信的開頭）會一起刪掉。")
         waitForText("案情、事實與待辦都會留著。")
         clickTag("gmail-disconnect-cancel", scroll = false)
         waitForTextGone("中斷 Gmail 連接？")
@@ -743,6 +743,26 @@ class GmailUiTest {
         waitForTag("timeline:note_1")
         assertEquals(0, countTag("timeline:mail_1"))
         assertEquals("「上次聯絡」退回自己寫的紀錄那天", "2026-12-01", vault.deal(dealId)!!.lastNoteOn)
+    }
+
+    @Test
+    fun `授權過期時設定頁除了重新連接也能中斷，從信讀來的一樣刪掉`() {
+        seedBrandDeal()
+        seedMailAndNote()
+        setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
+        show()
+        openSettings()
+        waitForTag("gmail-connect")
+        clickTag("gmail-disconnect")
+        waitForText("中斷 Gmail 連接？")
+        clickTag("gmail-disconnect-confirm", scroll = false)
+        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        assertEquals(1, cloud.gmailDisconnectCalls)
+
+        openBrand()
+
+        waitForTag("timeline:note_1")
+        assertEquals(0, countTag("timeline:mail_1"))
     }
 
     private fun seedMailAndNote() {
