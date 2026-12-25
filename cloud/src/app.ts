@@ -48,7 +48,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
-import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM } from "./importOpportunities";
+import { buildOpportunityUserMessage, checkOpportunityRequest, opportunityBatches, OPPORTUNITY_SYSTEM } from "./importOpportunities";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1315,20 +1315,23 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       return jsonResponse(JSON.parse(listJson), 200);
     }
     const providers = providersFor(c.env);
-    const reservedTokens = estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, prepared.candidates));
+    const batches = opportunityBatches(prepared.candidates);
+    const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, batch)), 0);
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-    const answer = await providers.llm.importOpportunities({
-      workspaceId: ctx.workspaceId,
-      today,
-      candidates: prepared.candidates,
-    });
-    const actualTokens = answer.usage?.totalTokens ?? null;
-    if (!answer.ok) {
+    const answers = await Promise.all(
+      batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, today, candidates })),
+    );
+    const actualTokens = answers.some((answer) => answer.usage === undefined)
+      ? null
+      : answers.reduce((sum, answer) => sum + (answer.usage?.totalTokens ?? 0), 0);
+    const failed = answers.find((answer) => !answer.ok);
+    if (failed !== undefined) {
       await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      throw mapSummarizeFailure(answer.failure);
+      throw mapSummarizeFailure(failed.failure);
     }
     await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-    const listJson = await durableObject(c).finishImportOpportunities(ctx, batchId, entries, answer.value, today, deps.now());
+    const picks = answers.flatMap((answer) => (answer.ok ? answer.value : []));
+    const listJson = await durableObject(c).finishImportOpportunities(ctx, batchId, entries, picks, today, deps.now());
     return jsonResponse(JSON.parse(listJson), 200);
   });
 

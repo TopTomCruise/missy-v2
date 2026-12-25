@@ -206,6 +206,7 @@ class DealCoordinator(
         vault.transaction {
             vault.deleteDeal(dealId)
             vault.deleteDealSnapshot(dealId)
+            opportunities.forgetDeal(dealId)
         }
     }
 

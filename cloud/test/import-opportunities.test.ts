@@ -320,9 +320,9 @@ describe("近期有機會建議 API（票 #444）", () => {
     nowMs = at("2030-03-10T09:00:00");
     expect((await ctx.list()).body.items?.map((item) => item.opportunityId)).toEqual([cardA!.opportunityId]);
 
-    // 移除有記成 DISMISSED todo
+    // 移除建議不塞假待辦（免得舊客戶誤進「今天先追」或擋住整批復原）
     const snapB = await call<{ todos?: { text: string; state: string }[] }>(ctx.app, "GET", `/v1/deals/${b.dealId}`, { token: ctx.token });
-    expect(snapB.body.todos?.map((t) => [t.text, t.state])).toEqual([["追報價", "TODO_STATE_DISMISSED"]]);
+    expect(snapB.body.todos ?? []).toEqual([]);
   });
 
   it("已經在首頁「今天先追」的品牌，不再出現在「近期有機會」", async () => {
@@ -409,5 +409,70 @@ describe("匯入的舊客戶不佔滿首頁「今天先追」（票 #444）", ()
     );
     expect(new Set(day2)).toEqual(new Set([staged.dealId, addedTodo.dealId, noted.dealId, futureTodo.dealId]));
     expect(day2).not.toContain(untouched.dealId);
+  });
+});
+
+describe("審查 #456", () => {
+  it("一次匯入 61 個商機：照樣挑得出近期有機會的", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "寄報價", dueDate: "", quote: "想看報價" }],
+    }));
+    const deals: { dealId: string; brandId: string }[] = [];
+    for (let i = 0; i < 61; i += 1) deals.push(await ctx.importedDeal(`客戶${i}`, `案子${i}`));
+    target = deals[0]!.dealId;
+    const res = await ctx.generate(
+      "batch_61",
+      "2030-03-09",
+      deals.map((deal, i) => ({ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: [i === 0 ? "客戶0 想看報價" : `客戶${i} 半年沒聯絡`] })),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.items?.map((item) => item.dealId)).toEqual([target]);
+  });
+
+  it("移除「近期有機會」的建議，不會讓那個舊客戶隔天進「今天先追」", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "寄報價", dueDate: "", quote: "想看報價" }],
+    }));
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    await ctx.importedNote(deal.dealId, "半年前拜訪過", "2029-09-01");
+    target = deal.dealId;
+    const made = await ctx.generate("batch_rm", "2030-03-09", [{ deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["想看報價"] }]);
+    const candidates = () =>
+      runInDurableObject(ctx.stub, (_i, state) =>
+        collectCandidates(state.storage.sql as unknown as SqlExecutor, at("2030-03-10T03:00:05")).map((c) => c.dealId),
+      );
+    expect(await candidates()).toEqual([]);
+    expect((await ctx.act(made.body.items![0]!.opportunityId, "REMOVE")).body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(await candidates()).toEqual([]);
+  });
+
+  it("下一步不出現〔電話N〕代號", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "PROPOSAL", nextStep: "打〔電話1〕約王經理", dueDate: "", quote: "想看報價" }],
+    }));
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    target = deal.dealId;
+    const res = await ctx.generate("batch_tok", "2030-03-09", [
+      { deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["王經理 〔電話1〕 想看報價"] },
+    ]);
+    expect(res.status).toBe(200);
+    expect((res.body.items ?? []).filter((item) => item.nextStep.includes("〔電話"))).toEqual([]);
+  });
+
+  it("引句帶〔號碼N〕代號的不給：那不是檔案原文", async () => {
+    let target = "";
+    const ctx = await setupWithModel(() => ({
+      items: [{ dealId: target, suggestedStage: "NEGOTIATION", nextStep: "約陳老闆談價格", dueDate: "", quote: "報價 〔號碼1〕，嫌貴" }],
+    }));
+    const deal = await ctx.importedDeal("山霧美業", "會員案");
+    target = deal.dealId;
+    const res = await ctx.generate("batch_num", "2030-03-09", [
+      { deal_id: deal.dealId, brand_id: deal.brandId, source_lines: ["山霧美業 報價 〔號碼1〕，嫌貴"] },
+    ]);
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.body.items ?? [])).not.toContain("〔號碼");
   });
 });

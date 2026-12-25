@@ -1745,18 +1745,13 @@ export class WorkspaceDO extends DurableObject<Env> {
   async listImportOpportunities(ctx: WorkspaceContext, nowMs: number): Promise<string> { this.authorize(ctx); return importOpportunityListJson(this.sql(), this.#workspaceId, nowMs); }
   async applyImportOpportunityAction(ctx: WorkspaceContext, opportunityId: string, raw: CheckedBody<typeof ImportOpportunityActionSchema>, nowMs: number): Promise<string> {
     this.authorize(ctx);
-    const { mutation: ref, kind, removalReason } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
+    const { mutation: ref, kind } = openBody(ImportOpportunityActionSchema, raw); const mutation = this.mutationOf(ref);
     if (mutation.entityId !== opportunityId) throw ApiError.badRequest("mutation.entity_id 必須等於 opportunity_id");
     const action = kind === ImportOpportunityActionKind.ADOPT ? "adopt" : kind === ImportOpportunityActionKind.SNOOZE ? "snooze" : kind === ImportOpportunityActionKind.REMOVE ? "remove" : null;
     if (action === null) throw ApiError.badRequest("不支援的動作");
     const replayed = this.replayReceipt("import_opportunity_action", mutation); if (replayed !== null) return replayed;
     return this.ctx.storage.transactionSync(() => {
-      const { applied, dismiss } = actOnOpportunity(this.sql(), opportunityId, action, nowMs);
-      if (dismiss !== null) {
-        const todoId = TodoId.trust(mintId("todo"));
-        this.insertTodo({ ...dismiss, todoId, draftId: "", dueDate: undefined, dueAt: undefined, dueSource: TodoDueSource.AGENT, state: TodoState.DISMISSED, acceptsInput: false, quickReplies: [], sourceRefJson: null, reminderTitle: "" });
-        this.sql().exec("UPDATE todo SET removal_reason = ?, removed_at = ? WHERE todo_id = ?", removalReason === SuppressionReason.UNSPECIFIED ? null : removalReason, new Date(nowMs).toISOString(), todoId);
-      }
+      const { applied } = actOnOpportunity(this.sql(), opportunityId, action, nowMs);
       return this.saveReceipt("import_opportunity_action", mutation, applied ? this.appliedReceipt(mutation, 0, nowMs) : this.staleReceipt(mutation, "state", 0));
     });
   }

@@ -157,10 +157,22 @@ class ImportOpportunityCoordinator(
     }
 
     private fun store(list: ImportOpportunityList) {
-        val json = ProtoJson.write(list)
+        val clean = list.toBuilder().clearItems()
+            .addAllItems(list.itemsList.filterNot { MASK_TOKEN.containsMatchIn(it.quote) || MASK_TOKEN.containsMatchIn(it.nextStep) })
+            .build()
+        val json = ProtoJson.write(clean)
         if (json == vault.setting(KEY)) return
         vault.setSetting(KEY, json)
         changed()
+    }
+
+    /** 商機被復原收回：立刻拿掉它底下的建議卡，不等 5 分鐘重新整理。 */
+    fun forgetDeal(dealId: String) {
+        val list = cached() ?: return
+        val kept = list.itemsList.filterNot { it.dealId == dealId }
+        if (kept.size == list.itemsCount) return
+        fetchedAtMs = null
+        store(list.toBuilder().clearItems().addAllItems(kept).build())
     }
 
     private fun cached(): ImportOpportunityList? {
@@ -180,6 +192,7 @@ class ImportOpportunityCoordinator(
             val failed = action?.phase == OnlineActionPhase.FAILED
             if (action != null && !failed) return@mapNotNull null
             if (expired(item.expiresAt, nowMs)) return@mapNotNull null
+            if (MASK_TOKEN.containsMatchIn(item.quote) || MASK_TOKEN.containsMatchIn(item.nextStep)) return@mapNotNull null
             if (vault.deal(item.dealId)?.stage in CLOSED_STAGES) return@mapNotNull null
             if (!seenBrands.add(item.brandId)) return@mapNotNull null
             val stage = item.suggestedStage.takeUnless { it == DealStage.DEAL_STAGE_UNSPECIFIED || it in CLOSED_STAGES }?.toPhase()
@@ -324,6 +337,7 @@ class ImportOpportunityCoordinator(
         private const val KEY = "import_opportunities"
         private const val MAX_CARDS = 5
         private const val REFRESH_AFTER_MS = 5 * 60_000L
+        private val MASK_TOKEN = Regex("〔(?:電話|號碼)\\d+〕")
         private val CLOSED_STAGES = setOf(DealStage.DEAL_STAGE_WON, DealStage.DEAL_STAGE_LOST)
     }
 }
