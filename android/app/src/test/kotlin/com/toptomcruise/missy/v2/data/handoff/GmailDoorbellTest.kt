@@ -55,11 +55,12 @@ class GmailDoorbellTest {
 
     @Test
     fun `RecorderHelperStatus parses notificationAccessGranted and stays compatible with old helpers`() {
-        val base = """"protocol":1,"schemaVersion":1,"state":"READY","problem":null,"pendingHandoffs":0,"oldestPendingAt":null,""" +
-            """"sources":[{"kind":"PHONE_INCOMING","enabled":true},{"kind":"LINE_CALL","enabled":false},{"kind":"CLOUD_PBX","enabled":false},{"kind":"GOOGLE_MEET","enabled":false}]"""
-        val granted = RecorderHelperStatus.parse("""{$base,"notificationAccessGranted":true}""")
-        val denied = RecorderHelperStatus.parse("""{$base,"notificationAccessGranted":false}""")
-        val oldHelper = RecorderHelperStatus.parse("""{$base}""")
+        // 格式對齊 missy-app recorder-helper HandoffService.statusJson() 實際輸出（含/不含 notificationAccessGranted）。
+        val head = """"schemaVersion":1,"protocol":1,"state":"READY","problem":null,"pendingHandoffs":0,"oldestPendingAt":null"""
+        val sources = """"sources":[{"kind":"PHONE_INCOMING","enabled":true},{"kind":"CLOUD_PBX","enabled":false},{"kind":"LINE_CALL","enabled":false},{"kind":"GOOGLE_MEET","enabled":false}]"""
+        val granted = RecorderHelperStatus.parse("""{$head,"notificationAccessGranted":true,$sources}""")
+        val denied = RecorderHelperStatus.parse("""{$head,"notificationAccessGranted":false,$sources}""")
+        val oldHelper = RecorderHelperStatus.parse("""{$head,$sources}""")
 
         assertNotNull(granted)
         assertEquals(true, granted?.notificationAccessGranted)

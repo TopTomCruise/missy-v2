@@ -1385,9 +1385,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const body = openBody(MailDoorbellRequestSchema, await checkedBody(c, MailDoorbellRequestSchema));
     return jsonResponse(await durableObject(c).checkMailFromSender(workspace(c), { email: body.email, name: body.name, stacked: body.stacked }, deps.now()), 200);
   });
-
   /** 票 #433：處理早報裡的待確認來信（歸到品牌／新增品牌／不是客戶，並記住選擇）。 */
   registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => jsonResponse(await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), await checkedBody(c, PendingMailActionSchema), deps.now()), 200));
+  /** 票 #466：使用者真的看到授權過期刪前提醒後才標成已提醒。 */
+  registerRoute(app, { method: "POST", path: "/v1/gmail/expiry-notice/ack", name: "gmail_expiry_ack" }, async (c) => jsonResponse(await durableObject(c).ackGmailExpiryNotice(workspace(c), deps.now()), 200));
 
   // ---------------------------------------------------------------- 今天先追（票 #431）
 

@@ -65,30 +65,31 @@ public final class MailProto {
       descriptor;
   static {
     java.lang.String[] descriptorData = {
-      "\n\023missy/v2/mail.proto\022\010missy.v2\"\320\001\n\nMail" +
+      "\n\023missy/v2/mail.proto\022\010missy.v2\"\376\001\n\nMail" +
       "Record\022\027\n\007mail_id\030\001 \001(\tR\006mailId\022\037\n\013sende" +
       "r_name\030\002 \001(\tR\nsenderName\022!\n\014sender_email" +
       "\030\003 \001(\tR\013senderEmail\022\037\n\013received_on\030\004 \001(\t" +
       "R\nreceivedOn\022\030\n\007excerpt\030\005 \001(\tR\007excerpt\022*" +
       "\n\021waiting_for_reply\030\006 \001(\010R\017waitingForRep" +
-      "ly\"\212\002\n\013WaitingMail\022\027\n\007mail_id\030\001 \001(\tR\006mai" +
-      "lId\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022,\n\022brand_" +
-      "display_name\030\003 \001(\tR\020brandDisplayName\022\027\n\007" +
-      "deal_id\030\004 \001(\tR\006dealId\022\037\n\013sender_name\030\005 \001" +
-      "(\tR\nsenderName\022\037\n\013received_on\030\006 \001(\tR\nrec" +
-      "eivedOn\022$\n\016received_at_ms\030\007 \001(\003R\014receive" +
-      "dAtMs\022\030\n\007excerpt\030\010 \001(\tR\007excerpt\"C\n\024Waiti" +
-      "ngMailsResponse\022+\n\005mails\030\001 \003(\0132\025.missy.v" +
-      "2.WaitingMailR\005mails\"Y\n\023MailDoorbellRequ" +
-      "est\022\024\n\005email\030\001 \001(\tR\005email\022\022\n\004name\030\002 \001(\tR" +
-      "\004name\022\030\n\007stacked\030\003 \001(\010R\007stacked\"D\n\024MailD" +
-      "oorbellResponse\022\030\n\007checked\030\001 \001(\010R\007checke" +
-      "d\022\022\n\004read\030\002 \001(\005R\004read\"B\n\022MailCircleRespo" +
-      "nse\022\026\n\006emails\030\001 \003(\tR\006emails\022\024\n\005names\030\002 \003" +
-      "(\tR\005namesBg\n\031com.toptomcruise.missy.v2B\t" +
-      "MailProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342" +
-      "\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006prot" +
-      "o3"
+      "ly\022,\n\022excerpt_is_summary\030\007 \001(\010R\020excerptI" +
+      "sSummary\"\212\002\n\013WaitingMail\022\027\n\007mail_id\030\001 \001(" +
+      "\tR\006mailId\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022,\n\022" +
+      "brand_display_name\030\003 \001(\tR\020brandDisplayNa" +
+      "me\022\027\n\007deal_id\030\004 \001(\tR\006dealId\022\037\n\013sender_na" +
+      "me\030\005 \001(\tR\nsenderName\022\037\n\013received_on\030\006 \001(" +
+      "\tR\nreceivedOn\022$\n\016received_at_ms\030\007 \001(\003R\014r" +
+      "eceivedAtMs\022\030\n\007excerpt\030\010 \001(\tR\007excerpt\"C\n" +
+      "\024WaitingMailsResponse\022+\n\005mails\030\001 \003(\0132\025.m" +
+      "issy.v2.WaitingMailR\005mails\"Y\n\023MailDoorbe" +
+      "llRequest\022\024\n\005email\030\001 \001(\tR\005email\022\022\n\004name\030" +
+      "\002 \001(\tR\004name\022\030\n\007stacked\030\003 \001(\010R\007stacked\"D\n" +
+      "\024MailDoorbellResponse\022\030\n\007checked\030\001 \001(\010R\007" +
+      "checked\022\022\n\004read\030\002 \001(\005R\004read\"B\n\022MailCircl" +
+      "eResponse\022\026\n\006emails\030\001 \003(\tR\006emails\022\024\n\005nam" +
+      "es\030\002 \003(\tR\005namesBg\n\031com.toptomcruise.miss" +
+      "y.v2B\tMailProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mis" +
+      "sy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2" +
+      "b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -99,7 +100,7 @@ public final class MailProto {
     internal_static_missy_v2_MailRecord_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_MailRecord_descriptor,
-        new java.lang.String[] { "MailId", "SenderName", "SenderEmail", "ReceivedOn", "Excerpt", "WaitingForReply", });
+        new java.lang.String[] { "MailId", "SenderName", "SenderEmail", "ReceivedOn", "Excerpt", "WaitingForReply", "ExcerptIsSummary", });
     internal_static_missy_v2_WaitingMail_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_WaitingMail_fieldAccessorTable = new

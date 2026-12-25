@@ -14,11 +14,12 @@ import {
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { MailCircleResponseSchema, MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
-import { loadGmailExpiry, markGmailExpiryReminded } from "./gmailStore";
-import type { MailJudgeBrand, MailJudgement } from "./mailJudgement";
+import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
+import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import type { SqlExecutor } from "./migrations";
 
@@ -261,27 +262,31 @@ function hasAnyMailData(sql: SqlExecutor): boolean {
   );
 }
 
-/** 授權過期滿 30 天沒有重新連接：自動刪掉從信讀來的所有資料。 */
+/** 授權過期滿 30 天沒有重新連接：自動刪掉從信讀來的所有資料。升級前已過期但沒記時間的，先從這次補記。 */
 export function enforceGmailExpiry(sql: SqlExecutor, workspaceId: string, nowMs: number): boolean {
   const expiry = loadGmailExpiry(sql, workspaceId);
-  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED || expiry.expiredAtMs <= 0) return false;
+  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED) return false;
+  if (expiry.expiredAtMs <= 0) {
+    backfillGmailExpiredAt(sql, workspaceId, nowMs);
+    return false;
+  }
   if (nowMs - expiry.expiredAtMs < GMAIL_EXPIRED_DELETE_MS) return false;
   if (!hasAnyMailData(sql)) return false;
   forgetMail(sql);
   return true;
 }
 
-/** 刪前 7 天起的早報單次提醒；同一天重複讀早報仍回同一句，隔天不再提醒。 */
+/** 刪前 7 天起的早報單次提醒；讀早報本身不算已看，要使用者實際看到並 ack 後，隔天才不再提醒。 */
 export function gmailExpiryNotice(sql: SqlExecutor, workspaceId: string, nowMs: number): string {
   const expiry = loadGmailExpiry(sql, workspaceId);
-  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED || expiry.expiredAtMs <= 0) return "";
+  if (expiry === null || expiry.state !== GmailConnectionState.EXPIRED) return "";
   if (!hasAnyMailData(sql)) return "";
-  const remainingMs = expiry.expiredAtMs + GMAIL_EXPIRED_DELETE_MS - nowMs;
+  const expiredAtMs = expiry.expiredAtMs > 0 ? expiry.expiredAtMs : nowMs;
+  if (expiry.expiredAtMs <= 0) backfillGmailExpiredAt(sql, workspaceId, nowMs);
+  const remainingMs = expiredAtMs + GMAIL_EXPIRED_DELETE_MS - nowMs;
   if (remainingMs <= 0 || remainingMs > GMAIL_EXPIRED_REMIND_BEFORE_MS) return "";
   const today = taipeiDay.format(nowMs);
-  if (expiry.expiryRemindedMs === 0) {
-    markGmailExpiryReminded(sql, workspaceId, nowMs);
-  } else if (taipeiDay.format(expiry.expiryRemindedMs) !== today) {
+  if (expiry.expiryRemindedMs > 0 && taipeiDay.format(expiry.expiryRemindedMs) !== today) {
     return "";
   }
   const daysLeft = Math.max(1, Math.ceil(remainingMs / DAY));
@@ -370,16 +375,29 @@ export function listPendingMails(sql: SqlExecutor): PendingMailItem[] {
       const brandName = brandNames.get(brandId);
       return brandName === undefined ? [] : [{ brandId, brandName }];
     });
+    const summary = textOf(row, "summary");
     return create(PendingMailItemSchema, {
       mailId: textOf(row, "message_id"),
       kind: textOf(row, "kind") === "unknown" ? PendingMailKind.UNKNOWN : PendingMailKind.AMBIGUOUS,
       senderName: textOf(row, "sender_name"),
       senderEmail: textOf(row, "sender_email"),
       receivedOn: textOf(row, "day"),
-      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+      excerpt: summary || textOf(row, "excerpt"),
+      excerptIsSummary: summary !== "",
       candidates,
     });
   });
+}
+
+/** 把寄件人名字整理成合法品牌名：清控制字元、超過 40 字就縮短，避免早報卡死。 */
+function senderBrandDisplayName(...candidates: readonly string[]): string {
+  for (const raw of candidates) {
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+    const shortened = [...cleaned].slice(0, MAX_BRAND_DISPLAY_NAME_CHARS).join("").trim();
+    const checked = normalizeBrandDisplayName(shortened);
+    if (checked.ok) return checked.value;
+  }
+  return UNNAMED_BRAND_DISPLAY_NAME;
 }
 
 /** 處理早報上的來信按鈕（冪等）：歸到某品牌／新增品牌／不是客戶，並記住這個寄件人。 */
@@ -411,7 +429,7 @@ export function applyPendingMailAction(
   }
   let brandId = action.brandId.trim();
   if (action.kind === PendingMailActionKind.CREATE_BRAND) {
-    const displayName = action.brandName.trim() || senderName || senderEmail;
+    const displayName = senderBrandDisplayName(action.brandName, senderName, senderEmail);
     brandId = mintBrandId();
     const nowIso = new Date(nowMs).toISOString();
     sql.exec(
@@ -536,17 +554,32 @@ export function isSentRecipient(sql: SqlExecutor, email: string): boolean {
   return email !== "" && rowsOf(sql, "SELECT 1 FROM mail_known_sender WHERE email = ?", email.toLowerCase()).length > 0;
 }
 
-/** 給門鈴（#453）比對：只有已存聯絡人或寄過信的人（比對完整信箱或完整名稱）才值得去查 Gmail。 */
+export function isRememberedBrandSender(sql: SqlExecutor, email: string): boolean {
+  return email !== "" && loadSenderChoice(sql, email)?.choice === "brand";
+}
+
+/** 給門鈴（#453）比對：已存聯絡人、寄過信的人或已歸品牌的寄件人（比對完整信箱或完整名稱）才值得去查 Gmail。 */
 export function matchesMailCircle(sql: SqlExecutor, hint: { readonly email?: string; readonly name?: string }): boolean {
   const email = (hint.email ?? "").trim().toLowerCase();
   if (email !== "") {
-    if (brandsOfSender(sql, email).length > 0 || isSentRecipient(sql, email)) return true;
+    if (brandsOfSender(sql, email).length > 0 || isSentRecipient(sql, email) || isRememberedBrandSender(sql, email)) return true;
   }
   const name = (hint.name ?? "").trim();
   if (name === "") return false;
   const contactHit = rowsOf(sql, "SELECT 1 FROM contact WHERE state = 1 AND lower(trim(name)) = lower(?) LIMIT 1", name).length > 0;
   if (contactHit) return true;
-  return rowsOf(sql, "SELECT 1 FROM mail_known_sender WHERE lower(trim(name)) = lower(?) LIMIT 1", name).length > 0;
+  if (rowsOf(sql, "SELECT 1 FROM mail_known_sender WHERE lower(trim(name)) = lower(?) LIMIT 1", name).length > 0) return true;
+  return (
+    rowsOf(
+      sql,
+      `SELECT 1 FROM mail_record
+         JOIN mail_sender_choice ON LOWER(mail_record.sender_email) = mail_sender_choice.email
+         JOIN brand ON brand.brand_id = mail_sender_choice.brand_id
+        WHERE mail_sender_choice.choice = 'brand' AND LOWER(trim(mail_record.sender_name)) = LOWER(?)
+        LIMIT 1`,
+      name,
+    ).length > 0
+  );
 }
 
 export function listBrandsForJudge(sql: SqlExecutor): MailJudgeBrand[] {
@@ -592,7 +625,7 @@ export function recordJudgedMail(
   const senderName = contacts[0]?.name || mail.senderName || mail.senderEmail;
   const day = taipeiDay.format(mail.receivedMs);
   const summary = judgement.summary;
-  const excerpt = summary !== "" ? "" : excerptOf(mail);
+  const excerpt = summary !== "" ? "" : cleanMailSummary(excerptOf(mail));
   if (contacts.length > 1) {
     sql.exec(
       `INSERT OR IGNORE INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)
@@ -665,16 +698,18 @@ const OF_DEAL = `FROM mail_record WHERE deal_id = ?1 OR (brand_id = (SELECT bran
   AND deal_id NOT IN (SELECT deal_id FROM deal))`;
 
 export function mailMessages(sql: SqlExecutor, dealId: string): MailRecord[] {
-  return rowsOf(sql, `SELECT * ${OF_DEAL} ORDER BY received_ms DESC, message_id`, dealId).map((row) =>
-    create(MailRecordSchema, {
+  return rowsOf(sql, `SELECT * ${OF_DEAL} ORDER BY received_ms DESC, message_id`, dealId).map((row) => {
+    const summary = textOf(row, "summary");
+    return create(MailRecordSchema, {
       mailId: textOf(row, "message_id"),
       senderName: textOf(row, "sender_name"),
       senderEmail: textOf(row, "sender_email"),
       receivedOn: textOf(row, "day"),
-      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+      excerpt: summary || textOf(row, "excerpt"),
+      excerptIsSummary: summary !== "",
       waitingForReply: Number(row["waiting"]) === 1,
-    }),
-  );
+    });
+  });
 }
 
 /**

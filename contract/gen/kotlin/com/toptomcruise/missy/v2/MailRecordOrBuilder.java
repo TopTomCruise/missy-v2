@@ -95,4 +95,14 @@ public interface MailRecordOrBuilder extends
    * @return The waitingForReply.
    */
   boolean getWaitingForReply();
+
+  /**
+   * <pre>
+   * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+   * </pre>
+   *
+   * <code>bool excerpt_is_summary = 7 [json_name = "excerptIsSummary"];</code>
+   * @return The excerptIsSummary.
+   */
+  boolean getExcerptIsSummary();
 }
