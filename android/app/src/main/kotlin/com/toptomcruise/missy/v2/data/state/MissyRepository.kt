@@ -2098,7 +2098,7 @@ class MissyRepository(
             countdownLabel = NextEventFormat.countdown(event.startMs, nowMs),
             startClock = NextEventFormat.startClock(event.startMs, nowZone),
             calendarName = calendarName,
-            updated = state.updatedNext == event.occurrenceKey(), dealLabel = confirmedDealForEvent(event)?.let { listOf(it.brandName, it.dealName).filter(String::isNotBlank).joinToString(" · ").ifBlank { null } },
+            updated = state.updatedNext == event.occurrenceKey(), dealLabel = confirmedDealForEvent(event)?.let { com.toptomcruise.missy.v2.designsystem.metaLine(listOf(it.brandName, it.dealName)).ifBlank { null } },
         )
     }
 
