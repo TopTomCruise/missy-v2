@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
 import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
+import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.DraftTab
@@ -31,6 +32,7 @@ import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import com.toptomcruise.missy.v2.ui.T1Screen
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
         }
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openDealFromNotification(intent)
         openArmedFromNotification(intent)
         openHomeFromNotification(intent)
         // App 啟動：排程以 Vault 現況為準（背景執行，不擋畫面）。
@@ -175,6 +178,7 @@ class MainActivity : ComponentActivity() {
         // 通知只帶 draftId；點進來就開那一份，不退回「最新草稿」。
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openDealFromNotification(intent)
         openArmedFromNotification(intent)
         openHomeFromNotification(intent)
     }
@@ -229,6 +233,19 @@ class MainActivity : ComponentActivity() {
         presenter.openTodoFromNotification(todoId)
     }
 
+    /** 客戶回信通知帶 brand_id／deal_id：只認非公開的 activity-alias 入口；正在錄音時留在錄音頁。 */
+    private fun openDealFromNotification(intent: Intent?) {
+        val (brandId, dealId) = notificationMailDeal(intent) ?: return
+        intent?.removeExtra(ReminderNotifier.EXTRA_BRAND_ID)
+        intent?.removeExtra(ReminderNotifier.EXTRA_DEAL_ID)
+        if (presenter.ui.value.screen == T1Screen.Recording) return
+        presenter.closeMissy()
+        presenter.openDealOf(brandId, dealId)
+        container.account?.let { account ->
+            container.scope.launch(Dispatchers.IO) { runCatching { account.repository.refreshBrandDeals(brandId) } }
+        }
+    }
+
     /** 早上那一則回首頁看「今天先追」與今天到期的：收起對話面板、捲回最上面；正在錄音時留在錄音頁。 */
     private fun openHomeFromNotification(intent: Intent?) {
         if (!notificationOpensHome(intent)) return
@@ -258,6 +275,13 @@ class MainActivity : ComponentActivity() {
 internal fun notificationTodoId(intent: Intent?): String? {
     if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
     return intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID)
+}
+
+internal fun notificationMailDeal(intent: Intent?): Pair<String, String>? {
+    if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
+    val brandId = intent.getStringExtra(ReminderNotifier.EXTRA_BRAND_ID)?.takeIf { it.isNotBlank() } ?: return null
+    val dealId = intent.getStringExtra(ReminderNotifier.EXTRA_DEAL_ID)?.takeIf { it.isNotBlank() } ?: return null
+    return brandId to dealId
 }
 
 internal fun notificationOpensHome(intent: Intent?): Boolean =

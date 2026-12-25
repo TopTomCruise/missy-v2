@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.reminder.Busy
 import com.toptomcruise.missy.v2.data.state.meetingEndsAt
 import com.toptomcruise.missy.v2.data.state.morningBriefSource
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.MailReplyCoordinator
 import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -124,6 +125,16 @@ class AppContainer(
                     zone = zone,
                     notificationsAllowed = { notificationsAllowed() },
                     brief = repository.morningBriefSource(),
+                    busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                )
+            },
+            mailReplies = { vault, repository ->
+                MailReplyCoordinator(
+                    vault = vault,
+                    notifier = reminderNotifier,
+                    clock = clock,
+                    zone = zone,
+                    notificationsAllowed = { notificationsAllowed() },
                     busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
                 )
             },

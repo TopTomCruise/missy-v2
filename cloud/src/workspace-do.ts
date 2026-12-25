@@ -150,7 +150,7 @@ import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
-import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect } from "./mailStore";
+import { forgetMail, lastMailOn, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
 import {
@@ -219,7 +219,7 @@ import { ApiError } from "./errors";
 import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
-import { expireGmail, loadGmailConnection, mailGmail, writeGmailAccessToken } from "./gmailStore";
+import { expireGmail, loadGmailConnection, writeGmailAccessToken } from "./gmailStore";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -1047,6 +1047,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     resetMailSyncOnConnect(this.sql());
     await this.scheduleEarliestAlarm();
     return stored;
+  }
+
+  /** 票 #433：給手機通知用的「正在等回覆的客戶來信」。 */
+  async waitingMails(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    return waitingMailsJson(this.sql());
   }
 
   /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（不動固定時段排程）。 */

@@ -132,6 +132,31 @@ public object MailRecordKt {
     public fun clearExcerpt() {
       _builder.clearExcerpt()
     }
+
+    /**
+     * ```
+     * 票 #433：是否仍在等使用者回覆
+     * ```
+     *
+     * `bool waiting_for_reply = 6 [json_name = "waitingForReply"];`
+     */
+    public var waitingForReply: kotlin.Boolean
+      @kotlin.jvm.JvmName("getWaitingForReply")
+        get() = _builder.waitingForReply
+      @kotlin.jvm.JvmName("setWaitingForReply")
+        set(value) {
+        _builder.waitingForReply = value
+      }
+    /**
+     * ```
+     * 票 #433：是否仍在等使用者回覆
+     * ```
+     *
+     * `bool waiting_for_reply = 6 [json_name = "waitingForReply"];`
+     */
+    public fun clearWaitingForReply() {
+      _builder.clearWaitingForReply()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

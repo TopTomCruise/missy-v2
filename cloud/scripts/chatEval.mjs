@@ -199,49 +199,55 @@ export function chatVerdict(all) {
   };
 }
 
-/** 題庫的虛構資料放進記憶體 SQLite，查詢就能用雲端同一支 `runChatLookup`。 */
-function chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus }) {
+/** 題庫的虛構資料放進記憶體 SQLite，直接走正式 `migrate()`，查詢就能用雲端同一支 `runChatLookup`。 */
+export function chatDatabase(
+  fixture,
+  { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus },
+  migrate,
+) {
   const db = new DatabaseSync(":memory:");
-  db.exec(`CREATE TABLE brand (brand_id TEXT, display_name TEXT);
-    CREATE TABLE deal (deal_id TEXT, brand_id TEXT, short_name TEXT, stage INTEGER, updated_at TEXT);
-    CREATE TABLE draft (draft_id TEXT, recording_id TEXT, brand_id TEXT, deal_id TEXT, framework_json TEXT, started_at TEXT, created_at TEXT);
-    CREATE TABLE summary (draft_id TEXT, conclusion TEXT);
-    CREATE TABLE summary_point (draft_id TEXT, idx INTEGER, text TEXT, source_ref_json TEXT);
-    CREATE TABLE pending (pending_id TEXT, draft_id TEXT, reason TEXT, status INTEGER, nearest_source_ref_json TEXT);
-    CREATE TABLE evidence (evidence_id TEXT, draft_id TEXT, facet_key TEXT, status INTEGER, point TEXT, source_refs_json TEXT);
-    CREATE TABLE brand_fact (brand_fact_id TEXT, draft_id TEXT, brand_id TEXT, deal_id TEXT, text TEXT, state INTEGER, created_at TEXT,
-      updated_at TEXT);
-    CREATE TABLE deal_update_suggestion (suggestion_id TEXT, deal_id TEXT, status INTEGER, items_json TEXT, apply_result_json TEXT,
-      created_at TEXT);
-    CREATE TABLE todo (todo_id TEXT, draft_id TEXT, text TEXT, due_at TEXT, due_date TEXT, state INTEGER, snoozed_until TEXT, deal_id TEXT,
-      source_ref_json TEXT);
-    CREATE TABLE deal_note (note_id TEXT, deal_id TEXT, text TEXT, occurred_on TEXT, created_at TEXT);
-    CREATE TABLE deal_stage_change (deal_id TEXT, changed_at TEXT);
-    CREATE TABLE contact (contact_id TEXT, name TEXT, title TEXT, state INTEGER, updated_at TEXT);
-    CREATE TABLE contact_brand (contact_id TEXT, brand_id TEXT);
-    CREATE TABLE deal_expected_close (deal_id TEXT, date TEXT, origin INTEGER, basis_suggestion_id TEXT, basis_draft_id TEXT,
-      basis_quote TEXT, basis_at TEXT, basis_expires_at TEXT, set_seq INTEGER, revision INTEGER, previous_json TEXT);
-    CREATE TABLE draft_close_estimate (draft_id TEXT, seq INTEGER, date TEXT, quote TEXT, quote_hash TEXT, occurred_at TEXT,
-      expires_at TEXT, created_at TEXT, closed_deal_id TEXT);
-    CREATE TABLE deal_close_dismissed (deal_id TEXT, quote_hash TEXT);`);
+  const executor = {
+    exec: (sql, ...params) => {
+      const statement = db.prepare(sql);
+      if (/^\s*(SELECT|PRAGMA|WITH)\b/i.test(sql)) {
+        const rows = statement.all(...params);
+        return { rowsWritten: 0, toArray: () => rows, one: () => rows[0] };
+      }
+      const info = statement.run(...params);
+      return { rowsWritten: Number(info.changes ?? 0), toArray: () => [], one: () => undefined };
+    },
+  };
+  migrate(executor);
   const add = (table, row) => {
     const columns = Object.keys(row);
     db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...Object.values(row));
   };
   const at = (day) => `${expandDates(day)}T02:00:00.000Z`;
-  for (const name of fixture.brandNames) add("brand", { brand_id: name, display_name: name });
+  for (const name of fixture.brandNames) {
+    add("brand", { brand_id: name, display_name: name, revision: 1, created_at: at("{-1}"), updated_at: at("{-1}"), listed: 1 });
+  }
   const dealIdOf = (brand, name) => `deal_${brand}_${name}`;
   for (const deal of fixture.deals) {
     const dealId = dealIdOf(deal.brand, deal.name);
     const stage = DealStage[deal.stage];
-    add("deal", { deal_id: dealId, brand_id: deal.brand, short_name: deal.name, stage, updated_at: at("{-1}") });
+    add("deal", { deal_id: dealId, brand_id: deal.brand, short_name: deal.name, stage, revision: 1, created_at: at("{-1}"), updated_at: at("{-1}") });
     if (deal.close === undefined) continue;
     const date = expandDates(deal.close);
     if (deal.setBy === "human") {
       add("deal_expected_close", { deal_id: dealId, date, origin: ExpectedCloseOrigin.HUMAN, set_seq: 0, revision: 1 });
       continue;
     }
-    add("draft", { draft_id: `close_${dealId}`, brand_id: deal.brand, deal_id: dealId, started_at: at(deal.estimatedOn), created_at: at(deal.estimatedOn) });
+    add("draft", {
+      draft_id: `close_${dealId}`,
+      recording_id: `rec_close_${dealId}`,
+      brand_id: deal.brand,
+      deal_id: dealId,
+      revision: 1,
+      state: 1,
+      framework_json: "{}",
+      started_at: at(deal.estimatedOn),
+      created_at: at(deal.estimatedOn),
+    });
     add("draft_close_estimate", {
       draft_id: `close_${dealId}`, seq: 1, date, quote: "", quote_hash: "", occurred_at: at(deal.estimatedOn),
       expires_at: at("{+30}"), created_at: at(deal.estimatedOn),
@@ -255,8 +261,15 @@ function chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin, Bran
     const draftId = meeting.id ?? `meeting_${index}`;
     const dealId = meeting.deal === undefined ? null : dealIdOf(meeting.brand, meeting.deal);
     add("draft", {
-      draft_id: draftId, recording_id: `rec_${draftId}`, brand_id: meeting.brand, deal_id: dealId, framework_json: framework,
-      started_at: at(meeting.day), created_at: at(meeting.day),
+      draft_id: draftId,
+      recording_id: `rec_${draftId}`,
+      brand_id: meeting.brand,
+      deal_id: dealId,
+      revision: 1,
+      state: 1,
+      framework_json: framework,
+      started_at: at(meeting.day),
+      created_at: at(meeting.day),
     });
     if (meeting.conclusion === undefined) continue;
     add("summary", { draft_id: draftId, conclusion: meeting.conclusion });
@@ -265,47 +278,69 @@ function chatDatabase(fixture, { TodoState, DealStage, ExpectedCloseOrigin, Bran
       add("summary_point", { draft_id: draftId, idx, text, source_ref_json: said === undefined ? null : excerpt(said) });
     }
     for (const pending of meeting.pendings) {
-      add("pending", { pending_id: pending.id, draft_id: draftId, reason: pending.reason, status: PendingStatus.OPEN });
+      add("pending", { pending_id: pending.id, draft_id: draftId, question_key: pending.id, reason: pending.reason, status: PendingStatus.OPEN, revision: 1 });
     }
     for (const item of meeting.evidence) {
       add("evidence", {
         evidence_id: item.id, draft_id: draftId, facet_key: item.facet, status: FacetEvidenceStatus[item.status], point: item.point,
-        source_refs_json: "[]",
+        source_refs_json: "[]", revision: 1,
       });
     }
   }
-  for (const note of fixture.notes) {
+  for (const [index, note] of fixture.notes.entries()) {
     add("deal_note", {
-      note_id: note.id ?? null, deal_id: dealIdOf(note.brand, note.deal), text: note.text ?? "", occurred_on: expandDates(note.day),
+      note_id: note.id ?? `note_${index}`,
+      deal_id: dealIdOf(note.brand, note.deal),
+      text: note.text ?? "",
+      occurred_on: expandDates(note.day),
+      revision: 1,
       created_at: at(note.day),
+      updated_at: at(note.day),
     });
   }
   for (const fact of fixture.facts ?? []) {
     add("brand_fact", {
       brand_fact_id: fact.id, draft_id: "", brand_id: fact.brand, deal_id: dealIdOf(fact.brand, fact.deal), text: fact.text,
-      state: BrandFactState[fact.state], created_at: at(fact.day), updated_at: at(fact.day),
+      state: BrandFactState[fact.state], revision: 1, created_at: at(fact.day), updated_at: at(fact.day),
     });
   }
   for (const update of fixture.updates ?? []) {
     add("deal_update_suggestion", {
-      suggestion_id: update.id, deal_id: dealIdOf(update.brand, update.deal), status: DealUpdateStatus.APPLIED,
+      suggestion_id: update.id,
+      client_mutation_id: `cm_${update.id}`,
+      deal_id: dealIdOf(update.brand, update.deal),
+      status: DealUpdateStatus.APPLIED,
+      source: 1,
       items_json: JSON.stringify(update.facts.map((text) => ({ kind: "add_fact", text }))),
       apply_result_json: JSON.stringify(update.facts.map((_text, index) => ({ index, applied: true, reason: null, previousFact: null }))),
       created_at: at(update.day),
+      expires_at: at("{+30}"),
     });
   }
   for (const contact of fixture.contacts) {
-    add("contact", { contact_id: contact.id, name: contact.name, title: contact.title, state: 1, updated_at: at("{-1}") });
+    add("contact", {
+      contact_id: contact.id, name: contact.name, email: "", email_norm: "", title: contact.title,
+      revision: 1, state: 1, created_at: at("{-1}"), updated_at: at("{-1}"),
+    });
     for (const brand of contact.brands) add("contact_brand", { contact_id: contact.id, brand_id: brand });
   }
   for (const todo of fixture.todos) {
     const state = todo.state === "done" ? TodoState.DONE : TodoState.ADDED;
     add("todo", {
-      todo_id: todo.id, draft_id: "", text: todo.text, due_date: todo.due === "" ? null : expandDates(todo.due), state,
+      todo_id: todo.id,
+      draft_id: "",
+      text: todo.text,
+      due_state: 1,
+      due_date: todo.due === "" ? null : expandDates(todo.due),
+      due_source: 1,
+      state,
+      accepts_input: 0,
+      quick_replies_json: "[]",
+      revision: 1,
       deal_id: dealIdOf(todo.brand, todo.deal),
     });
   }
-  return { exec: (sql, ...params) => ({ toArray: () => db.prepare(sql).all(...params) }) };
+  return executor;
 }
 
 export function formatChatEvalMarkdown(records, meta) {
@@ -362,6 +397,7 @@ async function main() {
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const { answerChat } = await server.ssrLoadModule("/src/chatLoop.ts");
     const { chatLookupsOver, runChatLookup } = await server.ssrLoadModule("/src/chatDirectory.ts");
+    const { migrate } = await server.ssrLoadModule("/src/migrations.ts");
     const generated = (name) => server.ssrLoadModule(resolve(CLOUD_ROOT, "..", "contract", "gen", "ts", "missy", "v2", `${name}_pb.ts`));
     const { TodoState } = await generated("todo");
     const { DealStage } = await generated("deal");
@@ -374,9 +410,9 @@ async function main() {
     const client = createOpenkodoLlmClient(endpoint, { apiKey });
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const enums = { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus };
-    const sql = chatDatabase(fixture, enums);
+    const sql = chatDatabase(fixture, enums, migrate);
     // 紀錄題用自己的一套品牌與資料，不影響舊題的筆數。
-    const historySql = chatDatabase(fixture.history, enums);
+    const historySql = chatDatabase(fixture.history, enums, migrate);
     const historyBrands = fixture.history.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const only = process.env.CHAT_EVAL_ONLY;
     const picked = only ? fixture.cases.filter((item) => new RegExp(only).test(item.id)) : fixture.cases;

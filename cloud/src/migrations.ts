@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 interface Migration {
   readonly version: number;
@@ -610,6 +610,11 @@ const V28: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS mail_queue_next ON mail_queue (next_at, kind)`,
 ];
 
+/** 票 #433 PR 2：待處理清單補記信件收到時間（整數毫秒，不含寄件人或內容），供「寄過信但沒存聯絡人」滿 3 天放棄用。 */
+const V29: readonly MigrationStep[] = [
+  { addColumn: ["mail_queue", "received_ms"], sql: "ALTER TABLE mail_queue ADD COLUMN received_ms INTEGER NOT NULL DEFAULT 0" },
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -639,6 +644,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 26, statements: V26 },
   { version: 27, statements: V27 },
   { version: 28, statements: V28 },
+  { version: 29, statements: V29 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

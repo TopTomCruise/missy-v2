@@ -1328,6 +1328,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
+  /** 票 #433：給手機通知用的「正在等回覆的客戶來信」；寄件備份還沒處理完時回空清單。 */
+  registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => {
+    const waiting = await durableObject(c).waitingMails(workspace(c));
+    return jsonResponse(JSON.parse(waiting), 200);
+  });
+
   // ---------------------------------------------------------------- 今天先追（票 #431）
 
   registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => {

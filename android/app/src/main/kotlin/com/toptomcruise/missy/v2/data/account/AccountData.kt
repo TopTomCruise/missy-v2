@@ -16,7 +16,11 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.GmailConnectionState
+import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.MailReplyCoordinator
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.refreshBriefSince
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -34,6 +38,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -57,6 +64,7 @@ class AccountData internal constructor(
     val reminders: DueReminderCoordinator,
     private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
+    val mailReplies: MailReplyCoordinator? = null,
 ) {
     /** 重算可能從畫面、背景工作與換帳號三邊同時叫；讀寫這個 job 要在同一個鎖內。 */
     private val reminderLock = Any()
@@ -82,12 +90,51 @@ class AccountData internal constructor(
             val fetch = scope.async(Dispatchers.IO) { runCatching { repository.refreshBriefSince(since) } }
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
-        rescheduleNow()
+        val gmailState = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+            val fetch = scope.async(Dispatchers.IO) { runCatching { api.gmailConnection().state }.getOrNull() }
+            withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+        } else {
+            null
+        }
+        val gmailConnected = when (gmailState) {
+            GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED -> true
+            GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED,
+            GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED,
+            GmailConnectionState.GMAIL_CONNECTION_STATE_UNSPECIFIED,
+            GmailConnectionState.UNRECOGNIZED,
+            -> false
+            null -> null
+        }
+        val waitingResult: Pair<Boolean, List<WaitingMail>> = if (gmailConnected == true && mailReplies != null) {
+            val fetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
+            val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { fetch.await() }
+            if (fetched != null) true to fetched else false to emptyList()
+        } else {
+            true to emptyList()
+        }
+        val nextMailWakeMs = if (surfaces.isCurrent(workspaceId) && mailReplies != null) {
+            when {
+                gmailConnected == true -> if (waitingResult.first) mailReplies.nextCheckAtMs() else mailReplies.retryAfterFailureAtMs()
+                gmailConnected == null && repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED ->
+                    mailReplies.retryAfterFailureAtMs()
+                else -> null
+            }
+        } else {
+            null
+        }
+        rescheduleNow(waitingResult.second, nextMailWakeMs)
     }
 
     /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
-    fun rescheduleNow() {
-        surfaces.onlyFor(workspaceId) { reminders.run() }
+    fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList(), nextMailWakeMs: Long? = null) {
+        surfaces.onlyFor(workspaceId) {
+            val outcome = reminders.run()
+            val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
+            val earliestMail = listOfNotNull(retryAt, nextMailWakeMs).minOrNull()
+            if (earliestMail != null && (outcome.nextAtMs == null || earliestMail < outcome.nextAtMs)) {
+                reminders.ensureAlarmAt(earliestMail)
+            }
+        }
     }
 
     /** 換帳號或登出：待錄關閉、排程收回；選擇留在自己的 Vault，不跨帳號。 */
@@ -126,6 +173,7 @@ class AccountData internal constructor(
 
 /** 鬧鐘叫醒後等早報的上限：背景廣播要在系統的時限內收工。 */
 private const val BRIEF_WAIT_MS = 8_000L
+private const val MAIL_WAIT_MS = 5_000L
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
 class AccountEnvironment(
@@ -151,6 +199,7 @@ class AccountEnvironment(
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
     val reminders: (Vault, MissyRepository) -> DueReminderCoordinator,
+    val mailReplies: ((Vault, MissyRepository) -> MailReplyCoordinator)? = null,
     /** 票 #339：判成私人要略過還是只標記。 */
     val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 )
@@ -378,9 +427,15 @@ class Accounts(
             reminders = env.reminders(vault, repository),
             surfaces = env.surfaces,
             scope = env.scope,
+            mailReplies = env.mailReplies?.invoke(vault, repository),
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
+        env.scope.launch {
+            repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect {
+                data.requestReminderReschedule()
+            }
+        }
         data
     }
 
