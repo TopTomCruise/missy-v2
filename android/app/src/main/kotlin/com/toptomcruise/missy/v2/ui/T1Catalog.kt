@@ -4,6 +4,15 @@ import java.time.LocalDate
 import com.toptomcruise.missy.v2.data.timeline.timelineSpine
 import com.toptomcruise.missy.v2.data.timeline.TimelineKind
 import com.toptomcruise.missy.v2.data.timeline.TimelineItem
+import com.toptomcruise.missy.v2.data.brandimport.Additions
+import com.toptomcruise.missy.v2.data.brandimport.ImportDraft
+import com.toptomcruise.missy.v2.data.brandimport.ImportItem
+import com.toptomcruise.missy.v2.data.brandimport.ImportKind
+import com.toptomcruise.missy.v2.data.brandimport.ImportSession
+import com.toptomcruise.missy.v2.data.brandimport.ImportStage
+import com.toptomcruise.missy.v2.data.brandimport.ImportedContact
+import com.toptomcruise.missy.v2.data.brandimport.ItemOutcome
+import com.toptomcruise.missy.v2.data.brandimport.UnclearRow
 import com.toptomcruise.missy.v2.data.deal.BrandSection
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.domain.StageSuggestion
@@ -173,7 +182,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             id == T1StateId.S4 || id == T1StateId.K3 || id == T1StateId.K11 || id == T1StateId.K30 -> T1Screen.Brand
-            id == T1StateId.K19 || id == T1StateId.K33 -> T1Screen.BrandList
+            id == T1StateId.K19 || id == T1StateId.K33 || id == T1StateId.K34 || id == T1StateId.K35 -> T1Screen.BrandList
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
@@ -254,6 +263,12 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         brandList = when (id) {
             T1StateId.K19 -> BrandListView(emptyList(), ready = true, loading = false)
             T1StateId.K33 -> BrandListView(catalogStagedBrands, ready = true, loading = false)
+            T1StateId.K34, T1StateId.K35 -> BrandListView(
+                catalogStagedBrands,
+                ready = true,
+                loading = false,
+                import = catalogImport(applied = id == T1StateId.K35),
+            )
             else -> null
         },
         dealPage = when (id) {
@@ -1844,4 +1859,33 @@ private fun callHelperFixture(id: T1StateId): Pair<CallHelperView, CallHelperShe
         T1StateId.H10 -> view(RecorderHelperReading.Unreadable) to null
         else -> null
     }
+}
+
+/** 票 #442：示意稿的那一批（35 家新的、3 家已經有、2 列看不懂）。 */
+private fun catalogImport(applied: Boolean): BrandImportView {
+    fun item(id: Int, name: String, person: String, phone: String = "") =
+        ImportItem(id, name, listOf(ImportedContact(person, phone = phone)), note = "")
+    val fresh = listOf(item(0, "山霧美業", "陳老闆", "0912-000-000"), item(1, "禾日選物", "周店長", "0922-000-000")) +
+        (2 until 35).map { item(it, "虛構品牌 ${it + 1}", "王經理") }
+    val existing = listOf("晴禾選品", "泓宇餐飲", "雲朵童裝").mapIndexed { index, name ->
+        item(35 + index, name, "林經理").copy(kind = ImportKind.EXISTING, brandId = "brand_$index")
+    }
+    val session = ImportSession(
+        batch = "catalog",
+        rows = emptyList(),
+        total = 40,
+        over = false,
+        stage = if (applied) ImportStage.APPLIED else ImportStage.PREVIEW,
+        draft = ImportDraft(
+            fresh + existing,
+            listOf(UnclearRow(39, "", "周小姐 想要目錄"), UnclearRow(40, "", "下次再聊")),
+        ),
+        outcomes = if (applied) fresh.take(3).associate { it.id to ItemOutcome(done = true, brandId = "b${it.id}", createdBrand = true) } else emptyMap(),
+    )
+    return BrandImportView(
+        open = true,
+        // 加入後只示範三家，清單短一點。
+        session = if (applied) session.copy(draft = session.draft.copy(items = fresh.take(3))) else session,
+        additions = existing.associate { it.id to Additions("", 1) },
+    )
 }

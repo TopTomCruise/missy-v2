@@ -118,6 +118,17 @@ class BrandCatalog(
         return brand
     }
 
+    /** 匯入名單建立的品牌（票 #442）：備註跟著建立一起寫。 */
+    suspend fun createImported(requestId: String, displayName: String, note: String): Brand {
+        val client = api ?: throw ApiException("unsupported_action", 400, BrandCreateResult.UNAVAILABLE)
+        val brand = client.createImportedBrand(requestId, displayName, note)
+        if (brand.brandId.isNotBlank() && brand.displayName.isNotBlank()) {
+            vault.upsertBrandCache(brand)
+            bump()
+        }
+        return brand
+    }
+
     /** 雲端收回建立之後，本機清單跟著拿掉。 */
     suspend fun undoCreate(brandId: String) {
         val client = api ?: throw ApiException("unsupported_action", 400, BrandUndoResult.UNAVAILABLE)

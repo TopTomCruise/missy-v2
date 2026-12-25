@@ -23,6 +23,10 @@ import app.cash.sqldelight.driver.jdbc.JdbcDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.SetBrandNote
+import com.toptomcruise.missy.v2.CreateBrandRequest
+import com.toptomcruise.missy.v2.BrandImportResponse
+import com.toptomcruise.missy.v2.BrandImportRequest
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandList
 import com.toptomcruise.missy.v2.ContactList
@@ -538,7 +542,62 @@ class FakeCloudApi : CloudApi {
             undoBrandFailure = null
             throw failure
         }
+        // 底下有聯絡人或改過版本的不能收（雲端的 brandInUse 與版本檢查）。
+        val used = contacts.values.any { brandId in it.brandIdsList && it.state == ContactState.CONTACT_STATE_ACTIVE }
+        if (used || (brands[brandId]?.revision ?: 1) != 1L) throw ApiException("conflict", 409, "這個品牌已經用過，不能復原")
         brands.remove(brandId)
+    }
+
+    // ---------------------------------------------------------------- 票 #442 匯入名單（假雲端）
+    val importRequests = mutableListOf<BrandImportRequest>()
+    var importAnswer: (BrandImportRequest) -> BrandImportResponse = { BrandImportResponse.getDefaultInstance() }
+    var importGate: CompletableDeferred<Unit>? = null
+    var importFailure: ApiException? = null
+    val importedBrandCalls = mutableListOf<CreateBrandRequest>()
+    /** 匯入建立品牌只讓前幾次成功，之後斷線。 */
+    var importedBrandLimit = Int.MAX_VALUE
+    val brandNoteCalls = mutableListOf<SetBrandNote>()
+    /** 匯入建立品牌卡在這裡，模擬加入途中。 */
+    var importedBrandGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun analyzeBrandList(request: BrandImportRequest): BrandImportResponse {
+        failIfExpired()
+        importRequests += request
+        importGate?.await()
+        importFailure?.let { failure ->
+            importFailure = null
+            throw failure
+        }
+        return importAnswer(request)
+    }
+
+    override suspend fun createImportedBrand(requestId: String, displayName: String, note: String): Brand {
+        importedBrandCalls += CreateBrandRequest.newBuilder().setRequestId(requestId).setDisplayName(displayName).setNote(note).build()
+        if (importedBrandCalls.size > importedBrandLimit) throw ApiException.network(java.io.IOException("斷線"))
+        importedBrandGate?.await()
+        val replay = brandRequests.containsKey(requestId)
+        val created = createBrand(requestId, displayName)
+        if (!replay && note.isNotEmpty()) brands[created.brandId] = brands.getValue(created.brandId).toBuilder().setNote(note).build()
+        return brands.getValue(created.brandId)
+    }
+
+    override suspend fun setBrandNote(brandId: String, bodyJson: String): BrandMutationResult {
+        failIfExpired()
+        val request = SetBrandNote.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        brandNoteCalls += request
+        val current = brands.getValue(brandId)
+        val applied = request.mutation.baseRevision == current.revision
+        val next = if (applied) current.toBuilder().setNote(request.note).setRevision(current.revision + 1).build() else current
+        brands[brandId] = next
+        return BrandMutationResult.newBuilder()
+            .setReceipt(
+                Receipt.newBuilder()
+                    .setMutation(request.mutation)
+                    .setStatus(if (applied) ReceiptStatus.RECEIPT_STATUS_APPLIED else ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(next.revision),
+            )
+            .setBrand(next)
+            .build()
     }
 
     /** 清單讀取：延遲或失敗（品牌目錄與全部商機各自可控）。 */
@@ -636,6 +695,8 @@ class FakeCloudApi : CloudApi {
     private val contactReceipts = mutableMapOf<String, ContactMutationResult>()
     var contactListCalls = 0
     var contactCreateGate: CompletableDeferred<Unit>? = null
+    /** 雲端收到聯絡人寫入之前要發生的事（別的手機在這一刻改了資料）。 */
+    var beforeContactWrite: () -> Unit = {}
     var contactCreateFailure: ApiException? = null
     var loseNextContactResponse = false
 
@@ -699,6 +760,7 @@ class FakeCloudApi : CloudApi {
     override suspend fun updateContact(request: UpdateContact): ContactMutationResult {
         failIfExpired()
         contactUpdateCalls += request
+        beforeContactWrite()
         contactUpdateGate?.await()
         val mutation = request.mutation
         contactReceipts[mutation.clientMutationId]?.let { return it }
@@ -762,6 +824,7 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         val clientId = request.mutation.clientMutationId
         contactCreateCalls += ContactCreateCall(clientId, request)
+        beforeContactWrite()
         contactCreateGate?.await()
         contactCreateFailure?.let { failure ->
             contactCreateFailure = null

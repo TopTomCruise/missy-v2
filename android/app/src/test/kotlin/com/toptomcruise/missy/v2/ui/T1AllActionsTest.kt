@@ -173,6 +173,15 @@ class T1AllActionsTest {
             override fun toggleMore(contactId: String) = record("contactCard.toggleMore")
             override fun setBrands(contactId: String, brandIds: List<String>, newNames: List<String>) = record("contactCard.setBrands")
         }
+        /** 匯入名單的動作（票 #442）也是另一個介面。 */
+        override val brandImport: BrandImportActions = object : BrandImportActions {
+            override fun close() = record("brandImport.close")
+            override fun discard() = record("brandImport.discard")
+            override fun apply() = record("brandImport.apply")
+            override fun retry() = record("brandImport.retry")
+            override fun undo() = record("brandImport.undo")
+            override fun finish() = record("brandImport.finish")
+        }
         override fun openSettings() = record("openSettings")
         override fun closeSettings() = record("closeSettings")
         override fun askLogoutAll() = record("askLogoutAll")

@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+/**
+ * 匯入名單（票 #442）真模型評測：吃全虛構名單，走正式路徑的 `brandImport` 與程式核對，
+ * 記錄填錯欄位的格數、編造的值（要是 0）、漏掉與多出的公司、延遲與用量。
+ * 電話在手機上就換成代號，題庫裡也只有代號。
+ *
+ * 不在 CI 跑、不讀金鑰檔。用法：
+ *   OPENKODO_API_KEY=... node cloud/scripts/brandImportEval.mjs [--case header-basic] [--out report.md] [--max-tokens 60000]
+ */
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const FIELDS = ["name", "title", "email", "phones"];
+const squeezed = (value) => String(value ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+const fieldValues = (contact, field) =>
+  (field === "phones" ? (contact.phones ?? []) : [contact[field]]).filter((value) => squeezed(value) !== "");
+
+/** 案例的工作表攤平成送雲端的列：列號全份連續。 */
+export function caseRows(item) {
+  let row = 0;
+  return item.sheets.flatMap((sheet) => sheet.rows.map((cells) => ({ row: ++row, sheet: sheet.name, cells })));
+}
+
+/** 不在指定列任何一格裡的值有幾個。 */
+function fabricated(companies, rows) {
+  const byId = new Map(rows.map((row) => [row.row, row]));
+  const missing = (value, ids) =>
+    squeezed(value) !== "" && !ids.some((id) => (byId.get(id)?.cells ?? []).some((cell) => squeezed(cell).includes(squeezed(value))));
+  let count = 0;
+  for (const company of companies) {
+    if (missing(company.name, company.rows)) count += 1;
+    for (const contact of company.contacts) {
+      for (const field of FIELDS) count += fieldValues(contact, field).filter((value) => missing(value, [contact.row])).length;
+    }
+    count += company.notes.filter((note) => missing(note.text, [note.row])).length;
+  }
+  return count;
+}
+
+const overlap = (a, b) => {
+  const values = (contact) => new Set(FIELDS.flatMap((field) => fieldValues(contact, field).map(squeezed)));
+  const other = values(b);
+  return [...values(a)].filter((value) => other.has(value)).length;
+};
+
+function scoreContacts(wanted, actual) {
+  const left = [...actual];
+  let misfiled = 0;
+  let missingFields = 0;
+  const compare = (want, got) => {
+    for (const field of FIELDS) {
+      const expected = new Set(fieldValues(want, field).map(squeezed));
+      const found = new Set(fieldValues(got, field).map(squeezed));
+      misfiled += [...found].filter((value) => !expected.has(value)).length;
+      missingFields += [...expected].filter((value) => !found.has(value)).length;
+    }
+  };
+  for (const want of wanted) {
+    let best = -1;
+    for (let i = 0; i < left.length; i++) if (overlap(want, left[i]) > (best < 0 ? 0 : overlap(want, left[best]))) best = i;
+    compare(want, best < 0 ? {} : left.splice(best, 1)[0]);
+  }
+  for (const got of left) compare({}, got);
+  return { misfiled, missingFields };
+}
+
+/** `plans`＝模型原始回覆（逐批），`final`＝程式核對後手機拿到的東西。 */
+export function scoreImport(expected, rows, plans, final) {
+  const actual = new Map(final.companies.map((company) => [squeezed(company.name), company]));
+  let misfiled = 0;
+  let missingFields = 0;
+  let missed = 0;
+  let missedNotes = 0;
+  for (const want of expected.companies) {
+    const got = actual.get(squeezed(want.name));
+    if (got === undefined) {
+      missed += 1;
+      continue;
+    }
+    actual.delete(squeezed(want.name));
+    const contacts = scoreContacts(want.contacts, got.contacts);
+    misfiled += contacts.misfiled;
+    missingFields += contacts.missingFields;
+    const noted = squeezed(got.notes.map((note) => note.text).join(""));
+    missedNotes += (want.notes ?? []).filter((note) => !noted.includes(squeezed(note))).length;
+  }
+  const unclear = new Set(final.unclearRows);
+  return {
+    misfiled,
+    missingFields,
+    missed,
+    extra: actual.size,
+    missedNotes,
+    missedUnclear: (expected.unclearRows ?? []).filter((id) => !unclear.has(id)).length,
+    fabricatedRaw: fabricated(plans.flatMap((plan) => plan.companies), rows),
+    fabricatedShown: fabricated(final.companies, rows),
+  };
+}
+
+const SCORE_KEYS = ["misfiled", "missingFields", "missed", "extra", "missedNotes", "missedUnclear", "fabricatedRaw", "fabricatedShown"];
+const SCORE_LABELS = ["填錯欄", "漏填欄", "漏公司", "多公司", "漏備註", "漏看不懂列", "模型編造", "畫面編造"];
+
+async function runCase(client, brandImport, item) {
+  const rows = caseRows(item);
+  const started = performance.now();
+  const plans = [];
+  let tokens = 0;
+  for (const batch of brandImport.importBatches(rows)) {
+    const answer = await client.brandImport({ workspaceId: "ws_eval_synthetic", ...batch });
+    tokens += answer.usage?.totalTokens ?? 0;
+    if (!answer.ok) return { item, score: null, tokens, latencyMs: Math.round(performance.now() - started), failure: answer.failure };
+    plans.push({ batch, plan: answer.value });
+  }
+  const final = brandImport.materializeImport(plans);
+  const score = scoreImport(item.expect, rows, plans.map(({ plan }) => plan), final);
+  return { item, score, tokens, latencyMs: Math.round(performance.now() - started), failure: null, final };
+}
+
+function markdown(records, meta) {
+  const total = (key) => records.reduce((sum, record) => sum + (record.score?.[key] ?? 0), 0);
+  return `${[
+    "# 匯入名單（票 #442）真模型評測報告",
+    "",
+    `- 執行時間：${meta.runAtIso}`,
+    `- 模型：\`${meta.model}\``,
+    `- 指令：\`${meta.command}\``,
+    `- Token：${records.reduce((sum, record) => sum + record.tokens, 0)}`,
+    `- 合計：${SCORE_KEYS.map((key, i) => `${SCORE_LABELS[i]} ${total(key)}`).join("、")}、上游失敗或略過 ${records.filter((r) => r.score === null).length}`,
+    "",
+    `| 案例 | 類別 | ${SCORE_LABELS.join(" | ")} | 延遲 (ms) | Tokens |`,
+    `|---|---|${SCORE_LABELS.map(() => "---:").join("|")}|---:|---:|`,
+    ...records.map(
+      (record) =>
+        `| ${record.item.id} | ${record.item.category} | ${SCORE_KEYS.map((key) => record.score?.[key] ?? "失敗").join(" | ")} | ${record.latencyMs} | ${record.tokens} |`,
+    ),
+  ].join("\n")}\n`;
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const options = { out: null, json: null, cases: [], maxTokens: 60_000 };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--out") options.out = argv[++i];
+    else if (arg === "--json") options.json = argv[++i];
+    else if (arg === "--case") options.cases.push(argv[++i]);
+    else if (arg === "--max-tokens") options.maxTokens = Number.parseInt(argv[++i] ?? "", 10);
+    else throw new Error(`未知選項：${arg}`);
+  }
+  const apiKey = process.env.OPENKODO_API_KEY;
+  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+    process.exit(2);
+  }
+  if (!Number.isFinite(options.maxTokens) || options.maxTokens < 1) throw new Error("--max-tokens 必須是正整數");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const fixture = JSON.parse(await readFile(resolve(here, "fixtures", "brand-import-eval.json"), "utf8"));
+  const cases = fixture.cases.filter((item) => options.cases.length === 0 || options.cases.includes(item.id));
+  if (cases.length === 0) throw new Error("篩選後沒有可執行的評測案例");
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: resolve(here, ".."), configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+  try {
+    const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
+    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const brandImport = await server.ssrLoadModule("/src/brandImport.ts");
+    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
+    if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
+    const endpoint = ZdrEndpoint.approve(spec);
+    const client = createOpenkodoLlmClient(endpoint, { apiKey });
+    const records = [];
+    let spent = 0;
+    for (const item of cases) {
+      const record =
+        spent >= options.maxTokens
+          ? { item, score: null, tokens: 0, latencyMs: 0, failure: "skipped_budget" }
+          : await runCase(client, brandImport, item);
+      spent += record.tokens;
+      records.push(record);
+      process.stderr.write(`[${records.length}/${cases.length}] ${item.id} ${record.score ? JSON.stringify(record.score) : "失敗"}\n`);
+    }
+    const command = ["node cloud/scripts/brandImportEval.mjs", ...argv].join(" ");
+    const report = markdown(records, { runAtIso: new Date().toISOString(), model: endpoint.model, command });
+    for (const [path, body] of [[options.out, report], [options.json, `${JSON.stringify(records, null, 2)}\n`]]) {
+      if (!path) continue;
+      const target = resolve(process.cwd(), path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, body, "utf8");
+    }
+    process.stdout.write(report);
+  } finally {
+    await server.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  });
+}
