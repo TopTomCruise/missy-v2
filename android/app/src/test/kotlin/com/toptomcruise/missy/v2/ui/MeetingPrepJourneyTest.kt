@@ -145,6 +145,37 @@ class MeetingPrepJourneyTest {
         compose.onAllNodes(hasTestTag("meeting-prep-last-talked")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("meeting-prep-history")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("meeting-prep-progress")).assertCountEquals(0)
+        compose.onAllNodes(textNorm("答應過還沒做的"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun firstMeetingShowsManuallyAddedTodoWhenPresent() {
+        val view = MeetingPrepView(
+            occurrenceKey = "work|first-todo|0",
+            title = "海風物流 初訪",
+            timeLabel = "16:00–17:00",
+            countdownLabel = "還有 2 小時",
+            calendarName = "工作",
+            confirmed = ConfirmedMeetingDeal("brand_h", "海風物流", "deal_h", "初談", 1L),
+            hasHistory = false,
+            questions = listOf(
+                MeetingPrepQuestionUi("meddic:I", "meddic", "I", "確認目前痛點", "首次見面先了解現況", "MEDDIC I", null),
+            ),
+            openTodos = listOf(
+                MeetingPrepTodoUi("todo_m1", "", "先寄公司簡介", "12/26", overdue = false),
+            ),
+            progress = MeetingPrepProgressUi("潛在", listOf("約初次會議"), emptyList()),
+        )
+        compose.setContent { MissyTheme { MeetingPrepScreen(view, recording = false, armed = false, actions = FakeActions()) } }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("meeting-prep-no-history").assertExists()
+        compose.onNode(textNorm("確認目前痛點"), useUnmergedTree = true).assertExists()
+        compose.onNode(textNorm("答應過還沒做的"), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("meeting-prep-todo:todo_m1").assertExists()
+        compose.onAllNodes(hasTestTag("meeting-prep-progress")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("meeting-prep-last-talked")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("meeting-prep-history")).assertCountEquals(0)
     }
 
     @Test

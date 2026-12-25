@@ -2458,7 +2458,7 @@ class T1Presenter(
             settings = SettingsView(),
             callHelperSheet = null,
         )
-        rebuild(); if (page.screen == T1Screen.MeetingPrep) meetingPrep.refreshLocal()
+        rebuild()
     }
 
     // ------------------------------------------------------------ 票 #224 更新狀況

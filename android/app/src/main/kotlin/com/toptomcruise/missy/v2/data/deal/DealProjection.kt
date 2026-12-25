@@ -376,6 +376,13 @@ object DealProjection {
                 localTodos[shown.todoId] = todoRow(shown, todoActions, todoSync)
             }
         }
+        // 沒有草稿的本機手動待辦也要進商機頁與會前準備，跟快照用同一個版號規則收斂。
+        for (todo in vault.allTodos()) {
+            if (todo.draftId.isNotBlank() || todo.dealId != dealId || todo.todoId in localTodoCards) continue
+            localTodoCards[todo.todoId] = todo
+            val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
+            localTodos[shown.todoId] = todoRow(shown, todoActions, todoSync)
+        }
         // 事實以 fact_id 為鍵：快照是雲端的真相，本機舊 payload 不能把它蓋回希望。
         val facts = LinkedHashMap<String, DealFactUi>()
         val todos = LinkedHashMap<String, DealTodoUi>()

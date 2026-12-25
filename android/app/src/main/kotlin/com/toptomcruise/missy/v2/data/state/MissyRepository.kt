@@ -402,10 +402,10 @@ class MissyRepository(
         withContext(Dispatchers.IO) { if (gmail?.connection?.value?.state == GmailConnectionStateUi.NOT_CONNECTED) vault.forgetMail() }
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
-    private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
+    internal val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
 
     /** 首頁資料的額外失效訊號：稍後／拿回來、或稍後到點時不必重開 App。 */
-    private val homeRevision = MutableStateFlow(0L)
+    internal val homeRevision = MutableStateFlow(0L)
     /** 跨品牌選案也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
     private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
     /** 歸案（確認、改選、開新案）也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
@@ -414,9 +414,9 @@ class MissyRepository(
     private val callMatchRevision = MutableStateFlow(0L)
     private fun bumpCallMatch() { callMatchRevision.bumpRevision() }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
-    private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
+    internal val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
-    private val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
+    internal val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
     private val briefRevision = deals?.brief?.revision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
@@ -552,7 +552,7 @@ class MissyRepository(
      * 畫面資料流的失效訊號；成功才更新畫面，暫時讀不到就保留上一份快照，
      * 等同一份訂閱的下一個訊號再試。
      */
-    private fun <T> snapshots(
+    internal fun <T> snapshots(
         vararg signals: Flow<*>,
         label: String,
         entityId: String,
@@ -575,7 +575,7 @@ class MissyRepository(
      * 待辦稍後只存到期時間，沒有 worker；首頁與詳情共用同一個慢速心跳，
      * 到點時兩邊用同一個時鐘來源各自重算。
      */
-    private val clockTick = MutableStateFlow(clock.nowMs()).also { tick ->
+    internal val clockTick = MutableStateFlow(clock.nowMs()).also { tick ->
         scope.launch(Dispatchers.Default) {
             while (true) {
                 delay(HOME_TICK_MILLIS)

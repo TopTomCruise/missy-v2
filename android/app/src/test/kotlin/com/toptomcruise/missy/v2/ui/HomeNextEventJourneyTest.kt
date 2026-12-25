@@ -1375,6 +1375,47 @@ class HomeNextEventJourneyTest {
         assertTrue(localPresenter.meetingPrep.state.value.suggestedDeals.isEmpty())
     }
 
+    /** 票 #435：真的按完成後馬上返回（還在 4 秒復原窗），那一件就要不見，跟首頁、商機頁一致。 */
+    @Test
+    fun meetingPrepHidesTodoRightAfterRealCompleteAndBack() {
+        openPrepSetup()
+        vault.saveDraft(
+            draft {
+                workspaceId = "ws_a"
+                draftId = "draft_1"
+                recordingId = "rec_1"
+                brandId = "brand_1"
+                dealId = "deal_1"
+                revision = 1
+                state = DraftState.DRAFT_STATE_READY
+                summary = summary { conclusion = "想先試兩家門市。" }
+                todos += prepTodo(revision = 1, state = com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED).toBuilder().setDraftId("draft_1").build()
+            },
+        )
+        presenter.openMeetingPrep("work|ev_next|0")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep && !presenter.meetingPrep.state.value.loading }
+        assertEquals(listOf("寄欄位對照表"), presenter.meetingPrep.state.value.openTodos.map { it.text })
+
+        presenter.meetingPrep.openMeetingPrepTodo("todo_1")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Due }
+        assertTrue("完成要收下", repository.completeTodo("todo_1") != null)
+        presenter.goBack()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep }
+        awaitPresenter(3_000) { presenter.meetingPrep.state.value.openTodos.isEmpty() }
+    }
+
+    /** 票 #435：停在會前準備時，倒數要跟首頁同時更新。 */
+    @Test
+    fun meetingPrepCountdownFollowsClockWhileOpen() {
+        openPrepSetup()
+        presenter.openMeetingPrep("work|ev_next|0")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.MeetingPrep && !presenter.meetingPrep.state.value.loading }
+        clock.now = Instant.parse("2026-12-18T05:45:00Z").toEpochMilli()
+        repository.refreshHome()
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.countdownLabel?.contains("15") == true }
+        awaitPresenter(3_000) { presenter.meetingPrep.state.value.countdownLabel.contains("15") }
+    }
+
     private fun openPrepSetup() {
         awaitCalendarReady(repository)
         repository.setCalendarSelected("work", true)

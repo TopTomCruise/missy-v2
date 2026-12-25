@@ -234,11 +234,15 @@ private fun MeetingBriefContent(view: MeetingPrepView, actions: MeetingPrepActio
 
     Spacer(Modifier.height(MissySpacing.x16))
     if (!view.hasHistory) {
-        // V0 第一次見面：沒有歷史紀錄時只顯示「還沒有紀錄」與要問什麼。
+        // V0 第一次見面：顯示「還沒有紀錄」與要問什麼；若有手動先加的待辦（答應過的事）也照樣顯示，空就不放。
         T1Text("還沒有紀錄", MissyType.body, modifier = Modifier.testTag("meeting-prep-no-history"))
         if (view.questions.isNotEmpty()) {
             PrepSectionHeader("這次要問")
             PrepQuestionsList(view.questions, actions::openMeetingPrepDraft)
+        }
+        if (view.openTodos.isNotEmpty()) {
+            PrepSectionHeader("答應過還沒做的")
+            view.openTodos.forEach { todo -> PrepTodoRow(todo, actions::openMeetingPrepTodo) }
         }
     } else {
         BrandBriefSection(view, actions)

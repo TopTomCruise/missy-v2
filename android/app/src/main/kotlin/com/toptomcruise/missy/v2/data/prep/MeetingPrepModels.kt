@@ -79,6 +79,37 @@ data class MeetingPrepProgressUi(
     val terms: List<Pair<String, String>>,
 )
 
+/** 會前準備的三層狀態之一：只含本機資料（行事曆、確認對應、商機投影、時間），不含雲端推論與畫面開關。 */
+data class MeetingPrepLocalUi(
+    val occurrenceKey: String,
+    val title: String,
+    val timeLabel: String,
+    val countdownLabel: String,
+    val calendarName: String,
+    val location: String?,
+    val attendees: List<String>,
+    val description: String?,
+    val confirmed: ConfirmedMeetingDeal?,
+    val availableDeals: List<MeetingDealOption>,
+    val openTodos: List<MeetingPrepTodoUi>,
+    val progress: MeetingPrepProgressUi?,
+    val history: List<MeetingPrepHistoryRowUi>,
+    val meddicCells: List<com.toptomcruise.missy.v2.data.domain.MeddicCell>,
+) {
+    val hasLocalHistory: Boolean get() = history.isNotEmpty() || meddicCells.isNotEmpty()
+}
+
+/** 會前準備的三層狀態之二：雲端回來的建議與排序，嚴格綁定帳號、會議與已確認商機。 */
+data class MeetingPrepRemoteUi(
+    val workspaceId: String,
+    val occurrenceKey: String,
+    val confirmedDealId: String,
+    val suggestedDeals: List<MeetingPrepSuggestedDealUi>,
+    val lastTalked: MeetingPrepLastTalkedUi?,
+    val questions: List<MeetingPrepQuestionUi>,
+    val hasHistory: Boolean,
+)
+
 data class MeetingPrepView(
     val occurrenceKey: String = "",
     val title: String = "",

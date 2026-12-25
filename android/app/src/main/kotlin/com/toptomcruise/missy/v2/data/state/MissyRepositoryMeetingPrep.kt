@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.calendar.CalendarEvent
 import com.toptomcruise.missy.v2.data.calendar.NextEventFormat
 import com.toptomcruise.missy.v2.data.calendar.storageString
+import com.toptomcruise.missy.v2.data.db.allPendingFlow
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.toPhase
@@ -12,27 +13,32 @@ import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.MeddicSource
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.ProgressKind
-import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.domain.facetState
 import com.toptomcruise.missy.v2.data.domain.meddicCells
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
-import com.toptomcruise.missy.v2.data.timeline.TimelineKind
-import com.toptomcruise.missy.v2.data.timeline.dealTimeline
-import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.data.prep.ConfirmedMeetingDeal
 import com.toptomcruise.missy.v2.data.prep.MeetingDealOption
 import com.toptomcruise.missy.v2.data.prep.MeetingMappingStore
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepHistoryRowUi
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepLastTalkedUi
+import com.toptomcruise.missy.v2.data.prep.MeetingPrepLocalUi
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepProgressUi
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepQuestionUi
+import com.toptomcruise.missy.v2.data.prep.MeetingPrepRemoteUi
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepSuggestedDealUi
 import com.toptomcruise.missy.v2.data.prep.MeetingPrepTodoUi
-import com.toptomcruise.missy.v2.data.prep.MeetingPrepView
 import com.toptomcruise.missy.v2.data.prep.buildMeetingPrepRequest
+import com.toptomcruise.missy.v2.data.timeline.TimelineItem
+import com.toptomcruise.missy.v2.data.timeline.TimelineKind
+import com.toptomcruise.missy.v2.data.timeline.dealTimeline
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 
 private fun LocalDate.shortDate(): String = "${monthValue}/${dayOfMonth}"
 
@@ -46,7 +52,7 @@ private fun DealPhase.stageText(): String = when (this) {
 
 /**
  * 票 #435／#200：MissyRepository 的會前準備擴充（不撐大 MissyRepository.kt）。
- * 這裡是「會議 → 商機」對應、會前簡報組裝與帶入錄音的單一真相。
+ * 本機資料、雲端推論、畫面開關三層分開；本機資料比照 `brand()` 由訂閱重算。
  */
 internal fun MissyRepository.meetingMappingStore(): MeetingMappingStore = MeetingMappingStore(vault)
 
@@ -104,20 +110,101 @@ internal fun MissyRepository.availableMeetingDeals(): List<MeetingDealOption> {
     }
 }
 
-/** 立即用手機現有資料（行事曆＋確認對應＋快取＋本機商機快照）組出會前準備畫面，斷網也不擋。 */
-internal fun MissyRepository.buildLocalMeetingPrep(
+/** 比照 `MissyRepository.brand()`：本機資料、連網動作、`clockTick` 任何一個變了就重算。 */
+internal fun MissyRepository.meetingPrepLocal(occurrenceKey: String): Flow<MeetingPrepLocalUi?> = snapshots(
+    calendarCoordinator.changes,
+    vault.dealRowsFlow(),
+    vault.allDraftsFlow(),
+    vault.allTodosFlow(),
+    vault.dealSnapshotsFlow(),
+    vault.allPendingFlow(),
+    vault.settingsFlow(),
+    brandCatalogRevision,
+    factRevision,
+    updateRevision,
+    deals?.snapshotReads ?: flowOf(Unit),
+    editor.onlineRevision,
+    homeRevision,
+    clockTick,
+    online,
+    label = "meeting_prep",
+    entityId = occurrenceKey,
+) {
+    buildLocalMeetingPrep(occurrenceKey)
+}.flowOn(Dispatchers.IO)
+
+/** 把雲端（或快取）的 `MeetingPrepResponse` 轉成綁定帳號／會議／確認商機的不可變資料。 */
+internal fun MissyRepository.meetingPrepRemoteOf(
     occurrenceKey: String,
-    offline: Boolean = false,
-    loading: Boolean = false,
-    error: String? = null,
-    remoteOverride: MeetingPrepResponse? = null,
-): MeetingPrepView? {
+    confirmedDealId: String,
+    response: MeetingPrepResponse,
+): MeetingPrepRemoteUi? {
+    val matched = if (confirmedDealId.isBlank()) response.dealId.isBlank() else response.dealId == confirmedDealId
+    if (!matched) return null
+    val suggested = if (confirmedDealId.isBlank()) {
+        response.suggestedDealsList.map { deal ->
+            MeetingPrepSuggestedDealUi(
+                dealId = deal.dealId,
+                brandId = deal.brandId,
+                brandName = deal.brandName,
+                dealName = deal.dealName,
+                reason = deal.reason,
+            )
+        }
+    } else {
+        emptyList()
+    }
+    val lastTalked = if (confirmedDealId.isNotBlank()) {
+        response.takeIf { it.hasLastTalked() && it.lastTalked.text.isNotBlank() }?.lastTalked?.let { lt ->
+            MeetingPrepLastTalkedUi(
+                text = lt.text,
+                estimated = lt.estimated,
+                dateLabel = lt.date,
+                draftId = lt.draftId.takeIf { it.isNotBlank() },
+            )
+        }
+    } else {
+        null
+    }
+    val questions = if (confirmedDealId.isNotBlank()) {
+        response.questionsList.map { q ->
+            MeetingPrepQuestionUi(
+                id = q.id,
+                kind = q.kind,
+                category = q.category,
+                text = q.text,
+                reason = q.reason,
+                sourceLabel = q.sourceLabel,
+                draftId = q.draftId.takeIf { it.isNotBlank() },
+            )
+        }
+    } else {
+        emptyList()
+    }
+    return MeetingPrepRemoteUi(
+        workspaceId = workspaceId,
+        occurrenceKey = occurrenceKey,
+        confirmedDealId = confirmedDealId,
+        suggestedDeals = suggested,
+        lastTalked = lastTalked,
+        questions = questions,
+        hasHistory = response.hasHistory,
+    )
+}
+
+internal fun MissyRepository.cachedMeetingPrepRemote(
+    occurrenceKey: String,
+    confirmedDealId: String,
+): MeetingPrepRemoteUi? =
+    meetingMappingStore().cachedResponse(occurrenceKey)?.let { meetingPrepRemoteOf(occurrenceKey, confirmedDealId, it) }
+
+/** 只組會前準備的本機部分；待辦共用 `DealProjection.summaryOf` 與 `editor::displayTodo`，往來共用 `dealTimeline`。 */
+internal fun MissyRepository.buildLocalMeetingPrep(occurrenceKey: String): MeetingPrepLocalUi? {
     val event = calendarEventByKey(occurrenceKey) ?: return null
     val nowMs = clock.nowMs()
     val z = zone()
     val store = meetingMappingStore()
     val confirmed = store.resolve(event)
-    val cached = remoteOverride ?: store.cachedResponse(occurrenceKey)
     val calendarName = calendar.value.calendars.firstOrNull { it.id == event.calendarId }?.displayName ?: "行事曆"
     val attendees = event.attendees
         .filter { !it.resource }
@@ -127,7 +214,7 @@ internal fun MissyRepository.buildLocalMeetingPrep(
     val dealRecord = confirmed?.let { c -> snapshot?.deal ?: vault.allDeals().firstOrNull { it.dealId == c.dealId } }
     val today = Instant.ofEpochMilli(nowMs).atZone(z).toLocalDate()
 
-    // 答應過還沒做的（未完成待辦）：與商機頁共用 DealProjection（版號與本機優先），再補尚未進快照的本機已加入待辦。
+    // 與商機頁、首頁同一份待辦投影與 4 秒復原窗（displayTodo = editor::displayTodo）。
     val openTodos = if (confirmed != null) {
         val snapshotTodosById = snapshot?.todosList.orEmpty().associateBy { it.todoId }
         val projected = DealProjection.summaryOf(
@@ -137,44 +224,24 @@ internal fun MissyRepository.buildLocalMeetingPrep(
             shortName = confirmed.dealName,
             nowMs = nowMs,
             displayFact = { it },
+            displayTodo = editor::displayTodo,
             dataState = { DealDataState.READY },
         ).todos
-        val shownIds = projected.map { it.todoId }.toSet()
-        val fromProjection = projected.mapNotNull { row ->
+        projected.mapNotNull { row ->
             if (row.done) return@mapNotNull null
-            val local = vault.todo(row.todoId)
-            val snap = snapshotTodosById[row.todoId]
-            val state = local?.state ?: snap?.state ?: return@mapNotNull null
-            if (state != TodoState.TODO_STATE_ADDED) return@mapNotNull null
+            val raw = vault.todo(row.todoId) ?: snapshotTodosById[row.todoId] ?: return@mapNotNull null
+            val displayed = editor.displayTodo(raw)
+            if (displayed.state != TodoState.TODO_STATE_ADDED) return@mapNotNull null
             val dueDate = row.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                ?: local?.let { DueReminder.dueDateOf(it, z) }
+                ?: DueReminder.dueDateOf(displayed, z)
             MeetingPrepTodoUi(
                 todoId = row.todoId,
-                draftId = local?.draftId ?: snap?.draftId.orEmpty(),
+                draftId = displayed.draftId,
                 text = row.text,
                 dueLabel = dueDate?.shortDate(),
                 overdue = dueDate != null && dueDate.isBefore(today),
             )
         }
-        val localOnly = vault.allTodos()
-            .filter {
-                it.dealId == confirmed.dealId &&
-                    it.todoId !in snapshotTodosById &&
-                    it.todoId !in shownIds &&
-                    it.state == TodoState.TODO_STATE_ADDED &&
-                    TodoSnooze.visible(listOf(it), nowMs).isNotEmpty()
-            }
-            .map { todo ->
-                val dueDate = DueReminder.dueDateOf(todo, z)
-                MeetingPrepTodoUi(
-                    todoId = todo.todoId,
-                    draftId = todo.draftId,
-                    text = todo.text,
-                    dueLabel = dueDate?.shortDate(),
-                    overdue = dueDate != null && dueDate.isBefore(today),
-                )
-            }
-        fromProjection + localOnly
     } else {
         emptyList()
     }
@@ -206,7 +273,7 @@ internal fun MissyRepository.buildLocalMeetingPrep(
     // 往來紀錄：與商機頁共用 dealTimeline（含這支手機剛整理好、尚未進快照的會議），新到舊。
     val history = if (confirmed != null) {
         dealTimeline(vault, confirmed.dealId, nowMs, z)
-            .sortedWith(compareByDescending<com.toptomcruise.missy.v2.data.timeline.TimelineItem> { it.date }.thenByDescending { it.atMs })
+            .sortedWith(compareByDescending<TimelineItem> { it.date }.thenByDescending { it.atMs })
             .mapNotNull { item ->
                 val label = if (item.undated || item.date == LocalDate.MIN) "" else item.date.shortDate()
                 when (item.kind) {
@@ -264,55 +331,7 @@ internal fun MissyRepository.buildLocalMeetingPrep(
     }
     val meddic = if (meddicSources.isNotEmpty()) meddicCells(meddicSources) else emptyList()
 
-    val remoteForSameState = cached?.takeIf {
-        if (confirmed == null) it.dealId.isBlank() else it.dealId == confirmed.dealId
-    }
-    val suggested = if (confirmed == null) {
-        remoteForSameState?.suggestedDealsList?.map { deal ->
-            MeetingPrepSuggestedDealUi(
-                dealId = deal.dealId,
-                brandId = deal.brandId,
-                brandName = deal.brandName,
-                dealName = deal.dealName,
-                reason = deal.reason,
-            )
-        }.orEmpty()
-    } else {
-        emptyList()
-    }
-
-    val lastTalked = if (confirmed != null) {
-        remoteForSameState?.takeIf { it.hasLastTalked() && it.lastTalked.text.isNotBlank() }?.lastTalked?.let { lt ->
-            MeetingPrepLastTalkedUi(
-                text = lt.text,
-                estimated = lt.estimated,
-                dateLabel = lt.date,
-                draftId = lt.draftId.takeIf { it.isNotBlank() },
-            )
-        }
-    } else {
-        null
-    }
-
-    val questions = if (confirmed != null) {
-        remoteForSameState?.questionsList?.map { q ->
-            MeetingPrepQuestionUi(
-                id = q.id,
-                kind = q.kind,
-                category = q.category,
-                text = q.text,
-                reason = q.reason,
-                sourceLabel = q.sourceLabel,
-                draftId = q.draftId.takeIf { it.isNotBlank() },
-            )
-        }.orEmpty()
-    } else {
-        emptyList()
-    }
-
-    val hasHistory = history.isNotEmpty() || lastTalked != null || meddic.isNotEmpty() || (remoteForSameState?.hasHistory == true)
-
-    return MeetingPrepView(
+    return MeetingPrepLocalUi(
         occurrenceKey = occurrenceKey,
         title = event.title,
         timeLabel = NextEventFormat.timeLabel(event.startMs, event.endMs, z),
@@ -322,14 +341,7 @@ internal fun MissyRepository.buildLocalMeetingPrep(
         attendees = attendees,
         description = event.description?.takeIf(String::isNotBlank),
         confirmed = confirmed,
-        suggestedDeals = suggested,
         availableDeals = availableMeetingDeals(),
-        loading = loading,
-        offline = offline,
-        error = error,
-        hasHistory = hasHistory,
-        lastTalked = lastTalked,
-        questions = questions,
         openTodos = openTodos,
         progress = progress,
         history = history,
