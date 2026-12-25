@@ -68,6 +68,7 @@ import {
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { MailDoorbellRequestSchema } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MorningBriefActionSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
 import {
@@ -1376,24 +1377,21 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   /** 票 #433：給手機通知用的「正在等回覆的客戶來信」；寄件備份還沒處理完時回空清單。 */
-  registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => {
-    const waiting = await durableObject(c).waitingMails(workspace(c));
-    return jsonResponse(JSON.parse(waiting), 200);
+  registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).waitingMails(workspace(c))), 200));
+  /** 票 #453：給手機送進小 app 門鈴名單的「寄過信的人」。 */
+  registerRoute(app, { method: "GET", path: "/v1/mails/circle", name: "mail_circle" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).mailCircle(workspace(c))), 200));
+  /** 票 #453：門鈴觸發查一次圈內信（不動固定排程）。 */
+  registerRoute(app, { method: "POST", path: "/v1/mails/doorbell", name: "mail_doorbell" }, async (c) => {
+    const body = openBody(MailDoorbellRequestSchema, await checkedBody(c, MailDoorbellRequestSchema));
+    return jsonResponse(await durableObject(c).checkMailFromSender(workspace(c), { email: body.email, name: body.name, stacked: body.stacked }, deps.now()), 200);
   });
 
   /** 票 #433：處理早報裡的待確認來信（歸到品牌／新增品牌／不是客戶，並記住選擇）。 */
-  registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => {
-    const raw = await checkedBody(c, PendingMailActionSchema);
-    const result = await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), raw, deps.now());
-    return jsonResponse(result, 200);
-  });
+  registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => jsonResponse(await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), await checkedBody(c, PendingMailActionSchema), deps.now()), 200));
 
   // ---------------------------------------------------------------- 今天先追（票 #431）
 
-  registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => {
-    const brief = await durableObject(c).getMorningBrief(workspace(c), deps.now());
-    return jsonResponse(JSON.parse(brief), 200);
-  });
+  registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).getMorningBrief(workspace(c), deps.now())), 200));
 
   registerRoute(app, { method: "POST", path: "/v1/brief/items/:itemId/actions", name: "brief_action" }, async (c) => {
     const raw = await checkedBody(c, MorningBriefActionSchema);

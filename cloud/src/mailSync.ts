@@ -82,6 +82,7 @@ export interface MailHost {
 export interface DoorbellHint {
   readonly email?: string;
   readonly name?: string;
+  readonly stacked?: boolean;
 }
 
 interface Session {
@@ -633,7 +634,7 @@ export async function checkMailFromSender(
     transaction(() => purgeMail(sql, nowMs));
     const connection = await gmail.connection();
     if (connection === null || connection.state !== GmailConnectionState.CONNECTED) return { checked: false, read: 0 };
-    if (!matchesMailCircle(sql, hint)) return { checked: false, read: 0 };
+    if (!hint.stacked && !matchesMailCircle(sql, hint)) return { checked: false, read: 0 };
 
     const session = makeSession(env, workspaceId, host, connection, nowMs);
     const sync = loadMailSync(sql);

@@ -220,7 +220,7 @@ private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
         Meta(GMAIL_READING_NOTICE)
         GmailStatusMessage(gmail, actions, online = online)
         when (gmail.state) {
-            GmailConnectionStateUi.CONNECTED -> Unit
+            GmailConnectionStateUi.CONNECTED -> GmailDoorbellStatusSection(ui.callHelper, actions)
 
             GmailConnectionStateUi.EXPIRED -> if (!gmail.retryAvailable) {
                 GmailActionButton(

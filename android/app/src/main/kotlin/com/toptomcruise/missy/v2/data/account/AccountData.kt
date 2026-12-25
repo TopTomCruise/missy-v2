@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.handoff.GmailDoorbellScope
 import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -444,7 +445,22 @@ class Accounts(
         deals.brief.onChanged = { data.requestReminderReschedule() }
         env.scope.launch {
             repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
-                saveGmailConnectedHint(vault, state == GmailConnectionStateUi.CONNECTED)
+                val connected = state == GmailConnectionStateUi.CONNECTED
+                val wasConnected = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull() == "1"
+                saveGmailConnectedHint(vault, connected)
+                if (connected) {
+                    env.scope.launch(Dispatchers.IO) {
+                        if (env.surfaces.isCurrent(workspaceId)) {
+                            runCatching { GmailDoorbellScope.sync(env.context, vault, api, env.clock) }
+                        }
+                    }
+                } else if (wasConnected) {
+                    env.scope.launch(Dispatchers.IO) {
+                        if (env.surfaces.isCurrent(workspaceId)) {
+                            runCatching { GmailDoorbellScope.clear(env.context, vault, env.clock) }
+                        }
+                    }
+                }
                 data.requestReminderReschedule()
             }
         }

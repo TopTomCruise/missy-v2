@@ -155,6 +155,7 @@ object CallHelperProjection {
             sources = constantSources("無法確認"),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
     private fun readFailureView(last: LastHandoffReading, nowMs: Long, zone: ZoneId): CallHelperView =
@@ -174,6 +175,7 @@ object CallHelperProjection {
             sources = constantSources("讀不到"),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
     private fun reportedView(
@@ -198,6 +200,7 @@ object CallHelperProjection {
             sources = constantSources("配對後顯示"),
             summaryLabel = "需配對",
             summaryTone = CallHelperTone.NORMAL,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         RecorderHelperState.READY -> CallHelperView(
@@ -220,6 +223,7 @@ object CallHelperProjection {
             sources = reportSources(report),
             summaryLabel = "可用",
             summaryTone = CallHelperTone.DONE,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         RecorderHelperState.UNAVAILABLE -> CallHelperView(
@@ -244,6 +248,7 @@ object CallHelperProjection {
             sources = reportSources(report),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         else -> checkingView()

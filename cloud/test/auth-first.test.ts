@@ -445,6 +445,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/mails/pending/:mailId/actions": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_mail_pending", kind: "PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER" }),
   },
+  "POST /v1/mails/doorbell": {
+    body: JSON.stringify({ name: "林經理" }),
+  },
   "POST /v1/facts/:brandFactId/actions": {
     body: JSON.stringify({
       mutation: mutationBody("cm_slow_fact", "bfact_auth_first"),

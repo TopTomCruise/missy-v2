@@ -13,7 +13,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
-import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { MailCircleResponseSchema, MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
@@ -714,4 +714,16 @@ export function waitingMailsJson(sql: SqlExecutor): string {
 export function lastMailOn(sql: SqlExecutor, dealId: string): string {
   const day = rowsOf(sql, `SELECT MAX(day) AS day ${OF_DEAL}`, dealId)[0]?.["day"];
   return typeof day === "string" ? day : "";
+}
+
+/** 票 #453：使用者寄過信的人（給手機送進小 app 的門鈴名單；中斷或過期就回空）。 */
+export function mailCircleJson(sql: SqlExecutor, workspaceId: string): string {
+  const expiry = loadGmailExpiry(sql, workspaceId);
+  if (expiry === null || expiry.state !== GmailConnectionState.CONNECTED) {
+    return JSON.stringify(toJson(MailCircleResponseSchema, create(MailCircleResponseSchema, { emails: [], names: [] })));
+  }
+  const rows = rowsOf(sql, "SELECT email, name FROM mail_known_sender ORDER BY seen_ms DESC, email");
+  const emails = rows.map((row) => textOf(row, "email")).filter((email) => email !== "");
+  const names = [...new Set(rows.map((row) => textOf(row, "name").trim()).filter((name) => name !== ""))];
+  return JSON.stringify(toJson(MailCircleResponseSchema, create(MailCircleResponseSchema, { emails, names })));
 }

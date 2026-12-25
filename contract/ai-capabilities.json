@@ -554,6 +554,14 @@
       ]
     },
     {
+      "action": "mail.doorbell",
+      "ai": "human-only",
+      "reason": "門鈴由手機收到 Gmail 通知觸發，去查信走既有讀信流程（#453）。",
+      "sources": [
+        "cloud:POST /v1/mails/doorbell"
+      ]
+    },
+    {
       "action": "todo.add",
       "ai": "supported",
       "chat": {

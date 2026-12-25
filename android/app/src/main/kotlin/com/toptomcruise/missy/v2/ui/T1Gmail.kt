@@ -279,3 +279,42 @@ internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
         }
     }
 }
+
+/** 票 #453：設定頁顯示 Gmail 即時通知（門鈴）有沒有在運作與怎麼打開。 */
+@Composable
+internal fun GmailDoorbellStatusSection(helper: CallHelperView, actions: T1Actions) {
+    val (label, detail, showOpen) = when {
+        helper.kind == CallHelperKind.CHECKING -> Triple("正在確認", "正在確認錄音小 app 狀態。", false)
+        helper.kind == CallHelperKind.NOT_INSTALLED ->
+            Triple("未安裝", "還沒安裝錄音小 app，目前改由每天 06:00、12:00、18:00 固定檢查。", false)
+        helper.kind == CallHelperKind.UPDATE_REQUIRED ->
+            Triple("需更新", "請更新錄音小 app，目前改由每天 06:00、12:00、18:00 固定檢查。", false)
+        helper.notificationAccessGranted == true ->
+            Triple("運作中", "客戶回信時，網路正常約一分鐘內通知。", false)
+        helper.notificationAccessGranted == false ->
+            Triple("未開通知讀取", "打開錄音小 app 開啟通知讀取權限即可即時通知；沒開會改由每天固定檢查。", true)
+        else ->
+            Triple("需更新", "目前小 app 版本未回報通知讀取狀態，改由每天 06:00、12:00、18:00 固定檢查。", true)
+    }
+    Column(
+        Modifier.fillMaxWidth().testTag("gmail-doorbell-status"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            T1Text("即時通知", MissyType.label, modifier = Modifier.weight(1f))
+            Chip(label, MissyColors.sunken, MissyColors.textPrimary)
+        }
+        Meta(detail)
+        if (showOpen) {
+            SmallPillButton(
+                "開啟錄音小 app",
+                onClick = actions::openCallHelperApp,
+                modifier = Modifier.testTag("gmail-doorbell-open-helper"),
+            )
+        }
+    }
+}

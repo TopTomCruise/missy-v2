@@ -36,6 +36,8 @@ data class RecorderHelperReport(
     val pendingHandoffs: Int,
     val oldestPendingAtMs: Long?,
     val sources: List<RecorderSource>,
+    /** 票 #453：小 app 有沒有開通知讀取；舊版小 app 沒回報時為 null。 */
+    val notificationAccessGranted: Boolean? = null,
 )
 
 /**
@@ -96,12 +98,14 @@ object RecorderHelperStatus {
         val pendingHandoffs = pending.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val oldestPendingAt = obj.string("oldestPendingAt")?.let(::instantOrNull)
         val sources = parseSources(obj) ?: return null
+        val notificationAccess = obj.bool("notificationAccessGranted")
         return RecorderHelperReport(
             state = state,
             problem = problem,
             pendingHandoffs = pendingHandoffs,
             oldestPendingAtMs = oldestPendingAt,
             sources = sources,
+            notificationAccessGranted = notificationAccess,
         )
     }
 

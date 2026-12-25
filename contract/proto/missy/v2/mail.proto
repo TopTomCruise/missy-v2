@@ -27,3 +27,21 @@ message WaitingMail {
 message WaitingMailsResponse {
   repeated WaitingMail mails = 1;
 }
+
+// 票 #453：手機收到 Gmail 通知門鈴後，請雲端去查一次（只代表「去查一下」，是誰與要不要響走既有讀信流程）。
+message MailDoorbellRequest {
+  string email = 1;
+  string name = 2;
+  bool stacked = 3; // 多封疊成一則、看不出寄件人
+}
+
+message MailDoorbellResponse {
+  bool checked = 1;
+  int32 read = 2;
+}
+
+// 票 #453：使用者寄過信的人（給手機送進小 app 的名單，不寫紀錄檔；中斷 Gmail 就回空）。
+message MailCircleResponse {
+  repeated string emails = 1;
+  repeated string names = 2;
+}

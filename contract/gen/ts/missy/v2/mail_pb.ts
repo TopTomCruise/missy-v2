@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/mail.proto.
  */
 export const file_missy_v2_mail: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiKJAQoKTWFpbFJlY29yZBIPCgdtYWlsX2lkGAEgASgJEhMKC3NlbmRlcl9uYW1lGAIgASgJEhQKDHNlbmRlcl9lbWFpbBgDIAEoCRITCgtyZWNlaXZlZF9vbhgEIAEoCRIPCgdleGNlcnB0GAUgASgJEhkKEXdhaXRpbmdfZm9yX3JlcGx5GAYgASgIIrABCgtXYWl0aW5nTWFpbBIPCgdtYWlsX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhMKC3NlbmRlcl9uYW1lGAUgASgJEhMKC3JlY2VpdmVkX29uGAYgASgJEhYKDnJlY2VpdmVkX2F0X21zGAcgASgDEg8KB2V4Y2VycHQYCCABKAkiPAoUV2FpdGluZ01haWxzUmVzcG9uc2USJAoFbWFpbHMYASADKAsyFS5taXNzeS52Mi5XYWl0aW5nTWFpbEJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglNYWlsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
+  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiKJAQoKTWFpbFJlY29yZBIPCgdtYWlsX2lkGAEgASgJEhMKC3NlbmRlcl9uYW1lGAIgASgJEhQKDHNlbmRlcl9lbWFpbBgDIAEoCRITCgtyZWNlaXZlZF9vbhgEIAEoCRIPCgdleGNlcnB0GAUgASgJEhkKEXdhaXRpbmdfZm9yX3JlcGx5GAYgASgIIrABCgtXYWl0aW5nTWFpbBIPCgdtYWlsX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhMKC3NlbmRlcl9uYW1lGAUgASgJEhMKC3JlY2VpdmVkX29uGAYgASgJEhYKDnJlY2VpdmVkX2F0X21zGAcgASgDEg8KB2V4Y2VycHQYCCABKAkiPAoUV2FpdGluZ01haWxzUmVzcG9uc2USJAoFbWFpbHMYASADKAsyFS5taXNzeS52Mi5XYWl0aW5nTWFpbCJDChNNYWlsRG9vcmJlbGxSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHc3RhY2tlZBgDIAEoCCI1ChRNYWlsRG9vcmJlbGxSZXNwb25zZRIPCgdjaGVja2VkGAEgASgIEgwKBHJlYWQYAiABKAUiMwoSTWFpbENpcmNsZVJlc3BvbnNlEg4KBmVtYWlscxgBIAMoCRINCgVuYW1lcxgCIAMoCUJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglNYWlsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
 
 /**
  * 客戶來信記成的一筆往來（票 #433）。信件全文不在契約裡：只有寄件人、日期與一句短句。
@@ -136,4 +136,81 @@ export type WaitingMailsResponse = Message<"missy.v2.WaitingMailsResponse"> & {
  */
 export const WaitingMailsResponseSchema: GenMessage<WaitingMailsResponse> = /*@__PURE__*/
   messageDesc(file_missy_v2_mail, 2);
+
+/**
+ * 票 #453：手機收到 Gmail 通知門鈴後，請雲端去查一次（只代表「去查一下」，是誰與要不要響走既有讀信流程）。
+ *
+ * @generated from message missy.v2.MailDoorbellRequest
+ */
+export type MailDoorbellRequest = Message<"missy.v2.MailDoorbellRequest"> & {
+  /**
+   * @generated from field: string email = 1;
+   */
+  email: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * 多封疊成一則、看不出寄件人
+   *
+   * @generated from field: bool stacked = 3;
+   */
+  stacked: boolean;
+};
+
+/**
+ * Describes the message missy.v2.MailDoorbellRequest.
+ * Use `create(MailDoorbellRequestSchema)` to create a new message.
+ */
+export const MailDoorbellRequestSchema: GenMessage<MailDoorbellRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_mail, 3);
+
+/**
+ * @generated from message missy.v2.MailDoorbellResponse
+ */
+export type MailDoorbellResponse = Message<"missy.v2.MailDoorbellResponse"> & {
+  /**
+   * @generated from field: bool checked = 1;
+   */
+  checked: boolean;
+
+  /**
+   * @generated from field: int32 read = 2;
+   */
+  read: number;
+};
+
+/**
+ * Describes the message missy.v2.MailDoorbellResponse.
+ * Use `create(MailDoorbellResponseSchema)` to create a new message.
+ */
+export const MailDoorbellResponseSchema: GenMessage<MailDoorbellResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_mail, 4);
+
+/**
+ * 票 #453：使用者寄過信的人（給手機送進小 app 的名單，不寫紀錄檔；中斷 Gmail 就回空）。
+ *
+ * @generated from message missy.v2.MailCircleResponse
+ */
+export type MailCircleResponse = Message<"missy.v2.MailCircleResponse"> & {
+  /**
+   * @generated from field: repeated string emails = 1;
+   */
+  emails: string[];
+
+  /**
+   * @generated from field: repeated string names = 2;
+   */
+  names: string[];
+};
+
+/**
+ * Describes the message missy.v2.MailCircleResponse.
+ * Use `create(MailCircleResponseSchema)` to create a new message.
+ */
+export const MailCircleResponseSchema: GenMessage<MailCircleResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_mail, 5);
 
