@@ -128,6 +128,26 @@ function completedMatchingTodo(sql: SqlExecutor, row: FollowUpRow): number | nul
   return hit === undefined ? null : Number(hit["done_ms"]);
 }
 
+const NOTE_NEGATION = /(?:尚未|還沒|沒有完成|未完成|未能|未(?!來)|沒(?!問題)|無法|不能|不會|不確定|未知|待確認)/;
+const NOTE_PLANNING = /(?:打算|計畫|預計|預定|準備|想要|先不|暫時|稍後|再看看|待補|待做|待完成|排程|明天|後天)/;
+const NOTE_DONE = /(?:已|已經|完成|交付|寄出|提供|收到|做好|寄了|補上|給了|處理完)$/;
+
+/** 同一句裡有肯定完成／交付的動詞緊鄰承諾內容，且不是否定、未知或計畫中。 */
+function completionInText(raw: string, target: string): boolean {
+  const text = fold(raw);
+  for (const clause of text.split(/[，,。；;！!？?\n]/)) {
+    let from = 0;
+    while (from < clause.length) {
+      const index = clause.indexOf(target, from);
+      if (index < 0) break;
+      const before = clause.slice(0, index);
+      if (NOTE_DONE.test(before) && !NOTE_NEGATION.test(clause) && !NOTE_PLANNING.test(before)) return true;
+      from = index + Math.max(1, target.length);
+    }
+  }
+  return false;
+}
+
 /** 承諾之後才寫下的完成紀錄（例如「已補報價，客戶已收到報價單」）：本次承諾才有交付證據。 */
 function completedMatchingNote(sql: SqlExecutor, row: FollowUpRow): number | null {
   if (row.dealId === "") return null;
@@ -143,11 +163,9 @@ function completedMatchingNote(sql: SqlExecutor, row: FollowUpRow): number | nul
     const createdMs = Date.parse(textOf(note, "created_at"));
     const after = (Number.isFinite(createdMs) && createdMs > row.sourceMs) || textOf(note, "occurred_on") > sourceDay;
     if (!after) return false;
-    const text = fold(textOf(note, "text"));
-    const index = text.indexOf(target);
-    if (index < 0) return false;
-    const before = text.slice(Math.max(0, index - 4), index);
-    return /(?:已|已經|完成|交付|寄出|提供|收到|做好|寄了)$/.test(before);
+    const raw = textOf(note, "text");
+    if (NOTE_NEGATION.test(fold(raw))) return false;
+    return completionInText(raw, target);
   });
   if (hit === undefined) return null;
   const createdMs = Date.parse(textOf(hit, "created_at"));
@@ -235,4 +253,33 @@ export function followUpContextFor(sql: SqlExecutor, brandId: string, dealId = "
     if (snippet !== "") lines.push(`來信 ${textOf(mail, "day")}：${clip(snippet, 80)}`);
   }
   return lines.join("\n").slice(0, 1400);
+}
+
+export interface FollowUpDateSource {
+  readonly text: string;
+  readonly date: string;
+  readonly kind: "due" | "note";
+}
+
+/** 已確認承諾（目前約定、已加入待辦期限）與後續紀錄；各自帶時間基準，不把模型填的日期當證據。 */
+export function followUpDateSourcesFor(sql: SqlExecutor, brandId: string, dealId = ""): FollowUpDateSource[] {
+  if (brandId === "") return [];
+  const sources: FollowUpDateSource[] = [];
+  const dealRow = rowsOf(sql, "SELECT deal_id FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1", brandId)[0];
+  const deal = dealId !== "" ? dealId : dealRow === undefined ? "" : textOf(dealRow, "deal_id");
+  if (deal === "") return sources;
+  const todos = rowsOf(
+    sql,
+    "SELECT text, due_date FROM todo WHERE deal_id = ? AND state = ? AND due_date IS NOT NULL AND due_date != '' ORDER BY rowid DESC LIMIT 8",
+    deal,
+    TodoState.ADDED,
+  );
+  for (const todo of todos) sources.push({ text: textOf(todo, "text"), date: textOf(todo, "due_date"), kind: "due" });
+  const notes = rowsOf(
+    sql,
+    "SELECT text, occurred_on FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 6",
+    deal,
+  );
+  for (const note of notes) sources.push({ text: textOf(note, "text"), date: textOf(note, "occurred_on"), kind: "note" });
+  return sources;
 }

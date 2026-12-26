@@ -359,15 +359,29 @@ export function syncFollowUpBriefItems(sql: SqlExecutor, nowMs: number): void {
     today,
   );
   if (rows.length === 0) return;
+  const contacts = lastContacts(sql, nowMs);
   const existing = rowsOf(
     sql,
-    `SELECT item.deal_id AS deal_id, deal.brand_id AS brand_id
-       FROM morning_brief_item item JOIN deal ON deal.deal_id = item.deal_id WHERE item.day = ?`,
+    `SELECT item.*, deal.brand_id AS brand_id
+       FROM morning_brief_item item JOIN deal ON deal.deal_id = item.deal_id WHERE item.day = ? ORDER BY item.rank`,
     today,
   );
-  const deals = new Set(existing.map((row) => textOf(row, "deal_id")));
-  const brands = new Set(existing.map((row) => textOf(row, "brand_id")));
-  let count = Number(rowsOf(sql, "SELECT COUNT(*) AS n FROM morning_brief_item WHERE day = ? AND state = 'open'", today)[0]?.["n"] ?? 0);
+  const deals = new Set<string>();
+  const brands = new Set<string>();
+  let count = 0;
+  for (const row of existing) {
+    const item = itemOf(row);
+    const brandId = textOf(row, "brand_id");
+    if (item.state !== "open") {
+      deals.add(item.dealId);
+      brands.add(brandId);
+      continue;
+    }
+    if (live(sql, item, contacts, nowMs) === null) continue;
+    deals.add(item.dealId);
+    brands.add(brandId);
+    count += 1;
+  }
   for (const row of rows) {
     if (count >= MAX_BRIEF_ITEMS) break;
     const brandId = textOf(row, "brand_id");

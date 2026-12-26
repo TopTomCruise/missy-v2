@@ -19,7 +19,7 @@ import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
 import { taipeiDay } from "./chatLookups";
-import { followUpContextFor } from "./mailFollowUp";
+import { followUpContextFor, followUpDateSourcesFor } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
 import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
 import {
@@ -421,8 +421,7 @@ async function handleInboxMessage(
 
   const brands = listBrandsForJudge(sql);
   const followUpBrand = contacts.length === 1 ? contacts[0]!.brandId : "";
-  const followUpContext = followUpBrand === "" ? "" : followUpContextFor(sql, followUpBrand);
-  const mailDate = taipeiDay.format(mail.receivedMs);
+  const followUpContext = followUpBrand === "" ? "" : followUpContextFor(sql, followUpBrand); const mailDate = taipeiDay.format(mail.receivedMs);
   const judged = await host.judge(
     {
       senderEmail: mail.senderEmail,
@@ -482,8 +481,9 @@ async function handleInboxMessage(
       brands,
       fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
       canNotify,
-      fallbackExcerpt: excerptOf(mail),
-      followUpMaterial: `${mailDate}\n${mail.subject}\n${mail.body}\n${followUpContext}`,
+      fallbackExcerpt: excerptOf(mail), followUpMaterial: `${mailDate}\n${mail.subject}\n${mail.body}\n${followUpContext}`,
+      mailDate, mailText: `${mail.subject}\n${mail.body}`,
+      followUpDateSources: followUpBrand === "" ? [] : followUpDateSourcesFor(sql, followUpBrand),
     });
     if (judgement.isCustomer) {
       recordJudgedMail(sql, mail, judgement, contacts, inCircle);

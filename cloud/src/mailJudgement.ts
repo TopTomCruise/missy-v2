@@ -161,6 +161,9 @@ export interface MailJudgeConstraint {
   readonly fallbackExcerpt: string;
   /** 票 #474：核對 followUp 句子有沒有捏造用的原始資料（只留在這次記憶體，不落地）。 */
   readonly followUpMaterial?: string;
+  readonly mailDate?: string;
+  readonly mailText?: string;
+  readonly followUpDateSources?: readonly { readonly text: string; readonly date: string; readonly kind: "due" | "note" }[];
 }
 
 const isDay = (value: string): boolean =>
@@ -184,7 +187,6 @@ function followUpGrounded(sentence: string, material: string, max: number): bool
   return true;
 }
 
-const DAY = 86_400_000;
 const bare = (text: string): string => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, "");
 /** 一句話和資料至少有一段 3 字以上共同片段，才算真的有依據（不是把猜測硬說成約定）。 */
 function sharesWords(sentence: string, material: string): boolean {
@@ -197,18 +199,90 @@ function sharesWords(sentence: string, material: string): boolean {
   return false;
 }
 
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+const utcDay = (day: string): Date => new Date(`${day}T00:00:00Z`);
+const addDays = (day: string, days: number): string => {
+  const date = utcDay(day);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+const isoDow = (day: string): number => {
+  const weekday = utcDay(day).getUTCDay();
+  return weekday === 0 ? 7 : weekday;
+};
+const weekdayOffset = (char: string): number => "一二三四五六日天".indexOf(char);
+
+/** 只從原文／承諾文字與該文字的時間基準推日期；「下週再看看」沒有指定日，不算日期證據。 */
+function parseDateCandidates(text: string, baseDay: string): Set<string> {
+  const found = new Set<string>();
+  if (!isDay(baseDay) || text.trim() === "") return found;
+  for (const match of text.matchAll(/(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*日?/g)) {
+    const day = `${match[1]}-${pad2(Number(match[2]))}-${pad2(Number(match[3]))}`;
+    if (isDay(day)) found.add(day);
+  }
+  const year = Number(baseDay.slice(0, 4));
+  for (const match of text.matchAll(/(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*日/g)) {
+    let day = `${year}-${pad2(Number(match[1]))}-${pad2(Number(match[2]))}`;
+    if (isDay(day) && day < baseDay) day = `${year + 1}-${pad2(Number(match[1]))}-${pad2(Number(match[2]))}`;
+    if (isDay(day)) found.add(day);
+  }
+  for (const match of text.matchAll(/(?<!\d)(\d{1,2})\/(\d{1,2})(?!\d)/g)) {
+    const month = Number(match[1]);
+    const date = Number(match[2]);
+    if (month < 1 || month > 12 || date < 1 || date > 31) continue;
+    let day = `${year}-${pad2(month)}-${pad2(date)}`;
+    if (isDay(day) && day < baseDay) day = `${year + 1}-${pad2(month)}-${pad2(date)}`;
+    if (isDay(day)) found.add(day);
+  }
+  if (/今天|今日/.test(text)) found.add(baseDay);
+  if (/明天|明日/.test(text)) found.add(addDays(baseDay, 1));
+  if (/後天/.test(text.replaceAll("大後天", ""))) found.add(addDays(baseDay, 2));
+  for (const match of text.matchAll(/(下|這|本|上)?(?:週|星期|禮拜)([一二三四五六日天])/g)) {
+    const target = weekdayOffset(match[2] ?? "");
+    if (target < 0) continue;
+    const prefix = match[1] ?? "";
+    if (prefix === "下") found.add(addDays(baseDay, 8 - isoDow(baseDay) + target));
+    else if (prefix === "這" || prefix === "本") found.add(addDays(baseDay, -(isoDow(baseDay) - 1) + target));
+    else if (prefix === "上") found.add(addDays(baseDay, -(isoDow(baseDay) - 1) - 7 + target));
+    else {
+      let delta = target + 1 - isoDow(baseDay);
+      if (delta < 0) delta += 7;
+      found.add(addDays(baseDay, delta));
+    }
+  }
+  return found;
+}
+
+function evidenceForDueDate(raw: RawMailFollowUp, constraint: MailJudgeConstraint): string | null {
+  if (!isDay(raw.dueDate)) return null;
+  const material = constraint.followUpMaterial ?? "";
+  const fallbackDay = material.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
+  const mailDay = constraint.mailDate !== undefined && isDay(constraint.mailDate) ? constraint.mailDate : fallbackDay;
+  let content = constraint.mailText;
+  if (content === undefined) {
+    const lines = material.split("\n");
+    if (lines.length > 0 && fallbackDay !== "" && lines[0]?.includes(fallbackDay) === true) lines.shift();
+    content = lines.join("\n");
+  }
+  const fromMail = parseDateCandidates(content, mailDay);
+  if (fromMail.size > 0) {
+    return fromMail.size === 1 && fromMail.has(raw.dueDate) ? raw.dueDate : null;
+  }
+  const fromContext = new Set<string>();
+  for (const source of constraint.followUpDateSources ?? []) {
+    if (!isDay(source.date)) continue;
+    if (source.kind === "due") fromContext.add(source.date);
+    else for (const day of parseDateCandidates(source.text, source.date)) fromContext.add(day);
+  }
+  return fromContext.size === 1 && fromContext.has(raw.dueDate) ? raw.dueDate : null;
+}
+
 function safeFollowUp(raw: RawMailFollowUp | null | undefined, constraint: MailJudgeConstraint): MailFollowUp | null {
   if (raw === null || raw === undefined) return null;
   if (raw.action === "clear") return { action: "clear", dueDate: "", nextStep: "", basis: "" };
   if (raw.action !== "wait" && raw.action !== "act") return null;
-  if (!isDay(raw.dueDate)) return null;
   const material = constraint.followUpMaterial ?? "";
-  const mailDay = material.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
-  if (mailDay !== "") {
-    const mailMs = Date.parse(`${mailDay}T00:00:00Z`);
-    const dueMs = Date.parse(`${raw.dueDate}T00:00:00Z`);
-    if (dueMs < mailMs || dueMs > mailMs + 90 * DAY) return null;
-  }
+  if (evidenceForDueDate(raw, constraint) === null) return null;
   if (!followUpGrounded(raw.nextStep, material, 30) || !followUpGrounded(raw.basis, material, 30)) return null;
   if (!sharesWords(raw.basis, material)) return null;
   return { action: raw.action, dueDate: raw.dueDate, nextStep: raw.nextStep, basis: raw.basis };
