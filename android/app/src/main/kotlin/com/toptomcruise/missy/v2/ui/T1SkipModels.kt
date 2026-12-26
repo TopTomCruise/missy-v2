@@ -83,8 +83,8 @@ internal fun callDurationLabel(durationMs: Long): String {
 }
 
 internal fun skipReasonLabel(reason: SkipReason): String = when (reason) {
-    SkipReason.SHORT -> "因短通話略過（65 秒以內）"
-    SkipReason.MODEL_PRIVATE -> "超過 65 秒，開頭 3 分鐘由模型判斷是私人通話"
+    SkipReason.SHORT -> "因短通話略過（${numberWithUnit(65, "秒")}以內）"
+    SkipReason.MODEL_PRIVATE -> "超過 ${numberWithUnit(65, "秒")}，開頭 ${numberWithUnit(3, "分鐘")}由模型判斷是私人通話"
     SkipReason.UNKNOWN -> "沒有留下略過的原因"
 }
 

@@ -101,8 +101,8 @@ class SkipPrivacyTest {
         fun plain(text: String) = text.replace('\u00A0', ' ').replace("\u2060", "")
         assertTrue(plain(views.getValue(short).timeLabel).contains("1 分 05 秒"), views.getValue(short).timeLabel)
         assertTrue(plain(views.getValue(model).timeLabel).contains("3 分 42 秒"), views.getValue(model).timeLabel)
-        assertEquals("因短通話略過（65 秒以內）", views.getValue(short).reasonLabel)
-        assertEquals("超過 65 秒，開頭 3 分鐘由模型判斷是私人通話", views.getValue(model).reasonLabel)
+        assertEquals("因短通話略過（65 秒以內）", plain(views.getValue(short).reasonLabel))
+        assertEquals("超過 65 秒，開頭 3 分鐘由模型判斷是私人通話", plain(views.getValue(model).reasonLabel))
         assertEquals("沒有留下略過的原因", views.getValue(unknown).reasonLabel)
     }
 

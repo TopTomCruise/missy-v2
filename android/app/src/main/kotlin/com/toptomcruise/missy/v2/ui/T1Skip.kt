@@ -430,23 +430,23 @@ private fun CancelSkipRuleSheet(
             chip = "同名"
             mainText = sameName.firstOrNull()?.let { "只會取消你選的這一個；同名對象「${it.label}」不受影響。" }
                 ?: "只會取消你選的這一個。"
-            metaText = "取消後，先前的略過卡會回到清單，4 秒內可以復原。"
+            metaText = "取消後，先前的略過卡會回到清單，${numberWithUnit(4, "秒")}內可以復原。"
         }
         rule.kind == SkipIdentityKind.PHONE -> {
             chip = "電話號碼"
             mainText = otherPhones.firstOrNull()?.let { "只會取消你選的這一個；${it.label} 不受影響。" }
                 ?: "只會取消你選的這一個；不會影響其他對象。"
-            metaText = "取消後，先前的略過卡會回到清單，4 秒內可以復原。"
+            metaText = "取消後，先前的略過卡會回到清單，${numberWithUnit(4, "秒")}內可以復原。"
         }
         rule.kind == SkipIdentityKind.UNKNOWN -> {
             chip = null
             mainText = "只會取消你選的這一個；不會影響其他對象。"
-            metaText = "取消後，4 秒內可以復原。"
+            metaText = "取消後，${numberWithUnit(4, "秒")}內可以復原。"
         }
         else -> {
             chip = null
             mainText = "取消後，這位對象就不再自動略過；先前的略過卡會回到清單。"
-            metaText = "4 秒內可以復原。"
+            metaText = "${numberWithUnit(4, "秒")}內可以復原。"
         }
     }
     MissyBottomSheet(

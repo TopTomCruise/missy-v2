@@ -395,7 +395,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         val before = skippedCalls(h.account.vault, clock.nowMs(), ZoneId.systemDefault(), online = true)
         val hiddenView = before.toView().calls.single { it.recordingId == hiddenCall }
         assertTrue(hiddenView.timeLabel, plain(hiddenView.timeLabel).contains("1 分 10 秒"))
-        assertEquals("超過 65 秒，開頭 3 分鐘由模型判斷是私人通話", hiddenView.reasonLabel)
+        assertEquals("超過 65 秒，開頭 3 分鐘由模型判斷是私人通話", plain(hiddenView.reasonLabel))
         val leakTokens = listOf(
             hiddenView.timeLabel,
             hiddenView.retentionLabel,
