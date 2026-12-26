@@ -66,6 +66,7 @@ describe("POST /v1/mails/doorbell", () => {
     await context.contact([mist.brandId], "林經理", "lin@mist.example");
     await context.connect();
     await context.read();
+    await context.qualify("lin@mist.example");
     const alarmBefore = await context.alarmAt();
     const requestsBefore = context.gmail.requests.length;
 
@@ -98,6 +99,7 @@ describe("POST /v1/mails/doorbell", () => {
     await context.contact([mist.brandId], "林經理", "lin@mist.example");
     await context.connect();
     await context.read();
+    await context.qualify("lin@mist.example");
 
     context.gmail.mails = [
       { id: "m_stack_cust", at: "2030-03-11T09:59:00", from: "林經理 <lin@mist.example>", text: "報價收到沒？" },
@@ -124,6 +126,36 @@ describe("POST /v1/mails/doorbell", () => {
     expect(context.gmail.requests).toHaveLength(requestsAfterFirst);
   });
 
+  it("門鈴只觸發查證：單向寄信後另開新串不算回信；同串首封真正回覆要抓到且不重複提醒", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    context.gmail.mails = [
+      { id: "sent_lin", threadId: "th_lin", at: "2030-03-11T09:30:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "林 <lin@mist.example>" } },
+    ];
+    await context.connect();
+    await context.read();
+    context.gmail.mails.push(
+      { id: "one_way_new_thread", threadId: "th_new", at: "2030-03-11T09:58:00", from: "林 <lin@mist.example>", text: "新串主動詢價" },
+      { id: "first_real_reply", threadId: "th_lin", at: "2030-03-11T09:59:00", from: "林 <lin@mist.example>", text: "同串真的回覆" },
+    );
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+
+    const hit = await call<DoorbellJson>(context.app, "POST", "/v1/mails/doorbell", {
+      token: context.token,
+      json: { email: "lin@mist.example", name: "林" },
+    });
+    expect(hit.status).toBe(200);
+    expect(hit.body).toEqual({ checked: true, read: 1 });
+    expect((await context.mails(mist.dealId)).map((mail) => mail.mailId)).toEqual(["first_real_reply"]);
+
+    const replay = await call<DoorbellJson>(context.app, "POST", "/v1/mails/doorbell", {
+      token: context.token,
+      json: { email: "lin@mist.example", name: "林" },
+    });
+    expect(replay.body.read ?? 0).toBe(0);
+    expect((await context.mails(mist.dealId)).map((mail) => mail.mailId)).toEqual(["first_real_reply"]);
+  });
+
   it("同一則通知有兩位客戶、門鈴只帶排第一的信箱：後面那位剛回信也要查得到", async () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
@@ -131,6 +163,7 @@ describe("POST /v1/mails/doorbell", () => {
     await context.contact([mist.brandId], "Bo", "bo@mist.example");
     await context.connect();
     await context.read();
+    await context.qualify("bo@mist.example");
 
     // 門鈴帶的是排第一的 Amy，真正剛回信的是排第二的 Bo。
     context.gmail.mails = [

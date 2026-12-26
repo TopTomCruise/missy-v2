@@ -42,6 +42,7 @@ async function strangerWroteTwice() {
   const context = await mailSetup();
   await context.connect();
   await context.read();
+  await context.qualify("chen@newshop.example");
   context.gmail.mails = [
     { id: "s_1", at: "2030-03-11T05:52:00", from: "陳店長 <chen@newshop.example>", text: "想問導入方案" },
     { id: "s_2", at: "2030-03-11T05:55:00", from: "陳店長 <chen@newshop.example>", text: "補充一下，我們有三間店" },
@@ -96,6 +97,7 @@ describe("票 #466", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     await context.connect();
     await context.read();
     context.gmail.mails = [{ id: "keep_1", at: "2030-03-11T05:55:00", from: "Amy <amy@mist.example>", text: "客戶來信" }];
@@ -135,6 +137,7 @@ describe("票 #466", () => {
 
     const deal = await context.deal("山霧美業", "會員系統");
     await context.contact([deal.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     context.gmail.mails = [
       ...context.gmail.mails,
       { id: "m_ai", at: "2030-03-11T09:00:00", from: "Amy <amy@mist.example>", text: "請問報價單何時寄出？" },

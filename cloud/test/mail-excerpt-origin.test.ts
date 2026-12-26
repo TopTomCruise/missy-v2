@@ -31,6 +31,8 @@ describe("票 #466：AI 沒寫出重點、退回信件開頭時，那是客戶�
     await context.contact([brandId], "Amy", "amy@mist.example");
     await context.connect();
     await context.read();
+    await context.qualify("amy@mist.example");
+    await context.qualify("chen@newshop.example");
     context.gmail.mails = [
       { id: "known", at: "2030-03-11T05:52:00", from: "Amy <amy@mist.example>", text: "請問報價可以分兩期付嗎？" },
       { id: "stranger", at: "2030-03-11T05:55:00", from: "陳店長 <chen@newshop.example>", text: "想問導入方案多少錢？" },

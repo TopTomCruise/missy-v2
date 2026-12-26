@@ -13,7 +13,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
-import { MailCircleResponseSchema, MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { MailCircleResponseSchema, MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { triggerMailWatches } from "./watches";
@@ -22,6 +22,7 @@ import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
+import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -239,6 +240,8 @@ export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_pending WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_sent_recipient WHERE sent_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_unverified WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {
@@ -259,7 +262,10 @@ function hasAnyMailData(sql: SqlExecutor): boolean {
     rowsOf(sql, "SELECT 1 FROM mail_record LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_pending LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_known_sender LIMIT 1").length > 0 ||
-    rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0
+    rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_sent_recipient LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_replied_sender LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_unverified LIMIT 1").length > 0
   );
 }
 
@@ -326,8 +332,14 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_record");
   sql.exec("DELETE FROM mail_known_sender");
   sql.exec("DELETE FROM mail_sent_thread");
+  sql.exec("DELETE FROM mail_sent_recipient");
+  sql.exec("DELETE FROM mail_replied_sender");
+  sql.exec("DELETE FROM mail_unverified");
+  sql.exec("DELETE FROM mail_backfill_state");
   sql.exec("DELETE FROM mail_sender_choice");
 }
+
+export { hasExplicitMailWatchForSender } from "./mailReplies";
 
 export type SenderChoice = { readonly choice: "brand"; readonly brandId: string } | { readonly choice: "not_customer" };
 
@@ -365,7 +377,13 @@ export function saveSenderChoice(
 
 /** 早報裡的待確認來信：兩品牌聯絡人與陌生寄件人（新到舊，最多 10 封）。 */
 export function listPendingMails(sql: SqlExecutor): PendingMailItem[] {
-  const rows = rowsOf(sql, "SELECT * FROM mail_pending ORDER BY received_ms DESC, message_id LIMIT 10");
+  const rows = rowsOf(
+    sql,
+    `SELECT mail_pending.* FROM mail_pending
+      JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_pending.sender_email))
+      WHERE mail_pending.received_ms >= mail_replied_sender.first_reply_ms
+      ORDER BY mail_pending.received_ms DESC, mail_pending.message_id LIMIT 10`,
+  );
   const brandNames = new Map(
     rowsOf(sql, "SELECT brand_id, display_name FROM brand").map((row) => [textOf(row, "brand_id"), textOf(row, "display_name")]),
   );
@@ -495,6 +513,8 @@ export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, de
     `SELECT mail_sent_thread.last_sent_ms AS last_sent_ms, MAX(mail_record.received_ms) AS last_received_ms
        FROM mail_record
        JOIN mail_sent_thread ON mail_sent_thread.thread_id = mail_record.thread_id
+       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
+        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms
       WHERE mail_record.deal_id = ? AND mail_record.thread_id != ''
       GROUP BY mail_record.thread_id
       HAVING mail_sent_thread.last_sent_ms > MAX(mail_record.received_ms)
@@ -521,10 +541,12 @@ export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, de
 export function recordSentMail(
   sql: SqlExecutor,
   input: {
+    readonly messageId: string;
     readonly threadId: string;
     readonly sentMs: number;
     readonly ownEmail: string;
     readonly recipients: readonly { readonly email: string; readonly name: string }[];
+    readonly nowMs: number;
   },
 ): void {
   if (input.threadId !== "") {
@@ -541,6 +563,16 @@ export function recordSentMail(
   for (const recipient of input.recipients) {
     const email = recipient.email.toLowerCase();
     if (email === "" || email === own) continue;
+    if (input.threadId !== "") {
+      sql.exec(
+        `INSERT OR IGNORE INTO mail_sent_recipient (sent_message_id, thread_id, recipient_email, sent_ms)
+         VALUES (?, ?, ?, ?)`,
+        input.messageId,
+        input.threadId,
+        email,
+        input.sentMs,
+      );
+    }
     sql.exec(
       `INSERT INTO mail_known_sender (email, name, seen_ms) VALUES (?, ?, ?)
        ON CONFLICT (email) DO UPDATE SET
@@ -551,6 +583,13 @@ export function recordSentMail(
       input.sentMs,
     );
   }
+  reconcileSentEvidence(sql, {
+    messageId: input.messageId,
+    threadId: input.threadId,
+    sentMs: input.sentMs,
+    recipients: input.recipients,
+    nowMs: input.nowMs,
+  });
 }
 
 export function isSentThread(sql: SqlExecutor, threadId: string): boolean {
@@ -738,45 +777,16 @@ export function mailMessages(sql: SqlExecutor, dealId: string): MailRecord[] {
   });
 }
 
-/**
- * 給手機通知用的「正在等回覆的客戶來信」。
- * 寄件備份還沒列完或還沒處理完時回空清單，避免對使用者已經回過的信誤響。
- */
+/** 給手機通知用的「正在等回覆的客戶來信」；寄件備份還沒消化完時回空。 */
 export function waitingMailsJson(sql: SqlExecutor): string {
-  if (hasSentQueue(sql) || loadMailSync(sql).sentToMs > 0) {
-    return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails: [] })));
-  }
-  const rows = rowsOf(
-    sql,
-    `SELECT mail_record.message_id, mail_record.brand_id, brand.display_name AS brand_name,
-            mail_record.deal_id, mail_record.sender_name, mail_record.day,
-            mail_record.received_ms, mail_record.summary, mail_record.excerpt, mail_record.thread_id
-       FROM mail_record
-       JOIN brand ON brand.brand_id = mail_record.brand_id
-       JOIN deal ON deal.deal_id = mail_record.deal_id
-      WHERE mail_record.waiting = 1
-      ORDER BY mail_record.received_ms DESC, mail_record.message_id`,
-  );
-  const mails = rows
-    .filter((row) => !userRepliedAfter(sql, textOf(row, "thread_id"), Number(row["received_ms"])))
-    .map((row) => ({
-      mailId: textOf(row, "message_id"),
-      brandId: textOf(row, "brand_id"),
-      brandDisplayName: textOf(row, "brand_name"),
-      dealId: textOf(row, "deal_id"),
-      senderName: textOf(row, "sender_name"),
-      receivedOn: textOf(row, "day"),
-      receivedAtMs: BigInt(Number(row["received_ms"])),
-      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
-    }));
-  return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails })));
+  const blocked = hasSentQueue(sql) || loadMailSync(sql).sentToMs > 0;
+  return waitingMailsJsonFrom(sql, blocked);
 }
 
 export function lastMailOn(sql: SqlExecutor, dealId: string): string {
   const day = rowsOf(sql, `SELECT MAX(day) AS day ${OF_DEAL}`, dealId)[0]?.["day"];
   return typeof day === "string" ? day : "";
 }
-
 /** 票 #453：使用者寄過信的人（給手機送進小 app 的門鈴名單；中斷或過期就回空）。 */
 export function mailCircleJson(sql: SqlExecutor, workspaceId: string): string {
   const expiry = loadGmailExpiry(sql, workspaceId);

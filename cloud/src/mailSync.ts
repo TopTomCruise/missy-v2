@@ -25,10 +25,8 @@ import {
   dueMailQueue,
   enqueueMailQueue,
   finishMailQueueItem,
+  hasExplicitMailWatchForSender,
   hasSentQueue,
-  isRememberedBrandSender,
-  isSentRecipient,
-  isSentThread,
   listBrandsForJudge,
   loadMailSync,
   loadSenderChoice,
@@ -47,6 +45,14 @@ import {
   type MailQueueItem,
   type MailSyncState,
 } from "./mailStore";
+import {
+  hasRepliedSender,
+  isSentRecipientOnThread,
+  isVerifiedReply,
+  recordUnverifiedMail,
+  recordVerifiedReply,
+} from "./mailReplies";
+import { backfillSentForUnverified, refreshSentEvidence } from "./mailSentBackfill";
 import type { SqlExecutor } from "./migrations";
 
 const CONTINUE_MS = 60_000;
@@ -262,10 +268,12 @@ async function handleSentMessage(
   }
   const saved = session.write(() => {
     recordSentMail(sql, {
+      messageId: sent.id,
       threadId: sent.threadId,
       sentMs: sent.sentMs,
       ownEmail: connection.googleAccountEmail,
       recipients: sent.recipients,
+      nowMs,
     });
     markMailSeen(sql, item.messageId, sent.sentMs);
     finishMailQueueItem(sql, item.messageId, "sent");
@@ -285,43 +293,70 @@ async function handleInboxMessage(
     readonly attempts: number;
     readonly quietBeforeMs: number;
     readonly fromQueue: boolean;
-    /** 寄件備份還沒列完或還沒處理完時，暫時不在圈內的信先留著不丟。 */
+    /** 寄件備份還沒列完或還沒處理完時，可能還沒對上的回信先留著不丟。 */
     readonly deferUnknown: boolean;
+    /** 同一輪前面有暫時失敗、資格可能還沒核實：先不把對不上的信標成看過。 */
+    readonly deferUnsettled: boolean;
+    /** 門鈴入口：寄件證據暫缺時先補查一次寄件備份。 */
+    readonly refreshSent?: (email: string) => Promise<void>;
     readonly nowMs: number;
   },
 ): Promise<MessageOutcome> {
   const { sql } = host;
-  const { id, threadId, scanAll, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
+  const { id, threadId, attempts, quietBeforeMs, fromQueue, deferUnknown, deferUnsettled, nowMs } = input;
   const dequeue = (): void => {
     if (fromQueue) finishMailQueueItem(sql, id, "inbox");
   };
   if (mailSeen(sql, id)) {
     return session.write(dequeue) ? "skipped" : "disconnected";
   }
-  // 不在早報前時段且串不在寄過清單：先只抓 From 標頭，陌生寄件人連內文都不下載、也不標已讀。
-  if (!scanAll && !isSentThread(sql, threadId)) {
-    const metaReply = await session.get(`/${id}?format=metadata&metadataHeaders=From`);
-    if (metaReply === null) return "unavailable";
-    if (metaReply.status === 404) {
-      return session.write(() => {
-        markMailSeen(sql, id, nowMs);
-        dequeue();
-      })
-        ? "skipped"
-        : "disconnected";
-    }
-    const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
-    if (meta === null) return "unavailable";
-    const knownMeta =
-      (meta.senderEmail !== "" &&
-        (brandsOfSender(sql, meta.senderEmail).length > 0 ||
-          isSentRecipient(sql, meta.senderEmail) ||
-          isRememberedBrandSender(sql, meta.senderEmail))) ||
-      isSentThread(sql, meta.threadId);
-    if (!knownMeta) {
-      if (fromQueue && deferUnknown) return "deferred";
-      return session.write(dequeue) ? "skipped" : "disconnected";
-    }
+  // 先只抓 From 標頭。不是已核實回過信的人、也不是我寄過信的同一串同一個完整信箱：不抓內文、不送模型。
+  const metaReply = await session.get(`/${id}?format=metadata&metadataHeaders=From`);
+  if (metaReply === null) return "unavailable";
+  if (metaReply.status === 404) {
+    return session.write(() => {
+      markMailSeen(sql, id, nowMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
+  if (meta === null) return "unavailable";
+  const ownMeta = meta.senderEmail === connection.googleAccountEmail.toLowerCase();
+  if (ownMeta || (meta.receivedMs > 0 && meta.receivedMs < nowMs - MAIL_WINDOW_MS)) {
+    return session.write(() => {
+      markMailSeen(sql, id, meta.receivedMs || nowMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  let candidate =
+    hasExplicitMailWatchForSender(sql, meta.senderEmail) ||
+    hasRepliedSender(sql, meta.senderEmail, meta.receivedMs) ||
+    isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
+  if (!candidate && input.refreshSent !== undefined) {
+    await input.refreshSent(meta.senderEmail);
+    candidate =
+      hasRepliedSender(sql, meta.senderEmail, meta.receivedMs) ||
+      isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
+  }
+  if (!candidate) {
+    if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
+    const circle = matchesMailCircle(sql, { email: meta.senderEmail }) || hasExplicitMailWatchForSender(sql, meta.senderEmail);
+    return session.write(() => {
+      // 圈內才留寄件人信箱供有界補查；其他人的待核實列只留編號、討論串與時間，等同一串寄件證據出現再核對。
+      recordUnverifiedMail(sql, {
+        id,
+        threadId: meta.threadId || threadId,
+        senderEmail: circle ? meta.senderEmail : "",
+        receivedMs: meta.receivedMs || nowMs,
+      });
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
   }
 
   const fetched = await session.get(`/${id}?format=full`);
@@ -347,6 +382,23 @@ async function handleInboxMessage(
       : "disconnected";
   }
 
+  const alreadyReplied = hasRepliedSender(sql, mail.senderEmail, mail.receivedMs);
+  const verifiedReply = isVerifiedReply(sql, mail);
+  const explicitWatch = hasExplicitMailWatchForSender(sql, mail.senderEmail);
+  if (!alreadyReplied && !verifiedReply && !explicitWatch) {
+    return session.write(() => {
+      markMailSeen(sql, id, mail.receivedMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  // 真的回過信就成立，不因模型說是私人或暫時失敗而失去資格；只存信箱與最早回信時間。
+  if (verifiedReply) {
+    const qualified = session.write(() => recordVerifiedReply(sql, mail, nowMs));
+    if (!qualified) return "disconnected";
+  }
+
   const savedContacts = brandsOfSender(sql, mail.senderEmail);
   const remembered = loadSenderChoice(sql, mail.senderEmail);
   if (remembered?.choice === "not_customer" && savedContacts.length !== 1) {
@@ -363,12 +415,7 @@ async function handleInboxMessage(
       : remembered?.choice === "brand"
         ? [{ brandId: remembered.brandId, name: mail.senderName || mail.senderEmail }]
         : savedContacts;
-  const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
-  const inCircle = contacts.length > 0 || inSent;
-  if (!scanAll && !inCircle) {
-    if (fromQueue && deferUnknown) return "deferred";
-    return session.write(dequeue) ? "skipped" : "disconnected";
-  }
+  const inCircle = true;
 
   const brands = listBrandsForJudge(sql);
   const judged = await host.judge(
@@ -392,10 +439,9 @@ async function handleInboxMessage(
     }
     // 試滿次數：
     // - 已存聯絡人：退回第一段做法（日期＋開頭 60 字、不通知）。
-    // - 寄過信但沒存成聯絡人：收到未滿 3 天就留在清單，之後每次固定檢查再試一次；滿 3 天才丟掉不留紀錄。
-    // - 陌生人：丟掉不留紀錄。
+    // - 沒存聯絡人但真的回過信：收到未滿 3 天就留在清單，之後每次固定檢查再試一次；滿 3 天才丟掉不留紀錄。
     if (fromQueue && nextAttempts >= MAX_MAIL_ITEM_ATTEMPTS) {
-      if (contacts.length === 0 && inCircle && nowMs - mail.receivedMs < SENT_ONLY_RETRY_WINDOW_MS) {
+      if (contacts.length === 0 && nowMs - mail.receivedMs < SENT_ONLY_RETRY_WINDOW_MS) {
         return "retry_later";
       }
       const settled = session.write(() => {
@@ -423,14 +469,16 @@ async function handleInboxMessage(
 
   const stored = session.write(() => {
     const replied = userRepliedAfter(sql, mail.threadId, mail.receivedMs);
-    const canNotify = inCircle && contacts.length <= 1 && !replied && mail.receivedMs >= quietBeforeMs;
+    const canNotify = contacts.length <= 1 && !replied && mail.receivedMs >= quietBeforeMs;
     const judgement = materializeMailJudgement(judged.value, {
       brands,
       fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
       canNotify,
       fallbackExcerpt: excerptOf(mail),
     });
-    if (judgement.isCustomer) recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+    if (judgement.isCustomer) {
+      recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+    }
     markMailSeen(sql, id, mail.receivedMs);
     dequeue();
   });
@@ -503,6 +551,17 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     transaction(() => saveMailSync(sql, state));
 
     const session = makeSession(env, workspaceId, host, connection, nowMs);
+    const processSent = (id: string, threadId: string): Promise<MessageOutcome> =>
+      handleSentMessage(host, session, connection, {
+        messageId: id,
+        kind: "sent",
+        threadId,
+        scanAll: false,
+        attempts: 0,
+        nextAtMs: 0,
+        enqueuedMs: nowMs,
+        receivedMs: 0,
+      }, nowMs);
     let listingOutcome: ListOutcome["outcome"] = "done";
 
     if (startInbox) {
@@ -532,6 +591,12 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
       if (listingOutcome === "done" && sent.outcome !== "done") listingOutcome = sent.outcome;
     }
 
+    if (slotDue && !host.signal?.aborted) {
+      await backfillSentForUnverified(host, session, nowMs, async (id, threadId) => {
+        await processSent(id, threadId);
+      });
+    }
+
     // 第二步：逐封消化待處理清單（收件匣永遠優先於寄件備份）。
     let consecutiveModelFailures = 0;
     let hadModelFailure = false;
@@ -551,6 +616,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
               quietBeforeMs: state.quietBeforeMs,
               fromQueue: true,
               deferUnknown,
+              deferUnsettled: hadTransientError || hadModelFailure,
               nowMs,
             });
       if (outcome === "disconnected") return log("disconnected");
@@ -659,6 +725,24 @@ export async function checkMailFromSender(
     listed = page.ids.length;
     let hadModelFailure = false;
     let consecutiveModelFailures = 0;
+    const sentRefreshed = new Set<string>();
+    const refreshSent = async (email: string): Promise<void> => {
+      const key = email.trim().toLowerCase();
+      if (sentRefreshed.has(key)) return;
+      sentRefreshed.add(key);
+      await refreshSentEvidence(host, session, nowMs, { toEmail: key, fullWindow: true }, async (id, threadId) => {
+        await handleSentMessage(host, session, connection, {
+          messageId: id,
+          kind: "sent",
+          threadId,
+          scanAll: false,
+          attempts: 0,
+          nextAtMs: 0,
+          enqueuedMs: nowMs,
+          receivedMs: 0,
+        }, nowMs);
+      });
+    };
     for (const id of page.ids) {
       const outcome = await handleInboxMessage(host, session, connection, {
         id,
@@ -668,6 +752,8 @@ export async function checkMailFromSender(
         quietBeforeMs: sync.quietBeforeMs || nowMs,
         fromQueue: false,
         deferUnknown: false,
+        deferUnsettled: false,
+        refreshSent,
         nowMs,
       });
       if (outcome === "disconnected") {

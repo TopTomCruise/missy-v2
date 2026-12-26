@@ -18,6 +18,7 @@ async function withLetter(text: string, time = "2030-03-07T18:00:00") {
   const context = await mailSetup();
   const deal = await context.deal("山霧美業", "會員系統");
   await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
   context.gmail.mails = [{ id: "m1", at: time, from: "Amy <amy@mist.example>", subject: "Re: 報價", text }];
   await context.connect();
   return { context, ...deal };

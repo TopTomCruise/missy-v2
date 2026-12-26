@@ -13,10 +13,11 @@ import { runMailRead, type MailHost } from "../src/mailSync";
 import { migrate, type SqlExecutor } from "../src/migrations";
 
 /**
- * 背景讀信（票 #433）的 oracle。
+ * 背景讀信（票 #433、#473）的 oracle。
  *
- * 參考模型只用票上的話：30 天內、寄件人是某一個品牌的聯絡人、不是廣告的信，每一封記一筆；
- * 兩個品牌的聯絡人先放著等使用者選；其他什麼都不留。中間任何一次 Gmail 失敗都不能讓它少一筆或多一筆。
+ * 參考模型只用票上的話：30 天內、同一授權帳號實際寄出後，同一個完整信箱在同一串、寄出時間之前
+ * 有新內容回的信，才記一筆；兩個品牌的聯絡人先放著等使用者選；沒寄過、沒回過、廣告或其他寄件人
+ * 什麼都不留。中間任何一次 Gmail 失敗都不能讓它少一筆或多一筆。
  */
 
 const NOW = Date.parse("2030-03-10T10:00:00+08:00");
@@ -35,6 +36,8 @@ interface Mail {
 
 interface Plan {
   readonly mails: readonly Mail[];
+  /** 這個寄件人是否真的從這個授權帳號收到過信（同一串、同一個完整信箱）；否則是主動來信。 */
+  readonly verified: { readonly one: boolean; readonly two: boolean };
   readonly pageSize: number;
   /** 第幾個 Gmail 請求要壞掉，壞成哪一種。 */
   readonly faults: readonly { readonly at: number; readonly kind: "boom" | "broken" | "unauthorized" | "page" }[];
@@ -50,6 +53,7 @@ const planArb: fc.Arbitrary<Plan> = fc.record({
     }),
     { maxLength: 8 },
   ),
+  verified: fc.record({ one: fc.boolean(), two: fc.boolean() }),
   pageSize: fc.integer({ min: 1, max: 3 }),
   faults: fc.array(
     fc.record({ at: fc.integer({ min: 0, max: 20 }), kind: fc.constantFrom("boom", "broken", "unauthorized", "page") }),
@@ -65,6 +69,9 @@ interface Expectation {
 
 /** 晚到的信收件時間是它寄到那一輪；一開始就在的照 ageDays。 */
 const receivedMs = (mail: Mail): number => (mail.arrives === 0 ? NOW - mail.ageDays * DAY - 60_000 : NOW + (mail.arrives - 1) * 3_600_000 + 1_000);
+const sentBefore = (plan: Plan, mail: Mail): boolean => (mail.sender === "stranger" ? false : plan.verified[mail.sender]);
+const sentMs = (mail: Mail): number => receivedMs(mail) - 120_000;
+const BODY_B64 = Buffer.from("收到，謝謝").toString("base64url");
 
 function sqlite(): SqlExecutor {
   const db = new DatabaseSync(":memory:");
@@ -129,6 +136,22 @@ async function run(plan: Plan): Promise<Expectation> {
   let requests = 0;
   let healthy = false;
   const present = (): [string, Mail][] => plan.mails.map((mail, index): [string, Mail] => [`m${index}`, mail]).filter(([, mail]) => mail.arrives <= round);
+  const wire = (id: string, mail: Mail, sent: boolean, plan: Plan): Response => {
+    const index = Number(id.slice(1));
+    const headers = sent
+      ? [{ name: "To", value: SENDERS[mail.sender] }, { name: "From", value: "tom@qinghe.example" }]
+      : [{ name: "From", value: SENDERS[mail.sender] }];
+    const payload = sent
+      ? { mimeType: "text/plain", headers, body: {} }
+      : { mimeType: "text/plain", headers, body: { data: BODY_B64 } };
+    return Response.json({
+      id,
+      threadId: `t${index}`,
+      internalDate: String(sent ? sentMs(mail) : receivedMs(mail)),
+      labelIds: sent ? ["SENT"] : mail.promo ? ["CATEGORY_PROMOTIONS"] : ["INBOX"],
+      payload,
+    });
+  };
   vi.stubGlobal("fetch", async (input: string) => {
     const url = new URL(input);
     if (url.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "token2", expires_in: 3600 });
@@ -138,28 +161,36 @@ async function run(plan: Plan): Promise<Expectation> {
     if (fault?.kind === "broken") return Response.json({});
     if (fault?.kind === "unauthorized") return new Response("", { status: 401 });
     if (fault?.kind === "page" && url.searchParams.has("pageToken")) return new Response("", { status: 400 });
-    const id = /\/messages\/(\w+)$/.exec(url.pathname)?.[1];
+    const id = /\/messages\/([a-z]\d+)$/.exec(url.pathname)?.[1];
     if (id !== undefined) {
       const mail = plan.mails[Number(id.slice(1))];
       if (mail === undefined) return new Response("", { status: 404 });
-      return Response.json({
-        id,
-        internalDate: String(receivedMs(mail)),
-        labelIds: mail.promo ? ["CATEGORY_PROMOTIONS"] : ["INBOX"],
-        payload: { mimeType: "text/plain", headers: [{ name: "From", value: SENDERS[mail.sender] }], body: {} },
-      });
+      return wire(id, mail, id.startsWith("s"), plan);
     }
     const q = url.searchParams.get("q") ?? "";
-    if (/(?:^|\s)in:sent(?:\s|$)/.test(q)) return Response.json({ resultSizeEstimate: 0 });
     const after = Number(/after:(\d+)/.exec(q)?.[1]) * 1000;
     const before = Number(/before:(\d+)/.exec(q)?.[1]) * 1000;
+    if (/(?:^|\s)in:sent(?:\s|$)/.test(q)) {
+      const sentAt = NOW + round * 3_600_000 + 2_000;
+      const sent = plan.mails
+        .map((mail, index) => ({ id: `s${index}`, mail }))
+        .filter(({ mail }) => sentBefore(plan, mail) && sentMs(mail) <= sentAt && sentMs(mail) >= after && sentMs(mail) < before)
+        .sort((a, b) => sentMs(b.mail) - sentMs(a.mail));
+      const start = Number(url.searchParams.get("pageToken") ?? 0);
+      const page = sent.slice(start, start + plan.pageSize);
+      return Response.json({
+        ...(page.length === 0 ? {} : { messages: page.map(({ id: sentId, mail }) => ({ id: sentId, threadId: `t${Number(sentId.slice(1))}` })) }),
+        ...(start + plan.pageSize < sent.length ? { nextPageToken: String(start + plan.pageSize) } : {}),
+        resultSizeEstimate: sent.length,
+      });
+    }
     const matched = present()
       .filter(([, mail]) => receivedMs(mail) >= after && receivedMs(mail) < before)
       .sort(([, a], [, b]) => receivedMs(b) - receivedMs(a));
     const start = Number(url.searchParams.get("pageToken") ?? 0);
     const page = matched.slice(start, start + plan.pageSize);
     return Response.json({
-      ...(page.length === 0 ? {} : { messages: page.map(([mailId]) => ({ id: mailId })) }),
+      ...(page.length === 0 ? {} : { messages: page.map(([mailId]) => ({ id: mailId, threadId: `t${Number(mailId.slice(1))}` })) }),
       ...(start + plan.pageSize < matched.length ? { nextPageToken: String(start + plan.pageSize) } : {}),
       resultSizeEstimate: matched.length,
     });
@@ -185,11 +216,11 @@ function observed(trace: ReadonlyArray<Observation>): unknown {
 }
 
 oracleProperty<Plan, Expectation>({
-  id: "mail.every-customer-letter-recorded-exactly-once",
+  id: "mail.only-verified-replies-recorded-exactly-once",
   law: {
     statement:
-      "For every 信件到達順序、分頁大小與 Gmail 失敗（500、壞掉的 200、401、翻頁記號一次失效），恢復正常後：30 天內、單一品牌聯絡人、非廣告的信各記一筆；兩個品牌的聯絡人各放一筆等使用者選；其他信什麼都不留。",
-    authority: "票 #433「同一封信只處理一次；讀到一半失敗，下次接得上、不漏信」「不是客戶的信不留任何紀錄」。",
+      "For every 信件到達順序、分頁大小與 Gmail 失敗（500、壞掉的 200、401、翻頁記號一次失效），恢復正常後：只有 30 天內、同一帳號先實際寄出、同一個完整信箱在同一串且寄出之後有新內容的回信，才各記一筆；單一品牌聯絡人進往來、兩個品牌聯絡人各放一筆等使用者選；沒寄過、沒回過、廣告、陌生首信與其他信什麼都不留。",
+    authority: "票 #473「自動跟進只看真正回過我信的人」、票 #433「同一封信只處理一次；讀到一半失敗，下次接得上、不漏信」「不是客戶的信不留任何紀錄」。",
     limits: "不檢查中斷連接、寄件人解析與 MIME；晚到的信都在讀信之後幾小時內寄到。",
   },
   histories: { arbitrary: planArb, runs: 60, fixedSeeds: [1] },
@@ -197,7 +228,7 @@ oracleProperty<Plan, Expectation>({
     const keep = (sender: Mail["sender"]) =>
       plan.mails
         .map((mail, index) => ({ mail, id: `m${index}` }))
-        .filter(({ mail }) => mail.sender === sender && !mail.promo && (mail.arrives > 0 || mail.ageDays < 30))
+        .filter(({ mail }) => mail.sender === sender && sentBefore(plan, mail) && !mail.promo && (mail.arrives > 0 || mail.ageDays < 30))
         .map(({ id }) => id)
         .sort();
     return { recorded: keep("one"), waiting: keep("two"), queue: [] };

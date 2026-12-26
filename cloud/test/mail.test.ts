@@ -21,6 +21,7 @@ async function withCustomer() {
   const context = await mailSetup();
   const deal = await context.deal("山霧美業", "會員系統");
   await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
   return { context, ...deal };
 }
 
@@ -95,9 +96,11 @@ describe("不是客戶的信不留紀錄", () => {
 
     await context.read();
 
-    // 陌生人在非早報前時段只查 From 標頭，連內文都不下載。
-    expect(context.gmail.gets()).toHaveLength(noise.length);
+    // 陌生、系統、自己寄的只查 From 標頭，連內文都不下載；只有已核實回過信的寄件人才抓全文分類。
+    expect([...context.gmail.gets()].sort()).toEqual(["auto", "away", "invite", "list", "promo", "real", "social", "spam"]);
     expect(context.gmail.metadataGets()).toContain("stranger");
+    expect(context.gmail.metadataGets()).toContain("robot");
+    expect(context.gmail.metadataGets()).toContain("mine");
     expect(await idsOf(context, dealId)).toEqual(["real"]);
     for (const needle of ["私事甲", "吃飯嗎甲", "someone@elsewhere", "內容乙", "內容丙", "內容丁", "內容戊", "內容己", "內容庚", "內容辛", "通知壬", "寄的癸"]) {
       expect(await storageContains(context.workspace, needle), needle).toBe(false);
@@ -170,6 +173,7 @@ describe("舊 PR #226 的九點", () => {
     const context = await mailSetup();
     const { brandId, dealId } = await context.deal("阿明麵店", "點餐系統");
     await context.contact([brandId], "阿明", "ming@ms1.hinet.net");
+    await context.qualify("ming@ms1.hinet.net");
     context.gmail.mails = [
       { id: "other", at: "2030-03-10T09:00:00", from: "someone@ms1.hinet.net", subject: "別人", text: "別人的信" },
       { id: "ming", at: "2030-03-10T09:10:00", from: "ming@ms1.hinet.net", subject: "訂單", text: "我是阿明" },
@@ -275,6 +279,7 @@ describe("舊 PR #226 的九點", () => {
     const first = await context.deal("山霧美業", "會員系統");
     const second = await context.deal("晨光髮藝", "線上預約");
     await context.contact([first.brandId, second.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     context.gmail.mails = [fromAmy("m1", "2030-03-10T09:00:00", "兩家都有我的名字。")];
     await context.connect();
     await context.read();
