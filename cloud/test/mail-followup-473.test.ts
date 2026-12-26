@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextFrom, verifySessionToken } from "../src/auth";
 import { mintTraceId, WorkspaceId } from "../src/ids";
+import { sentNoReplyDaysForDeal } from "../src/mailStore";
+import { migrate } from "../src/migrations";
 import { collectCandidates } from "../src/morningBrief";
 import type { SqlExecutor } from "../src/migrations";
 import { mailSetup, type FakeMail } from "./mail-support";
@@ -362,5 +364,196 @@ describe("#473 撤權、隱私與舊資料", () => {
     expect(await storageContains(context.workspace, "尾段祕密字串")).toBe(false);
     expect(lines.join("\n")).not.toContain("尾段祕密字串");
     expect(lines.join("\n")).not.toContain("lin@newshop.example");
+  });
+});
+
+
+describe("#473 審查回歸：遲到的寄件備份、同人兩串、舊待確認與資格保留", () => {
+  it("第一輪寄件備份還沒看到寄出信：回信先不永久丟掉，之後同步到寄件備份仍認得", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    vi.setSystemTime(at("2030-03-10T12:05:00"));
+    context.gmail.mails = [
+      sentTo("sent_late", "th_late", "2030-03-10T11:10:00", "lin@newshop.example"),
+      replyFrom("reply_early", "th_late", "2030-03-10T11:20:00", "lin@newshop.example", "請問報價？"),
+    ];
+    let sentListCalls = 0;
+    context.gmail.intercept = (url) => {
+      if (url.pathname.endsWith("/messages") && (url.searchParams.get("q") ?? "").includes("in:sent")) {
+        sentListCalls += 1;
+        if (sentListCalls === 1) return Response.json({ resultSizeEstimate: 0 });
+      }
+      return null;
+    };
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    await context.read();
+    await drain(context, "2030-03-10T18:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record WHERE message_id = 'reply_early'")).toEqual([
+      { message_id: "reply_early" },
+    ]);
+  });
+
+  it("升級前 mail_seen 已記過寄出信：遷移後重新列寄件備份，首封回信仍認得", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec("DELETE FROM schema_migration WHERE version = 32");
+      sql.exec("INSERT OR IGNORE INTO mail_seen (message_id, received_ms) VALUES ('sent_old_seen', ?)", at("2030-03-10T08:40:00"));
+      migrate(sql);
+    });
+    context.gmail.mails = [
+      sentTo("sent_old_seen", "th_upgrade_reply", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("reply_after_upgrade", "th_upgrade_reply", "2030-03-10T09:10:00", "lin@newshop.example", "請問報價？"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    vi.setSystemTime(at("2030-03-10T12:05:00"));
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record WHERE message_id = 'reply_after_upgrade'")).toEqual([
+      { message_id: "reply_after_upgrade" },
+    ]);
+  });
+
+  it("同一個人兩串：昨天陌生首信不因今天回信被追記，昨天真回覆後今天新串仍跟進", async () => {
+    const first = await mailSetup();
+    const mist = await first.deal("山霧美業", "會員系統");
+    first.gmail.mails = [
+      sentTo("sent_today", "th_today", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("m0", "th_today", "2030-03-10T09:10:00", "lin@newshop.example", "今天的回覆"),
+      replyFrom("m1", "th_yesterday", "2030-03-09T09:00:00", "lin@newshop.example", "昨天的陌生首信"),
+    ];
+    first.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "回覆" });
+    await first.connect();
+    await first.read();
+    await drain(first, "2030-03-10T12:30:00");
+    expect(await rows(first, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([{ message_id: "m0" }]);
+    expect(first.gmail.judgeCalls).toHaveLength(1);
+
+    const second = await mailSetup();
+    const mist2 = await second.deal("山霧美業", "會員系統");
+    second.gmail.mails = [
+      sentTo("sent_yesterday", "th_yesterday", "2030-03-09T08:00:00", "lin@newshop.example"),
+      replyFrom("m1", "th_yesterday", "2030-03-09T09:00:00", "lin@newshop.example", "昨天的回覆"),
+      replyFrom("m0", "th_today", "2030-03-10T09:00:00", "lin@newshop.example", "今天的新串"),
+    ];
+    second.gmail.judge = () => ({ isCustomer: true, brandId: mist2.brandId, waitingForReply: true, summary: "回覆" });
+    await second.connect();
+    await second.read();
+    await drain(second, "2030-03-10T18:30:00");
+    expect(await rows(second, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([
+      { message_id: "m0" },
+      { message_id: "m1" },
+    ]);
+  });
+
+  it("昨天的舊待確認陌生信：今天同址真的回信後也不再提示，但不刪資料", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    await runInDurableObject(context.stub, (_instance, state) => {
+      (state.storage.sql as unknown as SqlExecutor).exec(
+        `INSERT INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)
+         VALUES ('old', 'lin@newshop.example', '舊寄件人', ?, '2030-03-09', '昨天的陌生信', '[]', 'unknown', 'th_old', '', 0)`,
+        at("2030-03-09T09:00:00"),
+      );
+    });
+    context.gmail.mails = [
+      sentTo("sent_after_old", "th_after_old", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("reply_after_old", "th_after_old", "2030-03-10T09:10:00", "lin@newshop.example", "今天真的回信"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "今天回信" });
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+
+    expect((await brief(context)).pendingMails ?? []).toEqual([]);
+    expect(await rows(context, "SELECT message_id FROM mail_pending WHERE message_id = 'old'")).toEqual([{ message_id: "old" }]);
+  });
+
+  it("舊版已記錄的主動詢價我回過、對方沒再回：不寫寄出幾天沒回", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    const days = await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec(
+        `INSERT INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+         VALUES ('legacy_in', ?, ?, 'amy@mist.example', 'Amy', ?, '2030-03-08', '主動詢價', 1, 'th_legacy', '')`,
+        mist.brandId,
+        mist.dealId,
+        at("2030-03-08T09:00:00"),
+      );
+      sql.exec("INSERT INTO mail_sent_thread (thread_id, last_sent_ms) VALUES ('th_legacy', ?)", at("2030-03-09T09:00:00"));
+      return sentNoReplyDaysForDeal(sql, context.workspace, mist.dealId, "2030-03-10");
+    });
+    expect(days).toBeNull();
+  });
+
+  it("首封回覆只回謝謝（模型說不是客戶）仍算回过信，之後另串詢價要跟進", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    context.gmail.mails = [
+      sentTo("sent_thanks", "th_thanks", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("m0", "th_thanks", "2030-03-10T09:10:00", "lin@newshop.example", "謝謝"),
+      replyFrom("m1", "th_new_ask", "2030-03-10T09:30:00", "lin@newshop.example", "請問報價？"),
+    ];
+    let calls = 0;
+    context.gmail.judge = () => {
+      calls += 1;
+      return calls === 1
+        ? { isCustomer: false, brandId: null, waitingForReply: false, summary: "" }
+        : { isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" };
+    };
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+
+    expect(context.gmail.judgeCalls).toHaveLength(2);
+    expect(await rows(context, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([{ message_id: "m1" }]);
+  });
+
+  it("已回信客戶一個多月後再開新串：資格不因 31 天清除而失效", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    context.gmail.mails = [
+      sentTo("sent_long", "th_long", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("m0", "th_long", "2030-03-10T09:10:00", "lin@newshop.example", "第一次回覆"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: false, summary: "回覆" });
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "m0" }]);
+
+    context.gmail.mails.push(
+      replyFrom("m1", "th_later_month", "2030-04-11T09:59:50", "lin@newshop.example", "下個月的需求"),
+    );
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "新需求" });
+    vi.setSystemTime(at("2030-04-11T12:05:00"));
+    await context.read();
+    await drain(context, "2030-04-11T12:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([
+      { message_id: "m0" },
+      { message_id: "m1" },
+    ]);
   });
 });

@@ -63,6 +63,7 @@ export interface MailQueueItem {
   readonly threadId: string;
   readonly scanAll: boolean;
   readonly attempts: number;
+  readonly unmatchedAttempts: number;
   readonly nextAtMs: number;
   readonly enqueuedMs: number;
   readonly receivedMs: number;
@@ -147,7 +148,7 @@ export function enqueueMailQueue(
 export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQueueItem[] {
   return rowsOf(
     sql,
-    `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms, received_ms
+    `SELECT message_id, kind, thread_id, scan_all, attempts, unmatched_attempts, next_at, enqueued_ms, received_ms
        FROM mail_queue
       WHERE next_at <= ?
       ORDER BY CASE
@@ -164,6 +165,7 @@ export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQ
     threadId: textOf(row, "thread_id"),
     scanAll: Number(row["scan_all"]) === 1,
     attempts: Number(row["attempts"]),
+    unmatchedAttempts: Number(row["unmatched_attempts"] ?? 0),
     nextAtMs: Number(row["next_at"]),
     enqueuedMs: Number(row["enqueued_ms"]),
     receivedMs: Number(row["received_ms"]),
@@ -185,6 +187,16 @@ export function finishMailQueueItem(sql: SqlExecutor, messageId: string, kind: M
 
 export function retryMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind, attempts: number, nextAtMs: number): void {
   sql.exec("UPDATE mail_queue SET attempts = ?, next_at = ? WHERE message_id = ? AND kind = ?", attempts, nextAtMs, messageId, kind);
+}
+
+/** 還對不上已寄出信件的收件匣：留到下一個固定時段再對一次，不因暫存失敗次數被當成看過。 */
+export function retryUnmatchedMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind, nextAtMs: number): void {
+  sql.exec(
+    "UPDATE mail_queue SET unmatched_attempts = unmatched_attempts + 1, next_at = ? WHERE message_id = ? AND kind = ?",
+    nextAtMs,
+    messageId,
+    kind,
+  );
 }
 
 export function nextMailQueueMs(sql: SqlExecutor): number | null {
@@ -239,7 +251,6 @@ export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_sent_recipient WHERE sent_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
-  sql.exec("DELETE FROM mail_replied_sender WHERE first_reply_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {
@@ -372,12 +383,10 @@ export function saveSenderChoice(
 export function listPendingMails(sql: SqlExecutor): PendingMailItem[] {
   const rows = rowsOf(
     sql,
-    `SELECT * FROM mail_pending
-      WHERE EXISTS (
-        SELECT 1 FROM mail_replied_sender
-         WHERE mail_replied_sender.email = LOWER(TRIM(mail_pending.sender_email))
-      )
-      ORDER BY received_ms DESC, message_id LIMIT 10`,
+    `SELECT mail_pending.* FROM mail_pending
+      JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_pending.sender_email))
+      WHERE mail_pending.received_ms >= mail_replied_sender.first_reply_ms
+      ORDER BY mail_pending.received_ms DESC, mail_pending.message_id LIMIT 10`,
   );
   const brandNames = new Map(
     rowsOf(sql, "SELECT brand_id, display_name FROM brand").map((row) => [textOf(row, "brand_id"), textOf(row, "display_name")]),
@@ -496,6 +505,8 @@ export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, de
     `SELECT mail_sent_thread.last_sent_ms AS last_sent_ms, MAX(mail_record.received_ms) AS last_received_ms
        FROM mail_record
        JOIN mail_sent_thread ON mail_sent_thread.thread_id = mail_record.thread_id
+       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
+        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms
       WHERE mail_record.deal_id = ? AND mail_record.thread_id != ''
       GROUP BY mail_record.thread_id
       HAVING mail_sent_thread.last_sent_ms > MAX(mail_record.received_ms)

@@ -207,13 +207,21 @@ export function readFromMetadata(body: unknown): {
   readonly threadId: string;
   readonly senderEmail: string;
   readonly senderName: string;
+  readonly receivedMs: number;
 } | null {
   if (!isRecord(body)) return null;
   const id = stringOf(body["id"]);
   const payload = body["payload"];
   if (id === "" || !isRecord(payload) || !Array.isArray(payload["headers"])) return null;
   const from = sender(headersOf(payload).get("from"));
-  return { id, threadId: stringOf(body["threadId"]), senderEmail: from.email, senderName: from.name };
+  const receivedMs = Number(stringOf(body["internalDate"]));
+  return {
+    id,
+    threadId: stringOf(body["threadId"]),
+    senderEmail: from.email,
+    senderName: from.name,
+    receivedMs: Number.isFinite(receivedMs) ? receivedMs : 0,
+  };
 }
 
 /** `messages.get?format=full` 的回應。形狀不對回 null（這次沒讀到，下次再讀）。 */

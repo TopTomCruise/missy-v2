@@ -670,6 +670,10 @@ const V31: readonly MigrationStep[] = [
 
 /** 票 #473：自動跟進只看真正回過我信的人。寄件備份的收件人與討論串、以及核實過的回信寄件人。 */
 const V32: readonly MigrationStep[] = [
+  { addColumn: ["mail_queue", "unmatched_attempts"], sql: "ALTER TABLE mail_queue ADD COLUMN unmatched_attempts INTEGER NOT NULL DEFAULT 0" },
+  // 舊版沒有寄出收件人／回信資格表：清掉舊 mail_seen 並重列寄件備份，才接得住升級後的首封回信。
+  `DELETE FROM mail_seen`,
+  `UPDATE mail_sync SET sent_cursor_ms = 0, sent_from_ms = 0, sent_to_ms = 0, sent_page_token = '', failures = 0, next_at = 0`,
   `CREATE TABLE IF NOT EXISTS mail_sent_recipient (
      sent_message_id TEXT NOT NULL,
      thread_id TEXT NOT NULL,

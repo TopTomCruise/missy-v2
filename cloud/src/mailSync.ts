@@ -38,6 +38,7 @@ import {
   recordJudgedMail,
   recordSentMail,
   retryMailQueueItem,
+  retryUnmatchedMailQueueItem,
   saveMailSync,
   setMailQueueReceivedMs,
   userRepliedAfter,
@@ -221,7 +222,7 @@ async function listSentPages(host: MailHost, session: Session, initial: MailSync
   return { state, listed, outcome: "more" };
 }
 
-type MessageOutcome = "processed" | "skipped" | "deferred" | "retry_later" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
+type MessageOutcome = "processed" | "skipped" | "deferred" | "retry_unmatched" | "retry_later" | "unavailable" | "model_unavailable" | "quota" | "disconnected";
 
 /** 處理一封寄件備份：只抓收件人標頭與討論串（不讀內文或主旨），清掉已回的等回覆記號。 */
 async function handleSentMessage(
@@ -282,6 +283,7 @@ async function handleInboxMessage(
     readonly threadId: string;
     readonly scanAll: boolean;
     readonly attempts: number;
+    readonly unmatchedAttempts: number;
     readonly quietBeforeMs: number;
     readonly fromQueue: boolean;
     /** 寄件備份還沒列完或還沒處理完時，可能還沒對上的回信先留著不丟。 */
@@ -292,7 +294,7 @@ async function handleInboxMessage(
   },
 ): Promise<MessageOutcome> {
   const { sql } = host;
-  const { id, threadId, attempts, quietBeforeMs, fromQueue, deferUnknown, deferUnsettled, nowMs } = input;
+  const { id, threadId, attempts, unmatchedAttempts, quietBeforeMs, fromQueue, deferUnknown, deferUnsettled, nowMs } = input;
   const dequeue = (): void => {
     if (fromQueue) finishMailQueueItem(sql, id, "inbox");
   };
@@ -313,10 +315,11 @@ async function handleInboxMessage(
   const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
   if (meta === null) return "unavailable";
   const candidate =
-    hasRepliedSender(sql, meta.senderEmail) ||
+    hasRepliedSender(sql, meta.senderEmail, meta.receivedMs) ||
     isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
   if (!candidate) {
     if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
+    if (fromQueue && unmatchedAttempts < 1) return "retry_unmatched";
     if (!fromQueue) return "skipped";
     return session.write(() => {
       markMailSeen(sql, id, nowMs);
@@ -349,10 +352,11 @@ async function handleInboxMessage(
       : "disconnected";
   }
 
-  const alreadyReplied = hasRepliedSender(sql, mail.senderEmail);
+  const alreadyReplied = hasRepliedSender(sql, mail.senderEmail, mail.receivedMs);
   const verifiedReply = isVerifiedReply(sql, mail);
   if (!alreadyReplied && !verifiedReply) {
     if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
+    if (fromQueue && unmatchedAttempts < 1) return "retry_unmatched";
     if (!fromQueue) return "skipped";
     return session.write(() => {
       markMailSeen(sql, id, mail.receivedMs);
@@ -360,6 +364,11 @@ async function handleInboxMessage(
     })
       ? "skipped"
       : "disconnected";
+  }
+  // 真的回過信就成立，不因模型說是私人或暫時失敗而失去資格；只存信箱與最早回信時間。
+  if (verifiedReply) {
+    const qualified = session.write(() => recordVerifiedReply(sql, mail));
+    if (!qualified) return "disconnected";
   }
 
   const savedContacts = brandsOfSender(sql, mail.senderEmail);
@@ -440,7 +449,6 @@ async function handleInboxMessage(
       fallbackExcerpt: excerptOf(mail),
     });
     if (judgement.isCustomer) {
-      if (verifiedReply) recordVerifiedReply(sql, mail);
       recordJudgedMail(sql, mail, judgement, contacts, inCircle);
     }
     markMailSeen(sql, id, mail.receivedMs);
@@ -560,6 +568,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
               threadId: item.threadId,
               scanAll: item.scanAll,
               attempts: item.attempts,
+              unmatchedAttempts: item.unmatchedAttempts,
               quietBeforeMs: state.quietBeforeMs,
               fromQueue: true,
               deferUnknown,
@@ -570,6 +579,13 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
       if (outcome === "deferred") {
         // 寄件備份還沒補完：先往後排 1 分鐘（不加 attempts），讓寄件備份先補進名單再重新判斷。
         session.write(() => retryMailQueueItem(sql, item.messageId, item.kind, item.attempts, nowMs + CONTINUE_MS));
+        continue;
+      }
+      if (outcome === "retry_unmatched") {
+        const saved = session.write(() =>
+          retryUnmatchedMailQueueItem(sql, item.messageId, item.kind, nextSlot),
+        );
+        if (!saved) return log("disconnected");
         continue;
       }
       if (outcome === "quota") {
@@ -679,6 +695,7 @@ export async function checkMailFromSender(
         threadId: page.threadIds[id] ?? "",
         scanAll: false,
         attempts: 0,
+        unmatchedAttempts: 0,
         quietBeforeMs: sync.quietBeforeMs || nowMs,
         fromQueue: false,
         deferUnknown: false,
