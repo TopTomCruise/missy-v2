@@ -225,6 +225,7 @@ class T1AllActionsTest {
         override fun closeSkippedCalls() = record("closeSkippedCalls")
         override fun rescueSkippedCall(recordingId: String) = record("rescueSkippedCall:$recordingId")
         override fun removeSkipRule(ruleId: String) = record("removeSkipRule:$ruleId")
+        override fun addSkipRuleFromSkippedCall(recordingId: String, alias: String) = record("addSkipRuleFromSkippedCall:$recordingId:$alias")
         override fun openDueEdit() = record("openDueEdit")
         override fun closeDueEdit() = record("closeDueEdit")
         override fun setDueText(text: String) = record("setDueText")

@@ -148,6 +148,14 @@
       ]
     },
     {
+      "action": "recording.addSkipRule",
+      "ai": "human-only",
+      "reason": "從略過卡直接設定以後都略過只寫本機、不救回也不上傳，由使用者決定。",
+      "sources": [
+        "android:T1Actions.addSkipRuleFromSkippedCall"
+      ]
+    },
+    {
       "action": "transcript.editLine",
       "ai": "human-only",
       "reason": "逐字稿只存在手機，逐行改字由使用者做。",

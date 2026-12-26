@@ -44,13 +44,27 @@ data class CallIdentity(
             (phoneNorm != null || name != null)
 }
 
+/** 名單只顯示稱呼；有名稱、電話號碼，兩者都沒有才是未知來電（不附時間）。 */
+const val UNKNOWN_CALLER = "未知來電"
+
+const val SKIP_RULE_UNDO_PREFIX = "skip-rule:"
+
 data class SkipRule(
     val ruleId: String,
     val source: CallSourceKind,
     val phoneNorm: String?,
     val name: String?,
     val createdAtMs: Long,
+    /** 票 #477：同名規則只有這支手機看得到的稱呼；比對仍用 [name]。 */
+    val localAlias: String? = null,
 ) {
+    val displayLabel: String
+        get() = when {
+            name != null -> localAlias?.let { "$name（$it）" } ?: name
+            phoneNorm != null -> phoneNorm
+            else -> UNKNOWN_CALLER
+        }
+
     /** 有號碼的規則只認整碼（同名不同人不略過）；沒號碼的認同一來源＋完整名稱。 */
     fun matches(identity: CallIdentity): Boolean =
         if (phoneNorm != null) {
@@ -58,6 +72,18 @@ data class SkipRule(
         } else {
             name != null && identity.source == source && identity.name == name
         }
+
+    fun sameKey(other: SkipRule): Boolean =
+        if (phoneNorm != null) phoneNorm == other.phoneNorm else name != null && source == other.source && name == other.name
+}
+
+data class SkipRuleChange(val ruleId: String, val label: String, val token: String)
+
+sealed interface SkipRuleAddResult {
+    data class Added(val change: SkipRuleChange) : SkipRuleAddResult
+    data class Already(val label: String) : SkipRuleAddResult
+    data class LabelTaken(val label: String) : SkipRuleAddResult
+    data object Ineligible : SkipRuleAddResult
 }
 
 data class SkippedCall(
