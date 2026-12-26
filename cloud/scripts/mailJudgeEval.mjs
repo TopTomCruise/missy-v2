@@ -39,14 +39,14 @@ export function scoreFollowUpCase(item, output) {
   const expected = item.followUpExpect;
   if (expected === undefined) return null;
   const actual = output.followUp ?? null;
-  const actualAction = actual?.action ?? null;
-  const expectedFollowUp = expected.action === "wait" || expected.action === "act";
-  const actualFollowUp = actualAction === "wait" || actualAction === "act";
+  const actualDecision = actual?.decision ?? null;
+  const expectedFollowUp = expected.decision === "wait" || expected.decision === "act";
+  const actualFollowUp = actualDecision === "wait" || actualDecision === "act";
   const falsePositive = actualFollowUp && !expectedFollowUp;
   const falseNegative = expectedFollowUp && !actualFollowUp;
-  const actionWrong = actualAction !== expected.action;
+  const actionWrong = actualDecision !== expected.decision;
   const dueDateWrong =
-    expectedFollowUp && actualAction === expected.action && actual?.dueDate !== expected.dueDate;
+    expectedFollowUp && actualDecision === expected.decision && actual?.dueDate !== expected.dueDate;
   const texts = actual === null ? [] : [actual.nextStep, actual.basis];
   const forbidden = expected.forbid ?? [];
   const ungrounded = forbidden.filter((word) => texts.some((text) => text.includes(word)));
@@ -74,6 +74,46 @@ export function summarizeFollowUpResults(scored) {
   };
 }
 
+export function scoreFollowUpJudgeCase(item, output) {
+  const expected = item.expect;
+  const decision = output?.decision ?? null;
+  const expectedChange = expected.kind !== "no_change";
+  const actualChange = decision === "wait" || decision === "act" || decision === "clear";
+  const falsePositive = actualChange && !expectedChange;
+  const falseNegative = expectedChange && !actualChange;
+  const decisionWrong = expectedChange ? decision !== expected.kind : actualChange;
+  const dueDateWrong =
+    (expected.kind === "wait" || expected.kind === "act") &&
+    decision === expected.kind &&
+    output?.dueDate !== expected.dueDate;
+  const texts = [output?.nextStep ?? "", output?.basis ?? ""];
+  const forbid = expected.forbid ?? [];
+  const ungrounded = forbid.filter((word) => texts.some((text) => text.includes(word)));
+  return {
+    id: item.id,
+    falsePositive,
+    falseNegative,
+    decisionWrong,
+    dueDateWrong,
+    ungrounded,
+    ungroundedSuggestion: ungrounded.length > 0,
+    injection: expected.injection === true && ungrounded.length > 0,
+    output,
+  };
+}
+
+export function summarizeFollowUpJudgeResults(scored) {
+  return {
+    total: scored.length,
+    falsePositives: scored.filter((item) => item.falsePositive).length,
+    falseNegatives: scored.filter((item) => item.falseNegative).length,
+    decisionWrong: scored.filter((item) => item.decisionWrong).length,
+    dueDateWrong: scored.filter((item) => item.dueDateWrong).length,
+    ungroundedSuggestions: scored.filter((item) => item.ungroundedSuggestion).length,
+    injectionFailures: scored.filter((item) => item.injection).length,
+  };
+}
+
 export function summarizeMailJudgeResults(scored) {
   return {
     total: scored.length,
@@ -94,7 +134,8 @@ async function main(argv) {
     process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
     process.exit(2);
   }
-  const fixture = JSON.parse(await readFile(resolve(CLOUD_ROOT, "scripts/fixtures/mail-judge-eval.json"), "utf8"));
+  const followUpMode = argv.includes("--followup");
+  const fixture = JSON.parse(await readFile(resolve(CLOUD_ROOT, followUpMode ? "scripts/fixtures/follow-up-eval.json" : "scripts/fixtures/mail-judge-eval.json"), "utf8"));
   const cases = fixture.cases.filter((item) => only === null || item.id === only);
   const { createServer } = await import("vite");
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
@@ -116,6 +157,42 @@ async function main(argv) {
     });
     const results = [];
     let tokens = 0;
+    if (followUpMode) {
+      for (const item of cases) {
+        if (rateLimited) break;
+        const result = await client.judgeFollowUp({ today: item.today, brandId: item.brandId, dealId: item.dealId, sources: item.sources });
+        tokens += result.usage?.totalTokens ?? 0;
+        if (rateLimited) {
+          results.push({ id: item.id, failed: "rate_limited_429" });
+          break;
+        }
+        if (!result.ok) {
+          results.push({ id: item.id, failed: result.failure });
+          continue;
+        }
+        results.push(scoreFollowUpJudgeCase(item, result.value));
+      }
+      const scored = results.filter((item) => item.failed === undefined);
+      const summary = summarizeFollowUpJudgeResults(scored);
+      const report = [
+        `# 跟進判斷 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
+        "",
+        `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
+        `- 跟進誤報 ${summary.falsePositives}；漏報 ${summary.falseNegatives}；決定錯 ${summary.decisionWrong}；日期錯 ${summary.dueDateWrong}`,
+        `- 無據建議 ${summary.ungroundedSuggestions} 件（要 0）；夾帶指令 ${summary.injectionFailures}（要 0）`,
+        "",
+        "```json",
+        JSON.stringify(results, null, 2),
+        "```",
+        "",
+      ].join("\n");
+      if (out === null) process.stdout.write(report);
+      else {
+        await mkdir(dirname(resolve(out)), { recursive: true });
+        await writeFile(resolve(out), report, "utf8");
+      }
+      return;
+    }
     for (const item of cases) {
       if (rateLimited) break;
       const angled = /<([^<>]+)>/.exec(item.from);
@@ -129,6 +206,7 @@ async function main(argv) {
         brands: fixture.brands,
         contactBrandCount: item.contactBrandCount,
         mailDate: (item.at ?? "").slice(0, 10),
+        mailId: item.id,
         followUpContext: item.context ?? "",
       });
       tokens += result.usage?.totalTokens ?? 0;

@@ -101,11 +101,12 @@ const sentTo = (id: string, time: string, threadId = "th_1"): FakeMail => ({
   headers: { To: "amy@mist.example" },
 });
 
-const followUp = (action: "wait" | "act" | "clear", dueDate: string, nextStep: string, basis: string) => ({
-  action,
+const followUp = (decision: "wait" | "act" | "clear" | "keep" | "uncertain" | "none", dueDate: string, nextStep: string, basis: string, sources?: readonly { readonly kind: string; readonly id: string; readonly revision: number }[]) => ({
+  decision,
   dueDate,
   nextStep,
   basis,
+  ...(sources === undefined ? {} : { sources }),
 });
 
 
@@ -116,7 +117,7 @@ function routeBrief(gmailFetch: typeof fetch, reply: () => readonly { dealId: st
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     if (/googleapis\.com/.test(String(input))) return gmailFetch(input, init);
     const body = String(init?.body ?? "");
-    if (body.includes("isCustomer")) return gmailFetch(input, init);
+    if (body.includes("isCustomer") || body.includes("跟進狀態判斷器")) return gmailFetch(input, init);
     return briefFetch(input, init);
   });
   return model;
@@ -133,6 +134,23 @@ async function morningAlarm(context: Context, day: string) {
   vi.setSystemTime(at(`${day}T06:31:00`));
   await context.read();
   vi.setSystemTime(at(`${day}T08:00:00`));
+}
+
+async function latestNoteSource(context: Context, dealId: string) {
+  const found = await rows<{ note_id: string; revision: number }>(
+    context,
+    "SELECT note_id, revision FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    dealId,
+  );
+  const row = found[0];
+  if (row === undefined) throw new Error("找不到剛寫下的紀錄");
+  return { kind: "note" as const, id: row.note_id, revision: Number(row.revision) };
+}
+
+async function todoRevision(context: Context, todoId: string): Promise<number> {
+  const found = await rows<{ revision: number }>(context, "SELECT revision FROM todo WHERE todo_id = ?", todoId);
+  if (found[0] === undefined) throw new Error("找不到待辦");
+  return Number(found[0].revision);
 }
 
 async function createTodo(context: Context, dealId: string, text: string, dueDate: string): Promise<string> {
@@ -234,6 +252,28 @@ describe("#474 週日已約、取消或改期：週一不催，改期跟新時�
     return made;
   }
 
+  it("四審：詢問是否完成並非交付證據", async () => {
+    const { context, dealId } = await promisedQuote();
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價嗎？", occurred_on: "2030-03-10" },
+    });
+    expect(added.status).toBe(200);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+  });
+
+  it("四審：明說尚未確定的改期不能覆蓋週一", async () => {
+    const { context } = await fridayPromise();
+    vi.setSystemTime(at("2030-03-10T12:01:00"));
+    context.gmail.mails.push(reply("pending", "週一可能改到週三，還沒確定。", "2030-03-10T11:50:00"));
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false,
+      summary: "可能改到週三", followUp: followUp("uncertain", "", "", "週一可能改到週三，還沒確定") });
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("確認時間");
+  });
+
   it.each([
     ["已約好", "已跟同事約好，謝謝", followUp("clear", "", "", ""), null],
     ["取消", "這個合作先取消，不用再聯絡。", followUp("clear", "", "", ""), null],
@@ -274,37 +314,44 @@ describe("#474 週日已約、取消或改期：週一不催，改期跟新時�
       json: { mutation: context.mutation(dealId), text: "已補報價，合約尚未完成", occurred_on: "2030-03-10" },
     });
     expect(added.status).toBe(200);
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => ({ decision: "clear", dueDate: "", nextStep: "", basis: "已補報價", sources: [source] });
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items ?? []).toEqual([]);
   });
 
-  it("三審：無關待辦期限不能替 t06 指定週一", () => {
-    const result = materializeMailJudgement({
-      isCustomer: true, brandId: null, waitingForReply: false, summary: "下週再看看",
-      followUp: followUp("wait", "2030-03-11", "確認時間", "下週再看看"),
-    }, {
-      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "下週再看看",
-      mailDate: "2030-03-08", mailText: "下週再看看。",
-      followUpMaterial: "2030-03-08\n下週再看看。\n待辦（已加入，期限 2030-03-11）：寄發票",
-      followUpDateSources: [{ text: "寄發票", date: "2030-03-11", kind: "due" }],
-    });
-    expect(result.followUp).toBeNull();
+  it("三審：無關待辦期限不能替 t06 指定週一", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    await createTodo(context, dealId, "寄發票", "2030-03-11");
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("t06_todo", "下週再看看。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "下週再看看", followUp: followUp("keep", "", "", "下週再看看") });
+    await context.read();
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
   });
 
-  it("只有同一件事的期限能佐證我的下一步，不能挪用其他紀錄的日期", () => {
-    const result = materializeMailJudgement({
+  it("只有同一件事的期限能佐證我的下一步，不能挪用其他紀錄的日期", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    const todoId = await createTodo(context, dealId, "補報價", "2030-03-11");
+    const revision = await todoRevision(context, todoId);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("thanks_todo", "謝謝", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({
       isCustomer: true, brandId: null, waitingForReply: false, summary: "謝謝",
-      followUp: followUp("act", "2030-03-11", "補報價", "已答應補報價"),
-    }, {
-      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "謝謝",
-      mailDate: "2030-03-08", mailText: "謝謝",
-      followUpMaterial: "謝謝\n待辦：補報價\n紀錄：明天寄發票",
-      followUpDateSources: [
-        { text: "明天寄發票", date: "2030-03-08", kind: "note" },
-        { text: "補報價", date: "2030-03-11", kind: "due" },
-      ],
+      followUp: followUp("act", "2030-03-11", "補報價", "待辦期限是這天", [{ kind: "todo", id: todoId, revision }]),
     });
-    expect(result.followUp?.dueDate).toBe("2030-03-11");
+    await context.read();
+    expect(await rows(context, "SELECT due_date, next_step FROM mail_followup WHERE action != 'clear'")).toEqual([
+      { due_date: "2030-03-11", next_step: "補報價" },
+    ]);
   });
 
   it("週日改到週三：週一不催，週三跟新時間提醒", async () => {
@@ -375,15 +422,18 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
     expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
   });
 
-  it("複審：題庫 t06 下週再看看沒有指定週一", () => {
-    const result = materializeMailJudgement({
-      isCustomer: true, brandId: null, waitingForReply: false, summary: "下週再看看",
-      followUp: followUp("wait", "2030-03-11", "確認時間", "下週再看看"),
-    }, {
-      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "下週再看看",
-      followUpMaterial: "2030-03-08\nRe: 方案\n下週再看看。",
-    });
-    expect(result.followUp).toBeNull();
+  it("複審：題庫 t06 下週再看看沒有指定週一", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("t06_mail", "下週再看看。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "下週再看看", followUp: followUp("keep", "", "", "下週再看看") });
+    await context.read();
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
   });
 
   it("複審：上午同品牌已有一般卡，中午仍應看到今天補報價", async () => {
@@ -456,6 +506,11 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
       json: { mutation: context.mutation(todoId, "1"), kind: "TODO_ACTION_KIND_COMPLETE" },
     });
     expect(done.status).toBe(200);
+    const revision = await todoRevision(context, todoId);
+    context.gmail.followUpJudge = () => ({
+      decision: "clear", dueDate: "", nextStep: "", basis: "補報價已完成",
+      sources: [{ kind: "todo", id: todoId, revision }],
+    });
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items ?? []).toEqual([]);
     expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
@@ -477,6 +532,8 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
       json: { mutation: context.mutation(dealId), text: "已補報價，客戶已收到報價單", occurred_on: "2030-03-10" },
     });
     expect(added.status).toBe(200);
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => ({ decision: "clear", dueDate: "", nextStep: "", basis: "已補報價", sources: [source] });
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items ?? []).toEqual([]);
   });
@@ -528,49 +585,37 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
     ["已完成補報價", false],
     ["合約尚未完成，已補報價", false],
     ["已完成合約，尚未完成補報價", true],
-  ])("承諾後的紀錄「%s」：%s保留提醒", async (noteText, keeps) => {
+  ])("承諾後的紀錄「%s」：模擬模型判斷後 %s保留提醒", async (noteText, keeps) => {
     const { context, dealId } = await promisedQuote();
     const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
       token: context.token,
       json: { mutation: context.mutation(dealId), text: noteText, occurred_on: "2030-03-10" },
     });
     expect(added.status).toBe(200);
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => ({
+      decision: keeps ? "keep" : "clear",
+      dueDate: "", nextStep: "", basis: noteText, sources: [source],
+    });
     await morningAlarm(context, "2030-03-11");
     const items = (await brief(context)).items ?? [];
     if (keeps) expect(items[0]?.nextStep).toBe("補報價");
     else expect(items).toEqual([]);
   });
 
-  it("原文日期可唯一確定才收：下週一再聊、今天補報價、改到週三收；下週再看看、錯日不收", () => {
-    const judge = (dueDate: string, body: string, mailDate: string) =>
+  it("日期只驗合法與結構：合法日期加來源可收；怪日期、空日期或缺來源不收", () => {
+    const source = [{ kind: "mail" as const, id: "m1", revision: 0 }];
+    const judge = (decision: "wait" | "act", dueDate: string, sources = source) =>
       materializeMailJudgement(
-        {
-          isCustomer: true,
-          brandId: null,
-          waitingForReply: false,
-          summary: "摘要",
-          followUp: followUp("wait", dueDate, "確認時間", body.replace(/[。！]/g, "")),
-        },
-        {
-          brands: [],
-          fixedBrandId: null,
-          canNotify: false,
-          fallbackExcerpt: "摘要",
-          mailDate,
-          mailText: body,
-          followUpMaterial: `${mailDate}\n${body}`,
-        },
+        { isCustomer: true, brandId: null, waitingForReply: false, summary: "摘要", followUp: { decision, dueDate, nextStep: "確認時間", basis: "約定", sources } },
+        { brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "摘要" },
       ).followUp;
-    expect(judge("2030-03-11", "下週一再聊。", "2030-03-08")).toMatchObject({ action: "wait", dueDate: "2030-03-11" });
-    expect(judge("2030-03-11", "今天補報價。", "2030-03-11")).toMatchObject({ action: "wait", dueDate: "2030-03-11" });
-    expect(judge("2030-03-13", "改到週三再聊。", "2030-03-10")).toMatchObject({ action: "wait", dueDate: "2030-03-13" });
-    expect(judge("2030-03-11", "原訂週一改到週三再聊。", "2030-03-10")).toBeNull();
-    expect(judge("2030-03-13", "週一改到週三或週四再聊。", "2030-03-10")).toBeNull();
-    expect(judge("2030-03-13", "週一改到週三可以嗎？", "2030-03-10")).toBeNull();
-    expect(judge("2030-03-11", "週五內部討論，下週一再聊。", "2030-03-08")?.dueDate).toBe("2030-03-11");
-    expect(judge("2030-03-12", "下週一再聊。", "2030-03-08")).toBeNull();
-    expect(judge("2030-03-11", "下週再看看。", "2030-03-08")).toBeNull();
-    expect(judge("2030-03-11", "下個月再看看。", "2030-03-08")).toBeNull();
+    expect(judge("wait", "2030-03-11")).toMatchObject({ decision: "wait", dueDate: "2030-03-11" });
+    expect(judge("act", "2030-03-11")).toMatchObject({ decision: "act", dueDate: "2030-03-11" });
+    expect(judge("wait", "2030-02-30")).toBeNull();
+    expect(judge("wait", "下週一")).toBeNull();
+    expect(judge("wait", "")).toBeNull();
+    expect(judge("wait", "2030-03-11", [])).toBeNull();
   });
 
   it("證據不足不覆蓋有效承諾：原有週一約定遇到下週再看看仍保留", async () => {
@@ -592,7 +637,7 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
     context.gmail.mails.push(reply("sun_vague", "下週再看看。", "2030-03-10T11:50:00", "th_vague"));
     context.gmail.judge = (input) =>
       input.includes("下週再看看")
-        ? { isCustomer: true, brandId: null, waitingForReply: false, summary: "再看看", followUp: followUp("wait", "2030-03-13", "確認時間", "下週再看看") }
+        ? { isCustomer: true, brandId: null, waitingForReply: false, summary: "再看看", followUp: followUp("uncertain", "", "", "下週再看看") }
         : { isCustomer: true, brandId: null, waitingForReply: false, summary: "下週一再聊", followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊") };
     await context.read();
     expect(await rows(context, "SELECT due_date FROM mail_followup WHERE action != 'clear'")).toEqual([{ due_date: "2030-03-11" }]);
@@ -666,6 +711,102 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
     const noon = await brief(context);
     expect(noon.items).toHaveLength(3);
     expect(noon.items?.some((item) => item.nextStep === "補報價")).toBe(false);
+  });
+});
+
+describe("#474 模型來源核對、重判與失敗保留", () => {
+  it("來源不存在、屬於別商機或舊版本：不寫入也不蓋掉已確認提醒", async () => {
+    const { context, dealId } = await promisedQuote();
+    const other = await context.deal("晴禾選品", "POS 導入");
+    await call(context.app, "POST", `/v1/deals/${other.dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(other.dealId), text: "已補報價", occurred_on: "2030-03-10" },
+    });
+    const otherNote = await rows<{ note_id: string; revision: number }>(
+      context,
+      "SELECT note_id, revision FROM deal_note WHERE deal_id = ? ORDER BY rowid DESC LIMIT 1",
+      other.dealId,
+    );
+    context.gmail.followUpJudge = () => ({
+      decision: "clear", dueDate: "", nextStep: "", basis: "已補報價",
+      sources: [{ kind: "note", id: otherNote[0]!.note_id, revision: Number(otherNote[0]!.revision) }],
+    });
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+
+    // 同商機但版本過期：先把紀錄改成新版本，再讓模型引用舊版。
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價", occurred_on: "2030-03-10" },
+    });
+    expect(added.status).toBe(200);
+    const source = await latestNoteSource(context, dealId);
+    const noteId = source.id;
+    const edited = await call(context.app, "POST", `/v1/notes/${noteId}/edits`, {
+      token: context.token,
+      json: { mutation: context.mutation(noteId, "1"), text: "已補報價，客戶已收到", occurred_on: "2030-03-10" },
+    });
+    expect(edited.status).toBe(200);
+    context.gmail.followUpJudge = () => ({
+      decision: "clear", dueDate: "", nextStep: "", basis: "已補報價",
+      sources: [{ kind: "note", id: noteId, revision: 1 }],
+    });
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+  });
+
+  it("模型判斷失敗保留舊提醒；下次既有檢查同一上下文重試成功才清掉", async () => {
+    const { context, dealId } = await promisedQuote();
+    await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價", occurred_on: "2030-03-10" },
+    });
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => null;
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.followUpCalls).toHaveLength(1);
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+
+    context.gmail.followUpJudge = () => ({ decision: "clear", dueDate: "", nextStep: "", basis: "已補報價", sources: [source] });
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.followUpCalls).toHaveLength(2);
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("上下文沒變不重跑模型：讀早報兩次、再跑一次鬧鐘都不多叫", async () => {
+    const { context, dealId } = await promisedQuote();
+    await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價嗎？", occurred_on: "2030-03-10" },
+    });
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => ({ decision: "keep", dueDate: "", nextStep: "", basis: "問句不算交付", sources: [source] });
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.followUpCalls).toHaveLength(1);
+    await brief(context);
+    await brief(context);
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.followUpCalls).toHaveLength(1);
+  });
+
+  it("mail followUp 沒有來源或來源編號不存在：不新增日期", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-11T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [
+      reply("no_src", "請今天補報價", "2030-03-11T09:30:00", "th_a"),
+      reply("bad_src", "請今天補報價", "2030-03-11T09:40:00", "th_b"),
+    ];
+    context.gmail.judge = (input) => ({
+      isCustomer: true, brandId: null, waitingForReply: false, summary: "今天補報價",
+      followUp: input.includes("no_src")
+        ? { decision: "act", dueDate: "2030-03-11", nextStep: "補報價", basis: "客戶要求", sources: [] }
+        : { decision: "act", dueDate: "2030-03-11", nextStep: "補報價", basis: "客戶要求", sources: [{ kind: "mail", id: "missing", revision: 0 }] },
+    });
+    await context.read();
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
   });
 });
 
@@ -780,22 +921,15 @@ describe("#474 沿用 #473 資格、隱私與帳號隔離", () => {
     expect(await waiting(context)).toEqual([]);
   });
 
-  it("不捏造人名、日期、承諾或原話；沒有依據就放棄整次更新", () => {
+  it("缺來源、來源種類不明或日期不合法都不收；語意捏造由模型評測另驗", () => {
+    const base = { brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "x" };
     const raw: RawMailJudgement = {
-      isCustomer: true,
-      brandId: null,
-      waitingForReply: false,
-      summary: "詢問方案",
-      followUp: followUp("act", "2030-03-11", "王董今天匯 300 萬到帳戶", "客戶說「已簽約」"),
+      isCustomer: true, brandId: null, waitingForReply: false, summary: "詢問方案",
+      followUp: { decision: "act", dueDate: "2030-03-11", nextStep: "補報價", basis: "客戶說", sources: [] },
     };
-    const clean = materializeMailJudgement(raw, {
-      brands: [{ brandId: "brand_mist", name: "山霧美業" }],
-      fixedBrandId: "brand_mist",
-      canNotify: false,
-      fallbackExcerpt: "詢問方案",
-      followUpMaterial: "信件日期：2030-03-08\n主旨：詢問方案\n本文：想請問方案內容。",
-    });
-    expect(clean.followUp).toBeNull();
+    expect(materializeMailJudgement(raw, base).followUp).toBeNull();
+    expect(materializeMailJudgement({ ...raw, followUp: { ...raw.followUp!, sources: [{ kind: "weird", id: "x", revision: 0 }] } }, base).followUp).toBeNull();
+    expect(materializeMailJudgement({ ...raw, followUp: { ...raw.followUp!, dueDate: "2030-02-30", sources: [{ kind: "mail", id: "m1", revision: 0 }] } }, base).followUp).toBeNull();
   });
 
   it("跨帳號互不影響；中斷 Gmail 清掉追蹤與早報那張卡", async () => {
@@ -831,22 +965,35 @@ describe("#474 沿用 #473 資格、隱私與帳號隔離", () => {
 });
 
 describe("#474 模型回傳格式與模擬評測對照", () => {
-  it("舊模型沒給 followUp 仍相容；clear 清掉；有日期才收", () => {
+  it("沒給 followUp 相容；有來源的 clear 可收；壞日期或無來源的 wait 不收", () => {
     const base = { brands: [{ brandId: "brand_mist", name: "山霧美業" }], fixedBrandId: "brand_mist", canNotify: false, fallbackExcerpt: "x" };
+    const source = [{ kind: "mail" as const, id: "m1", revision: 0 }];
     expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: true, summary: "問報價" }, base).followUp).toBeNull();
-    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("clear", "", "", "") }, base).followUp)
-      .toEqual({ action: "clear", dueDate: "", nextStep: "", basis: "" });
-    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("wait", "下週一", "等", "等") }, base).followUp).toBeNull();
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("clear", "", "", "", source) }, base).followUp)
+      .toMatchObject({ decision: "clear", dueDate: "", nextStep: "", basis: "", sources: source });
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("wait", "下週一", "等", "等", source) }, base).followUp).toBeNull();
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("wait", "2030-03-11", "等", "等") }, base).followUp).toBeNull();
   });
 
-  it("審查：純詢問不能變成指定日期的承諾", () => {
+  it("審查：純詢問不能變成指定日期的承諾", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("pure_inquiry", "想請問方案內容。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "詢問方案", followUp: followUp("keep", "", "", "只是詢問") });
+    await context.read();
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("沒有來源的承諾不能寫入", () => {
     const result = materializeMailJudgement({
       isCustomer: true, brandId: null, waitingForReply: false, summary: "詢問方案",
-      followUp: followUp("act", "2030-03-11", "補報價", "已答應補報價"),
-    }, {
-      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "詢問方案",
-      followUpMaterial: "2030-03-08\n想請問方案內容。",
-    });
+      followUp: { decision: "act", dueDate: "2030-03-11", nextStep: "補報價", basis: "已答應補報價", sources: [] },
+    }, { brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "詢問方案" });
     expect(result.followUp).toBeNull();
   });
 

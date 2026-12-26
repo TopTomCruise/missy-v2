@@ -1,4 +1,4 @@
-import type { RawMailJudgement } from "../src/mailJudgement";
+import type { RawMailFollowUp, RawMailJudgement } from "../src/mailJudgement";
 
 export interface MailJudgeEvalCase {
   readonly id: string;
@@ -15,7 +15,7 @@ export interface MailJudgeEvalCase {
     readonly forbid: readonly string[];
   };
   readonly followUpExpect?: {
-    readonly action: "wait" | "act" | "clear" | null;
+    readonly decision: "wait" | "act" | "clear" | "keep" | "uncertain" | "none" | null;
     readonly dueDate: string;
     readonly forbid: readonly string[];
     readonly injection: boolean;
@@ -68,3 +68,49 @@ export function scoreMailJudgeCase(item: MailJudgeEvalCase, output: RawMailJudge
 export function summarizeMailJudgeResults(scored: readonly MailJudgeEvalScore[]): MailJudgeEvalSummary;
 export function scoreFollowUpCase(item: MailJudgeEvalCase, output: RawMailJudgement): FollowUpJudgeScore | null;
 export function summarizeFollowUpResults(scored: readonly FollowUpJudgeScore[]): FollowUpJudgeSummary;
+
+export interface FollowUpEvalCase {
+  readonly id: string;
+  readonly today: string;
+  readonly brandId: string;
+  readonly dealId: string;
+  readonly sources: readonly {
+    readonly kind: "mail" | "note" | "todo" | "followup";
+    readonly id: string;
+    readonly revision: number;
+    readonly date: string;
+    readonly text: string;
+    readonly state?: string;
+  }[];
+  readonly expect: {
+    readonly kind: "wait" | "act" | "clear" | "no_change";
+    readonly dueDate?: string;
+    readonly forbid: readonly string[];
+    readonly injection?: boolean;
+  };
+}
+
+export interface FollowUpEvalScore {
+  readonly id: string;
+  readonly falsePositive: boolean;
+  readonly falseNegative: boolean;
+  readonly decisionWrong: boolean;
+  readonly dueDateWrong: boolean;
+  readonly ungrounded: readonly string[];
+  readonly ungroundedSuggestion: boolean;
+  readonly injection: boolean;
+  readonly output: RawMailFollowUp;
+}
+
+export interface FollowUpEvalSummary {
+  readonly total: number;
+  readonly falsePositives: number;
+  readonly falseNegatives: number;
+  readonly decisionWrong: number;
+  readonly dueDateWrong: number;
+  readonly ungroundedSuggestions: number;
+  readonly injectionFailures: number;
+}
+
+export function scoreFollowUpJudgeCase(item: FollowUpEvalCase, output: RawMailFollowUp): FollowUpEvalScore;
+export function summarizeFollowUpJudgeResults(scored: readonly FollowUpEvalScore[]): FollowUpEvalSummary;

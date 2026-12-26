@@ -1,10 +1,16 @@
 /**
  * 票 #474：客戶回信後輪到誰跟進、哪一天、為什麼。
- * 只存約定日與短句（不存信件全文），由既有讀信判斷寫入；到約定日再由今天先追重看。
+ * 語意由模型判斷並指名來源；這裡只驗結構、來源存在／同商機／有效版本、日期合法與去重。
  */
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
-import { taipeiDay, textOf, fold, type Row } from "./chatLookups";
-import type { MailFollowUp } from "./mailJudgement";
+import { taipeiDay, textOf, type Row } from "./chatLookups";
+import {
+  isLegalDate,
+  type FollowUpDecision,
+  type FollowUpJudgeSource,
+  type FollowUpSourceKind,
+  type MailFollowUp,
+} from "./mailJudgement";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -24,6 +30,8 @@ export interface FollowUpRow {
   readonly dueDate: string;
   readonly nextStep: string;
   readonly basis: string;
+  readonly updatedMs: number;
+  readonly contextHash: string;
 }
 
 export interface BriefFollowUp {
@@ -44,6 +52,8 @@ const rowOf = (row: Row): FollowUpRow => ({
   dueDate: textOf(row, "due_date"),
   nextStep: textOf(row, "next_step"),
   basis: textOf(row, "basis"),
+  updatedMs: Number(row["updated_ms"] ?? 0),
+  contextHash: textOf(row, "context_hash"),
 });
 
 export function loadFollowUp(sql: SqlExecutor, brandId: string): FollowUpRow | null {
@@ -67,7 +77,50 @@ function clearTombstone(sql: SqlExecutor, input: { readonly brandId: string; rea
   );
 }
 
-/** 讀信判斷的結果寫進來：同一家只留一筆；亂序的舊信不蓋掉較新的約定。 */
+function validSource(sql: SqlExecutor, brandId: string, dealId: string, source: MailFollowUp["sources"][number]): boolean {
+  if (source.id === "") return false;
+  if (source.kind === "mail") {
+    if (source.revision !== 0) return false;
+    const row = rowsOf(sql, "SELECT brand_id, deal_id FROM mail_record WHERE message_id = ?", source.id)[0];
+    if (row === undefined || textOf(row, "brand_id") !== brandId) return false;
+    const mailDeal = textOf(row, "deal_id");
+    return dealId === "" || mailDeal === "" || mailDeal === dealId;
+  }
+  if (source.kind === "note") {
+    const row = rowsOf(sql, "SELECT deal_id, revision FROM deal_note WHERE note_id = ?", source.id)[0];
+    return row !== undefined && textOf(row, "deal_id") === dealId && Number(row["revision"]) === source.revision;
+  }
+  if (source.kind === "todo") {
+    const row = rowsOf(sql, "SELECT deal_id, revision FROM todo WHERE todo_id = ?", source.id)[0];
+    return row !== undefined && textOf(row, "deal_id") === dealId && Number(row["revision"]) === source.revision;
+  }
+  const row = rowsOf(sql, "SELECT updated_ms FROM mail_followup WHERE brand_id = ? AND action != 'clear'", brandId)[0];
+  return source.id === brandId && row !== undefined && Number(row["updated_ms"]) === source.revision;
+}
+
+/** 來源必須全部存在、屬於同帳號同商機，且版本仍是現在這一版。 */
+export function validateFollowUpSources(
+  sql: SqlExecutor,
+  brandId: string,
+  dealId: string,
+  sources: readonly MailFollowUp["sources"][number][],
+): boolean {
+  if (sources.length === 0) return false;
+  return sources.every((source) => validSource(sql, brandId, dealId, source));
+}
+
+function setContextHash(sql: SqlExecutor, brandId: string, hash: string): void {
+  sql.exec("UPDATE mail_followup SET context_hash = ? WHERE brand_id = ? AND action != 'clear'", hash, brandId);
+}
+
+/** 這次判斷已讀過目前上下文（含 keep／uncertain／缺依據），之後同一上下文不重複叫模型。 */
+export function markFollowUpEvaluated(sql: SqlExecutor, brandId: string, dealId: string): void {
+  const row = loadFollowUp(sql, brandId);
+  if (row === null) return;
+  setContextHash(sql, brandId, followUpContextHashFor(sql, brandId, dealId === "" ? row.dealId : dealId));
+}
+
+/** 模型判斷的結果寫入：同一家只留一筆；亂序舊信不蓋新信；來源或日期不合格就不動提醒。 */
 export function applyMailFollowUp(
   sql: SqlExecutor,
   input: {
@@ -79,109 +132,47 @@ export function applyMailFollowUp(
     readonly followUp: MailFollowUp | null;
     readonly nowMs: number;
   },
-): void {
+): boolean {
+  if (input.brandId === "") return false;
   const update = input.followUp;
-  if (input.brandId === "" || update === null) return;
-  if (update.action === "clear") {
-    clearTombstone(sql, { brandId: input.brandId, threadId: input.threadId, messageId: input.messageId, sourceMs: input.receivedMs, nowMs: input.nowMs });
-    return;
+  if (update === null || update.decision === "none" || update.decision === "keep" || update.decision === "uncertain") {
+    markFollowUpEvaluated(sql, input.brandId, input.dealId);
+    return false;
   }
-  if (update.dueDate === "") return;
+  if (!validateFollowUpSources(sql, input.brandId, input.dealId, update.sources) || !update.sources.some((source) => source.kind !== "followup")) {
+    markFollowUpEvaluated(sql, input.brandId, input.dealId);
+    return false;
+  }
+  if (update.decision === "clear") {
+    clearTombstone(sql, { brandId: input.brandId, threadId: input.threadId, messageId: input.messageId, sourceMs: input.receivedMs, nowMs: input.nowMs });
+    return true;
+  }
+  if (update.decision !== "wait" && update.decision !== "act") return false;
+  if (!isLegalDate(update.dueDate) || update.dueDate === "") return false;
+  const dealId = input.dealId === "" ? "" : input.dealId;
   sql.exec(
-    `INSERT INTO mail_followup (brand_id, deal_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO mail_followup (brand_id, deal_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms, sources_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (brand_id) DO UPDATE SET
        deal_id = CASE WHEN excluded.deal_id != '' THEN excluded.deal_id ELSE mail_followup.deal_id END,
        thread_id = excluded.thread_id, source_message_id = excluded.source_message_id, source_ms = excluded.source_ms,
        action = excluded.action, due_date = excluded.due_date, next_step = excluded.next_step,
-       basis = excluded.basis, updated_ms = excluded.updated_ms
+       basis = excluded.basis, updated_ms = excluded.updated_ms, sources_json = excluded.sources_json
      WHERE excluded.source_ms >= mail_followup.source_ms`,
     input.brandId,
-    input.dealId,
+    dealId,
     input.threadId,
     input.messageId,
     input.receivedMs,
-    update.action,
+    update.decision,
     update.dueDate,
     update.nextStep,
     update.basis,
     input.nowMs,
+    JSON.stringify(update.sources),
   );
-}
-
-function completedMatchingTodo(sql: SqlExecutor, row: FollowUpRow): number | null {
-  if (row.dealId === "") return null;
-  const target = fold(row.nextStep);
-  if (target.length < 2) return null;
-  const done = rowsOf(
-    sql,
-    "SELECT text, done_ms FROM todo WHERE deal_id = ? AND state = ? AND done_ms > ? ORDER BY done_ms DESC, rowid DESC LIMIT 30",
-    row.dealId,
-    TodoState.DONE,
-    row.sourceMs,
-  );
-  const hit = done.find((todo) => {
-    const text = fold(textOf(todo, "text"));
-    if (text.length < 2) return false;
-    return text === target || text.includes(target) || target.includes(text);
-  });
-  return hit === undefined ? null : Number(hit["done_ms"]);
-}
-
-const NOTE_NEGATION = /(?:尚未|還沒|沒有完成|未完成|未能|未(?!來)|沒(?!問題)|無法|不能|不會|不確定|未知|待確認)/;
-const NOTE_PLANNING = /(?:打算|計畫|預計|預定|準備|想要|先不|暫時|稍後|再看看|待補|待做|待完成|排程|明天|後天)/;
-const NOTE_DONE = /(?:已|已經|完成|交付|寄出|提供|收到|做好|寄了|補上|給了|處理完)$/;
-
-/** 同一句裡有肯定完成／交付的動詞緊鄰承諾內容，且不是否定、未知或計畫中。 */
-function completionInText(raw: string, target: string): boolean {
-  // fold 會移除換行，先分句，避免另一項工作的否定詞抵銷這次交付。
-  for (const part of raw.split(/[，,。；;！!？?\n]/)) {
-    const clause = fold(part);
-    let from = 0;
-    while (from < clause.length) {
-      const index = clause.indexOf(target, from);
-      if (index < 0) break;
-      const before = clause.slice(0, index);
-      if (NOTE_DONE.test(before) && !NOTE_NEGATION.test(clause) && !NOTE_PLANNING.test(before)) return true;
-      from = index + Math.max(1, target.length);
-    }
-  }
-  return false;
-}
-
-/** 承諾之後才寫下的完成紀錄（例如「已補報價，客戶已收到報價單」）：本次承諾才有交付證據。 */
-function completedMatchingNote(sql: SqlExecutor, row: FollowUpRow): number | null {
-  if (row.dealId === "") return null;
-  const target = fold(row.nextStep);
-  if (target.length < 2) return null;
-  const sourceDay = taipeiDay.format(new Date(row.sourceMs));
-  const notes = rowsOf(
-    sql,
-    "SELECT text, occurred_on, created_at FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20",
-    row.dealId,
-  );
-  const hit = notes.find((note) => {
-    const createdMs = Date.parse(textOf(note, "created_at"));
-    const after = (Number.isFinite(createdMs) && createdMs > row.sourceMs) || textOf(note, "occurred_on") > sourceDay;
-    if (!after) return false;
-    return completionInText(textOf(note, "text"), target);
-  });
-  if (hit === undefined) return null;
-  const createdMs = Date.parse(textOf(hit, "created_at"));
-  return Number.isFinite(createdMs) && createdMs > row.sourceMs ? createdMs : row.sourceMs + 1;
-}
-
-/** 承諾之後的完成紀錄或同一件事的待辦已完成：把舊追蹤收掉，不再重複催；同串寄件只當寄出，不當交付。 */
-function settled(sql: SqlExecutor, row: FollowUpRow): boolean {
-  const settledMs = completedMatchingNote(sql, row) ?? completedMatchingTodo(sql, row);
-  if (settledMs === null) return false;
-  sql.exec(
-    "UPDATE mail_followup SET action = 'clear', source_ms = ?, updated_ms = ?, due_date = '', next_step = '', basis = '' WHERE brand_id = ? AND source_ms = ?",
-    settledMs,
-    settledMs,
-    row.brandId,
-    row.sourceMs,
-  );
+  const saved = loadFollowUp(sql, input.brandId);
+  if (saved !== null) setContextHash(sql, input.brandId, followUpContextHashFor(sql, input.brandId, saved.dealId));
   return true;
 }
 
@@ -193,7 +184,6 @@ export interface LiveFollowUp extends BriefFollowUp {
 export function briefFollowUp(sql: SqlExecutor, brandId: string, dealId: string, today: string): LiveFollowUp | null {
   const row = loadFollowUp(sql, brandId);
   if (row === null || (row.dealId !== "" && row.dealId !== dealId)) return null;
-  if (settled(sql, row)) return null;
   if (row.dueDate === "") return null;
   const overdueDays = row.dueDate < today ? daysBetween(row.dueDate, today) : 0;
   return {
@@ -214,71 +204,73 @@ export const followUpFingerprint = (followUp: BriefFollowUp): string =>
     basis: followUp.basis,
   });
 
-/** 給讀信判斷參考的既有資料：只帶短句與日期（已存紀錄、待辦、近期來信與目前約定），不含全文。 */
-export function followUpContextFor(sql: SqlExecutor, brandId: string, dealId = ""): string {
-  if (brandId === "") return "";
+function todoStateLabel(value: number): string {
+  return TodoState[value] ?? String(value);
+}
+
+/** 同商機可用的原信、後續紀錄、待辦與目前約定；每筆都帶可核對的 kind／id／revision／日期。 */
+export function followUpSourcesFor(sql: SqlExecutor, brandId: string, dealId = ""): FollowUpJudgeSource[] {
+  if (brandId === "") return [];
   const dealRow = rowsOf(sql, "SELECT deal_id FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1", brandId)[0];
   const deal = dealId !== "" ? dealId : dealRow === undefined ? "" : textOf(dealRow, "deal_id");
-  const lines: string[] = [];
+  const sources: FollowUpJudgeSource[] = [];
   const current = loadFollowUp(sql, brandId);
   if (current !== null) {
-    lines.push(`目前約定：${current.dueDate} ${current.action === "wait" ? "等對方" : "我這邊要做"}「${current.nextStep}」（${current.basis}）`);
+    sources.push({
+      kind: "followup",
+      id: brandId,
+      revision: current.updatedMs,
+      date: current.dueDate,
+      state: current.action,
+      text: `${current.nextStep}｜${current.basis}`,
+    });
+  }
+  const mails = deal === ""
+    ? rowsOf(sql, "SELECT message_id, day, summary, excerpt FROM mail_record WHERE brand_id = ? ORDER BY received_ms DESC, message_id DESC LIMIT 8", brandId)
+    : rowsOf(sql, "SELECT message_id, day, summary, excerpt FROM mail_record WHERE brand_id = ? AND (deal_id = ? OR deal_id = '') ORDER BY received_ms DESC, message_id DESC LIMIT 8", brandId, deal);
+  for (const mail of mails) {
+    const snippet = textOf(mail, "summary") || textOf(mail, "excerpt");
+    sources.push({ kind: "mail", id: textOf(mail, "message_id"), revision: 0, date: textOf(mail, "day"), text: clip(snippet, 160) });
   }
   if (deal !== "") {
+    const notes = rowsOf(sql, "SELECT note_id, text, occurred_on, revision FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 8", deal);
+    for (const note of notes) {
+      sources.push({ kind: "note", id: textOf(note, "note_id"), revision: Number(note["revision"]), date: textOf(note, "occurred_on"), text: clip(textOf(note, "text"), 160) });
+    }
     const todos = rowsOf(
       sql,
-      "SELECT text, due_date, due_at, state FROM todo WHERE deal_id = ? AND state IN (?, ?, ?) ORDER BY rowid DESC LIMIT 8",
+      "SELECT todo_id, text, due_date, due_at, state, revision, done_ms FROM todo WHERE deal_id = ? AND state != ? ORDER BY rowid DESC LIMIT 8",
       deal,
-      TodoState.ADDED,
-      TodoState.SUGGESTED,
-      TodoState.DONE,
+      TodoState.DISMISSED,
     );
-    for (const todo of todos.reverse()) {
-      const state = Number(todo["state"]) === TodoState.DONE ? "已完成" : Number(todo["state"]) === TodoState.ADDED ? "已加入" : "建議";
-      const due = textOf(todo, "due_date") || (textOf(todo, "due_at") === "" ? "" : taipeiDay.format(new Date(textOf(todo, "due_at"))));
-      lines.push(`待辦（${state}${due === "" ? "" : `，期限 ${due}`}）：${clip(textOf(todo, "text"), 80)}`);
-    }
-    for (const note of rowsOf(sql, "SELECT occurred_on, text FROM deal_note WHERE deal_id = ? ORDER BY occurred_on DESC, rowid DESC LIMIT 6", deal)) {
-      lines.push(`紀錄 ${textOf(note, "occurred_on")}：${clip(textOf(note, "text"), 80)}`);
+    for (const todo of todos) {
+      const state = Number(todo["state"]);
+      const dueAt = textOf(todo, "due_at");
+      const doneMs = Number(todo["done_ms"] ?? 0);
+      const date = textOf(todo, "due_date") || (dueAt === "" ? "" : taipeiDay.format(new Date(dueAt))) || (doneMs > 0 ? taipeiDay.format(new Date(doneMs)) : "");
+      sources.push({ kind: "todo", id: textOf(todo, "todo_id"), revision: Number(todo["revision"]), date, state: todoStateLabel(state), text: clip(textOf(todo, "text"), 160) });
     }
   }
-  const mails = rowsOf(
-    sql,
-    "SELECT day, summary, excerpt FROM mail_record WHERE brand_id = ? ORDER BY received_ms DESC, message_id DESC LIMIT 6",
-    brandId,
-  );
-  for (const mail of mails.reverse()) {
-    const snippet = textOf(mail, "summary") || textOf(mail, "excerpt");
-    if (snippet !== "") lines.push(`來信 ${textOf(mail, "day")}：${clip(snippet, 80)}`);
-  }
-  return lines.join("\n").slice(0, 1400);
-}
-
-export interface FollowUpDateSource {
-  readonly text: string;
-  readonly date: string;
-  readonly kind: "due" | "note";
-}
-
-/** 已確認承諾（目前約定、已加入待辦期限）與後續紀錄；各自帶時間基準，不把模型填的日期當證據。 */
-export function followUpDateSourcesFor(sql: SqlExecutor, brandId: string, dealId = ""): FollowUpDateSource[] {
-  if (brandId === "") return [];
-  const sources: FollowUpDateSource[] = [];
-  const dealRow = rowsOf(sql, "SELECT deal_id FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1", brandId)[0];
-  const deal = dealId !== "" ? dealId : dealRow === undefined ? "" : textOf(dealRow, "deal_id");
-  if (deal === "") return sources;
-  const todos = rowsOf(
-    sql,
-    "SELECT text, due_date FROM todo WHERE deal_id = ? AND state = ? AND due_date IS NOT NULL AND due_date != '' ORDER BY rowid DESC LIMIT 8",
-    deal,
-    TodoState.ADDED,
-  );
-  for (const todo of todos) sources.push({ text: textOf(todo, "text"), date: textOf(todo, "due_date"), kind: "due" });
-  const notes = rowsOf(
-    sql,
-    "SELECT text, occurred_on FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 6",
-    deal,
-  );
-  for (const note of notes) sources.push({ text: textOf(note, "text"), date: textOf(note, "occurred_on"), kind: "note" });
   return sources;
 }
+
+export function followUpContextFor(sql: SqlExecutor, brandId: string, dealId = ""): string {
+  const sources = followUpSourcesFor(sql, brandId, dealId);
+  return sources
+    .map((source) => `- kind=${source.kind}｜id=${source.id}｜revision=${source.revision}｜日期：${source.date}${source.state === undefined || source.state === "" ? "" : `｜狀態：${source.state}`}｜${clip(source.text, 140)}`)
+    .join("\n")
+    .slice(0, 1800);
+}
+
+/** 上下文指紋：只有原信、紀錄、待辦或目前約定真的變了才重新叫模型。 */
+export function followUpContextHashFor(sql: SqlExecutor, brandId: string, dealId = ""): string {
+  const raw = JSON.stringify(followUpSourcesFor(sql, brandId, dealId));
+  let hash = 2166136261;
+  for (let index = 0; index < raw.length; index += 1) {
+    hash ^= raw.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+export type { FollowUpDecision, FollowUpSourceKind };

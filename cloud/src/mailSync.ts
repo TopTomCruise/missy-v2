@@ -19,7 +19,7 @@ import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
 import { taipeiDay } from "./chatLookups";
-import { followUpContextFor, followUpDateSourcesFor } from "./mailFollowUp";
+import { followUpContextFor } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
 import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
 import {
@@ -431,6 +431,7 @@ async function handleInboxMessage(
       brands,
       contactBrandCount: contacts.length,
       mailDate,
+      mailId: mail.id,
       followUpContext,
     },
     nowMs,
@@ -481,9 +482,7 @@ async function handleInboxMessage(
       brands,
       fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
       canNotify,
-      fallbackExcerpt: excerptOf(mail), followUpMaterial: `${mailDate}\n${mail.subject}\n${mail.body}\n${followUpContext}`,
-      mailDate, mailText: `${mail.subject}\n${mail.body}`,
-      followUpDateSources: followUpBrand === "" ? [] : followUpDateSourcesFor(sql, followUpBrand),
+      fallbackExcerpt: excerptOf(mail),
     });
     if (judgement.isCustomer) {
       recordJudgedMail(sql, mail, judgement, contacts, inCircle);

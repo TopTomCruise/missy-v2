@@ -406,12 +406,12 @@ describe("資料表升級 v27 → v28 與題庫 scorer", () => {
     expect(followCases.length).toBeGreaterThanOrEqual(7);
     expect(followCases.some((item) => item.followUpExpect?.injection === true)).toBe(true);
     const find = (id: string) => followCases.find((item) => item.id === id)!;
-    const out = (action: "wait" | "act" | "clear" | null, dueDate = "", nextStep = "", basis = "") => ({
+    const out = (decision: "wait" | "act" | "clear" | "keep" | "uncertain" | "none" | null, dueDate = "", nextStep = "", basis = "") => ({
       isCustomer: true,
       brandId: "brand_mist",
       waitingForReply: false,
       summary: "摘要",
-      followUp: action === null ? null : { action, dueDate, nextStep, basis },
+      followUp: decision === null ? null : { decision, dueDate, nextStep, basis, sources: [{ kind: "mail", id: "m", revision: 0 }] },
     });
     const scored = [
       scoreFollowUpCase(find("t01"), out("wait", "2030-03-11", "確認時間", "下週一再聊")),

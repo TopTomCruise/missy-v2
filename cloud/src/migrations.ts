@@ -694,7 +694,7 @@ const V33: readonly MigrationStep[] = [
 /** 票 #474（V34）：客戶回信後輪到誰跟進的約定日與下一步（只存短句，不存信件全文）。 */
 const V34: readonly MigrationStep[] = [
   { addColumn: ["todo", "done_ms"], sql: "ALTER TABLE todo ADD COLUMN done_ms INTEGER NOT NULL DEFAULT 0" },
-  `CREATE TABLE IF NOT EXISTS mail_followup (brand_id TEXT PRIMARY KEY, deal_id TEXT NOT NULL, thread_id TEXT NOT NULL DEFAULT '', source_message_id TEXT NOT NULL, source_ms INTEGER NOT NULL, action TEXT NOT NULL, due_date TEXT NOT NULL, next_step TEXT NOT NULL, basis TEXT NOT NULL, updated_ms INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mail_followup (brand_id TEXT PRIMARY KEY, deal_id TEXT NOT NULL, thread_id TEXT NOT NULL DEFAULT '', source_message_id TEXT NOT NULL, source_ms INTEGER NOT NULL, action TEXT NOT NULL, due_date TEXT NOT NULL, next_step TEXT NOT NULL, basis TEXT NOT NULL, updated_ms INTEGER NOT NULL, context_hash TEXT NOT NULL DEFAULT '', sources_json TEXT NOT NULL DEFAULT '[]')`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [

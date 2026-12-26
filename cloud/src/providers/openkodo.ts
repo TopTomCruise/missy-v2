@@ -4,7 +4,7 @@ import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPla
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
 import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
-import { MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage, readMailJudgement } from "../mailJudgement";
+import { FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_SYSTEM, buildFollowUpUserMessage, buildMailJudgeUserMessage, readFollowUpDecision, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
   buildDraftUserMessage,
@@ -602,6 +602,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     },
     async judgeMail(request) {
       return single(MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage(request), readMailJudgement);
+    },
+    async judgeFollowUp(request) {
+      return single(FOLLOW_UP_JUDGE_SYSTEM, buildFollowUpUserMessage(request), readFollowUpDecision);
     },
     async brandImport(request) {
       return single(importSystem(request.withDeals), buildImportUserMessage(request), readImportPlan);

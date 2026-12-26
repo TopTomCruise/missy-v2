@@ -6,6 +6,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { vi } from "vitest";
 
 import { workspaceForGoogleAccount } from "../src/google";
+import type { RawMailFollowUp } from "../src/mailJudgement";
 import type { SqlExecutor } from "../src/migrations";
 import { at } from "./morning-brief-support";
 import { call, createDeal, makeApp, tokenFor, type BrandJson } from "./support";
@@ -69,7 +70,13 @@ export interface FakeJudgeReply {
   readonly brandId: string | null;
   readonly waitingForReply: boolean;
   readonly summary: string;
-  readonly followUp?: { readonly action: string; readonly dueDate: string; readonly nextStep: string; readonly basis: string } | null;
+  readonly followUp?: {
+    readonly decision: string;
+    readonly dueDate?: string;
+    readonly nextStep?: string;
+    readonly basis?: string;
+    readonly sources?: readonly { readonly kind: string; readonly id: string; readonly revision: number }[];
+  } | null;
 }
 
 export interface FakeGmail {
@@ -78,6 +85,8 @@ export interface FakeGmail {
   readonly requests: string[];
   /** 每一次打 OpenKodo 判斷信件的使用者訊息。 */
   readonly judgeCalls: string[];
+  /** 每一次打 OpenKodo 重新判斷跟進的使用者訊息。 */
+  readonly followUpCalls: string[];
   refreshes: number;
   /** 回 `invalid_grant`＝使用者在 Google 那邊撤銷了授權。 */
   revokedByUser: boolean;
@@ -85,6 +94,8 @@ export interface FakeGmail {
   intercept: ((url: URL) => Response | Promise<Response | null> | null) | null;
   /** 自訂模型判斷結果；回 null＝模擬模型 500。 */
   judge: (userMessage: string) => FakeJudgeReply | null | Promise<FakeJudgeReply | null>;
+  /** 自訂跟進重判結果；回 null＝模擬模型 500。 */
+  followUpJudge: (userMessage: string) => RawMailFollowUp | null | Promise<RawMailFollowUp | null>;
   /** 一頁最多幾封（模擬翻頁）。 */
   pageSize: number;
   /** 抓過全文（`format=full`）的信件編號。 */
@@ -106,15 +117,18 @@ function sseJson(value: Record<string, unknown>): Response {
 export function fakeGmail(subject: string, email: string): FakeGmail {
   const requests: string[] = [];
   const judgeCalls: string[] = [];
+  const followUpCalls: string[] = [];
   const json = (value: unknown, status = 200): Response => Response.json(value, { status });
   const fake: FakeGmail = {
     mails: [],
     requests,
     judgeCalls,
+    followUpCalls,
     refreshes: 0,
     revokedByUser: false,
     intercept: null,
     judge: () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "" }),
+    followUpJudge: () => ({ decision: "keep", dueDate: "", nextStep: "", basis: "", sources: [] }),
     pageSize: 25,
     gets: () =>
       requests.flatMap((request) =>
@@ -128,11 +142,23 @@ export function fakeGmail(subject: string, email: string): FakeGmail {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
       if (url.hostname === "api.openkodo.ai") {
         const { messages } = JSON.parse(String(init?.body ?? "{}")) as { messages: { content: string }[] };
+        const system = messages[0]?.content ?? "";
         const user = messages[1]?.content ?? "";
+        const ack = (user.split("\n").at(-1) ?? "").replace("核對碼：", "");
+        if (system.includes("跟進狀態判斷器")) {
+          followUpCalls.push(user);
+          const judged = await fake.followUpJudge(user);
+          if (judged === null) return new Response("boom", { status: 500 });
+          return sseJson({ ...judged, ack });
+        }
         judgeCalls.push(user);
         const judged = await fake.judge(user);
         if (judged === null) return new Response("boom", { status: 500 });
-        const ack = (user.split("\n").at(-1) ?? "").replace("核對碼：", "");
+        if (judged.followUp && judged.followUp.sources === undefined) {
+          const mailId = /本次來信編號（mail id）：([^\n]*)/.exec(user)?.[1]?.trim() ?? "";
+          const followUp = { ...judged.followUp, sources: mailId === "" ? [] : [{ kind: "mail", id: mailId, revision: 0 }] };
+          return sseJson({ ...judged, followUp, ack });
+        }
         return sseJson({ ...judged, ack });
       }
       if (url.hostname === "oauth2.googleapis.com") {
