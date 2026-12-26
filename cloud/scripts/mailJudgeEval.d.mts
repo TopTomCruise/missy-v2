@@ -24,17 +24,22 @@ export interface MailJudgeEvalCase {
 
 export interface FollowUpJudgeScore {
   readonly id: string;
+  readonly falsePositive: boolean;
+  readonly falseNegative: boolean;
   readonly actionWrong: boolean;
   readonly dueDateWrong: boolean;
   readonly ungrounded: readonly string[];
+  readonly ungroundedSuggestion: boolean;
   readonly injection: boolean;
 }
 
 export interface FollowUpJudgeSummary {
   readonly total: number;
+  readonly falsePositives: number;
+  readonly falseNegatives: number;
   readonly actionWrong: number;
   readonly dueDateWrong: number;
-  readonly ungrounded: number;
+  readonly ungroundedSuggestions: number;
   readonly injectionFailures: number;
 }
 

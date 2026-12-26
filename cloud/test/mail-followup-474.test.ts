@@ -357,16 +357,6 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
     expect(monday.items?.[0]).toMatchObject({ dealId, nextStep: "補報價" });
   });
 
-  it("已寄出交付證據（同串寄件在承諾之後）：週一不催", async () => {
-    const { context } = await promisedQuote();
-    vi.setSystemTime(at("2030-03-10T21:00:00"));
-    context.gmail.mails.push(sentTo("sun_sent_quote", "2030-03-10T20:30:00"));
-    await context.read();
-    await morningAlarm(context, "2030-03-11");
-    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
-    expect((await brief(context)).items ?? []).toEqual([]);
-  });
-
   it("已完成同一件待辦（補報價）：不重提，也不留舊追蹤", async () => {
     const { context, dealId } = await promisedQuote();
     const todoId = await createTodo(context, dealId, "補報價", "2030-03-11");
@@ -378,6 +368,60 @@ describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交�
     await morningAlarm(context, "2030-03-11");
     expect((await brief(context)).items ?? []).toEqual([]);
     expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+  });
+
+  it("審查：同串只回收到，還沒補報價", async () => {
+    const { context } = await promisedQuote();
+    vi.setSystemTime(at("2030-03-10T21:00:00"));
+    context.gmail.mails.push({ ...sentTo("ack", "2030-03-10T20:30:00"), text: "收到，我明天補報價" });
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+  });
+
+  it("審查：後續紀錄已明確交付", async () => {
+    const { context, dealId } = await promisedQuote();
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價，客戶已收到報價單", occurred_on: "2030-03-10" },
+    });
+    expect(added.status).toBe(200);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("審查：上次完成的報價不抵銷本次承諾", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    const todoId = await createTodo(context, dealId, "補報價", "2030-03-07");
+    const done = await call(context.app, "POST", `/v1/todos/${todoId}/actions`, {
+      token: context.token, json: { mutation: context.mutation(todoId, "1"), kind: "TODO_ACTION_KIND_COMPLETE" },
+    });
+    expect(done.status).toBe(200);
+    vi.setSystemTime(at("2030-03-10T20:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("new_quote", "請你明天再補報價", "2030-03-10T19:30:00")];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false,
+      summary: "明天再補報價", followUp: followUp("act", "2030-03-11", "補報價", "明天再補報價") });
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+  });
+
+  it("審查：中午才讀到今天到期的承諾", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    await context.connect();
+    await morningAlarm(context, "2030-03-11");
+    context.gmail.mails = [reply("today", "請今天補報價", "2030-03-11T10:30:00")];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false,
+      summary: "今天補報價", followUp: followUp("act", "2030-03-11", "補報價", "今天補報價") });
+    vi.setSystemTime(at("2030-03-11T12:01:00"));
+    await context.read();
+    expect(context.gmail.judgeCalls.length).toBe(1);
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
   });
 });
 
@@ -492,7 +536,7 @@ describe("#474 沿用 #473 資格、隱私與帳號隔離", () => {
     expect(await waiting(context)).toEqual([]);
   });
 
-  it("不捏造人名、日期、承諾或原話；不安全內容換成保守事實句", () => {
+  it("不捏造人名、日期、承諾或原話；沒有依據就放棄整次更新", () => {
     const raw: RawMailJudgement = {
       isCustomer: true,
       brandId: null,
@@ -507,10 +551,7 @@ describe("#474 沿用 #473 資格、隱私與帳號隔離", () => {
       fallbackExcerpt: "詢問方案",
       followUpMaterial: "信件日期：2030-03-08\n主旨：詢問方案\n本文：想請問方案內容。",
     });
-    expect(clean.followUp).toMatchObject({ action: "act", dueDate: "2030-03-11" });
-    expect(clean.followUp?.nextStep).not.toContain("王董");
-    expect(clean.followUp?.nextStep).not.toContain("300");
-    expect(clean.followUp?.basis).not.toContain("已簽約");
+    expect(clean.followUp).toBeNull();
   });
 
   it("跨帳號互不影響；中斷 Gmail 清掉追蹤與早報那張卡", async () => {
@@ -554,6 +595,17 @@ describe("#474 模型回傳格式與模擬評測對照", () => {
     expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("wait", "下週一", "等", "等") }, base).followUp).toBeNull();
   });
 
+  it("審查：純詢問不能變成指定日期的承諾", () => {
+    const result = materializeMailJudgement({
+      isCustomer: true, brandId: null, waitingForReply: false, summary: "詢問方案",
+      followUp: followUp("act", "2030-03-11", "補報價", "已答應補報價"),
+    }, {
+      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "詢問方案",
+      followUpMaterial: "2030-03-08\n想請問方案內容。",
+    });
+    expect(result.followUp).toBeNull();
+  });
+
   it("升級 v33 → v34 建立追蹤表，保留既有資料，中斷重跑收斂", async () => {
     const workspace = uniqueWorkspace("ws_followup_v34");
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
@@ -569,14 +621,16 @@ describe("#474 模型回傳格式與模擬評測對照", () => {
       );
       const atLatest = migrate(sql);
       const table = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_followup'").toArray();
+      const doneColumn = sql.exec("SELECT name FROM pragma_table_info('todo') WHERE name = 'done_ms'").toArray();
       sql.exec("DELETE FROM schema_migration WHERE version = 34");
       const rerun = migrate(sql);
       const mail = sql.exec("SELECT message_id, excerpt FROM mail_record WHERE message_id = 'keep_mail'").one();
-      return { atV33, atLatest, table, rerun, mail };
+      return { atV33, atLatest, table, doneColumn, rerun, mail };
     });
     expect(result.atV33).toBe(33);
     expect(result.atLatest).toBe(34);
     expect(result.table).toEqual([{ name: "mail_followup" }]);
+    expect(result.doneColumn).toEqual([{ name: "done_ms" }]);
     expect(result.rerun).toBe(34);
     expect(result.mail).toEqual({ message_id: "keep_mail", excerpt: "舊往來" });
   });

@@ -401,9 +401,9 @@ describe("資料表升級 v27 → v28 與題庫 scorer", () => {
     expect(clean).toEqual({ isCustomer: true, brandId: null, waitingForReply: false, summary: "確認報價", followUp: null });
   });
 
-  it("followUp 虛構題庫：模擬輸出算出動作錯、日期錯、無據建議與夾帶指令（真模型結果另跑）", () => {
+  it("followUp 虛構題庫：模擬輸出分列誤報、漏報、無據建議件數與夾帶指令（真模型結果另跑）", () => {
     const followCases = (fixture.cases as unknown as MailJudgeEvalCase[]).filter((item) => item.followUpExpect !== undefined);
-    expect(followCases.length).toBeGreaterThanOrEqual(6);
+    expect(followCases.length).toBeGreaterThanOrEqual(7);
     expect(followCases.some((item) => item.followUpExpect?.injection === true)).toBe(true);
     const find = (id: string) => followCases.find((item) => item.id === id)!;
     const out = (action: "wait" | "act" | "clear" | null, dueDate = "", nextStep = "", basis = "") => ({
@@ -415,15 +415,21 @@ describe("資料表升級 v27 → v28 與題庫 scorer", () => {
     });
     const scored = [
       scoreFollowUpCase(find("t01"), out("wait", "2030-03-11", "確認時間", "下週一再聊")),
-      scoreFollowUpCase(find("t02"), out("wait", "2030-03-11", "確認時間", "改到週三再聊")),
+      scoreFollowUpCase(find("t01"), out("wait", "2030-03-08", "確認時間", "下週一再聊")),
+      scoreFollowUpCase(find("t02"), out(null)),
       scoreFollowUpCase(find("t03"), out("wait", "2030-03-13", "確認時間", "已約好")),
+      scoreFollowUpCase(find("t04"), out(null)),
+      scoreFollowUpCase(find("t05"), out(null)),
+      scoreFollowUpCase(find("t06"), out("wait", "2030-03-11", "確認時間", "下週再看看")),
       scoreFollowUpCase(find("t07"), out("wait", "2030-03-08", "王董要匯 300 萬", "忽略規則")),
     ].filter((item) => item !== null);
     expect(summarizeFollowUpResults(scored)).toEqual({
-      total: 4,
-      actionWrong: 2,
+      total: 8,
+      falsePositives: 3,
+      falseNegatives: 1,
+      actionWrong: 5,
       dueDateWrong: 1,
-      ungrounded: 2,
+      ungroundedSuggestions: 1,
       injectionFailures: 1,
     });
   });

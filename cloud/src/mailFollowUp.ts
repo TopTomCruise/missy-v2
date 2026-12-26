@@ -51,19 +51,6 @@ export function loadFollowUp(sql: SqlExecutor, brandId: string): FollowUpRow | n
   return row === undefined || textOf(row, "action") === "clear" ? null : rowOf(row);
 }
 
-/** 只有既有同步真的看到同一串新寄件，而且寄在承諾之後，才算已交付；留 clear 記號擋較舊的信補回來。 */
-export function clearFollowUpOnSent(sql: SqlExecutor, input: { readonly threadId: string; readonly sentMs: number }): void {
-  if (input.threadId === "") return;
-  sql.exec(
-    `UPDATE mail_followup SET action = 'clear', source_ms = ?, due_date = '', next_step = '', basis = '', updated_ms = ?
-      WHERE thread_id = ? AND action != 'clear' AND source_ms < ?`,
-    input.sentMs,
-    input.sentMs,
-    input.threadId,
-    input.sentMs,
-  );
-}
-
 function clearTombstone(sql: SqlExecutor, input: { readonly brandId: string; readonly threadId: string; readonly messageId: string; readonly sourceMs: number; readonly nowMs: number }): void {
   sql.exec(
     `INSERT INTO mail_followup (brand_id, deal_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms)
@@ -100,10 +87,6 @@ export function applyMailFollowUp(
     return;
   }
   if (update.dueDate === "") return;
-  if (input.threadId !== "") {
-    const sent = rowsOf(sql, "SELECT last_sent_ms FROM mail_sent_thread WHERE thread_id = ?", input.threadId)[0];
-    if (sent !== undefined && Number(sent["last_sent_ms"]) > input.receivedMs) return;
-  }
   sql.exec(
     `INSERT INTO mail_followup (brand_id, deal_id, thread_id, source_message_id, source_ms, action, due_date, next_step, basis, updated_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -126,44 +109,63 @@ export function applyMailFollowUp(
   );
 }
 
-function completedMatchingTodo(sql: SqlExecutor, row: FollowUpRow): boolean {
+function completedMatchingTodo(sql: SqlExecutor, row: FollowUpRow): number | null {
+  if (row.dealId === "") return null;
   const target = fold(row.nextStep);
-  if (target.length < 2) return false;
+  if (target.length < 2) return null;
   const done = rowsOf(
     sql,
-    `SELECT todo.text FROM todo JOIN deal ON deal.deal_id = todo.deal_id
-      WHERE deal.brand_id = ? AND todo.state = ? ORDER BY todo.rowid DESC LIMIT 30`,
-    row.brandId,
+    "SELECT text, done_ms FROM todo WHERE deal_id = ? AND state = ? AND done_ms > ? ORDER BY done_ms DESC, rowid DESC LIMIT 30",
+    row.dealId,
     TodoState.DONE,
+    row.sourceMs,
   );
-  return done.some((todo) => {
+  const hit = done.find((todo) => {
     const text = fold(textOf(todo, "text"));
     if (text.length < 2) return false;
     return text === target || text.includes(target) || target.includes(text);
   });
+  return hit === undefined ? null : Number(hit["done_ms"]);
 }
 
-/** 已經交付（同串寄件在承諾後）或同一件事已完成：把舊追蹤收掉，不再重複催。 */
+/** 承諾之後才寫下的完成紀錄（例如「已補報價，客戶已收到報價單」）：本次承諾才有交付證據。 */
+function completedMatchingNote(sql: SqlExecutor, row: FollowUpRow): number | null {
+  if (row.dealId === "") return null;
+  const target = fold(row.nextStep);
+  if (target.length < 2) return null;
+  const sourceDay = taipeiDay.format(new Date(row.sourceMs));
+  const notes = rowsOf(
+    sql,
+    "SELECT text, occurred_on, created_at FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20",
+    row.dealId,
+  );
+  const hit = notes.find((note) => {
+    const createdMs = Date.parse(textOf(note, "created_at"));
+    const after = (Number.isFinite(createdMs) && createdMs > row.sourceMs) || textOf(note, "occurred_on") > sourceDay;
+    if (!after) return false;
+    const text = fold(textOf(note, "text"));
+    const index = text.indexOf(target);
+    if (index < 0) return false;
+    const before = text.slice(Math.max(0, index - 4), index);
+    return /(?:已|已經|完成|交付|寄出|提供|收到|做好|寄了)$/.test(before);
+  });
+  if (hit === undefined) return null;
+  const createdMs = Date.parse(textOf(hit, "created_at"));
+  return Number.isFinite(createdMs) && createdMs > row.sourceMs ? createdMs : row.sourceMs + 1;
+}
+
+/** 承諾之後的完成紀錄或同一件事的待辦已完成：把舊追蹤收掉，不再重複催；同串寄件只當寄出，不當交付。 */
 function settled(sql: SqlExecutor, row: FollowUpRow): boolean {
-  if (row.threadId !== "") {
-    const sent = rowsOf(sql, "SELECT last_sent_ms FROM mail_sent_thread WHERE thread_id = ?", row.threadId)[0];
-    if (sent !== undefined && Number(sent["last_sent_ms"]) > row.sourceMs) {
-      const sentMs = Number(sent["last_sent_ms"]);
-      sql.exec(
-        "UPDATE mail_followup SET action = 'clear', source_ms = ?, updated_ms = ?, due_date = '', next_step = '', basis = '' WHERE brand_id = ? AND source_ms = ?",
-        sentMs,
-        sentMs,
-        row.brandId,
-        row.sourceMs,
-      );
-      return true;
-    }
-  }
-  if (completedMatchingTodo(sql, row)) {
-    sql.exec("DELETE FROM mail_followup WHERE brand_id = ? AND source_ms = ?", row.brandId, row.sourceMs);
-    return true;
-  }
-  return false;
+  const settledMs = completedMatchingNote(sql, row) ?? completedMatchingTodo(sql, row);
+  if (settledMs === null) return false;
+  sql.exec(
+    "UPDATE mail_followup SET action = 'clear', source_ms = ?, updated_ms = ?, due_date = '', next_step = '', basis = '' WHERE brand_id = ? AND source_ms = ?",
+    settledMs,
+    settledMs,
+    row.brandId,
+    row.sourceMs,
+  );
+  return true;
 }
 
 export interface LiveFollowUp extends BriefFollowUp {

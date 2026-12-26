@@ -22,7 +22,7 @@ import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
-import { applyMailFollowUp, clearFollowUpOnSent } from "./mailFollowUp";
+import { applyMailFollowUp } from "./mailFollowUp";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -556,7 +556,6 @@ export function recordSentMail(
     );
     // 使用者已經自己回了：同一串更早收到的信不再算「等回覆」。
     sql.exec("UPDATE mail_record SET waiting = 0 WHERE thread_id = ? AND received_ms <= ? AND waiting != 0", input.threadId, input.sentMs);
-    clearFollowUpOnSent(sql, { threadId: input.threadId, sentMs: input.sentMs });
   }
   const own = input.ownEmail.toLowerCase();
   for (const recipient of input.recipients) {

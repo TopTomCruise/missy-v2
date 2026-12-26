@@ -163,7 +163,7 @@ export function grounded(sentence: string, material: string): boolean {
   return groundedText(sentence, material, MAX_LINE_CHARS);
 }
 
-const followUpReason = (followUp: BriefFollowUp): string => {
+export const followUpReason = (followUp: BriefFollowUp): string => {
   const basis = [...followUp.basis].slice(0, 24).join("");
   const reason = `${followUp.overdueDays > 0 ? `約定跟進已過 ${followUp.overdueDays} 天` : "約定今天跟進"}：${basis}`;
   return [...reason].slice(0, MAX_LINE_CHARS).join("");

@@ -184,16 +184,34 @@ function followUpGrounded(sentence: string, material: string, max: number): bool
   return true;
 }
 
+const DAY = 86_400_000;
+const bare = (text: string): string => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, "");
+/** 一句話和資料至少有一段 3 字以上共同片段，才算真的有依據（不是把猜測硬說成約定）。 */
+function sharesWords(sentence: string, material: string): boolean {
+  const text = bare(sentence);
+  const source = bare(material);
+  if (text === "" || source === "") return false;
+  for (let start = 0; start + 3 <= text.length; start += 1) {
+    if (source.includes(text.slice(start, start + 3))) return true;
+  }
+  return false;
+}
+
 function safeFollowUp(raw: RawMailFollowUp | null | undefined, constraint: MailJudgeConstraint): MailFollowUp | null {
   if (raw === null || raw === undefined) return null;
   if (raw.action === "clear") return { action: "clear", dueDate: "", nextStep: "", basis: "" };
   if (raw.action !== "wait" && raw.action !== "act") return null;
   if (!isDay(raw.dueDate)) return null;
   const material = constraint.followUpMaterial ?? "";
-  const action = raw.action;
-  const nextStep = followUpGrounded(raw.nextStep, material, 30) ? raw.nextStep : action === "wait" ? "確認對方進度" : "完成先前答應的事";
-  const basis = followUpGrounded(raw.basis, material, 30) ? raw.basis : action === "wait" ? "先前約定這天再聯繫" : "先前約定這天處理";
-  return { action, dueDate: raw.dueDate, nextStep, basis };
+  const mailDay = material.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
+  if (mailDay !== "") {
+    const mailMs = Date.parse(`${mailDay}T00:00:00Z`);
+    const dueMs = Date.parse(`${raw.dueDate}T00:00:00Z`);
+    if (dueMs < mailMs || dueMs > mailMs + 90 * DAY) return null;
+  }
+  if (!followUpGrounded(raw.nextStep, material, 30) || !followUpGrounded(raw.basis, material, 30)) return null;
+  if (!sharesWords(raw.basis, material)) return null;
+  return { action: raw.action, dueDate: raw.dueDate, nextStep: raw.nextStep, basis: raw.basis };
 }
 
 export function materializeMailJudgement(raw: RawMailJudgement, constraint: MailJudgeConstraint): MailJudgement {

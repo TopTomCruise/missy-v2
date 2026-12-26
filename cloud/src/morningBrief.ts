@@ -8,7 +8,9 @@ import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import {
+  followUpReason,
   MAX_BRIEF_CANDIDATES,
+  MAX_BRIEF_ITEMS,
   materializeBrief,
   type BriefCandidate,
   type BriefPick,
@@ -346,6 +348,57 @@ export function storeBrief(sql: SqlExecutor, picks: readonly BriefPick[], candid
     );
   });
   sql.exec("UPDATE morning_brief_run SET attempts = ?, next_at = ? WHERE id = 1", MAX_ATTEMPTS, nextNight(nowMs));
+}
+
+/** 中午／傍晚既有檢查讀到新的當日承諾：補進今天先追，不重跑模型、不增加通知次數。 */
+export function syncFollowUpBriefItems(sql: SqlExecutor, nowMs: number): void {
+  const today = briefDay(nowMs);
+  const rows = rowsOf(
+    sql,
+    "SELECT brand_id, deal_id FROM mail_followup WHERE action != 'clear' AND due_date != '' AND due_date <= ? ORDER BY updated_ms DESC, brand_id",
+    today,
+  );
+  if (rows.length === 0) return;
+  const existing = rowsOf(
+    sql,
+    `SELECT item.deal_id AS deal_id, deal.brand_id AS brand_id
+       FROM morning_brief_item item JOIN deal ON deal.deal_id = item.deal_id WHERE item.day = ?`,
+    today,
+  );
+  const deals = new Set(existing.map((row) => textOf(row, "deal_id")));
+  const brands = new Set(existing.map((row) => textOf(row, "brand_id")));
+  let count = Number(rowsOf(sql, "SELECT COUNT(*) AS n FROM morning_brief_item WHERE day = ? AND state = 'open'", today)[0]?.["n"] ?? 0);
+  for (const row of rows) {
+    if (count >= MAX_BRIEF_ITEMS) break;
+    const brandId = textOf(row, "brand_id");
+    if (brandId === "" || brands.has(brandId)) continue;
+    const storedDealId = textOf(row, "deal_id");
+    const stored = storedDealId === "" ? undefined : rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE deal_id = ?", storedDealId)[0];
+    const deal = stored !== undefined && !isClosedStage(Number(stored["stage"]) as DealStage)
+      ? stored
+      : rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId)
+          .find((candidate) => !isClosedStage(Number(candidate["stage"]) as DealStage));
+    if (deal === undefined) continue;
+    const dealId = textOf(deal, "deal_id");
+    if (deals.has(dealId)) continue;
+    const followUp = briefFollowUp(sql, brandId, dealId, today);
+    if (followUp === null || !followUp.due) continue;
+    const rank = Number(rowsOf(sql, "SELECT COALESCE(MAX(rank), -1) AS rank FROM morning_brief_item WHERE day = ?", today)[0]?.["rank"] ?? -1) + 1;
+    sql.exec(
+      `INSERT OR REPLACE INTO morning_brief_item (item_id, day, rank, deal_id, reason, next_step, todo_id, basis_json, state)
+       VALUES (?, ?, ?, ?, ?, ?, '', ?, 'open')`,
+      `brief_${today.replaceAll("-", "")}_${dealId.replace(/^deal_/, "")}`,
+      today,
+      rank,
+      dealId,
+      followUpReason(followUp),
+      followUp.nextStep,
+      JSON.stringify({ followUp: followUpFingerprint(followUp) }),
+    );
+    brands.add(brandId);
+    deals.add(dealId);
+    count += 1;
+  }
 }
 
 /** 今天還成立的卡，以及今天按了「明天再提」的待辦。 */
