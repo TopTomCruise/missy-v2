@@ -134,8 +134,9 @@ const NOTE_DONE = /(?:已|已經|完成|交付|寄出|提供|收到|做好|寄�
 
 /** 同一句裡有肯定完成／交付的動詞緊鄰承諾內容，且不是否定、未知或計畫中。 */
 function completionInText(raw: string, target: string): boolean {
-  const text = fold(raw);
-  for (const clause of text.split(/[，,。；;！!？?\n]/)) {
+  // fold 會移除換行，先分句，避免另一項工作的否定詞抵銷這次交付。
+  for (const part of raw.split(/[，,。；;！!？?\n]/)) {
+    const clause = fold(part);
     let from = 0;
     while (from < clause.length) {
       const index = clause.indexOf(target, from);
@@ -163,9 +164,7 @@ function completedMatchingNote(sql: SqlExecutor, row: FollowUpRow): number | nul
     const createdMs = Date.parse(textOf(note, "created_at"));
     const after = (Number.isFinite(createdMs) && createdMs > row.sourceMs) || textOf(note, "occurred_on") > sourceDay;
     if (!after) return false;
-    const raw = textOf(note, "text");
-    if (NOTE_NEGATION.test(fold(raw))) return false;
-    return completionInText(raw, target);
+    return completionInText(textOf(note, "text"), target);
   });
   if (hit === undefined) return null;
   const createdMs = Date.parse(textOf(hit, "created_at"));

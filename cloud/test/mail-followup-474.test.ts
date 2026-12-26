@@ -254,6 +254,59 @@ describe("#474 週日已約、取消或改期：週一不催，改期跟新時�
     expect((await brief(context)).items ?? []).toEqual([]);
   });
 
+  it("三審：週一改到週三，週一不催", async () => {
+    const { context } = await fridayPromise();
+    vi.setSystemTime(at("2030-03-10T12:01:00"));
+    context.gmail.mails.push(reply("move", "原訂週一改到週三再聊。", "2030-03-10T11:50:00"));
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false,
+      summary: "改到週三", followUp: followUp("wait", "2030-03-13", "週三確認時間", "原訂週一改到週三再聊") });
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    await morningAlarm(context, "2030-03-13");
+    expect((await brief(context)).items?.[0]?.nextStep).toBe("週三確認時間");
+  });
+
+  it("三審：報價已交付，另一項未完成", async () => {
+    const { context, dealId } = await promisedQuote();
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "已補報價，合約尚未完成", occurred_on: "2030-03-10" },
+    });
+    expect(added.status).toBe(200);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("三審：無關待辦期限不能替 t06 指定週一", () => {
+    const result = materializeMailJudgement({
+      isCustomer: true, brandId: null, waitingForReply: false, summary: "下週再看看",
+      followUp: followUp("wait", "2030-03-11", "確認時間", "下週再看看"),
+    }, {
+      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "下週再看看",
+      mailDate: "2030-03-08", mailText: "下週再看看。",
+      followUpMaterial: "2030-03-08\n下週再看看。\n待辦（已加入，期限 2030-03-11）：寄發票",
+      followUpDateSources: [{ text: "寄發票", date: "2030-03-11", kind: "due" }],
+    });
+    expect(result.followUp).toBeNull();
+  });
+
+  it("只有同一件事的期限能佐證我的下一步，不能挪用其他紀錄的日期", () => {
+    const result = materializeMailJudgement({
+      isCustomer: true, brandId: null, waitingForReply: false, summary: "謝謝",
+      followUp: followUp("act", "2030-03-11", "補報價", "已答應補報價"),
+    }, {
+      brands: [], fixedBrandId: null, canNotify: false, fallbackExcerpt: "謝謝",
+      mailDate: "2030-03-08", mailText: "謝謝",
+      followUpMaterial: "謝謝\n待辦：補報價\n紀錄：明天寄發票",
+      followUpDateSources: [
+        { text: "明天寄發票", date: "2030-03-08", kind: "note" },
+        { text: "補報價", date: "2030-03-11", kind: "due" },
+      ],
+    });
+    expect(result.followUp?.dueDate).toBe("2030-03-11");
+  });
+
   it("週日改到週三：週一不催，週三跟新時間提醒", async () => {
     const { context } = await fridayPromise();
     vi.setSystemTime(at("2030-03-10T10:00:00"));
@@ -473,6 +526,8 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
     ["已答應明天補報價", true],
     ["已補報價", false],
     ["已完成補報價", false],
+    ["合約尚未完成，已補報價", false],
+    ["已完成合約，尚未完成補報價", true],
   ])("承諾後的紀錄「%s」：%s保留提醒", async (noteText, keeps) => {
     const { context, dealId } = await promisedQuote();
     const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
@@ -509,6 +564,10 @@ describe("#474 第三輪回歸對照：證據要肯定同一件事、日期要�
     expect(judge("2030-03-11", "下週一再聊。", "2030-03-08")).toMatchObject({ action: "wait", dueDate: "2030-03-11" });
     expect(judge("2030-03-11", "今天補報價。", "2030-03-11")).toMatchObject({ action: "wait", dueDate: "2030-03-11" });
     expect(judge("2030-03-13", "改到週三再聊。", "2030-03-10")).toMatchObject({ action: "wait", dueDate: "2030-03-13" });
+    expect(judge("2030-03-11", "原訂週一改到週三再聊。", "2030-03-10")).toBeNull();
+    expect(judge("2030-03-13", "週一改到週三或週四再聊。", "2030-03-10")).toBeNull();
+    expect(judge("2030-03-13", "週一改到週三可以嗎？", "2030-03-10")).toBeNull();
+    expect(judge("2030-03-11", "週五內部討論，下週一再聊。", "2030-03-08")?.dueDate).toBe("2030-03-11");
     expect(judge("2030-03-12", "下週一再聊。", "2030-03-08")).toBeNull();
     expect(judge("2030-03-11", "下週再看看。", "2030-03-08")).toBeNull();
     expect(judge("2030-03-11", "下個月再看看。", "2030-03-08")).toBeNull();

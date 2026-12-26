@@ -253,6 +253,26 @@ function parseDateCandidates(text: string, baseDay: string): Set<string> {
   return found;
 }
 
+/** null 表示原文沒有日期，可查同一件事的紀錄。改期不明時不能退回舊約。 */
+function commitmentDates(text: string, baseDay: string, action: MailFollowUp["action"]): Set<string> | null {
+  const move = /(?:改期?|延後?|提前|調整)(?:到|至|為)/;
+  const [before, after, extra] = text.split(move);
+  if (after !== undefined) {
+    const target = after.split(/[。；;！!\n]/, 1)[0] ?? "";
+    if (extra !== undefined || /(?:不|未|沒|無法|考慮|是否|能否|可以)\s*$/.test(before ?? "") ||
+        /[?？]|嗎|是否|待確認/.test(target)) return new Set();
+    return parseDateCandidates(target, baseDay);
+  }
+  const dates = parseDateCandidates(text, baseDay);
+  if (dates.size === 0) return null;
+  // 「週五內部討論，下週一再聊」只取約好再聯絡的那天。
+  if (dates.size > 1 && action === "wait") {
+    const contact = text.split(/[，,。；;！!？?\n]/).filter((part) => /再聊|再聯絡|再聯繫/.test(part));
+    if (contact.length === 1) return parseDateCandidates(contact[0] ?? "", baseDay);
+  }
+  return dates;
+}
+
 function evidenceForDueDate(raw: RawMailFollowUp, constraint: MailJudgeConstraint): string | null {
   if (!isDay(raw.dueDate)) return null;
   const material = constraint.followUpMaterial ?? "";
@@ -264,15 +284,22 @@ function evidenceForDueDate(raw: RawMailFollowUp, constraint: MailJudgeConstrain
     if (lines.length > 0 && fallbackDay !== "" && lines[0]?.includes(fallbackDay) === true) lines.shift();
     content = lines.join("\n");
   }
-  const fromMail = parseDateCandidates(content, mailDay);
-  if (fromMail.size > 0) {
+  const fromMail = commitmentDates(content, mailDay, raw.action);
+  if (fromMail !== null) {
     return fromMail.size === 1 && fromMail.has(raw.dueDate) ? raw.dueDate : null;
   }
   const fromContext = new Set<string>();
+  const step = bare(raw.nextStep);
+  if (step.length < 2) return null;
   for (const source of constraint.followUpDateSources ?? []) {
     if (!isDay(source.date)) continue;
-    if (source.kind === "due") fromContext.add(source.date);
-    else for (const day of parseDateCandidates(source.text, source.date)) fromContext.add(day);
+    // 待辦期限只能佐證我該做的事，不能用來推定對方的回覆日。
+    if (source.kind === "due" && raw.action !== "act") continue;
+    for (const clause of source.text.split(/[，,。；;！!？?\n]/)) {
+      if (!bare(clause).includes(step) || !sharesWords(raw.basis, clause)) continue;
+      if (source.kind === "due") fromContext.add(source.date);
+      else for (const day of commitmentDates(clause, source.date, raw.action) ?? []) fromContext.add(day);
+    }
   }
   return fromContext.size === 1 && fromContext.has(raw.dueDate) ? raw.dueDate : null;
 }
