@@ -1190,7 +1190,7 @@ describe("授權過期計時與陌生寄件人選擇（v30 → v31）", () => {
 });
 
 describe("回過信才算回覆（v32 → v33）", () => {
-  it("保留主線 V32 的 watch_rule 與舊郵件資料，新增寄出收件人、核實回信表與未對上重試欄，中斷重跑收斂", async () => {
+  it("保留主線 V32 的 watch_rule 與舊郵件資料，新增寄出收件人、核實回信表與待核實收件匣，中斷重跑收斂", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
     const result = await runInDurableObject(stub, (_instance, state) => {
@@ -1214,13 +1214,13 @@ describe("回過信才算回覆（v32 → v33）", () => {
       const atLatest = migrate(sql);
       const sentTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_sent_recipient'").toArray();
       const repliedTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_replied_sender'").toArray();
-      const unmatchedColumn = sql.exec("SELECT name FROM pragma_table_info('mail_queue') WHERE name = 'unmatched_attempts'").toArray();
+      const unverifiedTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_unverified'").toArray();
       sql.exec("DELETE FROM schema_migration WHERE version = 33");
       const rerun = migrate(sql);
       const watch = sql.exec("SELECT watch_id, brand_id, state FROM watch_rule WHERE watch_id = 'watch_keep'").one();
       const pending = sql.exec("SELECT message_id, excerpt FROM mail_pending WHERE message_id = 'old_pending'").one();
       const record = sql.exec("SELECT message_id, excerpt FROM mail_record WHERE message_id = 'old_record'").one();
-      return { atV32, atLatest, rerun, sentTable, repliedTable, unmatchedColumn, watch, pending, record };
+      return { atV32, atLatest, rerun, sentTable, repliedTable, unverifiedTable, watch, pending, record };
     });
 
     expect(result.atV32).toBe(32);
@@ -1228,7 +1228,7 @@ describe("回過信才算回覆（v32 → v33）", () => {
     expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.sentTable).toEqual([{ name: "mail_sent_recipient" }]);
     expect(result.repliedTable).toEqual([{ name: "mail_replied_sender" }]);
-    expect(result.unmatchedColumn).toEqual([{ name: "unmatched_attempts" }]);
+    expect(result.unverifiedTable).toEqual([{ name: "mail_unverified" }]);
     expect(result.watch).toEqual({ watch_id: "watch_keep", brand_id: "brand_a", state: 1 });
     expect(result.pending).toEqual({ message_id: "old_pending", excerpt: "舊開頭" });
     expect(result.record).toEqual({ message_id: "old_record", excerpt: "舊往來" });

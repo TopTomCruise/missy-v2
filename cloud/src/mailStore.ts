@@ -22,7 +22,7 @@ import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
-import { hasExplicitMailWatchForSender, waitingMailsJsonFrom } from "./mailReplies";
+import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -65,7 +65,6 @@ export interface MailQueueItem {
   readonly threadId: string;
   readonly scanAll: boolean;
   readonly attempts: number;
-  readonly unmatchedAttempts: number;
   readonly nextAtMs: number;
   readonly enqueuedMs: number;
   readonly receivedMs: number;
@@ -150,7 +149,7 @@ export function enqueueMailQueue(
 export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQueueItem[] {
   return rowsOf(
     sql,
-    `SELECT message_id, kind, thread_id, scan_all, attempts, unmatched_attempts, next_at, enqueued_ms, received_ms
+    `SELECT message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms, received_ms
        FROM mail_queue
       WHERE next_at <= ?
       ORDER BY CASE
@@ -167,7 +166,6 @@ export function dueMailQueue(sql: SqlExecutor, nowMs: number, limit = 50): MailQ
     threadId: textOf(row, "thread_id"),
     scanAll: Number(row["scan_all"]) === 1,
     attempts: Number(row["attempts"]),
-    unmatchedAttempts: Number(row["unmatched_attempts"] ?? 0),
     nextAtMs: Number(row["next_at"]),
     enqueuedMs: Number(row["enqueued_ms"]),
     receivedMs: Number(row["received_ms"]),
@@ -191,15 +189,6 @@ export function retryMailQueueItem(sql: SqlExecutor, messageId: string, kind: Ma
   sql.exec("UPDATE mail_queue SET attempts = ?, next_at = ? WHERE message_id = ? AND kind = ?", attempts, nextAtMs, messageId, kind);
 }
 
-/** 還對不上已寄出信件的收件匣：留到下一個固定時段再對一次，不因暫存失敗次數被當成看過。 */
-export function retryUnmatchedMailQueueItem(sql: SqlExecutor, messageId: string, kind: MailQueueKind, nextAtMs: number): void {
-  sql.exec(
-    "UPDATE mail_queue SET unmatched_attempts = unmatched_attempts + 1, next_at = ? WHERE message_id = ? AND kind = ?",
-    nextAtMs,
-    messageId,
-    kind,
-  );
-}
 
 export function nextMailQueueMs(sql: SqlExecutor): number | null {
   const value = rowsOf(sql, "SELECT MIN(next_at) AS at FROM mail_queue")[0]?.["at"];
@@ -253,6 +242,7 @@ export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_sent_recipient WHERE sent_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_unverified WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {
@@ -275,7 +265,8 @@ function hasAnyMailData(sql: SqlExecutor): boolean {
     rowsOf(sql, "SELECT 1 FROM mail_known_sender LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_sent_recipient LIMIT 1").length > 0 ||
-    rowsOf(sql, "SELECT 1 FROM mail_replied_sender LIMIT 1").length > 0
+    rowsOf(sql, "SELECT 1 FROM mail_replied_sender LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_unverified LIMIT 1").length > 0
   );
 }
 
@@ -344,6 +335,7 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_sent_thread");
   sql.exec("DELETE FROM mail_sent_recipient");
   sql.exec("DELETE FROM mail_replied_sender");
+  sql.exec("DELETE FROM mail_unverified");
   sql.exec("DELETE FROM mail_sender_choice");
 }
 
@@ -554,6 +546,7 @@ export function recordSentMail(
     readonly sentMs: number;
     readonly ownEmail: string;
     readonly recipients: readonly { readonly email: string; readonly name: string }[];
+    readonly nowMs: number;
   },
 ): void {
   if (input.threadId !== "") {
@@ -590,6 +583,13 @@ export function recordSentMail(
       input.sentMs,
     );
   }
+  reconcileSentEvidence(sql, {
+    messageId: input.messageId,
+    threadId: input.threadId,
+    sentMs: input.sentMs,
+    recipients: input.recipients,
+    nowMs: input.nowMs,
+  });
 }
 
 export function isSentThread(sql: SqlExecutor, threadId: string): boolean {

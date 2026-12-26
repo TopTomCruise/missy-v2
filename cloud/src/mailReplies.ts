@@ -61,10 +61,10 @@ export function isVerifiedReply(sql: SqlExecutor, mail: MailMessage): boolean {
 }
 
 /** 只記寄件人與最早一次回信時間；不存回信內容。亂序處理時也收斂到最早那封。 */
-export function recordVerifiedReply(sql: SqlExecutor, mail: MailMessage): void {
-  const sentMessageId = sentMessageBeforeReply(sql, mail);
-  if (sentMessageId === null) return;
-  const email = mail.senderEmail.trim().toLowerCase();
+function upsertRepliedSender(
+  sql: SqlExecutor,
+  input: { email: string; receivedMs: number; messageId: string; sentMessageId: string; threadId: string },
+): void {
   sql.exec(
     `INSERT INTO mail_replied_sender (email, first_reply_ms, first_reply_message_id, sent_message_id, thread_id)
      VALUES (?, ?, ?, ?, ?)
@@ -77,12 +77,140 @@ export function recordVerifiedReply(sql: SqlExecutor, mail: MailMessage): void {
          THEN excluded.sent_message_id ELSE mail_replied_sender.sent_message_id END,
        thread_id = CASE WHEN excluded.first_reply_ms < mail_replied_sender.first_reply_ms
          THEN excluded.thread_id ELSE mail_replied_sender.thread_id END`,
-    email,
-    mail.receivedMs,
-    mail.id,
-    sentMessageId,
-    mail.threadId,
+    input.email,
+    input.receivedMs,
+    input.messageId,
+    input.sentMessageId,
+    input.threadId,
   );
+}
+
+function enqueueUnverified(sql: SqlExecutor, rows: readonly Row[], nowMs: number): void {
+  for (const row of rows) {
+    const messageId = textOf(row, "message_id");
+    sql.exec("DELETE FROM mail_unverified WHERE message_id = ?", messageId);
+    sql.exec(
+      `INSERT INTO mail_queue (message_id, kind, thread_id, scan_all, attempts, next_at, enqueued_ms)
+       VALUES (?, 'inbox', ?, 1, 0, 0, ?)
+       ON CONFLICT (message_id, kind) DO UPDATE SET next_at = 0, scan_all = MAX(mail_queue.scan_all, 1)`,
+      messageId,
+      textOf(row, "thread_id"),
+      nowMs,
+    );
+  }
+}
+
+/** 尚未對上寄件證據的圈內收件匣：只留編號、討論串、寄件人與時間，等寄件備份可見再核實。 */
+export function recordUnverifiedMail(
+  sql: SqlExecutor,
+  input: { id: string; threadId: string; senderEmail: string; receivedMs: number },
+): void {
+  sql.exec(
+    "INSERT OR IGNORE INTO mail_unverified (message_id, thread_id, sender_email, received_ms) VALUES (?, ?, ?, ?)",
+    input.id,
+    input.threadId,
+    input.senderEmail.trim().toLowerCase(),
+    input.receivedMs,
+  );
+}
+
+export function unverifiedSenderEmails(sql: SqlExecutor, limit = 20): string[] {
+  return rowsOf(
+    sql,
+    "SELECT DISTINCT sender_email FROM mail_unverified WHERE sender_email != '' ORDER BY received_ms DESC LIMIT ?",
+    limit,
+  )
+    .map((row) => textOf(row, "sender_email"))
+    .filter((email) => email !== "");
+}
+
+function requeuePendingFrom(sql: SqlExecutor, fromMs: number, nowMs: number): void {
+  enqueueUnverified(
+    sql,
+    rowsOf(sql, "SELECT message_id, thread_id FROM mail_unverified WHERE received_ms >= ? ORDER BY received_ms, message_id", fromMs),
+    nowMs,
+  );
+}
+
+/** 記下最早的真回信並喚醒之後收到、原本缺寄件證據的收件匣。 */
+export function recordVerifiedReply(sql: SqlExecutor, mail: MailMessage, nowMs = mail.receivedMs): void {
+  const sentMessageId = sentMessageBeforeReply(sql, mail);
+  if (sentMessageId === null) return;
+  const email = mail.senderEmail.trim().toLowerCase();
+  upsertRepliedSender(sql, {
+    email,
+    receivedMs: mail.receivedMs,
+    messageId: mail.id,
+    sentMessageId,
+    threadId: mail.threadId,
+  });
+  const first = rowsOf(sql, "SELECT first_reply_ms FROM mail_replied_sender WHERE email = ?", email)[0]?.["first_reply_ms"];
+  requeuePendingFrom(sql, typeof first === "number" ? first : mail.receivedMs, nowMs);
+}
+
+/**
+ * 寄件備份補到證據時：用舊往來核實真回信（只恢復資格，清掉過時等回覆），
+ * 並把同串或缺資格期間收到的待核實收件匣重新排入處理。
+ */
+export function reconcileSentEvidence(
+  sql: SqlExecutor,
+  input: {
+    readonly messageId: string;
+    readonly threadId: string;
+    readonly sentMs: number;
+    readonly recipients: readonly { readonly email: string; readonly name: string }[];
+    readonly nowMs: number;
+  },
+): void {
+  let restoredFirstMs: number | null = null;
+  if (input.threadId !== "") {
+    for (const recipient of input.recipients) {
+      const email = recipient.email.trim().toLowerCase();
+      if (email === "") continue;
+      const row = rowsOf(
+        sql,
+        `SELECT message_id, thread_id, received_ms FROM mail_record
+          WHERE thread_id = ? AND LOWER(TRIM(sender_email)) = ? AND received_ms > ?
+          ORDER BY received_ms ASC, message_id ASC LIMIT 1`,
+        input.threadId,
+        email,
+        input.sentMs,
+      )[0];
+      if (row === undefined) continue;
+      const receivedMs = Number(row["received_ms"]);
+      upsertRepliedSender(sql, {
+        email,
+        receivedMs,
+        messageId: textOf(row, "message_id"),
+        sentMessageId: input.messageId,
+        threadId: textOf(row, "thread_id"),
+      });
+      sql.exec(
+        "UPDATE mail_record SET waiting = 0 WHERE thread_id = ? AND LOWER(TRIM(sender_email)) = ? AND received_ms > ?",
+        input.threadId,
+        email,
+        input.sentMs,
+      );
+      restoredFirstMs = restoredFirstMs === null ? receivedMs : Math.min(restoredFirstMs, receivedMs);
+    }
+  }
+  const pending = new Map<string, Row>();
+  if (input.threadId !== "") {
+    for (const row of rowsOf(
+      sql,
+      "SELECT message_id, thread_id FROM mail_unverified WHERE thread_id = ? AND received_ms > ? ORDER BY received_ms, message_id",
+      input.threadId,
+      input.sentMs,
+    )) pending.set(textOf(row, "message_id"), row);
+  }
+  if (restoredFirstMs !== null) {
+    for (const row of rowsOf(
+      sql,
+      "SELECT message_id, thread_id FROM mail_unverified WHERE received_ms >= ? ORDER BY received_ms, message_id",
+      restoredFirstMs,
+    )) pending.set(textOf(row, "message_id"), row);
+  }
+  enqueueUnverified(sql, [...pending.values()], input.nowMs);
 }
 
 

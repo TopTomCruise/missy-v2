@@ -385,7 +385,7 @@ describe("#473 審查回歸：遲到的寄件備份、同人兩串、舊待確�
     ];
     let sentListCalls = 0;
     context.gmail.intercept = (url) => {
-      if (url.pathname.endsWith("/messages") && (url.searchParams.get("q") ?? "").includes("in:sent")) {
+      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(url.searchParams.get("q") ?? "")) {
         sentListCalls += 1;
         if (sentListCalls === 1) return Response.json({ resultSizeEstimate: 0 });
       }
@@ -595,5 +595,140 @@ describe("#473 與主線 #468 幫我盯著並存", () => {
     expect(watch?.state).toBe(WatchState.TRIGGERED);
     expect(watch?.triggerMailId).toBe("watched_mail");
     expect(await waiting(context)).toEqual([]);
+  });
+});
+
+
+describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回補", () => {
+  it("門鈴當輪查到 Gmail 已有寄件備份：不用等定期同步，首次回覆當輪讀到", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T09:00:00"));
+    await context.connect();
+    await context.read();
+    context.gmail.mails = [
+      sentTo("sent_bell", "th_bell_new", "2030-03-10T09:57:00", "Amy <amy@mist.example>"),
+      replyFrom("reply_bell", "th_bell_new", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請問報價？"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    const hit = await call<{ checked?: boolean; read?: number }>(context.app, "POST", "/v1/mails/doorbell", {
+      token: context.token,
+      json: { email: "amy@mist.example", name: "Amy" },
+    });
+
+    expect(hit.status).toBe(200);
+    expect(hit.body).toEqual({ checked: true, read: 1 });
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "reply_bell" }]);
+  });
+
+  it("首次寄件清單回空、兩小時前的寄件 48 小時後才可見：下一次既有同步仍補回首封回覆", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    context.gmail.mails = [
+      sentTo("sent_before_reply", "th_gap", "2030-03-10T07:59:00", "Amy <amy@mist.example>"),
+      replyFrom("reply_after_gap", "th_gap", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請問報價？"),
+    ];
+    let sentListCalls = 0;
+    context.gmail.intercept = (url) => {
+      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(url.searchParams.get("q") ?? "")) {
+        sentListCalls += 1;
+        if (sentListCalls === 1) return Response.json({ resultSizeEstimate: 0 });
+      }
+      return null;
+    };
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.connect();
+    await context.read();
+    await drain(context, "2030-03-12T12:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "reply_after_gap" }]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+  });
+
+  it("V32 升 V33 用舊往來與寄件備份恢復資格：兩天前真回信足以辨識今天另串來信，不補發舊通知", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.connect();
+    await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      sql.exec("DELETE FROM schema_migration WHERE version = 33");
+      sql.exec("DROP TABLE IF EXISTS mail_sent_recipient");
+      sql.exec("DROP TABLE IF EXISTS mail_replied_sender");
+      sql.exec("DROP TABLE IF EXISTS mail_unverified");
+      sql.exec(
+        `INSERT INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+         VALUES ('m0', ?, ?, 'amy@mist.example', 'Amy', ?, '2030-03-08', '兩天前的真回信', 1, 'th_old', '')`,
+        mist.brandId,
+        mist.dealId,
+        at("2030-03-08T09:00:00"),
+      );
+      sql.exec("INSERT OR IGNORE INTO mail_seen (message_id, received_ms) VALUES ('m0', ?)", at("2030-03-08T09:00:00"));
+      const sync = {
+        cursorMs: at("2030-03-10T09:00:00"),
+        earlyCursorMs: at("2030-03-10T06:00:00"),
+        sentCursorMs: 0,
+        fromMs: 0,
+        toMs: 0,
+        pageToken: "",
+        sentFromMs: 0,
+        sentToMs: 0,
+        sentPageToken: "",
+        nextAtMs: 0,
+        nextSlotAtMs: 0,
+        quietBeforeMs: at("2030-03-03T10:00:00"),
+        failures: 0,
+      };
+      sql.exec(
+        `INSERT INTO mail_sync (id, cursor_ms, early_cursor_ms, sent_cursor_ms, from_ms, to_ms, page_token, sent_from_ms, sent_to_ms, sent_page_token, next_at, next_slot_at, quiet_before_ms, failures)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET cursor_ms=excluded.cursor_ms, early_cursor_ms=excluded.early_cursor_ms,
+           sent_cursor_ms=excluded.sent_cursor_ms, from_ms=excluded.from_ms, to_ms=excluded.to_ms, page_token=excluded.page_token,
+           sent_from_ms=excluded.sent_from_ms, sent_to_ms=excluded.sent_to_ms, sent_page_token=excluded.sent_page_token,
+           next_at=excluded.next_at, next_slot_at=excluded.next_slot_at, quiet_before_ms=excluded.quiet_before_ms, failures=excluded.failures`,
+        sync.cursorMs,
+        sync.earlyCursorMs,
+        sync.sentCursorMs,
+        sync.fromMs,
+        sync.toMs,
+        sync.pageToken,
+        sync.sentFromMs,
+        sync.sentToMs,
+        sync.sentPageToken,
+        sync.nextAtMs,
+        sync.nextSlotAtMs,
+        sync.quietBeforeMs,
+        sync.failures,
+      );
+      migrate(sql);
+    });
+    context.gmail.mails = [
+      sentTo("s0", "th_old", "2030-03-08T08:00:00", "Amy <amy@mist.example>"),
+      replyFrom("m1", "th_new_today", "2030-03-10T09:50:00", "Amy <amy@mist.example>", "今天另串詢價"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    await context.read();
+    await drain(context, "2030-03-12T12:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([
+      { message_id: "m0" },
+      { message_id: "m1" },
+    ]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+    expect(await rows(context, "SELECT message_id, waiting FROM mail_record WHERE message_id = 'm0'")).toEqual([
+      { message_id: "m0", waiting: 0 },
+    ]);
+    expect((await waiting(context)).map((mail) => mail.mailId)).toEqual(["m1"]);
+    await context.read();
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+    expect(await rows(context, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([
+      { message_id: "m0" },
+      { message_id: "m1" },
+    ]);
   });
 });

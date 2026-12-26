@@ -703,14 +703,16 @@ const V32: readonly MigrationStep[] = [
 
 /** 票 #473（V33）：自動跟進只看真正回過我信的人。 */
 const V33: readonly MigrationStep[] = [
-  { addColumn: ["mail_queue", "unmatched_attempts"], sql: "ALTER TABLE mail_queue ADD COLUMN unmatched_attempts INTEGER NOT NULL DEFAULT 0" },
   // 舊版沒有寄出收件人／回信資格表：清掉舊 mail_seen 並重列寄件備份，才接得住升級後的首封回信。
   `DELETE FROM mail_seen`,
-  `UPDATE mail_sync SET sent_cursor_ms = 0, sent_from_ms = 0, sent_to_ms = 0, sent_page_token = '', failures = 0, next_at = 0`,
+  `UPDATE mail_sync SET sent_cursor_ms = 0, sent_from_ms = 0, sent_to_ms = 0, sent_page_token = '', failures = 0, next_at = 0, next_slot_at = 0`,
   `CREATE TABLE IF NOT EXISTS mail_sent_recipient (sent_message_id TEXT NOT NULL, thread_id TEXT NOT NULL, recipient_email TEXT NOT NULL, sent_ms INTEGER NOT NULL, PRIMARY KEY (sent_message_id, recipient_email))`,
   `CREATE INDEX IF NOT EXISTS mail_sent_recipient_thread ON mail_sent_recipient (thread_id, recipient_email)`,
   `CREATE INDEX IF NOT EXISTS mail_sent_recipient_email ON mail_sent_recipient (recipient_email, sent_ms)`,
   `CREATE TABLE IF NOT EXISTS mail_replied_sender (email TEXT PRIMARY KEY, first_reply_ms INTEGER NOT NULL, first_reply_message_id TEXT NOT NULL, sent_message_id TEXT NOT NULL, thread_id TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mail_unverified (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, sender_email TEXT NOT NULL DEFAULT '', received_ms INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS mail_unverified_received ON mail_unverified (received_ms)`,
+  `CREATE INDEX IF NOT EXISTS mail_unverified_sender ON mail_unverified (sender_email)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [
