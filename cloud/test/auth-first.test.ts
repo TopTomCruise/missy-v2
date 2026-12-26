@@ -76,6 +76,7 @@ const PARAM_VALUES: Record<string, string> = {
   brandFactId: "bfact_auth_first",
   itemId: "brief_auth_first",
   mailId: "mail_auth_first",
+  watchId: "watch_auth_first",
   opportunityId: "impopp_auth_first",
   suggestionId: "sugg_auth_first",
 };
@@ -455,6 +456,24 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/mails/doorbell": {
     body: JSON.stringify({ name: "林經理" }),
+  },
+  "POST /v1/watches": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_create", brand_id: "brand_auth_first", kind: "WATCH_KIND_QUIET_DAYS", quiet_days: 3 }),
+  },
+  "POST /v1/watches/:watchId/update": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_update", quiet_days: 5 }),
+  },
+  "POST /v1/watches/:watchId/stop": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_stop" }),
+  },
+  "POST /v1/watches/:watchId/resume": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_resume" }),
+  },
+  "POST /v1/watches/:watchId/undo-create": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_undo" }),
+  },
+  "POST /v1/watches/:watchId/trigger-meeting": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_watch_meeting", change_kind: "cancelled", change_summary: "已取消" }),
   },
   "POST /v1/facts/:brandFactId/actions": {
     body: JSON.stringify({

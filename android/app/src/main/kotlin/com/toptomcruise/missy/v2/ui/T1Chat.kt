@@ -180,6 +180,24 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
     item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
     item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
+    item.watch?.let { watch ->
+        androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WatchCard(
+                watch = watch,
+                solo = false,
+                enabled = canAct && online,
+                onUpdate = { req -> actions.updateWatch(watch.watchId, req) },
+                onStop = { actions.stopWatch(watch.watchId) },
+                onResume = { actions.resumeWatch(watch.watchId) },
+            )
+            if (item.watchCanUndo || item.watchNote != null) {
+                BrandCard { ChatCardFooter(item.id, item.watchNote, item.watchCanUndo, canAct, actions) }
+            }
+        }
+    }
+    if (item.watch == null && item.watchNote != null) {
+        BrandCard { ChatCardFooter(item.id, item.watchNote, false, canAct, actions) }
+    }
 }
 
 /** 票 #421：重點一句一句列，下面是它的出處；按了打開原本那一筆。 */

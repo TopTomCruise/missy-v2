@@ -58,10 +58,11 @@ data class MailBriefView(
     val pendingMails: List<PendingMailItem> = emptyList(),
     val gmailExpiryNotice: String = "",
     val brandChoices: List<PendingMailCandidate> = emptyList(),
+    val watchNotices: List<com.toptomcruise.missy.v2.WatchBriefNotice> = emptyList(),
 )
 
 internal fun HomeBriefUi.mailBrief(repository: MissyRepository?): MailBriefView =
-    MailBriefView(pendingMails, gmailExpiryNotice, repository.pendingMailBrands())
+    MailBriefView(pendingMails, gmailExpiryNotice, repository.pendingMailBrands(), watchNotices)
 
 /** 右滑加入、左滑明天再提、移除；完成、加入既有待辦、移除既有待辦照走 [T1Actions.todo]。[notify] 掛 4 秒復原。 */
 internal fun MissyRepository?.startBrief(
@@ -131,8 +132,10 @@ internal fun HomeBriefSection(
     pendingMails: List<PendingMailItem> = emptyList(),
     gmailExpiryNotice: String = "",
     brandChoices: List<PendingMailCandidate> = emptyList(),
+    watchNotices: List<com.toptomcruise.missy.v2.WatchBriefNotice> = emptyList(),
 ) {
     if (gmailExpiryNotice.isNotBlank()) GmailExpiryNoticeCard(gmailExpiryNotice, actions)
+    if (watchNotices.isNotEmpty()) WatchBriefNoticesCard(watchNotices)
     if (pendingMails.isNotEmpty()) PendingMailSection(pendingMails, brandChoices, online, actions)
     if (cards.isEmpty()) return
     HomeSection(title = "今天先追", meta = numberWithUnit(cards.size, "家"))
@@ -155,6 +158,22 @@ private fun GmailExpiryNoticeCard(message: String, actions: T1Actions) {
     ) {
         T1Text("Gmail 提醒", MissyType.micro)
         T1Text(message, MissyType.meta)
+    }
+}
+
+@Composable
+private fun WatchBriefNoticesCard(notices: List<com.toptomcruise.missy.v2.WatchBriefNotice>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .testTag("watch-brief-notices")
+            .padding(MissySpacing.x16),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        T1Text("幫我盯著", MissyType.micro)
+        notices.forEach { notice -> T1Text(notice.message, MissyType.meta) }
     }
 }
 

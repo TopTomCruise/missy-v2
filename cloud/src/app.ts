@@ -37,11 +37,7 @@ import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import {
-  DecideDealProgressCandidateSchema,
-  DismissDealStageSuggestionSchema,
-  SetDealProgressSchema,
-} from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import { DecideDealProgressCandidateSchema, DismissDealStageSuggestionSchema, SetDealProgressSchema } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
 import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpectedCloseSchema } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
@@ -57,6 +53,7 @@ import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
 import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
+import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { chatResponse, shownCard, shownCards } from "./chatWire";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
@@ -1226,16 +1223,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     );
     if (!checked.ok) throw ApiError.badRequest(checked.reason);
     // 品牌清單雲端自己讀：不收手機傳來的清單。
-    const brands = await durableObject(c).brandCandidates(ctx);
-    const { currentBrandId, recentCards, acceptsPoints } = request;
-    const picked = request.picked === undefined ? null : shownCard(request.picked);
+    const [brands, gmail] = await Promise.all([durableObject(c).brandCandidates(ctx), durableObject(c).gmailConnection(ctx)]);
     const context: ChatContext = {
-      turns: checked.turns,
-      brands,
-      currentBrandId,
-      recentCards: shownCards(recentCards),
-      acceptsPoints,
-      ...(picked === null ? {} : { picked }),
+      turns: checked.turns, brands, currentBrandId: request.currentBrandId,
+      recentCards: shownCards(request.recentCards), acceptsPoints: request.acceptsPoints,
+      gmailConnected: gmail?.state === GmailConnectionState.CONNECTED,
+      ...(request.picked === undefined ? {} : (() => { const p = shownCard(request.picked); return p === null ? {} : { picked: p }; })()),
     };
 
     const providers = providersFor(c.env);
@@ -1775,5 +1768,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
+  registerRoute(app, { method: "GET", path: "/v1/watches", name: "watches_list" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).listWatches(workspace(c), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches", name: "watch_create" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "create", "", await checkedBody(c, CreateWatchRequestSchema), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/update", name: "watch_update" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "update", c.req.param("watchId"), await checkedBody(c, UpdateWatchRequestSchema), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/stop", name: "watch_stop" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "stop", c.req.param("watchId"), await checkedBody(c, WatchMutationRequestSchema), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/resume", name: "watch_resume" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "resume", c.req.param("watchId"), await checkedBody(c, WatchMutationRequestSchema), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/undo-create", name: "watch_undo_create" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "undo", c.req.param("watchId"), await checkedBody(c, WatchMutationRequestSchema), deps.now())), 200));
+  registerRoute(app, { method: "POST", path: "/v1/watches/:watchId/trigger-meeting", name: "watch_trigger_meeting" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).watchOp(workspace(c), "meeting", c.req.param("watchId"), await checkedBody(c, TriggerMeetingWatchRequestSchema), deps.now())), 200));
   return app;
 }

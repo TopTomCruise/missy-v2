@@ -37,6 +37,7 @@ internal class ChatController(
     private val todos: ChatTodos,
     private val found: ChatFound,
     private val sources: ChatSources,
+    private val watches: WatchController,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -55,7 +56,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
-    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, working)
+    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null
     private var asking: String? = null
@@ -205,6 +206,7 @@ internal class ChatController(
             if (entry.state == ChatState.RENAME_PICK || entry.state == ChatState.RENAMING) applyRename(data, entry)
             return
         }
+        ChatWatches.parsePick(pending)?.let { ChatWatches.pickContact(data, watches, slot, it, clock()); return }
         val child = when (parse(pending)?.actionsList?.firstOrNull()?.fieldsCase) {
             ChatAction.FieldsCase.TODO_ADD -> todos
             ChatAction.FieldsCase.CONTACT_CREATE -> contacts
@@ -243,6 +245,10 @@ internal class ChatController(
         }
         if (card.kind == ChatCard.TODO) {
             if (entry.state == ChatState.TODO_CREATED) work(data, entry.id) { notice = todos.undo(data, entry) }
+            return
+        }
+        if (card.kind == ChatCard.WATCH) {
+            if (entry.state == ChatState.WATCH_CREATED) work(data, entry.id) { notice = ChatWatches.undo(data, watches, entry, card.id) }
             return
         }
         if (entry.state == ChatState.RENAMED) {
@@ -467,6 +473,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.TODO_ADD -> {
                     todos.create(data, entry.id, index, action.todoAdd)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.WATCH_CREATE -> {
+                    ChatWatches.create(data, watches, entry.id, index, action.watchCreate, clock())
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.RECORDING_START, ChatAction.FieldsCase.DEAL_UPDATE_SUBMIT -> leaving += action
@@ -749,6 +759,7 @@ internal class ChatController(
             ChatAction.FieldsCase.CONTACT_CREATE,
             ChatAction.FieldsCase.DEAL_CREATE,
             ChatAction.FieldsCase.TODO_ADD,
+            ChatAction.FieldsCase.WATCH_CREATE,
         )
         val WRITTEN = setOf(
             ChatState.CREATED,

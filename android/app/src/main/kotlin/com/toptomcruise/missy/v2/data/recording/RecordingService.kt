@@ -284,6 +284,8 @@ class RecordingService : Service() {
         RecorderState.capturing = false
         RecorderState.workspaceId = null
         sessionVault = null
+        // 連著開會：前一場停錄後立刻重算，下一場還沒開始就會補響會前提醒。
+        container.requestReminderReschedule()
         if (RecorderState.standby && container.account?.repository?.armedActiveForService() == true) showStandby()
         else { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }

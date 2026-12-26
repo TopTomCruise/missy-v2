@@ -762,6 +762,67 @@
       ]
     },
     {
+      "action": "watch.create",
+      "ai": "supported",
+      "chat": {
+        "target": "deal",
+        "label": "幫我盯著",
+        "prompt": "使用者自己開口要 Missy 幫他盯著某一家或某個商機（例如「山霧三天沒動靜就提醒我」「下週三提醒我問晴禾預算」「老闆回信就告訴我」「會議改時間或取消就提醒我」）。fields: target（指到某一筆時放代號）、brandName（他打的品牌名；沒打就省略）、brandCode（現有品牌 code）、dealName（商機名；沒打省略）、kind（只能是 quiet_days、at_time、mail_reply、meeting_changed）、quietDays（quiet_days 必填，整數天數，如 3）、askedNoReply（他說的是「沒回」「沒回信」「沒回覆」這類回信條件時給 true）、targetDate（at_time 必填，照 dates 換算的 YYYY-MM-DD）、timeOfDay（at_time 只有使用者明講幾點才填 HH:mm 24 小時制，沒講幾點一定省略）、contactLabel（mail_reply 可選，如「老闆回信」「林經理回信」）、reminderText（提醒那句話，如「問預算」，精簡不含品牌名與日期）、expiresOn（使用者有講盯到哪天才填 YYYY-MM-DD，沒講省略，程式預設 30 天）。盯網站、新聞、股價、每天重複提醒、或使用者自己要去做的事（如打電話、開會）都不要放 watch.create，直接直說盯不了。"
+      },
+      "evidence": "POST /v1/watches 建立或合併（同商機同條件不重複）一筆盯著規則；條件成不成立由程式算，不為了盯而定時叫模型（#434）。",
+      "sources": [
+        "android:T1Actions.sendChat",
+        "android:ChatController.send",
+        "cloud:POST /v1/watches"
+      ]
+    },
+    {
+      "action": "watch.update",
+      "ai": "human-only",
+      "reason": "點卡片展開直接改天數、日期、時間、事件或結束日（#434）。",
+      "sources": [
+        "android:T1Actions.updateWatch",
+        "cloud:POST /v1/watches/:watchId/update"
+      ]
+    },
+    {
+      "action": "watch.stop",
+      "ai": "human-only",
+      "reason": "停掉盯著由使用者按卡片上的「停掉」（#434）。",
+      "sources": [
+        "android:T1Actions.stopWatch",
+        "cloud:POST /v1/watches/:watchId/stop"
+      ]
+    },
+    {
+      "action": "watch.resume",
+      "ai": "human-only",
+      "reason": "停掉後按「復原」恢復盯著（#434）。",
+      "sources": [
+        "android:T1Actions.resumeWatch",
+        "cloud:POST /v1/watches/:watchId/resume"
+      ]
+    },
+    {
+      "action": "watch.undoCreate",
+      "ai": "human-only",
+      "reason": "剛建立後按「復原」取消，之後不會再響（#434）。",
+      "sources": [
+        "android:T1Actions.undoChatCard",
+        "android:ChatController.undo",
+        "cloud:POST /v1/watches/:watchId/undo-create"
+      ]
+    },
+    {
+      "action": "watch.triggerMeeting",
+      "ai": "human-only",
+      "reason": "手機既有行事曆同步偵測到改時間或取消時上報，地點、參加者與備註不離開手機（#434）。",
+      "noPhoneEntry": "由手機既有行事曆同步在背景偵測改時間或取消後自動上報，沒有手動按鈕。",
+      "sources": [
+        "cloud:POST /v1/watches/:watchId/trigger-meeting"
+      ]
+    },
+    {
       "action": "meetingPrep.generate",
       "ai": "supported",
       "noPhoneEntry": "由手機首頁下一場點進會前準備時呼叫。",

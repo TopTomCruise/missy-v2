@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package missy.v2;
 
+import "missy/v2/watch.proto";
+
 // 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
 // 雲端回「要做哪些動作」與「拿哪幾張卡」，動作由手機交給畫面按鈕用的同一個動作去做。
 enum ChatRole {
@@ -106,6 +108,25 @@ message ChatTodoAdd {
   bool new_deal = 8; // 這件要順手開一個商機（或已經開了，deal_id 就是它）
 }
 
+// 開始盯一件事（票 #434）。字取自使用者打過的話與已查到的品牌／商機。
+message ChatWatchCreate {
+  oneof brand {
+    string brand_id = 1;
+    uint32 brand_action_index = 2;
+  }
+  string deal_id = 3;
+  string deal_name = 4;
+  WatchKind kind = 5;
+  uint32 quiet_days = 6;
+  string target_date = 7;
+  string time_of_day = 8;
+  string contact_label = 9;
+  string reminder_text = 10;
+  string expires_on = 11;
+  bool fallback_from_mail = 12;
+  bool moved_to_morning = 13;
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -117,6 +138,7 @@ message ChatAction {
     ChatContactCreate contact_create = 6;
     ChatDealCreate deal_create = 7;
     ChatTodoAdd todo_add = 8;
+    ChatWatchCreate watch_create = 9;
   }
 }
 
@@ -126,6 +148,7 @@ enum ChatCardKind {
   CHAT_CARD_KIND_BRAND = 2;
   CHAT_CARD_KIND_DEAL = 3;
   CHAT_CARD_KIND_CONTACT = 4;
+  CHAT_CARD_KIND_WATCH = 5;
 }
 
 // 查到之後拿出的一張卡（票 #419）。只指出是哪一筆，內容由手機讀跟原畫面同一份資料。

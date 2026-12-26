@@ -1293,7 +1293,7 @@ interface T1Actions {
     fun undoChatCard(entryId: String) = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
     val contactCards: ContactCardActions get() = ContactCardActions.None
-    fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit
+    fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit; fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) = Unit; fun stopWatch(watchId: String) = Unit; fun resumeWatch(watchId: String) = Unit
     // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
     // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit
@@ -1568,7 +1568,7 @@ interface T1Actions {
 object NoActions : T1Actions
 
 data class T1Ui(
-    val screen: T1Screen = T1Screen.Home,
+    val screen: T1Screen = T1Screen.Home, val watches: List<com.toptomcruise.missy.v2.WatchRule> = emptyList(),
     /** 票 #340：這一頁的編號；返回時是原頁的編號，捲動位置靠它找回。 */
     val visit: Int = 0,
     val home: HomeView = HomeView(),

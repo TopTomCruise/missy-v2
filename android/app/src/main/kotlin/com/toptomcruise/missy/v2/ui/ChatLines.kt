@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.ChatCardKind
+import com.toptomcruise.missy.v2.WatchRule
+import com.toptomcruise.missy.v2.WatchState
 import com.toptomcruise.missy.v2.data.brand.BrandUndoResult
 import com.toptomcruise.missy.v2.data.chat.ChatCard
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
@@ -22,6 +24,7 @@ internal class ChatLines(
     private val todos: ChatTodos,
     private val found: ChatFound,
     private val sources: ChatSources,
+    private val watches: WatchController,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
@@ -103,6 +106,14 @@ internal class ChatLines(
         val contact = if (looked) found.contact(data, entry) else contacts.card(entry)
         val deal = if (looked) found.deal(data, entry) else deals.card(entry)
         val todo = if (looked) found.todo(data, entry) else todos.card(data, entry)
+        val watchId = entry.card?.takeIf { it.kind == ChatCard.WATCH }?.id
+        val watch = watchId?.let { id -> watches.find(id) }
+        val watchNote = when {
+            entry.state == ChatState.WATCH_UNDONE -> "不盯了"
+            watchId != null && watch == null -> "找不到這筆追蹤"
+            else -> null
+        }
+        val watchCanUndo = !looked && entry.state == ChatState.WATCH_CREATED && watch?.state == WatchState.WATCH_STATE_ACTIVE
         return ChatItemView(
             entry.id,
             mine = false,
@@ -115,6 +126,9 @@ internal class ChatLines(
             contact = contact,
             deal = deal,
             todo = todo,
+            watch = watch,
+            watchNote = watchNote,
+            watchCanUndo = watchCanUndo,
         )
     }
 
@@ -166,6 +180,7 @@ internal val FOUND_CARDS = mapOf(
     ChatCardKind.CHAT_CARD_KIND_BRAND to (ChatCard.BRAND to "家"),
     ChatCardKind.CHAT_CARD_KIND_DEAL to (ChatCard.DEAL to "個"),
     ChatCardKind.CHAT_CARD_KIND_CONTACT to (ChatCard.CONTACT to "位"),
+    ChatCardKind.CHAT_CARD_KIND_WATCH to (ChatCard.WATCH to "筆"),
 )
 
 /** 票 #374：對話畫面。[draftSeq] 變了＝控制器要輸入框換成 [draft]。 */
@@ -195,6 +210,9 @@ data class ChatItemView(
     val contact: ChatContactCardView? = null,
     val deal: ChatDealCardView? = null,
     val todo: ChatTodoCardView? = null,
+    val watch: WatchRule? = null,
+    val watchNote: String? = null,
+    val watchCanUndo: Boolean = false,
     /** 票 #436：這一句是選擇題時的選項。 */
     val choices: List<ChatChoiceView> = emptyList(),
     /** 票 #421：查往來紀錄的重點。 */
