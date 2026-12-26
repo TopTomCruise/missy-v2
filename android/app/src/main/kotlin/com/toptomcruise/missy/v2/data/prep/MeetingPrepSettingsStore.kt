@@ -30,6 +30,7 @@ class MeetingPrepSettingsStore(private val vault: Vault) {
                     title = obj.optString("title"),
                     startMs = obj.optLong("startMs"),
                     dealId = obj.optString("dealId"),
+                    calendarId = obj.optString("calendarId"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -43,7 +44,8 @@ class MeetingPrepSettingsStore(private val vault: Vault) {
                     .put("occurrenceKey", meeting.occurrenceKey)
                     .put("title", meeting.title)
                     .put("startMs", meeting.startMs)
-                    .put("dealId", meeting.dealId),
+                    .put("dealId", meeting.dealId)
+                    .put("calendarId", meeting.calendarId),
             )
         }
         vault.setSetting(KEY_KNOWN_MEETINGS, array.toString())
@@ -60,6 +62,7 @@ class MeetingPrepSettingsStore(private val vault: Vault) {
                     occurrenceKey = key,
                     title = obj.optString("title"),
                     startMs = obj.optLong("startMs"),
+                    showOnDay = obj.optString("showOnDay"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -72,8 +75,13 @@ class MeetingPrepSettingsStore(private val vault: Vault) {
         writeCancelled(existing.values.toList())
     }
 
-    fun clearCancelled() {
-        vault.setSetting(KEY_CANCELLED_QUEUE, "[]")
+    fun clearCancelled(keys: Set<String>? = null) {
+        if (keys == null) {
+            vault.setSetting(KEY_CANCELLED_QUEUE, "[]")
+            return
+        }
+        val kept = pendingCancelled().filterNot { it.occurrenceKey in keys }
+        writeCancelled(kept)
     }
 
     private fun writeCancelled(meetings: List<MeetingPrepNotice.CancelledMeeting>) {
@@ -83,7 +91,8 @@ class MeetingPrepSettingsStore(private val vault: Vault) {
                 JSONObject()
                     .put("occurrenceKey", meeting.occurrenceKey)
                     .put("title", meeting.title)
-                    .put("startMs", meeting.startMs),
+                    .put("startMs", meeting.startMs)
+                    .put("showOnDay", meeting.showOnDay),
             )
         }
         vault.setSetting(KEY_CANCELLED_QUEUE, array.toString())

@@ -17,6 +17,8 @@ internal class PostedNotice(private val vault: Vault) {
         val due: List<DueReminderKey>,
         /** 「今天先追」那一段的指紋；沒有這一段是空字串。 */
         val chase: String,
+        /** 同一則早報裡帶出的取消會議文字（票 #435）；做完到期待辦時要保留不洗掉。 */
+        val cancelledMeetings: List<String> = emptyList(),
     )
 
     fun read(): Entry? {
@@ -24,10 +26,17 @@ internal class PostedNotice(private val vault: Vault) {
         return runCatching {
             val json = JSONObject(raw)
             val due = json.getJSONArray("due")
+            val cancelledJson = json.optJSONArray("cancelled")
+            val cancelled = if (cancelledJson == null) {
+                emptyList()
+            } else {
+                (0 until cancelledJson.length()).mapNotNull { cancelledJson.optString(it).takeIf(String::isNotBlank) }
+            }
             Entry(
                 day = json.getString("day"),
                 due = (0 until due.length()).map { due.getJSONObject(it).let { item -> DueReminderKey(item.getString("todo"), item.getString("date")) } },
                 chase = json.getString("chase"),
+                cancelledMeetings = cancelled,
             )
         }.getOrNull()
     }
@@ -35,7 +44,17 @@ internal class PostedNotice(private val vault: Vault) {
     fun write(notice: MorningNotice) {
         val due = JSONArray()
         notice.due.forEach { due.put(JSONObject().put("todo", it.todoId).put("date", it.dueDate)) }
-        vault.setSetting(KEY, JSONObject().put("day", notice.day).put("due", due).put("chase", fingerprint(notice)).toString())
+        val cancelled = JSONArray()
+        notice.cancelledMeetings.forEach { cancelled.put(it) }
+        vault.setSetting(
+            KEY,
+            JSONObject()
+                .put("day", notice.day)
+                .put("due", due)
+                .put("chase", fingerprint(notice))
+                .put("cancelled", cancelled)
+                .toString(),
+        )
     }
 
     fun clear() = vault.setSetting(KEY, "")

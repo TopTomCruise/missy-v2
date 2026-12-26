@@ -258,13 +258,22 @@ class MainActivity : ComponentActivity() {
         homeTop.pending = true
     }
 
-    /** 會前提醒只經不公開的通知入口打開會前準備；正在錄音時留在錄音頁。 */
+    /** 會前提醒只經不公開的通知入口打開會前準備；冷啟動先等行事曆初始化完成；正在錄音時留在錄音頁。 */
     private fun openMeetingPrepFromNotification(intent: Intent?) {
         val key = notificationMeetingPrepKey(intent) ?: return
         intent?.removeExtra(ReminderNotifier.EXTRA_MEETING_PREP_KEY)
         if (presenter.ui.value.screen == T1Screen.Recording) return
         presenter.closeMissy()
-        presenter.openMeetingPrep(key)
+        val coordinator = container.account?.repository?.calendarCoordinator
+        if (coordinator == null || coordinator.homeState().snapshot != null) {
+            presenter.openMeetingPrep(key)
+            return
+        }
+        container.scope.launch(Dispatchers.Main.immediate) {
+            coordinator.awaitInitialized(5_000L)
+            if (presenter.ui.value.screen == T1Screen.Recording) return@launch
+            presenter.openMeetingPrep(key)
+        }
     }
 
     /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */

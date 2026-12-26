@@ -251,6 +251,7 @@ class MissyRepository(
     private val contactHeldByRefresh: () -> Set<String> = { emptySet() },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
+    internal var onMeetingMappingChanged: (() -> Unit)? = null
     internal val brandCatalog = BrandCatalog(vault, cloudApi)
     val timeline = TimelineWrites(vault, cloudApi, brandCatalog, workspaceId, connectivity::isOnlineNow)
     val chat = ChatCloud(vault, workspaceId, cloudApi, brandCatalog)

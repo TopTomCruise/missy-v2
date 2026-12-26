@@ -58,23 +58,13 @@ fun T1App(
                                 T1Screen.Pager -> PagerScreen(ui, presenter)
                                 T1Screen.Due -> DueScreen(ui, presenter)
                                 T1Screen.Settings -> {
-                                    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.toptomcruise.missy.v2.MissyApp
-                                    val vault = app?.container?.account?.vault
-                                    var leadMinutes by androidx.compose.runtime.remember(vault) {
-                                        androidx.compose.runtime.mutableIntStateOf(
-                                            vault?.let { com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(it).leadMinutes() }
-                                                ?: com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES,
-                                        )
-                                    }
+                                    val leadMinutes by presenter.meetingPrep.leadMinutes.collectAsState()
                                     SettingsScreen(
                                         ui = ui,
                                         actions = presenter,
                                         meetingPrepLeadMinutes = leadMinutes,
-                                        onSaveMeetingPrepLeadMinutes = { minutes ->
-                                            leadMinutes = minutes
-                                            vault?.let { com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(it).setLeadMinutes(minutes) }
-                                            app?.container?.requestReminderReschedule()
-                                        },
+                                        onSaveMeetingPrepLeadMinutes = presenter.meetingPrep::saveLeadMinutes,
+                                        onLoadMeetingPrepLeadMinutes = presenter.meetingPrep::loadLeadMinutes,
                                     )
                                 }
                                 T1Screen.Armed -> ArmedScreen(ui, presenter)

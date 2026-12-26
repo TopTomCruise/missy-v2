@@ -51,7 +51,9 @@ fun SettingsScreen(
     actions: T1Actions,
     meetingPrepLeadMinutes: Int = com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES,
     onSaveMeetingPrepLeadMinutes: (Int) -> Unit = {},
+    onLoadMeetingPrepLeadMinutes: () -> Unit = {},
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { onLoadMeetingPrepLeadMinutes() }
     if (ui.calendarPage != CalendarPage.NONE) {
         CalendarSettingsScreen(ui, actions)
         return

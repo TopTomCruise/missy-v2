@@ -95,10 +95,13 @@ class AccountData internal constructor(
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
         val wake = checkMailWake()
-        if (surfaces.isCurrent(workspaceId) && meetingPrepNotices?.needsFreshCalendar() == true) {
-            // 響之前重讀一次行事曆：改時間跟著新時間走，已取消就不響並排進隔天早報。
-            val reread = scope.async(Dispatchers.IO) { runCatching { repository.calendarCoordinator.rereadNow() } }
-            withTimeoutOrNull(MEETING_WAIT_MS) { reread.await() }
+        if (surfaces.isCurrent(workspaceId) && meetingPrepNotices != null) {
+            // 冷啟動先等行事曆初始化完成；響之前重讀一次：改時間跟著新時間走，已取消就不響並排進隔天早報。
+            repository.calendarCoordinator.awaitInitialized(MEETING_WAIT_MS)
+            if (meetingPrepNotices.needsFreshCalendar()) {
+                val reread = scope.async(Dispatchers.IO) { runCatching { repository.calendarCoordinator.rereadNow() } }
+                withTimeoutOrNull(MEETING_WAIT_MS) { reread.await() }
+            }
         }
         rescheduleNow(wake.mails, wake.nextWakeMs)
     }
@@ -138,9 +141,10 @@ class AccountData internal constructor(
     /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
     fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList(), nextMailWakeMs: Long? = null) {
         surfaces.onlyFor(workspaceId) {
+            // 先跑會前準備通知檢查：若有過夜或剛發生的取消，後面的 reminders.run() 才能立刻收進早報或排進隔天 07:30 鬧鐘。
+            val nextPrepAt = meetingPrepNotices?.process()?.nextAtMs
             val outcome = reminders.run()
             val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
-            val nextPrepAt = meetingPrepNotices?.process()?.nextAtMs
             val earliestExtra = listOfNotNull(retryAt, nextMailWakeMs, nextPrepAt).minOrNull()
             if (earliestExtra != null && (outcome.nextAtMs == null || earliestExtra < outcome.nextAtMs)) {
                 reminders.ensureAlarmAt(earliestExtra)
@@ -453,6 +457,7 @@ class Accounts(
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
+        repository.onMeetingMappingChanged = { data.requestReminderReschedule() }
         env.scope.launch {
             repository.calendarCoordinator.changes.drop(1).collect {
                 data.requestReminderReschedule()

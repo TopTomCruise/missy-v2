@@ -37,7 +37,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         )
         val tag = tagOf(notice.day)
         posted(manager).filter { it.tag != tag }.forEach { manager.cancel(it.tag, it.id) }
-        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null }
+        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null && notice.cancelledMeetings.isEmpty() }
         val intent = Intent()
             .setClassName(context, NOTIFICATION_ENTRY)
             .setData(Uri.Builder().scheme("missy").authority("morning").appendPath(notice.day).build())
