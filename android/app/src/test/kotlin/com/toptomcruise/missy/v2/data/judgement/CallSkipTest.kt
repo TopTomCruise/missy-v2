@@ -464,12 +464,12 @@ class CallSkipTest {
     }
 
     @Test
-    fun `沒名稱也沒號碼的對象寫未知來電和加入時間`() {
+    fun `沒名稱也沒號碼的對象只寫未知來電，不附時間`() {
         val rule = SkipRuleUi("r1", CallSourceKind.PHONE, name = null, phone = null, createdAtMs = clock.now)
 
-        val shown = SkippedCallsUi(rules = listOf(rule), nowMs = clock.now).toView().rules.single().name
+        val shown = SkippedCallsUi(rules = listOf(rule), nowMs = clock.now).toView().rules.single().label
 
-        assertTrue(shown.matches(Regex("""未知來電（今天 \d{2}:\d{2}）""")), shown)
+        assertEquals("未知來電", shown)
     }
 
     @Test
