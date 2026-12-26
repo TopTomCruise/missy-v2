@@ -1,6 +1,8 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { contextFrom, verifySessionToken } from "../src/auth";
+import { mintTraceId, WorkspaceId } from "../src/ids";
 import { collectCandidates } from "../src/morningBrief";
 import type { SqlExecutor } from "../src/migrations";
 import { mailSetup, type FakeMail } from "./mail-support";
@@ -41,6 +43,11 @@ const waiting = async (context: Context) =>
 
 const brief = async (context: Context) =>
   (await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token })).body;
+
+const ctxOf = async (token: string, workspace: string, nowMs: number) => {
+  const verified = await verifySessionToken("test-secret-do-not-use-anywhere-else", token, Math.floor(nowMs / 1000));
+  return { ...contextFrom(verified), workspaceId: WorkspaceId.trust(workspace), traceId: mintTraceId() };
+};
 
 async function drain(context: Context, until: string) {
   for (let guard = 0; guard < 120; guard += 1) {
@@ -200,6 +207,57 @@ describe("#473 真正回過我信的人：首封回覆不漏、重送與亂序�
     await context.connect();
     await drain(context, "2030-03-11T07:00:00");
 
+    expect(context.gmail.judgeCalls).toEqual([]);
+    expect(await rows(context, "SELECT * FROM mail_record")).toEqual([]);
+    expect(await waiting(context)).toEqual([]);
+  });
+
+  it("已核實回過信的人之後開新串來信仍跟進，不再被當陌生首信擋掉", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    context.gmail.mails = [
+      sentTo("sent_then", "th_then", "2030-03-10T09:00:00", "lin@newshop.example"),
+      replyFrom("reply_then", "th_then", "2030-03-10T09:10:00", "lin@newshop.example", "請問報價？"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: false, summary: "第一次回覆" });
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "reply_then" }]);
+
+    context.gmail.mails.push(
+      replyFrom("later_new_thread", "th_later", "2030-03-10T17:00:00", "lin@newshop.example", "再補充一件事"),
+    );
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: false, summary: "再補充一件事" });
+    vi.setSystemTime(at("2030-03-10T18:05:00"));
+    await context.read();
+    await drain(context, "2030-03-10T18:30:00");
+    expect(await rows(context, "SELECT message_id FROM mail_record ORDER BY message_id")).toEqual([
+      { message_id: "later_new_thread" },
+      { message_id: "reply_then" },
+    ]);
+  });
+
+  it("門鈴通知只是提示查證：已存聯絡人從沒回過我的信，查了也不記、不送模型、不通知", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    context.gmail.mails = [
+      { id: "bell_unqualified", threadId: "th_bell", at: "2030-03-10T09:00:00", from: "Amy <amy@mist.example>", text: "第一次主動詢價" },
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: true, summary: "不該通知" });
+    const bellNow = at("2030-03-10T09:05:00");
+    const hit = await runInDurableObject(context.stub, async (instance) =>
+      instance.checkMailFromSender(await ctxOf(context.token, context.workspace, bellNow), { name: "Amy", email: "amy@mist.example" }, bellNow),
+    );
+
+    expect(hit).toEqual({ checked: true, read: 0 });
     expect(context.gmail.judgeCalls).toEqual([]);
     expect(await rows(context, "SELECT * FROM mail_record")).toEqual([]);
     expect(await waiting(context)).toEqual([]);

@@ -286,11 +286,13 @@ async function handleInboxMessage(
     readonly fromQueue: boolean;
     /** 寄件備份還沒列完或還沒處理完時，可能還沒對上的回信先留著不丟。 */
     readonly deferUnknown: boolean;
+    /** 同一輪前面有暫時失敗、資格可能還沒核實：先不把對不上的信標成看過。 */
+    readonly deferUnsettled: boolean;
     readonly nowMs: number;
   },
 ): Promise<MessageOutcome> {
   const { sql } = host;
-  const { id, threadId, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
+  const { id, threadId, attempts, quietBeforeMs, fromQueue, deferUnknown, deferUnsettled, nowMs } = input;
   const dequeue = (): void => {
     if (fromQueue) finishMailQueueItem(sql, id, "inbox");
   };
@@ -314,7 +316,7 @@ async function handleInboxMessage(
     hasRepliedSender(sql, meta.senderEmail) ||
     isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
   if (!candidate) {
-    if (fromQueue && deferUnknown) return "deferred";
+    if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
     if (!fromQueue) return "skipped";
     return session.write(() => {
       markMailSeen(sql, id, nowMs);
@@ -350,7 +352,7 @@ async function handleInboxMessage(
   const alreadyReplied = hasRepliedSender(sql, mail.senderEmail);
   const verifiedReply = isVerifiedReply(sql, mail);
   if (!alreadyReplied && !verifiedReply) {
-    if (fromQueue && deferUnknown) return "deferred";
+    if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
     if (!fromQueue) return "skipped";
     return session.write(() => {
       markMailSeen(sql, id, mail.receivedMs);
@@ -561,6 +563,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
               quietBeforeMs: state.quietBeforeMs,
               fromQueue: true,
               deferUnknown,
+              deferUnsettled: hadTransientError || hadModelFailure,
               nowMs,
             });
       if (outcome === "disconnected") return log("disconnected");
@@ -679,6 +682,7 @@ export async function checkMailFromSender(
         quietBeforeMs: sync.quietBeforeMs || nowMs,
         fromQueue: false,
         deferUnknown: false,
+        deferUnsettled: false,
         nowMs,
       });
       if (outcome === "disconnected") {
