@@ -1114,3 +1114,20 @@ it("五審：判信期間出現新資料時，過期的清除結果不能蓋掉�
   await morningAlarm(context, "2030-03-11");
   expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
 });
+
+it("六審：同品牌另開 B 案後，A 案原串確認取消仍要結清 A", async () => {
+  const { context, brandId, dealId } = await promisedQuote();
+  vi.setSystemTime(at("2030-03-10T21:00:00"));
+  const { createDeal } = await import("./support");
+  const other = await createDeal(context.app, context.token, context.workspace, "mut_r6_other", "門市裝修", brandId);
+  context.gmail.mails.push(reply("cancel_a", "會員系統不用補報價了，取消。", "2030-03-11T05:30:00", "th_1"));
+  context.gmail.judge = () => ({ isCustomer: true, brandId, waitingForReply: false,
+    summary: "取消會員系統報價", followUp: followUp("clear", "", "", "取消報價",
+      [{ kind: "mail", id: "cancel_a", revision: 0 }]) });
+  await morningAlarm(context, "2030-03-11");
+  expect(context.gmail.judgeCalls).toHaveLength(2);
+  const saved = await rows(context, "SELECT deal_id FROM mail_record WHERE message_id = 'cancel_a'");
+  expect.soft(saved).toEqual([{ deal_id: dealId }]);
+  expect.soft(saved).not.toEqual([{ deal_id: other.dealId }]);
+  expect((await brief(context)).items ?? []).not.toContainEqual(expect.objectContaining({ dealId, nextStep: "補報價" }));
+});

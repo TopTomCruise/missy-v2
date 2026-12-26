@@ -4,6 +4,8 @@
  * 所有讀寫、結清、排期、早報投影與判信上下文都以同帳號同一 deal_id 為界線。
  */
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { isClosedStage } from "./dealExpectedClose";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import {
   isLegalDate,
@@ -57,6 +59,28 @@ const rowOf = (row: Row): FollowUpRow => ({
   contextHash: textOf(row, "context_hash"),
 });
 
+/** 來信歸屬的唯一解析：先沿用同品牌同 thread_id 唯一既有商機，再退回最近動過的開放商機。 */
+export function resolveMailDeal(sql: SqlExecutor, brandId: string, threadId: string): string {
+  if (brandId === "") return "";
+  if (threadId !== "") {
+    const rows = rowsOf(
+      sql,
+      `SELECT DISTINCT mail_record.deal_id AS deal_id
+         FROM mail_record
+         JOIN deal ON deal.deal_id = mail_record.deal_id
+        WHERE mail_record.brand_id = ? AND mail_record.thread_id = ? AND deal.brand_id = ?`,
+      brandId,
+      threadId,
+      brandId,
+    );
+    const ids = [...new Set(rows.map((row) => textOf(row, "deal_id")).filter((id) => id !== ""))];
+    if (ids.length === 1) return ids[0]!;
+  }
+  const deals = rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId);
+  const open = deals.find((deal) => !isClosedStage(Number(deal["stage"]) as DealStage));
+  return open === undefined ? "" : textOf(open, "deal_id");
+}
+
 export function loadFollowUp(sql: SqlExecutor, dealId: string): FollowUpRow | null {
   if (dealId === "") return null;
   const row = rowsOf(sql, "SELECT * FROM mail_followup WHERE deal_id = ?", dealId)[0];
@@ -88,8 +112,11 @@ function validSource(sql: SqlExecutor, brandId: string, dealId: string, source: 
   if (source.id === "" || dealId === "") return false;
   if (source.kind === "mail") {
     if (source.revision !== 0) return false;
-    const row = rowsOf(sql, "SELECT brand_id, deal_id FROM mail_record WHERE message_id = ?", source.id)[0];
-    return row !== undefined && textOf(row, "brand_id") === brandId && textOf(row, "deal_id") === dealId;
+    const row = rowsOf(sql, "SELECT brand_id, thread_id, deal_id FROM mail_record WHERE message_id = ?", source.id)[0];
+    return row !== undefined &&
+      textOf(row, "brand_id") === brandId &&
+      textOf(row, "deal_id") === dealId &&
+      resolveMailDeal(sql, brandId, textOf(row, "thread_id")) === dealId;
   }
   if (source.kind === "note") {
     const row = rowsOf(sql, "SELECT deal_id, revision FROM deal_note WHERE note_id = ?", source.id)[0];

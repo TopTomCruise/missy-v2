@@ -19,12 +19,11 @@ import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
 import { taipeiDay } from "./chatLookups";
-import { followUpContextFor, followUpContextHashFor } from "./mailFollowUp";
+import { followUpContextFor, followUpContextHashFor, resolveMailDeal } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
 import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
 import {
   brandsOfSender,
-  dealOfBrand,
   dueMailQueue,
   enqueueMailQueue,
   finishMailQueueItem,
@@ -419,7 +418,7 @@ async function handleInboxMessage(
 
   const brands = listBrandsForJudge(sql);
   const followUpBrand = contacts.length === 1 ? contacts[0]!.brandId : "";
-  const followUpDeal = followUpBrand === "" ? "" : dealOfBrand(sql, followUpBrand);
+  const followUpDeal = followUpBrand === "" ? "" : resolveMailDeal(sql, followUpBrand, mail.threadId);
   const followUpContext = followUpBrand === "" || followUpDeal === "" ? "" : followUpContextFor(sql, followUpBrand, followUpDeal);
   const seenFollowUpHash = followUpBrand === "" || followUpDeal === "" ? "" : followUpContextHashFor(sql, followUpBrand, followUpDeal); const mailDate = taipeiDay.format(mail.receivedMs);
   const judged = await host.judge(
@@ -465,7 +464,6 @@ async function handleInboxMessage(
             },
             contacts,
             true,
-            "",
             false,
           );
         }
@@ -487,8 +485,9 @@ async function handleInboxMessage(
       fallbackExcerpt: excerptOf(mail),
     });
     if (judgement.isCustomer) {
-      const followUpSeen = followUpBrand !== "" && followUpDeal !== "" && followUpContextHashFor(sql, followUpBrand, followUpDeal) === seenFollowUpHash;
-      recordJudgedMail(sql, mail, judgement, contacts, inCircle, followUpDeal, followUpSeen);
+      const currentDeal = followUpBrand === "" ? "" : resolveMailDeal(sql, followUpBrand, mail.threadId);
+      const followUpSeen = followUpBrand !== "" && followUpDeal !== "" && currentDeal === followUpDeal && followUpContextHashFor(sql, followUpBrand, currentDeal) === seenFollowUpHash;
+      recordJudgedMail(sql, mail, judgement, contacts, inCircle, followUpSeen);
     }
     markMailSeen(sql, id, mail.receivedMs);
     dequeue();

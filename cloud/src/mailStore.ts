@@ -10,19 +10,17 @@ import {
   type PendingMailAction,
   type PendingMailItem,
 } from "../../contract/gen/ts/missy/v2/brief_pb.js";
-import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { MailCircleResponseSchema, MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { triggerMailWatches } from "./watches";
-import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
-import { applyMailFollowUp } from "./mailFollowUp";
+import { applyMailFollowUp, resolveMailDeal } from "./mailFollowUp";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -464,9 +462,9 @@ export function applyPendingMailAction(
     throw ApiError.badRequest("不支援的來信動作");
   }
   saveSenderChoice(sql, senderEmail, "brand", brandId, nowMs);
-  const dealId = dealOfBrand(sql, brandId);
   for (const target of relatedRows) {
     const targetMailId = textOf(target, "message_id");
+    const dealId = resolveMailDeal(sql, brandId, textOf(target, "thread_id"));
     const inserted = sql.exec(
       `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
@@ -649,14 +647,6 @@ export function brandsOfSender(sql: SqlExecutor, email: string): { brandId: stri
   ).map((row) => ({ brandId: textOf(row, "brand_id"), name: textOf(row, "name") }));
 }
 
-/** 這個品牌的信算在哪一案：還沒結束、最近動過的；都沒有案子是空字串。 */
-export function dealOfBrand(sql: SqlExecutor, brandId: string): string {
-  const deals = rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId);
-  const open = deals.find((deal) => !isClosedStage(Number(deal["stage"]) as DealStage));
-  const chosen = open ?? deals[0];
-  return chosen === undefined ? "" : textOf(chosen, "deal_id");
-}
-
 /**
  * 存下模型判斷後的來信。不是客戶的信不呼叫這裡（什麼都不留）。
  * - 單一品牌聯絡人（或圈內且模型指得出唯一品牌）：記進 mail_record，依 judgement.waitingForReply 記要不要響。
@@ -669,7 +659,6 @@ export function recordJudgedMail(
   judgement: MailJudgement,
   contacts: readonly { readonly brandId: string; readonly name: string }[],
   inCircle = contacts.length > 0,
-  dealIdHint = "",
   applyFollowUp = true,
 ): void {
   if (!judgement.isCustomer) return;
@@ -711,7 +700,7 @@ export function recordJudgedMail(
     );
     return;
   }
-  const dealId = dealIdHint !== "" ? dealIdHint : dealOfBrand(sql, brandId);
+  const dealId = resolveMailDeal(sql, brandId, mail.threadId);
   const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
