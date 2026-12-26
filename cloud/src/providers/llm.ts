@@ -5,6 +5,7 @@ import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtoco
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { MailJudgeInput, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
+import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
@@ -185,6 +186,11 @@ export interface BriefClient {
   morningBrief(request: MorningBriefRequest): Promise<LlmResult<readonly BriefPick[]>>;
 }
 
+/** 會前準備（票 #435）：挑商機建議、摘要上次談到哪、排提問先後。 */
+export interface MeetingPrepClient {
+  meetingPrep(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
+}
+
 /** 背景讀信判斷一封信（票 #433）：回傳還要經過 `materializeMailJudgement`。 */
 export interface MailJudgeClient {
   judgeMail(request: MailJudgeInput): Promise<LlmResult<RawMailJudgement>>;
@@ -211,6 +217,7 @@ export interface LlmClient {
   dealUpdate(request: DealUpdateRequest): Promise<LlmResult<DealUpdatePlan>>;
   brandImport(request: BrandImportBatch): Promise<LlmResult<ImportBatchPlan>>;
   importOpportunities(request: ImportOpportunitiesRequest): Promise<LlmResult<readonly OpportunityPick[]>>;
+  meetingPrep?(request: MeetingPrepContext): Promise<LlmResult<RawMeetingPrepOutput>>;
 }
 
 export interface FakeLlmOptions {
@@ -228,6 +235,8 @@ export interface FakeLlmOptions {
   readonly brandImport?: (request: BrandImportBatch) => unknown | SummarizeFailure;
   /** 票 #444：同樣回原始模型 JSON；沒給就回空清單。 */
   readonly importOpportunities?: (request: ImportOpportunitiesRequest) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
+  /** 票 #435：回傳原始模型 JSON 形狀；假的供應商走與正式路徑相同的 readMeetingPrepOutput。 */
+  readonly meetingPrep?: (request: MeetingPrepContext) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
   /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
   readonly dealUpdate?: (
     request: DealUpdateRequest,
@@ -406,6 +415,18 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       const picks = readOpportunityPicks(raw);
       if (picks === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
       return { ok: true, value: picks, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async meetingPrep(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw =
+        options.meetingPrep === undefined
+          ? { suggestedDeals: [], lastTalked: "", questionOrder: [] }
+          : await options.meetingPrep(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const parsed = readMeetingPrepOutput(raw);
+      if (parsed === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: parsed, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
     async dealUpdate(request) {
       await sleep(options.delayMs ?? 0);

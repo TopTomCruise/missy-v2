@@ -149,6 +149,7 @@ import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
+import { readMeetingPrepContext } from "./meetingPrepStore";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
 import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNotice, lastMailOn, listPendingMails, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
@@ -474,6 +475,7 @@ export interface DraftIngest {
   readonly recordingId: RecordingId;
   /** 手機已經知道的品牌；null＝讓模型從這個帳號的既有品牌挑一個或提案。 */
   readonly requestedBrandId: BrandId | null;
+  readonly requestedDealId?: DealId | null;
   /** 未指定品牌時的穩定鍵（每場錄音各自一個）；也是「系統猜的新品牌」暫放的鍵。 */
   readonly fallbackBrandId: BrandId;
   readonly deviceId: string;
@@ -1774,6 +1776,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return JSON.stringify(toJson(MorningBriefSchema, brief));
   }
+  async meetingPrepContext(ctx: WorkspaceContext, input: { readonly title: string; readonly confirmedDealId: string; readonly today: string }, nowMs: number): Promise<ReturnType<typeof readMeetingPrepContext>> { this.authorize(ctx); return readMeetingPrepContext(this.sql(), input, nowMs); }
 
   /** 票 #431：左滑「明天再提」與移除。移除記成一筆移除掉的待辦，跟待辦移除同一份紀錄。 */
   async applyBriefAction(ctx: WorkspaceContext, itemId: string, raw: CheckedBody<typeof MorningBriefActionSchema>, nowMs: number): Promise<string> {
@@ -1836,10 +1839,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     const pendingRef = (key: string | undefined): string | null =>
       key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
 
-    // 模型猜的案子：只接受「品牌確定後」這個品牌現有的案子。猜不出來或猜錯都停在「未歸案」，不硬掛；
-    // 品牌還沒確定（未歸或只是名字建議）時，這個品牌鍵底下沒有任何案子，所以案子一律不寫入。
-    const guess = resolveModelGuess(this.brandDealRefs(brand.brandId), input.plan.dealId);
-    const suggested = suggestedShortName(input.plan.suggestedDealShortName);
+    // 品牌確定且手機帶入的商機屬於本帳號同一品牌才算 HUMAN/CONFIRMED；否則退回模型猜測（票 #435）。
+    const confirmedDeal = input.requestedDealId != null && brand.status === DraftAssignmentStatus.CONFIRMED && this.loadDeal(input.requestedDealId)?.brandId === brand.brandId ? input.requestedDealId : null;
+    const guess = confirmedDeal ?? resolveModelGuess(this.brandDealRefs(brand.brandId), input.plan.dealId), suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
 
     const createdAt = new Date().toISOString();
     const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>
@@ -1905,9 +1907,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         ),
         input.startedAt,
         guess,
-        // 模型只在「有挑到這個品牌現有的案子」時才算系統猜的；其餘停在未歸案。
-        guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
-        guess === null ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.MODEL,
+        confirmedDeal !== null ? DraftAssignmentStatus.CONFIRMED : guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
+        confirmedDeal !== null ? DraftAssignmentSource.HUMAN : guess === null ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.MODEL,
         suggested,
         brand.status,
         brand.source,

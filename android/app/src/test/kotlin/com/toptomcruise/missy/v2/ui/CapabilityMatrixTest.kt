@@ -275,6 +275,9 @@ class CapabilityMatrixTest {
             "android:T1Actions.finishStatusStamp",
             "android:T1Actions.openCalendarSettings",
             "android:T1Actions.closeCalendarSettings",
+            // 票 #435：會前準備頁導覽與換帳號清空（不改業務資料）
+            "android:T1Actions.openMeetingPrep",
+            "android:MeetingPrepController.resetForAccountSwitch",
             "android:T1Actions.askCalendarPermission",
             "android:T1Actions.retryCalendar",
             "android:T1Actions.finishCalendarSelection",

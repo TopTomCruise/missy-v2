@@ -57,6 +57,7 @@ export type RouteName =
   | "watch_resume"
   | "watch_undo_create"
   | "watch_trigger_meeting"
+  | "meeting_prep"
   | "chat_turn"
   | "brand_list"
   | "brand_create"

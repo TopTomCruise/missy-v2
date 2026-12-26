@@ -210,7 +210,7 @@ class MissyRepository(
     internal val vault: Vault,
     internal val editor: DraftEditor,
     private val processor: ProcessingCoordinator,
-    private val clock: Clock,
+    internal val clock: Clock,
     private val appContext: Context,
     internal val connectivity: NetworkMonitor,
     /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
@@ -220,7 +220,7 @@ class MissyRepository(
     private val recovery: RecordingRecovery,
     private val scope: CoroutineScope,
     /** 期限日與「今天」都用這個時區算；正式路徑是手機時區。 */
-    private val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() },
+    internal val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() },
     /** 通知列的唯一入口；沒接（測試、或還沒綁帳號）就只有資料層的完成。 */
     private val surfaces: DeviceSurfaces? = null,
     /** 通知權限沒開時，改期限照樣能改，但不要說「那天早上再提醒你一次」。 */
@@ -234,7 +234,7 @@ class MissyRepository(
     /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
     /** 票 #246：品牌目錄端點（GET/POST /v1/brands）；舊測試沒接時只讀本機快取與推導清單。 */
-    cloudApi: CloudApi? = gmailApi,
+    internal val cloudApi: CloudApi? = gmailApi,
     /** 票 #415：標成私人後，排背景工作去刪雲端那一份。 */
     private val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
@@ -289,7 +289,7 @@ class MissyRepository(
 
     // ------------------------------------------------------------ 票 #185 讀手機行事曆（權限、選取、本機快照）
 
-    private val calendarCoordinator = CalendarCoordinator(
+    internal val calendarCoordinator = CalendarCoordinator(
         vault = vault,
         source = calendarSource,
         clock = clock,
@@ -327,7 +327,7 @@ class MissyRepository(
         override fun startRecorder(meetingKey: String, autoStopAtMs: Long): Boolean {
             if (surfaces != null && !surfaces.isCurrent(workspaceId)) return false
             val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
-            RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs)
+            RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs, confirmedDealForOccurrence(meetingKey)?.brandId.orEmpty())
         }
     }, judge = gmailApi?.let(::CloudArmedEventJudge))
     val armedRevision: StateFlow<Long> = armedRecording.revision
@@ -402,10 +402,10 @@ class MissyRepository(
         withContext(Dispatchers.IO) { if (gmail?.connection?.value?.state == GmailConnectionStateUi.NOT_CONNECTED) vault.forgetMail() }
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
-    private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
+    internal val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
 
     /** 首頁資料的額外失效訊號：稍後／拿回來、或稍後到點時不必重開 App。 */
-    private val homeRevision = MutableStateFlow(0L)
+    internal val homeRevision = MutableStateFlow(0L)
     /** 跨品牌選案也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
     private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
     /** 歸案（確認、改選、開新案）也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
@@ -414,9 +414,9 @@ class MissyRepository(
     private val callMatchRevision = MutableStateFlow(0L)
     private fun bumpCallMatch() { callMatchRevision.bumpRevision() }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
-    private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
+    internal val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
-    private val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
+    internal val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
     private val briefRevision = deals?.brief?.revision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
@@ -552,7 +552,7 @@ class MissyRepository(
      * 畫面資料流的失效訊號；成功才更新畫面，暫時讀不到就保留上一份快照，
      * 等同一份訂閱的下一個訊號再試。
      */
-    private fun <T> snapshots(
+    internal fun <T> snapshots(
         vararg signals: Flow<*>,
         label: String,
         entityId: String,
@@ -575,7 +575,7 @@ class MissyRepository(
      * 待辦稍後只存到期時間，沒有 worker；首頁與詳情共用同一個慢速心跳，
      * 到點時兩邊用同一個時鐘來源各自重算。
      */
-    private val clockTick = MutableStateFlow(clock.nowMs()).also { tick ->
+    internal val clockTick = MutableStateFlow(clock.nowMs()).also { tick ->
         scope.launch(Dispatchers.Default) {
             while (true) {
                 delay(HOME_TICK_MILLIS)
@@ -1260,12 +1260,11 @@ class MissyRepository(
     }
 
     fun startRecording(meetingId: String = "", brandId: String = ""): String {
+        val resolvedBrand = brandId.ifBlank { if (meetingId.isNotBlank()) confirmedDealForOccurrence(meetingId)?.brandId.orEmpty() else "" }
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
         // 新的一次開始先把上一次留下的錯誤收掉，畫面才不會帶著舊訊息進新場。
         RecordingRuntime.clearErrorFor(workspaceId)
-        // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
-        // consent_version 欄位保留給舊資料與契約；沒有說明後，新錄音固定寫 0（沒有顯示過說明）。
-        RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, 0)
+        RecordingService.start(appContext, recordingId, workspaceId, meetingId, resolvedBrand, 0)
         return recordingId
     }
 
@@ -2099,7 +2098,7 @@ class MissyRepository(
             countdownLabel = NextEventFormat.countdown(event.startMs, nowMs),
             startClock = NextEventFormat.startClock(event.startMs, nowZone),
             calendarName = calendarName,
-            updated = state.updatedNext == event.occurrenceKey(),
+            updated = state.updatedNext == event.occurrenceKey(), dealLabel = confirmedDealForEvent(event)?.let { com.toptomcruise.missy.v2.designsystem.metaLine(listOf(it.brandName, it.dealName)).ifBlank { null } },
         )
     }
 

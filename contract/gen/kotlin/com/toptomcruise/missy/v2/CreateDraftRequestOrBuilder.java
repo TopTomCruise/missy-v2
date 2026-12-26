@@ -220,4 +220,24 @@ public interface CreateDraftRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getRevokePrivateDeletionIdBytes();
+
+  /**
+   * <pre>
+   * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+   * </pre>
+   *
+   * <code>string deal_id = 11 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+   * </pre>
+   *
+   * <code>string deal_id = 11 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
 }
