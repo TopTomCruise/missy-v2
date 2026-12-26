@@ -349,9 +349,11 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         // 第一次直接設定電話的陳怡君。
         click(hasTestTag("skip-always:$phoneCall"), scroll = true)
         awaitIdle { h.account.vault.callSkips.rules().size == 1 }
+        awaitIdle { presenter.ui.value.skipped.rules.size == 1 }
         assertEquals("陳怡君", h.account.vault.callSkips.rules().single().displayLabel)
 
         // 第二個同名（LINE）要先留只有本機看得到的稱呼；未輸入前主鈕停用。
+        compose.waitUntilAtLeastOneExists(hasTestTag("skip-always:$lineCall"), 5_000)
         click(hasTestTag("skip-always:$lineCall"), scroll = true)
         compose.waitUntilAtLeastOneExists(hasText("已經有一個「陳怡君」"), 5_000)
         compose.onNode(hasTestTag("skip-label-confirm")).assertIsNotEnabled()
