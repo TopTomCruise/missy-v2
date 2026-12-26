@@ -52,6 +52,7 @@ export type RouteName =
   | "draft_assign"
   | "brief_get"
   | "brief_action"
+  | "meeting_prep"
   | "chat_turn"
   | "brand_list"
   | "brand_create"

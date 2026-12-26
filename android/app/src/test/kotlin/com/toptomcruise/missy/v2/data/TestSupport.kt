@@ -415,6 +415,9 @@ class FakeCloudApi : CloudApi {
     /** 下一次補拉要丟 CancellationException（Worker 被換掉、App 被關）：記號要留著等重開再補。 */
     var getDraftCancels: Boolean = false
     var getDraftCalls: Int = 0
+    var meetingPrepHandler: (suspend (com.toptomcruise.missy.v2.MeetingPrepRequest) -> com.toptomcruise.missy.v2.MeetingPrepResponse)? = null
+    override suspend fun meetingPrep(request: com.toptomcruise.missy.v2.MeetingPrepRequest): com.toptomcruise.missy.v2.MeetingPrepResponse =
+        meetingPrepHandler?.invoke(request) ?: super.meetingPrep(request)
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
@@ -1067,6 +1070,7 @@ class FakeCloudApi : CloudApi {
         val segmentCount: Int,
         val missingRanges: List<TimeRange>,
         val rememberedTerms: List<String> = emptyList(),
+        val dealId: String = "",
     )
 
     data class UploadCall(
@@ -1135,10 +1139,11 @@ class FakeCloudApi : CloudApi {
         missingRanges: List<TimeRange>,
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
+        dealId: String,
     ): Draft {
         failIfExpired()
         draftCalls += DraftCall(
-            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
+            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms, dealId,
         )
         draftFailure?.let { throw it }
         return draft ?: error("沒有設定草稿")

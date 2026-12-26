@@ -3,6 +3,7 @@ import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpda
 import { BRIEF_SYSTEM, buildBriefUserMessage, readBriefPicks } from "../briefPlan";
 import { buildImportUserMessage, importSystem, readImportPlan } from "../brandImport";
 import { buildOpportunityUserMessage, OPPORTUNITY_SYSTEM, readOpportunityPicks } from "../importOpportunities";
+import { buildMeetingPrepUserMessage, MEETING_PREP_SYSTEM, readMeetingPrepOutput } from "../meetingPrepPlan";
 import { MAIL_JUDGE_SYSTEM, buildMailJudgeUserMessage, readMailJudgement } from "../mailJudgement";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -15,7 +16,7 @@ import {
   type TokenUsage,
 } from "../draftProtocol";
 import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
-  MailJudgeClient, LlmClient, LlmFailure, LlmResult } from "./llm";
+  MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
 import type { ZdrEndpoint } from "./zdr";
 
 /**
@@ -607,6 +608,9 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
     },
     async importOpportunities(request) {
       return single(OPPORTUNITY_SYSTEM, buildOpportunityUserMessage(request.today, request.candidates), readOpportunityPicks);
+    },
+    async meetingPrep(request) {
+      return single(MEETING_PREP_SYSTEM, buildMeetingPrepUserMessage(request), readMeetingPrepOutput);
     },
     async dealUpdate(request) {
       const user = buildDealUpdateUserMessage(request.context, request.inputText);

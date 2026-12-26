@@ -42,6 +42,7 @@ private static final long serialVersionUID = 0L;
     rememberedTerms_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
     revokePrivateDeletionId_ = "";
+    dealId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -424,6 +425,53 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int DEAL_ID_FIELD_NUMBER = 11;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealId_ = "";
+  /**
+   * <pre>
+   * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+   * </pre>
+   *
+   * <code>string deal_id = 11 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  @java.lang.Override
+  public java.lang.String getDealId() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+   * </pre>
+   *
+   * <code>string deal_id = 11 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealIdBytes() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -467,6 +515,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokePrivateDeletionId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 10, revokePrivateDeletionId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 11, dealId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -518,6 +569,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokePrivateDeletionId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(10, revokePrivateDeletionId_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(11, dealId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -555,6 +609,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getRememberedTermsList())) return false;
     if (!getRevokePrivateDeletionId()
         .equals(other.getRevokePrivateDeletionId())) return false;
+    if (!getDealId()
+        .equals(other.getDealId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -595,6 +651,8 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + REVOKE_PRIVATE_DELETION_ID_FIELD_NUMBER;
     hash = (53 * hash) + getRevokePrivateDeletionId().hashCode();
+    hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDealId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -767,6 +825,7 @@ private static final long serialVersionUID = 0L;
       rememberedTerms_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
       revokePrivateDeletionId_ = "";
+      dealId_ = "";
       return this;
     }
 
@@ -850,6 +909,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000200) != 0)) {
         result.revokePrivateDeletionId_ = revokePrivateDeletionId_;
+      }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.dealId_ = dealId_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -955,6 +1017,11 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000200;
         onChanged();
       }
+      if (!other.getDealId().isEmpty()) {
+        dealId_ = other.dealId_;
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1050,6 +1117,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000200;
               break;
             } // case 82
+            case 90: {
+              dealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2267,6 +2339,98 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       revokePrivateDeletionId_ = value;
       bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dealId_ = "";
+    /**
+     * <pre>
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * </pre>
+     *
+     * <code>string deal_id = 11 [json_name = "dealId"];</code>
+     * @return The dealId.
+     */
+    public java.lang.String getDealId() {
+      java.lang.Object ref = dealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * </pre>
+     *
+     * <code>string deal_id = 11 [json_name = "dealId"];</code>
+     * @return The bytes for dealId.
+     */
+    public com.google.protobuf.ByteString
+        getDealIdBytes() {
+      java.lang.Object ref = dealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * </pre>
+     *
+     * <code>string deal_id = 11 [json_name = "dealId"];</code>
+     * @param value The dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealId_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * </pre>
+     *
+     * <code>string deal_id = 11 [json_name = "dealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealId() {
+      dealId_ = getDefaultInstance().getDealId();
+      bitField0_ = (bitField0_ & ~0x00000400);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * </pre>
+     *
+     * <code>string deal_id = 11 [json_name = "dealId"];</code>
+     * @param value The bytes for dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealId_ = value;
+      bitField0_ |= 0x00000400;
       onChanged();
       return this;
     }

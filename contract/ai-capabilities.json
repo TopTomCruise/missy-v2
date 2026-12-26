@@ -762,6 +762,15 @@
       ]
     },
     {
+      "action": "meetingPrep.generate",
+      "ai": "supported",
+      "noPhoneEntry": "由手機首頁下一場點進會前準備時呼叫。",
+      "evidence": "MEETING_PREP_SYSTEM（cloud/src/meetingPrepPlan.ts）只依行程標題與本帳號資料建議商機、彙整「上次談到哪」與排序問項；POST /v1/meeting-prep 不寫入資料庫。",
+      "sources": [
+        "cloud:POST /v1/meeting-prep"
+      ]
+    },
+    {
       "action": "action.undo",
       "ai": "human-only",
       "reason": "4 秒復原共用入口由使用者按；AI 不代按。",

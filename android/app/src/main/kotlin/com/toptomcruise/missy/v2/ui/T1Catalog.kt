@@ -115,7 +115,7 @@ fun T1CatalogScreen(
                                     T1Screen.BrandList -> BrandListScreen(ui, actions)
                                     T1Screen.Brand -> BrandScreen(ui, actions)
                                     T1Screen.Deal -> DealScreen(ui, actions)
-                                    T1Screen.Skipped -> SkippedCallsScreen(ui, actions)
+                                    T1Screen.Skipped -> SkippedCallsScreen(ui, actions); T1Screen.MeetingPrep -> Unit
                                 }
                             }
                         }

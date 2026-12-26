@@ -689,6 +689,7 @@ private fun NextMeetingCard(
                     Modifier
                 },
             )
+            .clickable(role = Role.Button, onClickLabel = "看會前準備") { actions.openMeetingPrep(event.occurrenceKey) }
             .padding(MissySpacing.cardPadding)
             .testTag(if (event.updated) "home-next-card:updated" else "home-next-card"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
@@ -713,6 +714,9 @@ private fun NextMeetingCard(
             if (event.updated) {
                 Chip("已更新", MissyColors.sunken, MissyColors.textPrimary, icon = Icons.Rounded.Check)
             }
+        }
+        event.dealLabel?.let { label ->
+            T1Text(label, MissyType.meta, MissyColors.textSecondary, modifier = Modifier.testTag("home-next-deal"))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             if (!home.signedIn) {

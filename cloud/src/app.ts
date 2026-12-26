@@ -49,6 +49,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
+import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1058,6 +1059,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 由模型從這個帳號的既有品牌挑一個或提案；未歸時用錄音派生的穩定鍵（每場各自一個，重試同一個值）。
     const requestedBrandId = request.brandId === "" ? null : BrandId.parse(request.brandId);
     if (request.brandId !== "" && requestedBrandId === null) throw ApiError.badRequest("brandId 格式不正確");
+    const requestedDealId = request.dealId === "" ? null : DealId.parse(request.dealId); if (request.dealId !== "" && requestedDealId === null) throw ApiError.badRequest("dealId 格式不正確");
     const fallbackBrandId = brandIdFor(recordingId);
     if (request.transcript.length === 0 || request.transcript.every((segment) => segment.text.trim().length === 0)) {
       throw ApiError.badRequest("缺少逐字稿");
@@ -1147,9 +1149,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
 
       const result = await stub.createDraft(ctx, {
-        recordingId,
-        requestedBrandId,
-        fallbackBrandId,
+        recordingId, requestedBrandId, requestedDealId, fallbackBrandId,
         deviceId: ctx.deviceId,
         plan: drafted.value,
         startedAt: startedAt.toISOString(),
@@ -1399,6 +1399,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const receipt = await durableObject(c).applyBriefAction(workspace(c), c.req.param("itemId"), raw, deps.now());
     return jsonResponse(JSON.parse(receipt), 200);
   });
+  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));
 
   // ---------------------------------------------------------------- 案子
 

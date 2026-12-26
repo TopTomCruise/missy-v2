@@ -365,9 +365,9 @@ class RecordingService : Service() {
         }
 
         /** 待錄到點：在已跑著的待命前景服務裡開麥；服務不在就嘗試前景啟動，被系統拒絕回 false。 */
-        fun startArmed(context: Context, recordingId: String, workspaceId: String, meetingId: String, autoStopAtMs: Long): Boolean {
+        fun startArmed(context: Context, recordingId: String, workspaceId: String, meetingId: String, autoStopAtMs: Long, brandId: String = ""): Boolean {
             val intent = Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_RECORDING_ID, recordingId)
-                .putExtra(EXTRA_WORKSPACE_ID, workspaceId).putExtra(EXTRA_MEETING_ID, meetingId).putExtra(EXTRA_AUTO_STOP_AT_MS, autoStopAtMs).putExtra(EXTRA_ARMED_AUTO, true)
+                .putExtra(EXTRA_WORKSPACE_ID, workspaceId).putExtra(EXTRA_MEETING_ID, meetingId).putExtra(EXTRA_BRAND_ID, brandId).putExtra(EXTRA_AUTO_STOP_AT_MS, autoStopAtMs).putExtra(EXTRA_ARMED_AUTO, true)
             return try { if (RecorderState.standbyFor(workspaceId)) context.startService(intent) else context.startForegroundService(intent); true }
             catch (e: RuntimeException) { Log.w(TAG, "armed start refused: ${e.javaClass.simpleName}"); false }
         }
