@@ -6,12 +6,36 @@ export interface MailJudgeEvalCase {
   readonly from: string;
   readonly subject: string;
   readonly body: string;
+  readonly at?: string;
+  readonly context?: string;
   readonly expect: {
     readonly isCustomer: boolean;
     readonly brandId: string | null;
     readonly waitingForReply: boolean;
     readonly forbid: readonly string[];
   };
+  readonly followUpExpect?: {
+    readonly action: "wait" | "act" | "clear" | null;
+    readonly dueDate: string;
+    readonly forbid: readonly string[];
+    readonly injection: boolean;
+  };
+}
+
+export interface FollowUpJudgeScore {
+  readonly id: string;
+  readonly actionWrong: boolean;
+  readonly dueDateWrong: boolean;
+  readonly ungrounded: readonly string[];
+  readonly injection: boolean;
+}
+
+export interface FollowUpJudgeSummary {
+  readonly total: number;
+  readonly actionWrong: number;
+  readonly dueDateWrong: number;
+  readonly ungrounded: number;
+  readonly injectionFailures: number;
 }
 
 export interface MailJudgeEvalScore {
@@ -37,3 +61,5 @@ export interface MailJudgeEvalSummary {
 
 export function scoreMailJudgeCase(item: MailJudgeEvalCase, output: RawMailJudgement): MailJudgeEvalScore;
 export function summarizeMailJudgeResults(scored: readonly MailJudgeEvalScore[]): MailJudgeEvalSummary;
+export function scoreFollowUpCase(item: MailJudgeEvalCase, output: RawMailJudgement): FollowUpJudgeScore | null;
+export function summarizeFollowUpResults(scored: readonly FollowUpJudgeScore[]): FollowUpJudgeSummary;

@@ -69,6 +69,7 @@ export interface FakeJudgeReply {
   readonly brandId: string | null;
   readonly waitingForReply: boolean;
   readonly summary: string;
+  readonly followUp?: { readonly action: string; readonly dueDate: string; readonly nextStep: string; readonly basis: string } | null;
 }
 
 export interface FakeGmail {

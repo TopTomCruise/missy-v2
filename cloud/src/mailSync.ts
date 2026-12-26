@@ -18,6 +18,8 @@ import { gmailGet, googleOAuthClient, type GmailReply } from "./google";
 import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
+import { taipeiDay } from "./chatLookups";
+import { followUpContextFor } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
 import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
 import {
@@ -418,6 +420,9 @@ async function handleInboxMessage(
   const inCircle = true;
 
   const brands = listBrandsForJudge(sql);
+  const followUpBrand = contacts.length === 1 ? contacts[0]!.brandId : "";
+  const followUpContext = followUpBrand === "" ? "" : followUpContextFor(sql, followUpBrand);
+  const mailDate = taipeiDay.format(mail.receivedMs);
   const judged = await host.judge(
     {
       senderEmail: mail.senderEmail,
@@ -426,6 +431,8 @@ async function handleInboxMessage(
       body: mail.body,
       brands,
       contactBrandCount: contacts.length,
+      mailDate,
+      followUpContext,
     },
     nowMs,
   );
@@ -454,6 +461,7 @@ async function handleInboxMessage(
               brandId: contacts.length === 1 ? contacts[0]!.brandId : null,
               waitingForReply: false,
               summary: "",
+              followUp: null,
             },
             contacts,
             true,
@@ -475,6 +483,7 @@ async function handleInboxMessage(
       fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
       canNotify,
       fallbackExcerpt: excerptOf(mail),
+      followUpMaterial: `${mailDate}\n${mail.subject}\n${mail.body}\n${followUpContext}`,
     });
     if (judgement.isCustomer) {
       recordJudgedMail(sql, mail, judgement, contacts, inCircle);

@@ -20,6 +20,7 @@ import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage, readClose } from "./dealExpectedClose";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
+import { briefFollowUp, followUpFingerprint } from "./mailFollowUp";
 import { sentNoReplyDaysForDeal } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
 
@@ -202,6 +203,9 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
     histories.set(brandId, history);
     const lastContact = contacts.get(brandId) ?? "";
     const expectedClose = readClose(sql, dealId).date ?? "";
+    const closePassedDays = expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0;
+    const liveFollowUp = briefFollowUp(sql, brandId, dealId, today);
+    if (liveFollowUp !== null && !liveFollowUp.due && todos.length === 0 && closePassedDays === 0) return [];
     return [{
       dealId,
       brandId,
@@ -211,7 +215,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       lastContact,
       quietDays: lastContact === "" ? null : daysBetween(lastContact, today),
       expectedClose,
-      closePassedDays: expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0,
+      closePassedDays,
       todos,
       records: history
         .filter((entry) => (entry.dealId === dealId || entry.dealId === "") && KIND_LABELS[entry.kind] !== undefined)
@@ -221,9 +225,12 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       removed: removedRecently(sql, dealId, nowMs),
       carried: carried.get(dealId) ?? "",
       sentNoReplyDays: workspaceId === "" ? null : sentNoReplyDaysForDeal(sql, workspaceId, dealId, today),
+      followUp: liveFollowUp !== null && liveFollowUp.due ? liveFollowUp : null,
+      followUpUpcoming: liveFollowUp !== null && !liveFollowUp.due ? liveFollowUp.dueDate : "",
     }];
   });
   const urgency = (candidate: BriefCandidate): number =>
+    (candidate.followUp != null ? 2_000_000 : 0) +
     (candidate.carried !== "" ? 1_000_000 : 0) +
     Math.max(0, ...candidate.todos.map((todo) => todo.overdueDays)) * 1000 +
     (candidate.quietDays ?? 0);
@@ -277,7 +284,11 @@ function live(sql: SqlExecutor, item: ItemRow, contacts: ReadonlyMap<string, str
   const brandId = textOf(deal, "brand_id");
   let nextStep = item.nextStep;
   if (item.todoId === "") {
-    if (dealBasis(sql, item.dealId, contacts.get(brandId) ?? "", nowMs) !== item.basis) return null;
+    if (item.basis.includes('"followUp"')) {
+      const current = briefFollowUp(sql, brandId, item.dealId, briefDay(nowMs));
+      if (current === null || !current.due || JSON.stringify({ followUp: followUpFingerprint(current) }) !== item.basis) return null;
+      nextStep = current.nextStep;
+    } else if (dealBasis(sql, item.dealId, contacts.get(brandId) ?? "", nowMs) !== item.basis) return null;
   } else {
     const todo = openTodos(sql, item.dealId, nowMs).find((candidate) => candidate.todoId === item.todoId);
     if (todo === undefined || todo.snoozed || JSON.stringify({ state: todo.state, due: todo.due }) !== item.basis) return null;
@@ -316,7 +327,11 @@ export function storeBrief(sql: SqlExecutor, picks: readonly BriefPick[], candid
     if (candidate === undefined) return;
     const todo = openTodos(sql, pick.dealId, nowMs).find((item) => item.todoId === pick.todoId);
     const basis =
-      todo === undefined ? dealBasis(sql, pick.dealId, candidate.lastContact, nowMs) : JSON.stringify({ state: todo.state, due: todo.due });
+      todo === undefined
+        ? candidate.followUp != null
+          ? JSON.stringify({ followUp: followUpFingerprint(candidate.followUp) })
+          : dealBasis(sql, pick.dealId, candidate.lastContact, nowMs)
+        : JSON.stringify({ state: todo.state, due: todo.due });
     sql.exec(
       `INSERT INTO morning_brief_item (item_id, day, rank, deal_id, reason, next_step, todo_id, basis_json, state)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open')`,

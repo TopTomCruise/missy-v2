@@ -1,0 +1,583 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { materializeMailJudgement, type RawMailJudgement } from "../src/mailJudgement";
+import { migrate, type SqlExecutor } from "../src/migrations";
+import { collectCandidates } from "../src/morningBrief";
+import { mailSetup, type FakeMail } from "./mail-support";
+import { at, stubModel } from "./morning-brief-support";
+import { call, makeApp, storageContains, tokenFor, uniqueWorkspace } from "./support";
+
+/** 票 #474：客戶回信後輪到誰跟進、為什麼是今天、可做什麼；沒有新信到約定日也要重看。 */
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(at("2030-03-07T22:00:00"));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+type Context = Awaited<ReturnType<typeof mailSetup>>;
+
+interface BriefItem {
+  itemId: string;
+  dealId: string;
+  brandName: string;
+  reason: string;
+  nextStep: string;
+  todo?: { todoId: string; text: string };
+}
+
+interface BriefJson {
+  day: string;
+  items?: BriefItem[];
+  pendingMails?: unknown[];
+}
+
+interface WaitingJson {
+  mails?: { mailId: string }[];
+}
+
+const rows = async <T>(context: Context, sql: string, ...args: (string | number)[]) =>
+  runInDurableObject(context.stub, (_instance, state) =>
+    (state.storage.sql as unknown as SqlExecutor).exec(sql, ...args).toArray() as T[],
+  );
+
+const brief = async (context: Context) => {
+  const result = await call<BriefJson>(context.app, "GET", "/v1/brief", { token: context.token });
+  if (result.status !== 200) throw new Error(`讀早報失敗 ${result.status}`);
+  return result.body;
+};
+
+const waiting = async (context: Context) =>
+  (await call<WaitingJson>(context.app, "GET", "/v1/mails/waiting", { token: context.token })).body.mails ?? [];
+
+/** 一家品牌、一個商機、一位已核實回過信的聯絡人；Gmail 連好但還沒讀信。 */
+async function customer() {
+  const context = await mailSetup();
+  const deal = await context.deal("山霧美業", "會員系統");
+  await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
+  return { context, ...deal };
+}
+
+const reply = (id: string, body: string, time: string, threadId = "th_1"): FakeMail => ({
+  id,
+  threadId,
+  at: time,
+  from: "Amy <amy@mist.example>",
+  subject: "Re: 方案",
+  text: body,
+});
+
+const sentTo = (id: string, time: string, threadId = "th_1"): FakeMail => ({
+  id,
+  threadId,
+  at: time,
+  from: "tom@qinghe.example",
+  labels: ["SENT"],
+  headers: { To: "amy@mist.example" },
+});
+
+const followUp = (action: "wait" | "act" | "clear", dueDate: string, nextStep: string, basis: string) => ({
+  action,
+  dueDate,
+  nextStep,
+  basis,
+});
+
+
+/** 早報與讀信共用一個 fetch：Google／讀信判斷走假 Gmail，其他模型呼叫（今天先追）走假模型。 */
+function routeBrief(gmailFetch: typeof fetch, reply: () => readonly { dealId: string; reason: string; nextStep: string }[]) {
+  const model = stubModel(reply);
+  const briefFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (/googleapis\.com/.test(String(input))) return gmailFetch(input, init);
+    const body = String(init?.body ?? "");
+    if (body.includes("isCustomer")) return gmailFetch(input, init);
+    return briefFetch(input, init);
+  });
+  return model;
+}
+
+/** 週五早上先排好每天的早報（不先連 Gmail）。 */
+async function scheduleBrief(context: Context) {
+  vi.setSystemTime(at("2030-03-07T22:00:00"));
+  await brief(context);
+}
+
+/** 早上 06:31 讓既有鬧鐘跑一次：先讀信再整理今天先追。 */
+async function morningAlarm(context: Context, day: string) {
+  vi.setSystemTime(at(`${day}T06:31:00`));
+  await context.read();
+  vi.setSystemTime(at(`${day}T08:00:00`));
+}
+
+async function createTodo(context: Context, dealId: string, text: string, dueDate: string): Promise<string> {
+  const result = await call<{ todo: { todoId: string } }>(context.app, "POST", `/v1/deals/${dealId}/todos`, {
+    token: context.token,
+    json: { mutation: context.mutation(dealId), text, due_date: dueDate },
+  });
+  if (result.status !== 200) throw new Error(`建待辦失敗 ${result.status}`);
+  return result.body.todo.todoId;
+}
+
+describe("#474 週五說下週一再聊：週五先等，週一沒新信仍提醒", () => {
+  it("週五、週六、週日不催；週一仍未約，模型沒挑也會因為今天到期進今天先追", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    const model = routeBrief(context.gmail.fetch, () => []);
+
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("fri_promise", "我們先內部討論，下週一再聊。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "先內部討論，下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認是否已約好時間", "對方說先內部討論，下週一再聊"),
+    });
+    await context.read();
+
+    expect(await rows(context, "SELECT brand_id, due_date, action, next_step FROM mail_followup WHERE action != 'clear'")).toEqual([
+      { brand_id: expect.any(String), due_date: "2030-03-11", action: "wait", next_step: "確認是否已約好時間" },
+    ]);
+    // 週五 10:00 讀到信、整理當天早報：還沒到約定日，不進候選。
+    vi.setSystemTime(at("2030-03-08T10:05:00"));
+    expect((await brief(context)).items ?? []).toEqual([]);
+    expect(model.prompts.some((prompt) => prompt.includes("今天先等"))).toBe(false);
+
+    await morningAlarm(context, "2030-03-09");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    await morningAlarm(context, "2030-03-10");
+    expect((await brief(context)).items ?? []).toEqual([]);
+
+    // 週一完全沒有新信，鬧鐘照常只跑既有時段，沒有再叫一次模型判斷信。
+    const judgeBefore = context.gmail.judgeCalls.length;
+    await morningAlarm(context, "2030-03-11");
+    expect(context.gmail.judgeCalls.length).toBe(judgeBefore);
+    const monday = await brief(context);
+    expect(monday.day).toBe("2030-03-11");
+    expect(monday.items).toHaveLength(1);
+    expect(monday.items?.[0]).toMatchObject({ dealId, brandName: "山霧美業", nextStep: "確認是否已約好時間" });
+    expect(monday.items?.[0]?.reason).toContain("今天");
+    expect(monday.items?.[0]?.reason).toContain("下週一再聊");
+    expect(await waiting(context)).toEqual([]);
+  });
+
+  it("同一份早報重讀、同一封信重播都不重複出現或重複判斷", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("fri_replay", "下週一再聊。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊"),
+    });
+    await context.read();
+    const calls = context.gmail.judgeCalls.length;
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    const once = await brief(context);
+    await brief(context);
+    expect((await brief(context)).items).toHaveLength(1);
+    expect(once.items).toHaveLength(1);
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toHaveLength(1);
+    expect(context.gmail.judgeCalls.length).toBe(calls);
+  });
+});
+
+describe("#474 週日已約、取消或改期：週一不催，改期跟新時間", () => {
+  async function fridayPromise() {
+    const made = await customer();
+    await scheduleBrief(made.context);
+    routeBrief(made.context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await made.context.connect();
+    made.context.gmail.mails = [reply("fri_base", "先內部討論，下週一再聊。", "2030-03-08T09:30:00")];
+    made.context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊"),
+    });
+    await made.context.read();
+    return made;
+  }
+
+  it.each([
+    ["已約好", "已跟同事約好，謝謝", followUp("clear", "", "", ""), null],
+    ["取消", "這個合作先取消，不用再聯絡。", followUp("clear", "", "", ""), null],
+  ])("週日%s：週一不催", async (_label, body, update, due) => {
+    const { context } = await fridayPromise();
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    context.gmail.mails.push(reply("sun_update", body, "2030-03-10T09:50:00"));
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: body.slice(0, 20),
+      followUp: update,
+    });
+    await context.read();
+    expect(await rows(context, "SELECT due_date FROM mail_followup WHERE action != 'clear'")).toEqual(due === null ? [] : [{ due_date: due }]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("週日改到週三：週一不催，週三跟新時間提醒", async () => {
+    const { context } = await fridayPromise();
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    context.gmail.mails.push(reply("sun_move", "改到週三再聊。", "2030-03-10T09:50:00"));
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "改到週三再聊",
+      followUp: followUp("wait", "2030-03-13", "週三確認時間", "改到週三再聊"),
+    });
+    await context.read();
+    expect(await rows(context, "SELECT due_date, next_step FROM mail_followup WHERE action != 'clear'")).toEqual([
+      { due_date: "2030-03-13", next_step: "週三確認時間" },
+    ]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    await morningAlarm(context, "2030-03-12");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    await morningAlarm(context, "2030-03-13");
+    const wed = await brief(context);
+    expect(wed.items).toHaveLength(1);
+    expect(wed.items?.[0]?.nextStep).toBe("週三確認時間");
+    expect(wed.items?.[0]?.reason).toContain("週三再聊");
+  });
+});
+
+describe("#474 亂序處理：較新的取消不會被較舊的承諾蓋掉", () => {
+  it("同一輪先處理週日取消、再處理週五下週一再聊：清掉後不會補回來", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [
+      reply("a_sun_clear", "已跟同事約好，謝謝。", "2030-03-10T09:50:00"),
+      reply("b_fri_wait", "先內部討論，下週一再聊。", "2030-03-08T09:30:00"),
+    ];
+    context.gmail.judge = (input) =>
+      input.includes("已跟同事約好")
+        ? { isCustomer: true, brandId: null, waitingForReply: false, summary: "已約好", followUp: followUp("clear", "", "", "") }
+        : {
+            isCustomer: true,
+            brandId: null,
+            waitingForReply: false,
+            summary: "下週一再聊",
+            followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊"),
+          };
+    await context.read();
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    expect(await rows(context, "SELECT action FROM mail_followup")).toEqual([{ action: "clear" }]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+});
+
+describe("#474 我答應今天補報價：客戶只回謝謝仍提醒，已交付不催", () => {
+  async function promisedQuote() {
+    const made = await customer();
+    await scheduleBrief(made.context);
+    routeBrief(made.context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-10T20:00:00"));
+    await made.context.connect();
+    made.context.gmail.mails = [reply("sun_ask", "請你明天補報價，謝謝。", "2030-03-10T19:30:00")];
+    made.context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "請明天補報價",
+      followUp: followUp("act", "2030-03-11", "補報價", "客戶請你明天補報價"),
+    });
+    await made.context.read();
+    return made;
+  }
+
+  it("週一客戶只回謝謝且已讀：仍放進今天先追，下一步是補報價", async () => {
+    const { context, dealId } = await promisedQuote();
+    vi.setSystemTime(at("2030-03-11T05:55:00"));
+    context.gmail.mails.push({ ...reply("mon_thanks", "謝謝", "2030-03-11T05:50:00"), labels: ["INBOX"] });
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "謝謝",
+      followUp: null,
+    });
+    await morningAlarm(context, "2030-03-11");
+    const monday = await brief(context);
+    expect(monday.items).toHaveLength(1);
+    expect(monday.items?.[0]).toMatchObject({ dealId, nextStep: "補報價" });
+    expect(monday.items?.[0]?.reason).toContain("今天");
+    expect(await waiting(context)).toEqual([]);
+  });
+
+  it("既有紀錄寫著答應今天補報價、客戶只回謝謝：讀信看得到紀錄並提醒", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-10T20:00:00"));
+    await context.connect();
+    const noted = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token,
+      json: { mutation: context.mutation(dealId), text: "答應客戶明天補報價", occurred_on: "2030-03-10" },
+    });
+    expect(noted.status).toBe(200);
+    context.gmail.mails = [reply("sun_thanks", "謝謝", "2030-03-10T19:50:00")];
+    context.gmail.judge = (input) => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "謝謝",
+      followUp: input.includes("答應客戶明天補報價") ? followUp("act", "2030-03-11", "補報價", "紀錄說答應明天補報價") : null,
+    });
+    await context.read();
+    expect(context.gmail.judgeCalls[0]).toContain("答應客戶明天補報價");
+    await morningAlarm(context, "2030-03-11");
+    const monday = await brief(context);
+    expect(monday.items).toHaveLength(1);
+    expect(monday.items?.[0]).toMatchObject({ dealId, nextStep: "補報價" });
+  });
+
+  it("已寄出交付證據（同串寄件在承諾之後）：週一不催", async () => {
+    const { context } = await promisedQuote();
+    vi.setSystemTime(at("2030-03-10T21:00:00"));
+    context.gmail.mails.push(sentTo("sun_sent_quote", "2030-03-10T20:30:00"));
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("已完成同一件待辦（補報價）：不重提，也不留舊追蹤", async () => {
+    const { context, dealId } = await promisedQuote();
+    const todoId = await createTodo(context, dealId, "補報價", "2030-03-11");
+    const done = await call(context.app, "POST", `/v1/todos/${todoId}/actions`, {
+      token: context.token,
+      json: { mutation: context.mutation(todoId, "1"), kind: "TODO_ACTION_KIND_COMPLETE" },
+    });
+    expect(done.status).toBe(200);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+  });
+});
+
+describe("#474 今天先追模型捏造內容：改寫成約定的事實句", () => {
+  it("模型寫了不存在的人名與金額，卡片仍用約定的下一步與保守事實句", async () => {
+    const { context, dealId } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => [{ dealId, reason: "王董今天要跟進", nextStep: "匯款 300 萬" }]);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("fri_made_up", "下週一再聊。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認是否已約好時間", "下週一再聊"),
+    });
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    const monday = await brief(context);
+    expect(monday.items).toHaveLength(1);
+    expect(monday.items?.[0]?.reason).not.toContain("王董");
+    expect(monday.items?.[0]?.nextStep).not.toContain("300");
+    expect(monday.items?.[0]?.nextStep).toBe("確認是否已約好時間");
+    expect(monday.items?.[0]?.reason).toContain("下週一再聊");
+  });
+});
+
+describe("#474 資料不足、離線與失敗不可把未知當成已處理", () => {
+  it("模型沒給日期或給了怪日期：不猜、不建立追蹤", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [
+      reply("no_date", "下週再看看。", "2030-03-08T09:30:00"),
+      reply("bad_date", "下週三再聊。", "2030-03-08T09:40:00", "th_2"),
+    ];
+    context.gmail.judge = (input) =>
+      input.includes("下週再看看")
+        ? { isCustomer: true, brandId: null, waitingForReply: false, summary: "再看看", followUp: followUp("wait", "", "再看看", "再看看") }
+        : { isCustomer: true, brandId: null, waitingForReply: false, summary: "下週三", followUp: followUp("wait", "2030-02-30", "聯絡", "下週三再聊") };
+    await context.read();
+    await morningAlarm(context, "2030-03-11");
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    expect((await brief(context)).items ?? []).toEqual([]);
+  });
+
+  it("週日模型失敗時不動舊承諾；之後補查成功才改期", async () => {
+    const { context } = await customer();
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [reply("fri_hold", "下週一再聊。", "2030-03-08T09:30:00")];
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊"),
+    });
+    await context.read();
+
+    vi.setSystemTime(at("2030-03-10T12:00:00"));
+    context.gmail.mails.push(reply("sun_late", "改到週三再聊。", "2030-03-10T11:50:00"));
+    let fail = true;
+    context.gmail.judge = () =>
+      fail ? null : { isCustomer: true, brandId: null, waitingForReply: false, summary: "改週三", followUp: followUp("wait", "2030-03-13", "週三確認", "改到週三再聊") };
+    await context.read();
+    // 判斷失敗：舊約定還留著，沒有被清掉。
+    expect(await rows(context, "SELECT due_date FROM mail_followup WHERE action != 'clear'")).toEqual([{ due_date: "2030-03-11" }]);
+    expect(await rows(context, "SELECT message_id FROM mail_seen WHERE message_id = 'sun_late'")).toEqual([]);
+
+    // 斷網恢復後同一個佇列補查成功：改期到週三。
+    vi.setSystemTime(at("2030-03-10T12:15:00"));
+    fail = false;
+    await context.read();
+    expect(await rows(context, "SELECT due_date, next_step FROM mail_followup WHERE action != 'clear'")).toEqual([
+      { due_date: "2030-03-13", next_step: "週三確認" },
+    ]);
+    await morningAlarm(context, "2030-03-11");
+    expect((await brief(context)).items ?? []).toEqual([]);
+    await morningAlarm(context, "2030-03-13");
+    expect((await brief(context)).items).toHaveLength(1);
+  });
+});
+
+describe("#474 沿用 #473 資格、隱私與帳號隔離", () => {
+  it("陌生首信即使模型給了 followUp 也不記錄、不送模型", async () => {
+    const context = await mailSetup();
+    await context.deal("山霧美業", "會員系統");
+    await scheduleBrief(context);
+    routeBrief(context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await context.connect();
+    context.gmail.mails = [
+      { id: "stranger", threadId: "th_s", at: "2030-03-08T09:30:00", from: "陌生人 <x@new.example>", text: "下週一聊，請給我報價" },
+    ];
+    context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: true,
+      summary: "下週一聊",
+      followUp: followUp("wait", "2030-03-11", "聯絡", "下週一聊"),
+    });
+    await context.read();
+    expect(context.gmail.judgeCalls).toEqual([]);
+    expect(await rows(context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    expect(await waiting(context)).toEqual([]);
+  });
+
+  it("不捏造人名、日期、承諾或原話；不安全內容換成保守事實句", () => {
+    const raw: RawMailJudgement = {
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "詢問方案",
+      followUp: followUp("act", "2030-03-11", "王董今天匯 300 萬到帳戶", "客戶說「已簽約」"),
+    };
+    const clean = materializeMailJudgement(raw, {
+      brands: [{ brandId: "brand_mist", name: "山霧美業" }],
+      fixedBrandId: "brand_mist",
+      canNotify: false,
+      fallbackExcerpt: "詢問方案",
+      followUpMaterial: "信件日期：2030-03-08\n主旨：詢問方案\n本文：想請問方案內容。",
+    });
+    expect(clean.followUp).toMatchObject({ action: "act", dueDate: "2030-03-11" });
+    expect(clean.followUp?.nextStep).not.toContain("王董");
+    expect(clean.followUp?.nextStep).not.toContain("300");
+    expect(clean.followUp?.basis).not.toContain("已簽約");
+  });
+
+  it("跨帳號互不影響；中斷 Gmail 清掉追蹤與早報那張卡", async () => {
+    const first = await customer();
+    await scheduleBrief(first.context);
+    routeBrief(first.context.gmail.fetch, () => []);
+    vi.setSystemTime(at("2030-03-08T10:00:00"));
+    await first.context.connect();
+    first.context.gmail.mails = [reply("a_mail", "下週一再聊。", "2030-03-08T09:30:00")];
+    first.context.gmail.judge = () => ({
+      isCustomer: true,
+      brandId: null,
+      waitingForReply: false,
+      summary: "下週一再聊",
+      followUp: followUp("wait", "2030-03-11", "確認時間", "下週一再聊"),
+    });
+    await first.context.read();
+
+    const secondWorkspace = uniqueWorkspace("ws_other");
+    const secondToken = await tokenFor(secondWorkspace);
+    const app = makeApp();
+    const secondBrief = (await call<BriefJson>(app, "GET", "/v1/brief", { token: secondToken })).body;
+    expect(secondBrief.items ?? []).toEqual([]);
+
+    await morningAlarm(first.context, "2030-03-11");
+    expect((await brief(first.context)).items).toHaveLength(1);
+    await first.context.disconnect();
+    expect(await rows(first.context, "SELECT brand_id FROM mail_followup WHERE action != 'clear'")).toEqual([]);
+    expect((await brief(first.context)).items ?? []).toEqual([]);
+    expect(await storageContains(first.context.workspace, "下週一再聊")).toBe(false);
+    expect(await storageContains(first.context.workspace, "確認時間")).toBe(false);
+  });
+});
+
+describe("#474 模型回傳格式與模擬評測對照", () => {
+  it("舊模型沒給 followUp 仍相容；clear 清掉；有日期才收", () => {
+    const base = { brands: [{ brandId: "brand_mist", name: "山霧美業" }], fixedBrandId: "brand_mist", canNotify: false, fallbackExcerpt: "x" };
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: true, summary: "問報價" }, base).followUp).toBeNull();
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("clear", "", "", "") }, base).followUp)
+      .toEqual({ action: "clear", dueDate: "", nextStep: "", basis: "" });
+    expect(materializeMailJudgement({ isCustomer: true, brandId: null, waitingForReply: false, summary: "x", followUp: followUp("wait", "下週一", "等", "等") }, base).followUp).toBeNull();
+  });
+
+  it("升級 v33 → v34 建立追蹤表，保留既有資料，中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace("ws_followup_v34");
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      for (const table of sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[]) {
+        sql.exec(`DROP TABLE "${table.name}"`);
+      }
+      const atV33 = migrate(sql, 33);
+      sql.exec(
+        `INSERT INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary, pre_upgrade)
+         VALUES ('keep_mail', 'brand_a', 'deal_a', 'a@b.example', 'A', 1000, '2030-03-08', '舊往來', 0, 'th_a', '舊摘要', 0)`,
+      );
+      const atLatest = migrate(sql);
+      const table = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_followup'").toArray();
+      sql.exec("DELETE FROM schema_migration WHERE version = 34");
+      const rerun = migrate(sql);
+      const mail = sql.exec("SELECT message_id, excerpt FROM mail_record WHERE message_id = 'keep_mail'").one();
+      return { atV33, atLatest, table, rerun, mail };
+    });
+    expect(result.atV33).toBe(33);
+    expect(result.atLatest).toBe(34);
+    expect(result.table).toEqual([{ name: "mail_followup" }]);
+    expect(result.rerun).toBe(34);
+    expect(result.mail).toEqual({ message_id: "keep_mail", excerpt: "舊往來" });
+  });
+});

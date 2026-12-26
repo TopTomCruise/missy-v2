@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 
 interface Migration {
   readonly version: number;
@@ -669,32 +669,7 @@ const V31: readonly MigrationStep[] = [
 ];
 /** 票 #434：幫我盯著（watch_rule）。條件成立由程式算，不為了盯而定時叫模型。 */
 const V32: readonly MigrationStep[] = [
-  `CREATE TABLE IF NOT EXISTS watch_rule (
-     watch_id TEXT PRIMARY KEY,
-     brand_id TEXT NOT NULL,
-     deal_id TEXT NOT NULL DEFAULT '',
-     kind INTEGER NOT NULL,
-     state INTEGER NOT NULL,
-     quiet_days INTEGER NOT NULL DEFAULT 0,
-     target_date TEXT NOT NULL DEFAULT '',
-     time_of_day TEXT NOT NULL DEFAULT '',
-     contact_label TEXT NOT NULL DEFAULT '',
-     contact_id TEXT NOT NULL DEFAULT '',
-     any_sender INTEGER NOT NULL DEFAULT 0,
-     reminder_text TEXT NOT NULL DEFAULT '',
-     expires_on TEXT NOT NULL,
-     revision INTEGER NOT NULL,
-     created_at TEXT NOT NULL,
-     updated_at TEXT NOT NULL,
-     triggered_at_ms INTEGER NOT NULL DEFAULT 0,
-     trigger_title TEXT NOT NULL DEFAULT '',
-     trigger_body TEXT NOT NULL DEFAULT '',
-     trigger_mail_id TEXT NOT NULL DEFAULT '',
-     fallback_from_mail INTEGER NOT NULL DEFAULT 0,
-     moved_to_morning INTEGER NOT NULL DEFAULT 0,
-     settled_day TEXT NOT NULL DEFAULT '',
-     previous_json TEXT NOT NULL DEFAULT ''
-   )`,
+  `CREATE TABLE IF NOT EXISTS watch_rule (watch_id TEXT PRIMARY KEY, brand_id TEXT NOT NULL, deal_id TEXT NOT NULL DEFAULT '', kind INTEGER NOT NULL, state INTEGER NOT NULL, quiet_days INTEGER NOT NULL DEFAULT 0, target_date TEXT NOT NULL DEFAULT '', time_of_day TEXT NOT NULL DEFAULT '', contact_label TEXT NOT NULL DEFAULT '', contact_id TEXT NOT NULL DEFAULT '', any_sender INTEGER NOT NULL DEFAULT 0, reminder_text TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, triggered_at_ms INTEGER NOT NULL DEFAULT 0, trigger_title TEXT NOT NULL DEFAULT '', trigger_body TEXT NOT NULL DEFAULT '', trigger_mail_id TEXT NOT NULL DEFAULT '', fallback_from_mail INTEGER NOT NULL DEFAULT 0, moved_to_morning INTEGER NOT NULL DEFAULT 0, settled_day TEXT NOT NULL DEFAULT '', previous_json TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS watch_rule_state ON watch_rule (state)`,
   `CREATE INDEX IF NOT EXISTS watch_rule_brand ON watch_rule (brand_id)`,
   `CREATE INDEX IF NOT EXISTS watch_rule_deal ON watch_rule (deal_id)`,
@@ -714,6 +689,11 @@ const V33: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS mail_unverified_received ON mail_unverified (received_ms)`,
   `CREATE INDEX IF NOT EXISTS mail_unverified_sender ON mail_unverified (sender_email)`,
   `CREATE TABLE IF NOT EXISTS mail_backfill_state (id INTEGER PRIMARY KEY CHECK (id = 1), round INTEGER NOT NULL DEFAULT 0)`,
+];
+
+/** 票 #474（V34）：客戶回信後輪到誰跟進的約定日與下一步（只存短句，不存信件全文）。 */
+const V34: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS mail_followup (brand_id TEXT PRIMARY KEY, deal_id TEXT NOT NULL, thread_id TEXT NOT NULL DEFAULT '', source_message_id TEXT NOT NULL, source_ms INTEGER NOT NULL, action TEXT NOT NULL, due_date TEXT NOT NULL, next_step TEXT NOT NULL, basis TEXT NOT NULL, updated_ms INTEGER NOT NULL)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [
@@ -750,6 +730,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 31, statements: V31 },
   { version: 32, statements: V32 },
   { version: 33, statements: V33 },
+  { version: 34, statements: V34 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

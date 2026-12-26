@@ -3,7 +3,6 @@
  * （同一封只處理一次用），沒有寄件人、主旨或內容。帳號檢查在 WorkspaceDO。
  */
 import { create, toJson } from "@bufbuild/protobuf";
-
 import {
   PendingMailActionKind,
   PendingMailItemSchema,
@@ -23,6 +22,7 @@ import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
+import { applyMailFollowUp, clearFollowUpOnSent } from "./mailFollowUp";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -306,7 +306,7 @@ export function gmailExpiryNotice(sql: SqlExecutor, workspaceId: string, nowMs: 
  * 2. 回執裡存的整包商機：「上次聯絡」改回自己寫的紀錄那天，回執本身留著給重送。
  */
 function scrubMailDates(sql: SqlExecutor): void {
-  const read = "SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record)";
+  const read = "SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record UNION SELECT brand_id FROM mail_followup)";
   sql.exec(`DELETE FROM morning_brief_item WHERE state != 'snoozed' AND deal_id IN (${read})`);
   sql.exec(
     `UPDATE morning_brief_item SET reason = '', next_step = '', basis_json = CASE todo_id WHEN '' THEN '' ELSE basis_json END
@@ -336,11 +336,10 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_replied_sender");
   sql.exec("DELETE FROM mail_unverified");
   sql.exec("DELETE FROM mail_backfill_state");
-  sql.exec("DELETE FROM mail_sender_choice");
+  sql.exec("DELETE FROM mail_sender_choice"); sql.exec("DELETE FROM mail_followup");
 }
 
 export { hasExplicitMailWatchForSender } from "./mailReplies";
-
 export type SenderChoice = { readonly choice: "brand"; readonly brandId: string } | { readonly choice: "not_customer" };
 
 export function loadSenderChoice(sql: SqlExecutor, email: string): SenderChoice | null {
@@ -503,7 +502,6 @@ export function applyPendingMailAction(
   }
   return { ok: true };
 }
-
 /** 只有真的看得到「同一串寄出之後沒有新回信」且目前連著 Gmail，才回天數；否則回 null。 */
 export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, dealId: string, today: string): number | null {
   const expiry = loadGmailExpiry(sql, workspaceId);
@@ -558,6 +556,7 @@ export function recordSentMail(
     );
     // 使用者已經自己回了：同一串更早收到的信不再算「等回覆」。
     sql.exec("UPDATE mail_record SET waiting = 0 WHERE thread_id = ? AND received_ms <= ? AND waiting != 0", input.threadId, input.sentMs);
+    clearFollowUpOnSent(sql, { threadId: input.threadId, sentMs: input.sentMs });
   }
   const own = input.ownEmail.toLowerCase();
   for (const recipient of input.recipients) {
@@ -729,6 +728,7 @@ export function recordJudgedMail(
     summary,
   );
   if (inserted.rowsWritten > 0) {
+    applyMailFollowUp(sql, { brandId, dealId, threadId: mail.threadId, messageId: mail.id, receivedMs: mail.receivedMs, followUp: judgement.followUp ?? null, nowMs: mail.receivedMs });
     triggerMailWatches(sql, {
       brandId,
       dealId,
@@ -753,7 +753,7 @@ export function recordMail(sql: SqlExecutor, mail: MailMessage): void {
   recordJudgedMail(
     sql,
     mail,
-    { isCustomer: true, brandId: brands.length === 1 ? first.brandId : null, waitingForReply: false, summary: "" },
+    { isCustomer: true, brandId: brands.length === 1 ? first.brandId : null, waitingForReply: false, summary: "", followUp: null },
     brands,
   );
 }
