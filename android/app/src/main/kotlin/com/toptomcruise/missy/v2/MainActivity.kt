@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
         openDealFromNotification(intent)
         openArmedFromNotification(intent)
         openHomeFromNotification(intent)
+        openMeetingPrepFromNotification(intent)
         // App 啟動：排程以 Vault 現況為準（背景執行，不擋畫面）。
         container.requestReminderReschedule()
     }
@@ -181,6 +182,7 @@ class MainActivity : ComponentActivity() {
         openDealFromNotification(intent)
         openArmedFromNotification(intent)
         openHomeFromNotification(intent)
+        openMeetingPrepFromNotification(intent)
     }
 
     override fun onStart() {
@@ -256,6 +258,24 @@ class MainActivity : ComponentActivity() {
         homeTop.pending = true
     }
 
+    /** 會前提醒只經不公開的通知入口打開會前準備；冷啟動先等行事曆初始化完成；正在錄音時留在錄音頁。 */
+    private fun openMeetingPrepFromNotification(intent: Intent?) {
+        val key = notificationMeetingPrepKey(intent) ?: return
+        intent?.removeExtra(ReminderNotifier.EXTRA_MEETING_PREP_KEY)
+        if (presenter.ui.value.screen == T1Screen.Recording) return
+        presenter.closeMissy()
+        val coordinator = container.account?.repository?.calendarCoordinator
+        if (coordinator == null || coordinator.homeState().snapshot != null) {
+            presenter.openMeetingPrep(key)
+            return
+        }
+        container.scope.launch(Dispatchers.Main.immediate) {
+            coordinator.awaitInitialized(5_000L)
+            if (presenter.ui.value.screen == T1Screen.Recording) return@launch
+            presenter.openMeetingPrep(key)
+        }
+    }
+
     /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */
     private fun openArmedFromNotification(intent: Intent?) {
         if (!notificationOpensArmed(intent)) return
@@ -289,3 +309,8 @@ internal fun notificationOpensHome(intent: Intent?): Boolean =
 
 internal fun notificationOpensArmed(intent: Intent?): Boolean =
     intent?.component?.className == ReminderNotifier.NOTIFICATION_ENTRY && intent.getBooleanExtra(ArmedNotifier.EXTRA_OPEN_ARMED, false)
+
+internal fun notificationMeetingPrepKey(intent: Intent?): String? {
+    if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
+    return intent.getStringExtra(ReminderNotifier.EXTRA_MEETING_PREP_KEY)?.takeIf { it.isNotBlank() }
+}

@@ -117,6 +117,7 @@ class AppContainer(
             api = apiFor,
             callSkipMode = callSkipMode,
             reminders = { vault, repository ->
+                val prepSettings = com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault)
                 DueReminderCoordinator(
                     vault = vault,
                     notifier = reminderNotifier,
@@ -126,6 +127,17 @@ class AppContainer(
                     notificationsAllowed = { notificationsAllowed() },
                     brief = repository.morningBriefSource(),
                     busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                    cancelledMeetingsForDay = { day ->
+                        val eligible = com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.eligibleForDay(prepSettings.pendingCancelled(), day, zone())
+                        com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.morningLines(eligible, zone())
+                    },
+                    hasPendingCancelled = { prepSettings.pendingCancelled().isNotEmpty() },
+                    onCancelledShown = {
+                        val today = java.time.Instant.ofEpochMilli(clock.nowMs()).atZone(zone()).toLocalDate()
+                        val shown = com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.eligibleForDay(prepSettings.pendingCancelled(), today, zone())
+                            .map { it.occurrenceKey }.toSet()
+                        if (shown.isNotEmpty()) prepSettings.clearCancelled(shown)
+                    },
                 )
             },
             mailReplies = { vault, repository ->
@@ -136,6 +148,19 @@ class AppContainer(
                     zone = zone,
                     notificationsAllowed = { notificationsAllowed() },
                     busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                )
+            },
+            meetingPrepNotices = { vault, repository ->
+                com.toptomcruise.missy.v2.data.reminder.MeetingPrepNoticeCoordinator(
+                    vault = vault,
+                    notifier = reminderNotifier,
+                    clock = clock,
+                    zone = zone,
+                    notificationsAllowed = { notificationsAllowed() },
+                    calendarEvents = { repository.calendarCoordinator.snapshot()?.events },
+                    busy = { nowMs -> Busy(RecorderState.capturing, repository.meetingEndsAt(nowMs)) },
+                    selectedCalendarIds = { repository.calendar.value.calendars.filter { it.selected }.map { it.id }.toSet() },
+                    displayTodo = repository.editor::displayTodo,
                 )
             },
         ),

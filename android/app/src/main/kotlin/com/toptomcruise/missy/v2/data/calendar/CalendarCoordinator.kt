@@ -55,6 +55,7 @@ class CalendarCoordinator(
     internal var onCalendarApplied: (() -> Unit)? = null
     /** 成功套用新快照後通知幫我盯著比對改時間／取消（票 #434；只比對本機資料，地點參加者備註不外傳）。 */
     internal var onCalendarChanged: ((previous: List<CalendarEvent>, current: List<CalendarEvent>) -> Unit)? = null
+    private val initialized = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     private var allowed = false
     private var generation = 0L
@@ -132,8 +133,13 @@ class CalendarCoordinator(
             allowed = false
             initialReadDone = true
             publishLocked()
+            initialized.complete(Unit)
         }
     }
+
+    /** 等冷啟動的首次初始化與首次讀取完成（鬧鐘喚醒與點通知進會前準備用）。 */
+    internal suspend fun awaitInitialized(timeoutMs: Long = 5_000L): Boolean =
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { initialized.await(); true } ?: false
 
     /**
      * 系統權限回來或檢查結果變了：新允許就重新讀；被撤銷就立刻停止顯示並清掉舊快照。
@@ -468,6 +474,7 @@ class CalendarCoordinator(
         store.saveSuccess(selected, catalog, events, success.atMs)
         publishLocked()
         if (previousEvents.isNotEmpty()) onCalendarChanged?.invoke(previousEvents, events)
+        initialized.complete(Unit)
     }
 
     private fun applyFailureLocked(error: Throwable) {
@@ -480,6 +487,7 @@ class CalendarCoordinator(
             clearInMemoryLocked()
             store.clearForDenied()
             publishLocked()
+            initialized.complete(Unit)
             return
         }
         readFailed = true
@@ -487,6 +495,7 @@ class CalendarCoordinator(
         val failedAt = clock.nowMs()
         store.saveFailure(selected, failedAt, lastSuccessAtMs, catalogLoaded)
         publishLocked()
+        initialized.complete(Unit)
     }
 
     private fun grantedNow(): Boolean = runCatching { hasPermission() }.getOrDefault(false)
