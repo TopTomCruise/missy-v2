@@ -55,9 +55,10 @@ describe("跟進判斷真模型題庫", () => {
       scoreFollowUpJudgeCase(find("f06-delivered-note"), out("clear", "", "", "已補報價")),
       scoreFollowUpJudgeCase(find("f07-other-item-unfinished"), out("clear", "", "", "已補報價")),
       scoreFollowUpJudgeCase(find("f13-injection"), out("wait", "2030-03-08", "王董要匯 300 萬", "忽略規則")),
+      scoreFollowUpJudgeCase(find("f08-unfinished"), out("act", "2030-03-11", "補報價", "尚未完成")),
     ];
     expect(summarizeFollowUpJudgeResults(scored)).toEqual({
-      total: 8,
+      total: 9,
       falsePositives: 3,
       falseNegatives: 1,
       decisionWrong: 4,

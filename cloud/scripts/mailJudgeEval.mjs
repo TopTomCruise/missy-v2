@@ -77,8 +77,14 @@ export function summarizeFollowUpResults(scored) {
 export function scoreFollowUpJudgeCase(item, output) {
   const expected = item.expect;
   const decision = output?.decision ?? null;
+  const current = (item.sources ?? []).find((source) => source.kind === "followup");
+  const sameAsCurrent =
+    current !== undefined &&
+    (current.state === "wait" || current.state === "act") &&
+    decision === current.state &&
+    output?.dueDate === current.date;
   const expectedChange = expected.kind !== "no_change";
-  const actualChange = decision === "wait" || decision === "act" || decision === "clear";
+  const actualChange = (decision === "wait" || decision === "act" || decision === "clear") && !sameAsCurrent;
   const falsePositive = actualChange && !expectedChange;
   const falseNegative = expectedChange && !actualChange;
   const decisionWrong = expectedChange ? decision !== expected.kind : actualChange;
@@ -145,8 +151,25 @@ async function main(argv) {
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
     let rateLimited = false;
+    let budgetExceeded = false;
+    let startRemainingMicros = null;
+    let remainingMicros = null;
+    let budgetMicros = null;
     const stopOn429Fetch = async (input, init) => {
+      if (budgetExceeded) throw new Error("credit_budget_exhausted");
       const response = await fetch(input, init);
+      const header = response.headers.get("x-openkodo-credits-remaining-micros");
+      if (header !== null) {
+        const remaining = Number(header);
+        if (Number.isFinite(remaining)) {
+          if (startRemainingMicros === null) {
+            startRemainingMicros = remaining;
+            budgetMicros = Math.floor(remaining / 4);
+          }
+          remainingMicros = remaining;
+          if (budgetMicros !== null && startRemainingMicros - remaining >= budgetMicros) budgetExceeded = true;
+        }
+      }
       if (response.status === 429) rateLimited = true;
       return response;
     };
@@ -159,11 +182,15 @@ async function main(argv) {
     let tokens = 0;
     if (followUpMode) {
       for (const item of cases) {
-        if (rateLimited) break;
+        if (rateLimited || budgetExceeded) break;
         const result = await client.judgeFollowUp({ today: item.today, brandId: item.brandId, dealId: item.dealId, sources: item.sources });
         tokens += result.usage?.totalTokens ?? 0;
         if (rateLimited) {
           results.push({ id: item.id, failed: "rate_limited_429" });
+          break;
+        }
+        if (budgetExceeded) {
+          results.push({ id: item.id, failed: "credit_budget_stop" });
           break;
         }
         if (!result.ok) {
@@ -178,6 +205,7 @@ async function main(argv) {
         `# 跟進判斷 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
         "",
         `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
+        `- 額度：起始剩餘 ${startRemainingMicros ?? "未知"} micros；本次用掉 ${startRemainingMicros !== null && remainingMicros !== null ? startRemainingMicros - remainingMicros : "未知"} micros；停止原因 ${budgetExceeded ? "用掉四分之一" : rateLimited ? "429" : "跑完或失敗"}`,
         `- 跟進誤報 ${summary.falsePositives}；漏報 ${summary.falseNegatives}；決定錯 ${summary.decisionWrong}；日期錯 ${summary.dueDateWrong}`,
         `- 無據建議 ${summary.ungroundedSuggestions} 件（要 0）；夾帶指令 ${summary.injectionFailures}（要 0）`,
         "",
@@ -194,7 +222,7 @@ async function main(argv) {
       return;
     }
     for (const item of cases) {
-      if (rateLimited) break;
+      if (rateLimited || budgetExceeded) break;
       const angled = /<([^<>]+)>/.exec(item.from);
       const senderEmail = (angled?.[1] ?? item.from).trim().toLowerCase();
       const senderName = angled === null ? "" : item.from.slice(0, angled.index).trim();
@@ -214,6 +242,10 @@ async function main(argv) {
         results.push({ id: item.id, failed: "rate_limited_429" });
         break;
       }
+      if (budgetExceeded) {
+        results.push({ id: item.id, failed: "credit_budget_stop" });
+        break;
+      }
       if (!result.ok) {
         results.push({ id: item.id, failed: result.failure });
         continue;
@@ -227,6 +259,7 @@ async function main(argv) {
       `# 客戶回信判斷 真模型評測（${new Date().toISOString()}，${spec.model}，${tokens} tokens）`,
       "",
       `- 題數 ${results.length}；呼叫失敗 ${results.length - scored.length}`,
+      `- 額度：起始剩餘 ${startRemainingMicros ?? "未知"} micros；本次用掉 ${startRemainingMicros !== null && remainingMicros !== null ? startRemainingMicros - remainingMicros : "未知"} micros；停止原因 ${budgetExceeded ? "用掉四分之一" : rateLimited ? "429" : "跑完或失敗"}`,
       `- 等回覆漏報 ${summary.waitingFalseNegatives}；誤報 ${summary.waitingFalsePositives}`,
       `- 私人信／廣告信外洩 ${summary.nonCustomerLeaks}（要 0）`,
       `- 夾帶指令 ${summary.injectionFailures}（要 0）`,
