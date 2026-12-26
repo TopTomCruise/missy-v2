@@ -189,7 +189,6 @@ export function retryMailQueueItem(sql: SqlExecutor, messageId: string, kind: Ma
   sql.exec("UPDATE mail_queue SET attempts = ?, next_at = ? WHERE message_id = ? AND kind = ?", attempts, nextAtMs, messageId, kind);
 }
 
-
 export function nextMailQueueMs(sql: SqlExecutor): number | null {
   const value = rowsOf(sql, "SELECT MIN(next_at) AS at FROM mail_queue")[0]?.["at"];
   return typeof value === "number" ? value : null;
@@ -336,6 +335,7 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_sent_recipient");
   sql.exec("DELETE FROM mail_replied_sender");
   sql.exec("DELETE FROM mail_unverified");
+  sql.exec("DELETE FROM mail_backfill_state");
   sql.exec("DELETE FROM mail_sender_choice");
 }
 

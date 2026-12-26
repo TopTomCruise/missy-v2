@@ -710,9 +710,10 @@ const V33: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS mail_sent_recipient_thread ON mail_sent_recipient (thread_id, recipient_email)`,
   `CREATE INDEX IF NOT EXISTS mail_sent_recipient_email ON mail_sent_recipient (recipient_email, sent_ms)`,
   `CREATE TABLE IF NOT EXISTS mail_replied_sender (email TEXT PRIMARY KEY, first_reply_ms INTEGER NOT NULL, first_reply_message_id TEXT NOT NULL, sent_message_id TEXT NOT NULL, thread_id TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS mail_unverified (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, sender_email TEXT NOT NULL DEFAULT '', received_ms INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mail_unverified (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, sender_email TEXT NOT NULL DEFAULT '', received_ms INTEGER NOT NULL, last_round INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS mail_unverified_received ON mail_unverified (received_ms)`,
   `CREATE INDEX IF NOT EXISTS mail_unverified_sender ON mail_unverified (sender_email)`,
+  `CREATE TABLE IF NOT EXISTS mail_backfill_state (id INTEGER PRIMARY KEY CHECK (id = 1), round INTEGER NOT NULL DEFAULT 0)`,
 ];
 
 const MIGRATIONS: readonly Migration[] = [

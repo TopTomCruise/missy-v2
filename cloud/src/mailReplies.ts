@@ -106,7 +106,8 @@ export function recordUnverifiedMail(
   input: { id: string; threadId: string; senderEmail: string; receivedMs: number },
 ): void {
   sql.exec(
-    "INSERT OR IGNORE INTO mail_unverified (message_id, thread_id, sender_email, received_ms) VALUES (?, ?, ?, ?)",
+    `INSERT OR IGNORE INTO mail_unverified (message_id, thread_id, sender_email, received_ms, last_round)
+     VALUES (?, ?, ?, ?, COALESCE((SELECT round FROM mail_backfill_state WHERE id = 1), 0))`,
     input.id,
     input.threadId,
     input.senderEmail.trim().toLowerCase(),
@@ -121,21 +122,22 @@ export interface UnverifiedTarget {
 
 /** 有界補查名單：圈內寄件人直接帶信箱；非圈內只給待核實編號，之後暫態讀標頭、不落信箱。 */
 export function unverifiedBackfillTargets(sql: SqlExecutor, limit = 20): UnverifiedTarget[] {
-  const direct = rowsOf(
+  const state = rowsOf(sql, "SELECT round FROM mail_backfill_state WHERE id = 1")[0];
+  const round = Number(state?.["round"] ?? 0) + 1;
+  const selected = rowsOf(
     sql,
-    "SELECT DISTINCT sender_email AS email FROM mail_unverified WHERE sender_email != '' ORDER BY received_ms DESC LIMIT ?",
+    "SELECT rowid AS target_rowid, message_id, sender_email FROM mail_unverified ORDER BY last_round ASC, rowid ASC LIMIT ?",
     limit,
-  )
-    .map((row) => textOf(row, "email"))
-    .filter((email) => email !== "")
-    .map((email) => ({ email, messageId: "" }));
-  if (direct.length >= limit) return direct;
-  const blank = rowsOf(
-    sql,
-    "SELECT message_id FROM mail_unverified WHERE sender_email = '' ORDER BY received_ms DESC, message_id LIMIT ?",
-    limit - direct.length,
   );
-  return [...direct, ...blank.map((row) => ({ email: "", messageId: textOf(row, "message_id") }))];
+  if (selected.length === 0) return [];
+  sql.exec(
+    "INSERT INTO mail_backfill_state (id, round) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET round = excluded.round",
+    round,
+  );
+  for (const row of selected) {
+    sql.exec("UPDATE mail_unverified SET last_round = ? WHERE rowid = ?", round, Number(row["target_rowid"]));
+  }
+  return selected.map((row) => ({ email: textOf(row, "sender_email"), messageId: textOf(row, "message_id") }));
 }
 
 function requeuePendingFrom(sql: SqlExecutor, fromMs: number, nowMs: number): void {

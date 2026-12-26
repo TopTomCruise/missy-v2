@@ -632,8 +632,11 @@ describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回�
     ];
     const visibleAt = at("2030-03-12T10:00:00");
     context.gmail.intercept = (url) => {
-      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(url.searchParams.get("q") ?? "")) {
+      const q = url.searchParams.get("q") ?? "";
+      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(q)) {
         if (Date.now() < visibleAt) return Response.json({ resultSizeEstimate: 0 });
+        const to = /(?:^|\s)to:(\S+)/.exec(q)?.[1]?.toLowerCase() ?? "";
+        if (to !== "" && to !== "amy@mist.example") return Response.json({ resultSizeEstimate: 0 });
       }
       return null;
     };
@@ -772,5 +775,88 @@ describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回�
       { message_id: "m0" },
       { message_id: "m1" },
     ]);
+  });
+});
+
+
+describe("#473 補查跨輪公平：有上限、會輪替、不讓較早回覆一直排不到", () => {
+  it.each([19, 20])("未建檔首回覆之後陸續來 %i 封同寄件人新信：48 小時後證據可見仍補回 m0 一次", async (newerCount) => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    context.gmail.mails = [
+      sentTo("sent_fair", "th_fair", "2030-03-10T07:59:00", "Amy <amy@mist.example>"),
+      replyFrom("m0", "th_fair", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請問報價？"),
+      ...Array.from({ length: newerCount }, (_, index) => ({
+        id: `stranger_new_${index}`,
+        threadId: `th_stranger_${index}`,
+        at: `2030-03-10T10:${String(5 + index).padStart(2, "0")}:00`,
+        from: "路人 <someone@else.example>",
+        subject: `新信 ${index}`,
+        text: `普通新信 ${index}`,
+      })),
+    ];
+    const visibleAt = at("2030-03-12T10:00:00");
+    context.gmail.intercept = (url) => {
+      const q = url.searchParams.get("q") ?? "";
+      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(q)) {
+        if (Date.now() < visibleAt) return Response.json({ resultSizeEstimate: 0 });
+        const to = /(?:^|\s)to:(\S+)/.exec(q)?.[1]?.toLowerCase() ?? "";
+        if (to !== "" && to !== "amy@mist.example") return Response.json({ resultSizeEstimate: 0 });
+      }
+      return null;
+    };
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.connect();
+    await context.read();
+    await drain(context, "2030-03-10T12:05:00");
+    expect((await rows(context, "SELECT message_id FROM mail_unverified")).length).toBe(newerCount + 1);
+    await context.read();
+    await drain(context, "2030-03-12T18:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "m0" }]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+    await context.read();
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+  });
+
+  it("20 個已知寄件人地址用滿名額時，未建檔的較早回覆仍會在後續輪次被補查", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    context.gmail.mails = [
+      sentTo("sent_known_full", "th_known_full", "2030-03-10T07:59:00", "Amy <amy@mist.example>"),
+      replyFrom("m0", "th_known_full", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請問報價？"),
+    ];
+    const visibleAt = at("2030-03-12T10:00:00");
+    context.gmail.intercept = (url) => {
+      const q = url.searchParams.get("q") ?? "";
+      if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(q)) {
+        if (Date.now() < visibleAt) return Response.json({ resultSizeEstimate: 0 });
+        const to = /(?:^|\s)to:(\S+)/.exec(q)?.[1]?.toLowerCase() ?? "";
+        if (to !== "" && to !== "amy@mist.example") return Response.json({ resultSizeEstimate: 0 });
+      }
+      return null;
+    };
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
+    vi.setSystemTime(at("2030-03-10T10:00:00"));
+    await context.connect();
+    await context.read();
+    await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      for (let index = 0; index < 20; index += 1) {
+        sql.exec(
+          `INSERT INTO mail_unverified (message_id, thread_id, sender_email, received_ms)
+           VALUES (?, ?, ?, ?)`,
+          `known_pending_${index}`,
+          `th_known_${index}`,
+          `known${index}@shop.example`,
+          at("2030-03-10T10:05:00") + index * 1000,
+        );
+      }
+    });
+    await drain(context, "2030-03-12T18:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "m0" }]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
   });
 });
