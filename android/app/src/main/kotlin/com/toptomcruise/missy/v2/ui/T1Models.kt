@@ -246,7 +246,7 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped, MeetingPrep }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -283,7 +283,7 @@ sealed interface HomeNextEvent {
         val countdownLabel: String,
         val startClock: String,
         val calendarName: String,
-        val updated: Boolean = false,
+        val updated: Boolean = false, val dealLabel: String? = null,
     ) : HomeNextEvent
 }
 
@@ -1244,7 +1244,7 @@ data class TodoEditDraft(val text: String, val baseRevision: Long, val originalT
 interface T1Actions {
     fun startRecording() = Unit
     /** 從下一場卡按開始錄音：把當下那一場的固定識別記在這次開始流程。 */
-    fun startRecordingForOccurrence(occurrenceKey: String) = startRecording()
+    fun startRecordingForOccurrence(occurrenceKey: String) = startRecording(); fun openMeetingPrep(occurrenceKey: String) = Unit
     fun startRecordingAnyway() = Unit
     /** 空間不足面板的「仍要開始」：只認按下時那一筆待開始請求。 */
     fun startRecordingAnyway(requestId: String) = startRecordingAnyway()
@@ -1293,7 +1293,7 @@ interface T1Actions {
     fun undoChatCard(entryId: String) = Unit
     /** 票 #375：聯絡人卡點字就改；對話和聯絡人頁同一份。 */
     val contactCards: ContactCardActions get() = ContactCardActions.None
-    fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit
+    fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = Unit; fun retryBrief(clientMutationId: String) = Unit; fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String = "", brandName: String = "") = Unit; fun ackGmailExpiryNotice() = Unit; fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = Unit; fun retryImportOpportunity(clientMutationId: String) = Unit
     // 下面三個動作在票 #372 之後畫面沒有入口；名稱仍列在 contract/ai-capabilities.json，
     // 由能改契約的票一起刪。
     fun expandHomeDraftCard(draftId: String) = Unit

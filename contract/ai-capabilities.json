@@ -37,6 +37,15 @@
       ]
     },
     {
+      "action": "gmail.ackExpiryNotice",
+      "ai": "human-only",
+      "reason": "授權過期刪前提醒要使用者畫面真的顯示過才標成已提醒（#466）。",
+      "sources": [
+        "android:T1Actions.ackGmailExpiryNotice",
+        "cloud:POST /v1/gmail/expiry-notice/ack"
+      ]
+    },
+    {
       "action": "recording.start",
       "ai": "supported",
       "reason": "使用者開口才做",
@@ -741,6 +750,15 @@
         "android:T1Actions.retryStatusUpdateApply",
         "android:T1Actions.retryFactAction",
         "android:T1Actions.retryGmailConnect"
+      ]
+    },
+    {
+      "action": "meetingPrep.generate",
+      "ai": "supported",
+      "noPhoneEntry": "由手機首頁下一場點進會前準備時呼叫。",
+      "evidence": "MEETING_PREP_SYSTEM（cloud/src/meetingPrepPlan.ts）只依行程標題與本帳號資料建議商機、彙整「上次談到哪」與排序問項；POST /v1/meeting-prep 不寫入資料庫。",
+      "sources": [
+        "cloud:POST /v1/meeting-prep"
       ]
     },
     {

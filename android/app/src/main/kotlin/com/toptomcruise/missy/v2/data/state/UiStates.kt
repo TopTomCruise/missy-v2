@@ -43,6 +43,8 @@ sealed interface NextEventUi {
         val startClock: String,
         val calendarName: String,
         val updated: Boolean,
+        /** 票 #200／#435：使用者確認過的對應商機文字；沒有對應時為 null，不顯示。 */
+        val dealLabel: String? = null,
     ) : NextEventUi
 }
 

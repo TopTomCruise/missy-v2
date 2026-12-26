@@ -240,6 +240,7 @@ abstract class AccountSwitchTestBase {
             missingRanges: List<com.toptomcruise.missy.v2.TimeRange>,
             rememberedTerms: List<String>,
             revokePrivateDeletionId: String,
+            dealId: String,
         ): com.toptomcruise.missy.v2.Draft = request { token ->
             drafts += Received(workspaceId, token, recordingId)
             revocations += revokePrivateDeletionId

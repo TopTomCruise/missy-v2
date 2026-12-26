@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/mail.proto.
  */
 export const file_missy_v2_mail: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiKJAQoKTWFpbFJlY29yZBIPCgdtYWlsX2lkGAEgASgJEhMKC3NlbmRlcl9uYW1lGAIgASgJEhQKDHNlbmRlcl9lbWFpbBgDIAEoCRITCgtyZWNlaXZlZF9vbhgEIAEoCRIPCgdleGNlcnB0GAUgASgJEhkKEXdhaXRpbmdfZm9yX3JlcGx5GAYgASgIIrABCgtXYWl0aW5nTWFpbBIPCgdtYWlsX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhoKEmJyYW5kX2Rpc3BsYXlfbmFtZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhMKC3NlbmRlcl9uYW1lGAUgASgJEhMKC3JlY2VpdmVkX29uGAYgASgJEhYKDnJlY2VpdmVkX2F0X21zGAcgASgDEg8KB2V4Y2VycHQYCCABKAkiPAoUV2FpdGluZ01haWxzUmVzcG9uc2USJAoFbWFpbHMYASADKAsyFS5taXNzeS52Mi5XYWl0aW5nTWFpbEJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglNYWlsUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
+  fileDesc("ChNtaXNzeS92Mi9tYWlsLnByb3RvEghtaXNzeS52MiKlAQoKTWFpbFJlY29yZBIPCgdtYWlsX2lkGAEgASgJEhMKC3NlbmRlcl9uYW1lGAIgASgJEhQKDHNlbmRlcl9lbWFpbBgDIAEoCRITCgtyZWNlaXZlZF9vbhgEIAEoCRIPCgdleGNlcnB0GAUgASgJEhkKEXdhaXRpbmdfZm9yX3JlcGx5GAYgASgIEhoKEmV4Y2VycHRfaXNfc3VtbWFyeRgHIAEoCCKwAQoLV2FpdGluZ01haWwSDwoHbWFpbF9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIaChJicmFuZF9kaXNwbGF5X25hbWUYAyABKAkSDwoHZGVhbF9pZBgEIAEoCRITCgtzZW5kZXJfbmFtZRgFIAEoCRITCgtyZWNlaXZlZF9vbhgGIAEoCRIWCg5yZWNlaXZlZF9hdF9tcxgHIAEoAxIPCgdleGNlcnB0GAggASgJIjwKFFdhaXRpbmdNYWlsc1Jlc3BvbnNlEiQKBW1haWxzGAEgAygLMhUubWlzc3kudjIuV2FpdGluZ01haWxCbQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIJTWFpbFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw");
 
 /**
  * 客戶來信記成的一筆往來（票 #433）。信件全文不在契約裡：只有寄件人、日期與一句短句。
@@ -53,6 +53,13 @@ export type MailRecord = Message<"missy.v2.MailRecord"> & {
    * @generated from field: bool waiting_for_reply = 6;
    */
   waitingForReply: boolean;
+
+  /**
+   * 票 #466：true＝Missy 整理的一句重點，false＝客戶原話開頭
+   *
+   * @generated from field: bool excerpt_is_summary = 7;
+   */
+  excerptIsSummary: boolean;
 };
 
 /**

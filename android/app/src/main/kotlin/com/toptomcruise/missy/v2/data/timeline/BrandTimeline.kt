@@ -37,8 +37,10 @@ data class TimelineItem(
     val undated: Boolean = false,
     /** 來信（票 #433）：唯讀。 */
     val mailId: String = "",
-    /** 客戶原話的開頭一句。 */
+    /** 客戶原話的開頭一句，或 Missy 整理的一句重點。 */
     val excerpt: String = "",
+    /** true＝Missy 整理的一句重點；false＝客戶原話開頭。 */
+    val excerptIsSummary: Boolean = false,
 )
 
 /** 往來脊上的一個節點；[item] 是 null 就是「今天」。 */
@@ -144,7 +146,7 @@ fun dealTimeline(vault: Vault, dealId: String, nowMs: Long, zone: ZoneId): List<
         val date = parsedDate(mail.receivedOn) ?: return@mapNotNull null
         TimelineItem(
             TimelineKind.MAIL, date, date.atStartOfDay(zone).toInstant().toEpochMilli(),
-            title = mail.senderName, mailId = mail.mailId, excerpt = mail.excerpt,
+            title = mail.senderName, mailId = mail.mailId, excerpt = mail.excerpt, excerptIsSummary = mail.excerptIsSummary,
         )
     }
     return meetings + notes + updates + mails

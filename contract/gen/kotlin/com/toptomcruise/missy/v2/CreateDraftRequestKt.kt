@@ -460,6 +460,31 @@ public object CreateDraftRequestKt {
     public fun clearRevokePrivateDeletionId() {
       _builder.clearRevokePrivateDeletionId()
     }
+
+    /**
+     * ```
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * ```
+     *
+     * `string deal_id = 11 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+     * ```
+     *
+     * `string deal_id = 11 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

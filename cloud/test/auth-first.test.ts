@@ -300,6 +300,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/notes/:noteId/undo-create",
     why: "收回匯入剛建的往來沒有本文：要收哪一筆只看路徑。",
   },
+  {
+    method: "POST",
+    path: "/v1/gmail/expiry-notice/ack",
+    why: "標記授權過期刪前提醒已看沒有本文：對象就是這個帳號的 Gmail 連接。",
+  },
 ];
 
 /**
@@ -441,6 +446,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/brief/items/:itemId/actions": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_brief", "brief_auth_first"), kind: "MORNING_BRIEF_ACTION_KIND_SNOOZE" }),
+  },
+  "POST /v1/meeting-prep": {
+    body: JSON.stringify({ occurrenceKey: "cal|ev_auth|0", title: "晴禾週會" }),
   },
   "POST /v1/mails/pending/:mailId/actions": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_mail_pending", kind: "PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER" }),

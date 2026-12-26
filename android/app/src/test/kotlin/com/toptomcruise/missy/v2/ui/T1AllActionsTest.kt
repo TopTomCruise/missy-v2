@@ -167,6 +167,8 @@ class T1AllActionsTest {
             real += name
         }
 
+        override fun openMeetingPrep(occurrenceKey: String) = record("openMeetingPrep:$occurrenceKey")
+
         /** 聯絡人卡的動作（票 #375）是另一個介面，一樣算真的動作。 */
         override val contactCards: ContactCardActions = object : ContactCardActions {
             override fun edit(contactId: String, field: ContactField, host: String) = record("contactCard.edit:${field.name}")

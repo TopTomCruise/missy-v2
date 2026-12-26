@@ -522,6 +522,9 @@ class FakeCloudApi : CloudApi {
     /** 下一次補拉要丟 CancellationException（Worker 被換掉、App 被關）：記號要留著等重開再補。 */
     var getDraftCancels: Boolean = false
     var getDraftCalls: Int = 0
+    var meetingPrepHandler: (suspend (com.toptomcruise.missy.v2.MeetingPrepRequest) -> com.toptomcruise.missy.v2.MeetingPrepResponse)? = null
+    override suspend fun meetingPrep(request: com.toptomcruise.missy.v2.MeetingPrepRequest): com.toptomcruise.missy.v2.MeetingPrepResponse =
+        meetingPrepHandler?.invoke(request) ?: super.meetingPrep(request)
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
@@ -556,13 +559,24 @@ class FakeCloudApi : CloudApi {
     }
 
     val pendingMailActions = mutableListOf<Pair<String, String>>()
+    var gmailExpiryAcks = 0
 
     override suspend fun pendingMailAction(mailId: String, bodyJson: String): Boolean {
         pendingMailActions += mailId to bodyJson
+        val action = com.toptomcruise.missy.v2.PendingMailAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        if (action.kind == com.toptomcruise.missy.v2.PendingMailActionKind.PENDING_MAIL_ACTION_KIND_CREATE_BRAND && action.brandName.isNotBlank()) {
+            val id = "brand_mail_${brands.size + 1}"
+            brands[id] = Brand.newBuilder().setWorkspaceId("ws_test").setBrandId(id).setDisplayName(action.brandName).setRevision(1).build()
+        }
         brief = brief.toBuilder().also { next ->
             val kept = next.pendingMailsList.filterNot { it.mailId == mailId }
             next.clearPendingMails().addAllPendingMails(kept)
         }.build()
+        return true
+    }
+
+    override suspend fun ackGmailExpiryNotice(): Boolean {
+        gmailExpiryAcks++
         return true
     }
 
@@ -1147,6 +1161,7 @@ class FakeCloudApi : CloudApi {
         val segmentCount: Int,
         val missingRanges: List<TimeRange>,
         val rememberedTerms: List<String> = emptyList(),
+        val dealId: String = "",
     )
 
     data class UploadCall(
@@ -1215,10 +1230,11 @@ class FakeCloudApi : CloudApi {
         missingRanges: List<TimeRange>,
         rememberedTerms: List<String>,
         revokePrivateDeletionId: String,
+        dealId: String,
     ): Draft {
         failIfExpired()
         draftCalls += DraftCall(
-            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms,
+            recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges, rememberedTerms, dealId,
         )
         draftFailure?.let { throw it }
         return draft ?: error("沒有設定草稿")

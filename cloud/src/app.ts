@@ -49,6 +49,7 @@ import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTo
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
+import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1057,6 +1058,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 由模型從這個帳號的既有品牌挑一個或提案；未歸時用錄音派生的穩定鍵（每場各自一個，重試同一個值）。
     const requestedBrandId = request.brandId === "" ? null : BrandId.parse(request.brandId);
     if (request.brandId !== "" && requestedBrandId === null) throw ApiError.badRequest("brandId 格式不正確");
+    const requestedDealId = request.dealId === "" ? null : DealId.parse(request.dealId); if (request.dealId !== "" && requestedDealId === null) throw ApiError.badRequest("dealId 格式不正確");
     const fallbackBrandId = brandIdFor(recordingId);
     if (request.transcript.length === 0 || request.transcript.every((segment) => segment.text.trim().length === 0)) {
       throw ApiError.badRequest("缺少逐字稿");
@@ -1146,9 +1148,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
 
       const result = await stub.createDraft(ctx, {
-        recordingId,
-        requestedBrandId,
-        fallbackBrandId,
+        recordingId, requestedBrandId, requestedDealId, fallbackBrandId,
         deviceId: ctx.deviceId,
         plan: drafted.value,
         startedAt: startedAt.toISOString(),
@@ -1376,30 +1376,24 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   /** 票 #433：給手機通知用的「正在等回覆的客戶來信」；寄件備份還沒處理完時回空清單。 */
-  registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => {
-    const waiting = await durableObject(c).waitingMails(workspace(c));
-    return jsonResponse(JSON.parse(waiting), 200);
-  });
+  registerRoute(app, { method: "GET", path: "/v1/mails/waiting", name: "mails_waiting" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).waitingMails(workspace(c))), 200));
 
   /** 票 #433：處理早報裡的待確認來信（歸到品牌／新增品牌／不是客戶，並記住選擇）。 */
-  registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => {
-    const raw = await checkedBody(c, PendingMailActionSchema);
-    const result = await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), raw, deps.now());
-    return jsonResponse(result, 200);
-  });
+  registerRoute(app, { method: "POST", path: "/v1/mails/pending/:mailId/actions", name: "mail_pending_action" }, async (c) => jsonResponse(await durableObject(c).applyPendingMailAction(workspace(c), c.req.param("mailId"), await checkedBody(c, PendingMailActionSchema), deps.now()), 200));
+
+  /** 票 #466：使用者真的看到授權過期刪前提醒後才標成已提醒。 */
+  registerRoute(app, { method: "POST", path: "/v1/gmail/expiry-notice/ack", name: "gmail_expiry_ack" }, async (c) => jsonResponse(await durableObject(c).ackGmailExpiryNotice(workspace(c), deps.now()), 200));
 
   // ---------------------------------------------------------------- 今天先追（票 #431）
 
-  registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => {
-    const brief = await durableObject(c).getMorningBrief(workspace(c), deps.now());
-    return jsonResponse(JSON.parse(brief), 200);
-  });
+  registerRoute(app, { method: "GET", path: "/v1/brief", name: "brief_get" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).getMorningBrief(workspace(c), deps.now())), 200));
 
   registerRoute(app, { method: "POST", path: "/v1/brief/items/:itemId/actions", name: "brief_action" }, async (c) => {
     const raw = await checkedBody(c, MorningBriefActionSchema);
     const receipt = await durableObject(c).applyBriefAction(workspace(c), c.req.param("itemId"), raw, deps.now());
     return jsonResponse(JSON.parse(receipt), 200);
   });
+  registerRoute(app, { method: "POST", path: "/v1/meeting-prep", name: "meeting_prep" }, (c) => handleMeetingPrep({ env: c.env, ctx: workspace(c), stub: durableObject(c), req: c.req.raw, deps: { ...(deps.providers === undefined ? {} : { providers: deps.providers }), providersFor, now: deps.now } }));
 
   // ---------------------------------------------------------------- 案子
 

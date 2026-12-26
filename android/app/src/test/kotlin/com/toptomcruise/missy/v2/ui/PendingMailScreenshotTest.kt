@@ -55,6 +55,7 @@ class PendingMailScreenshotTest {
                 .setSenderEmail("lin@group.example")
                 .setReceivedOn("2026-12-25")
                 .setExcerpt("下週二方便對報價嗎？")
+                .setExcerptIsSummary(true)
                 .addCandidates(brandA)
                 .addCandidates(brandB)
                 .build(),
@@ -65,6 +66,7 @@ class PendingMailScreenshotTest {
                 .setSenderEmail("chen@newshop.example")
                 .setReceivedOn("2026-12-25")
                 .setExcerpt("想詢問門市導入費用")
+                .setExcerptIsSummary(false)
                 .build(),
         )
         val actions = object : T1Actions {}
