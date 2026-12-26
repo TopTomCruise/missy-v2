@@ -107,6 +107,7 @@
             <intent-filter>
                 <action android:name="com.toptomcruise.missy.recorder.action.HANDOFF" />
                 <action android:name="com.toptomcruise.missy.recorder.action.CALL_STARTED" />
+                <action android:name="com.toptomcruise.missy.recorder.action.NOTIFICATION_HANDOFF" />
             </intent-filter>
         </receiver>
     </application>

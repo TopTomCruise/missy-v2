@@ -198,6 +198,7 @@ object CallHelperProjection {
             sources = constantSources("配對後顯示"),
             summaryLabel = "需配對",
             summaryTone = CallHelperTone.NORMAL,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         RecorderHelperState.READY -> CallHelperView(
@@ -220,6 +221,7 @@ object CallHelperProjection {
             sources = reportSources(report),
             summaryLabel = "可用",
             summaryTone = CallHelperTone.DONE,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         RecorderHelperState.UNAVAILABLE -> CallHelperView(
@@ -244,6 +246,7 @@ object CallHelperProjection {
             sources = reportSources(report),
             summaryLabel = "不可用",
             summaryTone = CallHelperTone.WARN,
+            notificationAccessGranted = report.notificationAccessGranted,
         )
 
         else -> checkingView()

@@ -454,6 +454,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/mails/pending/:mailId/actions": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_mail_pending", kind: "PENDING_MAIL_ACTION_KIND_NOT_CUSTOMER" }),
   },
+  "POST /v1/mails/doorbell": {
+    body: JSON.stringify({ name: "林經理" }),
+  },
   "POST /v1/watches": {
     body: JSON.stringify({ client_mutation_id: "cm_slow_watch_create", brand_id: "brand_auth_first", kind: "WATCH_KIND_QUIET_DAYS", quiet_days: 3 }),
   },

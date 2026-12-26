@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.handoff.GmailDoorbellScope
 import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -30,6 +31,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import android.util.Log
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +69,8 @@ class AccountData internal constructor(
     private val scope: CoroutineScope,
     val mailReplies: MailReplyCoordinator? = null,
     val meetingPrepNotices: MeetingPrepNoticeCoordinator? = null,
+    private val onDoorbellSync: (onlyIfChanged: Boolean) -> Unit = {},
+    private val onDoorbellClear: () -> Unit = {},
 ) {
     /** 重算可能從畫面、背景工作與換帳號三邊同時叫；讀寫這個 job 要在同一個鎖內。 */
     private val reminderLock = Any()
@@ -129,7 +133,11 @@ class AccountData internal constructor(
         }
         val savedHint = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull()
         if (gmailConnected != null) saveGmailConnectedHint(vault, gmailConnected, savedHint)
+        if (gmailConnected == false && (savedHint == "1" || runCatching { GmailDoorbellScope.isActive(vault) }.getOrDefault(false))) {
+            onDoorbellClear()
+        }
         if (gmailConnected == true) {
+            onDoorbellSync(true)
             val mailFetch = scope.async(Dispatchers.IO) { runCatching { api.waitingMails().mailsList }.getOrNull() }
             val fetched = withTimeoutOrNull(MAIL_WAIT_MS) { mailFetch.await() }
             return if (fetched != null) {
@@ -447,6 +455,44 @@ class Accounts(
             schedulePrivateDeletion = env.scheduleFlush,
         )
         processing.draftReadyObserver = { draft -> runCatching { repository.ensureCallMatch(draft.draftId) } }
+        val doorbellGen = AtomicLong(0L)
+        val doorbellLock = Any()
+        var doorbellSyncJob: Job? = null
+        fun syncDoorbell(onlyIfChanged: Boolean) {
+            val gen = doorbellGen.incrementAndGet()
+            synchronized(doorbellLock) {
+                doorbellSyncJob?.cancel()
+                doorbellSyncJob = env.scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        GmailDoorbellScope.sync(
+                            context = env.context,
+                            vault = vault,
+                            api = api,
+                            clock = env.clock,
+                            shouldSend = {
+                                doorbellGen.get() == gen &&
+                                    env.surfaces.isCurrent(workspaceId) &&
+                                    (repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED ||
+                                        runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull() == "1")
+                            },
+                            onlyIfChanged = onlyIfChanged,
+                        )
+                    }
+                }
+            }
+        }
+        fun clearDoorbell() {
+            doorbellGen.incrementAndGet()
+            synchronized(doorbellLock) {
+                doorbellSyncJob?.cancel()
+                doorbellSyncJob = null
+            }
+            env.scope.launch(Dispatchers.IO) {
+                if (env.surfaces.isCurrent(workspaceId)) {
+                    runCatching { GmailDoorbellScope.clear(env.context, vault, env.clock) }
+                }
+            }
+        }
         val data = AccountData(
             workspaceId = workspaceId,
             fileName = fileName,
@@ -464,6 +510,8 @@ class Accounts(
             scope = env.scope,
             mailReplies = env.mailReplies?.invoke(vault, repository),
             meetingPrepNotices = env.meetingPrepNotices?.invoke(vault, repository),
+            onDoorbellSync = ::syncDoorbell,
+            onDoorbellClear = ::clearDoorbell,
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
@@ -476,8 +524,28 @@ class Accounts(
         }
         env.scope.launch {
             repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
-                saveGmailConnectedHint(vault, state == GmailConnectionStateUi.CONNECTED)
+                val connected = state == GmailConnectionStateUi.CONNECTED
+                val wasConnected = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull() == "1"
+                val shouldClear = !connected && (
+                    wasConnected ||
+                        runCatching { GmailDoorbellScope.isActive(vault) }.getOrDefault(false) ||
+                        (state == GmailConnectionStateUi.NOT_CONNECTED &&
+                            runCatching { GmailDoorbellScope.hasSynced(vault) }.getOrDefault(false))
+                    )
+                saveGmailConnectedHint(vault, connected)
+                if (connected) {
+                    syncDoorbell(onlyIfChanged = false)
+                } else if (shouldClear) {
+                    clearDoorbell()
+                }
                 data.requestReminderReschedule()
+            }
+        }
+        env.scope.launch {
+            repository.contactsRevision.drop(1).collect {
+                if (repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED) {
+                    syncDoorbell(onlyIfChanged = true)
+                }
             }
         }
         data

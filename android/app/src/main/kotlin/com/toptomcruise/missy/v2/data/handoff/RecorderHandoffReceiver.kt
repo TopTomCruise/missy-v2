@@ -7,8 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import com.toptomcruise.missy.v2.MissyApp
+import com.toptomcruise.missy.v2.data.account.AccountData
 import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 
 /**
  * 助手（小 app）交接的唯一入口：簽章權限 + 顯式廣播（manifest 上 android:permission）。
@@ -20,7 +23,10 @@ import java.time.Instant
 class RecorderHandoffReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != HandoffProtocol.ACTION_HANDOFF && action != HandoffProtocol.ACTION_CALL_STARTED) return
+        if (action != HandoffProtocol.ACTION_HANDOFF &&
+            action != HandoffProtocol.ACTION_CALL_STARTED &&
+            action != HandoffProtocol.ACTION_NOTIFICATION_HANDOFF
+        ) return
         val payload = intent.getStringExtra(HandoffProtocol.EXTRA_PAYLOAD)
         val appContext = context.applicationContext
         val pending = goAsync()
@@ -29,6 +35,7 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
                 when (action) {
                     HandoffProtocol.ACTION_HANDOFF -> handleHandoff(appContext, payload)
                     HandoffProtocol.ACTION_CALL_STARTED -> handleCallStart(appContext, payload)
+                    HandoffProtocol.ACTION_NOTIFICATION_HANDOFF -> handleDoorbell(container(appContext)?.account, payload)
                 }
             } catch (failure: Exception) {
                 Log.w(TAG, "handoff: ${failure.javaClass.simpleName}")
@@ -80,6 +87,23 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
                     ack(context, step.handoff.handoffId, status, problem)
                 }
             }
+        }
+    }
+
+    /** 票 #453：門鈴只代表「去查一下」；真正是誰與要不要響交給既有讀信與 MailNotice。不記信件線索到 log。 */
+    internal fun handleDoorbell(account: AccountData?, payload: String?) {
+        val hint = HandoffProtocol.parseGmailHint(payload) ?: return
+        val active = account ?: return
+        val connected =
+            active.repository.gmailConnection.value.state == GmailConnectionStateUi.CONNECTED ||
+                runCatching { active.vault.setting("gmail_connected_hint") }.getOrNull() == "1"
+        if (!connected) return
+        runBlocking {
+            val checked = runCatching { active.api.checkMailDoorbell(hint.email, hint.name, hint.stacked) }.getOrNull()
+                ?: return@runBlocking
+            if (!checked.checked && checked.read <= 0) return@runBlocking
+            val waiting = runCatching { active.api.waitingMails().mailsList }.getOrNull() ?: return@runBlocking
+            active.rescheduleNow(waiting, active.mailReplies?.nextCheckAtMs())
         }
     }
 

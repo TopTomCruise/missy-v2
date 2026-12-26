@@ -41,6 +41,21 @@ public final class MailProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_WaitingMailsResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_MailDoorbellRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_MailDoorbellRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_MailDoorbellResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_MailDoorbellResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_MailCircleResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_MailCircleResponse_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -65,10 +80,16 @@ public final class MailProto {
       "\tR\nreceivedOn\022$\n\016received_at_ms\030\007 \001(\003R\014r" +
       "eceivedAtMs\022\030\n\007excerpt\030\010 \001(\tR\007excerpt\"C\n" +
       "\024WaitingMailsResponse\022+\n\005mails\030\001 \003(\0132\025.m" +
-      "issy.v2.WaitingMailR\005mailsBg\n\031com.toptom" +
-      "cruise.missy.v2B\tMailProtoP\001\242\002\003MXX\252\002\010Mis" +
-      "sy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352" +
-      "\002\tMissy::V2b\006proto3"
+      "issy.v2.WaitingMailR\005mails\"Y\n\023MailDoorbe" +
+      "llRequest\022\024\n\005email\030\001 \001(\tR\005email\022\022\n\004name\030" +
+      "\002 \001(\tR\004name\022\030\n\007stacked\030\003 \001(\010R\007stacked\"D\n" +
+      "\024MailDoorbellResponse\022\030\n\007checked\030\001 \001(\010R\007" +
+      "checked\022\022\n\004read\030\002 \001(\005R\004read\"B\n\022MailCircl" +
+      "eResponse\022\026\n\006emails\030\001 \003(\tR\006emails\022\024\n\005nam" +
+      "es\030\002 \003(\tR\005namesBg\n\031com.toptomcruise.miss" +
+      "y.v2B\tMailProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mis" +
+      "sy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2" +
+      "b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -92,6 +113,24 @@ public final class MailProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_WaitingMailsResponse_descriptor,
         new java.lang.String[] { "Mails", });
+    internal_static_missy_v2_MailDoorbellRequest_descriptor =
+      getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_MailDoorbellRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_MailDoorbellRequest_descriptor,
+        new java.lang.String[] { "Email", "Name", "Stacked", });
+    internal_static_missy_v2_MailDoorbellResponse_descriptor =
+      getDescriptor().getMessageTypes().get(4);
+    internal_static_missy_v2_MailDoorbellResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_MailDoorbellResponse_descriptor,
+        new java.lang.String[] { "Checked", "Read", });
+    internal_static_missy_v2_MailCircleResponse_descriptor =
+      getDescriptor().getMessageTypes().get(5);
+    internal_static_missy_v2_MailCircleResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_MailCircleResponse_descriptor,
+        new java.lang.String[] { "Emails", "Names", });
     descriptor.resolveAllFeaturesImmutable();
   }
 

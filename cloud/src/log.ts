@@ -18,6 +18,8 @@ export type RouteName =
   | "gmail_disconnect"
   | "gmail_expiry_ack"
   | "mails_waiting"
+  | "mail_circle"
+  | "mail_doorbell"
   | "mail_pending_action"
   | "dev_session"
   | "logout_all"

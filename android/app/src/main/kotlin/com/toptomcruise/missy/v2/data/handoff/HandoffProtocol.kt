@@ -83,6 +83,9 @@ object HandoffProtocol {
 
     const val ACTION_HANDOFF = "com.toptomcruise.missy.recorder.action.HANDOFF"
     const val ACTION_CALL_STARTED = "com.toptomcruise.missy.recorder.action.CALL_STARTED"
+    const val ACTION_INTAKE_SCOPE = "com.toptomcruise.missy.recorder.action.INTAKE_SCOPE"
+    const val ACTION_NOTIFICATION_HANDOFF = "com.toptomcruise.missy.recorder.action.NOTIFICATION_HANDOFF"
+    const val KIND_GMAIL_HINT = "GMAIL_HINT"
     const val ACTION_RESEND = "$HELPER_PACKAGE.action.RESEND"
     const val ACTION_HANDOFF_ACK = "$HELPER_PACKAGE.action.HANDOFF_ACK"
     const val ACTION_CALL_START_ACK = "$HELPER_PACKAGE.action.CALL_START_ACK"
@@ -105,6 +108,56 @@ object HandoffProtocol {
     private const val HANDOFF_DIRECTORY = "handoffs"
     private val HANDOFF_ID = Regex("[A-Za-z0-9._:-]{8,128}")
     private val SEGMENT_FILE = Regex("""\d+\.wav""")
+    private val SIMPLE_EMAIL = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
+
+    /** 票 #453：小 app 送來的 Gmail 門鈴（只帶去查信用的線索，不含內文）。 */
+    data class GmailDoorbellHint(
+        val hintId: String,
+        val email: String,
+        val name: String,
+        val stacked: Boolean,
+    )
+
+    fun parseGmailHint(raw: String?): GmailDoorbellHint? {
+        val obj = try {
+            JSONObject(raw.orEmpty())
+        } catch (_: Exception) {
+            return null
+        }
+        if (obj.long("protocol") != PROTOCOL.toLong() || obj.long("schemaVersion") != SCHEMA_VERSION.toLong()) return null
+        if (obj.string("kind") != KIND_GMAIL_HINT) return null
+        val hintId = obj.string("hintId")?.trim().orEmpty()
+        if (hintId.isEmpty()) return null
+        val email = obj.string("fromEmail")?.trim()?.lowercase().orEmpty()
+        val name = obj.string("senderName")?.trim().orEmpty()
+        val stacked = obj.bool("stacked") == true
+        if (!stacked && email.isEmpty() && name.isEmpty()) return null
+        return GmailDoorbellHint(hintId = hintId, email = email, name = name, stacked = stacked)
+    }
+
+    /**
+     * 票 #453：組給小 app 的門鈴名單（格式照 missy-app#174）。
+     * 只放格式合法的信箱；空名單代表中斷 Gmail、清空小 app 手上那份。
+     */
+    fun intakeScopePayload(
+        revision: Long,
+        contactEmails: Collection<String>,
+        contactNames: Collection<String>,
+    ): String {
+        val emails = contactEmails.map { it.trim().lowercase() }.filter { SIMPLE_EMAIL.matches(it) }.distinct().sorted()
+        val names = contactNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        val gmail = JSONObject()
+            .put("contactEmails", JSONArray(emails))
+            .put("brandDomains", JSONArray())
+            .put("keywords", JSONArray())
+            .put("contactNames", JSONArray(names))
+        return JSONObject()
+            .put("protocol", PROTOCOL)
+            .put("schemaVersion", SCHEMA_VERSION)
+            .put("revision", revision.coerceAtLeast(1L))
+            .put("gmail", gmail)
+            .toString()
+    }
 
     sealed interface Parsed<out T> {
         data class Ok<T>(val value: T) : Parsed<T>
