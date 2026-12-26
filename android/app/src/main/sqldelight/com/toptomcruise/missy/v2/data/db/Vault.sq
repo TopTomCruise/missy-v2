@@ -885,6 +885,9 @@ INSERT OR IGNORE INTO skip_rule(rule_id, source, phone_norm, name, created_at, l
 selectAllSkipRules:
 SELECT * FROM skip_rule ORDER BY created_at DESC, rule_id;
 
+updateSkipRuleAlias:
+UPDATE skip_rule SET local_alias = ? WHERE rule_id = ?;
+
 deleteSkipRule:
 DELETE FROM skip_rule WHERE rule_id = ?;
 

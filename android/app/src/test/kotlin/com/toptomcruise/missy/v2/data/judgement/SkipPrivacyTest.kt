@@ -251,6 +251,18 @@ class SkipPrivacyTest {
     }
 
     @Test
+    fun legacyNamesRemainDistinct() {
+        val v = vault()
+        listOf("0912000101", "0912000102").forEachIndexed { i, phone ->
+            val id = skipped(v, "rec_$i", 52_000L, CallJudgementOutcome.TOO_SHORT, phone, "陳怡君")
+            v.callSkips.addRuleFor(v.callIdentityFromLocalRows(id), clock.now + i)
+        }
+        val rows = skippedCalls(v, clock.now, taipei, true).toView().rules
+        assertEquals(2, rows.size)
+        assertEquals(2, rows.map { it.label }.distinct().size)
+    }
+
+    @Test
     fun `以後都略過名單只剩身分，沒名稱又沒號碼顯示未知來電且不附時間`() {
         val rule = SkipRuleUi("r1", CallSourceKind.PHONE, name = null, phone = null, createdAtMs = clock.now)
         val shown = com.toptomcruise.missy.v2.data.state.SkippedCallsUi(rules = listOf(rule), nowMs = clock.now)

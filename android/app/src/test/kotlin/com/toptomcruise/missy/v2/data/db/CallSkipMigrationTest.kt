@@ -83,6 +83,31 @@ class CallSkipMigrationTest {
         assertEquals(19, MissyDatabase.Schema.version)
     }
 
+    @Test
+    fun `舊版同名的兩條規則升級後補上本機稱呼，清單可分辨`() {
+        Class.forName("org.sqlite.JDBC")
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        MissyDatabase.Schema.create(driver).value
+        listOf("r_a" to "0912000101", "r_b" to "0912000102").forEachIndexed { i, (id, phone) ->
+            driver.execute(
+                null,
+                "INSERT INTO skip_rule(rule_id, source, phone_norm, name, created_at, local_alias) " +
+                    "VALUES ('$id', 'PHONE', '$phone', '陳怡君', ${1_700_000_000_000L + i}, NULL)",
+                0,
+            )
+        }
+        driver.execute(null, "ALTER TABLE skip_rule DROP COLUMN local_alias", 0)
+        driver.execute(null, "PRAGMA user_version = 18", 0)
+
+        MissyDatabase.Schema.migrate(driver, 18, MissyDatabase.Schema.version).value
+
+        val upgraded = Vault(MissyDatabase(driver), clock, { ZoneId.of("Asia/Taipei") })
+        val labels = upgraded.callSkips.rules().map { it.displayLabel }
+        assertEquals(2, labels.size)
+        assertEquals(2, labels.distinct().size, "$labels")
+        assertEquals(listOf("陳怡君", "陳怡君（2）"), labels.sortedBy { it.length })
+    }
+
     private fun hasTable(driver: JdbcSqliteDriver, name: String): Boolean =
         driver.executeQuery(
             identifier = null,

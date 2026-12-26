@@ -90,8 +90,37 @@ class CallSkipStore internal constructor(private val q: VaultQueries) {
         q.deleteSkippedCall(recordingId)
     }
 
-    fun rules(): List<SkipRule> = q.selectAllSkipRules().executeAsList().map {
-        SkipRule(it.rule_id, sourceOf(it.source), it.phone_norm, it.name, it.created_at, it.local_alias)
+    fun rules(): List<SkipRule> {
+        val rows = q.selectAllSkipRules().executeAsList().map {
+            SkipRule(it.rule_id, sourceOf(it.source), it.phone_norm, it.name, it.created_at, it.local_alias)
+        }
+        // 舊版／草稿標私人留下的同名規則沒有本機稱呼：依建立順序補上 2、3…，只存在手機，重排也不變。
+        val used = HashSet<String>()
+        val aliases = HashMap<String, String>()
+        rows.sortedWith(compareBy<SkipRule>({ it.createdAtMs }, { it.ruleId })).forEach { rule ->
+            val name = rule.name
+            if (name == null) {
+                used += rule.displayLabel
+                return@forEach
+            }
+            var alias = rule.localAlias
+            var label = rule.displayLabel
+            if (label in used) {
+                var n = 2
+                var candidate = alias?.let { "$it $n" } ?: "$n"
+                while ("$name（$candidate）" in used) {
+                    n++
+                    candidate = alias?.let { "$it $n" } ?: "$n"
+                }
+                alias = candidate
+                label = "$name（$alias）"
+                aliases[rule.ruleId] = alias
+            }
+            used += label
+        }
+        aliases.forEach { (ruleId, alias) -> q.updateSkipRuleAlias(local_alias = alias, rule_id = ruleId) }
+        if (aliases.isEmpty()) return rows
+        return rows.map { rule -> aliases[rule.ruleId]?.let { rule.copy(localAlias = it) } ?: rule }
     }
 
     fun rulesFlow(): Flow<*> = q.selectAllSkipRules().asFlow().mapToList(Dispatchers.IO)
@@ -101,16 +130,30 @@ class CallSkipStore internal constructor(private val q: VaultQueries) {
      * 回傳這次新增的規則 id，給 4 秒復原一起拿掉。
      */
     internal fun addRuleFor(identity: CallIdentity, atMs: Long, localAlias: String? = null): String? {
-        if (!identity.canBeRule || rules().any { it.matches(identity) }) return null
-        val alias = localAlias?.trim()?.takeIf { it.isNotEmpty() }
+        val existing = rules()
+        if (!identity.canBeRule || existing.any { it.matches(identity) }) return null
+        val name = identity.name
+        var alias = localAlias?.trim()?.takeIf { it.isNotEmpty() }
+        if (name != null) {
+            val label = alias?.let { "$name（$it）" } ?: name
+            if (existing.any { it.displayLabel == label }) {
+                var n = 2
+                var candidate = alias?.let { "$it $n" } ?: "$n"
+                while (existing.any { it.displayLabel == "$name（$candidate）" }) {
+                    n++
+                    candidate = alias?.let { "$it $n" } ?: "$n"
+                }
+                alias = candidate
+            }
+        }
         val ruleId = "skip_${identity.recordingId}_$atMs"
         q.insertSkipRule(
             rule_id = ruleId,
             source = identity.source.name,
             phone_norm = identity.phoneNorm,
-            name = identity.name,
+            name = name,
             created_at = atMs,
-            local_alias = if (identity.name != null) alias else null,
+            local_alias = if (name != null) alias else null,
         )
         return ruleId
     }
