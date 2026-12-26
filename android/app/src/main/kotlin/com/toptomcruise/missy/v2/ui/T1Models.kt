@@ -1315,6 +1315,7 @@ interface T1Actions {
     /** 「這是業務通話」：開始整理，這一通不再判斷。 */
     fun rescueSkippedCall(recordingId: String) = Unit
     fun removeSkipRule(ruleId: String) = Unit
+    fun addSkipRuleFromSkippedCall(recordingId: String, alias: String = "") = Unit
     fun restoreDraft(draftId: String) = Unit
     /** 全 App 首次輕推是否已播過（單一本機設定 key，跨重啟記住）。 */
     fun todoNudgeSeen(key: String): Boolean = false
