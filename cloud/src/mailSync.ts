@@ -26,9 +26,6 @@ import {
   enqueueMailQueue,
   finishMailQueueItem,
   hasSentQueue,
-  isRememberedBrandSender,
-  isSentRecipient,
-  isSentThread,
   listBrandsForJudge,
   loadMailSync,
   loadSenderChoice,
@@ -47,6 +44,7 @@ import {
   type MailQueueItem,
   type MailSyncState,
 } from "./mailStore";
+import { hasRepliedSender, isSentRecipientOnThread, isVerifiedReply, recordVerifiedReply } from "./mailReplies";
 import type { SqlExecutor } from "./migrations";
 
 const CONTINUE_MS = 60_000;
@@ -262,6 +260,7 @@ async function handleSentMessage(
   }
   const saved = session.write(() => {
     recordSentMail(sql, {
+      messageId: sent.id,
       threadId: sent.threadId,
       sentMs: sent.sentMs,
       ownEmail: connection.googleAccountEmail,
@@ -285,43 +284,44 @@ async function handleInboxMessage(
     readonly attempts: number;
     readonly quietBeforeMs: number;
     readonly fromQueue: boolean;
-    /** 寄件備份還沒列完或還沒處理完時，暫時不在圈內的信先留著不丟。 */
+    /** 寄件備份還沒列完或還沒處理完時，可能還沒對上的回信先留著不丟。 */
     readonly deferUnknown: boolean;
     readonly nowMs: number;
   },
 ): Promise<MessageOutcome> {
   const { sql } = host;
-  const { id, threadId, scanAll, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
+  const { id, threadId, attempts, quietBeforeMs, fromQueue, deferUnknown, nowMs } = input;
   const dequeue = (): void => {
     if (fromQueue) finishMailQueueItem(sql, id, "inbox");
   };
   if (mailSeen(sql, id)) {
     return session.write(dequeue) ? "skipped" : "disconnected";
   }
-  // 不在早報前時段且串不在寄過清單：先只抓 From 標頭，陌生寄件人連內文都不下載、也不標已讀。
-  if (!scanAll && !isSentThread(sql, threadId)) {
-    const metaReply = await session.get(`/${id}?format=metadata&metadataHeaders=From`);
-    if (metaReply === null) return "unavailable";
-    if (metaReply.status === 404) {
-      return session.write(() => {
-        markMailSeen(sql, id, nowMs);
-        dequeue();
-      })
-        ? "skipped"
-        : "disconnected";
-    }
-    const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
-    if (meta === null) return "unavailable";
-    const knownMeta =
-      (meta.senderEmail !== "" &&
-        (brandsOfSender(sql, meta.senderEmail).length > 0 ||
-          isSentRecipient(sql, meta.senderEmail) ||
-          isRememberedBrandSender(sql, meta.senderEmail))) ||
-      isSentThread(sql, meta.threadId);
-    if (!knownMeta) {
-      if (fromQueue && deferUnknown) return "deferred";
-      return session.write(dequeue) ? "skipped" : "disconnected";
-    }
+  // 先只抓 From 標頭。不是已核實回過信的人、也不是我寄過信的同一串同一個完整信箱：不抓內文、不送模型。
+  const metaReply = await session.get(`/${id}?format=metadata&metadataHeaders=From`);
+  if (metaReply === null) return "unavailable";
+  if (metaReply.status === 404) {
+    return session.write(() => {
+      markMailSeen(sql, id, nowMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+  const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
+  if (meta === null) return "unavailable";
+  const candidate =
+    hasRepliedSender(sql, meta.senderEmail) ||
+    isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
+  if (!candidate) {
+    if (fromQueue && deferUnknown) return "deferred";
+    if (!fromQueue) return "skipped";
+    return session.write(() => {
+      markMailSeen(sql, id, nowMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
   }
 
   const fetched = await session.get(`/${id}?format=full`);
@@ -347,6 +347,19 @@ async function handleInboxMessage(
       : "disconnected";
   }
 
+  const alreadyReplied = hasRepliedSender(sql, mail.senderEmail);
+  const verifiedReply = isVerifiedReply(sql, mail);
+  if (!alreadyReplied && !verifiedReply) {
+    if (fromQueue && deferUnknown) return "deferred";
+    if (!fromQueue) return "skipped";
+    return session.write(() => {
+      markMailSeen(sql, id, mail.receivedMs);
+      dequeue();
+    })
+      ? "skipped"
+      : "disconnected";
+  }
+
   const savedContacts = brandsOfSender(sql, mail.senderEmail);
   const remembered = loadSenderChoice(sql, mail.senderEmail);
   if (remembered?.choice === "not_customer" && savedContacts.length !== 1) {
@@ -363,12 +376,7 @@ async function handleInboxMessage(
       : remembered?.choice === "brand"
         ? [{ brandId: remembered.brandId, name: mail.senderName || mail.senderEmail }]
         : savedContacts;
-  const inSent = isSentRecipient(sql, mail.senderEmail) || isSentThread(sql, mail.threadId);
-  const inCircle = contacts.length > 0 || inSent;
-  if (!scanAll && !inCircle) {
-    if (fromQueue && deferUnknown) return "deferred";
-    return session.write(dequeue) ? "skipped" : "disconnected";
-  }
+  const inCircle = true;
 
   const brands = listBrandsForJudge(sql);
   const judged = await host.judge(
@@ -392,10 +400,9 @@ async function handleInboxMessage(
     }
     // 試滿次數：
     // - 已存聯絡人：退回第一段做法（日期＋開頭 60 字、不通知）。
-    // - 寄過信但沒存成聯絡人：收到未滿 3 天就留在清單，之後每次固定檢查再試一次；滿 3 天才丟掉不留紀錄。
-    // - 陌生人：丟掉不留紀錄。
+    // - 沒存聯絡人但真的回過信：收到未滿 3 天就留在清單，之後每次固定檢查再試一次；滿 3 天才丟掉不留紀錄。
     if (fromQueue && nextAttempts >= MAX_MAIL_ITEM_ATTEMPTS) {
-      if (contacts.length === 0 && inCircle && nowMs - mail.receivedMs < SENT_ONLY_RETRY_WINDOW_MS) {
+      if (contacts.length === 0 && nowMs - mail.receivedMs < SENT_ONLY_RETRY_WINDOW_MS) {
         return "retry_later";
       }
       const settled = session.write(() => {
@@ -423,14 +430,17 @@ async function handleInboxMessage(
 
   const stored = session.write(() => {
     const replied = userRepliedAfter(sql, mail.threadId, mail.receivedMs);
-    const canNotify = inCircle && contacts.length <= 1 && !replied && mail.receivedMs >= quietBeforeMs;
+    const canNotify = contacts.length <= 1 && !replied && mail.receivedMs >= quietBeforeMs;
     const judgement = materializeMailJudgement(judged.value, {
       brands,
       fixedBrandId: contacts.length === 1 ? contacts[0]!.brandId : null,
       canNotify,
       fallbackExcerpt: excerptOf(mail),
     });
-    if (judgement.isCustomer) recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+    if (judgement.isCustomer) {
+      if (verifiedReply) recordVerifiedReply(sql, mail);
+      recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+    }
     markMailSeen(sql, id, mail.receivedMs);
     dequeue();
   });

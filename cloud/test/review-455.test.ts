@@ -40,6 +40,7 @@ async function withAmy() {
   const context = await mailSetup();
   const deal = await context.deal("山霧美業", "會員系統");
   await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
   return { context, ...deal };
 }
 
@@ -58,8 +59,8 @@ describe("PR #455 審查", () => {
     await context.connect();
     await runAlarmsUntil(context, "2030-03-10T11:00:00");
 
-    context.gmail.mails.push({ id: "reply_old", at: "2030-03-10T11:30:00", from: "customer29@shop.example", text: "請問報價？" });
-    context.gmail.mails.push({ id: "reply_new", at: "2030-03-10T11:31:00", from: "customer0@shop.example", text: "請問報價？" });
+    context.gmail.mails.push({ id: "reply_old", threadId: "t_sent29", at: "2030-03-10T11:30:00", from: "customer29@shop.example", text: "請問報價？" });
+    context.gmail.mails.push({ id: "reply_new", threadId: "t_sent0", at: "2030-03-10T11:31:00", from: "customer0@shop.example", text: "請問報價？" });
     await runAlarmsUntil(context, "2030-03-10T19:00:00");
 
     expect(await idsIn(context, "mail_record")).toEqual(["reply_new", "reply_old"]);
@@ -86,11 +87,14 @@ describe("PR #455 審查", () => {
     ]);
   });
 
-  it("傍晚那次讀信失敗：白天的陌生客戶信，隔天早上照樣放進待選", async () => {
-    const context = await mailSetup();
+  it("傍晚那次讀信失敗：已回過信客戶的回信隔天照樣記下，陌生信仍不進待選", async () => {
+    const { context } = await withAmy();
     await context.connect();
     await runAlarmsUntil(context, "2030-03-10T10:30:00");
-    context.gmail.mails = [{ id: "stranger", at: "2030-03-10T10:45:00", from: "王店長 <wang@newshop.example>", text: "想詢問報價" }];
+    context.gmail.mails = [
+      { id: "real", at: "2030-03-10T10:45:00", from: "Amy <amy@mist.example>", text: "想詢問報價" },
+      { id: "stranger", at: "2030-03-10T10:46:00", from: "王店長 <wang@newshop.example>", text: "陌生詢問" },
+    ];
     context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: true, summary: "想問報價" });
     await runAlarmsUntil(context, "2030-03-10T17:59:00");
     context.gmail.intercept = () => new Response("boom", { status: 500 });
@@ -98,7 +102,8 @@ describe("PR #455 審查", () => {
     context.gmail.intercept = null;
     await runAlarmsUntil(context, "2030-03-12T19:00:00");
 
-    expect(await idsIn(context, "mail_pending")).toEqual(["stranger"]);
+    expect(await idsIn(context, "mail_record")).toEqual(["real"]);
+    expect(await idsIn(context, "mail_pending")).toEqual([]);
   });
 
   it("引用開頭前沒有空行：客戶自己寫的那一行還在", async () => {

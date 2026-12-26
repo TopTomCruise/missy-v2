@@ -128,7 +128,7 @@ function htmlToText(html: string): string {
 
 /** 回信裡引用的舊內容從這裡開始。 */
 const QUOTE_HEAD =
-  /^(?:>|_{10,}$|-{2,} ?(?:Original [Mm]essage|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:於|于).+(?:寫道|写道)[:：]$|(?:From|寄件者|寄件人|发件人)\s*[:：] ?\S)/;
+  /^(?:>|_{10,}$|-{2,} ?(?:Original [Mm]essage|Forwarded message|原始郵件|轉寄郵件)|Begin forwarded message:|On .+ wrote:$|.+(?:於|于).+(?:寫道|写道)[:：]$|(?:From|寄件者|寄件人|发件人)\s*[:：] ?\S)/;
 const CHINESE_WRAPPED_HEAD = /(?:於|于).+(?:寫道|写道)[:：]$/;
 
 function newText(body: string): string {

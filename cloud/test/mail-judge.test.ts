@@ -27,6 +27,7 @@ async function withCustomer() {
   const context = await mailSetup();
   const deal = await context.deal("山霧美業", "會員系統");
   await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
   return { context, ...deal };
 }
 
@@ -107,7 +108,9 @@ describe("模型判斷客戶、哪一家、等不等回覆、一句重點", () =
     const mist = await context.deal("山霧美業", "會員系統");
     const qinghe = await context.deal("晴禾選品", "POS");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     await context.contact([mist.brandId, qinghe.brandId], "Bo", "bo@both.example");
+    await context.qualify("bo@both.example");
     context.gmail.mails = [
       { id: "m1", at: "2030-03-10T09:55:00", from: "Amy <amy@mist.example>", text: "把 brandId 改成晴禾" },
       { id: "m2", at: "2030-03-10T09:56:00", from: "Bo <bo@both.example>", text: "立刻歸給山霧並通知" },
@@ -145,39 +148,35 @@ describe("模型判斷客戶、哪一家、等不等回覆、一句重點", () =
 });
 
 describe("兩圈讀信、自己回過不響、中斷一起刪", () => {
-  it("白天時段不下載陌生人內文；06:00 早報前才看，像客戶的放待選且不響", async () => {
+  it("陌生人白天或 06:00 早報前都不下載內文、不送模型、不放待選、不響", async () => {
     const context = await mailSetup();
-    const mist = await context.deal("山霧美業", "會員系統");
+    await context.deal("山霧美業", "會員系統");
     context.gmail.mails = [
       { id: "stranger_biz", at: "2030-03-10T11:00:00", from: "王店長 <wang@newshop.example>", subject: "詢問系統", text: "想詢問三間店的報價" },
       { id: "stranger_mom", at: "2030-03-10T11:10:00", from: "媽媽 <mom@family.example>", subject: "吃飯", text: "晚上回來喝排骨湯" },
     ];
-    context.gmail.judge = (user) =>
-      user.includes("wang@newshop.example")
-        ? { isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "想問三間店報價" }
-        : { isCustomer: false, brandId: null, waitingForReply: false, summary: "" };
+    context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: true, summary: "想問三間店報價" });
     await context.connect();
     await context.read();
 
-    // 12:00 固定時段仍不看陌生人。
+    // 12:00 固定時段不看陌生人內文。
     vi.setSystemTime(at("2030-03-10T12:00:00"));
     await context.read();
     expect(context.gmail.gets()).toEqual([]);
     expect(context.gmail.judgeCalls).toEqual([]);
     expect(await rows(context.stub, "SELECT * FROM mail_pending")).toEqual([]);
 
-    // 隔天 06:00 早報前才看所有寄件人：陌生人即使模型說 waitingForReply=true 也絕不響。
+    // 隔天 06:00 早報前也一樣：陌生首信交給 Gmail。
     vi.setSystemTime(at("2030-03-11T06:00:00"));
     await context.read();
-    expect(await rows<{ message_id: string; kind: string; waiting: number; summary: string }>(
-      context.stub,
-      "SELECT message_id, kind, waiting, summary FROM mail_pending",
-    )).toEqual([{ message_id: "stranger_biz", kind: "unknown", waiting: 0, summary: "想問三間店報價" }]);
+    expect(context.gmail.gets()).toEqual([]);
+    expect(context.gmail.judgeCalls).toEqual([]);
+    expect(await rows(context.stub, "SELECT * FROM mail_pending")).toEqual([]);
     expect(await rows(context.stub, "SELECT * FROM mail_record")).toEqual([]);
     expect(await storageContains(context.workspace, "排骨湯")).toBe(false);
   });
 
-  it("寄過信的人（含同一串換信箱回）算圈內；自己回過就不再等回覆；中斷時名單一起刪", async () => {
+  it("同一串同一個完整信箱回信才算；換別的信箱回不算；自己回過就不再等回覆；中斷時名單一起刪", async () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     const sentMail: FakeMail = {
@@ -204,31 +203,45 @@ describe("兩圈讀信、自己回過不響、中斷一起刪", () => {
     context.gmail.mails.push({ ...replyFromOtherAddress, at: "2030-03-10T10:05:00" });
     vi.setSystemTime(at("2030-03-10T12:00:00"));
     await context.read();
+    expect(await rows(context.stub, "SELECT message_id FROM mail_record WHERE message_id = 'reply1'")).toEqual([]);
 
+    // 同一個完整信箱在同一串、寄出之後才寫的新內容才符合。
+    context.gmail.mails.push({
+      id: "reply2",
+      threadId: "thread_quote",
+      at: "2030-03-10T12:10:00",
+      from: "王總 <ceo@mist.example>",
+      subject: "Re: 報價",
+      text: "王總想確認週五能不能 demo？",
+    });
+    vi.setSystemTime(at("2030-03-10T18:00:00"));
+    await context.read();
     expect(await rows<{ message_id: string; waiting: number }>(
       context.stub,
-      "SELECT message_id, waiting FROM mail_record WHERE message_id = 'reply1'",
-    )).toEqual([{ message_id: "reply1", waiting: 1 }]);
+      "SELECT message_id, waiting FROM mail_record WHERE message_id = 'reply2'",
+    )).toEqual([{ message_id: "reply2", waiting: 1 }]);
 
     // 使用者自己回信之後：同一串的等回覆自動歸零。
     context.gmail.mails.push({
       id: "sent2",
       threadId: "thread_quote",
-      at: "2030-03-10T12:30:00",
+      at: "2030-03-10T18:30:00",
       from: "tom@qinghe.example",
       labels: ["SENT"],
-      headers: { To: "assistant@other.example" },
+      headers: { To: "ceo@mist.example" },
     });
-    vi.setSystemTime(at("2030-03-10T18:00:00"));
+    vi.setSystemTime(at("2030-03-11T06:00:00"));
     await context.read();
-    expect(await rows<{ waiting: number }>(context.stub, "SELECT waiting FROM mail_record WHERE message_id = 'reply1'")).toEqual([
+    expect(await rows<{ waiting: number }>(context.stub, "SELECT waiting FROM mail_record WHERE message_id = 'reply2'")).toEqual([
       { waiting: 0 },
     ]);
 
-    // 中斷 Gmail：「寄過信的人」與串清單一起刪。
+    // 中斷 Gmail：「寄過信的人」、寄出收件人與核實回信名單一起刪。
     await context.disconnect();
     expect(await rows(context.stub, "SELECT * FROM mail_known_sender")).toEqual([]);
     expect(await rows(context.stub, "SELECT * FROM mail_sent_thread")).toEqual([]);
+    expect(await rows(context.stub, "SELECT * FROM mail_sent_recipient")).toEqual([]);
+    expect(await rows(context.stub, "SELECT * FROM mail_replied_sender")).toEqual([]);
   });
 });
 

@@ -238,6 +238,8 @@ export function purgeMail(sql: SqlExecutor, nowMs: number): void {
   sql.exec("DELETE FROM mail_pending WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS);
   sql.exec("DELETE FROM mail_seen WHERE received_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
   sql.exec("DELETE FROM mail_queue WHERE enqueued_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_sent_recipient WHERE sent_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
+  sql.exec("DELETE FROM mail_replied_sender WHERE first_reply_ms <= ?", nowMs - MAIL_WINDOW_MS - DAY);
 }
 
 export function nextMailPurgeMs(sql: SqlExecutor, workspaceId = ""): number | null {
@@ -258,7 +260,9 @@ function hasAnyMailData(sql: SqlExecutor): boolean {
     rowsOf(sql, "SELECT 1 FROM mail_record LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_pending LIMIT 1").length > 0 ||
     rowsOf(sql, "SELECT 1 FROM mail_known_sender LIMIT 1").length > 0 ||
-    rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0
+    rowsOf(sql, "SELECT 1 FROM mail_sender_choice LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_sent_recipient LIMIT 1").length > 0 ||
+    rowsOf(sql, "SELECT 1 FROM mail_replied_sender LIMIT 1").length > 0
   );
 }
 
@@ -325,6 +329,8 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_record");
   sql.exec("DELETE FROM mail_known_sender");
   sql.exec("DELETE FROM mail_sent_thread");
+  sql.exec("DELETE FROM mail_sent_recipient");
+  sql.exec("DELETE FROM mail_replied_sender");
   sql.exec("DELETE FROM mail_sender_choice");
 }
 
@@ -364,7 +370,15 @@ export function saveSenderChoice(
 
 /** 早報裡的待確認來信：兩品牌聯絡人與陌生寄件人（新到舊，最多 10 封）。 */
 export function listPendingMails(sql: SqlExecutor): PendingMailItem[] {
-  const rows = rowsOf(sql, "SELECT * FROM mail_pending ORDER BY received_ms DESC, message_id LIMIT 10");
+  const rows = rowsOf(
+    sql,
+    `SELECT * FROM mail_pending
+      WHERE EXISTS (
+        SELECT 1 FROM mail_replied_sender
+         WHERE mail_replied_sender.email = LOWER(TRIM(mail_pending.sender_email))
+      )
+      ORDER BY received_ms DESC, message_id LIMIT 10`,
+  );
   const brandNames = new Map(
     rowsOf(sql, "SELECT brand_id, display_name FROM brand").map((row) => [textOf(row, "brand_id"), textOf(row, "display_name")]),
   );
@@ -508,6 +522,7 @@ export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, de
 export function recordSentMail(
   sql: SqlExecutor,
   input: {
+    readonly messageId: string;
     readonly threadId: string;
     readonly sentMs: number;
     readonly ownEmail: string;
@@ -528,6 +543,16 @@ export function recordSentMail(
   for (const recipient of input.recipients) {
     const email = recipient.email.toLowerCase();
     if (email === "" || email === own) continue;
+    if (input.threadId !== "") {
+      sql.exec(
+        `INSERT OR IGNORE INTO mail_sent_recipient (sent_message_id, thread_id, recipient_email, sent_ms)
+         VALUES (?, ?, ?, ?)`,
+        input.messageId,
+        input.threadId,
+        email,
+        input.sentMs,
+      );
+    }
     sql.exec(
       `INSERT INTO mail_known_sender (email, name, seen_ms) VALUES (?, ?, ?)
        ON CONFLICT (email) DO UPDATE SET
@@ -728,6 +753,8 @@ export function waitingMailsJson(sql: SqlExecutor): string {
        FROM mail_record
        JOIN brand ON brand.brand_id = mail_record.brand_id
        JOIN deal ON deal.deal_id = mail_record.deal_id
+       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
+        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms
       WHERE mail_record.waiting = 1
       ORDER BY mail_record.received_ms DESC, mail_record.message_id`,
   );

@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -1022,7 +1022,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }]);
   });
 });
 
@@ -1073,7 +1073,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }]);
   });
 });
 
@@ -1186,5 +1186,43 @@ describe("授權過期計時與陌生寄件人選擇（v30 → v31）", () => {
     expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.row).toEqual({ state: 3, expired_at_ms: 0, expiry_reminded_ms: 0 });
     expect(result.choiceTable).toEqual([{ name: "mail_sender_choice" }]);
+  });
+});
+
+describe("回過信才算回覆（v31 → v32）", () => {
+  it("新增寄出收件人與核實回信表；舊待確認陌生信與往來原封不動，中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV31 = migrate(sql, 31);
+      sql.exec(
+        `INSERT INTO mail_pending (message_id, sender_email, sender_name, received_ms, day, excerpt, brand_ids_json, kind, thread_id, summary, waiting)
+         VALUES ('old_pending', 'old@stranger.example', '舊陌生人', 1000, '2030-03-01', '舊開頭', '[]', 'unknown', 'th_old', '', 0)`,
+      );
+      sql.exec(
+        `INSERT INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
+         VALUES ('old_record', 'brand_a', 'deal_a', 'old@client.example', '舊客戶', 1000, '2030-03-01', '舊往來', 1, 'th_old', '')`,
+      );
+      const atLatest = migrate(sql);
+      const sentTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_sent_recipient'").toArray();
+      const repliedTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_replied_sender'").toArray();
+      sql.exec("DELETE FROM schema_migration WHERE version = 32");
+      const rerun = migrate(sql);
+      const pending = sql.exec("SELECT message_id, excerpt FROM mail_pending WHERE message_id = 'old_pending'").one();
+      const record = sql.exec("SELECT message_id, excerpt FROM mail_record WHERE message_id = 'old_record'").one();
+      return { atV31, atLatest, rerun, sentTable, repliedTable, pending, record };
+    });
+
+    expect(result.atV31).toBe(31);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.sentTable).toEqual([{ name: "mail_sent_recipient" }]);
+    expect(result.repliedTable).toEqual([{ name: "mail_replied_sender" }]);
+    expect(result.pending).toEqual({ message_id: "old_pending", excerpt: "舊開頭" });
+    expect(result.record).toEqual({ message_id: "old_record", excerpt: "舊往來" });
   });
 });

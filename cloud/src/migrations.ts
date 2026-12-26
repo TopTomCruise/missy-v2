@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 31;
+export const SCHEMA_VERSION = 32;
 
 interface Migration {
   readonly version: number;
@@ -668,6 +668,26 @@ const V31: readonly MigrationStep[] = [
    )`,
 ];
 
+/** 票 #473：自動跟進只看真正回過我信的人。寄件備份的收件人與討論串、以及核實過的回信寄件人。 */
+const V32: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS mail_sent_recipient (
+     sent_message_id TEXT NOT NULL,
+     thread_id TEXT NOT NULL,
+     recipient_email TEXT NOT NULL,
+     sent_ms INTEGER NOT NULL,
+     PRIMARY KEY (sent_message_id, recipient_email)
+   )`,
+  `CREATE INDEX IF NOT EXISTS mail_sent_recipient_thread ON mail_sent_recipient (thread_id, recipient_email)`,
+  `CREATE INDEX IF NOT EXISTS mail_sent_recipient_email ON mail_sent_recipient (recipient_email, sent_ms)`,
+  `CREATE TABLE IF NOT EXISTS mail_replied_sender (
+     email TEXT PRIMARY KEY,
+     first_reply_ms INTEGER NOT NULL,
+     first_reply_message_id TEXT NOT NULL,
+     sent_message_id TEXT NOT NULL,
+     thread_id TEXT NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -700,6 +720,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 29, statements: V29 },
   { version: 30, statements: V30 },
   { version: 31, statements: V31 },
+  { version: 32, statements: V32 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
