@@ -246,7 +246,7 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped, MeetingPrep }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -283,7 +283,7 @@ sealed interface HomeNextEvent {
         val countdownLabel: String,
         val startClock: String,
         val calendarName: String,
-        val updated: Boolean = false,
+        val updated: Boolean = false, val dealLabel: String? = null,
     ) : HomeNextEvent
 }
 
@@ -1244,7 +1244,7 @@ data class TodoEditDraft(val text: String, val baseRevision: Long, val originalT
 interface T1Actions {
     fun startRecording() = Unit
     /** 從下一場卡按開始錄音：把當下那一場的固定識別記在這次開始流程。 */
-    fun startRecordingForOccurrence(occurrenceKey: String) = startRecording()
+    fun startRecordingForOccurrence(occurrenceKey: String) = startRecording(); fun openMeetingPrep(occurrenceKey: String) = Unit
     fun startRecordingAnyway() = Unit
     /** 空間不足面板的「仍要開始」：只認按下時那一筆待開始請求。 */
     fun startRecordingAnyway(requestId: String) = startRecordingAnyway()

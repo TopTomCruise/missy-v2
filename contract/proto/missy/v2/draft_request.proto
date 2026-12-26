@@ -39,6 +39,8 @@ message CreateDraftRequest {
   // 票 #415：業務按「其實是工作，幫我整理」且那次刪除已送出（或結果不明）時帶上，
   // 值是那次刪除的 mutation.client_mutation_id：只撤銷這一次。沒帶或不符，雲端照樣擋。
   string revoke_private_deletion_id = 10;
+  // 票 #435：使用者已確認這一場會議對應的商機；雲端驗過屬於本帳號與同一品牌才當 HUMAN/CONFIRMED。
+  string deal_id = 11;
 }
 
 // 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
