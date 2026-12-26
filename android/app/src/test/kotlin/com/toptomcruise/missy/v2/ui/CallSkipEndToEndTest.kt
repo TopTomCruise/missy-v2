@@ -364,7 +364,8 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         awaitIdle { h.account.vault.callSkips.rules().size == 2 }
         val stored = h.account.vault.callSkips.rules().single { it.name == "陳怡君" && it.source.name == "LINE" }
         assertEquals("工作", stored.localAlias)
-        assertTrue(presenter.ui.value.skipped.calls.isEmpty())
+        awaitIdle { presenter.ui.value.skipped.calls.isEmpty() }
+        compose.waitUntilAtLeastOneExists(hasContentDescription("取消以後都略過 陳怡君（工作）"), 5_000)
 
         // 同名規則在清單只顯示稱呼與取消鍵，取消面板明說另一個同名對象不受影響。
         click(hasContentDescription("取消以後都略過 陳怡君（工作）") and hasClickAction(), scroll = true)
@@ -373,7 +374,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         click(hasTestTag("skip-cancel-confirm"))
         compose.waitUntilAtLeastOneExists(hasText("已取消以後都略過 陳怡君（工作）"), 5_000)
         awaitIdle { h.account.vault.callSkips.rules().size == 1 }
-        assertTrue(presenter.ui.value.skipped.calls.single().recordingId == lineCall)
+        awaitIdle { presenter.ui.value.skipped.calls.map { it.recordingId } == listOf(lineCall) }
         assertNotNull(h.account.vault.callSkips.skipped(phoneCall))
 
         // 復原取消：工作這條與隱藏狀態回來，廠商電話那條全程不變。
