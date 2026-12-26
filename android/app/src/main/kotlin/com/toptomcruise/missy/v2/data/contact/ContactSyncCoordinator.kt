@@ -114,7 +114,10 @@ class ContactSyncCoordinator(
                     cloudSyncProblem = null,
                 )
                 return when (val local = runCatching { gate.commit { localCreate(localDraft) } }.getOrNull()) {
-                    is ContactWriteResult.Saved -> ContactCreateOutcome.Saved(local.contact)
+                    is ContactWriteResult.Saved -> {
+                        changed()
+                        ContactCreateOutcome.Saved(local.contact)
+                    }
                     is ContactWriteResult.Existing -> ContactCreateOutcome.Existing(local.contact)
                     else -> ContactCreateOutcome.Failed(UNAVAILABLE)
                 }

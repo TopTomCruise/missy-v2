@@ -151,7 +151,7 @@ import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, P
 import { runMorningBrief } from "./briefRun";
 import { readMeetingPrepContext } from "./meetingPrepStore";
 import { runBudgetedMailRead, runDoorbellMailCheck } from "./mailJudgeRun";
-import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNotice, lastMailOn, listPendingMails, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
+import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNotice, lastMailOn, listPendingMails, mailCircleJson, mailMessages, nextMailAlarmMs, nextMailPurgeMs, resetMailSyncOnConnect, waitingMailsJson } from "./mailStore";
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities"; import { evaluateTimeWatches, listWatchesJson, nextWatchAlarmMs, pendingWatchBriefNotices, runWatchOp, type WatchOpBody, type WatchOpKind } from "./watches";
@@ -1045,14 +1045,14 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 票 #433：給手機通知用的「正在等回覆的客戶來信」。 */
-  async waitingMails(ctx: WorkspaceContext): Promise<string> {
-    this.authorize(ctx);
-    return waitingMailsJson(this.sql());
-  }
-
-  /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（不動固定時段排程）。 */
+  async waitingMails(ctx: WorkspaceContext): Promise<string> { this.authorize(ctx); return waitingMailsJson(this.sql()); }
+  /** 票 #453：給手機組門鈴名單的「寄過信的人」。 */
+  async mailCircle(ctx: WorkspaceContext): Promise<string> { this.authorize(ctx); return mailCircleJson(this.sql(), this.#workspaceId); }
+  #lastStackedDoorbellMs = 0;
+  /** 票 #433／#453：門鈴入口——手機通知看到這個人寄信來，馬上查一次（疊合通知 60 秒內節流）。 */
   async checkMailFromSender(ctx: WorkspaceContext, hint: DoorbellHint, nowMs: number): Promise<{ readonly checked: boolean; readonly read: number }> {
     this.authorize(ctx);
+    if (hint.stacked) { if (nowMs - this.#lastStackedDoorbellMs < 60_000) return { checked: false, read: 0 }; this.#lastStackedDoorbellMs = nowMs; }
     return runDoorbellMailCheck(this.env, this.#workspaceId, this.sql(), (work) => this.ctx.storage.transactionSync(work), hint, nowMs);
   }
 

@@ -1190,7 +1190,7 @@ data class CallHelperView(
     val lastLabel: String = "正在確認",
     val sources: List<CallHelperSourceView> = emptyList(),
     val summaryLabel: String = "正在確認",
-    val summaryTone: CallHelperTone = CallHelperTone.NORMAL,
+    val summaryTone: CallHelperTone = CallHelperTone.NORMAL, val notificationAccessGranted: Boolean? = null,
 )
 
 /** 票 #60：設定頁與案子頁共用的 Gmail 連接畫面狀態（只有一個來源）。 */
