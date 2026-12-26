@@ -242,13 +242,8 @@ class AccountWorkTest : AccountSwitchTestBase() {
         val queriesOnMain = java.util.concurrent.atomic.AtomicInteger(0)
         val counted = mutableListOf<OpenedDatabase>()
         fun counting(name: String): OpenedDatabase {
-            Class.forName("org.sqlite.JDBC")
             val file = java.io.File(databaseDir, name)
-            val properties = java.util.Properties().apply { setProperty("busy_timeout", "5000") }
-            val raw = app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver(
-                "jdbc:sqlite:${file.absolutePath}?busy_timeout=10000",
-                properties,
-            )
+            val raw = com.toptomcruise.missy.v2.data.testFileDriver(file)
             val driver = CountingDriver(raw) { if (Thread.currentThread() === mainThread) queriesOnMain.incrementAndGet() }
             return OpenedDatabase(com.toptomcruise.missy.v2.data.db.MissyDatabase(driver)) { raw.close() }
                 .also { counted += it }
