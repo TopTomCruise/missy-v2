@@ -155,7 +155,7 @@ import { applyPendingMailAction, enforceGmailExpiry, forgetMail, gmailExpiryNoti
 import type { DoorbellHint } from "./mailSync";
 import { ImportOpportunityActionKind, ImportOpportunityActionSchema } from "../../contract/gen/ts/missy/v2/brand_import_pb.js";
 import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, nextOpportunityExpiryMs, prepareOpportunityBatch, purgeExpiredOpportunities, storeOpportunityBatch, type OpportunityPick } from "./importOpportunities"; import { evaluateTimeWatches, listWatchesJson, nextWatchAlarmMs, pendingWatchBriefNotices, runWatchOp, type WatchOpBody, type WatchOpKind } from "./watches";
-import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief } from "./morningBrief";
+import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief, syncFollowUpBriefItems } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
   MAX_CONTACT_BRANDS,
@@ -1357,10 +1357,11 @@ export class WorkspaceDO extends DurableObject<Env> {
             case "close_todo": {
               const updated = this.sql().exec(
                 `UPDATE todo
-                    SET state = ?, snoozed_until = NULL, revision = revision + 1, close_source_json = ?
+                    SET state = ?, snoozed_until = NULL, revision = revision + 1, close_source_json = ?, done_ms = ?
                   WHERE todo_id = ? AND deal_id = ?`,
                 TodoState.DONE,
                 this.todoCloseSourceJson(change.suggestionId, change.quote, change.closedAt),
+                Math.max(0, Date.parse(change.closedAt) || 0),
                 change.todoId,
                 dealId,
               );
@@ -1758,7 +1759,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   async getMorningBrief(ctx: WorkspaceContext, nowMs: number): Promise<string> {
     this.authorize(ctx);
     ensureBriefScheduled(this.sql(), nowMs);
-    this.ctx.storage.transactionSync(() => enforceGmailExpiry(this.sql(), this.#workspaceId, nowMs));
+    this.ctx.storage.transactionSync(() => { enforceGmailExpiry(this.sql(), this.#workspaceId, nowMs); syncFollowUpBriefItems(this.sql(), nowMs); });
     await this.scheduleEarliestAlarm();
     const { cards, snoozedTodoIds } = readBrief(this.sql(), nowMs);
     const items = cards.map(({ todoId, ...card }) => {
@@ -2328,7 +2329,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     switch (action.kind) {
       case TodoActionKind.ADD:
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
           next,
           todoId,
@@ -2338,7 +2339,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         // 已加入的維持已加入、只記喚回時間（手機清單先收起來，期限提醒照響）；手機同一條規則（票 #329）。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
           num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
@@ -2349,10 +2350,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
-          TodoState.DONE,
-          next,
-          todoId,
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = ?, revision = ? WHERE todo_id = ?",
+          TodoState.DONE, nowMs, next, todoId,
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
@@ -2378,7 +2377,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         const removedAt = new Date(nowMs).toISOString();
         return this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = ?, removed_at = ?, revision = ? WHERE todo_id = ?",
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = ?, removed_at = ?, done_ms = 0, revision = ? WHERE todo_id = ?",
             TodoState.DISMISSED,
             storedReason,
             removedAt,

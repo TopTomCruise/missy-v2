@@ -8,7 +8,9 @@ import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import {
+  followUpReason,
   MAX_BRIEF_CANDIDATES,
+  MAX_BRIEF_ITEMS,
   materializeBrief,
   type BriefCandidate,
   type BriefPick,
@@ -20,6 +22,7 @@ import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { isClosedStage, readClose } from "./dealExpectedClose";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
+import { briefFollowUp, followUpFingerprint } from "./mailFollowUp";
 import { sentNoReplyDaysForDeal } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
 
@@ -202,6 +205,9 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
     histories.set(brandId, history);
     const lastContact = contacts.get(brandId) ?? "";
     const expectedClose = readClose(sql, dealId).date ?? "";
+    const closePassedDays = expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0;
+    const liveFollowUp = briefFollowUp(sql, brandId, dealId, today);
+    if (liveFollowUp !== null && !liveFollowUp.due && todos.length === 0 && closePassedDays === 0) return [];
     return [{
       dealId,
       brandId,
@@ -211,7 +217,7 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       lastContact,
       quietDays: lastContact === "" ? null : daysBetween(lastContact, today),
       expectedClose,
-      closePassedDays: expectedClose !== "" && expectedClose < today ? daysBetween(expectedClose, today) : 0,
+      closePassedDays,
       todos,
       records: history
         .filter((entry) => (entry.dealId === dealId || entry.dealId === "") && KIND_LABELS[entry.kind] !== undefined)
@@ -221,9 +227,12 @@ export function collectCandidates(sql: SqlExecutor, nowMs: number, workspaceId =
       removed: removedRecently(sql, dealId, nowMs),
       carried: carried.get(dealId) ?? "",
       sentNoReplyDays: workspaceId === "" ? null : sentNoReplyDaysForDeal(sql, workspaceId, dealId, today),
+      followUp: liveFollowUp !== null && liveFollowUp.due ? liveFollowUp : null,
+      followUpUpcoming: liveFollowUp !== null && !liveFollowUp.due ? liveFollowUp.dueDate : "",
     }];
   });
   const urgency = (candidate: BriefCandidate): number =>
+    (candidate.followUp != null ? 2_000_000 : 0) +
     (candidate.carried !== "" ? 1_000_000 : 0) +
     Math.max(0, ...candidate.todos.map((todo) => todo.overdueDays)) * 1000 +
     (candidate.quietDays ?? 0);
@@ -277,7 +286,11 @@ function live(sql: SqlExecutor, item: ItemRow, contacts: ReadonlyMap<string, str
   const brandId = textOf(deal, "brand_id");
   let nextStep = item.nextStep;
   if (item.todoId === "") {
-    if (dealBasis(sql, item.dealId, contacts.get(brandId) ?? "", nowMs) !== item.basis) return null;
+    if (item.basis.includes('"followUp"')) {
+      const current = briefFollowUp(sql, brandId, item.dealId, briefDay(nowMs));
+      if (current === null || !current.due || JSON.stringify({ followUp: followUpFingerprint(current) }) !== item.basis) return null;
+      nextStep = current.nextStep;
+    } else if (dealBasis(sql, item.dealId, contacts.get(brandId) ?? "", nowMs) !== item.basis) return null;
   } else {
     const todo = openTodos(sql, item.dealId, nowMs).find((candidate) => candidate.todoId === item.todoId);
     if (todo === undefined || todo.snoozed || JSON.stringify({ state: todo.state, due: todo.due }) !== item.basis) return null;
@@ -316,7 +329,11 @@ export function storeBrief(sql: SqlExecutor, picks: readonly BriefPick[], candid
     if (candidate === undefined) return;
     const todo = openTodos(sql, pick.dealId, nowMs).find((item) => item.todoId === pick.todoId);
     const basis =
-      todo === undefined ? dealBasis(sql, pick.dealId, candidate.lastContact, nowMs) : JSON.stringify({ state: todo.state, due: todo.due });
+      todo === undefined
+        ? candidate.followUp != null
+          ? JSON.stringify({ followUp: followUpFingerprint(candidate.followUp) })
+          : dealBasis(sql, pick.dealId, candidate.lastContact, nowMs)
+        : JSON.stringify({ state: todo.state, due: todo.due });
     sql.exec(
       `INSERT INTO morning_brief_item (item_id, day, rank, deal_id, reason, next_step, todo_id, basis_json, state)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
@@ -331,6 +348,71 @@ export function storeBrief(sql: SqlExecutor, picks: readonly BriefPick[], candid
     );
   });
   sql.exec("UPDATE morning_brief_run SET attempts = ?, next_at = ? WHERE id = 1", MAX_ATTEMPTS, nextNight(nowMs));
+}
+
+/** 中午／傍晚既有檢查讀到新的當日承諾：補進今天先追，不重跑模型、不增加通知次數。 */
+export function syncFollowUpBriefItems(sql: SqlExecutor, nowMs: number): void {
+  const today = briefDay(nowMs);
+  const rows = rowsOf(
+    sql,
+    "SELECT brand_id, deal_id FROM mail_followup WHERE action != 'clear' AND due_date != '' AND due_date <= ? ORDER BY updated_ms DESC, brand_id",
+    today,
+  );
+  if (rows.length === 0) return;
+  const contacts = lastContacts(sql, nowMs);
+  const existing = rowsOf(
+    sql,
+    `SELECT item.*, deal.brand_id AS brand_id
+       FROM morning_brief_item item JOIN deal ON deal.deal_id = item.deal_id WHERE item.day = ? ORDER BY item.rank`,
+    today,
+  );
+  const deals = new Set<string>();
+  const brands = new Set<string>();
+  let count = 0;
+  for (const row of existing) {
+    const item = itemOf(row);
+    const brandId = textOf(row, "brand_id");
+    if (item.state !== "open") {
+      deals.add(item.dealId);
+      brands.add(brandId);
+      continue;
+    }
+    if (live(sql, item, contacts, nowMs) === null) continue;
+    deals.add(item.dealId);
+    brands.add(brandId);
+    count += 1;
+  }
+  for (const row of rows) {
+    if (count >= MAX_BRIEF_ITEMS) break;
+    const brandId = textOf(row, "brand_id");
+    if (brandId === "" || brands.has(brandId)) continue;
+    const storedDealId = textOf(row, "deal_id");
+    const stored = storedDealId === "" ? undefined : rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE deal_id = ?", storedDealId)[0];
+    const deal = stored !== undefined && !isClosedStage(Number(stored["stage"]) as DealStage)
+      ? stored
+      : rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId)
+          .find((candidate) => !isClosedStage(Number(candidate["stage"]) as DealStage));
+    if (deal === undefined) continue;
+    const dealId = textOf(deal, "deal_id");
+    if (deals.has(dealId)) continue;
+    const followUp = briefFollowUp(sql, brandId, dealId, today);
+    if (followUp === null || !followUp.due) continue;
+    const rank = Number(rowsOf(sql, "SELECT COALESCE(MAX(rank), -1) AS rank FROM morning_brief_item WHERE day = ?", today)[0]?.["rank"] ?? -1) + 1;
+    sql.exec(
+      `INSERT OR REPLACE INTO morning_brief_item (item_id, day, rank, deal_id, reason, next_step, todo_id, basis_json, state)
+       VALUES (?, ?, ?, ?, ?, ?, '', ?, 'open')`,
+      `brief_${today.replaceAll("-", "")}_${dealId.replace(/^deal_/, "")}`,
+      today,
+      rank,
+      dealId,
+      followUpReason(followUp),
+      followUp.nextStep,
+      JSON.stringify({ followUp: followUpFingerprint(followUp) }),
+    );
+    brands.add(brandId);
+    deals.add(dealId);
+    count += 1;
+  }
 }
 
 /** 今天還成立的卡，以及今天按了「明天再提」的待辦。 */
