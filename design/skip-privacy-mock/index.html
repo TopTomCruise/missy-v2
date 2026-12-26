@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 略過的通話：直接設定以後都略過（票 #476）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外框（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:first-child { width: 34%; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.93em; }
+
+/* ---------- 手機（412×915） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+svg.i.i12 { width: 12px; height: 12px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; scroll-padding-bottom: 112px; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.has-fab { padding-bottom: 96px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.no-nav { padding-bottom: 32px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.done-text { color: var(--done); }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示（全部實際觸控盒 ≥48px） */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; max-width: 100%; border-radius: 999px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; overflow-wrap: anywhere; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 999px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.full { width: 100%; }
+.pill.on { border-color: var(--ink); background: var(--sunken); }
+.pill.sm { min-height: 48px; padding: 6px 14px; font-size: calc(13px * var(--k)); border-radius: 999px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: calc(13px * var(--k)); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.empty-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 20px 16px; display: grid; gap: 10px; justify-items: start; margin-bottom: 16px; }
+.empty-card .t-row { font-weight: 500; }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+
+/* 首頁 */
+.rec-slot { display: grid; gap: 12px; margin-bottom: 12px; }
+.next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-kicker, .next-when { color: var(--now-text); }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.call-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.call-name { min-width: 0; }
+.call-dir { flex: none; }
+.proc-home-card { margin-bottom: 16px; }
+.proc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-inner { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 12px; padding: 12px; min-width: 0; }
+.proc-inner .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.proc-inner .pill { flex: none; }
+.seg-bar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 3px; }
+.seg-bar i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-bar i.ok { background: var(--ink); }
+.seg-bar i.now { background: var(--missy); }
+.draft-home { padding: 20px; gap: 12px; margin-bottom: 16px; }
+.draft-top { display: flex; align-items: flex-start; gap: 4px; }
+.draft-top .tap-body { flex: 1; min-width: 0; display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.draft-top .ib { margin-top: -8px; margin-right: -8px; flex: none; }
+.draft-peek { height: 36px; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); }
+.draft-peek .pk-txt { display: grid; gap: 2px; min-width: 0; }
+.draft-peek svg.i { margin-top: 2px; }
+.draft-acts { display: flex; align-items: flex-end; gap: 4px; }
+.draft-acts .acts-row { flex: 1; min-width: 0; }
+.draft-acts .pill.lg { flex: 1 1 auto; }
+.draft-expand { width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.draft-expand .arrow { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; transition: transform 200ms var(--ease-enter); color: var(--ink); }
+.draft-expand .arrow.up { transform: rotate(180deg); }
+.draft-expand .arrow svg.i { width: 22px; height: 22px; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.in-exp .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+.snooze-card { justify-items: start; }
+
+/* 首頁最下方：略過的通話（低調一列；只算一般略過，不含固定略過） */
+.skip-entry { margin-top: 4px; padding: 8px 4px; color: var(--mut); scroll-margin-bottom: 104px; }
+.skip-entry .skip-txt { color: var(--mut); font-weight: 400; }
+.skip-entry .skip-ico { width: 24px; height: 24px; display: grid; place-items: center; color: var(--icon-muted); flex: none; }
+.skip-entry .skip-ico svg.i { width: 20px; height: 20px; }
+.skip-entry svg.i.right { width: 20px; height: 20px; }
+
+/* 略過的通話清單（一般卡） */
+.skip-card { gap: 12px; margin-bottom: 12px; }
+.skip-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.skip-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.skip-name { margin: 2px 0 0; }
+.reason-box { display: flex; gap: 8px; align-items: flex-start; background: var(--sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.reason-box svg.i { width: 18px; height: 18px; color: var(--ink); margin-top: 2px; }
+.reason-box .t-meta { color: var(--ink); flex: 1; min-width: 0; }
+.skip-ret { flex: 1 1 150px; min-width: 0; }
+.skip-ret svg.i { flex: none; }
+.skip-ret.today { color: var(--ink); font-weight: 500; }
+.skip-ret.expired { color: var(--mut); }
+.skip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.skip-actions .pill { flex: 1 1 150px; }
+.skip-actions .chip { flex: none; margin-right: auto; }
+.limit-note { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 0 2px; }
+.limit-note svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+.limit-note .t-meta { flex: 1; min-width: 0; }
+.offline-note { display: flex; align-items: flex-start; gap: 8px; background: var(--sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.offline-note svg.i { width: 18px; height: 18px; color: var(--ink); margin-top: 2px; flex: none; }
+.offline-note .t-meta { color: var(--ink); }
+.skip-sec { margin-top: 28px; }
+
+/* 以後都略過：規則列只留稱呼與取消鍵，沒有任何來源／時間／長度／原因／到期／次數／展開 */
+.rule-card { padding: 4px 16px; gap: 0; }
+.rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; min-height: 56px; }
+.rule-row + .rule-row { border-top: 1px solid var(--border-subtle); }
+.rule-row .grow { flex: 1 1 100px; min-width: 0; }
+.rule-label { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.rule-row .pill { flex: none; }
+
+/* 設定與通話自動錄音頁（沿用 T1CallHelper） */
+.set-card { padding: 4px 12px; gap: 0; margin-bottom: 12px; }
+.set-row { border-radius: 16px; }
+.helper-status { gap: 12px; margin-bottom: 4px; }
+.helper-title-row { display: flex; align-items: center; gap: 8px; }
+.helper-title-row svg.i { width: 24px; height: 24px; color: var(--done); }
+.helper-title-row .t-entity { color: var(--done); font-weight: 500; }
+.helper-card { padding: 4px 16px; gap: 0; margin-bottom: 0; }
+.hrow { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 0; }
+.hrow + .hrow { border-top: 1px solid var(--border-subtle); }
+.hrow .grow { flex: 1; min-width: 0; }
+.hrow .t-meta.on { color: var(--ink); font-weight: 600; }
+.helper-note { padding: 8px 4px 0; }
+
+/* 底部面板與快訊 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head .grow { flex: 1; min-width: 0; display: grid; gap: 0; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: grid; gap: 16px; align-content: start; overscroll-behavior: contain; }
+.sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sheet-acts .pill { flex: 1 1 130px; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.rule-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--sunken); border-radius: 14px; padding: 12px; min-width: 0; }
+.rule-preview .t-row { font-weight: 500; flex: 1 1 auto; min-width: 0; }
+.rule-preview .chip { flex: none; }
+.suggest-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggest-chips:empty { display: none; }
+.field-lab { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.inline-in { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.inline-in:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.field-err { color: var(--hl-text); font-weight: 700; }
+
+.snack-wrap { position: absolute; left: 12px; right: 12px; z-index: 50; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; }
+.snack .pill { flex: none; background: transparent; border-color: rgba(255,255,255,0.45); color: var(--inv); padding: 6px 14px; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .fab-missy { transition: none !important; }
+body.rm .draft-expand .arrow { transform: none !important; }
+body.rm :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active, body.rm .fab-missy:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .draft-expand .arrow, .fab-missy { transition: none !important; }
+  .draft-expand .arrow { transform: none !important; }
+  :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active, .fab-missy:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915（或指定寬度）App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: none !important; }
+body.shot :is(.pill, .ib, .draft-expand .arrow, .fab-missy) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 略過的通話：直接設定「以後都略過」（票 #476）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App；另做一份新稿，不覆蓋 #240 核定的 design/call-skip-mock/index.html。</b>資料全是虛構人物與虛構時間（陳怡君、王淑芬、周明德、林玉芬、劉建宏、曾雅雯、黃雅婷、陳柏宇、許雅婷、鄭志明、林美玲；未知來電與未知與會者），不含任何真實號碼、帳號或 Tom 的資料。一般略過卡標出實際分秒與可信原因（短通話 65 秒以內、超過門檻由模型判斷是私人、原因未知不猜），保留「這是業務通話」與原音到期狀態；合格對象可直接從卡片設「以後都略過」，4 秒內可復原。一旦設定，同一規則涵蓋的舊卡與新通話立即隱藏，包含短通話；「以後都略過」只留身分與取消鍵：有名稱顯示名稱，沒有名稱但有號碼顯示原本的電話號碼（僅手機本機；示意稿用虛構號碼 0912-000-101、0912-000-102），兩者都沒有暫用「未知來電」且不附時間；不顯示也不透過展開、無障礙文字洩露來源、日期時間、時長、次數、原因、到期日、錄音或摘要。同名對象用只有這台手機看得到的稱呼分辨；同名、未命名號碼與未知來電都只取消選中的那一條，取消前二次確認，並有 4 秒復原。右側是 36 個狀態、資料與隱私檢查、contract 缺口與設計原則自查；手機外的按鈕是模擬事件，不屬於 App 畫面。所有操作只在這頁模擬，不會真的錄音、上傳、刪除、救回、略過或連到外部。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 412px</label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel cur-state" id="dataCheck" aria-live="polite"></section>
+      <section class="panel cur-state" id="privacyCheck" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel" open>
+        <summary>依流程點選任一狀態（36 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract／實作票）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>這個示意稿用到、但 contract／本機資料目前沒有的欄位</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§4、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月27日（日））、時刻（15:42）、分秒（1 分 05 秒）與數字單位不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?|\d{4}-\d{3}-\d{3}|\d+ 分 \d{2} 秒|\d+ 秒|\d+ 分鐘|\d+ 人)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  checkCircle: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.3l2.5 2.5 4.5-5"/>'),
+  info: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  clockOff: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/><path d="M4 4l16 16"/>'),
+  phone: ic('<path d="M6.5 4.5h3l1.5 4-2 1.5a12 12 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6.7a2 2 0 0 1 2-2.2z"/>'),
+  line: ic('<path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 17 15h-4.5L8 18.5V15H7a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M8 8.5h8M8 11.5h5"/>'),
+  mplus: ic('<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M8.5 9h7M8.5 13h3M14 13h1.5"/>'),
+  meet: ic('<rect x="3.5" y="6.5" width="12" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/>'),
+  lock: ic('<rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  block: ic('<circle cx="12" cy="12" r="8.5"/><path d="M6.5 6.5l11 11"/>'),
+  wifiOff: ic('<path d="M4 8.5c4.5-3.5 11.5-3.5 16 0M7 12c3-2.2 7-2.2 10 0M10 15.3c1.2-.9 2.8-.9 4 0"/><path d="M5 4l14 16"/>'),
+  more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
+  plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  bulb: ic('<path d="M9.5 18h5M10.5 21h3M12 3.5a6 6 0 0 0-3.5 10.9c.6.4 1 1 1 1.7V16h5v-.9c0-.7.4-1.3 1-1.7A6 6 0 0 0 12 3.5z"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>')
+};
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const SOURCES = {
+  phone: { key: 'phone', label: '電話', icon: I.phone },
+  line: { key: 'line', label: 'LINE 通話', icon: I.line },
+  mplus: { key: 'mplus', label: '公司電話 M+', icon: I.mplus },
+  meet: { key: 'meet', label: 'Google Meet', icon: I.meet }
+};
+/* sec = 實際錄到的總秒數（不是整分鐘）；ruleKey 是不透明本機比對鍵，畫面不顯示、不含真號碼 */
+const CALLS = {
+  c1: { id: 'c1', source: 'phone', name: '陳怡君', time: '今天 15:42', sec: 222, reason: 'model', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_chen_phone', segs: 2 },
+  c2: { id: 'c2', source: 'phone', name: '王淑芬', time: '今天 13:05', sec: 52, reason: 'short', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_wang_phone', segs: 1 },
+  c3: { id: 'c3', source: 'phone', name: '王淑芬', time: '12月19日（六）20:04', sec: 252, reason: 'model', expires: '12月26日（六）', expire: 'ok', ruleKey: 'k_wang_phone', segs: 2 },
+  c4: { id: 'c4', source: 'phone', name: null, phone: '0912-000-101', time: '今天 14:18', sec: 65, reason: 'short', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_unnamed_a', segs: 1 },
+  c5: { id: 'c5', source: 'phone', name: null, phone: '0912-000-102', time: '今天 11:02', sec: 41, reason: 'short', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_unnamed_b', segs: 1 },
+  c6: { id: 'c6', source: 'phone', name: '林玉芬', time: '今天 14:06', sec: 52, reason: 'short', expires: '12月27日（日）', expire: 'ok', ruleKey: null, savedContact: true, segs: 1 },
+  c7: { id: 'c7', source: 'meet', name: null, nameFallback: '未知與會者', time: '今天 10:12', sec: 388, reason: 'model', expires: '12月27日（日）', expire: 'ok', ruleKey: null, cannotVerify: true, segs: 2 },
+  c8: { id: 'c8', source: 'mplus', name: '劉建宏', time: '12月13日（日）09:20', sec: 185, reason: 'model', expires: '12月20日（日）', expire: 'today', ruleKey: 'k_liu_mplus', segs: 1 },
+  c9: { id: 'c9', source: 'phone', name: '曾雅雯', time: '12月12日（六）18:30', sec: 360, reason: 'model', expires: '12月19日（六）', expire: 'expired', ruleKey: 'k_zeng_phone', segs: 1 },
+  c10: { id: 'c10', source: 'line', name: '黃雅婷', time: '今天 10:12', sec: 1500, reason: 'model', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_huang_line', segs: 3 },
+  c11: { id: 'c11', source: 'phone', name: '陳柏宇', time: '今天 09:10', sec: 201, reason: 'unknown', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_chenbo_phone', segs: 1 },
+  c12: { id: 'c12', source: 'line', name: '陳怡君', time: '今天 12:40', sec: 310, reason: 'model', expires: '12月27日（日）', expire: 'ok', ruleKey: 'k_chen_line', segs: 2 },
+  cxu: { id: 'cxu', source: 'line', name: '許雅婷', time: '12月19日（六）17:35', sec: 38, reason: 'short', expires: '12月26日（六）', expire: 'ok', ruleKey: 'k_xu_line', segs: 1 },
+  czheng: { id: 'czheng', source: 'phone', name: '鄭志明', time: '12月18日（五）09:12', sec: 47, reason: 'short', expires: '12月25日（五）', expire: 'ok', ruleKey: 'k_zheng_phone', segs: 1 }
+};
+/* 本機 SkipRule：label 是規則唯一可投影到畫面的身分：有名稱→名稱；沒名稱但有號碼→原本的電話號碼（僅本機，示意稿用虛構號碼）；兩者都沒有→「未知來電」且不附時間。同名才用本機稱呼分辨。 */
+const RULES = {
+  r_xu: { id: 'r_xu', key: 'k_xu_line', label: '許雅婷', kind: 'normal' },
+  r_zheng: { id: 'r_zheng', key: 'k_zheng_phone', label: '鄭志明', kind: 'normal' },
+  r_wang: { id: 'r_wang', key: 'k_wang_phone', label: '王淑芬', kind: 'normal' },
+  r_chen_phone: { id: 'r_chen_phone', key: 'k_chen_phone', label: '陳怡君（廠商）', kind: 'duplicate' },
+  r_chen_work: { id: 'r_chen_work', key: 'k_chen_line', label: '陳怡君（工作）', kind: 'duplicate' },
+  r_unnamed_1: { id: 'r_unnamed_1', key: 'k_unnamed_a', label: '0912-000-101', kind: 'phone' },
+  r_unnamed_2: { id: 'r_unnamed_2', key: 'k_unnamed_b', label: '0912-000-102', kind: 'phone' },
+  r_unknown: { id: 'r_unknown', key: 'k_unknown_legacy', label: '未知來電', kind: 'unknown' }
+};
+const R = ids => ids.map(id => ({ ...RULES[id] }));
+const DRAFTS = {
+  d_lin: {
+    id: 'd_lin', brand: '晴禾選品', mono: '晴', monoCls: 'b2', source: 'line', name: '林美玲', time: '今天 16:05', items: 3,
+    conclusion: '林美玲想先確認尾牙禮盒 20 盒，週三前回覆取貨時間。',
+    countsHtml: '1 封信稿 · 1 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>'
+  }
+};
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['首頁與入口', '略過清單', '設定以後都略過', '取消與復原', '設定取消入口'];
+const GROUPS = { A: 'A 首頁與入口', B: 'B 略過的通話清單（一般卡）', C: 'C 設定以後都略過・復原與取消', D: 'D 設定 › 通話自動錄音（獨立入口）' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('A1', 'A', 0, '首頁・無資料（沒有略過列）',
+    '沒有任何一般略過卡，也沒有「以後都略過」規則；首頁有林美玲草稿作脈絡。',
+    '首頁最下面完全沒有略過列；可點設定進「通話自動錄音」確認沒有規則區段（D2）。',
+    '「下一步」首頁：下一場卡、林美玲草稿 1 張；最下面沒有略過列，也沒有任何固定略過的痕跡。',
+    'SkippedCall 一般清單為空、SkipRule 為空；首頁略過列只在「可見且可救回的一般略過」> 0 時投影。'),
+  ST('A2', 'A', 0, '首頁・只有固定略過（不顯示列、不洩露通數）',
+    '有固定略過對象（許雅婷、未命名號碼 0912-000-101、0912-000-102）與被規則涵蓋的舊通話；沒有任何一般略過卡。',
+    '首頁不顯示略過列；要取消規則時從首頁右上設定 → 通話自動錄音（D0 → D1）。',
+    '首頁只有下一場卡與林美玲草稿；最下面完全沒有略過列、沒有次數、沒有名字或號碼。',
+    '規則命中王淑芬兩通、0912-000-101 與 0912-000-102 各一通：全部在畫面投影層被過濾，首頁 count=0。'),
+  ST('A3', 'A', 0, '首頁・混合（一般 3 通＋固定略過 2 通）',
+    '一般略過 3 通（王淑芬短通話、陳怡君模型私人、未命名 1 分 05 秒）＋固定略過許雅婷與鄭志明各 1 通被隱藏。',
+    '點「略過 3 通未整理的通話」→ B1 這類混合清單；點右上設定 → D0。',
+    '首頁最下面列寫「略過 3 通未整理的通話」＋列尾 ›；固定略過的 2 通不列入、不出現在任何文字或無障礙名稱。',
+    '首頁 count 只算可見且可救回的一般 SkippedCall：3 通；固定略過的 2 通 count=0、隱藏卡不進 DOM。'),
+  ST('A4', 'A', 0, '首頁・救回後正在轉逐字稿（沿用處理中卡）',
+    '在清單對陳怡君按「這是業務通話」且雲端回覆成功；她的通話開始轉逐字稿。',
+    '沿用既有處理中卡；返回清單只剩一般略過 1 通（未命名 1 分 05 秒）；完成後草稿流程沿用 call-skip-mock。',
+    '處理中卡：電話圖示、電話 chip 與「和陳怡君的通話」、今天 15:42；Missy 想＋「正在轉逐字稿」、第 2／2 段、查看鈕與 2 格進度條；下方仍有草稿林美玲與「略過 1 通未整理的通話」。',
+    'SkippedCall c1 移除並轉 Processing/TranscriptionJob{c1, 2 段}; 一般略過剩 c4 1 通；固定略過規則不變。'),
+  ST('B1', 'B', 1, '清單・混合（一般 2 通＋固定略過 2 人）',
+    '首頁有一般略過（王淑芬 52 秒短通話、陳怡君 3 分 42 秒模型私人）與固定略過許雅婷、鄭志明；從首頁點略過列。',
+    '每張一般卡各自有「這是業務通話」與「以後都略過」；下方「以後都略過」只列名字與取消鍵；返回首頁 → A3 類。',
+    '頂欄「略過的通話」＋返回；2 張一般卡：王淑芬・電話・今天 13:05・通話 52 秒・「因短通話略過（65 秒以內）」、陳怡君・電話・今天 15:42・通話 3 分 42 秒・「超過 65 秒，開頭 3 分鐘由模型判斷是私人通話」；各有保留期限與兩顆外框膠囊；下方「以後都略過 2 人」列許雅婷、鄭志明（只有名字與「取消略過」）。',
+    'SkippedCall 可見 2 筆（c2 sec=52, c1 sec=222）；SkipRule 2 筆（r_xu, r_zheng）；規則列 DOM 只有 label 與按鈕，無來源圖示或 meta。'),
+  ST('B2', 'B', 1, '清單・短通話 1 分 05 秒（門檻邊界）',
+    '未知來電的電話（今天 14:18）實際錄到 1 分 05 秒，剛好在 65 秒門檻內，一段都沒有上傳。',
+    '可按「這是業務通話」救回或「以後都略過」；按「以後都略過」→ C3 直接生效（固定略過列顯示本機虛構號碼 0912-000-101）；返回首頁 → 首頁只算 1 通。',
+    '1 張一般卡：電話 chip、「未知來電」、今天 14:18・通話 1 分 05 秒；sunken 原因列「因短通話略過（65 秒以內）」；錄音保留到 12月27日（日）；「這是業務通話」與「以後都略過」兩個外框膠囊。',
+    'SkippedCall{source=PHONE_CALL, counterpart_name=null, duration_ms=65000, skip_reason=SHORT_CALL(<=65s)}；電話整碼（示意用虛構 0912-000-101）只在手機本機當比對鍵與固定略過列身分，不上傳；合格可直接設規則。'),
+  ST('B3', 'B', 1, '清單・模型判成私人（超過門檻）',
+    '陳怡君的電話（今天 15:42）通話 3 分 42 秒，超過 65 秒，開頭 3 分鐘送模型，明確判成私人而略過。',
+    '可按「這是業務通話」或「以後都略過」；返回首頁。',
+    '1 張一般卡：電話 chip、陳怡君、今天 15:42・通話 3 分 42 秒；原因列「超過 65 秒，開頭 3 分鐘由模型判斷是私人通話」；錄音保留到 12月27日（日）；兩顆外框膠囊。',
+    'SkippedCall{c1, duration_ms=222000, skip_reason=MODEL_PRIVATE, audio_available=true}；原因文字由同一份判斷結果投影，不在 UI 猜。'),
+  ST('B4', 'B', 1, '清單・原因未知不猜',
+    '陳柏宇的電話（今天 09:10，通話 3 分 21 秒）被略過，但這筆沒有留下判斷原因（例如舊版資料缺 reason）。',
+    '原因列照實寫「沒有留下略過的原因」，不推測短通話或模型；仍可按「這是業務通話」或「以後都略過」。',
+    '1 張一般卡：電話 chip、陳柏宇、今天 09:10・通話 3 分 21 秒；原因列配資訊圖示寫「沒有留下略過的原因」；保留期限與兩顆外框膠囊照常。',
+    'SkippedCall{c11, duration_ms=201000, skip_reason=UNKNOWN}；畫面只說沒有記錄，不拿長度反推、不捏造模型判斷。'),
+  ST('B5', 'B', 1, '清單・原音今天到期',
+    '劉建宏的公司電話 M+（12月13日 09:20，通話 3 分 05 秒）模型判成私人，錄音保留到今天 12月20日（日）。',
+    '今天仍可按「這是業務通話」救回或按「以後都略過」；過了今天錄音清除、只剩紀錄（B6 類）。',
+    '1 張一般卡：公司電話 M+ chip、劉建宏、12月13日（日）09:20・通話 3 分 05 秒；原因列「超過 65 秒，開頭 3 分鐘由模型判斷是私人通話」；保留期限用主字重寫「錄音保留到今天（12月20日（日））」；兩顆外框膠囊仍可按。',
+    'SkippedCall{c8, recording_expires_at=今天, audio_available=true, skip_reason=MODEL_PRIVATE}；到期狀態與可救回由同一筆推導。'),
+  ST('B6', 'B', 1, '清單・原音已到期（只剩紀錄）',
+    '曾雅雯的電話（12月12日 18:30，通話 6 分 00 秒）模型判成私人，錄音已到期清除。',
+    '沒有「這是業務通話」可按，只剩紀錄 chip；仍可按「以後都略過」（規則只影響之後通話，與舊錄音是否存在無關）；返回首頁不計入略過數。',
+    '1 張一般卡：電話 chip、曾雅雯、12月12日（六）18:30・通話 6 分 00 秒；原因列模型私人；保留期限寫「錄音已到期（12月19日（六））」；操作列是靜態「只剩紀錄」chip ＋外框膠囊「以後都略過」。',
+    'SkippedCall{c9, recording_expires_at=12月19日（六）, audio_available=false}；已到期不計入首頁「略過 N 通」，ruleKey 仍在所以可設固定略過。'),
+  ST('B7', 'B', 1, '清單・已存聯絡人（短通話略過，不能設以後都略過）',
+    '林玉芬（已存成晴禾選品聯絡人）的電話今天 14:06 只講 52 秒；65 秒門檻優先於聯絡人，所以因短通話略過。',
+    '仍可按「這是業務通話」救回；沒有「以後都略過」可按，下方寫明限制；返回首頁。',
+    '1 張一般卡：電話 chip ＋「已存成聯絡人」chip、林玉芬、今天 14:06・通話 52 秒；原因列「因短通話略過（65 秒以內）」；保留期限；操作列只有「這是業務通話」，下面一行鎖頭圖示「已存成聯絡人，不會略過」。',
+    'SkippedCall{c6, duration_ms=52000, skip_reason=SHORT_CALL, matched_saved_contact=true}；已存聯絡人優先於 SkipRule，不能加入固定略過；短通話門檻仍先略過。'),
+  ST('B8', 'B', 1, '清單・不能核實身分的來源',
+    'Google Meet 的未知與會者（今天 10:12，通話 6 分 28 秒）被模型判成私人；這個來源沒有核對過的號碼或名稱可當規則鍵。',
+    '仍可按「這是業務通話」；沒有「以後都略過」可按，下方寫明限制；返回首頁。',
+    '1 張一般卡：Google Meet chip、「未知與會者」、今天 10:12・通話 6 分 28 秒；原因列模型私人；保留期限；操作列只有「這是業務通話」，下面一行資訊圖示「這個來源不能核實身分，只能單次略過」。',
+    'SkippedCall{c7, source=GOOGLE_MEET, counterpart_name=null, skip_reason=MODEL_PRIVATE, can_be_rule=false}；沒有可核對鍵時不產生 SkipRule。'),
+  ST('B9', 'B', 1, '清單・救回送出中（尚未完成）',
+    '在清單對陳怡君按「這是業務通話」，雲端回覆還沒到。',
+    '側欄模擬事件「救回：雲端回覆成功」→ A4；正常操作短暫等待後自動進 A4。',
+    '清單仍有陳怡君與未命名兩張卡；陳怡君那張的「這是業務通話」停用並改寫「正在救回…」，「以後都略過」也停用；卡片沒有消失、沒有先顯示成功或樂觀移除。',
+    'RescueRequest{client_mutation_id, recording_id=c1, state=PENDING_RESPONSE}；成功回執前不改 SkippedCall 清單，也不改 SkipRule。'),
+  ST('B10', 'B', 1, '清單・救回時沒有網路（留在清單）',
+    '在清單對陳怡君按「這是業務通話」時沒有網路。',
+    '卡片留在清單並顯示離線提示；連上網路（側欄模擬事件）→ 自動開始整理 A4；網路斷線時再按仍留在原狀。',
+    '清單仍有陳怡君與未命名兩張卡；陳怡君卡下方出現 sunken 提示「沒有網路，先留著；連上網就會開始處理」；按鈕仍是「這是業務通話」，沒有樂觀移除或假成功。',
+    'RescueRequest 失敗（離線），SkippedCall 保留；pending_rescue=true 只在裝置；不影響「以後都略過」可在離線本機直接設定。'),
+  ST('B11', 'B', 1, '清單・同人多通（設定前：王淑芬 2 通）',
+    '王淑芬的電話有兩通被略過：今天 13:05 只有 52 秒（短通話）與 12月19日 20:04 有 4 分 12 秒（模型私人）；加上陳怡君 1 通與固定略過許雅婷、鄭志明。',
+    '在任一張王淑芬卡按「以後都略過」→ C1：兩通立刻一起隱藏、只留一條「王淑芬」規則；可按「這是業務通話」各自救回。',
+    '清單 3 張一般卡（王淑芬 52 秒、王淑芬 4 分 12 秒、陳怡君 3 分 42 秒，各自標分秒與原因）；下方「以後都略過 2 人」列許雅婷、鄭志明（只有名字）。',
+    'c2 與 c3 共用同一 ruleKey=k_wang_phone；規則以 key 比對，不用位置或最新一筆；設定前後都由同一份投影決定可見卡。'),
+  ST('B12', 'B', 1, '清單・只有固定略過（兩個未命名號碼＋未知來電）',
+    '所有舊通話都被「以後都略過」規則涵蓋，沒有任何一般略過卡；例如剛把最後一張一般卡設成固定略過，或對方之後又打來被直接略過。',
+    '上方白卡寫「目前沒有略過的通話」，下方仍看得到「以後都略過 6 人」與各列身分、取消鍵；返回首頁不出現略過列（A2）；到設定 › 通話自動錄音也看得到同一份規則（D1）。',
+    '頂欄「略過的通話」＋返回；第一張白卡「目前沒有略過的通話」；下方「以後都略過 6 人」白卡依序列許雅婷、鄭志明、王淑芬、0912-000-101、0912-000-102、未知來電；每列只有身分＋外框膠囊「取消略過」，兩個未命名號碼可分辨；未知來電不附時間。',
+    '可見 SkippedCall=0（cxu, czheng, c2, c3, c4, c5 全被規則隱藏）；SkipRule 6 筆（r_xu, r_zheng, r_wang, r_unnamed_1=0912-000-101, r_unnamed_2=0912-000-102, r_unknown=未知來電）；空狀態不放主鈕。'),
+  ST('B13', 'B', 1, '清單・無資料',
+    '沒有任何一般略過卡，也沒有「以後都略過」對象（新帳號或全部取消完）。',
+    '兩張白卡各寫一句現況；沒有主鈕或假列；返回首頁。',
+    '頂欄「略過的通話」＋返回；第一張白卡「目前沒有略過的通話」，第二段「以後都略過 0 人」＋白卡「目前沒有以後都略過的人」。',
+    'SkippedCall 空、SkipRule 空；兩張空狀態都只說現況、不放動作鈕。'),
+  ST('B14', 'B', 1, '清單・超過一屏（多通混合，捲動檢查）',
+    '一般略過 9 通（短通話、模型私人、原因未知、今天到期、已到期都有）＋固定略過許雅婷、鄭志明各 1 通被隱藏。',
+    '可上下捲動看完 9 張一般卡與「以後都略過 2 人」；四個來源、正確分秒、到期狀態都照同一張卡；返回首頁只算可救回的 8 通（已到期不計）。',
+    '由上到下：王淑芬 52 秒（短）、王淑芬 4 分 12 秒（模型）、陳怡君 3 分 42 秒（模型）、未命名 1 分 05 秒（短）、未命名 41 秒（短）、陳柏宇 3 分 21 秒（未知）、黃雅婷 25 分 00 秒（模型・LINE 通話）、劉建宏 3 分 05 秒（今天到期）、曾雅雯 6 分 00 秒（已到期只剩紀錄）；最下面固定略過許雅婷、鄭志明只留名字。',
+    'SkippedCall 9 筆可見＋2 筆固定略過隱藏；長清單垂直捲動、不另加分頁；到期不計入首頁數，固定略過完全不計入。'),
+  ST('B15', 'B', 1, '清單・同名對象（設定前：已有一個陳怡君（廠商））',
+    '已有固定略過規則「陳怡君（廠商）」（之前把電話那通設過）；現在 LINE 通話又有一通陳怡君 5 分 10 秒被模型判成私人。',
+    '在這張陳怡君卡按「以後都略過」→ C7 留稱呼面板（不直接套用，先分辨同名）；按「這是業務通話」→ 救回這通。',
+    '清單 2 張一般卡：陳怡君・LINE 通話・今天 12:40・通話 5 分 10 秒（模型私人）、王淑芬・電話・今天 13:05・通話 52 秒（短通話）；下方「以後都略過 2 人」列陳怡君（廠商）、許雅婷；原本電話陳怡君已被規則隱藏。',
+    'r_chen_phone key=k_chen_phone 隱藏 c1；c12 LINE 通話 key=k_chen_line 尚未有規則；按 c12「以後都略過」因同名而進留稱呼面板。'),
+  ST('C1', 'C', 2, '設定生效・王淑芬兩通立即隱藏（4 秒復原）',
+    '在 B11 對任一張王淑芬卡按「以後都略過」。',
+    '按底部快訊「復原」→ C2（兩通回到清單、規則移除）；4 秒後快訊消失、規則留下；之後可在下方規則列取消。',
+    '清單只剩陳怡君 1 張一般卡；下方「以後都略過 3 人」列王淑芬、許雅婷、鄭志明（只有名字＋取消略過）；底部深墨紫快訊「已設定以後都略過 王淑芬」＋外框「復原」4 秒倒數；沒有任何王淑芬兩通的時間、長度、次數、原因、到期、來源或錄音。',
+    'SkipRule 新增 r_wang{key=k_wang_phone, label=王淑芬}；c2（短通話 52 秒）與 c3（模型 4 分 12 秒）都由同一 key 立即過濾；UndoWindow{4s, removeRule(r_wang)}；不上傳、不救回。'),
+  ST('C2', 'C', 3, '誤按復原・回到設定前',
+    '在 C1 的 4 秒內按快訊「復原」。',
+    '清單回到 B11 的 3 張一般卡與「以後都略過 2 人」；快訊短暫顯示「已復原」後消失。',
+    '清單 3 張一般卡：王淑芬 52 秒（短）、王淑芬 4 分 12 秒（模型）、陳怡君 3 分 42 秒（模型）；下方只有許雅婷、鄭志明兩列規則；底部快訊「已復原」沒有復原鈕。',
+    'UndoWindow 只回滾這次新增的 r_wang；c2、c3 重新投影回一般清單；其他規則、錄音、判斷與保留期限不變。'),
+  ST('C3', 'C', 2, '未命名號碼・設定生效（0912-000-101 立即隱藏、4 秒復原）',
+    '在 B2 的未知來電（今天 14:18，1 分 05 秒短通話）按「以後都略過」；對方沒有名字，但電話來源有可核對號碼，合格直接設定、不需先救回或上傳。',
+    '按快訊「復原」→ C4（規則移除、未知來電卡回來）；4 秒後快訊消失、規則留下；之後可在規則列按取消。',
+    '清單剩未命名號碼 0912-000-102（未知來電・今天 11:02・41 秒短通話）與陳怡君（3 分 42 秒模型）；下方「以後都略過 2 人」列 0912-000-101、許雅婷；每列只有身分與取消鍵；底部快訊「已設定以後都略過 0912-000-101」＋「復原」4 秒。',
+    'SkipRule 新增 r_unnamed_1{key=k_unnamed_a, label=0912-000-101, kind=PHONE}；c4 立即隱藏；號碼是虛構 0912-000-101、只在手機本機顯示、不上傳不寫日誌；UndoWindow 4 秒移除這次新增規則。'),
+  ST('C4', 'C', 2, '未命名號碼・誤按復原（規則移除、舊卡回來）',
+    '在 C3 的 4 秒內按快訊「復原」。',
+    '清單回到設定前：未知來電 0912-000-101 的 1 分 05 秒卡回來；快訊短暫顯示「已復原」後消失；可再按「以後都略過」重設。',
+    '清單回到 3 張一般卡（未知來電 1 分 05 秒、未知來電 41 秒、陳怡君 3 分 42 秒）；下方只有許雅婷一列規則；底部快訊「已復原」沒有復原鈕。',
+    'UndoWindow 只回滾這次新增的 r_unnamed_1；c4 重新投影回一般清單；其他規則、錄音、判斷與保留期限不變。'),
+  ST('C5', 'C', 3, '兩個未命名號碼・取消 0912-000-102 確認（避免取消錯）',
+    '已有「0912-000-101」與「0912-000-102」兩條手機本機規則；在清單下方對「0912-000-102」按「取消略過」。',
+    '按「先不要」／✕／scrim／Esc 關閉；按「取消略過」→ C6（只取消 0912-000-102，舊卡回來、4 秒可復原）。',
+    '背景清單只剩陳怡君一般卡，下方規則列「0912-000-102」「0912-000-101」「許雅婷」；底部白色面板標題「取消以後都略過？」；sunken 預覽列只有「0912-000-102」＋「電話號碼」chip；說明「只會取消你選的這一個；0912-000-101 不受影響。」小字「取消後，先前的略過卡會回到清單，4 秒內可以復原。」；底部「先不要」外框＋實心「取消略過」。',
+    'CancelSkipRule 確認面板{rule_id=r_unnamed_2}；以 rule_id 指定，不靠順序或位置；預覽與說明只提本機身分（號碼），沒有來源、時間、長度、次數、原因或到期日；0912-000-102 是虛構號碼。'),
+  ST('C5b', 'C', 3, '兩個未命名號碼・取消 0912-000-101 確認（各自取消）',
+    '同樣有「0912-000-101」與「0912-000-102」兩條規則；這次對「0912-000-101」按「取消略過」。',
+    '按「先不要」關閉；按「取消略過」→ C6b（只取消 0912-000-101，0912-000-102 與其隱藏通話維持不變、4 秒可復原）。',
+    '背景清單同樣只剩陳怡君一般卡，規則列「0912-000-102」「0912-000-101」「許雅婷」；底部白色面板「取消以後都略過？」；sunken 預覽列只有「0912-000-101」＋「電話號碼」chip；說明「只會取消你選的這一個；0912-000-102 不受影響。」小字「取消後，先前的略過卡會回到清單，4 秒內可以復原。」；底部「先不要」＋「取消略過」。',
+    'CancelSkipRule{r_unnamed_1}；兩個未命名號碼各有獨立 rule_id（r_unnamed_1／r_unnamed_2），從列上以本機虛構號碼分辨，各自取消只影響自己。'),
+  ST('C6', 'C', 3, '未命名號碼 0912-000-102・已取消（4 秒復原；舊卡回到清單）',
+    '在 C5 按「取消略過」。',
+    '按快訊「復原」→ 重新套用 0912-000-102，那張 41 秒卡再次隱藏；4 秒後快訊消失、規則刪除完成，另一條 0912-000-101 不受影響。',
+    '下方規則列剩「0912-000-101」「許雅婷」；一般清單多回 1 張卡：未知來電・電話・今天 11:02・通話 41 秒・「因短通話略過（65 秒以內）」（它原本被 0912-000-102 隱藏，取消後重新投影）；底部快訊「已取消以後都略過 0912-000-102」＋「復原」4 秒。',
+    'SkipRule 刪除 r_unnamed_2；c5 依同一份投影重新出現；UndoWindow{4s, restoreRule(r_unnamed_2, 原位置 0)}；r_unnamed_1 與 c4 維持隱藏，沒有取消錯。'),
+  ST('C6b', 'C', 3, '未命名號碼 0912-000-101・已取消（4 秒復原；舊卡回到清單）',
+    '在 C5b 按「取消略過」。',
+    '按快訊「復原」→ 重新套用 0912-000-101，那張 1 分 05 秒卡再次隱藏；4 秒後快訊消失、規則刪除完成，0912-000-102 不受影響。',
+    '下方規則列剩「0912-000-102」「許雅婷」；一般清單多回 1 張卡：未知來電・電話・今天 14:18・通話 1 分 05 秒・「因短通話略過（65 秒以內）」（它原本被 0912-000-101 隱藏，取消後重新投影）；底部快訊「已取消以後都略過 0912-000-101」＋「復原」4 秒。',
+    'SkipRule 刪除 r_unnamed_1；c4 重新投影回一般清單；UndoWindow{4s, restoreRule(r_unnamed_1, 原位置 1)}；r_unnamed_2 與 c5 維持隱藏，另一組沒有被動到。'),
+  ST('C7', 'C', 2, '同名對象・設定前（先留稱呼分辨）',
+    '已有「陳怡君（廠商）」規則；在 B15 對 LINE 通話的陳怡君（今天 12:40，5 分 10 秒，模型私人）按「以後都略過」。',
+    '按「先不要」／✕／scrim／Esc 關閉；點建議「工作」或自行輸入稱呼後按「以後都略過」→ C8；未輸入前主鈕停用。',
+    '背景清單有陳怡君（LINE 通話，5 分 10 秒）與王淑芬（52 秒）兩張一般卡，下方規則列「陳怡君（廠商）」「許雅婷」；底部白色面板標題「已經有一個「陳怡君」」；一句「為了之後不會取消錯，幫這個對象留個只有你看得到的稱呼。」；既有規則預覽「陳怡君（廠商）」＋「原本的」chip；建議膠囊「工作」「私人」「客戶」；欄位「只有你看得到的稱呼」、placeholder「例如：工作、私人」；小字「只存在這支手機，不會上傳。」；底部「先不要」＋停用的實心「以後都略過」。',
+    'LabelSheet{call_id=c12, mode=DUPLICATE, existing_label=陳怡君（廠商）, local_label=""}；同名不自動合併、不直接套用；稱呼只存在本機、不上雲不進日誌；新規則 label=陳怡君（工作）。'),
+  ST('C8', 'C', 2, '同名對象・設定生效（4 秒復原）',
+    '在 C7 選「工作」後按「以後都略過」。',
+    '按快訊「復原」→ 新的「陳怡君（工作）」移除、LINE 通話陳怡君卡回到清單；既有的「陳怡君（廠商）」不變；4 秒後快訊消失。',
+    '清單只剩王淑芬 52 秒一般卡；下方「以後都略過 3 人」列陳怡君（工作）、陳怡君（廠商）、許雅婷；兩條同名規則用不同稱呼分辨，各只有名字與取消鍵；底部快訊「已設定以後都略過 陳怡君（工作）」＋「復原」4 秒。',
+    'SkipRule 新增 r_chen_work{key=k_chen_line, label=陳怡君（工作）}；c12 立即隱藏；原 r_chen_phone 與 c1 隱藏狀態不變；UndoWindow 只回滾新增的這條。'),
+  ST('C9', 'C', 3, '同名對象・取消確認（只取消這一個）',
+    '在 C8 對「陳怡君（工作）」按「取消略過」。',
+    '按「先不要」關閉；按「取消略過」→ C10（只移除工作這條，廠商那條與其隱藏通話不變；LINE 陳怡君卡回來、4 秒可復原）。',
+    '背景清單只有王淑芬一般卡，規則列「陳怡君（工作）」「陳怡君（廠商）」「許雅婷」；底部白色面板「取消以後都略過？」；sunken 預覽列「陳怡君（工作）」＋「同名」chip；說明「只會取消你選的這一個；同名對象「陳怡君（廠商）」不受影響。」小字「取消後，先前的略過卡會回到清單，4 秒內可以復原。」；底部「先不要」＋「取消略過」。',
+    'CancelSkipRule{r_chen_work}；預覽帶使用者留下的稱呼（工作）與「同名」標示，不顯示任何來源／號碼／時間／長度；以 rule id 指定，不會誤刪 r_chen_phone。'),
+  ST('C10', 'C', 3, '同名對象・已取消（4 秒復原；舊卡回到清單）',
+    '在 C9 按「取消略過」。',
+    '按快訊「復原」→ 重新套用「陳怡君（工作）」、LINE 陳怡君卡再次隱藏；4 秒後快訊消失；「陳怡君（廠商）」全程不變。',
+    '下方規則列剩「陳怡君（廠商）」「許雅婷」；一般清單多回 LINE 通話的陳怡君 5 分 10 秒卡與王淑芬 52 秒卡；底部快訊「已取消以後都略過 陳怡君（工作）」＋「復原」4 秒。',
+    '刪除 r_chen_work；c12 重新投影回一般清單；c1 仍被 r_chen_phone 隱藏且不進 DOM；UndoWindow 4 秒還原 r_chen_work（原位置）。'),
+  ST('C11', 'C', 3, '一般名字・取消確認（許雅婷）',
+    '清單下方「以後都略過」有許雅婷、鄭志明；對許雅婷按「取消略過」。',
+    '按「先不要」關閉；按「取消略過」→ C12：許雅婷那條移除，她之前被隱藏的 38 秒短通話卡回到一般清單，4 秒內可復原。',
+    '背景一般清單只有陳怡君 3 分 42 秒卡（另有許雅婷、鄭志明的舊卡被規則隱藏），規則列許雅婷、鄭志明；底部白色面板「取消以後都略過？」；sunken 預覽列只有「許雅婷」；說明「取消後，這位對象就不再自動略過；先前的略過卡會回到清單。」小字「4 秒內可以復原。」；底部「先不要」＋「取消略過」。',
+    'CancelSkipRule{r_xu}；預覽只有名字；不帶來源、時間、長度、次數、原因、到期日、錄音或摘要。'),
+  ST('C12', 'C', 3, '一般名字・已取消（4 秒復原；舊卡回到清單）',
+    '在 C11 按「取消略過」。',
+    '按快訊「復原」→ 重新套用許雅婷規則、她的 38 秒卡再次隱藏；4 秒後快訊消失；鄭志明規則不變。',
+    '規則列只剩鄭志明；一般清單多回許雅婷的卡：LINE 通話・12月19日（六）17:35・通話 38 秒・「因短通話略過（65 秒以內）」、錄音保留到 12月26日（六）；底部快訊「已取消以後都略過 許雅婷」＋「復原」4 秒。',
+    '刪除 r_xu；cxu 重新投影回一般清單；UndoWindow 4 秒還原 r_xu；c1 仍是一般卡、czheng 仍被 r_zheng 隱藏。'),
+  ST('D0', 'D', 4, '設定・錄音組（通話自動錄音入口）',
+    '首頁右上齒輪進設定；只有固定略過、沒有一般略過卡時，這裡是取消規則的獨立入口。',
+    '點「通話自動錄音」列 → D1（有規則）；沒有任何規則時點進去 → D2（不顯示「以後都略過」區段）；返回 → 首頁。',
+    '頂欄「設定」＋返回＋待錄 chip；「錄音」組白卡一列：電話圓圈圖示、「通話自動錄音」、次行綠字「可用」、列尾 ›；下方小字「其他設定沿用既有畫面，這個示意稿只展開「通話自動錄音」。」',
+    '沿用 T1CallHelper 的 CallHelperSettingsRow（標題／可用／列尾 ›）；清單不顯示任何固定略過對象或通數。'),
+  ST('D1', 'D', 4, '通話自動錄音・只有固定略過（規則清單獨立取消入口）',
+    '只有固定略過（沒有一般略過可救）時，從設定 › 通話自動錄音進來；或在清單取消規則後回到這裡。',
+    '下方「以後都略過」白卡列許雅婷、鄭志明、王淑芬、0912-000-101、0912-000-102、未知來電，各有「取消略過」（按了走 C5／C5b／C9／C11 這類確認面板）；返回 → 設定 D0；也可按「開啟助手」。',
+    '頂欄「通話自動錄音」＋返回；狀態卡「可用」「通話結束後自動交給 Missy.」＋外框「開啟助手」；「交接」卡（待交接 0 段、上次交接 今天 12:20）；「通話來源」卡（電話 已開啟、LINE 通話 已開啟、公司電話 M+ 未開啟、Google Meet 未開啟）＋小字「唯讀；要改來源，請到助手裡設定。」；「以後都略過」卡六列只有身分與「取消略過」（截圖 extra/D1-412-bottom 為捲到底）。',
+    '沿用 T1CallHelper.kt 的 CallHelperProjection（READY）與頁面骨架；SkipRulesCard 改用 #476 隱私規則列（只留身分：名字／沒有名字時的電話號碼／兩者都沒有的「未知來電」；無來源圓圈、無 sourceLabel、無 meta、無展開、未知來電不附時間）；只要規則非空就顯示此區段。'),
+  ST('D2', 'D', 4, '通話自動錄音・無固定略過（不顯示區段）',
+    '沒有任何「以後都略過」規則時，從設定 › 通話自動錄音進來。',
+    '「以後都略過」區段整個不出現，沒有空狀態卡或假列；返回 → 設定 D0。',
+    '頂欄「通話自動錄音」＋返回；狀態卡「可用」、交接卡、通話來源卡與 note 照常；通話來源 note 之後直接結束，沒有「以後都略過」標題或白卡。',
+    'rules 為空時呼叫端不畫 SkipRulesCard 與區段標題（T1CallHelper.kt：if (ui.skipped.rules.isNotEmpty())）；與 B13 的空狀態一致。')
+];
+
+/* ======================= contract 缺口清單 ======================= */
+const GAPS = [
+  '<b>一般略過卡的實際分秒與可信原因（#385／#339）</b>：contract 目前沒有 SkippedCall 清單投影。需要 <code>SkippedCall{recording_id, source, counterpart_name?, started_at, duration_ms, skip_reason=SHORT_CALL|MODEL_PRIVATE|UNKNOWN, recording_expires_at, audio_available, state}</code>；duration_ms 必須是實際錄到的總秒數（畫面投影成「1 分 05 秒」這種分秒，不是整分鐘）；skip_reason 只由 #385 的 65 秒門檻與 #339 的模型判斷結果寫入，缺值投影成 UNKNOWN，UI 不猜、不拿長度反推。',
+  '<b>四種來源與顯示名稱</b>：沿用 #240 的缺口：需要 <code>PHONE_CALL／LINE_CALL／CLOUD_PBX（畫面標「公司電話 M+」）／GOOGLE_MEET</code>；Draft 的 DraftSource 與 RecordingSession 目前沒有這些完整來源。',
+  '<b>本機「以後都略過」規則（SkipRule）＋身分顯示</b>：沿用以鍵比對（電話整碼或同一來源＋完整名稱），只存在這支手機、依帳號隔離、不上雲、不進日誌。新增 <code>local_skip_rules{rule_id, account_scope, rule_key, identity_label, identity_kind=NAME|PHONE|UNKNOWN, local_alias?, created_by, created_at}</code>：規則列只投影身分（identity_label）＋取消鍵【有名稱→名稱；沒有名稱但有電話號碼→原本的電話號碼（只在本機顯示，示意稿用虛構 0912-000-101／0912-000-102）；兩者都沒有→暫用「未知來電」且不附時間】。同名時才用只有本機看得到的稱呼分辨（如「陳怡君（工作）」）。不得顯示或透過展開、title、aria-label、contentDescription 洩露來源、日期時間、時長、次數、原因、到期日、錄音或摘要。',
+  '<b>規則命中就從投影層隱藏（隱私）</b>：設定規則後，SkippedCall 清單、首頁計數、規則列都要用同一個「規則命中過濾」函式：被規則涵蓋的舊卡（含短通話）與新通話不可出現在畫面文字、展開、title、aria-label、contentDescription 或 DOM／語意樹。需有一條測試逐狀態遍歷被隱藏通話的所有通話細節（來源、日期時間、時長、次數、原因、到期日、錄音、摘要）都不出現在規則列或其無障礙文字；固定略過列只允許身分（名字／沒名稱時的電話號碼／都沒有時的「未知來電」不含時間）＋「取消略過」。號碼僅本機顯示、不上傳、不寫日誌；本機仍保留錄音到原 7 天期限。',
+  '<b>從略過卡直接設定規則（新本機動作）</b>：<code>AddSkipRuleFromSkippedCall{recording_id, client_mutation_id}</code> 只在同一台手機的本機交易完成，不救回、不上傳、不等雲端；合格條件：非已存聯絡人且能核實身分（電話整碼或來源＋完整名稱）。已存聯絡人與不能核實身分的來源（例：Google Meet 未知與會者）不給按鈕並寫明原因。沒有名稱但有電話整碼時規則身分顯示號碼（虛構）；兩者都沒有時不得新增，既有規則才以「未知來電」不附時間投影。UI 先樂觀套用（畫面立即隱藏同一 key 的舊卡）＋4 秒 UndoWindow 只回滾這次新增的規則。',
+  '<b>取消規則與避免誤取消（新本機動作）</b>：<code>CancelSkipRule{rule_id, client_mutation_id}</code> 以 rule_id 指定（不用位置或最新一筆）；所有取消先開確認面板；同名（NAME 且同名）、未命名號碼（PHONE）與未知來電（UNKNOWN）在預覽列只顯示該筆身分（名字／電話號碼／未知來電，未知來電不附時間），並明說只取消選中的那一條、另一個同名或另一個號碼不受影響；一般名字也二次確認。確認後刪除規則，原本被該規則隱藏的舊卡重新投影回一般清單（錄音仍在原保留期限內）；4 秒 UndoWindow 還原規則與隱藏狀態。',
+  '<b>首頁計數與獨立取消入口（#350 修正）</b>：首頁「略過 N 通未整理的通話」只算「可見且未到期的一般 SkippedCall」，固定略過通話完全不計入、不顯示；只有固定略過時首頁不出現那一列。規則非空時，設定 › 通話自動錄音頁一律顯示「以後都略過」規則卡（沿用 #350 的獨立入口），但規則列要換成 #476 隱私版本：移除 T1Skip.kt 目前 SkipRuleRow 的來源圓圈與 sourceLabel，只留身分（名稱／沒名稱時的電話號碼／都沒有時的「未知來電」不附時間）＋取消略過，無展開、無 tooltip。',
+  '<b>本機聯絡人與配對（#191／#192）</b>：沿用 #240 缺口；需要 LocalContact 與 LocalCallMatch 才能判斷 B7 的「已存成聯絡人，不會略過」；#385 的短通話門檻仍優先於聯絡人（≤65 秒一律先略過，但不可加入規則）。',
+  '<b>沿用與範圍</b>：沿用 #240 核定稿 design/call-skip-mock/index.html 的版面、色彩 Token、來源圖示、4 秒快訊與救回流程，與 V0 CallBrandReview.kt 的 SkippedCallBrandReviewPane（白卡列＋列尾膠囊；V0 沒有本次固定略過隱私流程）；沿用 T1Skip.kt／T1CallHelper.kt 的頁面標題、空狀態與通話自動錄音骨架。本稿另存 design/skip-privacy-mock/，不改 App、contract、V0、其他示意稿、錄音、判斷或保留規則；示意稿不會真的錄音、上傳、刪除、救回或略過。'
+];
+
+/* ======================= 設計原則自查表 ======================= */
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '一般略過卡把「實際分秒＋原因」放在同一張 sunken 原因列：52 秒／1 分 05 秒搭「因短通話略過（65 秒以內）」、3 分 42 秒搭「超過 65 秒，開頭 3 分鐘由模型判斷是私人通話」、缺原因照實「沒有留下略過的原因」；合格卡直接有「以後都略過」，不合格卡在原位寫限制；規則列只有身分（名字／沒名稱時的電話號碼／未知來電）＋「取消略過」。', 'B1–B8、B12、C1–C12b'],
+  ['§0 零思考・意符與漸進式揭露', '首頁略過列列尾 ›；底部面板 36×4 把手、右上 48dp ✕、scrim；同名才多開一張留稱呼面板；一般名字與未命名電話號碼一鍵設定（未命名直接顯示本機虛構號碼）；規則卡不在清單列展開任何明細。', 'A2–A3、B11、C1、C3–C11、C5b、D0–D1'],
+  ['§0 零焦慮・狀態可見與即時回饋', '設定後清單立即少掉王淑芬兩通、規則列多「王淑芬」、深墨紫快訊「已設定以後都略過 王淑芬」＋「復原」4 秒真實倒數；未命名設定即時顯示 0912-000-101／0912-000-102；取消後快訊「已取消以後都略過 …」＋「復原」，原被隱藏的卡回到清單；救回送出中停用並寫「正在救回…」；離線保留卡片與提示；到期寫「只剩紀錄」。', 'B5–B6、B9–B10、C1–C2、C3–C6b、C8、C10、C12'],
+  ['§0 零焦慮・減少動態', '按壓 160ms scale(0.97／0.94)；面板升起 420ms；快訊 200ms 進場；勾「減少動態效果」或系統 prefers-reduced-motion 時只淡入 ≤150ms、不做位移、按壓不縮放。', '全 36 狀態、工具列「減少動態效果」、各 sheet'],
+  ['§0 高容錯・防呆、復原與避免誤取消', '設定可 4 秒復原；取消規則都先確認再執行、確認後仍可 4 秒復原；同名用本機稱呼分辨、兩個未命名號碼以本機虛構電話號碼分辨，確認面板都明說只取消選中的那一條、另一個不受影響；未知來電不附時間；已存聯絡人、不能核實身分的來源不給設定鈕。', 'B7–B8、C1–C2、C4、C5–C12、C5b、C6b'],
+  ['§1 檢驗1・一個主角與清楚的下一步', '首頁只有下一場「開始錄音」一顆實心主鈕；清單頁全是外框膠囊（這是業務通話／以後都略過／取消略過），沒有實心主鈕；底部面板依規則最多一顆實心主鈕（留稱呼面板「以後都略過」、取消面板「取消略過」）；通話自動錄音頁狀態卡只有外框「開啟助手」。', '全 36 狀態'],
+  ['§1 檢驗2・順序服務理解', '一般卡固定順序：來源 → 名稱 → 時間／通話分秒 → 原因列 → 保留期限 → 動作；清單由新到舊；「以後都略過」永遠在一般卡下方獨立成段；設定入口固定從首頁齒輪 → 設定 › 錄音 › 通話自動錄音。', 'A1–A3、B1–B15、C1–C12、D0–D2'],
+  ['§1 檢驗3・證據可查與不捏造', '分秒由同一份 sec 欄位格式化（65 秒 → 1 分 05 秒、222 秒 → 3 分 42 秒），原因只從 reason 欄位投影，UNKNOWN 不猜；保留期限照實投影今天到期／已到期；不上傳、不救回、不刪除任何真實資料。', 'B1–B8、B14、C1–C12、D1'],
+  ['§1 檢驗4・三種聲音與零工程外洩', 'App 畫面只有固定介面字與事實資料；沒有半形問號（標題用全形？）、emoji、驚嘆號、ISO 日期、狀態代碼或 contract 詞；缺口與資料表只放右側側欄；固定略過列只用本機身分（名字或虛構號碼 0912-000-101／0912-000-102；兩者都沒有暫用「未知來電」不附時間），不上傳不寫日誌。', 'App 內全畫面、側欄'],
+  ['§1 硬規則1・動作入口三種', '膠囊（這是業務通話、以後都略過、取消略過、先不要、取消略過、開啟助手、建議稱呼膠囊）、整列可點（首頁略過列、設定列）、48dp 圖示鈕（返回、48dp ✕、展開箭頭）；規則列本身不可點、沒有展開、沒有長按入口；沒有任何純文字動作入口。', '全 36 狀態'],
+  ['§1 硬規則2・顏色單一語義', '墨紫＝主字、主鈕、選取；pen 藍只留給原話與時間碼（本稿不用）；done 綠只給「已存成聯絡人」「可用／已開啟」；highlighter 黃只在既有待查字與欄位錯誤；now 橘只給下一場；record 紅未出現；Missy 淡紫只作 Missy 向量與進行中進度格；來源 chips 用 sunken 中性底，不用彩色左邊條。', '全 36 狀態'],
+  ['§4 字級、間距與防跑版', '12 階字級全部以 calc(Xpx * var(--k)) 隨 100%／130% 放大；分秒與日期用 nw 不拆行、no() 綁末 3 字防孤字；只准 4/8/12/16/20/24/28/32 間距；按鈕 min-height 48、文字可換行、無固定高度；360px 寬與 100%／130% 逐頁量無橫向溢出、無截字。', '全 36 狀態（screenshots/ 與 extra/）'],
+  ['§5 底部面板與共用元件', '白色 raised 底、24 上圓角、36×4 把手、右上 48dp ✕、scrim；焦點陷阱與 Esc 關閉；留稱呼與取消確認面板沿用 call-skip-mock 的雙膠囊列；底部面板升起 420ms；清單白卡圓角 20、內距 16；規則卡列高 ≥56dp、分隔線 border.subtle。', 'C5、C5b、C7、C9、C11、各 sheet'],
+  ['隱私・固定略過只留身分', '規則列只輸出 identity_label（名字／沒有名字時的電話號碼／兩者都沒有暫用「未知來電」不附時間）＋「取消略過」；沒有來源圖示／來源文字／時間／長度／次數／原因／到期／錄音／摘要，沒有展開、title 或 aria-expanded；aria-label 只有「取消以後都略過 <身分>」（含號碼）；被隱藏通話不產生 DOM，側欄即時檢查並以 ego-browser 逐狀態驗證；號碼僅本機、示意稿用虛構 0912-000-101／0912-000-102。', 'A2–A3、B11–B12、C1–C12b、D1'],
+  ['隱私・首頁計數', '首頁略過列只算「可見且未到期的一般 SkippedCall」：A3 畫面寫「略過 3 通未整理的通話」，被固定略過的 2 通完全不出現在文字、aria-label 或節點；A2 只有固定略過時首頁完全沒有略過列；B14 已到期的 1 通也不計入 N。', 'A1–A3、B6、B12–B14'],
+  ['資料前提・模擬邊界', '所有姓名、時間、分秒、保留期限、草稿內容與電話號碼全為虛構（0912-000-101、0912-000-102 只作本機身分示意，不是真號碼）；不錄音、不上傳、不刪除、不救回、不略過、不連外部；4 秒復原只在這一頁計時；手機外模擬事件只是示範，不屬於 App 畫面。', '全 36 狀態、側欄']
+];
+
+/* ======================= 可變狀態 ======================= */
+let S = { id: 'A1', k: 1 };
+const scrEl = document.getElementById('screen');
+let snackTimer = null;
+let rescueTimer = null;
+let ruleSeq = 0;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const srcOf = key => SOURCES[key] || SOURCES.phone;
+function durLabel(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m === 0 ? `${s} 秒` : `${m} 分 ${String(s).padStart(2, '0')} 秒`;
+}
+function reasonText(c) {
+  if (c.reason === 'short') return '因短通話略過（65 秒以內）';
+  if (c.reason === 'model') return '超過 65 秒，開頭 3 分鐘由模型判斷是私人通話';
+  return '沒有留下略過的原因';
+}
+function reasonIcon(c) { return c.reason === 'short' ? I.clock : c.reason === 'model' ? I.bulb : I.info; }
+
+function fresh() {
+  return {
+    id: 'A1', k: 1, view: 'home', online: true, calls: [], rules: [], drafts: ['d_lin'], snoozed: {}, expandedDraft: null,
+    processing: null, sheet: null, snack: null, undoData: null, rescuing: null, offlineNotice: null, pendingRescue: null, clock: '16:10', flowNote: null
+  };
+}
+function visibleOf(calls, rules) {
+  const keys = new Set((rules || []).map(r => r.key));
+  return (calls || []).map(id => CALLS[id]).filter(c => c && !(c.ruleKey && keys.has(c.ruleKey)));
+}
+function visibleCalls() { return visibleOf(S.calls, S.rules); }
+
+function preset(id) {
+  switch (id) {
+    case 'A1': S.view = 'home'; S.calls = []; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'A2': S.view = 'home'; S.calls = ['c2', 'c3', 'c4', 'c5']; S.rules = R(['r_wang', 'r_unnamed_1', 'r_unnamed_2']); S.drafts = ['d_lin']; break;
+    case 'A3': S.view = 'home'; S.calls = ['c2', 'c1', 'c4', 'cxu', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; break;
+    case 'A4': S.view = 'home'; S.calls = ['c4']; S.rules = []; S.drafts = ['d_lin']; S.processing = { callId: 'c1', mode: 'transcribe' }; break;
+    case 'B1': S.view = 'list'; S.calls = ['c2', 'c1', 'cxu', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; break;
+    case 'B2': S.view = 'list'; S.calls = ['c4']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B3': S.view = 'list'; S.calls = ['c1']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B4': S.view = 'list'; S.calls = ['c11']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B5': S.view = 'list'; S.calls = ['c8']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B6': S.view = 'list'; S.calls = ['c9']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B7': S.view = 'list'; S.calls = ['c6']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B8': S.view = 'list'; S.calls = ['c7']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B9': S.view = 'list'; S.calls = ['c1', 'c4']; S.rules = []; S.rescuing = 'c1'; S.drafts = ['d_lin']; break;
+    case 'B10': S.view = 'list'; S.calls = ['c1', 'c4']; S.rules = []; S.online = false; S.offlineNotice = 'c1'; S.pendingRescue = 'c1'; S.drafts = ['d_lin']; break;
+    case 'B11': S.view = 'list'; S.calls = ['c2', 'c3', 'c1', 'cxu', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; break;
+    case 'B12': S.view = 'list'; S.calls = ['cxu', 'czheng', 'c2', 'c3', 'c4', 'c5']; S.rules = R(['r_xu', 'r_zheng', 'r_wang', 'r_unnamed_1', 'r_unnamed_2', 'r_unknown']); S.drafts = ['d_lin']; break;
+    case 'B13': S.view = 'list'; S.calls = []; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B14': S.view = 'list'; S.calls = ['c2', 'c3', 'c1', 'c4', 'c5', 'c11', 'c10', 'c8', 'c9', 'cxu', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; break;
+    case 'B15': S.view = 'list'; S.calls = ['c12', 'c1', 'c2', 'cxu']; S.rules = R(['r_chen_phone', 'r_xu']); S.drafts = ['d_lin']; break;
+    case 'C1': S.view = 'list'; S.calls = ['c2', 'c3', 'c1', 'cxu', 'czheng']; S.rules = R(['r_wang', 'r_xu', 'r_zheng']); S.drafts = ['d_lin']; S.snack = { msg: '已設定以後都略過 王淑芬', undo: 'undoSetRule' }; S.undoData = { action: 'removeRule', ruleId: 'r_wang' }; break;
+    case 'C2': S.view = 'list'; S.calls = ['c2', 'c3', 'c1', 'cxu', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; S.snack = { msg: '已復原' }; break;
+    case 'C3': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_unnamed_1', 'r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已設定以後都略過 0912-000-101', undo: 'undoSetRule' }; S.undoData = { action: 'removeRule', ruleId: 'r_unnamed_1' }; break;
+    case 'C4': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已復原' }; break;
+    case 'C5': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_unnamed_2', 'r_unnamed_1', 'r_xu']); S.drafts = ['d_lin']; S.sheet = { type: 'cancelRule', ruleId: 'r_unnamed_2' }; break;
+    case 'C5b': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_unnamed_2', 'r_unnamed_1', 'r_xu']); S.drafts = ['d_lin']; S.sheet = { type: 'cancelRule', ruleId: 'r_unnamed_1' }; break;
+    case 'C6': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_unnamed_1', 'r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已取消以後都略過 0912-000-102', undo: 'undoCancelRule' }; S.undoData = { action: 'cancelRule', rule: RULES.r_unnamed_2, index: 0 }; break;
+    case 'C6b': S.view = 'list'; S.calls = ['c4', 'c5', 'c1', 'cxu']; S.rules = R(['r_unnamed_2', 'r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已取消以後都略過 0912-000-101', undo: 'undoCancelRule' }; S.undoData = { action: 'cancelRule', rule: RULES.r_unnamed_1, index: 1 }; break;
+    case 'C7': S.view = 'list'; S.calls = ['c12', 'c1', 'c2', 'cxu']; S.rules = R(['r_chen_phone', 'r_xu']); S.drafts = ['d_lin']; S.sheet = { type: 'label', mode: 'duplicate', callId: 'c12', value: '', existingLabel: '陳怡君（廠商）' }; break;
+    case 'C8': S.view = 'list'; S.calls = ['c12', 'c1', 'c2', 'cxu']; S.rules = R(['r_chen_work', 'r_chen_phone', 'r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已設定以後都略過 陳怡君（工作）', undo: 'undoSetRule' }; S.undoData = { action: 'removeRule', ruleId: 'r_chen_work' }; break;
+    case 'C9': S.view = 'list'; S.calls = ['c12', 'c1', 'c2', 'cxu']; S.rules = R(['r_chen_work', 'r_chen_phone', 'r_xu']); S.drafts = ['d_lin']; S.sheet = { type: 'cancelRule', ruleId: 'r_chen_work' }; break;
+    case 'C10': S.view = 'list'; S.calls = ['c12', 'c1', 'c2', 'cxu']; S.rules = R(['r_chen_phone', 'r_xu']); S.drafts = ['d_lin']; S.snack = { msg: '已取消以後都略過 陳怡君（工作）', undo: 'undoCancelRule' }; S.undoData = { action: 'cancelRule', rule: RULES.r_chen_work, index: 0 }; break;
+    case 'C11': S.view = 'list'; S.calls = ['cxu', 'c1', 'czheng']; S.rules = R(['r_xu', 'r_zheng']); S.drafts = ['d_lin']; S.sheet = { type: 'cancelRule', ruleId: 'r_xu' }; break;
+    case 'C12': S.view = 'list'; S.calls = ['cxu', 'c1', 'czheng']; S.rules = R(['r_zheng']); S.drafts = ['d_lin']; S.snack = { msg: '已取消以後都略過 許雅婷', undo: 'undoCancelRule' }; S.undoData = { action: 'cancelRule', rule: RULES.r_xu, index: 0 }; break;
+    case 'D0': S.view = 'settings'; S.calls = []; S.rules = R(['r_xu', 'r_zheng', 'r_wang', 'r_unnamed_1', 'r_unnamed_2', 'r_unknown']); S.drafts = ['d_lin']; break;
+    case 'D1': S.view = 'helper'; S.calls = ['cxu', 'czheng', 'c2', 'c3', 'c4', 'c5']; S.rules = R(['r_xu', 'r_zheng', 'r_wang', 'r_unnamed_1', 'r_unnamed_2', 'r_unknown']); S.drafts = ['d_lin']; break;
+    case 'D2': S.view = 'helper'; S.calls = []; S.rules = []; S.drafts = ['d_lin']; break;
+  }
+}
+function go(id, init) {
+  clearTimeout(snackTimer); snackTimer = null;
+  clearTimeout(rescueTimer); rescueTimer = null;
+  const k = S.k;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k;
+  preset(id);
+  if (init) Object.assign(S, init);
+  S.id = id;
+  render();
+}
+function notify(msg, undo) {
+  S.snack = { msg, undo: undo || null };
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = time => `<div class="sbar"><span class="tnum">${esc(time)}</span><span>82%</span></div>`;
+const statusChip = () => `<button class="status-chip" data-act="toast" data-msg="待錄（其他示意稿不展開）" aria-label="待錄：其他示意稿不展開"><span class="chip-pill"><span class="status-dot armed" aria-hidden="true"></span>待錄</span></button>`;
+function topbar(o) {
+  return `<header class="topbar ${o.sub ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" data-act="${o.back}" aria-label="${esc(o.backLabel || '返回')}">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${statusChip()}</div>
+  </header>`;
+}
+function bnav() {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab on" data-act="toast" data-msg="下一步（這裡）"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="toast" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+const fabHtml = () => `<button class="fab-missy" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(34, 'IDLE')}</button>`;
+function snackHTML(offset) {
+  if (!S.snack || S.sheet) return '';
+  const b = offset == null ? 24 : offset;
+  const undo = S.snack.undo ? `<button class="pill sm" data-act="${S.snack.undo}">復原</button>` : '';
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${no(S.snack.msg)}</span>${undo}</div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  const undoName = S.snack.undo;
+  snackTimer = setTimeout(() => {
+    if (!S.snack) return;
+    S.snack = null;
+    if (undoName) S.undoData = null;
+    render();
+  }, undoName ? 4000 : 2800);
+}
+function chipSource(key) {
+  const s = srcOf(key);
+  return `<span class="chip chip-sunk call-dir">${s.icon}<span>${esc(s.label)}</span></span>`;
+}
+function callIdHtml(c) {
+  if (!c) return '';
+  const label = c.name ? `和${c.name}的通話` : '這通通話';
+  return `<span class="call-id">${chipSource(c.source)}<span class="t-row call-name">${no(label)}</span></span>`;
+}
+
+/* ======================= 首頁 ======================= */
+function recSlotHtml(time) {
+  const [h, m] = String(time).split(':').map(Number);
+  const now = h * 60 + m, to = 16 * 60 + 30, diff = Math.max(0, to - now);
+  const cd = diff < 60 ? `還有 ${diff} 分鐘` : `還有 ${Math.floor(diff / 60)} 小時 ${diff % 60} 分鐘`;
+  return `<div class="dcard next rec-slot">
+    <div class="next-top"><span class="t-lbl next-kicker">下一場</span><span class="t-lbl next-when tnum">${esc(cd)}</span></div>
+    <h4 class="t-card">${no('泓宇科技・季度回顧')}</h4>
+    <div class="next-meta tnum"><span class="time">${no('16:30–17:30')}</span><span class="chip chip-sunk">行事曆</span></div>
+    <button class="pill rec lg full" data-act="toast" data-msg="開始錄音（行事曆示意稿不展開）">${esc('開始錄音')}</button>
+  </div>`;
+}
+function procHomeCard(call, mode) {
+  const isJudge = mode === 'judge';
+  const segs = call.segs || 1;
+  const done = isJudge ? 0 : 1;
+  const nowIdx = isJudge ? 0 : Math.min(1, segs - 1);
+  const title = isJudge ? '正在判斷' : '正在轉逐字稿';
+  const meta = isJudge ? `第 1／${segs} 段 · 可以先離開` : `第 ${nowIdx + 1}／${segs} 段 · 可以先離開`;
+  const cells = Array.from({ length: segs }, (_, i) => `<i class="${i < done ? 'ok' : i === nowIdx ? 'now' : ''}"></i>`).join('');
+  return `<section class="card proc-home-card" aria-label="${esc(title)}">
+    <div class="proc-head">
+      <span class="ico-circle small" aria-hidden="true">${srcOf(call.source).icon}</span>
+      <div class="grow">${callIdHtml(call)}<div class="t-meta tnum">${no(call.time)}</div></div>
+    </div>
+    <div class="proc-inner">
+      ${missySvg(48, 'THINK')}
+      <div class="grow"><div class="t-row">${no(title)}</div><div class="t-meta tnum">${no(meta)}</div></div>
+      ${isJudge ? '' : `<button class="pill" data-act="toast" data-msg="處理進度（其他示意稿不展開）">查看</button>`}
+    </div>
+    <div class="seg-bar" style="grid-template-columns:repeat(${segs},minmax(0,1fr))" role="progressbar" aria-label="${esc(title + '，第 ' + (nowIdx + 1) + '／' + segs + ' 段')}" aria-valuemin="0" aria-valuemax="${segs}" aria-valuenow="${done}">${cells}</div>
+  </section>`;
+}
+function draftCardHtml(d) {
+  if (!d) return '';
+  const exp = S.expandedDraft === d.id;
+  const row = (label, meta) => `<button class="tap-row" data-act="toast" data-msg="${esc('草稿細項：' + label + '（沿用 call-skip-mock，不重複示範）')}"><span class="tap-row-body"><span class="t-row">${no(label)}</span><span class="t-meta">${no(meta)}</span></span>${I.right}</button>`;
+  const rows = `${row('看全文', '打開這場的摘要')}${row('待查 1 處', '補一句就好')}${row('待辦 1 張', '加入後就在待辦清單')}${row('信稿 1 封', '打開看信稿')}`;
+  return `<div class="dcard draft-home">
+    <div class="draft-top">
+      <button class="tap-body" data-act="toggleDraft" data-id="${d.id}" aria-expanded="${exp}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}">
+        <span class="dcard-head"><span class="mono m28 ${d.monoCls}" aria-hidden="true">${esc(d.mono)}</span><span class="t-meta" style="color:var(--ink);font-weight:500">${esc(d.brand)}</span></span>
+        <span class="t-meta tnum" style="color:var(--ink)">${no(d.time)}</span>
+        <span class="t-card">${no('通話草稿好了')}</span>
+        ${callIdHtml({ source: d.source, name: d.name })}
+        <span class="t-body">${no(d.conclusion)}</span>
+        <span class="t-meta tnum">${d.countsHtml}</span>
+      </button>
+      <button class="ib" data-act="toast" data-msg="草稿更多動作（沿用 call-skip-mock）" aria-label="草稿更多動作">${I.more}</button>
+    </div>
+    ${exp ? `<div class="in-exp">${rows}</div>` : `<div class="draft-peek" aria-hidden="true"><span class="pk-txt"><span class="t-row">待查 1 處</span><span class="t-meta">補一句就好</span></span>${I.right}</div>`}
+    <div class="draft-acts">
+      <div class="acts-row"><button class="pill" data-act="toast" data-msg="草稿稍後（沿用 call-skip-mock）">稍後</button><button class="pill lg" data-act="toast" data-msg="草稿逐項處理（沿用 call-skip-mock）">逐項處理（${d.items} 項）</button></div>
+      <button class="draft-expand" data-act="toggleDraft" data-id="${d.id}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}" aria-expanded="${exp}"><span class="arrow ${exp ? 'up' : ''}">${I.down}</span></button>
+    </div>
+  </div>`;
+}
+function skipEntryHtml() {
+  const n = visibleCalls().filter(c => c.expire !== 'expired').length;
+  return `<button class="tap-row skip-entry" data-act="openSkip" aria-label="${esc('略過 ' + n + ' 通未整理的通話，查看清單')}">
+    <span class="skip-ico" aria-hidden="true">${I.lock}</span>
+    <span class="tap-row-body"><span class="t-row skip-txt">${no('略過 ' + n + ' 通未整理的通話')}</span></span>
+    ${I.right}
+  </button>`;
+}
+function homeView() {
+  const time = S.clock || '16:10';
+  const proc = S.processing ? CALLS[S.processing.callId] : null;
+  const pending = S.drafts.length + (proc ? 1 : 0);
+  const rescuable = visibleCalls().filter(c => c.expire !== 'expired').length;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${pending ? pending : '✓'}</div>${sbar(time)}
+  <header class="topbar"><h1 class="topbar-title">${no('下一步')}</h1><div class="topbar-right">
+    <button class="ib" data-act="toast" data-msg="行事曆（其他示意稿不展開）" aria-label="行事曆">${I.cal}</button>
+    <button class="ib" data-act="openSettings" aria-label="設定">${I.tune}</button>
+    ${statusChip()}
+  </div></header>
+  <div class="pscr with-nav">
+    ${recSlotHtml(time)}
+    ${proc ? `<div class="sec-label"><span class="t-sec">${no('正在處理')}</span></div>${procHomeCard(proc, S.processing.mode)}` : ''}
+    ${S.drafts.length ? `<div class="sec-label"><span class="t-sec">${no('草稿')}</span><span class="t-lbl tnum">${no(S.drafts.length + ' 張')}</span></div>${S.drafts.map(id => draftCardHtml(DRAFTS[id])).join('')}` : ''}
+    ${rescuable ? skipEntryHtml() : ''}
+  </div>
+  ${bnav()}${overlayHTML()}${snackHTML(96)}`;
+}
+
+/* ======================= 略過的通話清單 ======================= */
+function retentionLine(c) {
+  if (c.expire === 'expired') return `<div class="keep-line t-meta skip-ret expired">${I.clockOff}<span>${no('錄音已到期（' + c.expires + '）')}</span></div>`;
+  if (c.expire === 'today') return `<div class="keep-line t-meta skip-ret today">${I.clock}<span>${no('錄音保留到今天（' + c.expires + '）')}</span></div>`;
+  return `<div class="keep-line t-meta skip-ret">${I.clock}<span>${no('錄音保留到 ' + c.expires)}</span></div>`;
+}
+function skipCardHtml(c) {
+  const s = srcOf(c.source);
+  const expired = c.expire === 'expired';
+  const busy = S.rescuing === c.id;
+  const name = c.name || c.nameFallback || '未知來電';
+  const dur = durLabel(c.sec);
+  let act = '';
+  if (expired) act += `<span class="chip chip-sunk">${no('只剩紀錄')}</span>`;
+  else act += `<button class="pill" data-act="rescue" data-id="${c.id}" ${busy ? 'disabled aria-busy="true"' : ''}>${esc(busy ? '正在救回…' : '這是業務通話')}</button>`;
+  if (c.ruleKey) act += `<button class="pill" data-act="askAlways" data-id="${c.id}" ${busy ? 'disabled' : ''}>${no('以後都略過')}</button>`;
+  let limit = '';
+  if (!c.ruleKey && c.savedContact) limit = `<div class="limit-note">${I.lock}<span class="t-meta">${no('已存成聯絡人，不會略過')}</span></div>`;
+  else if (!c.ruleKey && c.cannotVerify) limit = `<div class="limit-note">${I.info}<span class="t-meta">${no('這個來源不能核實身分，只能單次略過')}</span></div>`;
+  const notice = S.offlineNotice === c.id ? `<div class="offline-note grow-in" role="status">${I.wifiOff}<span class="t-meta">${no('沒有網路，先留著；連上網就會開始處理')}</span></div>` : '';
+  return `<article class="card skip-card${busy ? ' busy' : ''}" data-call="${c.id}" aria-label="${esc(name + '，' + s.label + '，' + c.time + '，通話 ' + dur)}">
+    <div class="skip-head">
+      <span class="ico-circle small" aria-hidden="true">${s.icon}</span>
+      <div class="grow">
+        <div class="dcard-head">${chipSource(c.source)}${c.savedContact ? `<span class="chip chip-sunk">${I.checkSmall}${no('已存成聯絡人')}</span>` : ''}</div>
+        <h2 class="t-card skip-name">${no(name)}</h2>
+        <div class="t-meta tnum">${no(c.time + ' · 通話 ' + dur)}</div>
+      </div>
+    </div>
+    <div class="reason-box">${reasonIcon(c)}<span class="t-meta">${no(reasonText(c))}</span></div>
+    ${retentionLine(c)}
+    <div class="skip-actions">${act}</div>
+    ${limit}${notice}
+  </article>`;
+}
+/* 規則列：只允許身分（rule.label：名字／沒名稱時的電話號碼／都沒有時的「未知來電」，未知來電不附時間）與取消鍵；不加入任何 data-call、來源、時間、長度、次數、原因、到期、錄音、摘要或展開入口。 */
+function ruleRowHtml(r) {
+  return `<div class="rule-row" data-rule="${esc(r.id)}">
+    <span class="grow rule-label tnum">${no(r.label)}</span>
+    <button class="pill" data-act="askCancelRule" data-id="${esc(r.id)}" aria-label="${esc('取消以後都略過 ' + r.label)}">取消略過</button>
+  </div>`;
+}
+function rulesCardHtml() {
+  return `<section class="card rule-card" aria-label="以後都略過">${S.rules.map(ruleRowHtml).join('')}</section>`;
+}
+function rulesSectionHtml() {
+  const rules = S.rules;
+  const body = rules.length ? rulesCardHtml() : `<div class="card empty-card"><div class="t-row">${no('目前沒有以後都略過的人')}</div></div>`;
+  return `<div class="sec-label skip-sec"><span class="t-sec">${no('以後都略過')}</span><span class="t-lbl tnum">${no(rules.length + ' 人')}</span></div>${body}`;
+}
+function skipListView() {
+  const time = S.clock || '16:10';
+  const list = visibleCalls();
+  const cards = list.length ? list.map(skipCardHtml).join('') : `<div class="card empty-card"><div class="t-row">${no('目前沒有略過的通話')}</div></div>`;
+  return `${sbar(time)}${topbar({ title: '略過的通話', sub: true, back: 'backHome' })}
+  <div class="pscr no-nav has-fab">
+    ${cards}
+    ${rulesSectionHtml()}
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 設定與通話自動錄音 ======================= */
+function settingsView() {
+  const time = S.clock || '16:10';
+  return `${sbar(time)}${topbar({ title: '設定', sub: true, back: 'backHome' })}
+  <div class="pscr no-nav">
+    <div class="sec-label"><span class="t-sec">${no('錄音')}</span></div>
+    <section class="card set-card" aria-label="錄音設定">
+      <button class="tap-row set-row" data-act="openHelper" aria-label="通話自動錄音，可用">
+        <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+        <span class="tap-row-body"><span class="t-row">${no('通話自動錄音')}</span><span class="t-meta done-text" style="font-weight:700">${no('可用')}</span></span>
+        ${I.right}
+      </button>
+    </section>
+    <div class="t-meta" style="padding:0 4px">${no('其他設定沿用既有畫面，這個示意稿只展開「通話自動錄音」。')}</div>
+  </div>${overlayHTML()}${snackHTML(24)}`;
+}
+function helperView() {
+  const time = S.clock || '16:10';
+  const sourceRows = [['電話', '已開啟', true], ['LINE 通話', '已開啟', true], ['公司電話 M+', '未開啟', false], ['Google Meet', '未開啟', false]];
+  const rulesHtml = S.rules.length ? `<div class="sec-label"><span class="t-sec">${no('以後都略過')}</span></div>${rulesCardHtml()}` : '';
+  return `${sbar(time)}${topbar({ title: '通話自動錄音', sub: true, back: 'backSettings' })}
+  <div class="pscr no-nav">
+    <section class="card helper-status" aria-label="通話自動錄音狀態">
+      <div class="helper-title-row">${I.checkCircle}<span class="t-entity">${no('可用')}</span></div>
+      <p class="t-body">${no('通話結束後自動交給 Missy。')}</p>
+      <button class="pill full" data-act="toast" data-msg="開啟助手（其他示意稿不展開）">${no('開啟助手')}</button>
+    </section>
+    <div class="sec-label"><span class="t-sec">${no('交接')}</span></div>
+    <section class="card helper-card" aria-label="交接">
+      <div class="hrow"><div class="grow"><div class="t-row">${no('待交接')}</div></div><span class="t-meta tnum">${no('0 段')}</span></div>
+      <div class="hrow"><div class="grow"><div class="t-row">${no('上次交接')}</div></div><span class="t-meta tnum">${no('今天 12:20')}</span></div>
+    </section>
+    <div class="sec-label"><span class="t-sec">${no('通話來源')}</span></div>
+    <section class="card helper-card" aria-label="通話來源">
+      ${sourceRows.map(([n, v, en]) => `<div class="hrow"><div class="grow"><div class="t-row">${no(n)}</div></div><span class="t-meta tnum ${en ? 'on' : ''}">${no(v)}</span></div>`).join('')}
+    </section>
+    <div class="t-meta helper-note">${no('唯讀；要改來源，請到助手裡設定。')}</div>
+    ${rulesHtml}
+  </div>${overlayHTML()}${snackHTML(24)}`;
+}
+
+/* ======================= 底部面板 ======================= */
+function labelSheetHTML() {
+  const sh = S.sheet; const c = CALLS[sh.callId]; if (!c) return '';
+  const val = sh.value || '';
+  const title = '已經有一個「' + c.name + '」';
+  const bodyText = '為了之後不會取消錯，幫這個對象留個只有你看得到的稱呼。';
+  const existing = sh.existingLabel ? `<div class="rule-preview"><span class="t-row">${no(sh.existingLabel)}</span><span class="chip chip-sunk">${no('原本的')}</span></div>` : '';
+  const sugg = `<div class="suggest-chips">${['工作', '私人', '客戶'].map(v => `<button class="pill sm" data-act="suggestLabel" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+  const disabled = !val.trim() ? 'disabled' : '';
+  const err = sh.dupError ? `<div class="t-meta field-err" role="alert">${no('這個稱呼已經有人用了，換一個。')}</div>` : '';
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${no(title)}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <p class="t-body">${no(bodyText)}</p>
+      ${existing}${sugg}
+      <label class="field-lab" for="ruleLabel">${no('只有你看得到的稱呼')}</label>
+      <input id="ruleLabel" class="inline-in" data-input="ruleLabel" value="${esc(val)}" autocomplete="off" placeholder="例如：工作、私人" aria-label="只有你看得到的稱呼">
+      ${err}
+      <div class="t-meta">${no('只存在這支手機，不會上傳。')}</div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="closeSheet">先不要</button>
+        <button class="pill ink lg" data-act="confirmLabel" ${disabled}>以後都略過</button>
+      </div>
+    </div>
+  </div>`;
+}
+function cancelRuleSheetHTML() {
+  const sh = S.sheet;
+  const rule = S.rules.find(r => r.id === sh.ruleId); if (!rule) return '';
+  const isDuplicate = rule.kind === 'duplicate';
+  const isPhone = rule.kind === 'phone';
+  const isUnknown = rule.kind === 'unknown';
+  let mainText, metaText, chip = '';
+  if (isDuplicate) {
+    const base = rule.label.split('（')[0];
+    const others = S.rules.filter(r => r.id !== rule.id && r.kind === 'duplicate' && r.label.split('（')[0] === base).map(r => r.label);
+    mainText = others.length ? `只會取消你選的這一個；同名對象「${others[0]}」不受影響。` : '只會取消你選的這一個。';
+    metaText = '取消後，先前的略過卡會回到清單，4 秒內可以復原。';
+    chip = `<span class="chip chip-sunk">${no('同名')}</span>`;
+  } else if (isPhone) {
+    const others = S.rules.filter(r => r.id !== rule.id && r.kind === 'phone').map(r => r.label);
+    mainText = others.length ? `只會取消你選的這一個；${others[0]} 不受影響。` : '只會取消你選的這一個；不會影響其他對象。';
+    metaText = '取消後，先前的略過卡會回到清單，4 秒內可以復原。';
+    chip = `<span class="chip chip-sunk">${no('電話號碼')}</span>`;
+  } else if (isUnknown) {
+    mainText = '只會取消你選的這一個；不會影響其他對象。';
+    metaText = '取消後，4 秒內可以復原。';
+    chip = '';
+  } else {
+    mainText = '取消後，這位對象就不再自動略過；先前的略過卡會回到清單。';
+    metaText = '4 秒內可以復原。';
+  }
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="取消以後都略過？">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${no('取消以後都略過？')}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="rule-preview"><span class="t-row">${no(rule.label)}</span>${chip}</div>
+      <p class="t-body">${no(mainText)}</p>
+      <div class="t-meta">${no(metaText)}</div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="closeSheet">先不要</button>
+        <button class="pill ink lg" data-act="confirmCancelRule">取消略過</button>
+      </div>
+    </div>
+  </div>`;
+}
+function overlayHTML() {
+  if (!S.sheet) return '';
+  if (S.sheet.type === 'label') return labelSheetHTML();
+  if (S.sheet.type === 'cancelRule') return cancelRuleSheetHTML();
+  return '';
+}
+
+/* ======================= 路由與動作 ======================= */
+function completeRescue(id) {
+  clearTimeout(rescueTimer); rescueTimer = null;
+  if (!CALLS[id]) { render(); return; }
+  const calls = S.calls.filter(x => x !== id);
+  const rules = S.rules.slice(), drafts = S.drafts.slice(), online = S.online, snoozed = S.snoozed;
+  go('A4', { calls, rules, drafts, online, snoozed, processing: { callId: id, mode: 'transcribe' }, view: 'home' });
+}
+function baseStateData() {
+  return { calls: S.calls.slice(), rules: S.rules.map(r => ({ ...r })), drafts: S.drafts.slice(), online: S.online, snoozed: S.snoozed };
+}
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  openSkip: () => {
+    const data = baseStateData();
+    const vis = visibleOf(data.calls, data.rules).length;
+    const target = vis === 0 ? (data.rules.length ? 'B12' : 'B13') : 'B1';
+    go(target, Object.assign({}, data, { view: 'list' }));
+  },
+  backHome: () => {
+    const data = baseStateData();
+    const data2 = Object.assign({}, data, { processing: S.processing, pendingRescue: S.pendingRescue, offlineNotice: S.offlineNotice, view: 'home', sheet: null });
+    const rescuable = visibleOf(data.calls, data.rules).filter(c => c.expire !== 'expired').length;
+    const target = data2.processing ? 'A4' : rescuable > 0 ? 'A3' : (data.rules.length ? 'A2' : 'A1');
+    go(target, data2);
+  },
+  openSettings: () => { go('D0', Object.assign({}, baseStateData(), { view: 'settings' })); },
+  backSettings: () => { go('D0', Object.assign({}, baseStateData(), { view: 'settings', sheet: null })); },
+  openHelper: () => {
+    const data = baseStateData();
+    go(data.rules.length ? 'D1' : 'D2', Object.assign({}, data, { view: 'helper', sheet: null }));
+  },
+  rescue: t => {
+    const id = t.dataset.id; const c = CALLS[id];
+    if (!c || c.expire === 'expired' || S.rescuing) return;
+    if (!S.online) { S.offlineNotice = id; S.pendingRescue = id; S.snack = null; render(); return; }
+    S.rescuing = id; S.offlineNotice = null; S.pendingRescue = null; render();
+    if (!SHOT) { clearTimeout(rescueTimer); rescueTimer = setTimeout(() => completeRescue(id), reducedMotion() ? 200 : 900); }
+  },
+  askAlways: t => {
+    const c = CALLS[t.dataset.id]; if (!c || !c.ruleKey) return;
+    let label = c.name, kind = 'normal';
+    if (c.name == null) {
+      label = c.phone || '未知來電';
+      kind = c.phone ? 'phone' : 'unknown';
+    } else {
+      const dup = S.rules.find(r => r.label === c.name || r.label.startsWith(c.name + '（'));
+      if (dup) { S.sheet = { type: 'label', mode: 'duplicate', callId: c.id, value: '', existingLabel: dup.label }; render(); return; }
+    }
+    const rule = { id: 'r_new_' + (++ruleSeq), key: c.ruleKey, label, kind };
+    S.rules = [rule, ...S.rules.map(r => ({ ...r }))];
+    S.sheet = null;
+    S.undoData = { action: 'removeRule', ruleId: rule.id };
+    S.snack = { msg: '已設定以後都略過 ' + rule.label, undo: 'undoSetRule' };
+    S.id = 'C1';
+    S.flowNote = `這次操作：已設定以後都略過 ${rule.label}（4 秒內可復原）`;
+    render();
+  },
+  suggestLabel: t => {
+    if (!S.sheet || S.sheet.type !== 'label') return;
+    const v = t.dataset.v || '';
+    S.sheet.value = v; S.sheet.dupError = false;
+    const inp = scrEl.querySelector('#ruleLabel'); if (inp) inp.value = v;
+    const btn = scrEl.querySelector('[data-act="confirmLabel"]'); if (btn) btn.disabled = !v.trim();
+  },
+  confirmLabel: () => {
+    const sh = S.sheet; if (!sh || sh.type !== 'label') return;
+    const c = CALLS[sh.callId]; if (!c) return;
+    const value = String(sh.value || '').trim(); if (!value) return;
+    const label = c.name + '（' + value + '）', kind = 'duplicate';
+    if (S.rules.some(r => r.label === label)) { S.sheet.dupError = true; render(); return; }
+    const rule = { id: 'r_new_' + (++ruleSeq), key: c.ruleKey, label, kind };
+    S.rules = [rule, ...S.rules.map(r => ({ ...r }))];
+    S.sheet = null;
+    S.undoData = { action: 'removeRule', ruleId: rule.id };
+    S.snack = { msg: '已設定以後都略過 ' + label, undo: 'undoSetRule' };
+    S.id = 'C8';
+    S.flowNote = `這次操作：已設定以後都略過 ${label}（4 秒內可復原）`;
+    render();
+  },
+  undoSetRule: () => {
+    const u = S.undoData; if (!u || u.action !== 'removeRule') return;
+    S.rules = S.rules.filter(r => r.id !== u.ruleId);
+    S.undoData = null; S.sheet = null; S.snack = { msg: '已復原' };
+    S.flowNote = '這次操作：已復原上一步，原本的略過卡與規則回來';
+    render();
+  },
+  askCancelRule: t => {
+    const rule = S.rules.find(r => r.id === t.dataset.id); if (!rule) return;
+    S.sheet = { type: 'cancelRule', ruleId: rule.id };
+    render();
+  },
+  confirmCancelRule: () => {
+    const sh = S.sheet; if (!sh || sh.type !== 'cancelRule') return;
+    const idx = S.rules.findIndex(r => r.id === sh.ruleId);
+    if (idx < 0) { S.sheet = null; render(); return; }
+    const rule = S.rules[idx];
+    S.rules = S.rules.filter(r => r.id !== rule.id);
+    S.sheet = null;
+    S.undoData = { action: 'cancelRule', rule: { ...rule }, index: idx };
+    S.snack = { msg: '已取消以後都略過 ' + rule.label, undo: 'undoCancelRule' };
+    if (S.view === 'helper') S.id = 'D1';
+    else if (rule.id === 'r_unnamed_2') S.id = 'C6';
+    else if (rule.id === 'r_unnamed_1') S.id = 'C6b';
+    else if (rule.id === 'r_chen_work') S.id = 'C10';
+    else if (rule.id === 'r_xu') S.id = 'C12';
+    S.flowNote = `這次操作：已取消以後都略過 ${rule.label}（4 秒內可復原）`;
+    render();
+  },
+  undoCancelRule: () => {
+    const u = S.undoData; if (!u || u.action !== 'cancelRule') return;
+    const rules = S.rules.slice();
+    if (!rules.some(r => r.id === u.rule.id)) rules.splice(Math.min(u.index, rules.length), 0, { ...u.rule });
+    S.rules = rules; S.undoData = null; S.sheet = null; S.snack = { msg: '已復原' };
+    S.flowNote = '這次操作：已復原取消，規則與隱藏狀態回來';
+    render();
+  },
+  toggleDraft: t => { const id = t.dataset.id; S.expandedDraft = S.expandedDraft === id ? null : id; render(); },
+  closeSheet: () => { S.sheet = null; render(); }
+};
+
+/* ======================= 檢查（資料、隱私） ======================= */
+function privacyCheck() {
+  const screen = document.getElementById('screen');
+  if (!screen) return { ok: false, leaks: ['screen missing'] };
+  const leaks = [];
+  const visible = visibleCalls();
+  const visibleIds = new Set(visible.map(c => c.id));
+  const hidden = S.calls.map(id => CALLS[id]).filter(c => c && !visibleIds.has(c.id));
+  hidden.forEach(c => { if (screen.querySelector(`[data-call="${c.id}"]`)) leaks.push(`hidden card in DOM:${c.id}`); });
+  const ruleUi = S.view === 'list' || S.view === 'helper';
+  const rows = [...screen.querySelectorAll('.rule-row')];
+  if (ruleUi) {
+    if (rows.length !== S.rules.length) leaks.push(`rule rows ${rows.length}≠${S.rules.length}`);
+    rows.forEach(row => {
+      const r = S.rules.find(x => x.id === row.dataset.rule);
+      if (!r) { leaks.push('unknown rule row'); return; }
+      const clone = row.cloneNode(true);
+      const btn = clone.querySelector('button'); if (btn) btn.remove();
+      if (clone.textContent.trim() !== r.label) leaks.push(`rule text:${r.id}`);
+      if (row.querySelector('.ico-circle,.chip,.t-meta,.t-lbl,svg,[title],[aria-expanded]')) leaks.push(`rule meta child:${r.id}`);
+      if (row.children.length !== 2) leaks.push(`rule children:${r.id}`);
+      const b = row.querySelector('button[data-act="askCancelRule"]');
+      if (!b || b.getAttribute('aria-label') !== '取消以後都略過 ' + r.label) leaks.push(`rule aria:${r.id}`);
+    });
+  } else if (rows.length) leaks.push('rule rows outside list/helper');
+  const visTokens = new Set();
+  visible.forEach(c => {
+    visTokens.add(c.time); visTokens.add(durLabel(c.sec)); visTokens.add(reasonText(c));
+    if (c.name) visTokens.add(c.name);
+  });
+  hidden.forEach(c => {
+    const tokens = [c.time, durLabel(c.sec), reasonText(c)];
+    if (!visible.some(v => v.expires === c.expires)) tokens.push(c.expires);
+    tokens.forEach(tok => { if (tok && !visTokens.has(tok) && (screen.textContent || '').includes(tok)) leaks.push(`hidden ${c.id} text:${tok}`); });
+  });
+  const attrHay = [...screen.querySelectorAll('*')].flatMap(el => [...el.attributes].map(a => a.value)).join(' ');
+  hidden.forEach(c => {
+    [c.time, durLabel(c.sec)].forEach(tok => { if (tok && !visTokens.has(tok) && attrHay.includes(tok)) leaks.push(`hidden ${c.id} attr:${tok}`); });
+  });
+  return { ok: leaks.length === 0, leaks };
+}
+function dataCheck() {
+  const screen = document.getElementById('screen');
+  const issues = [];
+  const visible = visibleCalls();
+  if (screen) {
+    const cards = [...screen.querySelectorAll('[data-call]')];
+    if (S.view === 'list') {
+      if (cards.length !== visible.length) issues.push(`卡片數 ${cards.length}≠可見 ${visible.length}`);
+    } else if (cards.length) {
+      issues.push('一般卡出現在清單以外的畫面');
+    }
+  }
+  visible.forEach(c => {
+    if (!Number.isInteger(c.sec) || c.sec < 0) issues.push(`${c.id} 長度不是整數秒`);
+    if (!['short', 'model', 'unknown'].includes(c.reason)) issues.push(`${c.id} 原因不明確`);
+    if (c.reason === 'short' && c.sec > 65) issues.push(`${c.id} 短通話超過 65 秒`);
+    if (c.reason === 'model' && c.sec <= 65) issues.push(`${c.id} 模型私人未超過 65 秒`);
+  });
+  const pc = privacyCheck();
+  if (!pc.ok) issues.push(...pc.leaks);
+  return { ok: issues.length === 0, issues, visible: visible.length, hidden: S.calls.length - visible.length };
+}
+
+/* ======================= 渲染與事件 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  scrEl.innerHTML = S.view === 'list' ? skipListView() : S.view === 'settings' ? settingsView() : S.view === 'helper' ? helperView() : homeView();
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    if (S.id) u.searchParams.set('s', S.id);
+    history.replaceState(null, '', u);
+  }
+  scheduleSnackTimer();
+}
+scrEl.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t) || t.disabled) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+}, true);
+scrEl.addEventListener('input', e => {
+  if (e.target.matches('[data-input="ruleLabel"]') && S.sheet && S.sheet.type === 'label') {
+    S.sheet.value = e.target.value; S.sheet.dupError = false;
+    const btn = scrEl.querySelector('[data-act="confirmLabel"]');
+    if (btn) btn.disabled = !String(e.target.value || '').trim();
+  }
+});
+scrEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('[data-input="ruleLabel"]') && S.sheet && S.sheet.type === 'label') { e.preventDefault(); ACT.confirmLabel(); }
+});
+document.addEventListener('keydown', e => {
+  if (!S.sheet) return;
+  if (e.key === 'Escape') { e.preventDefault(); ACT.closeSheet(); return; }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄與模擬事件 ======================= */
+const SIMS = [
+  ['設定以後都略過：王淑芬（兩通立即隱藏）', () => go('C1')],
+  ['誤按復原（王淑芬兩通回到清單）', () => go('C2')],
+  ['未命名號碼：設定生效（0912-000-101）', () => go('C3')],
+  ['未命名號碼：取消 0912-000-102 確認', () => go('C5')],
+  ['未命名號碼：取消 0912-000-101 確認', () => go('C5b')],
+  ['同名對象：留稱呼面板', () => go('C7')],
+  ['同名對象：取消確認', () => go('C9')],
+  ['一般名字：取消確認', () => go('C11')],
+  ['救回：雲端回覆成功（正在轉）', () => { if (S.rescuing) completeRescue(S.rescuing); else go('A4'); }],
+  ['救回時網路斷線', () => go('B10')],
+  ['連上網路（留下的一通開始整理）', () => { if (S.pendingRescue) { S.online = true; completeRescue(S.pendingRescue); } else { S.online = true; S.snack = null; notify('已連上網路'); render(); } }],
+  ['4 秒到了，復原消失', () => { if (S.snack && S.snack.undo) { S.snack = null; S.undoData = null; render(); } else go('C1'); }],
+  ['只有固定略過', () => go('B12')],
+  ['無資料', () => go('A1')],
+  ['設定 › 通話自動錄音', () => go('D0')]
+];
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) {
+    const undone = S.snack && S.snack.msg === '已復原';
+    cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}${undone ? ' · 已復原' : ''}</div><b>${esc(st.name)}</b>
+      ${S.flowNote ? `<div class="t-meta" style="margin-top:4px;color:var(--ink)">${esc(S.flowNote)}</div>` : ''}
+      <dl><dt>何時進入</dt><dd>${esc(st.enter)}</dd><dt>何時離開</dt><dd>${esc(st.exit)}</dd><dt>畫面顯示</dt><dd>${esc(st.shows)}</dd><dt>需要資料</dt><dd>${esc(st.data)}</dd></dl>`;
+  }
+  const dc = dataCheck();
+  const dcEl = document.getElementById('dataCheck');
+  if (dcEl) dcEl.innerHTML = `<div class="t-lbl" style="font-size:12px">資料一致性與投影檢查</div><div class="cur-state"><b>${dc.ok ? '通過 ✓' : '失敗 ✗'}</b>：畫面 ${dc.visible} 張一般卡、${dc.hidden} 筆被規則隱藏；分秒與原因皆由同一份資料投影${dc.ok ? '' : '；' + dc.issues.join('；')}</div>`;
+  const pc = privacyCheck();
+  const pcEl = document.getElementById('privacyCheck');
+  if (pcEl) pcEl.innerHTML = `<div class="t-lbl" style="font-size:12px">隱私檢查（固定略過只留名字）</div><div class="cur-state"><b>${pc.ok ? '通過 ✓' : '失敗 ✗'}</b>：規則列只輸出稱呼與「取消略過」；被隱藏通話不在畫面文字、aria-label 或節點裡${pc.ok ? '' : '；' + pc.leaks.join('；')}</div>`;
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const seg = document.getElementById('segK');
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<optgroup label="${esc(n)}">${STATES.filter(s => s.g === g).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<div class="grp">${esc(n)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開／可去哪</th><th>畫面顯示</th><th>需要資料</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${esc(s.enter)}</td><td>${esc(s.exit)}</td><td>${esc(s.shows)}</td><td>${esc(s.data)}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>原則</th><th>在哪個狀態做到（證據）</th><th>狀態</th></tr></thead><tbody>${CHECKS.map(c => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const seg = document.getElementById('segK');
+  const applyK = () => { document.documentElement.style.setProperty('--k', S.k); };
+  if (seg) seg.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); applyK(); paintSide(); } };
+  applyK();
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('A1');
+  window.__errs = [];
+  window.addEventListener('error', e => { window.__errs.push(String(e.message || e.error)); });
+}
+
+/* ======================= 啟動 ======================= */
+window.__mock = { get state() { return S; }, STATES, CALLS, RULES, durLabel, reasonText, visibleCalls, privacyCheck, dataCheck, go };
+(function boot() {
+  const startId = params.get('s') || 'A1';
+  const k = Number(params.get('k') || 1);
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'A1', k: [1, 1.3].includes(k) ? k : 1 });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  if (SHOT) {
+    document.body.classList.add('shot');
+    const phone = document.getElementById('phone');
+    const w = Number(params.get('w') || 412);
+    if (phone) phone.style.width = (w === 360 ? 360 : 412) + 'px';
+  }
+  document.documentElement.style.setProperty('--k', S.k);
+  try { history.scrollRestoration = 'manual'; } catch (_) {}
+  buildSide();
+  render();
+  const resetScroll = () => { const p = scrEl.querySelector('.pscr'); if (p) p.scrollTop = 0; };
+  resetScroll();
+  requestAnimationFrame(resetScroll);
+  setTimeout(resetScroll, 0);
+  window.addEventListener('pageshow', resetScroll);
+  window.addEventListener('load', resetScroll);
+})();
+</script>
+</body>
+</html>
