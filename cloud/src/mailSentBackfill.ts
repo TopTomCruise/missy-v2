@@ -2,8 +2,8 @@
  * 票 #473：寄件證據暫缺時的有界補查。只查指定收件人、既有 30 天窗口、固定頁數，
  * 沿用原本的寄件備份處理與資格核對，不新增輪詢也不改固定排程。
  */
-import { readListPage } from "./mailbox";
-import { unverifiedSenderEmails } from "./mailReplies";
+import { readFromMetadata, readListPage } from "./mailbox";
+import { unverifiedBackfillTargets } from "./mailReplies";
 import { loadMailSync, MAIL_WINDOW_MS } from "./mailStore";
 import type { GmailReply } from "./google";
 import type { SqlExecutor } from "./migrations";
@@ -51,15 +51,26 @@ export async function refreshSentEvidence(
   }
 }
 
-/** 既有同步時，只針對仍待核實的圈內寄件人補查寄件備份。 */
+/** 既有同步時，有界補查待核實收件匣的寄件證據：圈內人直接查，未建檔者暫態讀標頭取得信箱再查。 */
 export async function backfillSentForUnverified(
   host: BackfillHost,
   session: BackfillSession,
   nowMs: number,
   onSent: (id: string, threadId: string) => Promise<void>,
 ): Promise<void> {
-  for (const email of unverifiedSenderEmails(host.sql, 20)) {
+  const queried = new Set<string>();
+  for (const target of unverifiedBackfillTargets(host.sql, 20)) {
     if (host.signal?.aborted) return;
+    let email = target.email;
+    if (email === "" && target.messageId !== "") {
+      const metaReply = await session.get(`/${target.messageId}?format=metadata&metadataHeaders=From`);
+      if (metaReply === null || metaReply.status !== 200) continue;
+      const meta = readFromMetadata(metaReply.body);
+      if (meta === null) continue;
+      email = meta.senderEmail.trim().toLowerCase();
+    }
+    if (email === "" || queried.has(email)) continue;
+    queried.add(email);
     await refreshSentEvidence(host, session, nowMs, { toEmail: email, fullWindow: true }, onSent);
   }
 }

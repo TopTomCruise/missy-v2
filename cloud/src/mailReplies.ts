@@ -114,14 +114,28 @@ export function recordUnverifiedMail(
   );
 }
 
-export function unverifiedSenderEmails(sql: SqlExecutor, limit = 20): string[] {
-  return rowsOf(
+export interface UnverifiedTarget {
+  readonly email: string;
+  readonly messageId: string;
+}
+
+/** 有界補查名單：圈內寄件人直接帶信箱；非圈內只給待核實編號，之後暫態讀標頭、不落信箱。 */
+export function unverifiedBackfillTargets(sql: SqlExecutor, limit = 20): UnverifiedTarget[] {
+  const direct = rowsOf(
     sql,
-    "SELECT DISTINCT sender_email FROM mail_unverified WHERE sender_email != '' ORDER BY received_ms DESC LIMIT ?",
+    "SELECT DISTINCT sender_email AS email FROM mail_unverified WHERE sender_email != '' ORDER BY received_ms DESC LIMIT ?",
     limit,
   )
-    .map((row) => textOf(row, "sender_email"))
-    .filter((email) => email !== "");
+    .map((row) => textOf(row, "email"))
+    .filter((email) => email !== "")
+    .map((email) => ({ email, messageId: "" }));
+  if (direct.length >= limit) return direct;
+  const blank = rowsOf(
+    sql,
+    "SELECT message_id FROM mail_unverified WHERE sender_email = '' ORDER BY received_ms DESC, message_id LIMIT ?",
+    limit - direct.length,
+  );
+  return [...direct, ...blank.map((row) => ({ email: "", messageId: textOf(row, "message_id") }))];
 }
 
 function requeuePendingFrom(sql: SqlExecutor, fromMs: number, nowMs: number): void {
@@ -185,8 +199,9 @@ export function reconcileSentEvidence(
         sentMessageId: input.messageId,
         threadId: textOf(row, "thread_id"),
       });
+      // 只有升級前既有的歷史待回才抑制通知；本輪新回覆的 waiting 由後來的真實寄件依時序結清。
       sql.exec(
-        "UPDATE mail_record SET waiting = 0 WHERE thread_id = ? AND LOWER(TRIM(sender_email)) = ? AND received_ms > ?",
+        "UPDATE mail_record SET waiting = 0 WHERE pre_upgrade = 1 AND thread_id = ? AND LOWER(TRIM(sender_email)) = ? AND received_ms > ?",
         input.threadId,
         email,
         input.sentMs,

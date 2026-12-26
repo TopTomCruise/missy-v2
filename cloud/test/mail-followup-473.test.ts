@@ -623,19 +623,17 @@ describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回�
     expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "reply_bell" }]);
   });
 
-  it("首次寄件清單回空、兩小時前的寄件 48 小時後才可見：下一次既有同步仍補回首封回覆", async () => {
+  it("未建聯絡人：寄件清單整整 48 小時不可見，證據出現後下一次既有同步補回首封回覆且只處理一次", async () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
-    await context.contact([mist.brandId], "Amy", "amy@mist.example");
     context.gmail.mails = [
       sentTo("sent_before_reply", "th_gap", "2030-03-10T07:59:00", "Amy <amy@mist.example>"),
       replyFrom("reply_after_gap", "th_gap", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請問報價？"),
     ];
-    let sentListCalls = 0;
+    const visibleAt = at("2030-03-12T10:00:00");
     context.gmail.intercept = (url) => {
       if (url.pathname.endsWith("/messages") && /(?:^|\s)in:sent(?:\s|$)/.test(url.searchParams.get("q") ?? "")) {
-        sentListCalls += 1;
-        if (sentListCalls === 1) return Response.json({ resultSizeEstimate: 0 });
+        if (Date.now() < visibleAt) return Response.json({ resultSizeEstimate: 0 });
       }
       return null;
     };
@@ -643,10 +641,54 @@ describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回�
     vi.setSystemTime(at("2030-03-10T10:00:00"));
     await context.connect();
     await context.read();
-    await drain(context, "2030-03-12T12:30:00");
+    await drain(context, "2030-03-11T18:30:00");
+    expect(await rows(context, "SELECT sender_email FROM mail_unverified WHERE message_id = 'reply_after_gap'")).toEqual([
+      { sender_email: "" },
+    ]);
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([]);
 
+    await drain(context, "2030-03-12T12:30:00");
     expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "reply_after_gap" }]);
     expect(context.gmail.judgeCalls).toHaveLength(1);
+    await context.read();
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+  });
+
+  it("熟客兩次同步間先寄再收到回覆：保留當前待回，重播不重複，後來真的回覆才結清", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T09:00:00"));
+    await context.connect();
+    await context.read();
+    await context.qualify("amy@mist.example");
+    context.gmail.mails = [
+      sentTo("sent_quote", "th_wait", "2030-03-10T09:57:00", "Amy <amy@mist.example>"),
+      replyFrom("m0", "th_wait", "2030-03-10T09:59:00", "Amy <amy@mist.example>", "請幫我報價"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "請報價" });
+    await drain(context, "2030-03-10T12:30:00");
+
+    expect((await waiting(context)).map((mail) => mail.mailId)).toEqual(["m0"]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+    expect(await rows(context, "SELECT message_id, waiting FROM mail_record WHERE message_id = 'm0'")).toEqual([
+      { message_id: "m0", waiting: 1 },
+    ]);
+
+    context.gmail.mails.push({
+      id: "sent_real_reply",
+      threadId: "th_wait",
+      at: "2030-03-10T13:00:00",
+      from: "tom@qinghe.example",
+      labels: ["SENT"],
+      headers: { To: "amy@mist.example" },
+    });
+    await drain(context, "2030-03-10T18:30:00");
+    expect(await waiting(context)).toEqual([]);
+    expect(context.gmail.judgeCalls).toHaveLength(1);
+    expect(await rows(context, "SELECT message_id, waiting FROM mail_record WHERE message_id = 'm0'")).toEqual([
+      { message_id: "m0", waiting: 0 },
+    ]);
   });
 
   it("V32 升 V33 用舊往來與寄件備份恢復資格：兩天前真回信足以辨識今天另串來信，不補發舊通知", async () => {
