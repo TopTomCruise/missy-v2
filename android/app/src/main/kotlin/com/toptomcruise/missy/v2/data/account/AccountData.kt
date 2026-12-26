@@ -452,6 +452,7 @@ class Accounts(
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
+        repository.watches.onChanged = { data.requestReminderReschedule() }
         env.scope.launch {
             repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
                 saveGmailConnectedHint(vault, state == GmailConnectionStateUi.CONNECTED)

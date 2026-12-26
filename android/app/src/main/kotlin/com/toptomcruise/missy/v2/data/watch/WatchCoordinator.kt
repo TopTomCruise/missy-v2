@@ -117,6 +117,8 @@ class WatchCoordinator(
     private val toldNotices = ToldNotices(vault)
     private val _watches = MutableStateFlow(loadCached())
     val watches: StateFlow<List<WatchRule>> = _watches.asStateFlow()
+    /** 追蹤建立、改時間、停用、恢復、復原或會議異動後通知共用提醒排程重算（不另外造鬧鐘）。 */
+    var onChanged: (() -> Unit)? = null
 
     /** 給商機頁顯示：只回正在盯的，沒有就是空清單（畫面不出現區段）。 */
     fun activeForDeal(dealId: String): List<WatchRule> =
@@ -224,17 +226,21 @@ class WatchCoordinator(
         val now = clock.nowMs()
         val state = busy(now)
         val told = if (hasTriggered) toldNotices.all() else emptyList()
-        val schedKeys = if (hasTriggered) {
-            vault.settings().keys.filter { it.startsWith(SCHED_KEY_PREFIX) }.map { it.removePrefix(SCHED_KEY_PREFIX) }.toSet()
-        } else {
-            emptySet()
-        }
+        val allSettings = if (hasTriggered) vault.settings() else emptyMap()
+        val schedKeys = allSettings.keys.filter { it.startsWith(SCHED_KEY_PREFIX) }.map { it.removePrefix(SCHED_KEY_PREFIX) }.toSet()
+        val deferredDays = allSettings
+            .filterKeys { it.startsWith(DEFER_KEY_PREFIX) }
+            .mapKeys { it.key.removePrefix(DEFER_KEY_PREFIX) }
         val plan = WatchNotice.plan(
             watches = list,
             told = told,
             toldScheduledKeys = schedKeys,
             moment = NoticeRule.Moment(now, zone(), state.recording, state.meetingEndsAtMs),
+            deferredBriefDays = deferredDays,
         )
+        for (deferred in plan.deferToBrief) {
+            vault.setSetting("$DEFER_KEY_PREFIX${deferred.key}", deferred.day)
+        }
         for (item in plan.ring) {
             activeNotifier.notifyWatch(item.watch)
             if (item.scheduled) {
@@ -251,7 +257,9 @@ class WatchCoordinator(
         if (items.isEmpty()) return
         val now = clock.nowMs()
         for (item in items) {
-            vault.setSetting("$SCHED_KEY_PREFIX${WatchNotice.scheduledKeyOf(item)}", now.toString())
+            val key = WatchNotice.scheduledKeyOf(item)
+            vault.setSetting("$SCHED_KEY_PREFIX$key", now.toString())
+            vault.clearSetting("$DEFER_KEY_PREFIX$key")
         }
     }
 
@@ -259,6 +267,7 @@ class WatchCoordinator(
         val next = _watches.value.filterNot { it.watchId == watch.watchId } + watch
         _watches.value = next
         saveCached(WatchListResponse.newBuilder().addAllWatches(next).build())
+        onChanged?.invoke()
     }
 
     private fun saveCached(response: WatchListResponse) {
@@ -275,5 +284,6 @@ class WatchCoordinator(
     private companion object {
         const val KEY_CACHE = "watches_v1"
         const val SCHED_KEY_PREFIX = "watch_sched:"
+        const val DEFER_KEY_PREFIX = "watch_brief_day:"
     }
 }

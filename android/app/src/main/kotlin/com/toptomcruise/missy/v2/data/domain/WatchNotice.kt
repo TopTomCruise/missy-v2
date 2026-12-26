@@ -20,13 +20,21 @@ import java.time.ZoneId
  * - 同一封信若已經用「客戶回信」通知過（[WatchRule.triggerMailId]），不再響第二次。
  */
 object WatchNotice {
+    data class DeferredBrief(
+        val key: String,
+        /** YYYY-MM-DD（手機時區）：當天白天已滿 2 次時延到的下一個本地日 07:30 早報。 */
+        val day: String,
+    )
+
     data class Plan(
         /** 立刻響的（含一般條件類與指定時間類）。 */
         val ring: List<RingItem>,
-        /** 只說日期沒說幾點、或當天已響滿 2 次改放早報的項目：併入早上那一則，不多響一次。 */
+        /** 只說日期沒說幾點、或前一天滿 2 次延到今天 07:30 的項目：併入早上那一則，不多響一次。 */
         val morningItems: List<WatchRule>,
         /** 下一次重試或到點的時刻（錄音中、開會中、安靜時段等 07:30、或指定時間還沒到點）。 */
         val retryAtMs: Long?,
+        /** 今天白天已滿 2 次，須留給下一個本地日 07:30 早報的事件。 */
+        val deferToBrief: List<DeferredBrief> = emptyList(),
     )
 
     data class RingItem(
@@ -52,12 +60,17 @@ object WatchNotice {
         told: List<NoticeRule.Told>,
         toldScheduledKeys: Set<String>,
         moment: NoticeRule.Moment,
+        deferredBriefDays: Map<String, String> = emptyMap(),
     ): Plan {
         val runningTold = told.toMutableList()
         val toldKeys = told.map { it.key }.toSet()
         val ring = mutableListOf<RingItem>()
         val morningItems = mutableListOf<WatchRule>()
+        val deferToBrief = mutableListOf<DeferredBrief>()
         var retryAtMs: Long? = null
+        val localNow = Instant.ofEpochMilli(moment.nowMs).atZone(moment.zone)
+        val today = localNow.toLocalDate()
+        val localTime = localNow.toLocalTime()
 
         // 還沒到點的 AT_TIME（指定時間或只說日期）：排鬧鐘讓手機放口袋也會醒來。
         for (watch in watches) {
@@ -71,6 +84,9 @@ object WatchNotice {
             .sortedWith(compareBy<WatchRule> { it.triggeredAtMs }.thenBy { it.watchId })
 
         for (watch in triggered) {
+            val schedKey = scheduledKeyOf(watch)
+            // 已響過或已併入早報顯示過（含指定時間與延到隔天早報的事件），永遠不再響第二次。
+            if (schedKey in toldScheduledKeys) continue
             // 同一封信已經用「客戶回信」通知過，不再響第二次，但仍算條件成立並結束。
             if (watch.kind == WatchKind.WATCH_KIND_MAIL_REPLY &&
                 watch.triggerMailId.isNotBlank() &&
@@ -79,16 +95,10 @@ object WatchNotice {
                 continue
             }
             if (isDateOnly(watch)) {
-                if (scheduledKeyOf(watch) !in toldScheduledKeys) {
-                    morningItems += watch
-                }
+                morningItems += watch
                 continue
             }
             if (isExplicitTime(watch)) {
-                val schedKey = scheduledKeyOf(watch)
-                if (schedKey in toldScheduledKeys) continue
-                val localTime = Instant.ofEpochMilli(moment.nowMs).atZone(moment.zone).toLocalTime()
-                val today = Instant.ofEpochMilli(moment.nowMs).atZone(moment.zone).toLocalDate()
                 // 落在安靜時段：等早上 07:30（不丟給 NextBrief，也不佔用白天 2 次上限）。
                 if (localTime < NoticeRule.QUIET_UNTIL) {
                     val wake = today.atTime(NoticeRule.QUIET_UNTIL).atZone(moment.zone).toInstant().toEpochMilli()
@@ -114,6 +124,18 @@ object WatchNotice {
                 continue
             }
 
+            // 前一天已滿 2 次延到早報的追蹤：等到那個本地日 07:30 併入同一則早報，不再走 watch_for_me。
+            val deferredDay = deferredBriefDays[schedKey]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            if (deferredDay != null) {
+                if (today > deferredDay || (today == deferredDay && !localTime.isBefore(NoticeRule.QUIET_UNTIL))) {
+                    morningItems += watch
+                } else {
+                    val wake = deferredDay.atTime(NoticeRule.QUIET_UNTIL).atZone(moment.zone).toInstant().toEpochMilli()
+                    retryAtMs = minNonNull(retryAtMs, wake)
+                }
+                continue
+            }
+
             // 一般條件類（幾天沒動靜、對方回信、會議改時間或取消）：完全走共用 NoticeRule DAYTIME。
             // 不傳 staleAtMs，讓清晨 06:30 或晚上安靜時段成立的提醒等到早上 07:30 才響，不會被當過時丟掉。
             val key = keyOf(watch)
@@ -129,12 +151,25 @@ object WatchNotice {
                 }
                 is NoticeRule.Verdict.Wait -> retryAtMs = minNonNull(retryAtMs, verdict.atMs)
                 NoticeRule.Verdict.NextBrief -> {
-                    if (scheduledKeyOf(watch) !in toldScheduledKeys) morningItems += watch
+                    val daytimeCount = runningTold.count {
+                        it.kind == NoticeRule.Kind.DAYTIME &&
+                            Instant.ofEpochMilli(it.atMs).atZone(moment.zone).toLocalDate() == today
+                    }
+                    // 清晨 07:30 前且今天額度還沒用完：等今天 07:30，不誤延到隔天。
+                    if (localTime < NoticeRule.QUIET_UNTIL && daytimeCount < NoticeRule.DAYTIME_PER_DAY) {
+                        val wake = today.atTime(NoticeRule.QUIET_UNTIL).atZone(moment.zone).toInstant().toEpochMilli()
+                        retryAtMs = minNonNull(retryAtMs, wake)
+                    } else {
+                        val nextDay = today.plusDays(1)
+                        val wake = nextDay.atTime(NoticeRule.QUIET_UNTIL).atZone(moment.zone).toInstant().toEpochMilli()
+                        deferToBrief += DeferredBrief(schedKey, nextDay.toString())
+                        retryAtMs = minNonNull(retryAtMs, wake)
+                    }
                 }
                 NoticeRule.Verdict.Never -> Unit
             }
         }
-        return Plan(ring = ring, morningItems = morningItems, retryAtMs = retryAtMs)
+        return Plan(ring = ring, morningItems = morningItems, deferToBrief = deferToBrief, retryAtMs = retryAtMs)
     }
 
     private fun targetEpochMs(watch: WatchRule, zone: ZoneId): Long? {

@@ -71,6 +71,46 @@ class WatchNoticeTest {
     }
 
     @Test
+    fun `清晨安靜時段等當天早上7_30_白天已滿2次則延到隔天早報且不重響`() {
+        val quiet = watch("w_early", WatchKind.WATCH_KIND_QUIET_DAYS, triggeredAtMs = at(6, 30))
+        val early = WatchNotice.plan(listOf(quiet), emptyList(), emptySet(), NoticeRule.Moment(at(6, 0), zone))
+        assertTrue(early.ring.isEmpty())
+        assertTrue(early.morningItems.isEmpty())
+        assertTrue(early.deferToBrief.isEmpty())
+        assertEquals(at(7, 30, day), early.retryAtMs)
+
+        val twoTold = listOf(
+            NoticeRule.Told("mail:a", NoticeRule.Kind.DAYTIME, at(9, 0)),
+            NoticeRule.Told("mail:b", NoticeRule.Kind.DAYTIME, at(11, 0)),
+        )
+        val reply = watch("w_cap", WatchKind.WATCH_KIND_MAIL_REPLY, triggeredAtMs = at(15, 0))
+        val capped = WatchNotice.plan(listOf(reply), twoTold, emptySet(), NoticeRule.Moment(at(15, 5), zone))
+        assertTrue(capped.ring.isEmpty())
+        assertTrue(capped.morningItems.isEmpty())
+        assertEquals(listOf(WatchNotice.DeferredBrief(WatchNotice.scheduledKeyOf(reply), day.plusDays(1).toString())), capped.deferToBrief)
+        assertEquals(at(7, 30, day.plusDays(1)), capped.retryAtMs)
+
+        val deferredMap = mapOf(WatchNotice.scheduledKeyOf(reply) to day.plusDays(1).toString())
+        val stillToday = WatchNotice.plan(listOf(reply), twoTold, emptySet(), NoticeRule.Moment(at(18, 0), zone), deferredMap)
+        assertTrue(stillToday.ring.isEmpty())
+        assertTrue(stillToday.morningItems.isEmpty())
+
+        val nextMorning = WatchNotice.plan(listOf(reply), emptyList(), emptySet(), NoticeRule.Moment(at(7, 30, day.plusDays(1)), zone), deferredMap)
+        assertTrue(nextMorning.ring.isEmpty())
+        assertEquals(listOf("w_cap"), nextMorning.morningItems.map { it.watchId })
+
+        val afterShown = WatchNotice.plan(
+            listOf(reply),
+            emptyList(),
+            setOf(WatchNotice.scheduledKeyOf(reply)),
+            NoticeRule.Moment(at(8, 0, day.plusDays(1)), zone),
+            deferredMap,
+        )
+        assertTrue(afterShown.ring.isEmpty())
+        assertTrue(afterShown.morningItems.isEmpty())
+    }
+
+    @Test
     fun `指定明確時間的提醒在白天準時響且不算進 2 次上限，安靜時段改到隔天早上 7_30`() {
         val scheduled = watch("ws", WatchKind.WATCH_KIND_AT_TIME, timeOfDay = "14:00", triggeredAtMs = at(14, 0))
         val twoTold = listOf(
