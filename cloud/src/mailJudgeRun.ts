@@ -9,7 +9,9 @@ import { mailGmail } from "./gmailStore";
 import type { WorkspaceId } from "./ids";
 import { buildFollowUpUserMessage, buildMailJudgeUserMessage, FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_MODEL_OPTIONS, MAIL_JUDGE_SYSTEM, materializeFollowUp, type FollowUpJudgeInput, type MailJudgeInput, type RawMailFollowUp } from "./mailJudgement";
 import { taipeiDay } from "./chatLookups";
-import { applyMailFollowUp, followUpContextHashFor, followUpSourcesFor, loadFollowUp, markFollowUpEvaluated } from "./mailFollowUp";
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { isClosedStage } from "./dealExpectedClose";
+import { applyMailFollowUp, followUpContextHashFor, followUpSourcesFor, loadFollowUp, loadFollowUpEvalState, markFollowUpEvaluated } from "./mailFollowUp";
 import { checkMailFromSender, runMailRead, type DoorbellHint, type MailJudgeOutcome } from "./mailSync";
 import { enforceGmailExpiry } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
@@ -78,23 +80,34 @@ async function runFollowUpEvaluations(
   judge: (input: FollowUpJudgeInput, nowMs: number) => Promise<{ readonly ok: true; readonly value: RawMailFollowUp } | { readonly ok: false; readonly failure: "quota" | "unavailable" }>,
   nowMs: number,
 ): Promise<void> {
-  const rows = sql.exec("SELECT brand_id, deal_id FROM mail_followup WHERE action != 'clear' ORDER BY brand_id").toArray() as { brand_id?: unknown; deal_id?: unknown }[];
+  const candidates = new Map<string, string>();
+  for (const row of sql.exec("SELECT brand_id, deal_id FROM mail_followup WHERE action != 'clear' AND deal_id != ''").toArray() as { brand_id?: unknown; deal_id?: unknown }[]) {
+    if (typeof row.brand_id === "string" && typeof row.deal_id === "string" && row.deal_id !== "") candidates.set(row.deal_id, row.brand_id);
+  }
+  for (const row of sql.exec(
+    `SELECT DISTINCT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.stage AS stage
+       FROM deal
+       JOIN mail_record ON mail_record.deal_id = deal.deal_id AND mail_record.brand_id = deal.brand_id
+       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
+        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms`,
+  ).toArray() as { deal_id?: unknown; brand_id?: unknown; stage?: unknown }[]) {
+    if (typeof row.deal_id !== "string" || typeof row.brand_id !== "string" || row.deal_id === "") continue;
+    if (isClosedStage(Number(row.stage) as DealStage)) continue;
+    if (!candidates.has(row.deal_id)) candidates.set(row.deal_id, row.brand_id);
+  }
   const today = taipeiDay.format(nowMs);
-  for (const row of rows) {
-    const brandId = typeof row.brand_id === "string" ? row.brand_id : "";
-    const dealId = typeof row.deal_id === "string" ? row.deal_id : "";
-    if (brandId === "") continue;
-    const current = loadFollowUp(sql, brandId);
-    if (current === null) continue;
+  for (const [dealId, brandId] of candidates) {
+    const current = loadFollowUp(sql, dealId);
+    const evaluatedHash = loadFollowUpEvalState(sql, dealId)?.contextHash ?? current?.contextHash ?? "";
     const hash = followUpContextHashFor(sql, brandId, dealId);
-    if (hash === current.contextHash) continue;
+    if (hash === evaluatedHash) continue;
     const result = await judge({ today, brandId, dealId, sources: followUpSourcesFor(sql, brandId, dealId) }, nowMs);
     if (!result.ok) continue;
     transaction(() => {
       if (followUpContextHashFor(sql, brandId, dealId) !== hash) return;
       const followUp = materializeFollowUp(result.value);
       if (followUp === null) {
-        markFollowUpEvaluated(sql, brandId, dealId);
+        markFollowUpEvaluated(sql, brandId, dealId, nowMs);
         return;
       }
       applyMailFollowUp(sql, { brandId, dealId, threadId: "", messageId: "", receivedMs: nowMs, followUp, nowMs });

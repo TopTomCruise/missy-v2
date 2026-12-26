@@ -137,14 +137,10 @@ async function morningAlarm(context: Context, day: string) {
 }
 
 async function latestNoteSource(context: Context, dealId: string) {
-  const found = await rows<{ note_id: string; revision: number }>(
-    context,
-    "SELECT note_id, revision FROM deal_note WHERE deal_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-    dealId,
-  );
-  const row = found[0];
+  const snap = await call<{ notes?: { noteId: string; revision: string | number }[] }>(context.app, "GET", `/v1/deals/${dealId}`, { token: context.token });
+  const row = snap.body.notes?.[0];
   if (row === undefined) throw new Error("找不到剛寫下的紀錄");
-  return { kind: "note" as const, id: row.note_id, revision: Number(row.revision) };
+  return { kind: "note" as const, id: row.noteId, revision: Number(row.revision) };
 }
 
 async function todoRevision(context: Context, todoId: string): Promise<number> {
@@ -1012,17 +1008,109 @@ describe("#474 模型回傳格式與模擬評測對照", () => {
       );
       const atLatest = migrate(sql);
       const table = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_followup'").toArray();
+      const evalTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'followup_eval_state'").toArray();
       const doneColumn = sql.exec("SELECT name FROM pragma_table_info('todo') WHERE name = 'done_ms'").toArray();
       sql.exec("DELETE FROM schema_migration WHERE version = 34");
       const rerun = migrate(sql);
       const mail = sql.exec("SELECT message_id, excerpt FROM mail_record WHERE message_id = 'keep_mail'").one();
-      return { atV33, atLatest, table, doneColumn, rerun, mail };
+      return { atV33, atLatest, table, evalTable, doneColumn, rerun, mail };
     });
     expect(result.atV33).toBe(33);
     expect(result.atLatest).toBe(34);
     expect(result.table).toEqual([{ name: "mail_followup" }]);
+    expect(result.evalTable).toEqual([{ name: "followup_eval_state" }]);
     expect(result.doneColumn).toEqual([{ name: "done_ms" }]);
     expect(result.rerun).toBe(34);
     expect(result.mail).toEqual({ message_id: "keep_mail", excerpt: "舊往來" });
   });
+});
+
+it("五審：同品牌 B 案的清除不能結清 A 案", async () => {
+  const { context, brandId, dealId } = await promisedQuote();
+  vi.setSystemTime(at("2030-03-10T21:00:00"));
+  const { createDeal } = await import("./support");
+  const other = await createDeal(context.app, context.token, context.workspace, "mut_newdeal474", "門市裝修", brandId);
+  context.gmail.mails.push(reply("other_done", "門市裝修已完成", "2030-03-11T05:30:00", "th_other"));
+  context.gmail.judge = () => ({ isCustomer: true, brandId, waitingForReply: false,
+    summary: "門市裝修已完成", followUp: followUp("clear", "", "", "", [{ kind: "mail", id: "other_done", revision: 0 }]) });
+  await morningAlarm(context, "2030-03-11");
+  expect(await rows(context, "SELECT deal_id FROM mail_record WHERE message_id = 'other_done'")).toEqual([{ deal_id: other.dealId }]);
+  expect((await brief(context)).items ?? []).toContainEqual(expect.objectContaining({ dealId, nextStep: "補報價" }));
+});
+
+it("五審：判信中才寫的交付紀錄仍需重判", async () => {
+  const { context, dealId } = await promisedQuote();
+  context.gmail.mails.push(reply("thanks_now", "謝謝", "2030-03-11T05:30:00"));
+  let saved = 0;
+  context.gmail.judge = async () => {
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token, json: { mutation: context.mutation(dealId), text: "已補報價", occurred_on: "2030-03-11" },
+    });
+    saved = added.status;
+    const source = await latestNoteSource(context, dealId);
+    context.gmail.followUpJudge = () => followUp("clear", "", "", "已補報價", [source]);
+    return { isCustomer: true, brandId: null, waitingForReply: false, summary: "謝謝", followUp: null };
+  };
+  await morningAlarm(context, "2030-03-11");
+  expect(saved).toBe(200);
+  vi.setSystemTime(at("2030-03-11T12:01:00"));
+  await context.read();
+  expect((await brief(context)).items ?? []).toEqual([]);
+});
+
+it("五審：合格回信原先無約定，後續紀錄才確認補報價", async () => {
+  const { context, dealId } = await customer();
+  await scheduleBrief(context);
+  routeBrief(context.gmail.fetch, () => []);
+  vi.setSystemTime(at("2030-03-10T20:00:00"));
+  await context.connect();
+  context.gmail.mails = [reply("ask", "請問價格？", "2030-03-10T19:30:00")];
+  context.gmail.judge = () => ({ isCustomer: true, brandId: null, waitingForReply: false, summary: "詢問價格", followUp: null });
+  await context.read();
+  expect(context.gmail.judgeCalls).toHaveLength(1);
+  const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+    token: context.token, json: { mutation: context.mutation(dealId), text: "電話答應明天補報價", occurred_on: "2030-03-10" },
+  });
+  expect(added.status).toBe(200);
+  const source = await latestNoteSource(context, dealId);
+  context.gmail.followUpJudge = () => followUp("act", "2030-03-11", "補報價", "電話答應明天補報價", [source]);
+  await morningAlarm(context, "2030-03-11");
+  expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
+});
+
+it("五審：同品牌不同商機的排期各自保留，判信上下文不夾帶別案提醒", async () => {
+  const { context, brandId, dealId } = await promisedQuote();
+  vi.setSystemTime(at("2030-03-10T21:00:00"));
+  const { createDeal } = await import("./support");
+  const other = await createDeal(context.app, context.token, context.workspace, "mut_newdeal474_schedule", "門市裝修", brandId);
+  context.gmail.mails.push(reply("other_next", "後天再聊", "2030-03-11T05:30:00", "th_other_next"));
+  let seenPrompt = "";
+  context.gmail.judge = (input) => {
+    seenPrompt = input;
+    return { isCustomer: true, brandId, waitingForReply: false, summary: "後天再聊",
+      followUp: followUp("wait", "2030-03-13", "再聊裝修", "後天再聊", [{ kind: "mail", id: "other_next", revision: 0 }]) };
+  };
+  await morningAlarm(context, "2030-03-11");
+  expect(seenPrompt).not.toContain("補報價");
+  expect(await rows(context, "SELECT deal_id, action, due_date FROM mail_followup WHERE action != 'clear' ORDER BY deal_id")).toEqual(
+    [
+      { deal_id: dealId, action: "act", due_date: "2030-03-11" },
+      { deal_id: other.dealId, action: "wait", due_date: "2030-03-13" },
+    ].sort((a, b) => a.deal_id.localeCompare(b.deal_id)),
+  );
+});
+
+it("五審：判信期間出現新資料時，過期的清除結果不能蓋掉原提醒", async () => {
+  const { context, dealId } = await promisedQuote();
+  context.gmail.mails.push(reply("thanks_stale_clear", "謝謝", "2030-03-11T05:30:00"));
+  context.gmail.judge = async () => {
+    const added = await call(context.app, "POST", `/v1/deals/${dealId}/notes`, {
+      token: context.token, json: { mutation: context.mutation(dealId), text: "客戶補充新需求", occurred_on: "2030-03-11" },
+    });
+    expect(added.status).toBe(200);
+    return { isCustomer: true, brandId: null, waitingForReply: false, summary: "謝謝",
+      followUp: followUp("clear", "", "", "謝謝", [{ kind: "mail", id: "thanks_stale_clear", revision: 0 }]) };
+  };
+  await morningAlarm(context, "2030-03-11");
+  expect((await brief(context)).items?.[0]?.nextStep).toBe("補報價");
 });

@@ -19,11 +19,12 @@ import type { WorkspaceId } from "./ids";
 import { logMailRead, type MailReadEvent } from "./log";
 import { excerptOf, readFromMetadata, readListPage, readMessage, readSentMetadata } from "./mailbox";
 import { taipeiDay } from "./chatLookups";
-import { followUpContextFor } from "./mailFollowUp";
+import { followUpContextFor, followUpContextHashFor } from "./mailFollowUp";
 import { materializeMailJudgement, type MailJudgeInput, type RawMailJudgement } from "./mailJudgement";
 import { isEarlyDue, lastEarlySlot, MAIL_RETRIES, MAIL_RETRY_MS, nextMailSlot } from "./mailSchedule";
 import {
   brandsOfSender,
+  dealOfBrand,
   dueMailQueue,
   enqueueMailQueue,
   finishMailQueueItem,
@@ -56,7 +57,6 @@ import {
 } from "./mailReplies";
 import { backfillSentForUnverified, refreshSentEvidence } from "./mailSentBackfill";
 import type { SqlExecutor } from "./migrations";
-
 const CONTINUE_MS = 60_000;
 /** 下一個時間窗往前多抓一點，晚到的信才不會漏；重複的用編號擋掉。 */
 const OVERLAP_MS = 60 * 60_000;
@@ -70,11 +70,9 @@ export const MAX_MAIL_ITEM_ATTEMPTS = 3;
 export const SENT_ONLY_RETRY_WINDOW_MS = 3 * DAY;
 const DOORBELL_PAGE_SIZE = 10;
 const QUERY = "-in:spam -in:trash -in:sent -in:drafts -category:promotions -category:social";
-
 export type MailJudgeOutcome =
   | { readonly ok: true; readonly value: RawMailJudgement }
   | { readonly ok: false; readonly failure: "quota" | "unavailable" };
-
 export interface MailHost {
   readonly sql: SqlExecutor;
   readonly transaction: <T>(work: () => T) => T;
@@ -421,7 +419,9 @@ async function handleInboxMessage(
 
   const brands = listBrandsForJudge(sql);
   const followUpBrand = contacts.length === 1 ? contacts[0]!.brandId : "";
-  const followUpContext = followUpBrand === "" ? "" : followUpContextFor(sql, followUpBrand); const mailDate = taipeiDay.format(mail.receivedMs);
+  const followUpDeal = followUpBrand === "" ? "" : dealOfBrand(sql, followUpBrand);
+  const followUpContext = followUpBrand === "" || followUpDeal === "" ? "" : followUpContextFor(sql, followUpBrand, followUpDeal);
+  const seenFollowUpHash = followUpBrand === "" || followUpDeal === "" ? "" : followUpContextHashFor(sql, followUpBrand, followUpDeal); const mailDate = taipeiDay.format(mail.receivedMs);
   const judged = await host.judge(
     {
       senderEmail: mail.senderEmail,
@@ -465,6 +465,8 @@ async function handleInboxMessage(
             },
             contacts,
             true,
+            "",
+            false,
           );
         }
         markMailSeen(sql, id, mail.receivedMs);
@@ -485,14 +487,14 @@ async function handleInboxMessage(
       fallbackExcerpt: excerptOf(mail),
     });
     if (judgement.isCustomer) {
-      recordJudgedMail(sql, mail, judgement, contacts, inCircle);
+      const followUpSeen = followUpBrand !== "" && followUpDeal !== "" && followUpContextHashFor(sql, followUpBrand, followUpDeal) === seenFollowUpHash;
+      recordJudgedMail(sql, mail, judgement, contacts, inCircle, followUpDeal, followUpSeen);
     }
     markMailSeen(sql, id, mail.receivedMs);
     dequeue();
   });
   return stored ? "processed" : "disconnected";
 }
-
 /**
  * 兩步執行：先列信進 `mail_queue`（收件匣先、寄件備份後），再逐封消化 `mail_queue`（收件匣先、寄件備份後）。
  */
@@ -691,7 +693,6 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
     log("error");
   }
 }
-
 /**
  * 給門鈴（#453）的入口：手機通知說這個人寄信來了。
  * 只有對上「已存聯絡人」或「寄過信的人」才打 Gmail；不動固定時段排程也不推游標。

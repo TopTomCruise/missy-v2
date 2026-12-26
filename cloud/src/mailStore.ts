@@ -299,7 +299,6 @@ export function gmailExpiryNotice(sql: SqlExecutor, workspaceId: string, nowMs: 
   const daysLeft = Math.max(1, Math.ceil(remainingMs / DAY));
   return `Gmail 授權已過期，${daysLeft} 天後將自動刪除從信讀來的紀錄；重新連接即可保留。`;
 }
-
 /**
  * 來信日期抄到別處的兩份：
  * 1. 讀過信那幾家的早報卡（理由寫得出「N 天沒有新往來」）。按過「明天再提」的列只清文字，今天照樣不冒出來。
@@ -336,7 +335,7 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_replied_sender");
   sql.exec("DELETE FROM mail_unverified");
   sql.exec("DELETE FROM mail_backfill_state");
-  sql.exec("DELETE FROM mail_sender_choice"); sql.exec("DELETE FROM mail_followup");
+  sql.exec("DELETE FROM mail_sender_choice"); sql.exec("DELETE FROM mail_followup"); sql.exec("DELETE FROM followup_eval_state");
 }
 
 export { hasExplicitMailWatchForSender } from "./mailReplies";
@@ -651,7 +650,7 @@ export function brandsOfSender(sql: SqlExecutor, email: string): { brandId: stri
 }
 
 /** 這個品牌的信算在哪一案：還沒結束、最近動過的；都沒有案子是空字串。 */
-function dealOfBrand(sql: SqlExecutor, brandId: string): string {
+export function dealOfBrand(sql: SqlExecutor, brandId: string): string {
   const deals = rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId);
   const open = deals.find((deal) => !isClosedStage(Number(deal["stage"]) as DealStage));
   const chosen = open ?? deals[0];
@@ -670,6 +669,8 @@ export function recordJudgedMail(
   judgement: MailJudgement,
   contacts: readonly { readonly brandId: string; readonly name: string }[],
   inCircle = contacts.length > 0,
+  dealIdHint = "",
+  applyFollowUp = true,
 ): void {
   if (!judgement.isCustomer) return;
   const senderName = contacts[0]?.name || mail.senderName || mail.senderEmail;
@@ -710,7 +711,7 @@ export function recordJudgedMail(
     );
     return;
   }
-  const dealId = dealOfBrand(sql, brandId);
+  const dealId = dealIdHint !== "" ? dealIdHint : dealOfBrand(sql, brandId);
   const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -727,7 +728,7 @@ export function recordJudgedMail(
     summary,
   );
   if (inserted.rowsWritten > 0) {
-    applyMailFollowUp(sql, { brandId, dealId, threadId: mail.threadId, messageId: mail.id, receivedMs: mail.receivedMs, followUp: judgement.followUp ?? null, nowMs: mail.receivedMs });
+    if (applyFollowUp) applyMailFollowUp(sql, { brandId, dealId, threadId: mail.threadId, messageId: mail.id, receivedMs: mail.receivedMs, followUp: judgement.followUp ?? null, nowMs: mail.receivedMs });
     triggerMailWatches(sql, {
       brandId,
       dealId,
