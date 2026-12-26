@@ -88,6 +88,7 @@ internal fun MissyRepository.confirmMeetingDeal(
     )
     meetingMappingStore().confirm(event, mapping)
     refreshHome()
+    onMeetingMappingChanged?.invoke()
     return mapping
 }
 
@@ -95,6 +96,15 @@ internal fun MissyRepository.clearMeetingDeal(occurrenceKey: String) {
     val event = calendarEventByKey(occurrenceKey) ?: return
     meetingMappingStore().clear(event)
     refreshHome()
+    onMeetingMappingChanged?.invoke()
+}
+
+internal fun MissyRepository.meetingPrepLeadMinutes(): Int =
+    com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault).leadMinutes()
+
+internal fun MissyRepository.saveMeetingPrepLeadMinutes(minutes: Int) {
+    com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault).setLeadMinutes(minutes)
+    onMeetingMappingChanged?.invoke()
 }
 
 internal fun MissyRepository.availableMeetingDeals(): List<MeetingDealOption> {

@@ -11,7 +11,9 @@ import com.toptomcruise.missy.v2.data.state.clearMeetingDeal
 import com.toptomcruise.missy.v2.data.state.confirmMeetingDeal
 import com.toptomcruise.missy.v2.data.state.fetchMeetingPrepRemote
 import com.toptomcruise.missy.v2.data.state.meetingPrepLocal
+import com.toptomcruise.missy.v2.data.state.meetingPrepLeadMinutes
 import com.toptomcruise.missy.v2.data.state.meetingPrepRemoteOf
+import com.toptomcruise.missy.v2.data.state.saveMeetingPrepLeadMinutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,10 +55,30 @@ class MeetingPrepController(
     private val uiState = MutableStateFlow(UiFlags())
     private val _state = MutableStateFlow(MeetingPrepView())
     val state: StateFlow<MeetingPrepView> = _state.asStateFlow()
+    private val _leadMinutes = MutableStateFlow(com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES)
+    internal val leadMinutes: StateFlow<Int> = _leadMinutes.asStateFlow()
 
     private var observeJob: Job? = null
     private var fetchJob: Job? = null
     private var generation = 0L
+
+    internal fun loadLeadMinutes() {
+        val data = repository() ?: return
+        val workspace = data.workspaceId
+        boundScope().launch(Dispatchers.IO) {
+            val stored = data.meetingPrepLeadMinutes()
+            if (repository()?.workspaceId == workspace) _leadMinutes.value = stored
+        }
+    }
+
+    internal fun saveLeadMinutes(minutes: Int) {
+        val data = repository() ?: return
+        val clamped = minutes.coerceAtLeast(0)
+        _leadMinutes.value = clamped
+        boundScope().launch(Dispatchers.IO) {
+            data.saveMeetingPrepLeadMinutes(clamped)
+        }
+    }
 
     fun resetForAccountSwitch() {
         generation++
@@ -67,6 +89,7 @@ class MeetingPrepController(
         localState.value = null
         remoteState.value = null
         uiState.value = UiFlags()
+        _leadMinutes.value = com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES
         publish()
     }
 
