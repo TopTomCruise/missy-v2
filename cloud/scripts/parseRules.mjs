@@ -19,6 +19,7 @@ export const PARSE_BUDGET = {
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,
   "src/receiptEntity.ts": 1, // 自己寫的回執
+  "src/watches.ts": 1, // 資料庫欄位（合併前上一版追蹤內容，給復原只退回那一步用）
   "src/workspace-do.ts": 32,
 };
 

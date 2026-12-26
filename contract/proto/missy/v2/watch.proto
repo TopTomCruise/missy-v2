@@ -1,0 +1,126 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 幫我盯著（票 #434）：說一句 Missy 就盯那件事，條件成立只響一次，沒發生在早報交代。
+// 模型只聽懂要盯什麼與提醒文字；條件成不成立由程式算，不為了盯而定時叫模型。
+// 行程的地點、參加者、備註不離開手機。
+
+enum WatchKind {
+  WATCH_KIND_UNSPECIFIED = 0;
+  WATCH_KIND_QUIET_DAYS = 1; // 幾天沒有新往來
+  WATCH_KIND_AT_TIME = 2; // 到某一天（某個時間；time_of_day 為空＝併入當天 07:30 早報）
+  WATCH_KIND_MAIL_REPLY = 3; // 對方回信（需已連 Gmail）
+  WATCH_KIND_MEETING_CHANGED = 4; // 跟這家的會議改時間或取消
+}
+
+enum WatchState {
+  WATCH_STATE_UNSPECIFIED = 0;
+  WATCH_STATE_ACTIVE = 1; // 正在盯
+  WATCH_STATE_TRIGGERED = 2; // 條件成立，只響一次後結束
+  WATCH_STATE_STOPPED = 3; // 使用者停掉（可復原）
+  WATCH_STATE_EXPIRED = 4; // 到結束日沒發生（早報說一句，不另響）
+  WATCH_STATE_DEAL_CLOSED = 5; // 商機結束或被刪（自動停掉，早報說一句）
+  WATCH_STATE_UNDONE = 6; // 剛建立就復原（不會再響）
+}
+
+message WatchRule {
+  string watch_id = 1;
+  string workspace_id = 2;
+  string brand_id = 3;
+  string brand_name = 4;
+  string deal_id = 5;
+  string deal_name = 6;
+  WatchKind kind = 7;
+  WatchState state = 8;
+  uint32 quiet_days = 9; // QUIET_DAYS：幾天沒有新往來
+  string target_date = 10; // AT_TIME：YYYY-MM-DD（Asia/Taipei）
+  string time_of_day = 11; // AT_TIME：HH:mm（24h）；空字串＝只說日期，併入當天 07:30 早報
+  string contact_label = 12; // MAIL_REPLY：例如「老闆回信」；空字串預設「對方回信」
+  string reminder_text = 13; // 提醒那句話（例如「問預算」）
+  string expires_on = 14; // YYYY-MM-DD（Asia/Taipei），預設 30 天後
+  uint64 revision = 15;
+  string created_at = 16;
+  string updated_at = 17;
+  int64 triggered_at_ms = 18; // 條件成立的時刻（0＝未觸發）
+  string trigger_title = 19; // 觸發通知標題
+  string trigger_body = 20; // 觸發通知內文
+  bool fallback_from_mail = 21; // 說「幾天沒回」但未連 Gmail，改盯「幾天沒有新往來」
+  bool moved_to_morning = 22; // 指定時間落在安靜時段，已提示改到隔天早上 07:30
+  string contact_id = 23; // MAIL_REPLY：綁定的唯一聯絡人 ID（信箱改了跟著走；刪了回到 any_sender）
+  bool any_sender = 24; // MAIL_REPLY：對不到、對到兩位以上、或該聯絡人無信箱 → 盯這家任何人回信
+  string trigger_mail_id = 25; // MAIL_REPLY：觸發的那封信 ID（已用客戶回信響過就不重複響）
+}
+
+// GET /v1/watches
+message WatchListResponse {
+  string workspace_id = 1;
+  repeated WatchRule watches = 2;
+}
+
+// POST /v1/watches
+message CreateWatchRequest {
+  string client_mutation_id = 1;
+  string brand_id = 2;
+  string deal_id = 3;
+  WatchKind kind = 4;
+  uint32 quiet_days = 5;
+  string target_date = 6;
+  string time_of_day = 7;
+  string contact_label = 8;
+  string reminder_text = 9;
+  string expires_on = 10;
+  bool fallback_from_mail = 11;
+  bool moved_to_morning = 12;
+  string contact_id = 13; // 明確指定聯絡人（例如選項點選後）
+  bool any_sender = 14;
+}
+
+message WatchContactCandidate {
+  string contact_id = 1;
+  string name = 2;
+  string title = 3;
+}
+
+message CreateWatchResponse {
+  WatchRule watch = 1;
+  bool merged = 2; // 同一家、同一條件說了兩次，改成最新說的
+  string note = 3; // 程式補充說明（未連 Gmail 改盯／落在安靜時段改早上／改盯任何人）
+  repeated WatchContactCandidate contact_candidates = 4; // 對到兩位以上有信箱的聯絡人時給可按選項
+}
+
+// POST /v1/watches/:watchId/update
+message UpdateWatchRequest {
+  string client_mutation_id = 1;
+  uint64 base_revision = 2;
+  WatchKind kind = 3;
+  uint32 quiet_days = 4;
+  string target_date = 5;
+  string time_of_day = 6;
+  string contact_label = 7;
+  string expires_on = 8;
+  string contact_id = 9;
+}
+
+// POST /v1/watches/:watchId/stop、resume、undo-create
+message WatchMutationRequest {
+  string client_mutation_id = 1;
+}
+
+// POST /v1/watches/:watchId/trigger-meeting
+// 手機行事曆偵測到會議改時間或取消時上報；嚴禁帶地點、參加者或備註。
+message TriggerMeetingWatchRequest {
+  string client_mutation_id = 1;
+  string change_kind = 2; // "rescheduled" 或 "cancelled"
+  string change_summary = 3; // 短句（例如「改到 12/30 15:00」或「已取消」）
+  int64 occurred_at_ms = 4;
+}
+
+// 早報裡交代的盯著結果（到期沒發生、商機結束自動停掉）。
+message WatchBriefNotice {
+  string watch_id = 1;
+  string brand_name = 2;
+  string deal_name = 3;
+  WatchState reason = 4;
+  string message = 5;
+}

@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 31;
+export const SCHEMA_VERSION = 33;
 
 interface Migration {
   readonly version: number;
@@ -667,6 +667,54 @@ const V31: readonly MigrationStep[] = [
      chosen_ms INTEGER NOT NULL
    )`,
 ];
+/** 票 #434：幫我盯著（watch_rule）。條件成立由程式算，不為了盯而定時叫模型。 */
+const V32: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS watch_rule (
+     watch_id TEXT PRIMARY KEY,
+     brand_id TEXT NOT NULL,
+     deal_id TEXT NOT NULL DEFAULT '',
+     kind INTEGER NOT NULL,
+     state INTEGER NOT NULL,
+     quiet_days INTEGER NOT NULL DEFAULT 0,
+     target_date TEXT NOT NULL DEFAULT '',
+     time_of_day TEXT NOT NULL DEFAULT '',
+     contact_label TEXT NOT NULL DEFAULT '',
+     contact_id TEXT NOT NULL DEFAULT '',
+     any_sender INTEGER NOT NULL DEFAULT 0,
+     reminder_text TEXT NOT NULL DEFAULT '',
+     expires_on TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     triggered_at_ms INTEGER NOT NULL DEFAULT 0,
+     trigger_title TEXT NOT NULL DEFAULT '',
+     trigger_body TEXT NOT NULL DEFAULT '',
+     trigger_mail_id TEXT NOT NULL DEFAULT '',
+     fallback_from_mail INTEGER NOT NULL DEFAULT 0,
+     moved_to_morning INTEGER NOT NULL DEFAULT 0,
+     settled_day TEXT NOT NULL DEFAULT '',
+     previous_json TEXT NOT NULL DEFAULT ''
+   )`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_state ON watch_rule (state)`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_brand ON watch_rule (brand_id)`,
+  `CREATE INDEX IF NOT EXISTS watch_rule_deal ON watch_rule (deal_id)`,
+];
+/** 票 #473（V33）：自動跟進只看真正回過我信的人。 */
+const V33: readonly MigrationStep[] = [
+  // 舊版沒有寄出收件人／回信資格表：清掉舊 mail_seen 並重列寄件備份，才接得住升級後的首封回信。
+  `DELETE FROM mail_seen`,
+  `UPDATE mail_sync SET sent_cursor_ms = 0, sent_from_ms = 0, sent_to_ms = 0, sent_page_token = '', failures = 0, next_at = 0, next_slot_at = 0`,
+  { addColumn: ["mail_record", "pre_upgrade"], sql: "ALTER TABLE mail_record ADD COLUMN pre_upgrade INTEGER NOT NULL DEFAULT 0" },
+  `UPDATE mail_record SET pre_upgrade = 1`,
+  `CREATE TABLE IF NOT EXISTS mail_sent_recipient (sent_message_id TEXT NOT NULL, thread_id TEXT NOT NULL, recipient_email TEXT NOT NULL, sent_ms INTEGER NOT NULL, PRIMARY KEY (sent_message_id, recipient_email))`,
+  `CREATE INDEX IF NOT EXISTS mail_sent_recipient_thread ON mail_sent_recipient (thread_id, recipient_email)`,
+  `CREATE INDEX IF NOT EXISTS mail_sent_recipient_email ON mail_sent_recipient (recipient_email, sent_ms)`,
+  `CREATE TABLE IF NOT EXISTS mail_replied_sender (email TEXT PRIMARY KEY, first_reply_ms INTEGER NOT NULL, first_reply_message_id TEXT NOT NULL, sent_message_id TEXT NOT NULL, thread_id TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mail_unverified (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, sender_email TEXT NOT NULL DEFAULT '', received_ms INTEGER NOT NULL, last_round INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS mail_unverified_received ON mail_unverified (received_ms)`,
+  `CREATE INDEX IF NOT EXISTS mail_unverified_sender ON mail_unverified (sender_email)`,
+  `CREATE TABLE IF NOT EXISTS mail_backfill_state (id INTEGER PRIMARY KEY CHECK (id = 1), round INTEGER NOT NULL DEFAULT 0)`,
+];
 
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
@@ -700,6 +748,8 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 29, statements: V29 },
   { version: 30, statements: V30 },
   { version: 31, statements: V31 },
+  { version: 32, statements: V32 },
+  { version: 33, statements: V33 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

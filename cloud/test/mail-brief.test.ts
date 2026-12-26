@@ -39,6 +39,7 @@ describe("早報待確認來信（陌生寄件人與兩品牌）", () => {
     const a = await context.deal("山霧美業", "案 A");
     const b = await context.deal("小島餐飲", "案 B");
     await context.contact([a.brandId, b.brandId], "林經理", "lin@group.example");
+    await context.qualify("lin@group.example");
     await context.connect();
     await context.read();
 
@@ -85,6 +86,8 @@ describe("早報待確認來信（陌生寄件人與兩品牌）", () => {
     const context = await mailSetup();
     await context.connect();
     await context.read();
+    await context.qualify("chen@newshop.example");
+    await context.qualify("ming@vendor.example");
 
     context.gmail.mails = [
       { id: "unk_create", at: "2030-03-11T05:55:00", from: "陳店長 <chen@newshop.example>", text: "想問導入方案" },
@@ -127,6 +130,7 @@ describe("早報：寄出幾天沒回", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     await context.connect();
     await context.read();
 
@@ -164,6 +168,7 @@ describe("Gmail 授權過期 30 天自動刪與刪前提醒", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     await context.connect();
     await context.read();
 

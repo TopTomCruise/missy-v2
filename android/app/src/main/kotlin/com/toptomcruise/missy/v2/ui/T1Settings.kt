@@ -46,9 +46,26 @@ import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 
 @Composable
-fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
+fun SettingsScreen(
+    ui: T1Ui,
+    actions: T1Actions,
+    meetingPrepLeadMinutes: Int = com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.DEFAULT_LEAD_MINUTES,
+    onSaveMeetingPrepLeadMinutes: (Int) -> Unit = {},
+    onLoadMeetingPrepLeadMinutes: () -> Unit = {},
+) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { onLoadMeetingPrepLeadMinutes() }
     if (ui.calendarPage != CalendarPage.NONE) {
         CalendarSettingsScreen(ui, actions)
+        return
+    }
+    val showPrepSettings = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showPrepSettings.value) {
+        PreMeetingBriefSettingsScreen(
+            savedLeadMinutes = meetingPrepLeadMinutes,
+            recording = ui.home.recording != null,
+            onSave = onSaveMeetingPrepLeadMinutes,
+            onBack = { showPrepSettings.value = false },
+        )
         return
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
@@ -112,6 +129,36 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T1Text("讀取的行事曆", MissyType.titleRow)
                             Meta(ui.calendar.summaryLabel)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MissyColors.iconMuted,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(MissyColors.borderSubtle),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MissySizes.rowMinHeight)
+                            .clickable(role = Role.Button, onClick = { showPrepSettings.value = true })
+                            .padding(vertical = MissySpacing.x12)
+                            .testTag("settings-meeting-prep"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        Box(
+                            Modifier.size(36.dp).background(MissyColors.sunken, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp)) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T1Text("會前簡報", MissyType.titleRow)
+                            Meta(com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice.leadLabel(meetingPrepLeadMinutes))
                         }
                         Icon(
                             Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -220,7 +267,7 @@ private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
         Meta(GMAIL_READING_NOTICE)
         GmailStatusMessage(gmail, actions, online = online)
         when (gmail.state) {
-            GmailConnectionStateUi.CONNECTED -> Unit
+            GmailConnectionStateUi.CONNECTED -> GmailDoorbellStatusSection(ui.callHelper, actions)
 
             GmailConnectionStateUi.EXPIRED -> if (!gmail.retryAvailable) {
                 GmailActionButton(

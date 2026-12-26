@@ -6,6 +6,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { vi } from "vitest";
 
 import { workspaceForGoogleAccount } from "../src/google";
+import type { SqlExecutor } from "../src/migrations";
 import { at } from "./morning-brief-support";
 import { call, createDeal, makeApp, tokenFor, type BrandJson } from "./support";
 
@@ -245,6 +246,18 @@ export async function mailSetup() {
     stub,
     gmail,
     mutation,
+    /** 測試前置：這個寄件人以前已經被核實回過信（資格細節由 #473 專門測試走真同步）。 */
+    async qualify(email: string) {
+      await runInDurableObject(stub, (_instance, state) => {
+        const sql = state.storage.sql as unknown as SqlExecutor;
+        sql.exec(
+          `INSERT OR IGNORE INTO mail_replied_sender (email, first_reply_ms, first_reply_message_id, sent_message_id, thread_id)
+           VALUES (?, ?, 'seed_reply', 'seed_sent', 'seed_thread')`,
+          email.trim().toLowerCase(),
+          Date.now() - 15 * 86_400_000,
+        );
+      });
+    },
     async connect(clientMutationId = next()) {
       const result = await call<{ state: string }>(app, "POST", "/v1/gmail/connection", {
         token,

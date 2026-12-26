@@ -170,4 +170,48 @@ public interface MorningBriefOrBuilder extends
    */
   com.google.protobuf.ByteString
       getGmailExpiryNoticeBytes();
+
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice> 
+      getWatchNoticesList();
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  com.toptomcruise.missy.v2.WatchBriefNotice getWatchNotices(int index);
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  int getWatchNoticesCount();
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder> 
+      getWatchNoticesOrBuilderList();
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder getWatchNoticesOrBuilder(
+      int index);
 }

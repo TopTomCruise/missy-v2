@@ -39,6 +39,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     const inbox: FakeMail[] = Array.from({ length: 300 }, (_, i) => ({
       id: `in_${String(i).padStart(3, "0")}`,
       at: `2030-03-0${1 + (i % 9)}T${String(8 + (Math.floor(i / 30) % 12)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}:00`,
@@ -70,6 +71,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     vi.setSystemTime(at("2030-03-11T05:50:00"));
     await context.connect();
     await context.read();
@@ -100,6 +102,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     context.gmail.mails = Array.from({ length: 5 }, (_, i) => ({
       id: `m${i}`,
       at: `2030-03-10T09:0${i}:00`,
@@ -130,6 +133,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     context.gmail.pageSize = 2;
     context.gmail.mails = Array.from({ length: 5 }, (_, i) => ({
       id: `p_${i}`,
@@ -177,7 +181,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     context.gmail.mails = [
-      { id: "sent_to_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
+      { id: "sent_to_lin", threadId: "th_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
     ];
     vi.setSystemTime(at("2030-03-11T05:50:00"));
     await context.connect();
@@ -185,7 +189,7 @@ describe("先記下、再處理（mail_queue）", () => {
 
     context.gmail.mails = [
       ...context.gmail.mails,
-      { id: "lin_reply", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
+      { id: "lin_reply", threadId: "th_lin", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
     ];
     context.gmail.judge = () => null;
     vi.setSystemTime(at("2030-03-11T06:00:00"));
@@ -215,7 +219,7 @@ describe("先記下、再處理（mail_queue）", () => {
     const context = await mailSetup();
     await context.deal("山霧美業", "會員系統");
     context.gmail.mails = [
-      { id: "sent_to_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
+      { id: "sent_to_lin", threadId: "th_lin", at: "2030-03-10T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "lin@mist.example" } },
     ];
     vi.setSystemTime(at("2030-03-11T05:50:00"));
     await context.connect();
@@ -223,7 +227,7 @@ describe("先記下、再處理（mail_queue）", () => {
 
     context.gmail.mails = [
       ...context.gmail.mails,
-      { id: "lin_reply", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
+      { id: "lin_reply", threadId: "th_lin", at: "2030-03-11T05:55:00", from: "林經理 <lin@mist.example>", text: "請問下週方便對報價嗎？" },
     ];
     context.gmail.judge = () => null;
     vi.setSystemTime(at("2030-03-11T06:00:00"));
@@ -246,6 +250,7 @@ describe("GET /v1/mails/waiting（等回覆清單）", () => {
     const context = await mailSetup();
     const mist = await context.deal("山霧美業", "會員系統");
     await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    await context.qualify("amy@mist.example");
     vi.setSystemTime(at("2030-03-10T08:50:00"));
     await context.connect();
     await context.read();

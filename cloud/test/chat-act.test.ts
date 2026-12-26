@@ -330,6 +330,7 @@ describe("清單裡指向某一筆的動作都收得下代號", () => {
     "contact.create": { say: "剛剛那家新增聯絡人王小明", fields: { name: "王小明" } },
     "deal.create": { say: "剛剛那家開一個商機叫春季檔期", fields: { name: "春季檔期" } },
     "todo.add": { say: "剛剛那家加個待辦：回電", fields: { text: "回電" } },
+    "watch.create": { say: "剛剛那家三天沒動靜就提醒我", fields: { kind: "quiet_days", quietDays: 3 } },
     "dealUpdate.submit": { say: "剛剛那家有新進度，更新一下", fields: {} },
   };
 

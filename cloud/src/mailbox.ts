@@ -128,7 +128,7 @@ function htmlToText(html: string): string {
 
 /** 回信裡引用的舊內容從這裡開始。 */
 const QUOTE_HEAD =
-  /^(?:>|_{10,}$|-{2,} ?(?:Original [Mm]essage|原始郵件|轉寄郵件)|On .+ wrote:$|.+(?:於|于).+(?:寫道|写道)[:：]$|(?:From|寄件者|寄件人|发件人)\s*[:：] ?\S)/;
+  /^(?:>|_{10,}$|-{2,} ?(?:Original [Mm]essage|Forwarded message|原始郵件|轉寄郵件)|Begin forwarded message:|On .+ wrote:$|.+(?:於|于).+(?:寫道|写道)[:：]$|(?:From|寄件者|寄件人|发件人)\s*[:：] ?\S)/;
 const CHINESE_WRAPPED_HEAD = /(?:於|于).+(?:寫道|写道)[:：]$/;
 
 function newText(body: string): string {
@@ -207,13 +207,21 @@ export function readFromMetadata(body: unknown): {
   readonly threadId: string;
   readonly senderEmail: string;
   readonly senderName: string;
+  readonly receivedMs: number;
 } | null {
   if (!isRecord(body)) return null;
   const id = stringOf(body["id"]);
   const payload = body["payload"];
   if (id === "" || !isRecord(payload) || !Array.isArray(payload["headers"])) return null;
   const from = sender(headersOf(payload).get("from"));
-  return { id, threadId: stringOf(body["threadId"]), senderEmail: from.email, senderName: from.name };
+  const receivedMs = Number(stringOf(body["internalDate"]));
+  return {
+    id,
+    threadId: stringOf(body["threadId"]),
+    senderEmail: from.email,
+    senderName: from.name,
+    receivedMs: Number.isFinite(receivedMs) ? receivedMs : 0,
+  };
 }
 
 /** `messages.get?format=full` 的回應。形狀不對回 null（這次沒讀到，下次再讀）。 */

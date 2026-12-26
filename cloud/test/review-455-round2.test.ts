@@ -40,6 +40,7 @@ async function withAmy() {
   const context = await mailSetup();
   const deal = await context.deal("山霧美業", "會員系統");
   await context.contact([deal.brandId], "Amy", "amy@mist.example");
+  await context.qualify("amy@mist.example");
   return { context, ...deal };
 }
 

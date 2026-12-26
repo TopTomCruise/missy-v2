@@ -1,0 +1,14 @@
+-- 票 #477：同名規則只留本機稱呼；比對仍用原姓名，不上傳也不寫日誌。
+-- 用重建表讓舊資料庫升級，也讓「最新 schema 模擬舊版」的測試不會重複加欄位。
+CREATE TABLE skip_rule_v19 (
+  rule_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  phone_norm TEXT,
+  name TEXT,
+  created_at INTEGER NOT NULL,
+  local_alias TEXT
+);
+INSERT INTO skip_rule_v19(rule_id, source, phone_norm, name, created_at, local_alias)
+SELECT rule_id, source, phone_norm, name, created_at, NULL FROM skip_rule;
+DROP TABLE skip_rule;
+ALTER TABLE skip_rule_v19 RENAME TO skip_rule;

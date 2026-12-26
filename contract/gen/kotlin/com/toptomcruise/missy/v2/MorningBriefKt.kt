@@ -366,6 +366,105 @@ public object MorningBriefKt {
     public fun clearGmailExpiryNotice() {
       _builder.clearGmailExpiryNotice()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class WatchNoticesProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     */
+     public val watchNotices: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.watchNoticesList
+      )
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     * @param value The watchNotices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addWatchNotices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.add(value: com.toptomcruise.missy.v2.WatchBriefNotice) {
+      _builder.addWatchNotices(value)
+    }
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     * @param value The watchNotices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignWatchNotices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.plusAssign(value: com.toptomcruise.missy.v2.WatchBriefNotice) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     * @param values The watchNotices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllWatchNotices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.WatchBriefNotice>) {
+      _builder.addAllWatchNotices(values)
+    }
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     * @param values The watchNotices to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllWatchNotices")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.WatchBriefNotice>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     * @param index The index to set the value at.
+     * @param value The watchNotices to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setWatchNotices")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.WatchBriefNotice) {
+      _builder.setWatchNotices(index, value)
+    }
+    /**
+     * ```
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * ```
+     *
+     * `repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearWatchNotices")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.WatchBriefNotice, WatchNoticesProxy>.clear() {
+      _builder.clearWatchNotices()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

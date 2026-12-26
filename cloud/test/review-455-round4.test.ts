@@ -47,8 +47,8 @@ describe("PR #455 第四輪審查", () => {
         from: `someone${index}@else.example`,
         text: "不相干",
       })),
-      { id: "sent", at: "2030-03-05T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "王總 <ceo@mist.example>" } },
-      { id: "reply", at: "2030-03-06T10:00:00", from: "王總 <ceo@mist.example>", text: "請問報價？" },
+      { id: "sent", threadId: "th_strangers", at: "2030-03-05T10:00:00", from: "tom@qinghe.example", labels: ["SENT"], headers: { To: "王總 <ceo@mist.example>" } },
+      { id: "reply", threadId: "th_strangers", at: "2030-03-06T10:00:00", from: "王總 <ceo@mist.example>", text: "請問報價？" },
     ];
     context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "問報價" });
     await context.connect();

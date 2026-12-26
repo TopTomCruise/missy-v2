@@ -37,6 +37,7 @@ enum class ChatState {
     DEAL_CREATED, DEAL_EXISTING, DEAL_SAME, DEAL_PICK, DEAL_FAILED, DEAL_UNDONE, DEAL_KEPT, DEAL_USED,
     DEAL_SENDING, DEAL_UNCONFIRMED, DEAL_RENAMED_UNNAMED, DEAL_RENAME_UNDONE,
     TODO_CREATED, TODO_DEAL_PICK, TODO_PICK, TODO_FAILED, TODO_UNDONE, TODO_KEPT, TODO_SENDING, TODO_UNCONFIRMED,
+    WATCH_CREATED, WATCH_FAILED, WATCH_UNDONE,
     FOUND,
     ASKED,
 }
@@ -60,6 +61,7 @@ data class ChatCard(val kind: String, val id: String) {
         const val CONTACT = "contact"
         const val DEAL = "deal"
         const val TODO = "todo"
+        const val WATCH = "watch"
     }
 }
 

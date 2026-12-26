@@ -1,5 +1,4 @@
 package com.toptomcruise.missy.v2.ui
-
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
@@ -73,6 +72,11 @@ import com.toptomcruise.missy.v2.data.state.GmailConnectionUi
 import com.toptomcruise.missy.v2.data.state.GmailDisconnectResult
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.SkippedCallsUi
+import com.toptomcruise.missy.v2.data.state.SkipRuleAddOutcome
+import com.toptomcruise.missy.v2.data.state.addSkipRuleFromSkippedCall
+import com.toptomcruise.missy.v2.data.state.cancelSkipRule
+import com.toptomcruise.missy.v2.data.state.undoSkipRule
+import com.toptomcruise.missy.v2.data.judgement.SKIP_RULE_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
@@ -118,7 +122,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
 private const val LOGGED_OUT_ALL_MESSAGE = "已登出所有裝置，這台也要重新登入"
 private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀態沒變。"
 private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
@@ -127,11 +130,9 @@ private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
 /** 票 #224：更新狀況輸入上限與契約 CreateDealUpdateRequest.text 相同（1–4000 字）。 */
 private const val MAX_STATUS_UPDATE_CHARS = 4_000
 private const val NOTICE_TODO_CHARS = 22
-
 /** 希望卡「稍後」：明天 09:00 台北時間再問，由手機換算成絕對時間。 */
 private val FACT_SNOOZE_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
 private const val FACT_SNOOZE_HOUR = 9
-
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
  * 畫面不碰網路與資料庫；寄出排在 T3，T1 沒有任何寄出入口。
@@ -156,7 +157,6 @@ class T1Presenter(
 ) : T1Actions {
     private val _ui = MutableStateFlow(T1Ui())
     val ui: StateFlow<T1Ui> = _ui.asStateFlow()
-
     var requestMicrophone: () -> Unit = {}
     var requestNotifications: (() -> Unit)? = null
     /** 票 #192：名片掃描的系統邊界（權限、相機、選照片、設定）；測試注入替身。 */
@@ -166,7 +166,6 @@ class T1Presenter(
     var requestCardCamera: () -> Unit = {}
     var requestCardPhotoPicker: () -> Unit = {}
     var openCardCameraSettings: () -> Unit = {}
-
     private var notificationAsked = false
     private var micDenied = false
     /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
@@ -177,15 +176,12 @@ class T1Presenter(
     private var draft: DraftUi? = null
     private var due: DueUi? = null
     private var loadedTranscript: TranscriptUi? = null
-
     /** 換頁不清快取（同一場不會重新發送），只認畫面上這一場。 */
     private val transcript: TranscriptUi?
         get() = loadedTranscript?.takeIf { it.recordingId == shownRecording(_ui.value.screen, processingId.value, recordingId.value) }
-
     /** 畫面上是哪一場：處理頁認它打開的那一場，其他頁認草稿或逐字稿頁的那一場。 */
     private fun shownRecording(screen: T1Screen, processing: String?, opened: String?): String? =
         if (screen == T1Screen.Processing) processing else opened
-
     /** 詞表裡已記住的正確寫法；直接訂閱詞表，不靠逐字稿載到沒。 */
     private var rememberedWords: Set<String> = emptySet()
     private var recording: RecordingUi? = null
@@ -199,7 +195,6 @@ class T1Presenter(
     private var brandPage: BrandPageUi? = null
     /** 個案頁（S9）正在看哪一案；返回品牌或回首頁就清掉。 */
     private var openedDealId: String? = null
-
     // ------------------------------------------------------------ 票 #224 更新狀況
     private data class StatusDraft(
         var text: String,
@@ -377,21 +372,20 @@ class T1Presenter(
         recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
     override val contactCards: ContactCardActions get() = contactEditor.cards
-    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope)
+    private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
         found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), brandNames, dealNames, contactEditor.cards, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
-        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
+        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }, watches = watches,
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
         attended = { missyStep != null && foreground }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
-
     init {
         _ui.value = _ui.value.copy(
             home = HomeView(signedIn = auth.state.value.signedIn, loaded = false),
@@ -404,7 +398,6 @@ class T1Presenter(
         }.launchIn(scope)
         bind(repository)
     }
-
     /**
      * 綁到目前帳號那一組。換帳號時整份畫面狀態都丟掉：回首頁，開著的草稿、打到一半的字、
      * 稍後與送出中都不得留到下一組。沒登入就沒有資料來源。
@@ -636,23 +629,18 @@ class T1Presenter(
         refreshContactsInBackground(source)
         if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
-
     private fun refreshGmailInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.refreshGmailConnection() } }
     }
-
     private fun refreshBrandsInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.refreshBrandCatalog() } }
     }
-
     /** 登入／開 App：先補品牌目錄再拉聯絡人清單合併（背景執行，不擋畫面）。 */
     private fun refreshContactsInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.syncContacts() } }
     }
-
     /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
     private var loadingAllDeals = false
-
     private fun rebuild() {
         syncDueEdit()
         val homeView = home?.let { toHome(it) }
@@ -712,7 +700,7 @@ class T1Presenter(
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
-            dealPage = dealView,
+            dealPage = dealView, watches = repository?.watches?.watches?.value.orEmpty(),
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
             dealUpdates = updateCards,
@@ -744,7 +732,6 @@ class T1Presenter(
             callHelperSheet = callHelperSheet,
         )
     }
-
     private fun calendarView(): CalendarView {
         val state = calendarState
         val summary = when {
@@ -763,7 +750,6 @@ class T1Presenter(
             catalogLoaded = state.catalogLoaded,
         )
     }
-
     /** 子頁跟著同一份行事曆狀態走：撤銷權限一律回未允許、讀取失敗自動停到 C13、重試成功回 C12。 */
     private fun syncCalendarPage() {
         calendarPage = when (calendarPage) {
@@ -781,7 +767,6 @@ class T1Presenter(
             }
         }
     }
-
     private fun pullCalendarState() {
         val data = repository ?: return
         calendarState = data.calendar.value
@@ -1845,11 +1830,18 @@ class T1Presenter(
         if (!data.rescueCall(recordingId)) notice("錄音已到期，救不回來")
     }
 
-    override fun removeSkipRule(ruleId: String) {
+    override fun addSkipRuleFromSkippedCall(recordingId: String, alias: String) {
         val data = repository ?: return
-        val name = _ui.value.skipped.rules.firstOrNull { it.ruleId == ruleId }?.name ?: return
-        data.removeSkipRule(ruleId)
-        notice("已取消以後略過 $name")
+        when (val r = data.addSkipRuleFromSkippedCall(recordingId, alias)) {
+            is SkipRuleAddOutcome.Added -> noticeWithUndo("已設定以後都略過 ${r.label}", r.token)
+            is SkipRuleAddOutcome.LabelTaken -> notice("這個稱呼已經有人用了，換一個。")
+            else -> Unit
+        }
+    }
+
+    override fun removeSkipRule(ruleId: String) {
+        val change = repository?.cancelSkipRule(ruleId) ?: return
+        noticeWithUndo("已取消以後都略過 ${change.label}", change.token)
     }
 
     override fun markCallPrivate(draftId: String, alwaysSkip: Boolean) {
@@ -3350,6 +3342,14 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
+        if (clientMutationId.startsWith(SKIP_RULE_UNDO_PREFIX)) {
+            val ok = repository?.undoSkipRule(clientMutationId) == true
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+                noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null)
+            }
+            notice(if (ok) "已復原" else "沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            return
+        }
         if (clientMutationId.startsWith(PRIVATE_CALL_UNDO_PREFIX)) {
             val restored = repository?.restorePrivateCall(clientMutationId) == true
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {

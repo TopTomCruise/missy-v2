@@ -543,6 +543,43 @@ class FakeCloudApi : CloudApi {
     @Volatile var briefReads = 0
 
     /** 票 #433：雲端 `GET /v1/mails/waiting` 現在回的那一份。 */
+    @Volatile var watchList: () -> com.toptomcruise.missy.v2.WatchListResponse = { com.toptomcruise.missy.v2.WatchListResponse.getDefaultInstance() }
+    @Volatile var watchCreate: ((com.toptomcruise.missy.v2.CreateWatchRequest) -> com.toptomcruise.missy.v2.CreateWatchResponse)? = null
+    @Volatile var watchUpdate: ((String, com.toptomcruise.missy.v2.UpdateWatchRequest) -> com.toptomcruise.missy.v2.WatchRule)? = null
+    @Volatile var watchStop: ((String) -> com.toptomcruise.missy.v2.WatchRule)? = null
+    @Volatile var watchResume: ((String) -> com.toptomcruise.missy.v2.WatchRule)? = null
+    @Volatile var watchUndo: ((String) -> com.toptomcruise.missy.v2.WatchRule)? = null
+
+    override suspend fun listWatches(): com.toptomcruise.missy.v2.WatchListResponse {
+        failIfExpired()
+        return watchList()
+    }
+
+    override suspend fun createWatch(request: com.toptomcruise.missy.v2.CreateWatchRequest): com.toptomcruise.missy.v2.CreateWatchResponse {
+        failIfExpired()
+        return watchCreate?.invoke(request) ?: super.createWatch(request)
+    }
+
+    override suspend fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest): com.toptomcruise.missy.v2.WatchRule {
+        failIfExpired()
+        return watchUpdate?.invoke(watchId, request) ?: super.updateWatch(watchId, request)
+    }
+
+    override suspend fun stopWatch(watchId: String, request: com.toptomcruise.missy.v2.WatchMutationRequest): com.toptomcruise.missy.v2.WatchRule {
+        failIfExpired()
+        return watchStop?.invoke(watchId) ?: super.stopWatch(watchId, request)
+    }
+
+    override suspend fun resumeWatch(watchId: String, request: com.toptomcruise.missy.v2.WatchMutationRequest): com.toptomcruise.missy.v2.WatchRule {
+        failIfExpired()
+        return watchResume?.invoke(watchId) ?: super.resumeWatch(watchId, request)
+    }
+
+    override suspend fun undoCreateWatch(watchId: String, request: com.toptomcruise.missy.v2.WatchMutationRequest): com.toptomcruise.missy.v2.WatchRule {
+        failIfExpired()
+        return watchUndo?.invoke(watchId) ?: super.undoCreateWatch(watchId, request)
+    }
+
     @Volatile var waiting: com.toptomcruise.missy.v2.WaitingMailsResponse = com.toptomcruise.missy.v2.WaitingMailsResponse.getDefaultInstance()
     @Volatile var waitingFailure: ApiException? = null
 
@@ -550,6 +587,22 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         waitingFailure?.let { throw it }
         return waiting
+    }
+
+    var mailCircle = com.toptomcruise.missy.v2.MailCircleResponse.getDefaultInstance()
+    val doorbellCalls = mutableListOf<Triple<String, String, Boolean>>()
+    var doorbellReply: (String, String, Boolean) -> com.toptomcruise.missy.v2.MailDoorbellResponse =
+        { _, _, _ -> com.toptomcruise.missy.v2.MailDoorbellResponse.getDefaultInstance() }
+
+    override suspend fun mailCircle(): com.toptomcruise.missy.v2.MailCircleResponse {
+        failIfExpired()
+        return mailCircle
+    }
+
+    override suspend fun checkMailDoorbell(email: String, name: String, stacked: Boolean): com.toptomcruise.missy.v2.MailDoorbellResponse {
+        failIfExpired()
+        doorbellCalls += Triple(email, name, stacked)
+        return doorbellReply(email, name, stacked)
     }
 
     override suspend fun morningBrief(): MorningBrief {

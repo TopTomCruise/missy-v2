@@ -1,9 +1,11 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.state.SkipReason
 import com.toptomcruise.missy.v2.data.state.SkippedAudio
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
-/** 票 #339 的示意稿狀態；代號對應 design/call-skip-mock。人物全是虛構。 */
+/** 票 #339／#477 的示意稿狀態；人物與號碼全是虛構。 */
 internal const val SKIP_CATALOG_GROUP = "略過"
 
 private fun call(
@@ -11,38 +13,52 @@ private fun call(
     source: String,
     name: String,
     time: String,
-    minutes: Int,
+    sec: Int,
+    reason: SkipReason,
     expires: String = "12月27日（日）",
     audio: SkippedAudio = SkippedAudio.KEPT,
+    kind: SkipIdentityKind = SkipIdentityKind.NAME,
+    savedContact: Boolean = false,
+    canBeRule: Boolean = true,
 ) = SkippedCallView(
     recordingId = id,
     sourceLabel = source,
     name = name,
-    timeLabel = "$time・${numberWithUnit(minutes, "分鐘")}",
+    timeLabel = metaLine(listOf(time, "通話 ${callDurationLabel(sec * 1000L)}")),
     retentionLabel = when (audio) {
         SkippedAudio.KEPT -> "錄音保留到 $expires"
         SkippedAudio.TODAY -> "錄音保留到今天（$expires）"
         SkippedAudio.EXPIRED -> "錄音已到期（$expires）"
     },
     audio = audio,
+    reason = reason,
+    kind = kind,
+    savedContact = savedContact,
+    canBeRule = canBeRule,
 )
 
-private val c1 = call("c1", "電話", "陳怡君", "今天 15:42", 12)
-private val c2 = call("c2", "電話", "未知來電", "今天 14:18", 1)
-private val c3 = call("c3", "LINE 通話", "王淑芬", "今天 13:05", 4)
-private val c4 = call("c4", "公司電話 M+", "周明德", "今天 11:30", 8)
-private val c5 = call("c5", "Google Meet", "黃雅婷", "今天 10:12", 25)
-private val c6 = call("c6", "電話", "陳柏宇", "12月19日（六） 22:10", 7, "12月26日（六）")
-private val c7 = call("c7", "LINE 通話", "吳佩珊", "12月18日（五） 20:04", 15, "12月25日（五）")
-private val c8 = call("c8", "公司電話 M+", "劉建宏", "12月13日（日） 09:20", 3, "12月20日（日）", SkippedAudio.TODAY)
-private val c9 = call("c9", "Google Meet", "曾雅雯", "12月12日（六） 18:30", 6, "12月19日（六）", SkippedAudio.EXPIRED)
-private val lin = call("clin", "LINE 通話", "林美玲", "今天 16:05", 6)
+private val c1 = call("c1", "電話", "陳怡君", "今天 15:42", 222, SkipReason.MODEL_PRIVATE)
+private val c2 = call("c2", "電話", "王淑芬", "今天 13:05", 52, SkipReason.SHORT)
+private val c3 = call("c3", "電話", "王淑芬", "12月19日（六）20:04", 252, SkipReason.MODEL_PRIVATE, "12月26日（六）")
+private val c4 = call("c4", "電話", "0912345678", "今天 14:18", 65, SkipReason.SHORT, kind = SkipIdentityKind.PHONE)
+private val c5 = call("c5", "電話", "0987654321", "今天 11:02", 41, SkipReason.SHORT, kind = SkipIdentityKind.PHONE)
+private val c6 = call("c6", "電話", "林玉芬", "今天 14:06", 52, SkipReason.SHORT, savedContact = true, canBeRule = true)
+private val c7 = call("c7", "Google Meet", "未知來電", "今天 10:12", 388, SkipReason.MODEL_PRIVATE, canBeRule = false)
+private val c8 = call("c8", "公司電話 M+", "劉建宏", "12月13日（日）09:20", 185, SkipReason.MODEL_PRIVATE, "12月20日（日）", SkippedAudio.TODAY)
+private val c9 = call("c9", "電話", "曾雅雯", "12月12日（六）18:30", 360, SkipReason.MODEL_PRIVATE, "12月19日（六）", SkippedAudio.EXPIRED)
+private val c10 = call("c10", "LINE 通話", "黃雅婷", "今天 10:12", 1500, SkipReason.MODEL_PRIVATE)
+private val c11 = call("c11", "電話", "陳柏宇", "今天 09:10", 201, SkipReason.UNKNOWN)
+private val c12 = call("c12", "LINE 通話", "陳怡君", "今天 12:40", 310, SkipReason.MODEL_PRIVATE)
+private val lin = call("clin", "LINE 通話", "林美玲", "今天 16:05", 360, SkipReason.MODEL_PRIVATE)
 
-private val hsu = SkipRuleView("r1", "LINE 通話", "許雅婷")
-private val cheng = SkipRuleView("r2", "電話", "鄭志明")
-private val linRule = SkipRuleView("rlin", "LINE 通話", "林美玲")
-private val unnamedA = SkipRuleView("ra", "電話", "0912345678")
-private val unnamedB = SkipRuleView("rb", "電話", "0987654321")
+private val hsu = SkipRuleView("r1", "許雅婷", SkipIdentityKind.NAME, baseName = "許雅婷")
+private val cheng = SkipRuleView("r2", "鄭志明", SkipIdentityKind.NAME, baseName = "鄭志明")
+private val linRule = SkipRuleView("rlin", "林美玲", SkipIdentityKind.NAME, baseName = "林美玲")
+private val unnamedA = SkipRuleView("ra", "0912345678", SkipIdentityKind.PHONE)
+private val unnamedB = SkipRuleView("rb", "0987654321", SkipIdentityKind.PHONE)
+private val chenVendor = SkipRuleView("rchen_vendor", "陳怡君（廠商）", SkipIdentityKind.NAME, baseName = "陳怡君", alias = "廠商")
+private val chenWork = SkipRuleView("rchen_work", "陳怡君（工作）", SkipIdentityKind.NAME, baseName = "陳怡君", alias = "工作")
+private val unknownRule = SkipRuleView("runknown", "未知來電", SkipIdentityKind.UNKNOWN)
 
 private fun list(
     calls: List<SkippedCallView>,
@@ -104,23 +120,25 @@ internal fun skipCatalogUi(id: T1StateId): T1Ui = when (id) {
     T1StateId.SKIP_A4 -> home(9)
     T1StateId.SKIP_A5 -> judging()
     T1StateId.SKIP_B1 -> list(listOf(c1))
-    T1StateId.SKIP_B2 -> list(listOf(c1, c2, c3))
-    T1StateId.SKIP_B3 -> list(listOf(c1, c2, c3, c4, c5, c6, c7, c8, c9))
-    T1StateId.SKIP_B4 -> list(listOf(c2))
-    T1StateId.SKIP_B5 -> list(listOf(c1, c3, c4, c5))
+    T1StateId.SKIP_B2 -> list(listOf(c2, c1, c4))
+    T1StateId.SKIP_B3 -> list(listOf(c2, c3, c1, c4, c5, c11, c10, c8, c9, c6, c7))
+    T1StateId.SKIP_B4 -> list(listOf(c11))
+    T1StateId.SKIP_B5 -> list(listOf(c1, c2, c4, c8, c10, c7))
     T1StateId.SKIP_B6 -> list(listOf(c8))
     T1StateId.SKIP_B7 -> list(listOf(c9))
-    T1StateId.SKIP_B8 -> list(listOf(c1.copy(rescuing = true), c2))
-    T1StateId.SKIP_B9 -> list(listOf(c1.copy(rescuing = true), c2), online = false)
-    T1StateId.SKIP_B10 -> list(listOf(c1), rules = emptyList())
-    T1StateId.SKIP_B11 -> list(listOf(c1, c3), rules = listOf(cheng), notice = NoticeView("已取消以後略過 許雅婷"))
-    T1StateId.SKIP_B12 -> list(listOf(lin, c1), rules = listOf(linRule, hsu, cheng))
+    T1StateId.SKIP_B8 -> list(listOf(c1.copy(rescuing = true), c4))
+    T1StateId.SKIP_B9 -> list(listOf(c1.copy(rescuing = true), c4), online = false)
+    T1StateId.SKIP_B10 -> list(emptyList(), rules = emptyList())
+    T1StateId.SKIP_B11 -> list(listOf(c1, c3), rules = listOf(cheng), notice = NoticeView("已取消以後都略過 許雅婷"))
+    T1StateId.SKIP_B12 -> list(listOf(c12, c2), rules = listOf(chenVendor, hsu))
     T1StateId.SKIP_D2 -> promptOn(linPrompt)
     T1StateId.SKIP_D3 -> promptOn(linPrompt.copy(alwaysSkip = true))
     T1StateId.SKIP_D4 -> home(2, marked("已標成私人通話"))
     T1StateId.SKIP_D5 -> home(2, marked("已標成私人，以後都略過林美玲"))
     T1StateId.SKIP_D8 -> promptOn(savedPrompt)
     T1StateId.SKIP_R1 -> list(listOf(c2), rules = listOf(unnamedA, unnamedB, hsu))
-    T1StateId.SKIP_R2 -> catalogUi(T1StateId.H8).copy(skipped = SkippedView(rules = listOf(unnamedA, unnamedB, hsu)))
+    T1StateId.SKIP_R2 -> catalogUi(T1StateId.H8).copy(
+        skipped = SkippedView(rules = listOf(unnamedA, unnamedB, hsu, chenVendor, chenWork, unknownRule)),
+    )
     else -> error("不是略過通話的狀態：$id")
 }
