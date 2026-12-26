@@ -25,6 +25,7 @@ import {
   dueMailQueue,
   enqueueMailQueue,
   finishMailQueueItem,
+  hasExplicitMailWatchForSender,
   hasSentQueue,
   listBrandsForJudge,
   loadMailSync,
@@ -314,19 +315,16 @@ async function handleInboxMessage(
   }
   const meta = metaReply.status === 200 ? readFromMetadata(metaReply.body) : null;
   if (meta === null) return "unavailable";
+  const explicitWatchHint = hasExplicitMailWatchForSender(sql, meta.senderEmail);
   const candidate =
+    explicitWatchHint ||
     hasRepliedSender(sql, meta.senderEmail, meta.receivedMs) ||
     isSentRecipientOnThread(sql, meta.senderEmail, meta.threadId || threadId);
   if (!candidate) {
     if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
     if (fromQueue && unmatchedAttempts < 1) return "retry_unmatched";
     if (!fromQueue) return "skipped";
-    return session.write(() => {
-      markMailSeen(sql, id, nowMs);
-      dequeue();
-    })
-      ? "skipped"
-      : "disconnected";
+    return session.write(dequeue) ? "skipped" : "disconnected";
   }
 
   const fetched = await session.get(`/${id}?format=full`);
@@ -354,16 +352,12 @@ async function handleInboxMessage(
 
   const alreadyReplied = hasRepliedSender(sql, mail.senderEmail, mail.receivedMs);
   const verifiedReply = isVerifiedReply(sql, mail);
-  if (!alreadyReplied && !verifiedReply) {
+  const explicitWatch = hasExplicitMailWatchForSender(sql, mail.senderEmail);
+  if (!alreadyReplied && !verifiedReply && !explicitWatch) {
     if (fromQueue && (deferUnknown || deferUnsettled)) return "deferred";
     if (fromQueue && unmatchedAttempts < 1) return "retry_unmatched";
     if (!fromQueue) return "skipped";
-    return session.write(() => {
-      markMailSeen(sql, id, mail.receivedMs);
-      dequeue();
-    })
-      ? "skipped"
-      : "disconnected";
+    return session.write(dequeue) ? "skipped" : "disconnected";
   }
   // 真的回過信就成立，不因模型說是私人或暫時失敗而失去資格；只存信箱與最早回信時間。
   if (verifiedReply) {
@@ -583,7 +577,7 @@ export async function runMailRead(env: Env, workspaceId: WorkspaceId, host: Mail
       }
       if (outcome === "retry_unmatched") {
         const saved = session.write(() =>
-          retryUnmatchedMailQueueItem(sql, item.messageId, item.kind, nextSlot),
+          retryUnmatchedMailQueueItem(sql, item.messageId, item.kind, nowMs + CONTINUE_MS),
         );
         if (!saved) return log("disconnected");
         continue;

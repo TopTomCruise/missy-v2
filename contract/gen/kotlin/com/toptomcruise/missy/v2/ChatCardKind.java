@@ -31,6 +31,10 @@ public enum ChatCardKind
    * <code>CHAT_CARD_KIND_CONTACT = 4;</code>
    */
   CHAT_CARD_KIND_CONTACT(4),
+  /**
+   * <code>CHAT_CARD_KIND_WATCH = 5;</code>
+   */
+  CHAT_CARD_KIND_WATCH(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -63,6 +67,10 @@ public enum ChatCardKind
    * <code>CHAT_CARD_KIND_CONTACT = 4;</code>
    */
   public static final int CHAT_CARD_KIND_CONTACT_VALUE = 4;
+  /**
+   * <code>CHAT_CARD_KIND_WATCH = 5;</code>
+   */
+  public static final int CHAT_CARD_KIND_WATCH_VALUE = 5;
 
 
   public final int getNumber() {
@@ -94,6 +102,7 @@ public enum ChatCardKind
       case 2: return CHAT_CARD_KIND_BRAND;
       case 3: return CHAT_CARD_KIND_DEAL;
       case 4: return CHAT_CARD_KIND_CONTACT;
+      case 5: return CHAT_CARD_KIND_WATCH;
       default: return null;
     }
   }

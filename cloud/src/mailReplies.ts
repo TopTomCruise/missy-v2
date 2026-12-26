@@ -2,13 +2,18 @@
  * 票 #473：自動跟進只看真正回過我信的人。
  * 用同一授權帳號實際寄出的收件人、討論串與時間核實；只存寄件人與時間，不存回信內容。
  */
+import { create, toJson } from "@bufbuild/protobuf";
+
+import { WaitingMailsResponseSchema } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { WatchKind, WatchState } from "../../contract/gen/ts/missy/v2/watch_pb.js";
+import { textOf, type Row } from "./chatLookups";
 import type { MailMessage } from "./mailbox";
 import type { SqlExecutor } from "./migrations";
 
-const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Record<string, unknown>[] =>
-  sql.exec(query, ...args).toArray() as Record<string, unknown>[];
+const rowsOf = (sql: SqlExecutor, query: string, ...args: (string | number)[]): Row[] =>
+  sql.exec(query, ...args).toArray() as Row[];
 
-const stringOf = (row: Record<string, unknown> | undefined, key: string): string => {
+const stringOf = (row: Row | undefined, key: string): string => {
   const value = row?.[key];
   return typeof value === "string" ? value : "";
 };
@@ -78,4 +83,73 @@ export function recordVerifiedReply(sql: SqlExecutor, mail: MailMessage): void {
     sentMessageId,
     mail.threadId,
   );
+}
+
+
+/** 票 #434／#473：使用者明確交代「幫我盯著」的來信對象，維持原本的來信判斷與觸發。 */
+export function hasExplicitMailWatchForSender(sql: SqlExecutor, email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === "") return false;
+  const direct = rowsOf(
+    sql,
+    `SELECT 1 FROM watch_rule w
+       JOIN contact c ON c.contact_id = w.contact_id AND c.state = 1
+      WHERE w.state = ? AND w.kind = ? AND w.contact_id != '' AND c.email_norm = ? LIMIT 1`,
+    WatchState.ACTIVE,
+    WatchKind.MAIL_REPLY,
+    normalized,
+  ).length > 0;
+  if (direct) return true;
+  return (
+    rowsOf(
+      sql,
+      `SELECT 1 FROM watch_rule w
+        WHERE w.state = ? AND w.kind = ? AND w.any_sender = 1
+          AND w.brand_id IN (
+            SELECT cb.brand_id FROM contact c JOIN contact_brand cb ON cb.contact_id = c.contact_id
+             WHERE c.state = 1 AND c.email_norm = ?
+          ) LIMIT 1`,
+      WatchState.ACTIVE,
+      WatchKind.MAIL_REPLY,
+      normalized,
+    ).length > 0
+  );
+}
+
+/** 給手機通知用的「正在等回覆的客戶來信」：只回已核實寄件人的那幾封。 */
+export function waitingMailsJsonFrom(sql: SqlExecutor, blocked: boolean): string {
+  if (blocked) {
+    return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails: [] })));
+  }
+  const rows = rowsOf(
+    sql,
+    `SELECT mail_record.message_id, mail_record.brand_id, brand.display_name AS brand_name,
+            mail_record.deal_id, mail_record.sender_name, mail_record.day,
+            mail_record.received_ms, mail_record.summary, mail_record.excerpt, mail_record.thread_id
+       FROM mail_record
+       JOIN brand ON brand.brand_id = mail_record.brand_id
+       JOIN deal ON deal.deal_id = mail_record.deal_id
+       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
+        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms
+      WHERE mail_record.waiting = 1
+      ORDER BY mail_record.received_ms DESC, mail_record.message_id`,
+  );
+  const mails = rows
+    .filter((row) => {
+      const threadId = textOf(row, "thread_id");
+      if (threadId === "") return true;
+      const last = rowsOf(sql, "SELECT last_sent_ms FROM mail_sent_thread WHERE thread_id = ?", threadId)[0]?.["last_sent_ms"];
+      return !(typeof last === "number" && last >= Number(row["received_ms"]));
+    })
+    .map((row) => ({
+      mailId: textOf(row, "message_id"),
+      brandId: textOf(row, "brand_id"),
+      brandDisplayName: textOf(row, "brand_name"),
+      dealId: textOf(row, "deal_id"),
+      senderName: textOf(row, "sender_name"),
+      receivedOn: textOf(row, "day"),
+      receivedAtMs: BigInt(Number(row["received_ms"])),
+      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
+    }));
+  return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails })));
 }

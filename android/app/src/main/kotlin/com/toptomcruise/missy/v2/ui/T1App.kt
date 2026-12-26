@@ -57,7 +57,16 @@ fun T1App(
                                 T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
                                 T1Screen.Pager -> PagerScreen(ui, presenter)
                                 T1Screen.Due -> DueScreen(ui, presenter)
-                                T1Screen.Settings -> SettingsScreen(ui, presenter)
+                                T1Screen.Settings -> {
+                                    val leadMinutes by presenter.meetingPrep.leadMinutes.collectAsState()
+                                    SettingsScreen(
+                                        ui = ui,
+                                        actions = presenter,
+                                        meetingPrepLeadMinutes = leadMinutes,
+                                        onSaveMeetingPrepLeadMinutes = presenter.meetingPrep::saveLeadMinutes,
+                                        onLoadMeetingPrepLeadMinutes = presenter.meetingPrep::loadLeadMinutes,
+                                    )
+                                }
                                 T1Screen.Armed -> ArmedScreen(ui, presenter)
                                 T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
                                 T1Screen.BrandList -> BrandListScreen(ui, presenter)

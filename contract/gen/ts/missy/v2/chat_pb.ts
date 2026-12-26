@@ -4,13 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { WatchKind } from "./watch_pb.js";
+import { file_missy_v2_watch } from "./watch_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/chat.proto.
  */
 export const file_missy_v2_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSLUAQoPQ2hhdFR1cm5SZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSJwoIbWVzc2FnZXMYAiADKAsyFS5taXNzeS52Mi5DaGF0TWVzc2FnZRIYChBjdXJyZW50X2JyYW5kX2lkGAMgASgJEisKDHJlY2VudF9jYXJkcxgEIAMoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEiUKBnBpY2tlZBgFIAEoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEhYKDmFjY2VwdHNfcG9pbnRzGAYgASgIIkEKD0NoYXRCcmFuZENyZWF0ZRIUCgxkaXNwbGF5X25hbWUYASABKAkSGAoQY3JlYXRlX2R1cGxpY2F0ZRgCIAEoCCIUChJDaGF0UmVjb3JkaW5nU3RhcnQiJwoUQ2hhdERlYWxVcGRhdGVTdWJtaXQSDwoHZGVhbF9pZBgBIAEoCSJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIooBCg5DaGF0RGVhbENyZWF0ZRISCgpzaG9ydF9uYW1lGAEgASgJEhIKCGJyYW5kX2lkGAIgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAMgASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAQgASgIEhAKCHNlcGFyYXRlGAUgASgIQgcKBWJyYW5kItQBCgtDaGF0VG9kb0FkZBIMCgR0ZXh0GAEgASgJEhAKCGR1ZV9kYXRlGAIgASgJEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSAASEQoJZGVhbF9uYW1lGAUgASgJEh4KEWRlYWxfYWN0aW9uX2luZGV4GAYgASgNSAGIAQESDwoHZGVhbF9pZBgHIAEoCRIQCghuZXdfZGVhbBgIIAEoCEIHCgVicmFuZEIUChJfZGVhbF9hY3Rpb25faW5kZXgilgMKCkNoYXRBY3Rpb24SDgoGYWN0aW9uGAEgASgJEjEKDGJyYW5kX2NyZWF0ZRgCIAEoCzIZLm1pc3N5LnYyLkNoYXRCcmFuZENyZWF0ZUgAEjcKD3JlY29yZGluZ19zdGFydBgDIAEoCzIcLm1pc3N5LnYyLkNoYXRSZWNvcmRpbmdTdGFydEgAEjwKEmRlYWxfdXBkYXRlX3N1Ym1pdBgEIAEoCzIeLm1pc3N5LnYyLkNoYXREZWFsVXBkYXRlU3VibWl0SAASMQoMYnJhbmRfcmVuYW1lGAUgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kUmVuYW1lSAASNQoOY29udGFjdF9jcmVhdGUYBiABKAsyGy5taXNzeS52Mi5DaGF0Q29udGFjdENyZWF0ZUgAEi8KC2RlYWxfY3JlYXRlGAcgASgLMhgubWlzc3kudjIuQ2hhdERlYWxDcmVhdGVIABIpCgh0b2RvX2FkZBgIIAEoCzIVLm1pc3N5LnYyLkNoYXRUb2RvQWRkSABCCAoGZmllbGRzInUKC0NoYXRDYXJkUmVmEiQKBGtpbmQYASABKA4yFi5taXNzeS52Mi5DaGF0Q2FyZEtpbmQSCgoCaWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCRIQCghkcmFmdF9pZBgEIAEoCRIRCgl0dXJuc19hZ28YBSABKA0iTgoKQ2hhdE9wdGlvbhIlCgRjYXJkGAEgASgLMhUubWlzc3kudjIuQ2hhdENhcmRSZWZIABIPCgVsYWJlbBgCIAEoCUgAQggKBmNob2ljZSLDAQoKQ2hhdFNvdXJjZRImCgRraW5kGAEgASgOMhgubWlzc3kudjIuQ2hhdFNvdXJjZUtpbmQSCgoCaWQYAiABKAkSDAoEZGF0ZRgDIAEoCRIPCgdkZWFsX2lkGAQgASgJEhAKCGRyYWZ0X2lkGAUgASgJEhQKDHJlY29yZGluZ19pZBgGIAEoCRIQCghicmFuZF9pZBgHIAEoCRIoCgViYXNpcxgIIAEoDjIZLm1pc3N5LnYyLkNoYXRTb3VyY2VCYXNpcyJACglDaGF0UG9pbnQSDAoEdGV4dBgBIAEoCRIlCgdzb3VyY2VzGAIgAygLMhQubWlzc3kudjIuQ2hhdFNvdXJjZSKAAgoQQ2hhdFR1cm5SZXNwb25zZRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBXJlcGx5GAIgASgJEiUKB2FjdGlvbnMYAyADKAsyFC5taXNzeS52Mi5DaGF0QWN0aW9uEiQKBWNhcmRzGAQgAygLMhUubWlzc3kudjIuQ2hhdENhcmRSZWYSDQoFdG90YWwYBSABKA0SEgoKZG9uZV9yZXBseRgGIAEoCRINCgVub3RlcxgHIAEoCRIlCgdvcHRpb25zGAggAygLMhQubWlzc3kudjIuQ2hhdE9wdGlvbhIjCgZwb2ludHMYCSADKAsyEy5taXNzeS52Mi5DaGF0UG9pbnQiQAoPQ2hhdFR1cm5GYWlsdXJlEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIOCgZzdGF0dXMYAyABKA0iigEKDUNoYXRUdXJuRXZlbnQSEgoIcHJvZ3Jlc3MYASABKAlIABIuCghyZXNwb25zZRgCIAEoCzIaLm1pc3N5LnYyLkNoYXRUdXJuUmVzcG9uc2VIABIsCgdmYWlsdXJlGAMgASgLMhkubWlzc3kudjIuQ2hhdFR1cm5GYWlsdXJlSABCBwoFZXZlbnQqTgoIQ2hhdFJvbGUSGQoVQ0hBVF9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9ST0xFX1VTRVIQARITCg9DSEFUX1JPTEVfTUlTU1kQAiqWAQoMQ2hhdENhcmRLaW5kEh4KGkNIQVRfQ0FSRF9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTQ0hBVF9DQVJEX0tJTkRfVE9ETxABEhgKFENIQVRfQ0FSRF9LSU5EX0JSQU5EEAISFwoTQ0hBVF9DQVJEX0tJTkRfREVBTBADEhoKFkNIQVRfQ0FSRF9LSU5EX0NPTlRBQ1QQBCqUAgoOQ2hhdFNvdXJjZUtpbmQSIAocQ0hBVF9TT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfU09VUkNFX0tJTkRfTUVFVElORxABEhkKFUNIQVRfU09VUkNFX0tJTkRfTk9URRACEhsKF0NIQVRfU09VUkNFX0tJTkRfVVBEQVRFEAMSGQoVQ0hBVF9TT1VSQ0VfS0lORF9GQUNUEAQSHAoYQ0hBVF9TT1VSQ0VfS0lORF9QRU5ESU5HEAUSGwoXQ0hBVF9TT1VSQ0VfS0lORF9NRURESUMQBhIZChVDSEFUX1NPVVJDRV9LSU5EX1RPRE8QBxIZChVDSEFUX1NPVVJDRV9LSU5EX0RFQUwQCCrIAQoPQ2hhdFNvdXJjZUJhc2lzEiEKHUNIQVRfU09VUkNFX0JBU0lTX1VOU1BFQ0lGSUVEEAASJAogQ0hBVF9TT1VSQ0VfQkFTSVNfVVNFUl9DT05GSVJNRUQQARIkCiBDSEFUX1NPVVJDRV9CQVNJU19NSVNTWV9FU1RJTUFURRACEiEKHUNIQVRfU09VUkNFX0JBU0lTX1VOQ09ORklSTUVEEAMSIwofQ0hBVF9TT1VSQ0VfQkFTSVNfQ1VTVE9NRVJfSE9QRRAEQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCUNoYXRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
+  fileDesc("ChNtaXNzeS92Mi9jaGF0LnByb3RvEghtaXNzeS52MiI9CgtDaGF0TWVzc2FnZRIgCgRyb2xlGAEgASgOMhIubWlzc3kudjIuQ2hhdFJvbGUSDAoEdGV4dBgCIAEoCSLUAQoPQ2hhdFR1cm5SZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSJwoIbWVzc2FnZXMYAiADKAsyFS5taXNzeS52Mi5DaGF0TWVzc2FnZRIYChBjdXJyZW50X2JyYW5kX2lkGAMgASgJEisKDHJlY2VudF9jYXJkcxgEIAMoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEiUKBnBpY2tlZBgFIAEoCzIVLm1pc3N5LnYyLkNoYXRDYXJkUmVmEhYKDmFjY2VwdHNfcG9pbnRzGAYgASgIIkEKD0NoYXRCcmFuZENyZWF0ZRIUCgxkaXNwbGF5X25hbWUYASABKAkSGAoQY3JlYXRlX2R1cGxpY2F0ZRgCIAEoCCIUChJDaGF0UmVjb3JkaW5nU3RhcnQiJwoUQ2hhdERlYWxVcGRhdGVTdWJtaXQSDwoHZGVhbF9pZBgBIAEoCSJTCg9DaGF0QnJhbmRSZW5hbWUSEQoJYnJhbmRfaWRzGAEgAygJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIXCg9hbGxvd19kdXBsaWNhdGUYAyABKAgixwEKEUNoYXRDb250YWN0Q3JlYXRlEgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSDgoGcGhvbmVzGAMgAygJEg0KBXRpdGxlGAQgASgJEhEKCWxpbmVfbmFtZRgFIAEoCRIPCgdjb21wYW55GAYgASgJEhIKCGJyYW5kX2lkGAcgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAggASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAkgASgIQgcKBWJyYW5kIooBCg5DaGF0RGVhbENyZWF0ZRISCgpzaG9ydF9uYW1lGAEgASgJEhIKCGJyYW5kX2lkGAIgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAMgASgNSAASFwoPYWxsb3dfZHVwbGljYXRlGAQgASgIEhAKCHNlcGFyYXRlGAUgASgIQgcKBWJyYW5kItQBCgtDaGF0VG9kb0FkZBIMCgR0ZXh0GAEgASgJEhAKCGR1ZV9kYXRlGAIgASgJEhIKCGJyYW5kX2lkGAMgASgJSAASHAoSYnJhbmRfYWN0aW9uX2luZGV4GAQgASgNSAASEQoJZGVhbF9uYW1lGAUgASgJEh4KEWRlYWxfYWN0aW9uX2luZGV4GAYgASgNSAGIAQESDwoHZGVhbF9pZBgHIAEoCRIQCghuZXdfZGVhbBgIIAEoCEIHCgVicmFuZEIUChJfZGVhbF9hY3Rpb25faW5kZXgiyQIKD0NoYXRXYXRjaENyZWF0ZRISCghicmFuZF9pZBgBIAEoCUgAEhwKEmJyYW5kX2FjdGlvbl9pbmRleBgCIAEoDUgAEg8KB2RlYWxfaWQYAyABKAkSEQoJZGVhbF9uYW1lGAQgASgJEiEKBGtpbmQYBSABKA4yEy5taXNzeS52Mi5XYXRjaEtpbmQSEgoKcXVpZXRfZGF5cxgGIAEoDRITCgt0YXJnZXRfZGF0ZRgHIAEoCRITCgt0aW1lX29mX2RheRgIIAEoCRIVCg1jb250YWN0X2xhYmVsGAkgASgJEhUKDXJlbWluZGVyX3RleHQYCiABKAkSEgoKZXhwaXJlc19vbhgLIAEoCRIaChJmYWxsYmFja19mcm9tX21haWwYDCABKAgSGAoQbW92ZWRfdG9fbW9ybmluZxgNIAEoCEIHCgVicmFuZCLJAwoKQ2hhdEFjdGlvbhIOCgZhY3Rpb24YASABKAkSMQoMYnJhbmRfY3JlYXRlGAIgASgLMhkubWlzc3kudjIuQ2hhdEJyYW5kQ3JlYXRlSAASNwoPcmVjb3JkaW5nX3N0YXJ0GAMgASgLMhwubWlzc3kudjIuQ2hhdFJlY29yZGluZ1N0YXJ0SAASPAoSZGVhbF91cGRhdGVfc3VibWl0GAQgASgLMh4ubWlzc3kudjIuQ2hhdERlYWxVcGRhdGVTdWJtaXRIABIxCgxicmFuZF9yZW5hbWUYBSABKAsyGS5taXNzeS52Mi5DaGF0QnJhbmRSZW5hbWVIABI1Cg5jb250YWN0X2NyZWF0ZRgGIAEoCzIbLm1pc3N5LnYyLkNoYXRDb250YWN0Q3JlYXRlSAASLwoLZGVhbF9jcmVhdGUYByABKAsyGC5taXNzeS52Mi5DaGF0RGVhbENyZWF0ZUgAEikKCHRvZG9fYWRkGAggASgLMhUubWlzc3kudjIuQ2hhdFRvZG9BZGRIABIxCgx3YXRjaF9jcmVhdGUYCSABKAsyGS5taXNzeS52Mi5DaGF0V2F0Y2hDcmVhdGVIAEIICgZmaWVsZHMidQoLQ2hhdENhcmRSZWYSJAoEa2luZBgBIAEoDjIWLm1pc3N5LnYyLkNoYXRDYXJkS2luZBIKCgJpZBgCIAEoCRIPCgdkZWFsX2lkGAMgASgJEhAKCGRyYWZ0X2lkGAQgASgJEhEKCXR1cm5zX2FnbxgFIAEoDSJOCgpDaGF0T3B0aW9uEiUKBGNhcmQYASABKAsyFS5taXNzeS52Mi5DaGF0Q2FyZFJlZkgAEg8KBWxhYmVsGAIgASgJSABCCAoGY2hvaWNlIsMBCgpDaGF0U291cmNlEiYKBGtpbmQYASABKA4yGC5taXNzeS52Mi5DaGF0U291cmNlS2luZBIKCgJpZBgCIAEoCRIMCgRkYXRlGAMgASgJEg8KB2RlYWxfaWQYBCABKAkSEAoIZHJhZnRfaWQYBSABKAkSFAoMcmVjb3JkaW5nX2lkGAYgASgJEhAKCGJyYW5kX2lkGAcgASgJEigKBWJhc2lzGAggASgOMhkubWlzc3kudjIuQ2hhdFNvdXJjZUJhc2lzIkAKCUNoYXRQb2ludBIMCgR0ZXh0GAEgASgJEiUKB3NvdXJjZXMYAiADKAsyFC5taXNzeS52Mi5DaGF0U291cmNlIoACChBDaGF0VHVyblJlc3BvbnNlEhIKCnJlcXVlc3RfaWQYASABKAkSDQoFcmVwbHkYAiABKAkSJQoHYWN0aW9ucxgDIAMoCzIULm1pc3N5LnYyLkNoYXRBY3Rpb24SJAoFY2FyZHMYBCADKAsyFS5taXNzeS52Mi5DaGF0Q2FyZFJlZhINCgV0b3RhbBgFIAEoDRISCgpkb25lX3JlcGx5GAYgASgJEg0KBW5vdGVzGAcgASgJEiUKB29wdGlvbnMYCCADKAsyFC5taXNzeS52Mi5DaGF0T3B0aW9uEiMKBnBvaW50cxgJIAMoCzITLm1pc3N5LnYyLkNoYXRQb2ludCJACg9DaGF0VHVybkZhaWx1cmUSDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEg4KBnN0YXR1cxgDIAEoDSKKAQoNQ2hhdFR1cm5FdmVudBISCghwcm9ncmVzcxgBIAEoCUgAEi4KCHJlc3BvbnNlGAIgASgLMhoubWlzc3kudjIuQ2hhdFR1cm5SZXNwb25zZUgAEiwKB2ZhaWx1cmUYAyABKAsyGS5taXNzeS52Mi5DaGF0VHVybkZhaWx1cmVIAEIHCgVldmVudCpOCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhMKD0NIQVRfUk9MRV9NSVNTWRACKrABCgxDaGF0Q2FyZEtpbmQSHgoaQ0hBVF9DQVJEX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDSEFUX0NBUkRfS0lORF9UT0RPEAESGAoUQ0hBVF9DQVJEX0tJTkRfQlJBTkQQAhIXChNDSEFUX0NBUkRfS0lORF9ERUFMEAMSGgoWQ0hBVF9DQVJEX0tJTkRfQ09OVEFDVBAEEhgKFENIQVRfQ0FSRF9LSU5EX1dBVENIEAUqlAIKDkNoYXRTb3VyY2VLaW5kEiAKHENIQVRfU09VUkNFX0tJTkRfVU5TUEVDSUZJRUQQABIcChhDSEFUX1NPVVJDRV9LSU5EX01FRVRJTkcQARIZChVDSEFUX1NPVVJDRV9LSU5EX05PVEUQAhIbChdDSEFUX1NPVVJDRV9LSU5EX1VQREFURRADEhkKFUNIQVRfU09VUkNFX0tJTkRfRkFDVBAEEhwKGENIQVRfU09VUkNFX0tJTkRfUEVORElORxAFEhsKF0NIQVRfU09VUkNFX0tJTkRfTUVERElDEAYSGQoVQ0hBVF9TT1VSQ0VfS0lORF9UT0RPEAcSGQoVQ0hBVF9TT1VSQ0VfS0lORF9ERUFMEAgqyAEKD0NoYXRTb3VyY2VCYXNpcxIhCh1DSEFUX1NPVVJDRV9CQVNJU19VTlNQRUNJRklFRBAAEiQKIENIQVRfU09VUkNFX0JBU0lTX1VTRVJfQ09ORklSTUVEEAESJAogQ0hBVF9TT1VSQ0VfQkFTSVNfTUlTU1lfRVNUSU1BVEUQAhIhCh1DSEFUX1NPVVJDRV9CQVNJU19VTkNPTkZJUk1FRBADEiMKH0NIQVRfU09VUkNFX0JBU0lTX0NVU1RPTUVSX0hPUEUQBEJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglDaGF0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_missy_v2_watch]);
 
 /**
  * @generated from message missy.v2.ChatMessage
@@ -393,6 +395,92 @@ export const ChatTodoAddSchema: GenMessage<ChatTodoAdd> = /*@__PURE__*/
   messageDesc(file_missy_v2_chat, 8);
 
 /**
+ * 開始盯一件事（票 #434）。字取自使用者打過的話與已查到的品牌／商機。
+ *
+ * @generated from message missy.v2.ChatWatchCreate
+ */
+export type ChatWatchCreate = Message<"missy.v2.ChatWatchCreate"> & {
+  /**
+   * @generated from oneof missy.v2.ChatWatchCreate.brand
+   */
+  brand: {
+    /**
+     * @generated from field: string brand_id = 1;
+     */
+    value: string;
+    case: "brandId";
+  } | {
+    /**
+     * @generated from field: uint32 brand_action_index = 2;
+     */
+    value: number;
+    case: "brandActionIndex";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * @generated from field: string deal_id = 3;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: string deal_name = 4;
+   */
+  dealName: string;
+
+  /**
+   * @generated from field: missy.v2.WatchKind kind = 5;
+   */
+  kind: WatchKind;
+
+  /**
+   * @generated from field: uint32 quiet_days = 6;
+   */
+  quietDays: number;
+
+  /**
+   * @generated from field: string target_date = 7;
+   */
+  targetDate: string;
+
+  /**
+   * @generated from field: string time_of_day = 8;
+   */
+  timeOfDay: string;
+
+  /**
+   * @generated from field: string contact_label = 9;
+   */
+  contactLabel: string;
+
+  /**
+   * @generated from field: string reminder_text = 10;
+   */
+  reminderText: string;
+
+  /**
+   * @generated from field: string expires_on = 11;
+   */
+  expiresOn: string;
+
+  /**
+   * @generated from field: bool fallback_from_mail = 12;
+   */
+  fallbackFromMail: boolean;
+
+  /**
+   * @generated from field: bool moved_to_morning = 13;
+   */
+  movedToMorning: boolean;
+};
+
+/**
+ * Describes the message missy.v2.ChatWatchCreate.
+ * Use `create(ChatWatchCreateSchema)` to create a new message.
+ */
+export const ChatWatchCreateSchema: GenMessage<ChatWatchCreate> = /*@__PURE__*/
+  messageDesc(file_missy_v2_chat, 9);
+
+/**
  * @generated from message missy.v2.ChatAction
  */
 export type ChatAction = Message<"missy.v2.ChatAction"> & {
@@ -448,6 +536,12 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
      */
     value: ChatTodoAdd;
     case: "todoAdd";
+  } | {
+    /**
+     * @generated from field: missy.v2.ChatWatchCreate watch_create = 9;
+     */
+    value: ChatWatchCreate;
+    case: "watchCreate";
   } | { case: undefined; value?: undefined };
 };
 
@@ -456,7 +550,7 @@ export type ChatAction = Message<"missy.v2.ChatAction"> & {
  * Use `create(ChatActionSchema)` to create a new message.
  */
 export const ChatActionSchema: GenMessage<ChatAction> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 9);
+  messageDesc(file_missy_v2_chat, 10);
 
 /**
  * 查到之後拿出的一張卡（票 #419）。只指出是哪一筆，內容由手機讀跟原畫面同一份資料。
@@ -499,7 +593,7 @@ export type ChatCardRef = Message<"missy.v2.ChatCardRef"> & {
  * Use `create(ChatCardRefSchema)` to create a new message.
  */
 export const ChatCardRefSchema: GenMessage<ChatCardRef> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 10);
+  messageDesc(file_missy_v2_chat, 11);
 
 /**
  * Missy 問選擇題時的一個選項（票 #436）。按下去等於使用者說了那句話。
@@ -534,7 +628,7 @@ export type ChatOption = Message<"missy.v2.ChatOption"> & {
  * Use `create(ChatOptionSchema)` to create a new message.
  */
 export const ChatOptionSchema: GenMessage<ChatOption> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 11);
+  messageDesc(file_missy_v2_chat, 12);
 
 /**
  * @generated from message missy.v2.ChatSource
@@ -592,7 +686,7 @@ export type ChatSource = Message<"missy.v2.ChatSource"> & {
  * Use `create(ChatSourceSchema)` to create a new message.
  */
 export const ChatSourceSchema: GenMessage<ChatSource> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 12);
+  messageDesc(file_missy_v2_chat, 13);
 
 /**
  * 回答裡的一句重點（票 #421）。沒有出處的不會出現。
@@ -618,7 +712,7 @@ export type ChatPoint = Message<"missy.v2.ChatPoint"> & {
  * Use `create(ChatPointSchema)` to create a new message.
  */
 export const ChatPointSchema: GenMessage<ChatPoint> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 13);
+  messageDesc(file_missy_v2_chat, 14);
 
 /**
  * @generated from message missy.v2.ChatTurnResponse
@@ -691,7 +785,7 @@ export type ChatTurnResponse = Message<"missy.v2.ChatTurnResponse"> & {
  * Use `create(ChatTurnResponseSchema)` to create a new message.
  */
 export const ChatTurnResponseSchema: GenMessage<ChatTurnResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 14);
+  messageDesc(file_missy_v2_chat, 15);
 
 /**
  * @generated from message missy.v2.ChatTurnFailure
@@ -722,7 +816,7 @@ export type ChatTurnFailure = Message<"missy.v2.ChatTurnFailure"> & {
  * Use `create(ChatTurnFailureSchema)` to create a new message.
  */
 export const ChatTurnFailureSchema: GenMessage<ChatTurnFailure> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 15);
+  messageDesc(file_missy_v2_chat, 16);
 
 /**
  * 請求帶 Accept: text/event-stream 時（票 #419），每一行 `data:` 是一個事件；
@@ -762,7 +856,7 @@ export type ChatTurnEvent = Message<"missy.v2.ChatTurnEvent"> & {
  * Use `create(ChatTurnEventSchema)` to create a new message.
  */
 export const ChatTurnEventSchema: GenMessage<ChatTurnEvent> = /*@__PURE__*/
-  messageDesc(file_missy_v2_chat, 16);
+  messageDesc(file_missy_v2_chat, 17);
 
 /**
  * 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
@@ -821,6 +915,11 @@ export enum ChatCardKind {
    * @generated from enum value: CHAT_CARD_KIND_CONTACT = 4;
    */
   CONTACT = 4,
+
+  /**
+   * @generated from enum value: CHAT_CARD_KIND_WATCH = 5;
+   */
+  WATCH = 5,
 }
 
 /**

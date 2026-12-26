@@ -39,6 +39,7 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.LazyStringArrayList.emptyList();
     pendingMails_ = java.util.Collections.emptyList();
     gmailExpiryNotice_ = "";
+    watchNotices_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -342,6 +343,67 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int WATCH_NOTICES_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice> watchNotices_;
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice> getWatchNoticesList() {
+    return watchNotices_;
+  }
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder> 
+      getWatchNoticesOrBuilderList() {
+    return watchNotices_;
+  }
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  @java.lang.Override
+  public int getWatchNoticesCount() {
+    return watchNotices_.size();
+  }
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.WatchBriefNotice getWatchNotices(int index) {
+    return watchNotices_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #434：到期沒發生或商機結束自動停掉的盯著
+   * </pre>
+   *
+   * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder getWatchNoticesOrBuilder(
+      int index) {
+    return watchNotices_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -373,6 +435,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(gmailExpiryNotice_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 6, gmailExpiryNotice_);
+    }
+    for (int i = 0; i < watchNotices_.size(); i++) {
+      output.writeMessage(7, watchNotices_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -408,6 +473,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(gmailExpiryNotice_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(6, gmailExpiryNotice_);
     }
+    for (int i = 0; i < watchNotices_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, watchNotices_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -435,6 +504,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getPendingMailsList())) return false;
     if (!getGmailExpiryNotice()
         .equals(other.getGmailExpiryNotice())) return false;
+    if (!getWatchNoticesList()
+        .equals(other.getWatchNoticesList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -464,6 +535,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + GMAIL_EXPIRY_NOTICE_FIELD_NUMBER;
     hash = (53 * hash) + getGmailExpiryNotice().hashCode();
+    if (getWatchNoticesCount() > 0) {
+      hash = (37 * hash) + WATCH_NOTICES_FIELD_NUMBER;
+      hash = (53 * hash) + getWatchNoticesList().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -618,6 +693,13 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000010);
       gmailExpiryNotice_ = "";
+      if (watchNoticesBuilder_ == null) {
+        watchNotices_ = java.util.Collections.emptyList();
+      } else {
+        watchNotices_ = null;
+        watchNoticesBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000040);
       return this;
     }
 
@@ -668,6 +750,15 @@ private static final long serialVersionUID = 0L;
         result.pendingMails_ = pendingMails_;
       } else {
         result.pendingMails_ = pendingMailsBuilder_.build();
+      }
+      if (watchNoticesBuilder_ == null) {
+        if (((bitField0_ & 0x00000040) != 0)) {
+          watchNotices_ = java.util.Collections.unmodifiableList(watchNotices_);
+          bitField0_ = (bitField0_ & ~0x00000040);
+        }
+        result.watchNotices_ = watchNotices_;
+      } else {
+        result.watchNotices_ = watchNoticesBuilder_.build();
       }
     }
 
@@ -777,6 +868,32 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00000020;
         onChanged();
       }
+      if (watchNoticesBuilder_ == null) {
+        if (!other.watchNotices_.isEmpty()) {
+          if (watchNotices_.isEmpty()) {
+            watchNotices_ = other.watchNotices_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+          } else {
+            ensureWatchNoticesIsMutable();
+            watchNotices_.addAll(other.watchNotices_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.watchNotices_.isEmpty()) {
+          if (watchNoticesBuilder_.isEmpty()) {
+            watchNoticesBuilder_.dispose();
+            watchNoticesBuilder_ = null;
+            watchNotices_ = other.watchNotices_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+            watchNoticesBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetWatchNoticesFieldBuilder() : null;
+          } else {
+            watchNoticesBuilder_.addAllMessages(other.watchNotices_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -850,6 +967,19 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 50
+            case 58: {
+              com.toptomcruise.missy.v2.WatchBriefNotice m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.WatchBriefNotice.parser(),
+                      extensionRegistry);
+              if (watchNoticesBuilder_ == null) {
+                ensureWatchNoticesIsMutable();
+                watchNotices_.add(m);
+              } else {
+                watchNoticesBuilder_.addMessage(m);
+              }
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1820,6 +1950,318 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00000020;
       onChanged();
       return this;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice> watchNotices_ =
+      java.util.Collections.emptyList();
+    private void ensureWatchNoticesIsMutable() {
+      if (!((bitField0_ & 0x00000040) != 0)) {
+        watchNotices_ = new java.util.ArrayList<com.toptomcruise.missy.v2.WatchBriefNotice>(watchNotices_);
+        bitField0_ |= 0x00000040;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.WatchBriefNotice, com.toptomcruise.missy.v2.WatchBriefNotice.Builder, com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder> watchNoticesBuilder_;
+
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice> getWatchNoticesList() {
+      if (watchNoticesBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(watchNotices_);
+      } else {
+        return watchNoticesBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public int getWatchNoticesCount() {
+      if (watchNoticesBuilder_ == null) {
+        return watchNotices_.size();
+      } else {
+        return watchNoticesBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchBriefNotice getWatchNotices(int index) {
+      if (watchNoticesBuilder_ == null) {
+        return watchNotices_.get(index);
+      } else {
+        return watchNoticesBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder setWatchNotices(
+        int index, com.toptomcruise.missy.v2.WatchBriefNotice value) {
+      if (watchNoticesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureWatchNoticesIsMutable();
+        watchNotices_.set(index, value);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder setWatchNotices(
+        int index, com.toptomcruise.missy.v2.WatchBriefNotice.Builder builderForValue) {
+      if (watchNoticesBuilder_ == null) {
+        ensureWatchNoticesIsMutable();
+        watchNotices_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        watchNoticesBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder addWatchNotices(com.toptomcruise.missy.v2.WatchBriefNotice value) {
+      if (watchNoticesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureWatchNoticesIsMutable();
+        watchNotices_.add(value);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder addWatchNotices(
+        int index, com.toptomcruise.missy.v2.WatchBriefNotice value) {
+      if (watchNoticesBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureWatchNoticesIsMutable();
+        watchNotices_.add(index, value);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder addWatchNotices(
+        com.toptomcruise.missy.v2.WatchBriefNotice.Builder builderForValue) {
+      if (watchNoticesBuilder_ == null) {
+        ensureWatchNoticesIsMutable();
+        watchNotices_.add(builderForValue.build());
+        onChanged();
+      } else {
+        watchNoticesBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder addWatchNotices(
+        int index, com.toptomcruise.missy.v2.WatchBriefNotice.Builder builderForValue) {
+      if (watchNoticesBuilder_ == null) {
+        ensureWatchNoticesIsMutable();
+        watchNotices_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        watchNoticesBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder addAllWatchNotices(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.WatchBriefNotice> values) {
+      if (watchNoticesBuilder_ == null) {
+        ensureWatchNoticesIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, watchNotices_);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder clearWatchNotices() {
+      if (watchNoticesBuilder_ == null) {
+        watchNotices_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000040);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public Builder removeWatchNotices(int index) {
+      if (watchNoticesBuilder_ == null) {
+        ensureWatchNoticesIsMutable();
+        watchNotices_.remove(index);
+        onChanged();
+      } else {
+        watchNoticesBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchBriefNotice.Builder getWatchNoticesBuilder(
+        int index) {
+      return internalGetWatchNoticesFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder getWatchNoticesOrBuilder(
+        int index) {
+      if (watchNoticesBuilder_ == null) {
+        return watchNotices_.get(index);  } else {
+        return watchNoticesBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder> 
+         getWatchNoticesOrBuilderList() {
+      if (watchNoticesBuilder_ != null) {
+        return watchNoticesBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(watchNotices_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchBriefNotice.Builder addWatchNoticesBuilder() {
+      return internalGetWatchNoticesFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.WatchBriefNotice.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public com.toptomcruise.missy.v2.WatchBriefNotice.Builder addWatchNoticesBuilder(
+        int index) {
+      return internalGetWatchNoticesFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.WatchBriefNotice.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #434：到期沒發生或商機結束自動停掉的盯著
+     * </pre>
+     *
+     * <code>repeated .missy.v2.WatchBriefNotice watch_notices = 7 [json_name = "watchNotices"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.WatchBriefNotice.Builder> 
+         getWatchNoticesBuilderList() {
+      return internalGetWatchNoticesFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.WatchBriefNotice, com.toptomcruise.missy.v2.WatchBriefNotice.Builder, com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder> 
+        internalGetWatchNoticesFieldBuilder() {
+      if (watchNoticesBuilder_ == null) {
+        watchNoticesBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.WatchBriefNotice, com.toptomcruise.missy.v2.WatchBriefNotice.Builder, com.toptomcruise.missy.v2.WatchBriefNoticeOrBuilder>(
+                watchNotices_,
+                ((bitField0_ & 0x00000040) != 0),
+                getParentForChildren(),
+                isClean());
+        watchNotices_ = null;
+      }
+      return watchNoticesBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.MorningBrief)

@@ -220,6 +220,30 @@ public object ChatActionKt {
     public fun hasTodoAdd(): kotlin.Boolean {
       return _builder.hasTodoAdd()
     }
+
+    /**
+     * `.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];`
+     */
+    public var watchCreate: com.toptomcruise.missy.v2.ChatWatchCreate
+      @kotlin.jvm.JvmName("getWatchCreate")
+        get() = _builder.watchCreate
+      @kotlin.jvm.JvmName("setWatchCreate")
+        set(value) {
+        _builder.watchCreate = value
+      }
+    /**
+     * `.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];`
+     */
+    public fun clearWatchCreate() {
+      _builder.clearWatchCreate()
+    }
+    /**
+     * `.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];`
+     * @return Whether the watchCreate field is set.
+     */
+    public fun hasWatchCreate(): kotlin.Boolean {
+      return _builder.hasWatchCreate()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -253,4 +277,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.dealCreateOrNull: com.t
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoAddOrNull: com.toptomcruise.missy.v2.ChatTodoAdd?
   get() = if (hasTodoAdd()) getTodoAdd() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.watchCreateOrNull: com.toptomcruise.missy.v2.ChatWatchCreate?
+  get() = if (hasWatchCreate()) getWatchCreate() else null
 

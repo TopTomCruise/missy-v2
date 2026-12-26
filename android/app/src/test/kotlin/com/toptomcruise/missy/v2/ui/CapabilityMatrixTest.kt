@@ -450,6 +450,8 @@ class CapabilityMatrixTest {
             "android:BrandNoteController.view",
             "android:BrandNoteController.open",
             "android:BrandNoteController.close",
+            // WatchController：讀取單筆追蹤（票 #434）
+            "android:WatchController.find",
         )
     }
 }

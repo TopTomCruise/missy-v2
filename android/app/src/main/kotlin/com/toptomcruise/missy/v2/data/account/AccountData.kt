@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.WaitingMail
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.reminder.MailReplyCoordinator
+import com.toptomcruise.missy.v2.data.reminder.MeetingPrepNoticeCoordinator
 import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.refreshBriefSince
@@ -65,6 +66,7 @@ class AccountData internal constructor(
     private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
     val mailReplies: MailReplyCoordinator? = null,
+    val meetingPrepNotices: MeetingPrepNoticeCoordinator? = null,
 ) {
     /** 重算可能從畫面、背景工作與換帳號三邊同時叫；讀寫這個 job 要在同一個鎖內。 */
     private val reminderLock = Any()
@@ -93,6 +95,20 @@ class AccountData internal constructor(
             withTimeoutOrNull(BRIEF_WAIT_MS) { fetch.await() }
         }
         val wake = checkMailWake()
+        if (surfaces.isCurrent(workspaceId) && meetingPrepNotices != null) {
+            // 冷啟動先等行事曆初始化完成；響之前重讀一次：改時間跟著新時間走，已取消就不響並排進隔天早報。
+            repository.calendarCoordinator.awaitInitialized(MEETING_WAIT_MS)
+            if (meetingPrepNotices.needsFreshCalendar()) {
+                val reread = scope.async(Dispatchers.IO) { runCatching { repository.calendarCoordinator.rereadNow() } }
+                withTimeoutOrNull(MEETING_WAIT_MS) { reread.await() }
+            }
+        }
+        if (surfaces.isCurrent(workspaceId)) {
+            val watchFetch = scope.async(Dispatchers.IO) {
+                if (surfaces.isCurrent(workspaceId)) runCatching { repository.watches.refresh(dispatch = false) }.getOrNull() else null
+            }
+            withTimeoutOrNull(MAIL_WAIT_MS) { watchFetch.await() }
+        }
         rescheduleNow(wake.mails, wake.nextWakeMs)
     }
 
@@ -128,14 +144,20 @@ class AccountData internal constructor(
         return MailWake(emptyList(), null)
     }
 
-    /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。 */
+    /** 同步重算一次；換帳號的判斷與貼出在同一個鎖內。客戶回信先跑，幫我盯著接著去重與併入早報。 */
     fun rescheduleNow(waitingMails: List<WaitingMail> = emptyList(), nextMailWakeMs: Long? = null) {
         surfaces.onlyFor(workspaceId) {
-            val outcome = reminders.run()
+            // 先跑會前準備通知與客戶回信，再讓幫我盯著去重；最後由 reminders.run() 把取消會議與盯著提醒一次收進同一則早報。
+            val nextPrepAt = meetingPrepNotices?.process()?.nextAtMs
             val retryAt = mailReplies?.process(waitingMails)?.retryAtMs
-            val earliestMail = listOfNotNull(retryAt, nextMailWakeMs).minOrNull()
-            if (earliestMail != null && (outcome.nextAtMs == null || earliestMail < outcome.nextAtMs)) {
-                reminders.ensureAlarmAt(earliestMail)
+            val watchPlan = repository.watches.dispatchPendingNotices()
+            val outcome = reminders.run(
+                watchItems = watchPlan.morningItems,
+                onWatchesShown = repository.watches::markMorningItemsShown,
+            )
+            val earliestExtra = listOfNotNull(retryAt, nextMailWakeMs, watchPlan.retryAtMs, nextPrepAt).minOrNull()
+            if (earliestExtra != null && (outcome.nextAtMs == null || earliestExtra < outcome.nextAtMs)) {
+                reminders.ensureAlarmAt(earliestExtra)
             }
         }
     }
@@ -177,6 +199,7 @@ class AccountData internal constructor(
 /** 鬧鐘叫醒後等早報的上限：背景廣播要在系統的時限內收工。 */
 private const val BRIEF_WAIT_MS = 8_000L
 private const val MAIL_WAIT_MS = 5_000L
+private const val MEETING_WAIT_MS = 5_000L
 private const val KEY_GMAIL_CONNECTED_HINT = "gmail_connected_hint"
 
 private fun saveGmailConnectedHint(vault: Vault, connected: Boolean, saved: String? = runCatching { vault.setting(KEY_GMAIL_CONNECTED_HINT) }.getOrNull()) {
@@ -211,6 +234,7 @@ class AccountEnvironment(
     val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
     val reminders: (Vault, MissyRepository) -> DueReminderCoordinator,
     val mailReplies: ((Vault, MissyRepository) -> MailReplyCoordinator)? = null,
+    val meetingPrepNotices: ((Vault, MissyRepository) -> MeetingPrepNoticeCoordinator)? = null,
     /** 票 #339：判成私人要略過還是只標記。 */
     val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
 )
@@ -439,9 +463,17 @@ class Accounts(
             surfaces = env.surfaces,
             scope = env.scope,
             mailReplies = env.mailReplies?.invoke(vault, repository),
+            meetingPrepNotices = env.meetingPrepNotices?.invoke(vault, repository),
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }
         deals.brief.onChanged = { data.requestReminderReschedule() }
+        repository.watches.onChanged = { data.requestReminderReschedule() }
+        repository.onMeetingMappingChanged = { data.requestReminderReschedule() }
+        env.scope.launch {
+            repository.calendarCoordinator.changes.drop(1).collect {
+                data.requestReminderReschedule()
+            }
+        }
         env.scope.launch {
             repository.gmailConnection.map { it.state }.distinctUntilChanged().drop(1).collect { state ->
                 saveGmailConnectedHint(vault, state == GmailConnectionStateUi.CONNECTED)

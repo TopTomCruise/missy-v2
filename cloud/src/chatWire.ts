@@ -76,6 +76,32 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         },
       });
     }
+    case "watch.create": {
+      const { brand, dealId, dealName, kind, quietDays, targetDate, timeOfDay, contactLabel, reminderText, expiresOn, fallbackFromMail, movedToMorning } = planned;
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "watchCreate",
+          value: {
+            dealId,
+            dealName,
+            kind,
+            quietDays,
+            targetDate,
+            timeOfDay,
+            contactLabel,
+            reminderText,
+            expiresOn,
+            fallbackFromMail,
+            movedToMorning,
+            brand:
+              "brandId" in brand
+                ? { case: "brandId", value: brand.brandId }
+                : { case: "brandActionIndex", value: brand.brandActionIndex },
+          },
+        },
+      });
+    }
     case "contact.create": {
       const { brand, name, email, phones, title, lineName, company, allowDuplicate } = planned;
       return create(ChatActionSchema, {
@@ -106,6 +132,7 @@ const CHAT_CARD_KINDS = {
   brand: ChatCardKind.BRAND,
   deal: ChatCardKind.DEAL,
   contact: ChatCardKind.CONTACT,
+  watch: ChatCardKind.WATCH,
 } as const;
 
 const cardRef = ({ kind, ...card }: ChatAnswer["cards"][number]) => ({ kind: CHAT_CARD_KINDS[kind], ...card });

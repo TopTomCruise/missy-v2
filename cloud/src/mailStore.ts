@@ -2,7 +2,7 @@
  * 票 #433：來信記在這個帳號的 SQLite。只存寄件人、日期與一句短句；不是客戶的信只留信件編號
  * （同一封只處理一次用），沒有寄件人、主旨或內容。帳號檢查在 WorkspaceDO。
  */
-import { create, toJson } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 
 import {
   PendingMailActionKind,
@@ -13,14 +13,16 @@ import {
 } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
-import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
+import { MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
+import { triggerMailWatches } from "./watches";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
+import { hasExplicitMailWatchForSender, waitingMailsJsonFrom } from "./mailReplies";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -345,6 +347,8 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_sender_choice");
 }
 
+export { hasExplicitMailWatchForSender } from "./mailReplies";
+
 export type SenderChoice = { readonly choice: "brand"; readonly brandId: string } | { readonly choice: "not_customer" };
 
 export function loadSenderChoice(sql: SqlExecutor, email: string): SenderChoice | null {
@@ -473,7 +477,7 @@ export function applyPendingMailAction(
   const dealId = dealOfBrand(sql, brandId);
   for (const target of relatedRows) {
     const targetMailId = textOf(target, "message_id");
-    sql.exec(
+    const inserted = sql.exec(
       `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       targetMailId,
@@ -487,6 +491,18 @@ export function applyPendingMailAction(
       textOf(target, "thread_id"),
       textOf(target, "summary"),
     );
+    if (inserted.rowsWritten > 0) {
+      triggerMailWatches(sql, {
+        brandId,
+        dealId,
+        senderName: textOf(target, "sender_name"),
+        senderEmail: textOf(target, "sender_email"),
+        receivedMs: Number(target["received_ms"]),
+        summary: textOf(target, "summary") || textOf(target, "excerpt"),
+        mailId: targetMailId,
+        nowMs,
+      });
+    }
   }
   if (normalizedSender === "") {
     sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
@@ -696,12 +712,13 @@ export function recordJudgedMail(
     );
     return;
   }
-  sql.exec(
+  const dealId = dealOfBrand(sql, brandId);
+  const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     mail.id,
     brandId,
-    dealOfBrand(sql, brandId),
+    dealId,
     mail.senderEmail,
     senderName,
     mail.receivedMs,
@@ -711,6 +728,18 @@ export function recordJudgedMail(
     mail.threadId,
     summary,
   );
+  if (inserted.rowsWritten > 0) {
+    triggerMailWatches(sql, {
+      brandId,
+      dealId,
+      senderName,
+      senderEmail: mail.senderEmail,
+      receivedMs: mail.receivedMs,
+      summary: summary || excerpt,
+      mailId: mail.id,
+      nowMs: mail.receivedMs,
+    });
+  }
 }
 
 /**
@@ -748,40 +777,10 @@ export function mailMessages(sql: SqlExecutor, dealId: string): MailRecord[] {
   });
 }
 
-/**
- * 給手機通知用的「正在等回覆的客戶來信」。
- * 寄件備份還沒列完或還沒處理完時回空清單，避免對使用者已經回過的信誤響。
- */
+/** 給手機通知用的「正在等回覆的客戶來信」；寄件備份還沒消化完時回空。 */
 export function waitingMailsJson(sql: SqlExecutor): string {
-  if (hasSentQueue(sql) || loadMailSync(sql).sentToMs > 0) {
-    return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails: [] })));
-  }
-  const rows = rowsOf(
-    sql,
-    `SELECT mail_record.message_id, mail_record.brand_id, brand.display_name AS brand_name,
-            mail_record.deal_id, mail_record.sender_name, mail_record.day,
-            mail_record.received_ms, mail_record.summary, mail_record.excerpt, mail_record.thread_id
-       FROM mail_record
-       JOIN brand ON brand.brand_id = mail_record.brand_id
-       JOIN deal ON deal.deal_id = mail_record.deal_id
-       JOIN mail_replied_sender ON mail_replied_sender.email = LOWER(TRIM(mail_record.sender_email))
-        AND mail_record.received_ms >= mail_replied_sender.first_reply_ms
-      WHERE mail_record.waiting = 1
-      ORDER BY mail_record.received_ms DESC, mail_record.message_id`,
-  );
-  const mails = rows
-    .filter((row) => !userRepliedAfter(sql, textOf(row, "thread_id"), Number(row["received_ms"])))
-    .map((row) => ({
-      mailId: textOf(row, "message_id"),
-      brandId: textOf(row, "brand_id"),
-      brandDisplayName: textOf(row, "brand_name"),
-      dealId: textOf(row, "deal_id"),
-      senderName: textOf(row, "sender_name"),
-      receivedOn: textOf(row, "day"),
-      receivedAtMs: BigInt(Number(row["received_ms"])),
-      excerpt: textOf(row, "summary") || textOf(row, "excerpt"),
-    }));
-  return JSON.stringify(toJson(WaitingMailsResponseSchema, create(WaitingMailsResponseSchema, { mails })));
+  const blocked = hasSentQueue(sql) || loadMailSync(sql).sentToMs > 0;
+  return waitingMailsJsonFrom(sql, blocked);
 }
 
 export function lastMailOn(sql: SqlExecutor, dealId: string): string {

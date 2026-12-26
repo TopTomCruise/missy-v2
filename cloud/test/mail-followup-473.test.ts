@@ -1,12 +1,15 @@
+import { create } from "@bufbuild/protobuf";
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextFrom, verifySessionToken } from "../src/auth";
 import { mintTraceId, WorkspaceId } from "../src/ids";
+import { CreateWatchRequestSchema, WatchKind, WatchState } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { sentNoReplyDaysForDeal } from "../src/mailStore";
 import { migrate } from "../src/migrations";
 import { collectCandidates } from "../src/morningBrief";
 import type { SqlExecutor } from "../src/migrations";
+import { createOrMergeWatch, loadWatch } from "../src/watches";
 import { mailSetup, type FakeMail } from "./mail-support";
 import { at } from "./morning-brief-support";
 import { call, storageContains } from "./support";
@@ -405,7 +408,7 @@ describe("#473 審查回歸：遲到的寄件備份、同人兩串、舊待確�
     await context.read();
     await runInDurableObject(context.stub, (_instance, state) => {
       const sql = state.storage.sql as unknown as SqlExecutor;
-      sql.exec("DELETE FROM schema_migration WHERE version = 32");
+      sql.exec("DELETE FROM schema_migration WHERE version = 33");
       sql.exec("INSERT OR IGNORE INTO mail_seen (message_id, received_ms) VALUES ('sent_old_seen', ?)", at("2030-03-10T08:40:00"));
       migrate(sql);
     });
@@ -555,5 +558,42 @@ describe("#473 審查回歸：遲到的寄件備份、同人兩串、舊待確�
       { message_id: "m0" },
       { message_id: "m1" },
     ]);
+  });
+});
+
+
+describe("#473 與主線 #468 幫我盯著並存", () => {
+  it("已存聯絡人沒回過我的信，但使用者明確盯了他回信：來信仍記錄並觸發追蹤，但不進自動等回覆通知", async () => {
+    const context = await mailSetup();
+    const mist = await context.deal("山霧美業", "會員系統");
+    await context.contact([mist.brandId], "Amy", "amy@mist.example");
+    vi.setSystemTime(at("2030-03-10T08:50:00"));
+    await context.connect();
+    await context.read();
+    const watchId = await runInDurableObject(context.stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const req = create(CreateWatchRequestSchema, {
+        clientMutationId: "cm_watch_473",
+        brandId: mist.brandId,
+        kind: WatchKind.MAIL_REPLY,
+        contactLabel: "Amy回信",
+      });
+      return createOrMergeWatch(sql, context.workspace, req, at("2030-03-10T09:00:00"), true).watch.watchId;
+    });
+    context.gmail.mails = [
+      replyFrom("watched_mail", "th_watch", "2030-03-10T09:10:00", "Amy <amy@mist.example>", "我回信了"),
+    ];
+    context.gmail.judge = () => ({ isCustomer: true, brandId: mist.brandId, waitingForReply: true, summary: "Amy 回信" });
+    vi.setSystemTime(at("2030-03-10T12:05:00"));
+    await context.read();
+    await drain(context, "2030-03-10T12:30:00");
+
+    expect(await rows(context, "SELECT message_id FROM mail_record")).toEqual([{ message_id: "watched_mail" }]);
+    const watch = await runInDurableObject(context.stub, (_instance, state) =>
+      loadWatch(state.storage.sql as unknown as SqlExecutor, watchId),
+    );
+    expect(watch?.state).toBe(WatchState.TRIGGERED);
+    expect(watch?.triggerMailId).toBe("watched_mail");
+    expect(await waiting(context)).toEqual([]);
   });
 });

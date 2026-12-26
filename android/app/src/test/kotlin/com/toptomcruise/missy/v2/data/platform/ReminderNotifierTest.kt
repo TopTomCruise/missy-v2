@@ -176,4 +176,30 @@ class ReminderNotifierTest {
             .putExtra(ReminderNotifier.EXTRA_DEAL_ID, "deal_mist")
         assertNull(notificationMailDeal(spoof))
     }
+
+    @Test
+    fun `早報同時有幫我盯著與取消的會議時_兩者都在且鎖定畫面不露客戶名`() {
+        val watch = com.toptomcruise.missy.v2.WatchRule.newBuilder()
+            .setWatchId("w_1")
+            .setBrandName("山霧美業")
+            .setTriggerTitle("山霧美業：林經理回信")
+            .setTriggerBody("下週可以安排")
+            .build()
+        val combined = MorningNotice(
+            day = "2026-12-19",
+            due = emptyList(),
+            chase = null,
+            watchItems = listOf(watch),
+            cancelledMeetings = listOf("晴禾週會已取消"),
+        )
+        notifier.notify(combined)
+
+        val notification = only()
+        val bigText = notification.text(Notification.EXTRA_BIG_TEXT)
+        assertTrue("應含幫我盯著：$bigText", "山霧美業：下週可以安排" in bigText)
+        assertTrue("應含取消會議：$bigText", "晴禾週會已取消" in bigText)
+        assertTrue(notificationOpensHome(notification.tapped()))
+        val publicText = notification.publicVersion.everything()
+        listOf("山霧", "林經理", "下週", "晴禾").forEach { assertFalse(publicText, it in publicText) }
+    }
 }
