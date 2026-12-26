@@ -5,6 +5,7 @@ package missy.v2;
 import "missy/v2/card.proto";
 import "missy/v2/mutation.proto";
 import "missy/v2/todo.proto";
+import "missy/v2/watch.proto";
 
 // 首頁「今天先追」（票 #431）：雲端半夜整理一次，早上最多 3 家。
 // 右滑不另開指令：todo 有值走既有的待辦動作；沒有值走 POST /v1/deals/:dealId/todos
@@ -29,6 +30,7 @@ message MorningBrief {
   repeated string snoozed_todo_ids = 4; // 今天按了「明天再提」的待辦：首頁的待辦清單也不列
   repeated PendingMailItem pending_mails = 5; // 票 #433：待確認歸屬的來信（兩品牌／陌生寄件人）
   string gmail_expiry_notice = 6; // 票 #433：授權過期滿 30 天刪資料前的單次提醒
+  repeated WatchBriefNotice watch_notices = 7; // 票 #434：到期沒發生或商機結束自動停掉的盯著
 }
 
 enum PendingMailKind {

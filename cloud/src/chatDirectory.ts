@@ -8,7 +8,10 @@ import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_clo
 import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
 import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { ChatLookups } from "./chatTools";
+import { queryWatches, type WatchHit } from "./chatWatches";
 import { isClosedStage, readClose } from "./dealExpectedClose";
+import { WatchKind } from "../../contract/gen/ts/missy/v2/watch_pb.js";
+import { loadWatch } from "./watches";
 import type { SqlExecutor } from "./migrations";
 
 export interface BrandName {
@@ -68,7 +71,7 @@ export interface ContactHit {
   readonly brandNames: readonly string[];
 }
 
-export type ChatRecordKind = "todo" | "brand" | "deal" | "contact";
+export type ChatRecordKind = "todo" | "brand" | "deal" | "contact" | "watch";
 
 /** 指名的一筆（票 #420）。 */
 export interface ChatRecordRef {
@@ -232,6 +235,12 @@ export function queryRecords(sql: SqlExecutor, brands: readonly BrandName[], ref
         const rest = { dealId: hit.dealId, dealName: hit.dealName, draftId: hit.draftId, due: hit.dueDate, done: hit.done };
         return at(ref, hit.text, [hit.brandId], rest);
       }
+      case "watch": {
+        const watch = loadWatch(sql, ref.id);
+        if (watch === null) return null;
+        const summary = watch.kind === WatchKind.QUIET_DAYS ? `${watch.quietDays} 天沒有新往來` : watch.reminderText || watch.brandName;
+        return at(ref, summary, [watch.brandId], { dealId: watch.dealId, dealName: watch.dealName, due: watch.expiresOn });
+      }
     }
   });
 }
@@ -242,9 +251,10 @@ export type ChatLookupRequest =
   | { readonly of: "deals"; readonly query: DealQuery }
   | { readonly of: "contacts"; readonly query: ContactQuery }
   | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] }
-  | { readonly of: "history"; readonly brandId: string };
+  | { readonly of: "history"; readonly brandId: string }
+  | { readonly of: "watches"; readonly brandId?: string; readonly nowMs: number };
 
-export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | (ChatRecord | null)[] | ChatHistoryEntry[];
+export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[];
 
 /** `brands` 是這個帳號的品牌清單（手機清單同一份）。 */
 export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], request: ChatLookupRequest): ChatLookupHits {
@@ -262,6 +272,8 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
     case "history":
       // 不是這個帳號的品牌就什麼都沒有。
       return brands.some((brand) => brand.brandId === request.brandId) ? queryHistory(sql, request.brandId) : [];
+    case "watches":
+      return queryWatches(sql, request.nowMs, request.brandId);
   }
 }
 
@@ -274,5 +286,6 @@ export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<Cha
     contacts: async (query) => (await run({ of: "contacts", query })) as ContactHit[],
     records: async (refs) => (await run({ of: "records", refs })) as (ChatRecord | null)[],
     history: async (brandId) => (await run({ of: "history", brandId })) as ChatHistoryEntry[],
+    watches: async (brandId) => (await run({ of: "watches", ...(brandId === undefined ? {} : { brandId }), nowMs: now() })) as WatchHit[],
   };
 }

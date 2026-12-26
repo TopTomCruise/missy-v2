@@ -87,6 +87,8 @@ data class HomeBriefUi(
     val pendingMails: List<PendingMailItem> = emptyList(),
     /** 票 #433：Gmail 授權過期滿 30 天刪資料前的單次提醒。 */
     val gmailExpiryNotice: String = "",
+    /** 票 #434：到期沒發生或商機結束自動停掉的盯著。 */
+    val watchNotices: List<com.toptomcruise.missy.v2.WatchBriefNotice> = emptyList(),
 )
 
 /**
@@ -268,6 +270,7 @@ class MorningBriefCoordinator(
             hiddenTodoIds = hidden,
             pendingMails = brief.pendingMailsList,
             gmailExpiryNotice = brief.gmailExpiryNotice,
+            watchNotices = brief.watchNoticesList,
         )
     }
 

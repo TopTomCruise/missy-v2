@@ -135,5 +135,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatTodoAddOrBuilder getTodoAddOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   * @return Whether the watchCreate field is set.
+   */
+  boolean hasWatchCreate();
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   * @return The watchCreate.
+   */
+  com.toptomcruise.missy.v2.ChatWatchCreate getWatchCreate();
+  /**
+   * <code>.missy.v2.ChatWatchCreate watch_create = 9 [json_name = "watchCreate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder getWatchCreateOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

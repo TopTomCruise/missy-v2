@@ -14,6 +14,7 @@ import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
 import type { ChatRecordKind } from "./chatDirectory";
+import { parseWatchCreate, type DraftedWatch, type WatchPlanned } from "./chatWatches";
 
 export interface ChatCatalogEntry {
   readonly action: string;
@@ -49,6 +50,8 @@ export interface ChatContext {
   readonly picked?: ShownCard;
   /** 手機畫得出重點和出處（票 #421）。 */
   readonly acceptsPoints?: boolean;
+  /** 這個帳號是否已連 Gmail（票 #434：說「三天沒回」但未連 Gmail 時改盯沒有新往來並說明）。 */
+  readonly gmailConnected?: boolean;
 }
 
 export interface ShownCard {
@@ -133,7 +136,8 @@ export type ChatPlannedAction =
       readonly dealId: string;
       /** 這一則同時要開、這件要掛上去的那一個商機。 */
       readonly dealActionIndex?: number;
-    };
+    }
+  | WatchPlanned;
 
 /** 聯絡人要寫進去的字：都取自使用者打過的話；電話只有代號。 */
 export interface ContactWords {
@@ -496,11 +500,18 @@ interface Pointed {
 
 type Materializer = (fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], pointed: Pointed) => Materialized;
 
+function watchCreate(fields: Record<string, unknown> | null, context: ChatContext, creating: readonly string[], { target }: Pointed): Materialized {
+  const where = namedBrand(fields ?? {}, "這筆追蹤", "記", context, creating, target);
+  if (!where.ok) return where;
+  return parseWatchCreate(fields, context, where.brand, target);
+}
+
 const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "brand.create": brandCreate,
   "contact.create": contactCreate,
   "deal.create": dealCreate,
   "todo.add": todoAdd,
+  "watch.create": watchCreate,
   "brand.rename": brandRename,
   "recording.start": () => ({ ok: true, action: { action: "recording.start" } }),
   "dealUpdate.submit": (_fields, _context, _creating, { target }) => ({
@@ -537,6 +548,10 @@ function actionKey(action: DraftedAction, pointed: string): string {
       const deal = action.action === "todo.add" ? `${action.dealId}:${pointed}` : "";
       return `${action.action}:${where}:${deal}:${fold(what).folded}`;
     }
+    case "watch.create": {
+      const where = "brandId" in action.brand ? action.brand.brandId : fold(action.brand.newName).folded;
+      return `${action.action}:${where}:${action.dealId}:${action.kind}`;
+    }
     default:
       return action.action;
   }
@@ -547,7 +562,7 @@ function actionKey(action: DraftedAction, pointed: string): string {
  * 品牌最前、待辦在聯絡人與商機之後；其他照他講的順序。
  */
 function rank(action: DraftedAction): number {
-  if (action.action === "todo.add") return 2;
+  if (action.action === "todo.add" || action.action === "watch.create") return 2;
   if ("brand" in action) return 1;
   return action.action.startsWith("brand.") ? 0 : 3;
 }
@@ -624,6 +639,8 @@ function within(picked: ChatPicked, code: string, target: ChatTarget | null | un
     case "todo":
       return picked.target.dealId !== "" && target.dealId === picked.target.dealId;
     case "contact":
+      return target.brandIds.every((brandId) => picked.target.brandIds.includes(brandId));
+    case "watch":
       return target.brandIds.every((brandId) => picked.target.brandIds.includes(brandId));
   }
 }

@@ -377,14 +377,14 @@ class T1Presenter(
         recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
     override val contactCards: ContactCardActions get() = contactEditor.cards
-    override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope)
+    private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
         deals = ChatDeals({ this.repository }, brandNames, dealNames) { clock.nowMs() },
         todos = ChatTodos({ this.repository }, brandNames, dealNames, DealTodoController({ this.repository }, ::toSync)) { clock.nowMs() },
         found = ChatFound({ this.repository }, DealTodoController({ this.repository }, ::toSync), brandNames, dealNames, contactEditor.cards, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
-        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() },
+        sources = ChatSources({ this.repository }, { missyStep != null && foreground }, { openChatOrigin(it, this, notes::openWhenLoaded) }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }, watches = watches,
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
@@ -712,7 +712,7 @@ class T1Presenter(
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
-            dealPage = dealView,
+            dealPage = dealView, watches = repository?.watches?.watches?.value.orEmpty(),
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
             dealUpdates = updateCards,

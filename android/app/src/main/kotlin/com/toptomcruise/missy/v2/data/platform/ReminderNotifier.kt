@@ -10,13 +10,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import com.toptomcruise.missy.v2.WaitingMail
+import com.toptomcruise.missy.v2.WatchRule
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.MailNotice
 import com.toptomcruise.missy.v2.data.domain.MeetingPrepNotice
 import com.toptomcruise.missy.v2.data.domain.MorningNotice
+import com.toptomcruise.missy.v2.data.domain.WatchNotice
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import com.toptomcruise.missy.v2.data.reminder.MailReplyNotifier
 import com.toptomcruise.missy.v2.data.reminder.MeetingPrepNotifier
+import com.toptomcruise.missy.v2.data.watch.WatchNotifier
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
 /**
@@ -26,7 +29,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
  *
  * tag 固定是那一天：重貼只換內容、不再響一次。通知列上只留最新那一天的。
  */
-class ReminderNotifier(private val context: Context) : DueReminderNotifier, MailReplyNotifier, MeetingPrepNotifier {
+class ReminderNotifier(private val context: Context) : DueReminderNotifier, MailReplyNotifier, WatchNotifier, MeetingPrepNotifier {
     override fun notify(notice: MorningNotice) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -37,7 +40,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         )
         val tag = tagOf(notice.day)
         posted(manager).filter { it.tag != tag }.forEach { manager.cancel(it.tag, it.id) }
-        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null && notice.cancelledMeetings.isEmpty() }
+        val single = notice.due.singleOrNull()?.takeIf { notice.chase == null && notice.watchItems.isEmpty() && notice.cancelledMeetings.isEmpty() }
         val intent = Intent()
             .setClassName(context, NOTIFICATION_ENTRY)
             .setData(Uri.Builder().scheme("missy").authority("morning").appendPath(notice.day).build())
@@ -124,6 +127,52 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         manager.notify(tag, id, notification)
     }
 
+    /** 幫我盯著條件成立才貼（票 #434）：點開商機或首頁，鎖定畫面隱藏品牌名與內容。 */
+    override fun notifyWatch(watch: WatchRule) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_WATCH, "幫我盯著", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "你請 Missy 盯的事成立時提醒一次"
+                setShowBadge(true)
+            },
+        )
+        val tag = WatchNotice.keyOf(watch)
+        val id = tag.hashCode()
+        val intent = Intent()
+            .setClassName(context, NOTIFICATION_ENTRY)
+            .setData(Uri.Builder().scheme("missy").authority("watch").appendPath(watch.watchId).build())
+            .apply {
+                if (watch.brandId.isNotBlank() && watch.dealId.isNotBlank()) {
+                    putExtra(EXTRA_BRAND_ID, watch.brandId)
+                    putExtra(EXTRA_DEAL_ID, watch.dealId)
+                } else {
+                    putExtra(EXTRA_OPEN_HOME, true)
+                }
+            }
+        val open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = watch.triggerTitle.ifBlank { watch.brandName.ifBlank { "Missy 提醒" } }
+        val body = watch.triggerBody.ifBlank { watch.reminderText.ifBlank { "打開查看" } }
+        val icon = android.R.drawable.ic_dialog_info
+        val publicVersion = Notification.Builder(context, CHANNEL_WATCH)
+            .setSmallIcon(icon)
+            .setContentTitle("Missy 提醒")
+            .setContentText("打開查看你請 Missy 盯的事")
+            .setContentIntent(open)
+            .build()
+        val notification = Notification.Builder(context, CHANNEL_WATCH)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag, id, notification)
+    }
+
     /** 會前準備提醒（票 #435）：只在有答應過還沒做的事時才貼，鎖定畫面隱藏品牌名與內容。 */
     override fun notifyMeetingPrep(candidate: MeetingPrepNotice.Candidate) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -182,22 +231,28 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
     private class Text(val title: String, val line: String, val full: String = line)
 
     private fun textOf(notice: MorningNotice): Text {
-        val cancelledExtra = if (notice.cancelledMeetings.isEmpty()) "" else "\n" + notice.cancelledMeetings.joinToString("\n")
+        val watchLines = notice.watchItems.map { item ->
+            val who = item.brandName.ifBlank { item.triggerTitle.ifBlank { "提醒" } }
+            val detail = item.triggerBody.ifBlank { item.reminderText.ifBlank { item.triggerTitle } }
+            if (detail.isBlank()) who else "$who：$detail"
+        }
+        val extraLines = watchLines + notice.cancelledMeetings
+        val extraSuffix = if (extraLines.isEmpty()) "" else "\n" + extraLines.joinToString("\n")
         val chase = notice.chase
         if (chase != null) {
             val line = "${chase.brandName}：${chase.reason}"
             // 第一家那張卡本來就是今天到期的待辦時，上面已經講了。
             val others = notice.due.filter { it.todoId != chase.todoId }
             val more = if (others.isEmpty()) "" else "\n今天到期 ${numberWithUnit(others.size, "件")}${named(others.map { it.title }, "：")}"
-            return Text("今天先追 ${numberWithUnit(chase.count, "家")}", line, "$line\n${chase.nextStep}$more$cancelledExtra")
+            return Text("今天先追 ${numberWithUnit(chase.count, "家")}", line, "$line\n${chase.nextStep}$more$extraSuffix")
         }
-        if (notice.due.isEmpty() && notice.cancelledMeetings.isNotEmpty()) {
-            val first = notice.cancelledMeetings.first()
-            return Text("會議行程有異動", first, notice.cancelledMeetings.joinToString("\n"))
+        if (notice.due.isEmpty() && extraLines.isNotEmpty()) {
+            val title = if (watchLines.isEmpty()) "會議行程有異動" else "今天提醒"
+            return Text(title, extraLines.first(), extraLines.joinToString("\n"))
         }
-        notice.due.singleOrNull()?.let { return Text("今天到期", it.title, it.title + cancelledExtra) }
+        notice.due.singleOrNull()?.let { return Text("今天到期", it.title, it.title + extraSuffix) }
         val titles = named(notice.due.map { it.title }, "").ifEmpty { "有 ${numberWithUnit(notice.due.size, "件")}待辦今天到期" }
-        return Text("今天到期 ${numberWithUnit(notice.due.size, "件")}", titles, titles + cancelledExtra)
+        return Text("今天到期 ${numberWithUnit(notice.due.size, "件")}", titles, titles + extraSuffix)
     }
 
     /** 有短主題的列出來；模型沒給的不重複列通用句。 */
@@ -208,6 +263,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
 
     private fun publicTextOf(notice: MorningNotice): Text = when {
         notice.chase != null -> Text("今天先追", "打開看今天要追誰")
+        notice.due.isEmpty() && notice.watchItems.isNotEmpty() -> Text("今天提醒", "打開查看今天要提醒的事")
         notice.due.isEmpty() && notice.cancelledMeetings.isNotEmpty() -> Text("會議行程有異動", "打開查看最新安排")
         notice.due.size == 1 -> Text("今天到期", DueReminder.FALLBACK_TITLE)
         else -> Text("今天到期", "有幾件待辦今天到期")
@@ -225,6 +281,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier, Mail
         const val NOTIFICATION_ENTRY = "com.toptomcruise.missy.v2.NotificationEntry"
         private const val CHANNEL_ID = "due_reminder"
         private const val CHANNEL_MAIL_REPLY = "mail_reply"
+        private const val CHANNEL_WATCH = "watch_for_me"
         private const val CHANNEL_MEETING_PREP = "meeting_prep"
         private const val TAG_PREFIX = "morning:"
 

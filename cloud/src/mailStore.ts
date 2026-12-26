@@ -16,6 +16,7 @@ import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js
 import { MailRecordSchema, WaitingMailsResponseSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
+import { triggerMailWatches } from "./watches";
 import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
@@ -450,7 +451,7 @@ export function applyPendingMailAction(
   const dealId = dealOfBrand(sql, brandId);
   for (const target of relatedRows) {
     const targetMailId = textOf(target, "message_id");
-    sql.exec(
+    const inserted = sql.exec(
       `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       targetMailId,
@@ -464,6 +465,18 @@ export function applyPendingMailAction(
       textOf(target, "thread_id"),
       textOf(target, "summary"),
     );
+    if (inserted.rowsWritten > 0) {
+      triggerMailWatches(sql, {
+        brandId,
+        dealId,
+        senderName: textOf(target, "sender_name"),
+        senderEmail: textOf(target, "sender_email"),
+        receivedMs: Number(target["received_ms"]),
+        summary: textOf(target, "summary") || textOf(target, "excerpt"),
+        mailId: targetMailId,
+        nowMs,
+      });
+    }
   }
   if (normalizedSender === "") {
     sql.exec("DELETE FROM mail_pending WHERE message_id = ?", mailId);
@@ -660,12 +673,13 @@ export function recordJudgedMail(
     );
     return;
   }
-  sql.exec(
+  const dealId = dealOfBrand(sql, brandId);
+  const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     mail.id,
     brandId,
-    dealOfBrand(sql, brandId),
+    dealId,
     mail.senderEmail,
     senderName,
     mail.receivedMs,
@@ -675,6 +689,18 @@ export function recordJudgedMail(
     mail.threadId,
     summary,
   );
+  if (inserted.rowsWritten > 0) {
+    triggerMailWatches(sql, {
+      brandId,
+      dealId,
+      senderName,
+      senderEmail: mail.senderEmail,
+      receivedMs: mail.receivedMs,
+      summary: summary || excerpt,
+      mailId: mail.id,
+      nowMs: mail.receivedMs,
+    });
+  }
 }
 
 /**
