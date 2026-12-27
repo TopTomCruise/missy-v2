@@ -418,7 +418,6 @@ class ApiClient(
         withContext(Dispatchers.IO) { Receipt.newBuilder().also { ProtoJson.parseInto(postNew("/v1/recordings/$recordingId/private-deletion", bodyJson, "這個版本的雲端還不能刪私人通話"), it) }.build() }
     override suspend fun deleteDraft(recordingId: String, bodyJson: String): Receipt =
         withContext(Dispatchers.IO) { Receipt.newBuilder().also { ProtoJson.parseInto(postNew("/v1/recordings/$recordingId/draft-deletion", bodyJson, "這個版本的雲端還不能只刪草稿"), it) }.build() }
-
     override suspend fun getDraft(draftId: String): Draft = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/drafts/$draftId").get())
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
