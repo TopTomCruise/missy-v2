@@ -58,8 +58,22 @@ class HandoffProtocolTest {
     }
 
     @Test
-    fun `單段超過十分鐘整份拒收`() {
-        assertEquals("segment.durationMs", invalidReason(HandoffProtocol.parse(payload(segments = listOf(segment(1, 600_001))))))
+    fun `長通話單段超過十分鐘仍可解析，交由收件端本機分段`() {
+        val long = 2 * 60 * 60_000L + 3_000L
+        val handoff = ok(payload(segments = listOf(segment(1, long)), durationMs = long))
+
+        assertEquals(1, handoff.segments.size)
+        assertEquals(long, handoff.segments.single().durationMs)
+        assertEquals(long, handoff.durationMs)
+    }
+
+    @Test
+    fun `長通話超過可分段上限時回報超限，留下永久收據`() {
+        val tooLong = HandoffProtocol.MAX_SEGMENTS * HandoffProtocol.MAX_SEGMENT_MS + 1
+        assertEquals(
+            HandoffIntake.REASON_TOO_MANY_SEGMENTS,
+            invalidReason(HandoffProtocol.parse(payload(segments = listOf(segment(1, tooLong)), durationMs = tooLong))),
+        )
     }
 
     @Test
@@ -151,10 +165,11 @@ class HandoffProtocolTest {
         name: String? = "客戶",
         channelLayout: String = "MONO_MIXED",
         segments: List<String> = listOf(segment(1, 600_000), segment(2, 600_000)),
+        durationMs: Long? = null,
     ): String = buildString {
         append('{')
         append(""""schemaVersion":1,"protocol":1,"kind":"$kind","handoffId":"hnd_20261218_abc",""")
-        append(""""sourceKind":"PHONE_INCOMING","occurredAt":"$occurred","durationMs":1200000,""")
+        append(""""sourceKind":"PHONE_INCOMING","occurredAt":"$occurred","durationMs":${durationMs ?: 1200000},""")
         if (kind == "AUDIO") {
             append(""""direction":"INCOMING","phoneNumber":"$phone","callerName":"$name",""")
             append(""""audioSides":"BOTH","complete":true,""")

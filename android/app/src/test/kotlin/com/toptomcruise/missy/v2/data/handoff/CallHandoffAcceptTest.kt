@@ -153,6 +153,45 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         )
     }
 
+
+    @Test
+    fun `長通話交接進來本機自動切成多段並只排一次處理`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val duration = 15 * 60_000L
+        val longHandoff = handoff(
+            handoffId = "hnd_accept_long",
+            source = HandoffSource.LINE_CALL,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+
+        val first = stored(
+            account.repository.acceptCallHandoff(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) },
+        )
+
+        val session = account.vault.session(first.recordingId)
+        assertNotNull("長通話要建立一場錄音", session)
+        assertEquals(duration, session!!.duration_ms)
+        assertEquals(2L, session.segment_count)
+        val processing = runBlocking {
+            withTimeout(10_000) { account.repository.processing(first.recordingId).first() }
+        }
+        assertEquals(2, processing.segmentsTotal)
+        assertTrue(processing.segmentStates.all { it == ProcessingCoordinator.PHASE_LOCAL })
+        assertEquals(1, queuedProcessing(first.recordingId).count { it.state == WorkInfo.State.ENQUEUED })
+
+        val again = stored(
+            account.repository.acceptCallHandoff(longHandoff) { _: String -> throw AssertionError("重送不應再讀原檔") },
+        )
+        assertTrue(again.duplicate)
+        assertEquals(first.recordingId, again.recordingId)
+        assertEquals(2, account.vault.segments(first.recordingId).size)
+        assertEquals(1, queuedProcessing(first.recordingId).count { it.state == WorkInfo.State.ENQUEUED })
+    }
+
     private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
         assertTrue("預期收下：$result", result is CallHandoffResult.Stored)
         return result as CallHandoffResult.Stored

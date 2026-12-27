@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
-import com.toptomcruise.missy.v2.MissyApp
+import com.toptomcruise.missy.v2.ContainerOwner
 import com.toptomcruise.missy.v2.data.account.AccountData
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
@@ -45,7 +45,7 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
         }, "missy-handoff").start()
     }
 
-    private fun handleHandoff(context: Context, payload: String?) {
+    internal fun handleHandoff(context: Context, payload: String?) {
         // 助手重送與第一次可能同時到：檢查收據、複製、寫入不能交錯。
         synchronized(RecorderHandoffReceiver::class.java) {
             when (val step = HandoffIntake.of(payload)) {
@@ -134,7 +134,7 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
             .onFailure { Log.w(TAG, "handoff: 回覆送不出去（${it.javaClass.simpleName}）") }
     }
 
-    private fun container(context: Context) = (context.applicationContext as? MissyApp)?.container
+    private fun container(context: Context) = (context.applicationContext as? ContainerOwner)?.container
 
     private companion object {
         const val TAG = "MissyHandoff"

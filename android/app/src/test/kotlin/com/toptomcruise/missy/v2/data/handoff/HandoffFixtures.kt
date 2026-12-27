@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.handoff
 
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
 
 /** 測試共用：小 app 真的會送出的那一種交接與它的 WAV bytes。 */
@@ -47,6 +48,112 @@ internal object HandoffFixtures {
                 """{"sequence":$it,"durationMs":1000,"uri":"${segmentUri(handoffId, it)}"}"""
             },
         )
+        append("]}")
+    }
+
+
+    /** 合成的 16 kHz 單聲道／雙聲道 16-bit WAV 標頭；長音檔只靠標頭與串流，不把整份放進記憶體。 */
+    fun wavHeader(dataBytes: Long, channels: Int = 1): ByteArray {
+        require(dataBytes in 1..(Int.MAX_VALUE - 44)) { "合成的 WAV 太大：$dataBytes" }
+        val header = ByteArray(44)
+        fun put(at: Int, text: String) = text.forEachIndexed { i, c -> header[at + i] = c.code.toByte() }
+        fun int(at: Int, value: Int) {
+            header[at] = (value and 0xff).toByte()
+            header[at + 1] = ((value shr 8) and 0xff).toByte()
+            header[at + 2] = ((value shr 16) and 0xff).toByte()
+            header[at + 3] = ((value shr 24) and 0xff).toByte()
+        }
+        fun short(at: Int, value: Int) {
+            header[at] = (value and 0xff).toByte()
+            header[at + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        put(0, "RIFF")
+        int(4, (36 + dataBytes).toInt())
+        put(8, "WAVEfmt ")
+        int(16, 16)
+        short(20, 1)
+        short(22, channels)
+        int(24, 16_000)
+        int(28, 16_000 * channels * 2)
+        short(32, channels * 2)
+        short(34, 16)
+        put(36, "data")
+        int(40, dataBytes.toInt())
+        return header
+    }
+
+    /** 每個 32,000-byte 區塊填入固定值；測試可從位置驗證段與段之間沒有錯位、尾段沒被丟掉。 */
+    fun syntheticBlockValue(blockIndex: Long): Byte = (((blockIndex % 250) + 1).toInt()).toByte()
+
+    class SyntheticWavStream(private val durationMs: Long, private val channels: Int = 1) : InputStream() {
+        private val header = wavHeader(durationMs * 32 * channels, channels)
+        private val dataBytes = durationMs * 32 * channels
+        private var headerPos = 0
+        private var dataPos = 0L
+        private var blockIndex = -1L
+        private val block = ByteArray(32_000)
+
+        override fun read(): Int {
+            val one = ByteArray(1)
+            val got = read(one, 0, 1)
+            return if (got < 0) -1 else one[0].toInt() and 0xff
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (headerPos < header.size) {
+                val take = minOf(len, header.size - headerPos)
+                System.arraycopy(header, headerPos, b, off, take)
+                headerPos += take
+                return take
+            }
+            if (dataPos >= dataBytes) return -1
+            val blockAt = dataPos / 32_000
+            val offset = (dataPos % 32_000).toInt()
+            if (blockAt != blockIndex) {
+                block.fill(syntheticBlockValue(blockAt))
+                blockIndex = blockAt
+            }
+            val take = minOf(len.toLong(), (32_000 - offset).toLong(), dataBytes - dataPos).toInt()
+            System.arraycopy(block, offset, b, off, take)
+            dataPos += take
+            return take
+        }
+    }
+
+    /** 讀到指定 byte 數後丟 IOException，模擬切段中途來源被系統斷掉。 */
+    class FailingInputStream(private val delegate: InputStream, private val failAfter: Long) : InputStream() {
+        private var read = 0L
+
+        override fun read(): Int {
+            val one = ByteArray(1)
+            val got = read(one, 0, 1)
+            return if (got < 0) -1 else one[0].toInt() and 0xff
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (read >= failAfter) throw IOException("simulated mid-handoff read failure")
+            val room = (failAfter - read).coerceAtMost(len.toLong()).toInt()
+            val got = delegate.read(b, off, room)
+            if (got > 0) read += got
+            return got
+        }
+    }
+
+    /** 助手交來的單一長音檔交接：沿用既有多段格式，只有一段且時長等於實際長度。 */
+    fun longPayload(
+        handoffId: String,
+        durationMs: Long,
+        complete: Boolean = true,
+        source: HandoffSource = HandoffSource.LINE_CALL,
+    ): String = buildString {
+        append('{')
+        append("\"schemaVersion\":1,\"protocol\":1,\"kind\":\"AUDIO\",\"handoffId\":\"$handoffId\",")
+        append("\"sourceKind\":\"${source.name}\",\"occurredAt\":\"2026-12-18T06:00:00Z\",")
+        append("\"durationMs\":$durationMs,\"direction\":\"INCOMING\",")
+        append("\"phoneNumber\":null,\"callerName\":null,\"audioSides\":\"BOTH\",\"complete\":$complete,")
+        append("\"channelLayout\":\"MONO_MIXED\",\"segments\":[")
+        append("""{"sequence":1,"durationMs":$durationMs,"uri":"${segmentUri(handoffId, 1)}"}""")
         append("]}")
     }
 
