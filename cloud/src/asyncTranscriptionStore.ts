@@ -33,8 +33,12 @@ import { maybeNum, maybeText, num, text } from "./rows";
 import {
   initialPollDelayMs,
   segmentReplayDecision,
+  transcriptionActionDecision,
   transcriptionJobState,
   type AsyncDraftContext,
+  type AsyncJobAction,
+  type AsyncJobDecision,
+  type AsyncJobGuardInput,
 } from "./asyncTranscriptionRules";
 
 type Row = Record<string, unknown>;
@@ -113,6 +117,28 @@ function jobRow(sql: SqlExecutor, recordingId: string): Row | undefined {
   return sql.exec("SELECT * FROM transcription_job WHERE recording_id = ?", recordingId).toArray()[0] as Row | undefined;
 }
 
+function transcriptionGuardSnapshot(sql: SqlExecutor, recordingId: string): AsyncJobGuardInput {
+  const job = jobRow(sql, recordingId);
+  const deleted = isPrivatelyDeleted(sql, recordingId);
+  if (job === undefined) {
+    return { expired: false, jobFailure: 0, segmentStates: [], draftId: "", confirmed: false, deleted };
+  }
+  const segments = sql.exec("SELECT state FROM segment WHERE recording_id = ?", recordingId).toArray() as Row[];
+  return {
+    expired: num(job, "expired") === 1,
+    jobFailure: num(job, "job_failure"),
+    segmentStates: segments.map((segment) => num(segment, "state")),
+    draftId: maybeText(job, "draft_id") ?? "",
+    confirmed: maybeText(job, "confirmed_at") !== null,
+    deleted,
+  };
+}
+
+/** 所有轉錄入口共用的狀態轉換守門；實際決策在 asyncTranscriptionRules。 */
+export function transcriptionTransition(sql: SqlExecutor, recordingId: string, action: AsyncJobAction): AsyncJobDecision {
+  return transcriptionActionDecision(transcriptionGuardSnapshot(sql, recordingId), action);
+}
+
 function jobState(sql: SqlExecutor, recordingId: string, row: Row, segments: readonly Row[]): JobState {
   const name = transcriptionJobState({
     expired: num(row, "expired") === 1,
@@ -187,6 +213,12 @@ export function pullTranscriptionJson(sql: SqlExecutor, workspaceId: WorkspaceId
   const state = jobState(sql, recording, job, segments);
   const draftId = state === TranscriptionJobState.EXPIRED ? "" : maybeText(job, "draft_id") ?? "";
   const failure = jobFailureOf(job, segments);
+  const terminal =
+    state === TranscriptionJobState.EXPIRED ||
+    state === TranscriptionJobState.COMPLETED ||
+    state === TranscriptionJobState.PARTIAL ||
+    state === TranscriptionJobState.FAILED;
+  const visibleTranscripts = terminal ? [] : transcriptRows;
   return JSON.stringify(
     toJson(
       TranscriptionPullResponseSchema,
@@ -194,7 +226,7 @@ export function pullTranscriptionJson(sql: SqlExecutor, workspaceId: WorkspaceId
         workspaceId,
         recordingId: recording,
         state,
-        transcripts: transcriptRows.map((row) => {
+        transcripts: visibleTranscripts.map((row) => {
           const parts = parseSegments(text(row, "segments_json"));
           return create(PendingTranscriptSchema, {
             index: num(row, "idx"),
@@ -234,6 +266,16 @@ export function confirmTranscriptionJson(
   if (request.draftId !== draftId) {
     throw ApiError.conflict("草稿還沒拉回本機或編號不符，先拉回並儲存草稿再確認");
   }
+  const decision = transcriptionTransition(sql, recording, "confirm");
+  if (decision === "noop") {
+    return JSON.stringify(
+      toJson(
+        ConfirmTranscriptionResponseSchema,
+        create(ConfirmTranscriptionResponseSchema, { recordingId: recording, clearedSegments: 0, draftConfirmed: true }),
+      ),
+    );
+  }
+  if (decision !== "allow") throw ApiError.conflict("這場錄音的轉寫已結束，不能再確認");
   const rows = sql.exec("SELECT idx FROM pending_transcript WHERE recording_id = ? ORDER BY idx", recording).toArray() as Row[];
   const requested = request.segmentIndices.length === 0 ? null : new Set(request.segmentIndices.map((index) => Math.trunc(index)));
   let cleared = 0;
@@ -302,6 +344,9 @@ export function claimSegmentUpload(
   if (existing !== undefined && replay === "conflict") {
     throw ApiError.conflict("這一段已經有不同內容，請用原本的音檔重送");
   }
+  if (transcriptionTransition(sql, input.recordingId, "resend") !== "allow") {
+    throw ApiError.conflict("這場錄音的轉寫已結束，不能再上傳或重送");
+  }
   const declared = parseDraftContext(input.draftContextJson);
   const expectedCount = declared?.segmentCount ?? 0;
   sql.exec(
@@ -361,6 +406,7 @@ export function claimSegmentUpload(
 }
 
 export function releaseSegmentClaim(sql: SqlExecutor, recordingId: string, index: number): void {
+  if (transcriptionTransition(sql, recordingId, "resend") !== "allow") return;
   sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ? AND state = 'submitting'", recordingId, index);
   sql.exec("DELETE FROM segment WHERE recording_id = ? AND idx = ? AND state = ?", recordingId, index, SegmentState.UPLOADED);
   const left = sql.exec("SELECT COUNT(*) AS count FROM segment WHERE recording_id = ?", recordingId).one() as Row;
@@ -379,6 +425,11 @@ export function completeSegmentSubmission(
       | { readonly ok: false; readonly failure: TranscriptionFailure };
   },
 ): string {
+  if (transcriptionTransition(sql, input.recordingId, "resend") !== "allow") {
+    const existing = segmentRow(sql, input.recordingId, input.index);
+    if (existing !== undefined) return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    throw ApiError.notFound("找不到這段錄音");
+  }
   if (input.outcome.ok) {
     sql.exec(
       `UPDATE async_transcription_job SET transcription_id = ?, file_id = ?, state = 'active', quota_day = ?, reserved_ms = ?,
@@ -426,6 +477,11 @@ export function failSegmentClaim(
   failure: TranscriptionFailure,
   nowIso: string,
 ): string {
+  if (transcriptionTransition(sql, recordingId, "resend") !== "allow") {
+    const existing = segmentRow(sql, recordingId, index);
+    if (existing !== undefined) return segmentJson(workspaceId, recordingId, index, existing);
+    throw ApiError.notFound("找不到這段錄音");
+  }
   sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
   const existing = segmentRow(sql, recordingId, index);
   const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + 1;
@@ -463,6 +519,11 @@ export function recordLegacySegment(
     readonly nowIso: string;
   },
 ): string {
+  if (transcriptionTransition(sql, input.recordingId, "resend") !== "allow") {
+    const existing = segmentRow(sql, input.recordingId, input.index);
+    if (existing !== undefined) return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    throw ApiError.conflict("這場錄音的轉寫已結束，不能再上傳或重送");
+  }
   sql.exec(
     "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at, updated_at) VALUES (?, ?, ?, ?)",
     input.recordingId,
@@ -509,9 +570,15 @@ export function recordLegacySegment(
  * 手機按「再試一次」時，雲端只重開一次額度／草稿失敗的任務；私人刪除、已撤銷（在 DO authorize 擋）、
  * 已過期或已有草稿都不重開，重複呼叫第二次也因 job_failure 已清或 draft_id 已寫而不再動作。
  */
-export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
+export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, nowIso: string, action: "expire" | "retry" = "expire"): boolean {
+  const decision = transcriptionTransition(sql, recordingId, action);
   const job = jobRow(sql, recordingId);
   if (job === undefined) return false;
+  if (decision !== "allow") {
+    // 終態不轉成 EXPIRED；但已到期的暫存正文仍要清掉，不能讓正文越界留存。
+    sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+    return false;
+  }
   const jobExpires = maybeText(job, "expires_at");
   const jobDue = num(job, "expired") === 1 || (jobExpires !== null && jobExpires <= nowIso);
   if (jobDue) {
@@ -532,10 +599,10 @@ export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, now
 }
 
 export function prepareDraftRetry(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
-  if (isPrivatelyDeleted(sql, recordingId)) return false;
   const job = jobRow(sql, recordingId);
   if (job === undefined) return false;
-  if (expireTranscriptIfDue(sql, recordingId, nowIso)) return false;
+  if (transcriptionTransition(sql, recordingId, "retry") !== "allow") return false;
+  if (expireTranscriptIfDue(sql, recordingId, nowIso, "retry")) return false;
   if (num(job, "expired") === 1) return false;
   if ((maybeText(job, "draft_id") ?? "").length > 0) return false;
   if (num(job, "job_failure") !== TranscriptionFailure.DRAFT_UNAVAILABLE) return false;

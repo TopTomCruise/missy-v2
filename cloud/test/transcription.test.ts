@@ -871,6 +871,130 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     } finally { spy.mockRestore(); }
   });
 
+  it("review486 confirmed stays completed past TTL", async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w), app = makeApp();
+    await uploadSegments(app, token, RECORDING, 1, { headers: DRAFT_HEADERS });
+    await runWorkspaceAlarm(w);
+    const pull = () => pullTranscription(app, token, RECORDING);
+    const { draftId } = (await pull()).body;
+    const ack = await call(app, "POST", "/v1/recordings/" + RECORDING + "/transcription/confirm",
+      { token, json: { draftId, segmentIndices: [0] } });
+    expect(ack.body.draftConfirmed).toBe(true);
+    expect((await pull()).body.state).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_, state) => {
+      state.storage.sql.exec("UPDATE transcription_job SET expires_at = ? WHERE expires_at IS NOT NULL",
+        new Date(Date.now() - 1000).toISOString());
+    });
+    const status = async () => (await call(app, "GET", "/v1/recordings/" + RECORDING + "/transcription", { token })).body.state;
+    expect(await status()).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    const after = await pull();
+    expect(after.body.transcripts).toHaveLength(0);
+    expect.soft(await status()).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    expect(after.body.state).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+  });
+
+  it("review486 terminal completed absorbs pull/retry/alarm/resend/confirm without charging", async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w);
+    const calls = { submit: 0, poll: 0, discard: 0 };
+    const base = createFakeProviders({ llm: { usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } } });
+    let drafts = 0;
+    const providers: Providers = {
+      ...base,
+      stt: countedStt(base.stt, calls),
+      llm: { ...base.llm, draft: async (input) => { drafts += 1; return base.llm.draft(input); } },
+    };
+    const app = makeApp({ providers });
+    await uploadSegments(app, token, RECORDING, 1, { headers: DRAFT_HEADERS });
+    await runWorkspaceAlarm(w);
+    const pulled = await pullTranscription(app, token, RECORDING);
+    const draftId = pulled.body.draftId;
+    expect((await call(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, { token, json: { draftId, segmentIndices: [0] } })).status).toBe(200);
+    const quotaBefore = await quotaUsage();
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_, state) => {
+      state.storage.sql.exec("UPDATE transcription_job SET expires_at = ? WHERE recording_id = ?", new Date(Date.now() - 1000).toISOString(), RECORDING);
+    });
+    const ordinary = await pullTranscription(app, token, RECORDING);
+    expect(ordinary.body.state).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    expect(ordinary.body.transcripts).toHaveLength(0);
+    const retried = await call(app, "GET", `/v1/recordings/${RECORDING}/transcription/pull`, { token, headers: { "x-retry-transcription": "1" } });
+    expect(retried.body.state).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    expect(retried.body.transcripts ?? []).toHaveLength(0);
+    await runWorkspaceAlarm(w);
+    const sameDigest = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, { token, raw: audioWith("again"), headers: { ...segmentHeaders(0), ...DRAFT_HEADERS } });
+    expect(sameDigest.status).toBe(202);
+    const newSegment = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, { token, raw: audioWith("new"), headers: { ...segmentHeaders(1, "sha256_seg_1"), ...DRAFT_HEADERS } });
+    expect(newSegment.status).toBe(409);
+    const ack = await call<{ clearedSegments: number; draftConfirmed: boolean }>(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, { token, json: { draftId, segmentIndices: [0] } });
+    expect(ack.status).toBe(200);
+    expect(ack.body.clearedSegments ?? 0).toBe(0);
+    expect(ack.body.draftConfirmed).toBe(true);
+    expect((await call<{ state: string }>(app, "GET", `/v1/recordings/${RECORDING}/transcription`, { token })).body.state).toBe("TRANSCRIPTION_JOB_STATE_COMPLETED");
+    expect(calls.submit).toBe(1);
+    expect(drafts).toBe(1);
+    expect(await quotaUsage()).toEqual(quotaBefore);
+  });
+
+  it("review486 terminal expired absorbs pull/retry/alarm/resend/confirm without model or charge", async () => {
+    const w = uniqueWorkspace(), token = await tokenFor(w);
+    const calls = { submit: 0, poll: 0, discard: 0 };
+    const base = createFakeProviders();
+    let drafts = 0;
+    const app = makeApp({
+      providers: {
+        ...base,
+        stt: countedStt(base.stt, calls),
+        llm: { ...base.llm, draft: async (input) => { drafts += 1; return base.llm.draft(input); } },
+      },
+    });
+    await uploadSegments(app, token, RECORDING, 1, { headers: DRAFT_HEADERS });
+    await runWorkspaceAlarm(w);
+    const beforeExpiry = await pullTranscription(app, token, RECORDING);
+    const draftId = beforeExpiry.body.draftId;
+    const quotaBefore = await quotaUsage();
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_, state) => {
+      const past = new Date(Date.now() - 1000).toISOString();
+      state.storage.sql.exec("UPDATE pending_transcript SET expires_at = ? WHERE recording_id = ?", past, RECORDING);
+      state.storage.sql.exec("UPDATE transcription_job SET expires_at = ? WHERE recording_id = ?", past, RECORDING);
+    });
+    await runWorkspaceAlarm(w);
+    expect((await pullTranscription(app, token, RECORDING)).body.state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    const ordinary = await pullTranscription(app, token, RECORDING);
+    expect(ordinary.body.state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    expect(ordinary.body.transcripts).toHaveLength(0);
+    const retried = await call(app, "GET", `/v1/recordings/${RECORDING}/transcription/pull`, { token, headers: { "x-retry-transcription": "1" } });
+    expect(retried.body.state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    expect(retried.body.transcripts ?? []).toHaveLength(0);
+    await runWorkspaceAlarm(w);
+    const sameDigest = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, { token, raw: audioWith("again"), headers: { ...segmentHeaders(0), ...DRAFT_HEADERS } });
+    expect(sameDigest.status).toBe(202);
+    const newSegment = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, { token, raw: audioWith("new"), headers: { ...segmentHeaders(1, "sha256_seg_1"), ...DRAFT_HEADERS } });
+    expect(newSegment.status).toBe(409);
+    const ack = await call(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, { token, json: { draftId, segmentIndices: [0] } });
+    expect(ack.status).toBe(409);
+    expect((await call<{ state: string }>(app, "GET", `/v1/recordings/${RECORDING}/transcription`, { token })).body.state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    expect(calls.submit).toBe(1);
+    expect(drafts).toBe(1);
+    expect(await quotaUsage()).toEqual(quotaBefore);
+  });
+
+  it("review486 terminal failed absorbs ordinary pull/alarm/resend/confirm without model or charge", async () => {
+    const { w, draft, app, token } = await failed486();
+    const quotaBefore = await quotaUsage();
+    const ordinary = await pullTranscription(app, token, RECORDING);
+    expect(ordinary.body.state).toBe("TRANSCRIPTION_JOB_STATE_FAILED");
+    expect(ordinary.body.transcripts ?? []).toHaveLength(0);
+    await runWorkspaceAlarm(w);
+    const sameDigest = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, { token, raw: audioWith("again"), headers: { ...segmentHeaders(0), ...DRAFT_HEADERS } });
+    expect(sameDigest.status).toBe(202);
+    const newSegment = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, { token, raw: audioWith("new"), headers: { ...segmentHeaders(1, "sha256_seg_1"), ...DRAFT_HEADERS } });
+    expect(newSegment.status).toBe(409);
+    const ack = await call(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, { token, json: { draftId: "draft_missing", segmentIndices: [0] } });
+    expect(ack.status).toBe(409);
+    expect((await call<{ state: string }>(app, "GET", `/v1/recordings/${RECORDING}/transcription`, { token })).body.state).toBe("TRANSCRIPTION_JOB_STATE_FAILED");
+    expect(draft).toHaveBeenCalledTimes(0);
+    expect(await quotaUsage()).toEqual(quotaBefore);
+  });
+
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);

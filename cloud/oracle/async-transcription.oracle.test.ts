@@ -8,7 +8,10 @@ import {
   pollBudgetExhausted,
   pollRetryDelayMs,
   segmentReplayDecision,
+  transcriptionActionDecision,
   transcriptionJobState,
+  type AsyncJobAction,
+  type AsyncJobDecision,
   type AsyncJobStateName,
   type SegmentReplayDecision,
 } from "../src/asyncTranscriptionRules";
@@ -180,6 +183,162 @@ oracleProperty<RetryHistory, number>({
       differs("pollsPerformed", RETRY_LAW, observed(trace, "pollsPerformed"), expected, "輪詢次數沒有 5 次上限") ??
       differs("draftAttempts", RETRY_LAW, observed(trace, "draftAttempts"), referenceDraftAttempts(history.draftFailures), "草稿重試沒有 3 次上限") ??
       differs("delaysMonotonic", RETRY_LAW, observed(trace, "delaysMonotonic"), true, "重試延遲不是有界遞增") ??
+      pass
+    );
+  },
+});
+
+type LifecycleAction = Extract<AsyncJobAction, "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete">;
+type LifecycleStateName = AsyncJobStateName | "DELETED";
+
+interface LifecycleHistory {
+  readonly initial: JobHistory;
+  readonly deleted: boolean;
+  readonly actions: readonly LifecycleAction[];
+}
+
+interface LifecycleStep {
+  readonly action: LifecycleAction;
+  readonly decision: AsyncJobDecision;
+  readonly state: LifecycleStateName;
+  readonly settlements: number;
+}
+
+interface LifecycleExpectation {
+  readonly steps: readonly LifecycleStep[];
+  readonly finalState: LifecycleStateName;
+  readonly settlements: number;
+}
+
+const lifecycleHistoryArb: fc.Arbitrary<LifecycleHistory> = fc.record({
+  initial: jobArb,
+  deleted: fc.boolean(),
+  actions: fc.array(
+    fc.constantFrom<LifecycleAction>("pull", "confirm", "alarm", "expire", "logout", "resend", "delete"),
+    { minLength: 1, maxLength: 8 },
+  ),
+});
+
+function referenceLifecycleState(history: JobHistory, deleted: boolean): LifecycleStateName {
+  return deleted ? "DELETED" : referenceJobState(history);
+}
+
+/** 參考模型：終態吸收所有入口；只有隱私刪除能進 DELETED，段落失敗只允許同 digest 重送恢復。 */
+function referenceLifecycleStep(
+  current: JobHistory,
+  deleted: boolean,
+  action: LifecycleAction,
+): { readonly decision: AsyncJobDecision; readonly next: JobHistory; readonly deleted: boolean; readonly settlement: number } {
+  const state = referenceLifecycleState(current, deleted);
+  if (action === "logout") return { decision: "noop", next: current, deleted, settlement: 0 };
+  if (action === "delete") {
+    return deleted
+      ? { decision: "noop", next: current, deleted, settlement: 0 }
+      : { decision: "allow", next: current, deleted: true, settlement: 0 };
+  }
+  if (deleted) return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
+  if (state === "COMPLETED" || state === "PARTIAL") {
+    return { decision: action === "pull" || action === "confirm" ? "noop" : "block", next: current, deleted, settlement: 0 };
+  }
+  if (state === "EXPIRED") {
+    return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
+  }
+  if (state === "FAILED") {
+    if (current.jobFailure === 0 && current.draftId.length === 0 && action === "resend") {
+      return {
+        decision: "allow",
+        next: { ...current, segmentStates: current.segmentStates.map((segment) => (segment === 4 ? 3 : segment)) },
+        deleted,
+        settlement: 0,
+      };
+    }
+    return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
+  }
+  if (action === "confirm") {
+    if (state !== "WAITING_PULL") return { decision: "block", next: current, deleted, settlement: 0 };
+    return { decision: "allow", next: { ...current, confirmed: true }, deleted, settlement: 0 };
+  }
+  if (action === "resend") return { decision: "allow", next: current, deleted, settlement: 0 };
+  if (action === "expire") {
+    return { decision: "allow", next: { ...current, expired: true }, deleted, settlement: current.expired ? 0 : 1 };
+  }
+  if (action === "alarm") {
+    if (state === "ACTIVE" && current.draftId.length === 0 && current.jobFailure === 0 && !current.segmentStates.includes(4)) {
+      return { decision: "allow", next: { ...current, draftId: "draft_abc" }, deleted, settlement: 0 };
+    }
+    return { decision: "allow", next: current, deleted, settlement: 0 };
+  }
+  return { decision: "allow", next: current, deleted, settlement: 0 };
+}
+
+function referenceLifecycle(history: LifecycleHistory): LifecycleExpectation {
+  let current = history.initial;
+  let deleted = history.deleted;
+  let settlements = 0;
+  const steps: LifecycleStep[] = [];
+  for (const action of history.actions) {
+    const step = referenceLifecycleStep(current, deleted, action);
+    current = step.next;
+    deleted = step.deleted;
+    settlements += step.settlement;
+    steps.push({
+      action,
+      decision: step.decision,
+      state: referenceLifecycleState(current, deleted),
+      settlements,
+    });
+  }
+  return { steps, finalState: referenceLifecycleState(current, deleted), settlements };
+}
+
+function runLifecycleProduction(history: LifecycleHistory): LifecycleExpectation {
+  let current = history.initial;
+  let deleted = history.deleted;
+  let settlements = 0;
+  const steps: LifecycleStep[] = [];
+  for (const action of history.actions) {
+    const decision = transcriptionActionDecision({ ...current, deleted }, action);
+    const beforeState = referenceLifecycleState(current, deleted);
+    if (decision === "allow") {
+      if (action === "delete") deleted = true;
+      else if (action === "confirm") current = { ...current, confirmed: true };
+      else if (action === "expire") {
+        if (!current.expired) settlements += 1;
+        current = { ...current, expired: true };
+      } else if (action === "alarm") {
+        if (beforeState === "ACTIVE" && current.draftId.length === 0 && current.jobFailure === 0 && !current.segmentStates.includes(4)) {
+          current = { ...current, draftId: "draft_abc" };
+        }
+      } else if (action === "resend" && beforeState === "FAILED") {
+        current = { ...current, segmentStates: current.segmentStates.map((segment) => (segment === 4 ? 3 : segment)) };
+      }
+    }
+    steps.push({ action, decision, state: referenceLifecycleState(current, deleted), settlements });
+  }
+  return { steps, finalState: referenceLifecycleState(current, deleted), settlements };
+}
+
+const LIFECYCLE_LAW =
+  "For every 任意初始狀態與任意順序的拉回、確認、排程、到期、登出、重送、刪除：已確認／已完成／已過期／整場失敗／已刪除終態不被其他入口改變，也不能再結算額度；刪除是唯一可進 DELETED 的入口且之後吸收所有動作；可重試段落失敗只允許同 digest 重送恢復；額度最多結算一次。";
+const LIFECYCLE_AUTHORITY = "票 #486 狀態機「狀態只能往前走、終態不可復活」與配額結算至多一次。";
+const LIFECYCLE_LIMITS = "只驗共用的轉換決策函式與記憶體參考模型；實際 SQLite／HTTP 入口由 cloud/test/transcription.test.ts 驗。";
+
+oracleProperty<LifecycleHistory, LifecycleExpectation>({
+  id: "transcription.terminal-state-absorbing",
+  law: { statement: LIFECYCLE_LAW, authority: LIFECYCLE_AUTHORITY, limits: LIFECYCLE_LIMITS },
+  histories: { arbitrary: lifecycleHistoryArb, runs: 160, fixedSeeds: [1, 7, 19] },
+  model: referenceLifecycle,
+  driver(history, observe) {
+    const result = runLifecycleProduction(history);
+    observe("steps", result.steps);
+    observe("finalState", result.finalState);
+    observe("settlements", result.settlements);
+  },
+  check(_history, trace, expected) {
+    return (
+      differs("steps", LIFECYCLE_LAW, observed(trace, "steps"), expected.steps, "終態被後續入口改變或決策不一致") ??
+      differs("finalState", LIFECYCLE_LAW, observed(trace, "finalState"), expected.finalState, "最終狀態不穩") ??
+      differs("settlements", LIFECYCLE_LAW, observed(trace, "settlements"), expected.settlements, "額度結算次數不一致") ??
       pass
     );
   },

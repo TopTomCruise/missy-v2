@@ -6,7 +6,6 @@ import type { Env } from "./env";
 import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
 import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
 import type { SqlExecutor } from "./migrations";
-import { isPrivatelyDeleted, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import type { Providers } from "./providers/index";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
@@ -14,7 +13,7 @@ import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type Plan
 import type { PlanBrand, PlanDeal } from "./providers/llm";
 import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
-import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow } from "./asyncTranscriptionStore";
+import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow, transcriptionTransition } from "./asyncTranscriptionStore";
 import {
   INITIAL_POLL_DELAY_MS,
   MAX_DRAFT_ATTEMPTS,
@@ -105,6 +104,29 @@ async function settleAudio(deps: AsyncRunDeps, day: string, reservedMs: number, 
   await directory.settle({ day, audioMsDelta: delta });
 }
 
+async function settleAudioOnce(
+  deps: AsyncRunDeps,
+  recordingId: string,
+  index: number,
+  day: string,
+  reservedMs: number,
+  actualMs: number | null,
+): Promise<void> {
+  if (day.length === 0 || actualMs === null) return;
+  const delta = actualMs - reservedMs;
+  if (delta === 0) return;
+  const claimed = deps.transaction(() => {
+    const row = deps.sql
+      .exec("SELECT settled FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index)
+      .toArray()[0] as Row | undefined;
+    if (row === undefined || num(row, "settled") === 1) return false;
+    deps.sql.exec("UPDATE async_transcription_job SET settled = 1 WHERE recording_id = ? AND idx = ?", recordingId, index);
+    return true;
+  });
+  if (!claimed) return;
+  await settleAudio(deps, day, reservedMs, actualMs);
+}
+
 async function settleTokens(deps: AsyncRunDeps, day: string, reservedTokens: number, actualTokens: number | null): Promise<void> {
   if (day.length === 0) return;
   const delta = (actualTokens ?? 0) - reservedTokens;
@@ -151,6 +173,10 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
   for (const row of stale) {
     const recordingId = text(row, "recording_id");
     const index = num(row, "idx");
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     deps.transaction(() => {
       sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
       const existing = segmentRow(sql, recordingId, index);
@@ -174,6 +200,10 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
   for (const row of active) {
     const recordingId = text(row, "recording_id") as RecordingId;
     const index = num(row, "idx");
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     const transcriptionId = maybeText(row, "transcription_id");
     const fileId = maybeText(row, "file_id");
     if (transcriptionId === null || fileId === null) {
@@ -205,7 +235,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       cleanup: ledger,
     });
     const pollsMade = num(row, "polls") + 1;
-    if (isPrivatelyDeleted(sql, recordingId)) {
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
       if (polled.kind !== "completed") {
         await deps.providers.stt.discard({
           workspaceId: deps.workspaceId,
@@ -237,7 +267,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           endMs: num(segment, "end_ms"),
           cleanup: ledger,
         });
-        await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), null);
+        await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), null);
+        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+          deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+          continue;
+        }
         deps.transaction(() => {
           sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
           sql.exec(
@@ -302,7 +336,6 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
           index,
         );
-        sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
         sql.exec(
           "UPDATE transcription_job SET updated_at = ?, expires_at = COALESCE(expires_at, ?) WHERE recording_id = ?",
           nowIso,
@@ -310,7 +343,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
         );
       });
-      await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), polled.audioMs);
+      await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), polled.audioMs);
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }
     // 非暫時失敗或重試次數用完：清理上游並標成失敗，不再無限退避。
@@ -329,6 +363,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           });
     const failure = polled.kind === "failed" ? polled.failure : TranscriptionFailure.UPSTREAM_UNAVAILABLE;
     const audioMs = polled.kind === "failed" ? polled.audioMs : null;
+    await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     deps.transaction(() => {
       sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
       sql.exec(
@@ -340,7 +379,6 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       );
       sql.exec("UPDATE transcription_job SET updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
     });
-    await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
   }
 
   // 3. 全部段落完成後自動在雲端產生草稿（有上限重試）。
@@ -349,6 +387,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         `SELECT * FROM transcription_job
           WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0 AND next_draft_at <= ?
             AND draft_context_json IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM private_deletion pd WHERE pd.recording_id = transcription_job.recording_id AND pd.deleted_at IS NOT NULL AND pd.revoked_at IS NULL)
             AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)`,
         nowMs,
       )
@@ -356,6 +395,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         `SELECT * FROM transcription_job
           WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0 AND next_draft_at <= ?
             AND draft_context_json IS NOT NULL AND recording_id = ?
+            AND NOT EXISTS (SELECT 1 FROM private_deletion pd WHERE pd.recording_id = transcription_job.recording_id AND pd.deleted_at IS NOT NULL AND pd.revoked_at IS NULL)
             AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)`,
         nowMs,
         only,
@@ -363,19 +403,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
   ).toArray() as Row[];
   for (const job of candidates) {
     const recordingId = text(job, "recording_id") as RecordingId;
-    if (expireTranscriptIfDue(sql, recordingId, nowIso)) continue;
-    if (isPrivatelyDeleted(sql, recordingId)) {
-      deps.transaction(() => {
-        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
-      continue;
-    }
+    if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     const segments = sql.exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recordingId).toArray() as Row[];
     const expectedCount = num(job, "expected_segment_count");
     if (expectedCount > 0) {
@@ -444,18 +473,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       deals = [];
       contacts = [];
     }
-    if (isPrivatelyDeleted(sql, recordingId)) {
-      deps.transaction(() => {
-        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
-      continue;
-    }
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     const reservedTokens = estimateDraftTokens(
       lines,
       { startedAt, timezone: context.timezone },
@@ -474,33 +492,27 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       nowMs,
     });
     if (!spent.ok) {
-      deps.transaction(() => {
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
+      if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {
+        deps.transaction(() => {
+          sql.exec(
+            "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            TranscriptionFailure.DRAFT_UNAVAILABLE,
+            nowIso,
+            recordingId,
+          );
+        });
+      } else {
+        expireTranscriptIfDue(sql, recordingId, new Date().toISOString());
+      }
       continue;
     }
-    // 等待配額 RPC 期間可能已跨過期限：已預留但未送模型的額度恰好釋放一次，清暫存且不再送出。
+    // 等待配額 RPC 期間可能已跨過期限或進入終態：已預留但未送模型的額度恰好釋放一次，清暫存且不再送出。
     if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) {
       await settleTokens(deps, spent.day, reservedTokens, 0);
       continue;
     }
-    // 等待配額 RPC 期間可能已被標成私人：已預留但未送模型的額度恰好釋放一次，內容不再送出。
-    if (isPrivatelyDeleted(sql, recordingId)) {
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
       await settleTokens(deps, spent.day, reservedTokens, 0);
-      deps.transaction(() => {
-        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
       continue;
     }
     let drafted;
@@ -521,18 +533,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
     const actualTokens = drafted.ok ? drafted.usage?.totalTokens ?? null : drafted.usage?.totalTokens ?? null;
     await settleTokens(deps, spent.day, reservedTokens, actualTokens);
-    if (isPrivatelyDeleted(sql, recordingId)) {
-      deps.transaction(() => {
-        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
-      continue;
-    }
+    if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     if (!drafted.ok) {
       const attempts = num(job, "draft_attempts") + 1;
       deps.transaction(() => {
@@ -561,8 +563,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       .map((segment) => ({ startMs: num(segment, "start_ms"), endMs: num(segment, "end_ms") }));
     const durationMs = context.durationMs > 0 ? context.durationMs : Math.max(0, ...segments.map((segment) => num(segment, "end_ms")));
     const segmentCount = context.segmentCount > 0 ? context.segmentCount : segments.length;
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     try {
-      rejectIfPrivatelyDeleted(sql, recordingId);
       const result = await deps.createDraft(ctx, {
         recordingId,
         requestedBrandId: brandIdParsed,
@@ -577,6 +579,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         completedAt: nowIso,
       });
       const draftId = (JSON.parse(result.draftJson) as { draftId?: unknown }).draftId;
+      if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
+      if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
       deps.transaction(() => {
         sql.exec(
           "UPDATE transcription_job SET draft_id = ?, draft_context_json = NULL, next_draft_at = 0, updated_at = ? WHERE recording_id = ?",
@@ -586,15 +590,17 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         );
       });
     } catch {
-      // 私人刪除或寫入衝突：不再重試，留下明確失敗狀態。
-      deps.transaction(() => {
-        sql.exec(
-          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
-          TranscriptionFailure.DRAFT_UNAVAILABLE,
-          nowIso,
-          recordingId,
-        );
-      });
+      // 私人刪除或寫入衝突：不再重試，留下明確失敗狀態；已是終態則不再改狀態。
+      if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {
+        deps.transaction(() => {
+          sql.exec(
+            "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            TranscriptionFailure.DRAFT_UNAVAILABLE,
+            nowIso,
+            recordingId,
+          );
+        });
+      }
     }
     } finally {
       releaseDraftClaim(sql, recordingId, claimToken);
@@ -610,11 +616,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
   for (const row of expired) {
     const recordingId = text(row, "recording_id");
     deps.transaction(() => {
-      sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, cleanupIso);
-      const left = sql.exec("SELECT COUNT(*) AS count FROM pending_transcript WHERE recording_id = ?", recordingId).one() as Row;
-      if (num(left, "count") === 0) {
-        sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", cleanupIso, recordingId);
-      }
+      expireTranscriptIfDue(sql, recordingId, cleanupIso);
     });
   }
 }
@@ -642,6 +644,7 @@ export function nextAsyncAlarmMs(sql: SqlExecutor, nowMs: number): number | null
       `SELECT MIN(next_draft_at) AS next FROM transcription_job
         WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0
           AND draft_context_json IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM private_deletion pd WHERE pd.recording_id = transcription_job.recording_id AND pd.deleted_at IS NOT NULL AND pd.revoked_at IS NULL)
           AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)
           AND NOT EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id AND s.state IN (?, ?))
           AND NOT EXISTS (SELECT 1 FROM async_transcription_job a WHERE a.recording_id = transcription_job.recording_id)

@@ -50,6 +50,53 @@ export function transcriptionJobState(input: {
   return "ACTIVE";
 }
 
+export type AsyncJobAction = "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete" | "retry";
+export type AsyncJobDecision = "allow" | "noop" | "block";
+
+export interface AsyncJobGuardInput {
+  readonly expired: boolean;
+  readonly jobFailure: number;
+  readonly segmentStates: readonly number[];
+  readonly draftId: string;
+  readonly confirmed: boolean;
+  readonly deleted: boolean;
+}
+
+export function transcriptionJobTerminal(input: AsyncJobGuardInput): boolean {
+  if (input.deleted) return true;
+  const state = transcriptionJobState(input);
+  return state === "COMPLETED" || state === "PARTIAL" || state === "EXPIRED" || state === "FAILED";
+}
+
+/**
+ * 票 #486 狀態轉換的唯一守門：所有入口（拉回、確認、排程、到期、重送、刪除）都先問這裡。
+ * 已確認／已完成／已過期／整場失敗／已刪除都是終態；可重試失敗只開放明確 retry（DRAFT_UNAVAILABLE）
+ * 或同 digest 重送（段落失敗），其餘入口一律 noop/block，不得改狀態、扣退款或把正文放回來。
+ */
+export function transcriptionActionDecision(input: AsyncJobGuardInput, action: AsyncJobAction): AsyncJobDecision {
+  if (action === "logout") return "noop";
+  if (action === "delete") return input.deleted ? "noop" : "allow";
+  if (input.deleted) return action === "pull" ? "noop" : "block";
+  const state = transcriptionJobState(input);
+  if (state === "COMPLETED" || state === "PARTIAL") {
+    if (action === "confirm" || action === "pull") return "noop";
+    return "block";
+  }
+  if (state === "EXPIRED") return action === "pull" ? "noop" : "block";
+  if (state === "FAILED") {
+    if (input.jobFailure !== 0) {
+      if (action === "retry" && input.jobFailure === 4 && input.draftId.length === 0) return "allow";
+      return action === "pull" ? "noop" : "block";
+    }
+    if (action === "resend" && input.draftId.length === 0) return "allow";
+    return action === "pull" ? "noop" : "block";
+  }
+  if (action === "confirm") return state === "WAITING_PULL" ? "allow" : "block";
+  if (action === "retry") return "block";
+  if (action === "resend") return "allow";
+  return "allow";
+}
+
 export function segmentReplayDecision(input: {
   readonly existing: boolean;
   readonly existingDigest: string;
