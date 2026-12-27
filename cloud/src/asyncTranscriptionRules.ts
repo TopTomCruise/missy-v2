@@ -62,41 +62,35 @@ export interface AsyncJobGuardInput {
   readonly deleted: boolean;
 }
 
-export function transcriptionJobTerminal(input: AsyncJobGuardInput): boolean {
-  if (input.deleted) return true;
-  const state = transcriptionJobState(input);
-  return state === "COMPLETED" || state === "PARTIAL" || state === "EXPIRED" || state === "FAILED";
+/**
+ * 整場是否已結束：已刪除、已過期、已確認、整場失敗。
+ * 單一段落失敗**不算**結束——畫面會顯示 FAILED 請使用者重試那一段，但其他段落照常轉完。
+ */
+export function transcriptionClosed(input: AsyncJobGuardInput): boolean {
+  return input.deleted || input.expired || input.jobFailure !== 0 || (input.confirmed && input.draftId.length > 0);
 }
 
 /**
- * 票 #486 狀態轉換的唯一守門：所有入口（拉回、確認、排程、到期、重送、刪除）都先問這裡。
- * 已確認／已完成／已過期／整場失敗／已刪除都是終態；可重試失敗只開放明確 retry（DRAFT_UNAVAILABLE）
- * 或同 digest 重送（段落失敗），其餘入口一律 noop/block，不得改狀態、扣退款或把正文放回來。
+ * 票 #486 狀態轉換的唯一守門：所有入口（拉回、確認、排程、到期、重送、重試、刪除）都先問這裡。
+ * 整場結束後吸收所有入口，只有「整理失敗」可以由使用者明確重試。
  */
 export function transcriptionActionDecision(input: AsyncJobGuardInput, action: AsyncJobAction): AsyncJobDecision {
   if (action === "logout") return "noop";
   if (action === "delete") return input.deleted ? "noop" : "allow";
-  if (input.deleted) return action === "pull" ? "noop" : "block";
-  const state = transcriptionJobState(input);
-  if (state === "COMPLETED" || state === "PARTIAL") {
-    if (action === "confirm" || action === "pull") return "noop";
-    return "block";
+  if (action === "retry") {
+    const retryable = !input.deleted && !input.expired && input.jobFailure === 4 && input.draftId.length === 0;
+    return retryable ? "allow" : "block";
   }
-  if (state === "EXPIRED") return action === "pull" ? "noop" : "block";
-  if (state === "FAILED") {
-    if (input.jobFailure !== 0) {
-      if (action === "retry" && input.jobFailure === 4 && input.draftId.length === 0) return "allow";
-      return action === "pull" ? "noop" : "block";
-    }
-    if (action === "resend" && input.draftId.length === 0) return "allow";
-    return action === "pull" ? "noop" : "block";
+  if (transcriptionClosed(input)) {
+    if (action === "pull") return "noop";
+    const alreadyConfirmed = !input.deleted && !input.expired && input.jobFailure === 0;
+    return action === "confirm" && alreadyConfirmed ? "noop" : "block";
   }
-  if (action === "confirm") return state === "WAITING_PULL" ? "allow" : "block";
-  if (action === "retry") return "block";
-  if (action === "resend") return "allow";
+  if (action === "confirm") return transcriptionJobState(input) === "WAITING_PULL" ? "allow" : "block";
   return "allow";
 }
 
+/** 一個段落編號只認第一次收到的那份音檔：失敗可以重送同一份，換一份一律拒絕。 */
 export function segmentReplayDecision(input: {
   readonly existing: boolean;
   readonly existingDigest: string;
@@ -104,11 +98,8 @@ export function segmentReplayDecision(input: {
   readonly incomingDigest: string;
 }): SegmentReplayDecision {
   if (!input.existing) return "resubmit";
-  if (input.existingDigest === input.incomingDigest && input.existingState !== 4) return "existing";
-  if (input.existingDigest !== input.incomingDigest && (input.existingState === 2 || input.existingState === 3)) {
-    return "conflict";
-  }
-  return "resubmit";
+  if (input.existingDigest !== input.incomingDigest) return "conflict";
+  return input.existingState === 4 ? "resubmit" : "existing";
 }
 
 export function canRetryPoll(attempts: number, retryable: boolean): boolean {

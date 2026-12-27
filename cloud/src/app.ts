@@ -739,7 +739,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 本文收完才驗：音訊可能傳很久（上限 25 MB），這期間「登出所有裝置」可能已經把這個登入
     // 撤銷了，而中介層是在本文之前驗的。扣全域額度與送上游之前再驗一次（#69 退修）。
     await stub.assertSession(ctx);
-    if (legacy) await stub.assertTranscriptionWritable(ctx, recordingId);
+    if (legacy) await stub.assertTranscriptionWritable(ctx, recordingId, index, digest);
 
     // 同 digest 重送是同一件事：回 202 與既有狀態，不重複送上游、不重複扣額度。
     let claim: Awaited<ReturnType<typeof stub.claimSegmentUpload>> | null = null;

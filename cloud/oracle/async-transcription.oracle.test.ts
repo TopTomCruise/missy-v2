@@ -89,17 +89,14 @@ const replayArb: fc.Arbitrary<ReplayStep> = fc.record({
 
 function referenceReplay(step: ReplayStep): SegmentReplayDecision {
   if (!step.existing) return "resubmit";
-  if (step.existingDigest === step.incomingDigest && step.existingState !== 4) return "existing";
-  if (step.existingDigest !== step.incomingDigest && (step.existingState === 2 || step.existingState === 3)) {
-    return "conflict";
-  }
-  return "resubmit";
+  if (step.existingDigest !== step.incomingDigest) return "conflict";
+  return step.existingState === 4 ? "resubmit" : "existing";
 }
 
 const REPLAY_LAW =
-  "For every 重送：沒有既有段→resubmit；同 digest 且既有段不是 FAILED→existing（不重送上游、不重複扣額度）；不同 digest 且既有段已 UPLOADED／TRANSCRIBED→conflict；其餘→resubmit。";
+  "For every 重送：沒有既有段→resubmit；同 digest 且既有段不是 FAILED→existing（不重送上游、不重複扣額度）；同 digest 且 FAILED→resubmit；不同 digest 不論既有段是什麼狀態（含 FAILED）→conflict。";
 const REPLAY_AUTHORITY = "票 #486「斷網重送冪等」與 contract/AGENTS.md §2 冪等契約。";
-const REPLAY_LIMITS = "只驗決策函式；實際 HTTP 202 與跨租戶拒絕由 cloud/test/transcription.test.ts 驗。";
+const REPLAY_LIMITS = "只驗決策函式；實際 HTTP 202／409 與扣額度前就擋下由 cloud/test/transcription-lifecycle.test.ts 驗。";
 
 oracleProperty<ReplayStep, SegmentReplayDecision>({
   id: "transcription.segment-replay-idempotency",
@@ -223,7 +220,10 @@ function referenceLifecycleState(history: JobHistory, deleted: boolean): Lifecyc
   return deleted ? "DELETED" : referenceJobState(history);
 }
 
-/** 參考模型：終態吸收所有入口；只有隱私刪除能進 DELETED，段落失敗只允許同 digest 重送恢復。 */
+/**
+ * 參考模型：整場結束後吸收所有入口；只有隱私刪除能進 DELETED。
+ * 其中一段失敗只是畫面顯示 FAILED，整場還開著：其他段落照常輪詢、到期，失敗段可重送。
+ */
 function referenceLifecycleStep(
   current: JobHistory,
   deleted: boolean,
@@ -237,28 +237,23 @@ function referenceLifecycleStep(
       : { decision: "allow", next: current, deleted: true, settlement: 0 };
   }
   if (deleted) return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
-  if (state === "COMPLETED" || state === "PARTIAL") {
+  if (!current.expired && current.jobFailure === 0 && current.confirmed && current.draftId.length > 0) {
     return { decision: action === "pull" || action === "confirm" ? "noop" : "block", next: current, deleted, settlement: 0 };
   }
   if (state === "EXPIRED") {
     return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
   }
-  if (state === "FAILED") {
-    if (current.jobFailure === 0 && current.draftId.length === 0 && action === "resend") {
-      return {
-        decision: "allow",
-        next: { ...current, segmentStates: current.segmentStates.map((segment) => (segment === 4 ? 3 : segment)) },
-        deleted,
-        settlement: 0,
-      };
-    }
+  if (current.jobFailure !== 0) {
     return { decision: action === "pull" ? "noop" : "block", next: current, deleted, settlement: 0 };
   }
   if (action === "confirm") {
     if (state !== "WAITING_PULL") return { decision: "block", next: current, deleted, settlement: 0 };
     return { decision: "allow", next: { ...current, confirmed: true }, deleted, settlement: 0 };
   }
-  if (action === "resend") return { decision: "allow", next: current, deleted, settlement: 0 };
+  if (action === "resend") {
+    const segmentStates = current.segmentStates.map((segment) => (segment === 4 ? 3 : segment));
+    return { decision: "allow", next: { ...current, segmentStates }, deleted, settlement: 0 };
+  }
   if (action === "expire") {
     return { decision: "allow", next: { ...current, expired: true }, deleted, settlement: current.expired ? 0 : 1 };
   }
@@ -319,9 +314,9 @@ function runLifecycleProduction(history: LifecycleHistory): LifecycleExpectation
 }
 
 const LIFECYCLE_LAW =
-  "For every 任意初始狀態與任意順序的拉回、確認、排程、到期、登出、重送、刪除：已確認／已完成／已過期／整場失敗／已刪除終態不被其他入口改變，也不能再結算額度；刪除是唯一可進 DELETED 的入口且之後吸收所有動作；可重試段落失敗只允許同 digest 重送恢復；額度最多結算一次。";
+  "For every 任意初始狀態與任意順序的拉回、確認、排程、到期、登出、重送、刪除：已確認／已完成／已過期／整場失敗／已刪除終態不被其他入口改變，也不能再結算額度；刪除是唯一可進 DELETED 的入口且之後吸收所有動作；其中一段失敗不算整場結束，其他段落照常輪詢與到期，失敗段可重送恢復；額度最多結算一次。";
 const LIFECYCLE_AUTHORITY = "票 #486 狀態機「狀態只能往前走、終態不可復活」與配額結算至多一次。";
-const LIFECYCLE_LIMITS = "只驗共用的轉換決策函式與記憶體參考模型；實際 SQLite／HTTP 入口由 cloud/test/transcription.test.ts 驗。";
+const LIFECYCLE_LIMITS = "只驗共用的轉換決策函式與記憶體參考模型；實際 SQLite／HTTP 入口與額度帳本由 cloud/test/transcription-lifecycle.test.ts 的隨機序列驗。";
 
 oracleProperty<LifecycleHistory, LifecycleExpectation>({
   id: "transcription.terminal-state-absorbing",

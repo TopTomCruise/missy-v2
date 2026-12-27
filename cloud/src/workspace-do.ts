@@ -275,6 +275,7 @@ import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 import { createProviders } from "./providers/index";
 import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
 import {
+  assertLegacyUploadAllowed,
   claimSegmentUpload,
   completeSegmentSubmission,
   confirmTranscriptionJson,
@@ -285,7 +286,6 @@ import {
   pullTranscriptionJson,
   recordLegacySegment,
   releaseSegmentClaim,
-  transcriptionTransition,
   type ClaimSegmentResult,
 } from "./asyncTranscriptionStore";
 
@@ -790,10 +790,10 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return getTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }
 
-  async assertTranscriptionWritable(ctx: WorkspaceContext, recordingId: string): Promise<void> {
+  async assertTranscriptionWritable(ctx: WorkspaceContext, recordingId: string, index: number, localDigest: string): Promise<void> {
     this.authorize(ctx); const parsed = RecordingId.parse(recordingId);
     if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
-    if (transcriptionTransition(this.sql(), parsed, "resend") !== "allow") throw ApiError.conflict("這場錄音的轉寫已結束，不能再上傳或重送");
+    assertLegacyUploadAllowed(this.sql(), parsed, index, localDigest, new Date().toISOString());
   }
   /** 票 #486：先在上傳前卡位（同 digest 重送回既有狀態，不重複送上游／扣額度）。 */
   async claimSegmentUpload(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly startMs: number; readonly endMs: number; readonly localDigest: string; readonly draftContextJson: string }): Promise<ClaimSegmentResult> {

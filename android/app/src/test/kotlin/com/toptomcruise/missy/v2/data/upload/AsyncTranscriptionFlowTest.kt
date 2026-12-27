@@ -295,4 +295,31 @@ class AsyncTranscriptionFlowTest {
         // 本機逐字稿沒有重複寫入。
         assertEquals(1, vault.transcriptLines("rec_async").count { it.segment_index == 0L })
     }
+
+    @Test
+    fun `草稿已存本機、確認時雲端剛好過期，仍是整理好而不是失敗`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        api.pullResponse = { readyPull() }
+        api.confirmFailure = ApiException("conflict", 409, "這場錄音的轉寫已結束，不能再確認")
+
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(ProcessingCoordinator.PHASE_READY, vault.processing("rec_async")!!.phase)
+        assertEquals("draft_async", vault.draftForRecording("rec_async")!!.draft_id)
+        // 雲端已經自己清掉暫存：不再一直補確認。
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(1, api.confirmCalls.size)
+    }
+
+    @Test
+    fun `上次確認沒送到、再拉時雲端已過期，本機已有草稿就照常可用`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        api.pullResponse = { readyPull() }
+        api.confirmFailure = ApiException.network(IOException("確認回應逾時"))
+        assertEquals(ProcessOutcome.Retry, coordinator.process("rec_async"))
+
+        api.pullResponse = { transcriptionPullResponse { state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED } }
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(ProcessingCoordinator.PHASE_READY, vault.processing("rec_async")!!.phase)
+        assertEquals(2, vault.transcriptLines("rec_async").size)
+    }
 }

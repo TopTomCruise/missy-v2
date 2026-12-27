@@ -278,6 +278,10 @@ class ProcessingCoordinator(
                 return ProcessOutcome.Failed(PHASE_FAILED, detail)
             }
             if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED) {
+                // 上次確認沒送到、雲端就自己到期清掉了：草稿與逐字稿早已落本機，不算失敗。
+                vault.draftForRecording(recordingId)?.let { saved ->
+                    return finishPulled(recordingId, vault.draft(saved.draft_id), durationMs)
+                }
                 vault.putProcessing(recordingId, PHASE_FAILED, "transcription_expired")
                 return ProcessOutcome.Failed(PHASE_FAILED, "transcription_expired")
             }
@@ -320,15 +324,13 @@ class ProcessingCoordinator(
                 // 先把雲端草稿存進本機，再確認清雲端暫存逐字稿（回應遺失時重拉仍拿得到同一份）。
                 val draft = api.getDraft(pulled.draftId)
                 vault.saveDraft(draft)
-                api.confirmTranscription(recordingId, pulled.draftId, indices)
-                vault.setSetting(CONFIRM_KEY_PREFIX + recordingId, "1")
-                val after = vault.segments(recordingId)
-                writeMeta(recordingId, after, durationMs)
-                draftRounds.reset(recordingId)
-                vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
-                onDraftReady(draft)
-                runCatching { draftReadyObserver?.invoke(draft) }
-                return ProcessOutcome.Ready(draft)
+                try {
+                    api.confirmTranscription(recordingId, pulled.draftId, indices)
+                } catch (error: ApiException) {
+                    // 409＝雲端這場已經結束（例如剛好過期），暫存由雲端自己清；本機已存好，不重送也不算失敗。
+                    if (error.status != 409) throw error
+                }
+                return finishPulled(recordingId, draft, durationMs)
             }
             // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；下次 App 回來或背景排程再拉。
             vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
@@ -352,6 +354,17 @@ class ProcessingCoordinator(
                 ProcessOutcome.Failed(PHASE_FAILED, error.code)
             }
         }
+    }
+
+    /** 草稿與逐字稿都已落本機、雲端暫存也確認清掉（或雲端自己到期清掉）後的收尾。 */
+    private fun finishPulled(recordingId: String, draft: Draft, durationMs: Long): ProcessOutcome {
+        vault.setSetting(CONFIRM_KEY_PREFIX + recordingId, "1")
+        writeMeta(recordingId, vault.segments(recordingId), durationMs)
+        draftRounds.reset(recordingId)
+        vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
+        onDraftReady(draft)
+        runCatching { draftReadyObserver?.invoke(draft) }
+        return ProcessOutcome.Ready(draft)
     }
 
     /** 雲端回覆失敗（5xx）才算一輪；斷網、沒回覆、還在處理照舊等。 */
