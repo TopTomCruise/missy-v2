@@ -699,20 +699,70 @@ describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理�
     const ws = uniqueWorkspace();
     const token = await tokenFor(ws);
     const { deal, draft } = await seedPrivateCall(token, ws, "rec_scope_unknown");
-    for (const [route, id] of [
-      ["draft-deletion", "cm_unknown_draft"],
-      ["private-deletion", "cm_unknown_private"],
+    for (const [route, id, scope] of [
+      ["draft-deletion", "cm_unknown_draft", 99],
+      ["private-deletion", "cm_unknown_private", 99],
+      ["draft-deletion", "cm_unknown_draft_name", "DRAFT_DELETION_SCOPE_FUTURE"],
+      ["private-deletion", "cm_unknown_private_name", "DRAFT_DELETION_SCOPE_FUTURE"],
+      ["private-deletion", "cm_zero_number", 0],
+      ["draft-deletion", "cm_one_number", 1],
     ] as const) {
       const rejected = await call<{ error?: { code: string } }>(
         makeApp(),
         "POST",
         `/v1/recordings/rec_scope_unknown/${route}`,
-        { token, json: { mutation: mutation(ws, "rec_scope_unknown", id), scope: 99 } },
+        { token, json: { mutation: mutation(ws, "rec_scope_unknown", id), scope } },
       );
-      expect(rejected.status, `route=${route}`).toBe(400);
+      expect(rejected.status, `route=${route} scope=${String(scope)}`).toBe(400);
       expect(rejected.body.error?.code).toBe("bad_request");
     }
     expect(await draftStatus(token, draft.draftId)).toBe(200);
     expect((await snapshotOf(token, deal.dealId)).draftIds ?? []).toContain(draft.draftId);
+  });
+
+  it("舊私人路由拒絕未知的字串 scope，保留草稿", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const rec = "rec_unknown_name";
+    const { draft } = await seedPrivateCall(token, ws, rec);
+    const res = await call(makeApp(), "POST", `/v1/recordings/${rec}/private-deletion`, {
+      token,
+      json: {
+        mutation: mutation(ws, rec, "cm_unknown_name"),
+        scope: "DRAFT_DELETION_SCOPE_FUTURE",
+      },
+    });
+    expect([res.status, await draftStatus(token, draft.draftId)]).toEqual([400, 200]);
+  });
+
+  it("舊私人路由省略或明示 UNSPECIFIED 仍相容整場私刪；錯配 scope 不重播舊回執", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const { deal, draft } = await seedPrivateCall(token, ws, "rec_old_compatible");
+    const deleted = await call<ReceiptJson>(makeApp(), "POST", "/v1/recordings/rec_old_compatible/private-deletion", {
+      token,
+      json: {
+        mutation: mutation(ws, "rec_old_compatible", "cm_old_unspecified"),
+        scope: "DRAFT_DELETION_SCOPE_UNSPECIFIED",
+      },
+    });
+    expect(deleted.status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    expect((await snapshotOf(token, deal.dealId)).draftIds ?? []).not.toContain(draft.draftId);
+
+    const replayWrongScope = await call<{ error?: { code: string } }>(
+      makeApp(),
+      "POST",
+      "/v1/recordings/rec_old_compatible/private-deletion",
+      {
+        token,
+        json: {
+          mutation: mutation(ws, "rec_old_compatible", "cm_old_unspecified"),
+          scope: "DRAFT_DELETION_SCOPE_FUTURE",
+        },
+      },
+    );
+    expect(replayWrongScope.status).toBe(400);
+    expect(replayWrongScope.body.error?.code).toBe("bad_request");
   });
 });

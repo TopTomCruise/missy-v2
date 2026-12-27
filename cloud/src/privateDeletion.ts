@@ -1,7 +1,8 @@
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
-import { DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import { BrandFactState, PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { checkBody, parseObject, readText, type CheckedBody } from "./body";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
@@ -31,6 +32,26 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
 type Row = Record<string, string | number | null>;
 
 export type DeletionScope = "private_call" | "draft_only";
+
+/**
+ * 兩條刪除路由專用的原始 JSON scope 驗證：在 ProtoJSON 把不認得的列舉字串丟成 UNSPECIFIED 前先看原始值。
+ * 只接受省略（僅舊路由）或契約上的名稱，數字／未知字串／錯配一律 400；不含其他路由的解析政策。
+ */
+export async function checkedDeletionBody(
+  req: { text(): Promise<string> },
+  draftOnlyRoute: boolean,
+): Promise<CheckedBody<typeof DeletePrivateDraftSchema>> {
+  const text = await readText(req);
+  const body = parseObject(text);
+  if (Object.prototype.hasOwnProperty.call(body, "scope")) {
+    const scope = body["scope"];
+    const expected = draftOnlyRoute ? "DRAFT_DELETION_SCOPE_DRAFT_ONLY" : "DRAFT_DELETION_SCOPE_UNSPECIFIED";
+    if (typeof scope !== "string" || scope !== expected) throw ApiError.badRequest("刪除範圍 scope 與路由不符或不認得");
+  } else if (draftOnlyRoute) {
+    throw ApiError.badRequest("草稿刪除必須指定 DRAFT_ONLY scope");
+  }
+  return checkBody(DeletePrivateDraftSchema, text);
+}
 
 /** 每條刪除路由只接受自己的 scope：舊路由省略 scope，新草稿路由必須帶 DRAFT_ONLY；未知或錯配一律 400。 */
 export function deletionScopeForRoute(draftOnlyRoute: boolean, scope: DraftDeletionScope): DeletionScope {

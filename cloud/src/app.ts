@@ -17,7 +17,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
 import { ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
-import { CreateDraftRequestSchema, DeletePrivateDraftSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -50,6 +50,7 @@ import { chatSystemPrompt } from "./chatPrompt";
 import { buildChatUserMessage, chatTurns, type ChatContext } from "./chatProtocol";
 import { CreateWatchRequestSchema, TriggerMeetingWatchRequestSchema, UpdateWatchRequestSchema, WatchMutationRequestSchema } from "../../contract/gen/ts/missy/v2/watch_pb.js";
 import { chatResponse, shownCard, shownCards } from "./chatWire";
+import { checkedDeletionBody } from "./privateDeletion";
 import {
   MAX_EVENT_JUDGEMENT_EVENTS,
   MAX_EVENT_JUDGEMENT_EXAMPLES,
@@ -1163,13 +1164,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/private-deletion", name: "private_deletion" }, async (c) => {
-    const raw = await checkedBody(c, DeletePrivateDraftSchema);
+    const raw = await checkedDeletionBody(c.req, false);
     const receipt = await durableObject(c).deletePrivateDraft(workspace(c), c.req.param("recordingId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft-deletion", name: "draft_deletion" }, async (c) => {
-    const raw = await checkedBody(c, DeletePrivateDraftSchema);
+    const raw = await checkedDeletionBody(c.req, true);
     const receipt = await durableObject(c).deletePrivateDraft(workspace(c), c.req.param("recordingId"), raw, true);
     return jsonResponse(JSON.parse(receipt), 200);
   });
