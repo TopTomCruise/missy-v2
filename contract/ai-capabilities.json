@@ -100,7 +100,7 @@
       "ai": "human-only",
       "reason": "手機把暫存逐字稿與雲端草稿拉回並寫進本機後才確認，雲端才清除暫存逐字稿正文；AI 不自動確認或清除。",
       "sources": [
-        "android:T1Actions.pullAndConfirmTranscription",
+        "android:T1Actions.retryProcessing",
         "cloud:POST /v1/recordings/:recordingId/transcription/confirm"
       ]
     },
