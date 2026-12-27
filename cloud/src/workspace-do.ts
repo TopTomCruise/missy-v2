@@ -831,10 +831,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (retry) {
       const parsed = RecordingId.parse(recordingId);
       if (parsed && prepareDraftRetry(this.sql(), parsed, new Date().toISOString())) {
-        await this.runAsyncTranscriptionWork(Date.now());
+        await this.runAsyncTranscriptionWork(Date.now(), parsed);
         await this.scheduleEarliestAlarm();
       }
     }
+    // 兩個 await 期間可能已登出所有裝置：回正文前再對一次世代，撤權後一律 401 不帶內容。
+    this.authorize(ctx);
     return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId);
   }
 
@@ -893,7 +895,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.scheduleEarliestAlarm(retryDeadline ?? undefined);
   }
 
-  private async runAsyncTranscriptionWork(nowMs: number): Promise<void> {
+  private async runAsyncTranscriptionWork(nowMs: number, onlyRecordingId?: RecordingId): Promise<void> {
     const contextFor = (deviceIdRaw: string | null): WorkspaceContext => ({
       workspaceId: this.#workspaceId,
       deviceId: deviceIdRaw === null ? null : DeviceId.parse(deviceIdRaw),
@@ -905,6 +907,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       workspaceId: this.#workspaceId,
       env: this.env,
       nowMs,
+      ...(onlyRecordingId === undefined ? {} : { onlyRecordingId }),
       providers: createProviders(this.env, undefined, this.#workspaceId),
       transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work),
       makeContext: (deviceIdRaw) => contextFor(deviceIdRaw),

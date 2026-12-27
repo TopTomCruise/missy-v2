@@ -775,6 +775,76 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     }
   });
 
+  async function failed486(onDraft: (w: string, token: string, app: ReturnType<typeof makeApp>) => Promise<void> = async () => {}) {
+    const w = uniqueWorkspace();
+    const token = await tokenFor(w);
+    const base = createFakeProviders({ llm: { usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } } });
+    const draft = vi.fn(async (input) => {
+      await onDraft(w, token, app);
+      return base.llm.draft(input);
+    });
+    const app = makeApp({ providers: { ...base, llm: { ...base.llm, draft } } });
+    const path = "/v1/recordings/" + RECORDING;
+    await resetGlobalUsage();
+    await call(app, "PUT", path + "/segments/0", { token, raw: audioWith("x"), headers: { ...segmentHeaders(0), ...DRAFT_HEADERS } });
+    const { DirectoryDO } = await import("../src/directory-do");
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockResolvedValueOnce({
+      ok: false,
+      details: { kind: "llm_tokens", limit: 1, used: 1, resetsAt: "2026-12-28T00:00:00.000Z" },
+    });
+    try {
+      await runWorkspaceAlarm(w);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await pullTranscription(app, token, RECORDING)).body.failure).toBe("TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE");
+    const retry = () => call(app, "GET", path + "/transcription/pull", { token, headers: { "x-retry-transcription": "1" } });
+    return { w, retry, draft, app, token };
+  }
+
+  async function force486(w: string): Promise<void> {
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_instance, state) => {
+      void state.storage.setAlarm(Date.now() + 60_000);
+    });
+    expect(await runWorkspaceAlarm(w)).toBe(true);
+  }
+
+  it("審查回歸：重試等模型時 alarm 插入不會重複送模型或重複扣款", async () => {
+    let first = true;
+    const { retry, draft } = await failed486(async (w) => {
+      if (first) {
+        first = false;
+        await force486(w);
+      }
+    });
+    const result = await retry();
+    expect((result.body as { state: string }).state).toBe("TRANSCRIPTION_JOB_STATE_WAITING_PULL");
+    expect((await quotaUsage()).tokens).toBe(15);
+    expect(draft).toHaveBeenCalledTimes(1);
+  });
+
+  it("審查回歸：重試等模型期間登出所有裝置，舊 pull 回 401 且不帶逐字稿", async () => {
+    let logout = 0;
+    const { retry } = await failed486(async (_w, token, app) => {
+      logout = (await call(app, "POST", "/v1/session/logout-all", { token })).status;
+    });
+    const result = await retry();
+    expect(logout).toBe(204);
+    expect((result.body as { transcripts?: unknown[] }).transcripts ?? []).toHaveLength(0);
+    expect(result.status).toBe(401);
+  });
+
+  it("審查回歸：已過期但清理 alarm 尚未跑時，重試不送模型並回 EXPIRED", async () => {
+    const { w, retry, draft } = await failed486();
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_instance, state) => {
+      const past = new Date(Date.now() - 1000).toISOString();
+      state.storage.sql.exec("UPDATE pending_transcript SET expires_at = ?", past);
+      state.storage.sql.exec("UPDATE transcription_job SET expires_at = ?", past);
+    });
+    expect(((await retry()).body as { state: string }).state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    expect(draft).toHaveBeenCalledTimes(0);
+  });
+
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);

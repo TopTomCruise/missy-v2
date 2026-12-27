@@ -509,10 +509,33 @@ export function recordLegacySegment(
  * 手機按「再試一次」時，雲端只重開一次額度／草稿失敗的任務；私人刪除、已撤銷（在 DO authorize 擋）、
  * 已過期或已有草稿都不重開，重複呼叫第二次也因 job_failure 已清或 draft_id 已寫而不再動作。
  */
+export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
+  const job = jobRow(sql, recordingId);
+  if (job === undefined) return false;
+  const jobExpires = maybeText(job, "expires_at");
+  const jobDue = num(job, "expired") === 1 || (jobExpires !== null && jobExpires <= nowIso);
+  if (jobDue) {
+    sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+    sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+    return true;
+  }
+  const pendingDue = sql
+    .exec("SELECT 1 AS due FROM pending_transcript WHERE recording_id = ? AND expires_at <= ? LIMIT 1", recordingId, nowIso)
+    .toArray();
+  if (pendingDue.length === 0) return false;
+  sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+  const left = sql.exec("SELECT COUNT(*) AS count FROM pending_transcript WHERE recording_id = ?", recordingId).one() as Row;
+  if (num(left, "count") === 0) {
+    sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+  }
+  return true;
+}
+
 export function prepareDraftRetry(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
   if (isPrivatelyDeleted(sql, recordingId)) return false;
   const job = jobRow(sql, recordingId);
   if (job === undefined) return false;
+  if (expireTranscriptIfDue(sql, recordingId, nowIso)) return false;
   if (num(job, "expired") === 1) return false;
   if ((maybeText(job, "draft_id") ?? "").length > 0) return false;
   if (num(job, "job_failure") !== TranscriptionFailure.DRAFT_UNAVAILABLE) return false;
