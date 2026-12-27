@@ -281,6 +281,7 @@ import {
   failSegmentClaim,
   getTranscriptionJson,
   pullTranscriptionJson,
+  recordLegacySegment,
   releaseSegmentClaim,
   type ClaimSegmentResult,
 } from "./asyncTranscriptionStore";
@@ -815,6 +816,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     const json = failSegmentClaim(this.sql(), this.#workspaceId, parsed, index, failure, new Date().toISOString());
     await this.scheduleEarliestAlarm();
     return json;
+  }
+
+  async ingestLegacySegment(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly startMs: number; readonly endMs: number; readonly localDigest: string; readonly state: SegmentState; readonly failure: TranscriptionFailure | null; readonly transcribedAt: string | null }): Promise<string> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    return recordLegacySegment(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, deviceId: ctx.deviceId, startMs: input.startMs, endMs: input.endMs, localDigest: input.localDigest, state: input.state, failure: input.failure, transcribedAt: input.transcribedAt, nowIso: new Date().toISOString() });
   }
 
   async pullTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }

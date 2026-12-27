@@ -88,6 +88,7 @@ describe("講者分段（只在回應）", () => {
         token,
         raw: new Uint8Array([7, 7, 7]),
         headers: {
+          "x-recording-started-at": "1797000000000",
           "x-local-digest": "sha256_speaker_seg_1",
           "x-segment-start-ms": String(offset),
           "x-segment-end-ms": String(offset + 3_000),
@@ -138,6 +139,7 @@ describe("講者分段（只在回應）", () => {
       token,
       raw: new Uint8Array([1]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_speaker_seg_2",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "600",

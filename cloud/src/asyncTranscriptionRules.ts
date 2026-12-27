@@ -68,8 +68,19 @@ export function canRetryPoll(attempts: number, retryable: boolean): boolean {
   return retryable && attempts + 1 < MAX_SEGMENT_POLL_ATTEMPTS;
 }
 
-export function pollRetryDelayMs(attempts: number): number {
-  return Math.min(60_000, 1_000 * 2 ** Math.max(0, attempts));
+/** 不論 pending 還是暫時失敗，同一個分段總共最多查 5 次上游。 */
+export function pollBudgetExhausted(pollsMade: number): boolean {
+  return pollsMade >= MAX_SEGMENT_POLL_ATTEMPTS;
+}
+
+export function draftAttemptsExhausted(attemptsMade: number): boolean {
+  return attemptsMade >= MAX_DRAFT_ATTEMPTS;
+}
+
+/** 第 1～4 次重試的等待：5 秒、30 秒、2 分鐘、5 分鐘，總等待有界。 */
+export function pollRetryDelayMs(pollsMade: number): number {
+  const delays = [0, 5_000, 30_000, 120_000, 300_000];
+  return delays[Math.max(0, Math.min(delays.length - 1, Math.trunc(pollsMade)))] ?? 300_000;
 }
 
 export function draftRetryDelayMs(attempts: number): number {

@@ -84,7 +84,7 @@ export function parseSegments(raw: string): { speakerLabel: string; startMs: num
   }
 }
 
-function segmentMessage(workspaceId: WorkspaceId, recordingId: string, row: unknown): RecordingSegment {
+function segmentMessage(workspaceId: WorkspaceId, recordingId: string, row: unknown, stateOverride?: SegmentState): RecordingSegment {
   const transcribedAt = maybeText(row, "transcribed_at");
   const failure = maybeNum(row, "failure");
   return create(RecordingSegmentSchema, {
@@ -94,15 +94,15 @@ function segmentMessage(workspaceId: WorkspaceId, recordingId: string, row: unkn
     startMs: BigInt(num(row, "start_ms")),
     endMs: BigInt(num(row, "end_ms")),
     localDigest: text(row, "local_digest"),
-    state: num(row, "state") as SegmentState,
+    state: stateOverride ?? (num(row, "state") as SegmentState),
     attempts: num(row, "attempts"),
     ...(failure === null || failure === 0 ? {} : { failure: failure as TranscriptionFailure }),
     ...(transcribedAt === null ? {} : { transcribedAt: timestampFromDate(new Date(transcribedAt)) }),
   });
 }
 
-function segmentJson(workspaceId: WorkspaceId, recordingId: string, index: number, row: unknown): string {
-  return JSON.stringify(toJson(RecordingSegmentSchema, segmentMessage(workspaceId, recordingId, row)));
+function segmentJson(workspaceId: WorkspaceId, recordingId: string, index: number, row: unknown, stateOverride?: SegmentState): string {
+  return JSON.stringify(toJson(RecordingSegmentSchema, segmentMessage(workspaceId, recordingId, row, stateOverride)));
 }
 
 export function segmentRow(sql: SqlExecutor, recordingId: string, index: number): Row | undefined {
@@ -184,7 +184,8 @@ export function pullTranscriptionJson(sql: SqlExecutor, workspaceId: WorkspaceId
   const segments = sql.exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recording).toArray() as Row[];
   const transcriptRows = sql.exec("SELECT * FROM pending_transcript WHERE recording_id = ? ORDER BY idx", recording).toArray() as Row[];
   const expiresAt = maybeText(job, "expires_at");
-  const draftId = maybeText(job, "draft_id") ?? "";
+  const state = jobState(sql, recording, job, segments);
+  const draftId = state === TranscriptionJobState.EXPIRED ? "" : maybeText(job, "draft_id") ?? "";
   const failure = jobFailureOf(job, segments);
   return JSON.stringify(
     toJson(
@@ -192,7 +193,7 @@ export function pullTranscriptionJson(sql: SqlExecutor, workspaceId: WorkspaceId
       create(TranscriptionPullResponseSchema, {
         workspaceId,
         recordingId: recording,
-        state: jobState(sql, recording, job, segments),
+        state,
         transcripts: transcriptRows.map((row) => {
           const parts = parseSegments(text(row, "segments_json"));
           return create(PendingTranscriptSchema, {
@@ -227,7 +228,10 @@ export function confirmTranscriptionJson(
   const job = jobRow(sql, recording);
   if (job === undefined) throw ApiError.notFound("這場錄音還沒有任何轉寫紀錄");
   const draftId = maybeText(job, "draft_id") ?? "";
-  if (draftId.length > 0 && request.draftId !== draftId) {
+  if (draftId.length === 0) {
+    throw ApiError.conflict("草稿還沒整理好，不能先確認清除暫存逐字稿");
+  }
+  if (request.draftId !== draftId) {
     throw ApiError.conflict("草稿還沒拉回本機或編號不符，先拉回並儲存草稿再確認");
   }
   const rows = sql.exec("SELECT idx FROM pending_transcript WHERE recording_id = ? ORDER BY idx", recording).toArray() as Row[];
@@ -282,24 +286,40 @@ export function claimSegmentUpload(
     incomingDigest: input.localDigest,
   });
   if (existing !== undefined && replay === "existing") {
-    return { kind: "existing", segmentJson: segmentJson(input.workspaceId, input.recordingId, input.index, existing) };
+    // 重送時若已轉完，仍回 202 UPLOADED 讓手機走拉回流程（不把空正文當成同步逐字稿）。
+    const existingState = num(existing, "state") as SegmentState;
+    return {
+      kind: "existing",
+      segmentJson: segmentJson(
+        input.workspaceId,
+        input.recordingId,
+        input.index,
+        existing,
+        existingState === SegmentState.TRANSCRIBED ? SegmentState.UPLOADED : undefined,
+      ),
+    };
   }
   if (existing !== undefined && replay === "conflict") {
     throw ApiError.conflict("這一段已經有不同內容，請用原本的音檔重送");
   }
+  const declared = parseDraftContext(input.draftContextJson);
+  const expectedCount = declared?.segmentCount ?? 0;
   sql.exec(
-    "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at, draft_context_json, updated_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at, draft_context_json, expected_segment_count, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     input.recordingId,
     input.deviceId,
     input.nowIso,
     input.draftContextJson,
+    expectedCount,
     input.nowIso,
   );
   // 每次上傳都更新整理上下文（最後一次帶上來的會議時間／品牌／時長為準）；不改已建立的草稿。
   sql.exec(
-    "UPDATE transcription_job SET device_id = COALESCE(?, device_id), draft_context_json = ?, updated_at = ? WHERE recording_id = ?",
+    "UPDATE transcription_job SET device_id = COALESCE(?, device_id), draft_context_json = ?, expected_segment_count = CASE WHEN ? > 0 THEN MAX(expected_segment_count, ?) ELSE expected_segment_count END, updated_at = ? WHERE recording_id = ?",
     input.deviceId,
     input.draftContextJson,
+    expectedCount,
+    expectedCount,
     input.nowIso,
     input.recordingId,
   );
@@ -421,4 +441,66 @@ export function failSegmentClaim(
   const row = segmentRow(sql, recordingId, index);
   if (row === undefined) throw ApiError.notFound("找不到這段錄音");
   return segmentJson(workspaceId, recordingId, index, row);
+}
+
+/**
+ * 舊版同步分段上傳（沒有 x-recording-started-at 的舊 APK）只記進度、不建非同步工作；
+ * 保留 200 與同步正文回應，讓舊版手機在雲端升級後仍能照原本流程完成草稿。
+ */
+export function recordLegacySegment(
+  sql: SqlExecutor,
+  input: {
+    readonly workspaceId: WorkspaceId;
+    readonly recordingId: RecordingId;
+    readonly index: number;
+    readonly deviceId: string | null;
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly localDigest: string;
+    readonly state: SegmentState;
+    readonly failure: TranscriptionFailure | null;
+    readonly transcribedAt: string | null;
+    readonly nowIso: string;
+  },
+): string {
+  sql.exec(
+    "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at, updated_at) VALUES (?, ?, ?, ?)",
+    input.recordingId,
+    input.deviceId,
+    input.nowIso,
+    input.nowIso,
+  );
+  const existing = segmentRow(sql, input.recordingId, input.index);
+  if (existing !== undefined) {
+    const existingState = num(existing, "state") as SegmentState;
+    if (text(existing, "local_digest") === input.localDigest && existingState === SegmentState.TRANSCRIBED) {
+      return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    }
+    if (existingState === SegmentState.TRANSCRIBED && input.state === SegmentState.FAILED) {
+      return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    }
+  }
+  const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
+  sql.exec(
+    `INSERT INTO segment (recording_id, idx, device_id, start_ms, end_ms, local_digest, state, attempts, failure, transcribed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (recording_id, idx) DO UPDATE SET
+       device_id = excluded.device_id, start_ms = excluded.start_ms, end_ms = excluded.end_ms,
+       local_digest = excluded.local_digest, state = excluded.state, attempts = excluded.attempts,
+       failure = excluded.failure, transcribed_at = COALESCE(excluded.transcribed_at, segment.transcribed_at)`,
+    input.recordingId,
+    input.index,
+    input.deviceId,
+    input.startMs,
+    input.endMs,
+    input.localDigest,
+    input.state,
+    attempts,
+    input.failure,
+    input.transcribedAt,
+  );
+  sql.exec("UPDATE transcription_job SET updated_at = ? WHERE recording_id = ?", input.nowIso, input.recordingId);
+  const row = segmentRow(sql, input.recordingId, input.index);
+  if (row === undefined) throw ApiError.notFound("找不到這段錄音");
+  return segmentJson(input.workspaceId, input.recordingId, input.index, row);
 }

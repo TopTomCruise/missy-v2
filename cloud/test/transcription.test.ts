@@ -29,12 +29,13 @@ const DRAFT_HEADERS = {
   "x-recording-started-at": String(Date.parse("2026-12-11T06:00:00.000Z")),
   "x-timezone": "Asia/Taipei",
   "x-duration-ms": "1200000",
-  "x-segment-count": "2",
+  "x-segment-count": "1",
   "x-brand-id": "brand_qinghe",
 };
 
 function segmentHeaders(index: number, digest = `sha256_seg_${index}`) {
   return {
+    "x-recording-started-at": "1797000000000",
     "x-local-digest": digest,
     "x-segment-start-ms": String(index * 600_000),
     "x-segment-end-ms": String(index * 600_000 + 600_000),
@@ -235,7 +236,8 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
       headers,
     });
     expect(afterDone.status).toBe(202);
-    expect(afterDone.body.segment.state).toBe("SEGMENT_STATE_TRANSCRIBED");
+    // 已轉完的重送回 202 UPLOADED，讓手機走拉回流程（不能回空正文假裝同步轉好）。
+    expect(afterDone.body.segment.state).toBe("SEGMENT_STATE_UPLOADED");
     expect(calls.submit).toBe(1);
     expect((await quotaUsage()).audioMs).toBe(600_000);
 
@@ -443,6 +445,141 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     expect(tooLong.body.error.details.kind).toBe("audio_minutes");
     expect(tooLong.body.error.details.limit).toBe(60_000);
     expect(tooLong.body.error.details.used).toBe(0);
+  });
+
+  it("舊版 APK 沒有 x-recording-started-at 時仍回 200 同步逐字稿（相容期）", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const oldClient = await call<{ segment: { state: string }; text: string | null; segments: unknown[] }>(
+      app,
+      "PUT",
+      `/v1/recordings/${RECORDING}/segments/0`,
+      {
+        token,
+        raw: audioWith("legacy"),
+        headers: {
+          "x-local-digest": "sha256_legacy",
+          "x-segment-start-ms": "0",
+          "x-segment-end-ms": "600000",
+        },
+      },
+    );
+    expect(oldClient.status).toBe(200);
+    expect(oldClient.body.segment.state).toBe("SEGMENT_STATE_TRANSCRIBED");
+    expect(oldClient.body.text).toContain("假 STT");
+    expect(oldClient.body.segments).toHaveLength(1);
+    // 舊路徑不寫暫存逐字稿，也不建非同步工作。
+    expect(await storageContains(workspace, "假 STT")).toBe(false);
+    const job = await call<{ state: string }>(app, "GET", `/v1/recordings/${RECORDING}/transcription`, { token });
+    expect(job.body.state).toBe("TRANSCRIPTION_JOB_STATE_ACTIVE");
+  });
+
+  it("審查回歸：宣告 2 段只到 1 段時不能提早出稿（保持 ACTIVE）", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const uploaded = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("only-first"),
+      headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "2" },
+    });
+    expect(uploaded.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
+    const pulled = await pullTranscription(app, token, RECORDING);
+    expect(pulled.body.state).toBe("TRANSCRIPTION_JOB_STATE_ACTIVE");
+    expect(pulled.body.draftId).toBeUndefined();
+
+    // 補傳第二段後才完成並出稿。
+    const second = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, {
+      token,
+      raw: audioWith("second"),
+      headers: { ...segmentHeaders(1), ...DRAFT_HEADERS, "x-segment-count": "2" },
+    });
+    expect(second.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
+    const done = await pullTranscription(app, token, RECORDING);
+    expect(done.body.state).toBe("TRANSCRIPTION_JOB_STATE_WAITING_PULL");
+    expect(done.body.draftId).toBe("draft_qinghe_20261211");
+  });
+
+  it("審查回歸：草稿還沒好時空確認不能先清掉暫存逐字稿", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp({ providers: createFakeProviders({ llm: { failure: 1 } }) });
+    const token = await tokenFor(workspace);
+    await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("x"),
+      headers: { ...segmentHeaders(0), ...DRAFT_HEADERS },
+    });
+    await runWorkspaceAlarm(workspace);
+    const before = await pullTranscription(app, token, RECORDING);
+    expect(before.body.transcripts).toHaveLength(1);
+    const confirm = await call(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, {
+      token,
+      json: {},
+    });
+    expect(confirm.status).toBe(409);
+    const after = await pullTranscription(app, token, RECORDING);
+    expect(after.body.transcripts).toHaveLength(1);
+  });
+
+  it("審查回歸：pending 狀態的總輪詢次數也有上限（最多 5 次）", async () => {
+    const workspace = uniqueWorkspace();
+    const base = createFakeProviders();
+    let polls = 0;
+    const stt: SttClient = {
+      transcribe: (input) => base.stt.transcribe(input),
+      submit: (input) => base.stt.submit(input),
+      poll: async () => {
+        polls += 1;
+        return { kind: "pending", audioMs: null };
+      },
+      discard: (input) => base.stt.discard(input),
+    };
+    const app = makeApp({ providers: { ...base, stt } });
+    const token = await tokenFor(workspace);
+    await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("x"),
+      headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+    });
+    for (let round = 0; round < 6; round += 1) await runWorkspaceAlarm(workspace);
+    expect(polls).toBeLessThanOrEqual(5);
+  });
+
+  it("審查回歸：輪詢途中被標私人刪除，不得再叫摘要模型或寫回逐字稿", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const base = createFakeProviders();
+    let draftCalls = 0;
+    const stt: SttClient = {
+      transcribe: (input) => base.stt.transcribe(input),
+      submit: (input) => base.stt.submit(input),
+      poll: async (input) => {
+        const result = await call(app, "POST", `/v1/recordings/${RECORDING}/private-deletion`, {
+          token,
+          json: {
+            mutation: { workspaceId: workspace, entityId: RECORDING, clientMutationId: "privdel_poll", baseRevision: "0" },
+          },
+        });
+        expect(result.status).toBe(200);
+        return base.stt.poll(input);
+      },
+      discard: (input) => base.stt.discard(input),
+    };
+    const app = makeApp({
+      providers: { ...base, stt, llm: { ...base.llm, draft: async (input) => { draftCalls += 1; return base.llm.draft(input); } } },
+    });
+    await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("x"),
+      headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+    });
+    await runWorkspaceAlarm(workspace);
+    expect(draftCalls).toBe(0);
+    const pulled = await pullTranscription(app, token, RECORDING);
+    expect(pulled.body.transcripts ?? []).toHaveLength(0);
   });
 
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {

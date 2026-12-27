@@ -265,6 +265,20 @@ class ProcessingCoordinator(
     ): ProcessOutcome {
         return try {
             val pulled = api.pullTranscription(recordingId)
+            // 失敗／過期優先：就算雲端還留著草稿編號，也不能跳過 EXPIRED 直接當 Ready。
+            if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED) {
+                val detail = if (pulled.failure != TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED) {
+                    pulled.failure.name
+                } else {
+                    "transcription_failed"
+                }
+                vault.putProcessing(recordingId, PHASE_FAILED, detail)
+                return ProcessOutcome.Failed(PHASE_FAILED, detail)
+            }
+            if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED) {
+                vault.putProcessing(recordingId, PHASE_FAILED, "transcription_expired")
+                return ProcessOutcome.Failed(PHASE_FAILED, "transcription_expired")
+            }
             if (pulled.draftId.isNotEmpty()) {
                 val indices = mutableListOf<Int>()
                 for (transcript in pulled.transcriptsList) {
@@ -314,26 +328,9 @@ class ProcessingCoordinator(
                 runCatching { draftReadyObserver?.invoke(draft) }
                 return ProcessOutcome.Ready(draft)
             }
-            when (pulled.state) {
-                com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED -> {
-                    val detail = if (pulled.failure != TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED) {
-                        pulled.failure.name
-                    } else {
-                        "transcription_failed"
-                    }
-                    vault.putProcessing(recordingId, PHASE_FAILED, detail)
-                    ProcessOutcome.Failed(PHASE_FAILED, detail)
-                }
-                com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED -> {
-                    vault.putProcessing(recordingId, PHASE_FAILED, "transcription_expired")
-                    ProcessOutcome.Failed(PHASE_FAILED, "transcription_expired")
-                }
-                else -> {
-                    // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；下次 App 回來或背景排程再拉。
-                    vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
-                    ProcessOutcome.NothingToDo
-                }
-            }
+            // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；下次 App 回來或背景排程再拉。
+            vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
+            ProcessOutcome.NothingToDo
         } catch (error: ApiException) {
             if (error.isUnauthorized) throw error
             if (error.isQuota) {

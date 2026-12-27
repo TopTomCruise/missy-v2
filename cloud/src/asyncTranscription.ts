@@ -6,7 +6,7 @@ import type { Env } from "./env";
 import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
 import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
 import type { SqlExecutor } from "./migrations";
-import { rejectIfPrivatelyDeleted } from "./privateDeletion";
+import { isPrivatelyDeleted, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import type { Providers } from "./providers/index";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
@@ -21,8 +21,9 @@ import {
   MAX_SEGMENT_POLL_ATTEMPTS,
   SEGMENT_POLL_TIMEOUT_MS,
   TRANSCRIPT_TTL_MS,
-  canRetryPoll,
+  draftAttemptsExhausted,
   draftRetryDelayMs,
+  pollBudgetExhausted,
   pollRetryDelayMs,
 } from "./asyncTranscriptionRules";
 
@@ -168,11 +169,30 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       endMs: num(segment, "end_ms"),
       cleanup: ledger,
     });
+    const pollsMade = num(row, "polls") + 1;
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      if (polled.kind !== "completed") {
+        await deps.providers.stt.discard({
+          workspaceId: deps.workspaceId,
+          traceId: mintTraceId(),
+          transcriptionId,
+          fileId,
+          index,
+          startMs: num(segment, "start_ms"),
+          endMs: num(segment, "end_ms"),
+          cleanup: ledger,
+        });
+      }
+      deps.transaction(() => {
+        sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+      });
+      continue;
+    }
     if (polled.kind === "pending") {
       const createdAt = text(row, "created_at");
       const timedOut = Number.isFinite(Date.parse(createdAt)) && nowMs - Date.parse(createdAt) > SEGMENT_POLL_TIMEOUT_MS;
-      if (timedOut) {
-        const cleanupReport = await deps.providers.stt.discard({
+      if (timedOut || pollBudgetExhausted(pollsMade)) {
+        await deps.providers.stt.discard({
           workspaceId: deps.workspaceId,
           traceId: mintTraceId(),
           transcriptionId,
@@ -194,13 +214,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           );
         });
       } else {
-        const polls = num(row, "polls") + 1;
-        const delay = pollRetryDelayMs(polls - 1);
         deps.transaction(() => {
           sql.exec(
             "UPDATE async_transcription_job SET polls = ?, next_poll_at = ?, updated_at = ? WHERE recording_id = ? AND idx = ?",
-            polls,
-            nowMs + delay,
+            pollsMade,
+            nowMs + pollRetryDelayMs(pollsMade),
             nowIso,
             recordingId,
             index,
@@ -209,14 +227,12 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       }
       continue;
     }
-    if (polled.kind === "failed" && canRetryPoll(num(row, "poll_attempts"), polled.retryable)) {
-      const attempts = num(row, "poll_attempts") + 1;
-      const delay = pollRetryDelayMs(attempts);
+    if (polled.kind === "failed" && polled.retryable && !pollBudgetExhausted(pollsMade)) {
       deps.transaction(() => {
         sql.exec(
-          "UPDATE async_transcription_job SET poll_attempts = ?, next_poll_at = ?, updated_at = ? WHERE recording_id = ? AND idx = ?",
-          attempts,
-          nowMs + delay,
+          "UPDATE async_transcription_job SET polls = ?, poll_attempts = poll_attempts + 1, next_poll_at = ?, updated_at = ? WHERE recording_id = ? AND idx = ?",
+          pollsMade,
+          nowMs + pollRetryDelayMs(pollsMade),
           nowIso,
           recordingId,
           index,
@@ -226,7 +242,10 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
     if (polled.kind === "completed") {
       const body = polled.text.use((value) => value);
-      const parts = polled.segments.use((value) => value);
+      const rawParts = polled.segments.use((value) => value);
+      const parts = rawParts.length > 0 || body.length === 0
+        ? rawParts
+        : [{ speakerLabel: "講者 1", startMs: num(segment, "start_ms"), endMs: num(segment, "end_ms"), text: body }];
       const expiresAt = new Date(nowMs + TRANSCRIPT_TTL_MS).toISOString();
       deps.transaction(() => {
         sql.exec(
@@ -294,13 +313,35 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     .exec(
       `SELECT * FROM transcription_job
         WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0 AND next_draft_at <= ?
+          AND draft_context_json IS NOT NULL
           AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)`,
       nowMs,
     )
     .toArray() as Row[];
   for (const job of candidates) {
     const recordingId = text(job, "recording_id") as RecordingId;
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      deps.transaction(() => {
+        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
     const segments = sql.exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recordingId).toArray() as Row[];
+    const expectedCount = num(job, "expected_segment_count");
+    if (expectedCount > 0) {
+      const present = new Set(segments.map((segment) => num(segment, "idx")));
+      let complete = segments.length >= expectedCount;
+      for (let index = 0; index < expectedCount && complete; index += 1) {
+        if (!present.has(index)) complete = false;
+      }
+      if (!complete) continue;
+    }
     if (segments.some((segment) => num(segment, "state") === SegmentState.UPLOADED || num(segment, "state") === SegmentState.FAILED)) continue;
     if (!segments.every((segment) => num(segment, "state") === SegmentState.TRANSCRIBED || num(segment, "state") === SegmentState.SKIPPED)) continue;
     const transcriptRows = sql
@@ -351,6 +392,18 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       deals = [];
       contacts = [];
     }
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      deps.transaction(() => {
+        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
     const reservedTokens = estimateDraftTokens(
       lines,
       { startedAt, timezone: context.timezone },
@@ -397,10 +450,22 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
     const actualTokens = drafted.ok ? drafted.usage?.totalTokens ?? null : drafted.usage?.totalTokens ?? null;
     await settleTokens(deps, spent.day, reservedTokens, actualTokens);
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      deps.transaction(() => {
+        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
     if (!drafted.ok) {
       const attempts = num(job, "draft_attempts") + 1;
       deps.transaction(() => {
-        if (attempts >= MAX_DRAFT_ATTEMPTS) {
+        if (draftAttemptsExhausted(attempts)) {
           sql.exec(
             "UPDATE transcription_job SET draft_attempts = ?, job_failure = ?, updated_at = ? WHERE recording_id = ?",
             attempts,
@@ -498,9 +563,13 @@ export function nextAsyncAlarmMs(sql: SqlExecutor, nowMs: number): number | null
     .exec(
       `SELECT MIN(next_draft_at) AS next FROM transcription_job
         WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0
+          AND draft_context_json IS NOT NULL
           AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)
           AND NOT EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id AND s.state IN (?, ?))
-          AND NOT EXISTS (SELECT 1 FROM async_transcription_job a WHERE a.recording_id = transcription_job.recording_id)`,
+          AND NOT EXISTS (SELECT 1 FROM async_transcription_job a WHERE a.recording_id = transcription_job.recording_id)
+          AND (transcription_job.expected_segment_count = 0 OR
+               (SELECT COUNT(*) FROM segment s2 WHERE s2.recording_id = transcription_job.recording_id
+                  AND s2.idx >= 0 AND s2.idx < transcription_job.expected_segment_count) = transcription_job.expected_segment_count)`,
       SegmentState.UPLOADED,
       SegmentState.FAILED,
     )

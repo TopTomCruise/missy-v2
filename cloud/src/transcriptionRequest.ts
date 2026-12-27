@@ -78,7 +78,7 @@ export function asyncDraftContextFromHeaders(
       ? sourceRaw
       : "meeting";
   const durationMs = intHeaderOr("x-duration-ms", endMs);
-  const segmentCount = intHeaderOr("x-segment-count", index + 1);
+  const segmentCount = intHeaderOr("x-segment-count", 0);
   return {
     brandId,
     dealId,

@@ -184,6 +184,25 @@ class AsyncTranscriptionFlowTest {
     }
 
     @Test
+    fun `上傳回應遺失後重送回 202 UPLOADED 仍走拉回流程，不拿空逐字稿建草稿`() = runBlocking {
+        var calls = 0
+        api.uploadResponse = { call ->
+            calls += 1
+            if (calls == 1) throw ApiException.network(IOException("202 回應遺失"))
+            accepted(call.index, call.startMs)
+        }
+        api.pullResponse = { readyPull() }
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process("rec_async"))
+        assertEquals(ProcessingCoordinator.PHASE_LOCAL, vault.segment("rec_async", 0)!!.state)
+        val replay = coordinator.process("rec_async")
+        assertTrue(replay is ProcessOutcome.Ready, "重送拿到 202 後要拉回草稿：$replay")
+        assertEquals("draft_async", vault.draftForRecording("rec_async")!!.draft_id)
+        assertEquals(2, vault.transcriptLines("rec_async").size)
+        assertEquals(1, api.confirmCalls.size)
+    }
+
+    @Test
     fun `雲端轉錄失敗或過期明確停在失敗，不再假裝上傳中`() = runBlocking {
         api.uploadResponse = { call -> accepted(call.index, call.startMs) }
         api.pullResponse = {
@@ -213,7 +232,11 @@ class AsyncTranscriptionFlowTest {
             }
         }
         api.pullResponse = {
-            transcriptionPullResponse { state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED }
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED
+                // 過期時就算雲端還帶著草稿編號，也不能跳過 EXPIRED 直接 Ready。
+                draftId = "draft_async"
+            }
         }
         assertEquals(
             ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, "transcription_expired"),

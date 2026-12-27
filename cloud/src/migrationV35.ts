@@ -3,6 +3,7 @@ import type { MigrationStep } from "./migrations";
 /** 票 #486（V35）：非同步分段轉錄與雲端草稿。暫存逐字稿只在 WorkspaceDO，確認後或到期清除。 */
 export const V35: readonly MigrationStep[] = [
   { addColumn: ["transcription_job", "draft_context_json"], sql: "ALTER TABLE transcription_job ADD COLUMN draft_context_json TEXT" },
+  { addColumn: ["transcription_job", "expected_segment_count"], sql: "ALTER TABLE transcription_job ADD COLUMN expected_segment_count INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["transcription_job", "draft_id"], sql: "ALTER TABLE transcription_job ADD COLUMN draft_id TEXT" },
   { addColumn: ["transcription_job", "draft_failure"], sql: "ALTER TABLE transcription_job ADD COLUMN draft_failure INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["transcription_job", "draft_attempts"], sql: "ALTER TABLE transcription_job ADD COLUMN draft_attempts INTEGER NOT NULL DEFAULT 0" },

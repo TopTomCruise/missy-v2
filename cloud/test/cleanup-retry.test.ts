@@ -73,6 +73,7 @@ async function uploadWithFailingCleanup(app: ReturnType<typeof makeApp>, token: 
     token,
     raw: new Uint8Array([5, 6, 7]),
     headers: {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": `sha256_${recording}`,
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
@@ -169,6 +170,7 @@ describe("上游刪除待辦（DO alarm）", () => {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_cleanup_abort",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "1000",

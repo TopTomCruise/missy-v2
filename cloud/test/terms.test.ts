@@ -123,6 +123,7 @@ describe("記住的詞（只存在手機）", () => {
           token,
           raw: new Uint8Array([9, 9, 9]),
           headers: {
+            "x-recording-started-at": "1797000000000",
             "x-local-digest": "sha256_vector_terms",
             "x-segment-start-ms": "0",
             "x-segment-end-ms": "600000",
@@ -182,6 +183,7 @@ describe("記住的詞（只存在手機）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_terms_replay",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
@@ -203,7 +205,7 @@ describe("記住的詞（只存在手機）", () => {
       headers: { ...headers, "x-remembered-terms": termsHeader([{ original: "歐卡", replacement: "Ocard" }]) },
     });
     expect(replay.status).toBe(202);
-    expect(replay.body.segment.state).toBe("SEGMENT_STATE_TRANSCRIBED");
+    expect(replay.body.segment.state).toBe("SEGMENT_STATE_UPLOADED");
 
     const transcriptions = upstream.requests.filter(
       (request) => request.method === "POST" && request.path === "/v1/transcriptions",
@@ -218,6 +220,7 @@ describe("記住的詞（只存在手機）", () => {
       raw: new Uint8Array([4, 5, 6]),
       headers: {
         ...headers,
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_terms_next",
         "x-segment-start-ms": "600000",
         "x-segment-end-ms": "1200000",
@@ -241,6 +244,7 @@ describe("記住的詞（只存在手機）", () => {
         token,
         raw: new Uint8Array([1]),
         headers: {
+          "x-recording-started-at": "1797000000000",
           "x-local-digest": "sha256_terms_bad",
           "x-segment-start-ms": "0",
           "x-segment-end-ms": "1000",
@@ -260,6 +264,7 @@ describe("記住的詞（只存在手機）", () => {
     const app = appWithSoniox(upstream.fetch);
     const token = await tokenFor(uniqueWorkspace());
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_terms_8kb",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",

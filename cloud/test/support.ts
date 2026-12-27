@@ -346,6 +346,7 @@ export async function uploadSegments(
       token,
       raw: audio,
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": `sha256_seg_${index}`,
         "x-segment-start-ms": String(index * 600_000),
         "x-segment-end-ms": String(index * 600_000 + 600_000),

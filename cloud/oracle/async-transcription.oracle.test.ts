@@ -3,10 +3,9 @@ import fc from "fast-check";
 import { differs, oracleProperty, pass, type Observation } from "@tanstack/oracles";
 
 import {
-  MAX_DRAFT_ATTEMPTS,
-  MAX_SEGMENT_POLL_ATTEMPTS,
-  canRetryPoll,
+  draftAttemptsExhausted,
   draftRetryDelayMs,
+  pollBudgetExhausted,
   pollRetryDelayMs,
   segmentReplayDecision,
   transcriptionJobState,
@@ -112,48 +111,74 @@ oracleProperty<ReplayStep, SegmentReplayDecision>({
   },
 });
 
+interface PollOutcome {
+  readonly kind: "pending" | "failed";
+  readonly retryable: boolean;
+}
+
 interface RetryHistory {
-  readonly polls: readonly { readonly retryable: boolean }[];
-  readonly draftAttempts: number;
+  readonly polls: readonly PollOutcome[];
+  readonly draftFailures: number;
 }
 
 const retryArb: fc.Arbitrary<RetryHistory> = fc.record({
-  polls: fc.array(fc.record({ retryable: fc.boolean() }), { maxLength: 12 }),
-  draftAttempts: fc.integer({ min: 0, max: 8 }),
+  polls: fc.array(
+    fc.record({
+      kind: fc.constantFrom<"pending" | "failed">("pending", "failed"),
+      retryable: fc.boolean(),
+    }),
+    { maxLength: 12 },
+  ),
+  draftFailures: fc.integer({ min: 0, max: 8 }),
 });
 
-function referencePollRetries(history: RetryHistory): number {
-  let used = 0;
-  for (const poll of history.polls) {
-    if (!poll.retryable) break;
-    if (used >= MAX_SEGMENT_POLL_ATTEMPTS - 1) break;
-    used += 1;
+/** 參考模型：契約說同一個分段總共最多查 5 次上游，pending 也計次；暫時失敗可續查、明確失敗即停。 */
+function referencePollsPerformed(history: RetryHistory): number {
+  let made = 0;
+  for (const outcome of history.polls) {
+    if (made >= 5) break;
+    made += 1;
+    if (outcome.kind === "pending") continue;
+    if (!outcome.retryable) break;
   }
-  return used;
+  return made;
+}
+
+/** 參考模型：草稿失敗最多自動試 3 次（第 3 次失敗即停），不是由測試把輸入截斷後自己比自己。 */
+function referenceDraftAttempts(failures: number): number {
+  return failures >= 3 ? 3 : failures;
 }
 
 const RETRY_LAW =
-  "For every 失敗序列：輪詢只在 retryable 且已用次數未達上限（最多 4 次再重試、第 5 次失敗即停）時繼續，次數用完就停；草稿重試延遲隨次數遞增且最多自動 3 次，不無限退避。";
+  "For every 失敗序列：同一個分段總共最多查上游 5 次（pending 與可重試失敗都計次，第 5 次仍未完成就停）；明確不可重試的失敗立刻停；草稿連續失敗最多 3 次就停，不無限退避。";
 const RETRY_AUTHORITY = "票 #486「失敗有上限、不無限靜默退避」與 cloud/AGENTS.md 的成本／迴圈斷路規則。";
 const RETRY_LIMITS = "只驗重試門檻與延遲單調；實際 alarm 行為由 cloud/test/transcription.test.ts 驗。";
 
 oracleProperty<RetryHistory, number>({
-  id: "transcription.bounded-retries",
+  id: "transcription.bounded-polls",
   law: { statement: RETRY_LAW, authority: RETRY_AUTHORITY, limits: RETRY_LIMITS },
   histories: { arbitrary: retryArb, runs: 80, fixedSeeds: [3] },
-  model: referencePollRetries,
+  model: referencePollsPerformed,
   driver(history, observe) {
-    let used = 0;
-    while (used < history.polls.length && canRetryPoll(used, history.polls[used]?.retryable === true)) used += 1;
-    observe("pollRetries", used);
-    observe("draftAttemptsBounded", history.draftAttempts >= MAX_DRAFT_ATTEMPTS ? MAX_DRAFT_ATTEMPTS : history.draftAttempts);
-    observe("delaysMonotonic", pollRetryDelayMs(0) <= pollRetryDelayMs(3) && draftRetryDelayMs(1) <= draftRetryDelayMs(2));
+    let made = 0;
+    for (const outcome of history.polls) {
+      made += 1;
+      if (pollBudgetExhausted(made)) break;
+      if (outcome.kind === "failed" && !outcome.retryable) break;
+    }
+    observe("pollsPerformed", made);
+    let attempts = 0;
+    while (attempts < history.draftFailures) {
+      attempts += 1;
+      if (draftAttemptsExhausted(attempts)) break;
+    }
+    observe("draftAttempts", attempts);
+    observe("delaysMonotonic", pollRetryDelayMs(1) <= pollRetryDelayMs(2) && pollRetryDelayMs(2) <= pollRetryDelayMs(4) && draftRetryDelayMs(1) <= draftRetryDelayMs(2));
   },
-  check(_history, trace, expected) {
-    const bounded = observed(trace, "draftAttemptsBounded") as number;
+  check(history, trace, expected) {
     return (
-      differs("pollRetries", RETRY_LAW, observed(trace, "pollRetries"), expected, "輪詢重試次數沒有上限") ??
-      differs("draftAttemptsBounded", RETRY_LAW, bounded, Math.min((_history as RetryHistory).draftAttempts, MAX_DRAFT_ATTEMPTS), "草稿重試沒有上限") ??
+      differs("pollsPerformed", RETRY_LAW, observed(trace, "pollsPerformed"), expected, "輪詢次數沒有 5 次上限") ??
+      differs("draftAttempts", RETRY_LAW, observed(trace, "draftAttempts"), referenceDraftAttempts(history.draftFailures), "草稿重試沒有 3 次上限") ??
       differs("delaysMonotonic", RETRY_LAW, observed(trace, "delaysMonotonic"), true, "重試延遲不是有界遞增") ??
       pass
     );

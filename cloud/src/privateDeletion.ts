@@ -266,13 +266,18 @@ export function admitRecording(sql: SqlExecutor, recordingId: string, revokeDele
 }
 
 /** 這場錄音還有沒撤銷的刪除：任何整理結果都不准寫回去。 */
-export function rejectIfPrivatelyDeleted(sql: SqlExecutor, recordingId: string): void {
-  const blocked = rows(
-    sql,
-    "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
-    recordingId,
+export function isPrivatelyDeleted(sql: SqlExecutor, recordingId: string): boolean {
+  return (
+    rows(
+      sql,
+      "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
+      recordingId,
+    ).length > 0
   );
-  if (blocked.length > 0) throw ApiError.conflict("這場通話已標成私人，不再整理");
+}
+
+export function rejectIfPrivatelyDeleted(sql: SqlExecutor, recordingId: string): void {
+  if (isPrivatelyDeleted(sql, recordingId)) throw ApiError.conflict("這場通話已標成私人，不再整理");
 }
 
 /** 這個帳號看過這場錄音沒有；沒看過（例如別人的）一律 404。 */

@@ -122,6 +122,7 @@ function envelopeFor(route: Route): { readonly headers: Record<string, string>; 
     return {
       headers: {
         "content-type": "application/octet-stream",
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_auth_first",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "600000",
@@ -381,6 +382,7 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     body: new Uint8Array(4096).fill(7),
     headers: {
       "content-type": "application/octet-stream",
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_slow_body",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",

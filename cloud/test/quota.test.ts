@@ -81,6 +81,7 @@ function segment(
       bindings,
       raw: new Uint8Array([index + 1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": `sha256_quota_${index}`,
         "x-segment-start-ms": String(startMs),
         "x-segment-end-ms": String(endMs),
@@ -349,9 +350,12 @@ describe("全域每日上限（不是每 workspace）", () => {
       bindings: { AUDIO_MINUTES_PER_DAY: "10" },
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_quota_midnight",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "120000",
+        // 宣告 2 段但只送 1 段：保持 ACTIVE 不出稿，這條只驗音訊配額跨午夜結算。
+        "x-segment-count": "2",
       },
     });
 
@@ -368,6 +372,7 @@ describe("全域每日上限（不是每 workspace）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_quota_untrusted",
       "x-segment-start-ms": "0",
       // 客戶端聲稱只有 1 ms；實際位元組數與上游回報都不是這個數字。
@@ -405,6 +410,7 @@ describe("全域每日上限（不是每 workspace）", () => {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_quota_index",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "1000",

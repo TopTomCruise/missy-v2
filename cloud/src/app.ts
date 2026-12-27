@@ -104,6 +104,7 @@ import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
+import { legacySegmentUpload } from "./legacySegmentUpload";
 
 type AppEnv = {
   Bindings: Env;
@@ -726,7 +727,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     const stub = durableObject(c);
     const hints = termHintsFromHeader(c.req.header("x-remembered-terms"));
-    const draftContext = asyncDraftContextFromHeaders(c.req, recordingId, index, endMs, deps.now());
+    const asyncHeader = c.req.header("x-recording-started-at");
+    const legacy = asyncHeader === undefined || asyncHeader.length === 0;
+    const draftContext = legacy ? null : asyncDraftContextFromHeaders(c.req, recordingId, index, endMs, deps.now());
     const declared = Number.parseInt(c.req.header("content-length") ?? "0", 10);
     if (declared > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
     const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -738,16 +741,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await stub.assertSession(ctx);
 
     // 同 digest 重送是同一件事：回 202 與既有狀態，不重複送上游、不重複扣額度。
-    const claim = await stub.claimSegmentUpload(ctx, {
-      recordingId,
-      index,
-      startMs,
-      endMs,
-      localDigest: digest,
-      draftContextJson: JSON.stringify(draftContext),
-    });
-    if (claim.kind === "existing") {
-      return jsonResponse({ segment: JSON.parse(claim.segmentJson), text: "", segments: [] }, 202);
+    let claim: Awaited<ReturnType<typeof stub.claimSegmentUpload>> | null = null;
+    if (!legacy) {
+      claim = await stub.claimSegmentUpload(ctx, { recordingId, index, startMs, endMs, localDigest: digest, draftContextJson: JSON.stringify(draftContext) });
+      if (claim.kind === "existing") {
+        return jsonResponse({ segment: JSON.parse(claim.segmentJson), text: "", segments: [] }, 202);
+      }
     }
 
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
@@ -758,8 +757,16 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       providers = providersFor(c.env);
       reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
     } catch (error) {
-      await stub.releaseSegmentClaim(ctx, recordingId, index).catch(() => undefined);
+      if (!legacy) await stub.releaseSegmentClaim(ctx, recordingId, index).catch(() => undefined);
       throw error;
+    }
+    if (legacy) {
+      const result = await legacySegmentUpload({
+        ctx, stub, providers, traceId: c.get("traceId"), recordingId, index, startMs, endMs, digest, hints, bytes,
+        reservedDay, reservedMs, nowMs: deps.now(),
+        settleAudioQuota: (day, reserved, actual) => settleAudioQuota(c, day, reserved, actual),
+      });
+      return jsonResponse(result.body, result.status);
     }
     const cleanup: CleanupLedger = {
       track: (resource, externalId) => stub.trackPendingCleanup(ctx, resource, externalId),
