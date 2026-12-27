@@ -109,9 +109,9 @@ export const CreateDraftRequestSchema: GenMessage<CreateDraftRequest> = /*@__PUR
   messageDesc(file_missy_v2_draft_request, 0);
 
 /**
- * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
- * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
- * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
+ * 票 #415：POST /v1/recordings/{recording_id}/private-deletion，省略 scope 維持整場私人刪除（舊客戶端相容）。
+ * 票 #484：POST /v1/recordings/{recording_id}/draft-deletion，必須帶 DRAFT_ONLY，只刪草稿、逐字稿、未確認待辦與信稿。
+ * 兩條路由都回 Receipt（revision 固定 0）；mutation.entity_id 是 recording_id；client_mutation_id 重送回同一張回執。
  *
  * @generated from message missy.v2.DeletePrivateDraft
  */
@@ -176,8 +176,8 @@ export const DraftSourceSchema: GenEnum<DraftSource> = /*@__PURE__*/
   enumDesc(file_missy_v2_draft_request, 0);
 
 /**
- * 票 #484：同一個刪除入口區分一般草稿刪除與 #415 整場私人通話刪除。
- * 未指定（0）維持 #415 語義；DRAFT_ONLY 只刪草稿、逐字稿、未確認待辦與信稿，保留已加入／已完成待辦與已確認案情。
+ * 票 #484：一般草稿刪除與 #415 整場私人通話刪除走不同路由，舊雲端不認得新路由時才不會誤執整場刪。
+ * 未指定（0）只允許舊 #415 路由；DRAFT_ONLY（1）只允許新 #484 路由，錯配或未知值一律 400。
  *
  * @generated from enum missy.v2.DraftDeletionScope
  */

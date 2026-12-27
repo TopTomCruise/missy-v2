@@ -231,6 +231,7 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals(WORKSPACE, sent.workspaceId)
         assertEquals("token_$WORKSPACE", sent.token)
         assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, sent.scope)
+        assertEquals("/v1/recordings/${draft.recordingId}/draft-deletion", sent.path)
         assertTrue(sent.deletionId.startsWith("privdel_"))
 
         val again = launchApp()
@@ -394,5 +395,30 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals("token_$WORKSPACE", deletions().single().token)
         assertEquals(WORKSPACE, deletions().single().workspaceId)
         assertTrue(deletions(OTHER).isEmpty())
+    }
+
+    @Test
+    fun `舊雲端沒有草稿刪除獨立路由_保留待送不退回整場刪_支援後同編號完成`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val draft = app.manualDraft("old_cloud_draft")
+        cloud(WORKSPACE).deletionFailure = ApiException("unsupported_action", 400, "這個版本的雲端還不能只刪草稿")
+
+        val token = account.repository.deleteDraft(draft.draftId)!!
+        clock.now += UNDO_MS
+        assertFalse(account.repository.restoreDraftDeletion(token))
+        app.wake()
+        val first = deletions().single()
+        assertEquals("/v1/recordings/${draft.recordingId}/draft-deletion", first.path)
+        assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, first.scope)
+        assertEquals(listOf(draft.draftId), account.vault.cloudDeletions.pending().map { it.draftId })
+        assertTrue(account.vault.isDraftDeleted(draft.draftId))
+
+        cloud(WORKSPACE).deletionFailure = null
+        app.wake()
+        assertTrue(account.vault.cloudDeletions.pending().isEmpty())
+        assertEquals(2, deletions().size)
+        assertEquals(setOf("/v1/recordings/${draft.recordingId}/draft-deletion"), deletions().map { it.path }.toSet())
+        assertEquals(setOf(first.deletionId), deletions().map { it.deletionId }.toSet())
     }
 }

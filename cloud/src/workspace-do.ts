@@ -219,8 +219,8 @@ import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
-import { admitRecording, applyPrivateDeletion, rejectIfPrivatelyDeleted } from "./privateDeletion";
-import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { admitRecording, applyPrivateDeletion, deletionScopeForRoute, rejectIfPrivatelyDeleted } from "./privateDeletion";
+import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import type { GmailConnectionRecord } from "./gmail";
 import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
@@ -1803,10 +1803,10 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /** 票 #415／#484：刪掉那一場；scope 決定整場私人刪除或只刪草稿與未處理內容。 */
-  async deletePrivateDraft(ctx: WorkspaceContext, recordingId: string, raw: CheckedBody<typeof DeletePrivateDraftSchema>): Promise<string> {
+  async deletePrivateDraft(ctx: WorkspaceContext, recordingId: string, raw: CheckedBody<typeof DeletePrivateDraftSchema>, draftOnly = false): Promise<string> {
     this.authorize(ctx);
     const request = openBody(DeletePrivateDraftSchema, raw), mutation = this.mutationOf(request.mutation);
-    const scope = request.scope === DraftDeletionScope.DRAFT_ONLY ? "draft_only" : "private_call";
+    const scope = deletionScopeForRoute(draftOnly, request.scope);
     return this.replayReceipt("private_deletion", mutation) ?? this.ctx.storage.transactionSync(() => {
       applyPrivateDeletion(this.sql(), this.recording(recordingId), mutation, scope);
       return this.saveReceipt("private_deletion", mutation, this.appliedReceipt(mutation, 0));

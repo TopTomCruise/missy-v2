@@ -17,12 +17,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
 import { ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
-import {
-  CreateDraftRequestSchema,
-  DeletePrivateDraftSchema,
-  DraftSource,
-  type CreateDraftRequest,
-} from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { CreateDraftRequestSchema, DeletePrivateDraftSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -1170,6 +1165,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/private-deletion", name: "private_deletion" }, async (c) => {
     const raw = await checkedBody(c, DeletePrivateDraftSchema);
     const receipt = await durableObject(c).deletePrivateDraft(workspace(c), c.req.param("recordingId"), raw);
+    return jsonResponse(JSON.parse(receipt), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft-deletion", name: "draft_deletion" }, async (c) => {
+    const raw = await checkedBody(c, DeletePrivateDraftSchema);
+    const receipt = await durableObject(c).deletePrivateDraft(workspace(c), c.req.param("recordingId"), raw, true);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 

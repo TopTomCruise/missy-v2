@@ -11,9 +11,9 @@ public inline fun deletePrivateDraft(block: com.toptomcruise.missy.v2.DeletePriv
   com.toptomcruise.missy.v2.DeletePrivateDraftKt.Dsl._create(com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
- * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
- * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
+ * 票 #415：POST /v1/recordings/{recording_id}/private-deletion，省略 scope 維持整場私人刪除（舊客戶端相容）。
+ * 票 #484：POST /v1/recordings/{recording_id}/draft-deletion，必須帶 DRAFT_ONLY，只刪草稿、逐字稿、未確認待辦與信稿。
+ * 兩條路由都回 Receipt（revision 固定 0）；mutation.entity_id 是 recording_id；client_mutation_id 重送回同一張回執。
  * ```
  *
  * Protobuf type `missy.v2.DeletePrivateDraft`

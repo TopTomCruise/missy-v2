@@ -29,7 +29,7 @@ async function deleteDraftRequest(token: string, recordingId: string, workspace:
   return call<ReceiptJson & { error?: { code: string } }>(
     makeApp(),
     "POST",
-    `/v1/recordings/${recordingId}/private-deletion`,
+    `/v1/recordings/${recordingId}/draft-deletion`,
     { token, json: deletionBody(workspace, recordingId, mutationId) },
   );
 }

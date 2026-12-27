@@ -1,4 +1,5 @@
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
+import { DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import { BrandFactState, PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
@@ -30,6 +31,16 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
 type Row = Record<string, string | number | null>;
 
 export type DeletionScope = "private_call" | "draft_only";
+
+/** 每條刪除路由只接受自己的 scope：舊路由省略 scope，新草稿路由必須帶 DRAFT_ONLY；未知或錯配一律 400。 */
+export function deletionScopeForRoute(draftOnlyRoute: boolean, scope: DraftDeletionScope): DeletionScope {
+  if (draftOnlyRoute) {
+    if (scope !== DraftDeletionScope.DRAFT_ONLY) throw ApiError.badRequest("草稿刪除路由的 scope 必須是 DRAFT_ONLY");
+    return "draft_only";
+  }
+  if (scope !== DraftDeletionScope.UNSPECIFIED) throw ApiError.badRequest("私人刪除路由的 scope 必須省略或 UNSPECIFIED");
+  return "private_call";
+}
 
 function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | null)[]): Row[] {
   return sql.exec(query, ...bindings).toArray() as Row[];

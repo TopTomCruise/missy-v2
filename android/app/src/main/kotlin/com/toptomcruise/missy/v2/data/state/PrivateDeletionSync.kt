@@ -45,7 +45,8 @@ class PrivateDeletionSync(
             if (!connectivity.isOnlineNow()) return@withLock MutationSyncNext.Backoff
             if (!vault.cloudDeletions.markSending(deletion)) continue
             try {
-                cloud.deletePrivateDraft(deletion.recordingId, body(deletion))
+                if (deletion.deletionKind == DELETION_KIND_DRAFT) cloud.deleteDraft(deletion.recordingId, body(deletion))
+                else cloud.deletePrivateDraft(deletion.recordingId, body(deletion))
                 vault.cloudDeletions.markConfirmed(deletion)
             } catch (failure: ApiException) {
                 // 舊雲端沒有這個端點：記號留著，下次喚醒再送。
@@ -63,8 +64,8 @@ class PrivateDeletionSync(
         next
     }
 
-    private fun body(deletion: PrivateCloudDeletion): String = ProtoJson.write(
-        DeletePrivateDraft.newBuilder()
+    private fun body(deletion: PrivateCloudDeletion): String {
+        val request = DeletePrivateDraft.newBuilder()
             .setMutation(
                 MutationRef.newBuilder()
                     .setWorkspaceId(workspaceId)
@@ -72,10 +73,9 @@ class PrivateDeletionSync(
                     .setEntityId(deletion.recordingId)
                     .setBaseRevision(0),
             )
-            .setScope(
-                if (deletion.deletionKind == DELETION_KIND_DRAFT) DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY
-                else DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED,
-            )
-            .build(),
-    )
+        if (deletion.deletionKind == DELETION_KIND_DRAFT) {
+            request.setScope(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY)
+        }
+        return ProtoJson.write(request.build())
+    }
 }
