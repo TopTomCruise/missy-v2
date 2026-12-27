@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+ * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
  * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
  * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
  * </pre>
@@ -34,6 +34,7 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private DeletePrivateDraft() {
+    scope_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -76,6 +77,24 @@ private static final long serialVersionUID = 0L;
     return mutation_ == null ? com.toptomcruise.missy.v2.MutationRef.getDefaultInstance() : mutation_;
   }
 
+  public static final int SCOPE_FIELD_NUMBER = 2;
+  private int scope_ = 0;
+  /**
+   * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+   * @return The enum numeric value on the wire for scope.
+   */
+  @java.lang.Override public int getScopeValue() {
+    return scope_;
+  }
+  /**
+   * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+   * @return The scope.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftDeletionScope getScope() {
+    com.toptomcruise.missy.v2.DraftDeletionScope result = com.toptomcruise.missy.v2.DraftDeletionScope.forNumber(scope_);
+    return result == null ? com.toptomcruise.missy.v2.DraftDeletionScope.UNRECOGNIZED : result;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -93,6 +112,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(1, getMutation());
     }
+    if (scope_ != com.toptomcruise.missy.v2.DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(2, scope_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -105,6 +127,10 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(1, getMutation());
+    }
+    if (scope_ != com.toptomcruise.missy.v2.DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(2, scope_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -126,6 +152,7 @@ private static final long serialVersionUID = 0L;
       if (!getMutation()
           .equals(other.getMutation())) return false;
     }
+    if (scope_ != other.scope_) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -141,6 +168,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + MUTATION_FIELD_NUMBER;
       hash = (53 * hash) + getMutation().hashCode();
     }
+    hash = (37 * hash) + SCOPE_FIELD_NUMBER;
+    hash = (53 * hash) + scope_;
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -240,7 +269,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+   * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
    * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
    * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
    * </pre>
@@ -289,6 +318,7 @@ private static final long serialVersionUID = 0L;
         mutationBuilder_.dispose();
         mutationBuilder_ = null;
       }
+      scope_ = 0;
       return this;
     }
 
@@ -329,6 +359,9 @@ private static final long serialVersionUID = 0L;
             : mutationBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.scope_ = scope_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -346,6 +379,9 @@ private static final long serialVersionUID = 0L;
       if (other == com.toptomcruise.missy.v2.DeletePrivateDraft.getDefaultInstance()) return this;
       if (other.hasMutation()) {
         mergeMutation(other.getMutation());
+      }
+      if (other.scope_ != 0) {
+        setScopeValue(other.getScopeValue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -380,6 +416,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 10
+            case 16: {
+              scope_ = input.readEnum();
+              bitField0_ |= 0x00000002;
+              break;
+            } // case 16
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -516,6 +557,57 @@ private static final long serialVersionUID = 0L;
         mutation_ = null;
       }
       return mutationBuilder_;
+    }
+
+    private int scope_ = 0;
+    /**
+     * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+     * @return The enum numeric value on the wire for scope.
+     */
+    @java.lang.Override public int getScopeValue() {
+      return scope_;
+    }
+    /**
+     * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+     * @param value The enum numeric value on the wire for scope to set.
+     * @return This builder for chaining.
+     */
+    public Builder setScopeValue(int value) {
+      scope_ = value;
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+     * @return The scope.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftDeletionScope getScope() {
+      com.toptomcruise.missy.v2.DraftDeletionScope result = com.toptomcruise.missy.v2.DraftDeletionScope.forNumber(scope_);
+      return result == null ? com.toptomcruise.missy.v2.DraftDeletionScope.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+     * @param value The scope to set.
+     * @return This builder for chaining.
+     */
+    public Builder setScope(com.toptomcruise.missy.v2.DraftDeletionScope value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000002;
+      scope_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearScope() {
+      bitField0_ = (bitField0_ & ~0x00000002);
+      scope_ = 0;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DeletePrivateDraft)

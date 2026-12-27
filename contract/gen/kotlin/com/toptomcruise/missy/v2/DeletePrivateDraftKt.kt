@@ -11,7 +11,7 @@ public inline fun deletePrivateDraft(block: com.toptomcruise.missy.v2.DeletePriv
   com.toptomcruise.missy.v2.DeletePrivateDraftKt.Dsl._create(com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+ * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
  * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
  * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
  * ```
@@ -60,6 +60,30 @@ public object DeletePrivateDraftKt {
 
     public val DeletePrivateDraftKt.Dsl.mutationOrNull: com.toptomcruise.missy.v2.MutationRef?
       get() = _builder.mutationOrNull
+
+    /**
+     * `.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];`
+     */
+    public var scope: com.toptomcruise.missy.v2.DraftDeletionScope
+      @kotlin.jvm.JvmName("getScope")
+        get() = _builder.scope
+      @kotlin.jvm.JvmName("setScope")
+        set(value) {
+        _builder.scope = value
+      }
+    public var scopeValue: kotlin.Int
+      @kotlin.jvm.JvmName("getScopeValue")
+        get() = _builder.scopeValue
+      @kotlin.jvm.JvmName("setScopeValue")
+        set(value) {
+        _builder.scopeValue = value
+      }
+    /**
+     * `.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];`
+     */
+    public fun clearScope() {
+      _builder.clearScope()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

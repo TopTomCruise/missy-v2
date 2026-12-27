@@ -101,8 +101,10 @@ open class DraftDeleteScreenshotTest {
     }
 
     private fun captureDialog(out: File, name: String) {
-        val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView ?: return
-        if (dialog.width <= 0 || dialog.height <= 0) return
+        val dialog = requireNotNull(ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView) {
+            "$name 預期刪除確認面板，但對話框沒有出現"
+        }
+        assertTrue("$name 對話框大小 > 0", dialog.width > 0 && dialog.height > 0)
         val bitmap = Bitmap.createBitmap(dialog.width, dialog.height, Bitmap.Config.ARGB_8888)
         compose.runOnUiThread { dialog.draw(Canvas(bitmap)) }
         File(out, "$name.png").outputStream().use { stream ->

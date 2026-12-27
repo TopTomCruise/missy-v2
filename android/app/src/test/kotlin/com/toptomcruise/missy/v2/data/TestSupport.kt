@@ -124,6 +124,7 @@ fun app.cash.sqldelight.db.SqlDriver.dropDealStageColumns() {
     execute(null, "ALTER TABLE deal DROP COLUMN notes_revision", 0)
     execute(null, "ALTER TABLE deal DROP COLUMN last_note_on", 0)
     execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
+    execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
 }
 
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */

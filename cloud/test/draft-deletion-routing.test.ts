@@ -19,7 +19,10 @@ import {
  * 刪除記號只留在被授權的 workspace；過期的登入世代不能刪除也不能寫記號。
  */
 function deletionBody(workspace: string, entityId: string, clientMutationId: string) {
-  return { mutation: { workspaceId: workspace, clientMutationId, entityId, baseRevision: "0" } };
+  return {
+    mutation: { workspaceId: workspace, clientMutationId, entityId, baseRevision: "0" },
+    scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY",
+  };
 }
 
 async function deleteDraftRequest(token: string, recordingId: string, workspace: string, mutationId: string) {

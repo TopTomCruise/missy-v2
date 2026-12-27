@@ -1,7 +1,9 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.DeletePrivateDraft
+import com.toptomcruise.missy.v2.DraftDeletionScope
 import com.toptomcruise.missy.v2.MutationRef
+import com.toptomcruise.missy.v2.data.db.DELETION_KIND_DRAFT
 import com.toptomcruise.missy.v2.data.db.PrivateCloudDeletion
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.MutationSyncNext
@@ -69,6 +71,10 @@ class PrivateDeletionSync(
                     .setClientMutationId(deletion.deletionId)
                     .setEntityId(deletion.recordingId)
                     .setBaseRevision(0),
+            )
+            .setScope(
+                if (deletion.deletionKind == DELETION_KIND_DRAFT) DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY
+                else DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED,
             )
             .build(),
     )

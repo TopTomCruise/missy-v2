@@ -8,7 +8,10 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import java.security.MessageDigest
 
-/** 一份還要叫雲端刪掉的私人草稿；[deletionId] 重送都一樣。 */
+internal const val DELETION_KIND_PRIVATE_CALL = "PRIVATE_CALL"
+internal const val DELETION_KIND_DRAFT = "DRAFT"
+
+/** 一份還要叫雲端刪掉的草稿；[deletionId] 重送都一樣。 */
 data class PrivateCloudDeletion(
     val draftId: String,
     val recordingId: String,
@@ -16,6 +19,7 @@ data class PrivateCloudDeletion(
     val deletionId: String,
     /** 以前送出過、沒收到回覆。 */
     val sentBefore: Boolean,
+    val deletionKind: String = DELETION_KIND_PRIVATE_CALL,
 )
 
 private const val CLOUD_DELETION_NOT_SENT = 0L
@@ -55,6 +59,7 @@ class PrivateCloudDeletions internal constructor(
                     deletedAt = it.deleted_at,
                     deletionId = deletionId(it.recording_id, it.deleted_at),
                     sentBefore = it.cloud_state != CLOUD_DELETION_NOT_SENT,
+                    deletionKind = it.deletion_kind,
                 )
             }
     }
@@ -114,12 +119,25 @@ class PrivateCloudDeletions internal constructor(
         val markers = q.selectAllDeletedDrafts().executeAsList()
         if (markers.isEmpty()) return snapshot
         val draftIds = markers.mapTo(HashSet()) { it.draft_id }
+        val draftOnlyIds = markers.filter { it.deletion_kind == DELETION_KIND_DRAFT }.mapTo(HashSet()) { it.draft_id }
+        val legacyDraftIds = draftIds - draftOnlyIds
         val ids = markers.flatMapTo(HashSet()) { it.identifiers.split('\n') }.apply { remove("") }
-        val facts = snapshot.factsList.filterNot {
-            it.source.draftId in draftIds || it.brandFactId in ids || it.pendingId in ids
-        }
+        val facts = snapshot.factsList
+            .filterNot {
+                it.brandFactId in ids || it.pendingId in ids || it.source.draftId in legacyDraftIds
+            }
+            .map { fact ->
+                if (fact.brandFactId !in ids && fact.source.draftId in draftOnlyIds) {
+                    fact.toBuilder().clearPendingId().clearSource().build()
+                } else {
+                    fact
+                }
+            }
         val todos = snapshot.todosList
-            .filterNot { !addedByStatusUpdate(it.todoId) && (it.todoId in ids || it.draftId in draftIds) }
+            .filterNot {
+                it.todoId in ids ||
+                    (it.draftId in legacyDraftIds && !addedByStatusUpdate(it.todoId))
+            }
             .map { if (it.draftId in draftIds) it.toBuilder().clearDraftId().build() else it }
         val applied = snapshot.appliedUpdatesList.map { suggestion ->
             suggestion.toBuilder()

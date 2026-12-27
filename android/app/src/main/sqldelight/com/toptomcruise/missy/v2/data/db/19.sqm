@@ -1,0 +1,2 @@
+-- 票 #484：刪除記號區分一般草稿刪除與舊 #415 整場私人刪除；舊資料一律當成整場私人刪除。
+ALTER TABLE deleted_draft ADD COLUMN deletion_kind TEXT NOT NULL DEFAULT 'PRIVATE_CALL';

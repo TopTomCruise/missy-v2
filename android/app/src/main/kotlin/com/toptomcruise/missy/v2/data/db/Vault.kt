@@ -670,17 +670,26 @@ class Vault(
         q.deleteLocalCallMatch(recordingId)
     }
 
-    internal fun deleteDraftRows(draftId: String, recordingId: String, identifiers: Set<String>) {
+    internal fun deleteDraftRows(
+        draftId: String,
+        recordingId: String,
+        identifiers: Set<String>,
+        keepTodoIds: Set<String> = emptySet(),
+        keepBrandFactIds: Set<String> = emptySet(),
+    ) {
         q.deleteSuggestionsForDraft(draftId)
         q.deleteLettersForDraft(draftId)
         q.selectDueReminders().executeAsList()
-            .filter { it.todo_id in identifiers }
+            .filter { it.todo_id in identifiers && it.todo_id !in keepTodoIds }
             .forEach { q.deleteDueReminderForTodo(it.todo_id) }
         cloudDeletions.keepStatusUpdateTodos(draftId)
-        q.deleteTodoCardsForDraft(draftId)
-        val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
+        q.selectTodoCardsForDraft(draftId).executeAsList()
+            .filter { it.todo_id !in keepTodoIds }
+            .forEach { q.deleteTodoCard(it.todo_id) }
+        q.selectAllBrandFacts().executeAsList()
+            .filter { (it.brand_fact_id in identifiers || it.pending_id in identifiers) && it.brand_fact_id !in keepBrandFactIds }
+            .forEach { q.deleteBrandFact(it.brand_fact_id) }
         q.deletePendingQuestionsForDraft(draftId)
-        brandFacts.forEach { q.deleteBrandFact(it.brand_fact_id) }
         q.deleteDraftRow(draftId)
         deleteTranscriptData(recordingId)
         q.deleteProcessingState(recordingId)
@@ -743,6 +752,7 @@ class Vault(
                 recording_id = recordingId,
                 deleted_at = atMs,
                 identifiers = snap.identifiers.joinToString("\n"),
+                deletion_kind = DELETION_KIND_PRIVATE_CALL,
             )
             deleteDraftRows(draftId, recordingId, snap.identifiers)
             if (q.selectCallJudgement(recordingId).executeAsOneOrNull() != null) {

@@ -43,9 +43,17 @@ message CreateDraftRequest {
   string deal_id = 11;
 }
 
-// 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+// 票 #484：同一個刪除入口區分一般草稿刪除與 #415 整場私人通話刪除。
+// 未指定（0）維持 #415 語義；DRAFT_ONLY 只刪草稿、逐字稿、未確認待辦與信稿，保留已加入／已完成待辦與已確認案情。
+enum DraftDeletionScope {
+  DRAFT_DELETION_SCOPE_UNSPECIFIED = 0;
+  DRAFT_DELETION_SCOPE_DRAFT_ONLY = 1;
+}
+
+// 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
 // POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
 // mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
 message DeletePrivateDraft {
   MutationRef mutation = 1;
+  DraftDeletionScope scope = 2;
 }

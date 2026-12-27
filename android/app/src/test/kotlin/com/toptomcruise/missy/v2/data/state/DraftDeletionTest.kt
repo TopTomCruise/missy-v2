@@ -2,18 +2,27 @@ package com.toptomcruise.missy.v2.data.state
 
 import android.net.ConnectivityManager
 import androidx.work.ListenableWorker
+import com.toptomcruise.missy.v2.BrandFactState
+import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftDeletionScope
 import com.toptomcruise.missy.v2.DraftState
 import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.brandFact
+import com.toptomcruise.missy.v2.brandFactSource
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.account.AccountData
 import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.account.TestWorkApp
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.draft.mutationWork
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
@@ -24,6 +33,7 @@ import com.toptomcruise.missy.v2.draft
 import com.toptomcruise.missy.v2.fieldOwnership
 import com.toptomcruise.missy.v2.letter
 import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.summary
@@ -229,6 +239,7 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals(draft.recordingId, sent.entityId)
         assertEquals(WORKSPACE, sent.workspaceId)
         assertEquals("token_$WORKSPACE", sent.token)
+        assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, sent.scope)
         assertTrue(sent.deletionId.startsWith("privdel_"))
 
         val again = launchApp()
@@ -392,5 +403,143 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals("token_$WORKSPACE", deletions().single().token)
         assertEquals(WORKSPACE, deletions().single().workspaceId)
         assertTrue(deletions(OTHER).isEmpty())
+    }
+
+    @Test
+    fun `一般草稿刪除保留已處理待辦提醒與已確認案情_只刪未確認內容`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val vault = account.vault
+        val draft = app.manualDraft("keep")
+        val addedId = "todo_${draft.draftId.removePrefix("draft_")}_0"
+        val suggestedId = "todo_extra_suggested"
+        val doneId = "todo_extra_done"
+        val dealKey = "deal_keep"
+        val pendingId = "pending_keep_fact"
+        val factKeepId = "bfact_keep"
+        val hopeId = "bfact_hope"
+        val pending = pendingQuestion {
+            workspaceId = WORKSPACE
+            this.pendingId = pendingId
+            this.draftId = draft.draftId
+            questionKey = "budget_owner"
+            reason = "誰付預算"
+            status = PendingStatus.PENDING_STATUS_ANSWERED
+            brandFactId = factKeepId
+            revision = 1
+        }
+        val factKeep = brandFact {
+            workspaceId = WORKSPACE
+            brandFactId = factKeepId
+            brandId = "brand_1"
+            this.pendingId = pendingId
+            this.dealId = dealKey
+            text = "老闆確認預算足夠"
+            state = BrandFactState.BRAND_FACT_STATE_CONFIRMED
+            revision = 1
+            source = brandFactSource {
+                kind = BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING
+                draftId = draft.draftId
+                quote = "逐字稿原話"
+            }
+        }
+        val factHope = brandFact {
+            workspaceId = WORKSPACE
+            brandFactId = hopeId
+            brandId = "brand_1"
+            this.dealId = dealKey
+            text = "客戶希望先試用"
+            state = BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE
+            revision = 1
+            source = brandFactSource {
+                kind = BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING
+                draftId = draft.draftId
+                quote = "希望先試用"
+            }
+        }
+        val suggested = todoCard {
+            workspaceId = WORKSPACE
+            todoId = suggestedId
+            draftId = draft.draftId
+            this.dealId = dealKey
+            text = "未確認待辦"
+            state = TodoState.TODO_STATE_SUGGESTED
+            revision = 1
+        }
+        val done = todoCard {
+            workspaceId = WORKSPACE
+            todoId = doneId
+            draftId = draft.draftId
+            this.dealId = dealKey
+            text = "已完成待辦"
+            state = TodoState.TODO_STATE_DONE
+            revision = 1
+        }
+        val updated = vault.draft(draft.draftId).toBuilder()
+            .setDealId(dealKey)
+            .addPending(pending)
+            .addBrandFacts(factKeep)
+            .addBrandFacts(factHope)
+            .addTodos(suggested)
+            .addTodos(done)
+            .build()
+        vault.saveDraft(updated)
+        vault.putDueReminder(addedId, "2027-01-02", DueReminderState.PENDING)
+        vault.putDueReminder(suggestedId, "2027-01-03", DueReminderState.PENDING)
+        val addedTodo = requireNotNull(vault.todo(addedId)).toBuilder().setDealId(dealKey).build()
+        val deal = Deal.newBuilder()
+            .setWorkspaceId(WORKSPACE).setDealId(dealKey).setBrandId("brand_1")
+            .setShortName("保留商機").setRevision(1).build()
+        vault.saveDeal(deal)
+        vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(WORKSPACE).setDeal(deal)
+                .addFacts(factKeep).addFacts(factHope)
+                .addTodos(addedTodo).addTodos(done.toBuilder().setDealId(dealKey).build())
+                .addTodos(suggested.toBuilder().setDealId(dealKey).build())
+                .addDraftIds(draft.draftId).build(),
+        )
+
+        val token = requireNotNull(account.repository.deleteDraft(draft.draftId))
+        assertNull(vault.draftRow(draft.draftId))
+        assertTrue(vault.transcriptLines(draft.recordingId).isEmpty())
+        assertTrue(vault.letters(draft.draftId).isEmpty())
+        assertTrue(vault.pendingCards(draft.draftId).isEmpty())
+        assertNull(vault.todo(suggestedId))
+        assertEquals("", vault.todo(addedId)?.draftId)
+        assertNotNull(vault.todo(doneId))
+        assertEquals(listOf(addedId), vault.dueReminders().map { it.todoId })
+        val snapshot = requireNotNull(vault.dealSnapshot(dealKey))
+        assertEquals(listOf(factKeepId), snapshot.factsList.map { it.brandFactId })
+        assertEquals("", snapshot.factsList.single().pendingId)
+        assertFalse(snapshot.factsList.single().hasSource())
+        assertEquals(listOf(addedId, doneId), snapshot.todosList.map { it.todoId })
+        assertTrue(snapshot.todosList.all { it.draftId.isEmpty() })
+
+        vault.saveTodo(vault.todo(addedId)!!.toBuilder().setText("改過的待辦").setRevision(2).build())
+        assertEquals("改過的待辦", vault.todo(addedId)?.text)
+        vault.saveBrandFactEverywhere(factKeep.toBuilder().setText("改過的案情").setRevision(2).build())
+        assertEquals("改過的案情", vault.dealSnapshot(dealKey)?.factsList?.single()?.text)
+
+        clock.now += 3_999
+        assertTrue(account.repository.restoreDraftDeletion(token))
+        assertNotNull(vault.draftRow(draft.draftId))
+        assertEquals(draft.draftId, vault.todo(addedId)?.draftId)
+        assertNotNull(vault.todo(suggestedId))
+        assertTrue(vault.letters(draft.draftId).isNotEmpty())
+        assertTrue(vault.transcriptLines(draft.recordingId).isNotEmpty())
+        assertTrue(vault.pendingCards(draft.draftId).any { it.pendingId == pendingId })
+
+        val second = requireNotNull(account.repository.deleteDraft(draft.draftId))
+        clock.now += UNDO_MS
+        assertFalse(account.repository.restoreDraftDeletion(second))
+        app.wake()
+        app.wake()
+        assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, deletions().single().scope)
+        assertNull(vault.todo(suggestedId))
+        assertEquals("", vault.todo(addedId)?.draftId)
+        assertNotNull(vault.todo(doneId))
+        assertEquals(listOf(addedId), vault.dueReminders().map { it.todoId })
+        assertEquals(listOf(factKeepId), vault.dealSnapshot(dealKey)?.factsList?.map { it.brandFactId })
     }
 }

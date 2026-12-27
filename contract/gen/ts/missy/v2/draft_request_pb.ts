@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft_request.proto.
  */
 export const file_missy_v2_draft_request: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiLoAgoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlEiUKBnNvdXJjZRgIIAEoDjIVLm1pc3N5LnYyLkRyYWZ0U291cmNlEhgKEHJlbWVtYmVyZWRfdGVybXMYCSADKAkSIgoacmV2b2tlX3ByaXZhdGVfZGVsZXRpb25faWQYCiABKAkSDwoHZGVhbF9pZBgLIAEoCSI9ChJEZWxldGVQcml2YXRlRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZiqfAQoLRHJhZnRTb3VyY2USHAoYRFJBRlRfU09VUkNFX1VOU1BFQ0lGSUVEEAASGAoURFJBRlRfU09VUkNFX01FRVRJTkcQARIbChdEUkFGVF9TT1VSQ0VfUEhPTkVfQ0FMTBACEhoKFkRSQUZUX1NPVVJDRV9MSU5FX0NBTEwQAxIfChtEUkFGVF9TT1VSQ0VfSU1QT1JURURfQVVESU8QBEJ1Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhFEcmFmdFJlcXVlc3RQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_transcript, file_missy_v2_transcription]);
+  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiLoAgoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlEiUKBnNvdXJjZRgIIAEoDjIVLm1pc3N5LnYyLkRyYWZ0U291cmNlEhgKEHJlbWVtYmVyZWRfdGVybXMYCSADKAkSIgoacmV2b2tlX3ByaXZhdGVfZGVsZXRpb25faWQYCiABKAkSDwoHZGVhbF9pZBgLIAEoCSJqChJEZWxldGVQcml2YXRlRHJhZnQSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIrCgVzY29wZRgCIAEoDjIcLm1pc3N5LnYyLkRyYWZ0RGVsZXRpb25TY29wZSqfAQoLRHJhZnRTb3VyY2USHAoYRFJBRlRfU09VUkNFX1VOU1BFQ0lGSUVEEAASGAoURFJBRlRfU09VUkNFX01FRVRJTkcQARIbChdEUkFGVF9TT1VSQ0VfUEhPTkVfQ0FMTBACEhoKFkRSQUZUX1NPVVJDRV9MSU5FX0NBTEwQAxIfChtEUkFGVF9TT1VSQ0VfSU1QT1JURURfQVVESU8QBCpfChJEcmFmdERlbGV0aW9uU2NvcGUSJAogRFJBRlRfREVMRVRJT05fU0NPUEVfVU5TUEVDSUZJRUQQABIjCh9EUkFGVF9ERUxFVElPTl9TQ09QRV9EUkFGVF9PTkxZEAFCdQofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIRRHJhZnRSZXF1ZXN0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_mutation, file_missy_v2_transcript, file_missy_v2_transcription]);
 
 /**
  * 建立會後草稿的請求。手機是逐字稿的唯一真相；雲端只在這次請求內使用正文，
@@ -109,7 +109,7 @@ export const CreateDraftRequestSchema: GenMessage<CreateDraftRequest> = /*@__PUR
   messageDesc(file_missy_v2_draft_request, 0);
 
 /**
- * 票 #415：通話標成私人後，刪掉雲端這場錄音的草稿與從它整理出的內容。
+ * 票 #415／#484：刪掉雲端這場錄音的草稿；scope 決定刪整場或只刪草稿與未處理內容。
  * POST /v1/recordings/{recording_id}/private-deletion，回 Receipt（沒有版本可比，revision 固定 0）。
  * mutation.entity_id 是 recording_id；client_mutation_id 就是這一次刪除的編號，重送回同樣的成功。
  *
@@ -120,6 +120,11 @@ export type DeletePrivateDraft = Message<"missy.v2.DeletePrivateDraft"> & {
    * @generated from field: missy.v2.MutationRef mutation = 1;
    */
   mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: missy.v2.DraftDeletionScope scope = 2;
+   */
+  scope: DraftDeletionScope;
 };
 
 /**
@@ -169,4 +174,28 @@ export enum DraftSource {
  */
 export const DraftSourceSchema: GenEnum<DraftSource> = /*@__PURE__*/
   enumDesc(file_missy_v2_draft_request, 0);
+
+/**
+ * 票 #484：同一個刪除入口區分一般草稿刪除與 #415 整場私人通話刪除。
+ * 未指定（0）維持 #415 語義；DRAFT_ONLY 只刪草稿、逐字稿、未確認待辦與信稿，保留已加入／已完成待辦與已確認案情。
+ *
+ * @generated from enum missy.v2.DraftDeletionScope
+ */
+export enum DraftDeletionScope {
+  /**
+   * @generated from enum value: DRAFT_DELETION_SCOPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DRAFT_DELETION_SCOPE_DRAFT_ONLY = 1;
+   */
+  DRAFT_ONLY = 1,
+}
+
+/**
+ * Describes the enum missy.v2.DraftDeletionScope.
+ */
+export const DraftDeletionScopeSchema: GenEnum<DraftDeletionScope> = /*@__PURE__*/
+  enumDesc(file_missy_v2_draft_request, 1);
 

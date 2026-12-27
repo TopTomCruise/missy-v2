@@ -137,10 +137,10 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         }
     }
 
-    private suspend fun AppContainer.seedManual(key: String): Seeded {
+    private suspend fun AppContainer.seedManual(key: String, startedAtMs: Long = clock.nowMs() - 600_000): Seeded {
         val account = currentAccount()
         val item = Seeded("rec_manual_$key", "draft_manual_$key")
-        account.seedRecording(item.recordingId, localSegments = emptyList(), transcribedSegments = listOf(0))
+        account.seedRecording(item.recordingId, localSegments = emptyList(), transcribedSegments = listOf(0), startedAtMs = startedAtMs)
         val fallback = cloud(account.workspaceId).reference.fallback
         fallback.draft = account.draftWithContent(item.draftId, item.recordingId)
         fallback.uploadResponse = uploadResponse(account.workspaceId)
@@ -331,5 +331,56 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         click(hasTestTag("draft-delete-cancel"))
         assertNotNull(account.vault.draftRow(pbx.draftId))
         assertNull(account.vault.callSkips.rules().firstOrNull())
+    }
+
+    @Test
+    fun `兩張草稿_對第二張開面板後重排_只刪原本那張`() {
+        val app = launchApp()
+        app.signIn(workspace)
+        val account = app.currentAccount()
+        val older = runBlocking { app.seedManual("older", startedAtMs = clock.nowMs() - 200_000) }
+        val newer = runBlocking { app.seedManual("newer", startedAtMs = clock.nowMs() - 100_000) }
+        val presenter = present(app)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${older.draftId}"), 10_000)
+        awaitIdle { presenter.ui.value.home.drafts.map { it.draftId }.take(2) == listOf(newer.draftId, older.draftId) }
+
+        click(hasTestTag("draft-card-delete:${older.draftId}"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-delete-confirm"), 5_000)
+        assertEquals(older.draftId, presenter.ui.value.deletePrompt?.draftId)
+
+        val session = requireNotNull(account.vault.session(older.recordingId))
+        account.vault.saveSession(session.copy(started_at = clock.nowMs() - 50_000))
+        awaitIdle { presenter.ui.value.home.drafts.map { it.draftId }.take(2) == listOf(older.draftId, newer.draftId) }
+        assertEquals(older.draftId, presenter.ui.value.deletePrompt?.draftId)
+
+        click(hasTestTag("draft-delete-confirm"))
+        awaitIdle { account.vault.draftRow(older.draftId) == null }
+        assertNull(account.vault.draftRow(older.draftId))
+        assertNotNull(account.vault.draftRow(newer.draftId))
+        assertTrue(account.vault.isDraftDeleted(older.draftId))
+        assertTrue(!account.vault.isDraftDeleted(newer.draftId))
+    }
+
+    @Test
+    fun `開啟面板後目標消失_確認時提示打不開且不刪另一張`() {
+        val app = launchApp()
+        app.signIn(workspace)
+        val account = app.currentAccount()
+        val target = runBlocking { app.seedManual("gone", startedAtMs = clock.nowMs() - 200_000) }
+        val other = runBlocking { app.seedManual("stay", startedAtMs = clock.nowMs() - 100_000) }
+        val presenter = present(app)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${target.draftId}"), 10_000)
+
+        click(hasTestTag("draft-card-delete:${target.draftId}"), scroll = true)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-delete-confirm"), 5_000)
+        account.vault.deleteDraftAndTranscript(target.draftId, target.recordingId)
+        awaitIdle { account.vault.draftRow(target.draftId) == null }
+
+        click(hasTestTag("draft-delete-confirm"))
+        awaitIdle { presenter.ui.value.notice?.message == "這份草稿暫時打不開" }
+        assertEquals("這份草稿暫時打不開", presenter.ui.value.notice?.message)
+        assertNull(account.vault.draftRow(target.draftId))
+        assertNotNull(account.vault.draftRow(other.draftId))
+        assertTrue(!account.vault.isDraftDeleted(other.draftId))
     }
 }

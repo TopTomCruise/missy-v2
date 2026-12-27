@@ -124,6 +124,8 @@ abstract class AccountSwitchTestBase {
         val deletionId: String,
         val workspaceId: String,
         val entityId: String,
+        val scope: com.toptomcruise.missy.v2.DraftDeletionScope =
+            com.toptomcruise.missy.v2.DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED,
     )
 
     /** 票 #233：雲端判斷端點收到的第一段音檔與帳號憑證。 */
@@ -147,9 +149,10 @@ abstract class AccountSwitchTestBase {
         var deletionFailure: ApiException? = null
 
         override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt = request { token ->
-            val mutation = com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()
-                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build().mutation
-            deletions += Deletion(token, recordingId, mutation.clientMutationId, mutation.workspaceId, mutation.entityId)
+            val request = com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()
+                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build()
+            val mutation = request.mutation
+            deletions += Deletion(token, recordingId, mutation.clientMutationId, mutation.workspaceId, mutation.entityId, request.scope)
             deletionFailure?.let { throw it }
             Receipt.newBuilder().setWorkspaceId(mutation.workspaceId).setMutation(mutation).build()
         }

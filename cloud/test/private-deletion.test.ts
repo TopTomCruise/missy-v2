@@ -91,6 +91,15 @@ async function deletePrivate(token: string, workspace: string, recordingId: stri
   );
 }
 
+async function deleteDraft(token: string, workspace: string, recordingId: string, deletionId: string) {
+  return call<ReceiptJson & { error?: { code: string; message: string } }>(
+    makeApp(),
+    "POST",
+    `/v1/recordings/${recordingId}/private-deletion`,
+    { token, json: { mutation: mutation(workspace, recordingId, deletionId), scope: "DRAFT_DELETION_SCOPE_DRAFT_ONLY" } },
+  );
+}
+
 async function snapshotOf(token: string, dealId: string): Promise<DealSnapshotJson> {
   const result = await call<DealSnapshotJson>(makeApp(), "GET", `/v1/deals/${dealId}`, { token });
   expect(result.status).toBe(200);
@@ -533,5 +542,107 @@ describe("私人通話：雲端那份草稿與整理出的內容也刪掉（票 
     });
 
     expect(result).toEqual({ version: 21, kept: [{ conclusion: "舊結論" }], marks: [{ n: 0 }] });
+  });
+});
+
+describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理結果（票 #484）", () => {
+  it.each(["ADD", "COMPLETE"])("刪草稿保留已處理待辦 %s", async (kind) => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const { deal, draft } = await seedPrivateCall(token, ws, "rec_keep");
+    const todo = draft.todos[0]!;
+    const action = await call<ReceiptJson>(makeApp(), "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(ws, todo.todoId, "cm_keep", todo.revision),
+        kind: `TODO_ACTION_KIND_${kind}`,
+      },
+    });
+    expect(action.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const ids = async () => ((await snapshotOf(token, deal.dealId)).todos ?? []).map((t) => t.todoId);
+    expect(await ids()).toContain(todo.todoId);
+    expect((await deleteDraft(token, ws, "rec_keep", "cm_delete_source")).status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    expect(await ids()).toContain(todo.todoId);
+    expect(await ids()).not.toContain(draft.todos[1]!.todoId);
+  });
+
+  it("刪草稿保留稍後與移除的待辦", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const { deal, draft } = await seedPrivateCall(token, ws, "rec_keep_states");
+    const [snoozedTodo, removedTodo] = draft.todos as [TodoJson, TodoJson];
+    const snoozed = await call<ReceiptJson>(makeApp(), "POST", `/v1/todos/${snoozedTodo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(ws, snoozedTodo.todoId, "cm_keep_snooze", snoozedTodo.revision),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2027-01-01T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const removed = await call<ReceiptJson>(makeApp(), "POST", `/v1/todos/${removedTodo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(ws, removedTodo.todoId, "cm_keep_remove", removedTodo.revision),
+        kind: "TODO_ACTION_KIND_REMOVE",
+        removal_reason: "SUPPRESSION_REASON_TOO_EARLY",
+      },
+    });
+    expect(removed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    expect((await deleteDraft(token, ws, "rec_keep_states", "privdel_keep_states")).status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    const after = await snapshotOf(token, deal.dealId);
+    expect(after.todos.map((todo) => [todo.todoId, todo.state])).toEqual([
+      [snoozedTodo.todoId, "TODO_STATE_SNOOZED"],
+      [removedTodo.todoId, "TODO_STATE_DISMISSED"],
+    ]);
+  });
+
+  it("刪草稿保留已確認案情，清掉指回草稿與逐字稿的出處", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const { deal, draft } = await seedPrivateCall(token, ws, "rec_keep_fact");
+    const hope = draft.brandFacts[0] as BrandFactJson;
+    const promoted = await call<{ receipt: { status: string }; fact: BrandFactJson }>(
+      makeApp(),
+      "POST",
+      `/v1/facts/${hope.brandFactId}/actions`,
+      {
+        token,
+        json: {
+          mutation: mutation(ws, hope.brandFactId, "cm_promote_keep", "1"),
+          kind: "BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED",
+        },
+      },
+    );
+    expect(promoted.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    expect((await deleteDraft(token, ws, "rec_keep_fact", "privdel_keep_fact")).status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    const after = await snapshotOf(token, deal.dealId);
+    const facts = after.facts ?? [];
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toMatchObject({
+      brandFactId: hope.brandFactId,
+      text: `${SECRET}期間先不加店`,
+      state: "BRAND_FACT_STATE_CONFIRMED",
+    });
+    expect(facts[0]?.pendingId ?? "").toBe("");
+    expect(facts[0]?.source).toBeUndefined();
+  });
+
+  it("刪草稿刪掉未確認的客戶希望、草稿摘要、待查與信稿", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const { deal, draft } = await seedPrivateCall(token, ws, "rec_drop_hope");
+
+    expect((await deleteDraft(token, ws, "rec_drop_hope", "privdel_drop_hope")).status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    const after = await snapshotOf(token, deal.dealId);
+    expect(after.facts ?? []).toEqual([]);
+    expect(after.todos ?? []).toEqual([]);
+    expect(await storageContains(ws, SECRET)).toBe(false);
   });
 });
