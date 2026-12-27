@@ -241,8 +241,8 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
     suspend fun disconnectGmail(): GmailConnection =
         throw ApiException("unsupported_action", 400, "這個版本還不能中斷 Gmail")
 
-    /** 票 #486：手機拉回暫存逐字稿與雲端草稿編號。 */
-    suspend fun pullTranscription(recordingId: String): TranscriptionPullResponse =
+    /** 票 #486：手機拉回暫存逐字稿與雲端草稿編號；retry=true 只在手機按「再試一次」時帶，讓雲端重跑一次額度失敗的草稿。 */
+    suspend fun pullTranscription(recordingId: String, retry: Boolean = false): TranscriptionPullResponse =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能拉回背景轉錄")
 
     /** 票 #486：手機把逐字稿與草稿落本機後確認，雲端立刻清暫存正文。 */

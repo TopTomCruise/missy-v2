@@ -1150,13 +1150,17 @@ class FakeCloudApi : CloudApi {
 
     // ---------------------------------------------------------------- 票 #486 非同步轉錄拉回
     var pullResponse: (String) -> TranscriptionPullResponse = { TranscriptionPullResponse.getDefaultInstance() }
+    /** 票 #486：可依 pull 是否帶重試標頭回不同結果；沒設定就沿用 pullResponse。 */
+    var pullResponseWithRetry: ((String, Boolean) -> TranscriptionPullResponse)? = null
+    val pullRetries = mutableListOf<Boolean>()
     var confirmFailure: ApiException? = null
     data class ConfirmCall(val recordingId: String, val draftId: String, val segmentIndices: List<Int>)
     val confirmCalls = mutableListOf<ConfirmCall>()
 
-    override suspend fun pullTranscription(recordingId: String): TranscriptionPullResponse {
+    override suspend fun pullTranscription(recordingId: String, retry: Boolean): TranscriptionPullResponse {
         failIfExpired()
-        return pullResponse(recordingId)
+        pullRetries += retry
+        return pullResponseWithRetry?.invoke(recordingId, retry) ?: pullResponse(recordingId)
     }
 
     override suspend fun confirmTranscription(

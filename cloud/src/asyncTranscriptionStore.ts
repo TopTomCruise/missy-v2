@@ -22,7 +22,7 @@ import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
 import { ApiError } from "./errors";
 import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
 import type { SqlExecutor } from "./migrations";
-import { rejectIfPrivatelyDeleted } from "./privateDeletion";
+import { isPrivatelyDeleted, rejectIfPrivatelyDeleted } from "./privateDeletion";
 import type { Providers } from "./providers/index";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
@@ -503,4 +503,24 @@ export function recordLegacySegment(
   const row = segmentRow(sql, input.recordingId, input.index);
   if (row === undefined) throw ApiError.notFound("找不到這段錄音");
   return segmentJson(input.workspaceId, input.recordingId, input.index, row);
+}
+
+/**
+ * 手機按「再試一次」時，雲端只重開一次額度／草稿失敗的任務；私人刪除、已撤銷（在 DO authorize 擋）、
+ * 已過期或已有草稿都不重開，重複呼叫第二次也因 job_failure 已清或 draft_id 已寫而不再動作。
+ */
+export function prepareDraftRetry(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
+  if (isPrivatelyDeleted(sql, recordingId)) return false;
+  const job = jobRow(sql, recordingId);
+  if (job === undefined) return false;
+  if (num(job, "expired") === 1) return false;
+  if ((maybeText(job, "draft_id") ?? "").length > 0) return false;
+  if (num(job, "job_failure") !== TranscriptionFailure.DRAFT_UNAVAILABLE) return false;
+  if (maybeText(job, "draft_context_json") === null) return false;
+  sql.exec(
+    "UPDATE transcription_job SET job_failure = 0, draft_attempts = 0, next_draft_at = 0, updated_at = ? WHERE recording_id = ?",
+    nowIso,
+    recordingId,
+  );
+  return true;
 }

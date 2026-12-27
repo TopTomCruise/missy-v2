@@ -625,6 +625,156 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     }
   });
 
+  it("審查回歸：配額耗盡後使用者按再試一次（pull 帶重試標頭）可完成一次且不重複扣款", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const base = createFakeProviders({
+      llm: { usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } },
+    });
+    let draftCalls = 0;
+    const app = makeApp({
+      providers: {
+        ...base,
+        llm: { ...base.llm, draft: async (input) => { draftCalls += 1; return base.llm.draft(input); } },
+      },
+    });
+    const { DirectoryDO } = await import("../src/directory-do");
+    const spend = DirectoryDO.prototype.spend;
+    let exhausted = true;
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementation(async function (
+      this: InstanceType<typeof DirectoryDO>,
+      input: Parameters<typeof spend>[0],
+    ) {
+      if (input.tokens > 0 && exhausted) {
+        return {
+          ok: false as const,
+          details: { kind: "llm_tokens" as const, limit: 1, used: 1, resetsAt: "2026-12-28T00:00:00.000Z" },
+        };
+      }
+      return spend.call(this, input);
+    });
+    try {
+      await resetGlobalUsage();
+      await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+        token,
+        raw: audioWith("quota-retry"),
+        headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+      });
+      await runWorkspaceAlarm(workspace);
+      const failed = await pullTranscription(app, token, RECORDING);
+      expect(failed.body.state).toBe("TRANSCRIPTION_JOB_STATE_FAILED");
+      expect(failed.body.failure).toBe("TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE");
+      expect(draftCalls).toBe(0);
+      expect((await quotaUsage()).tokens).toBe(0);
+
+      exhausted = false;
+      // 沒有使用者按重試時，alarm 不會自動重送已標 job_failure 的同一筆。
+      await runWorkspaceAlarm(workspace);
+      const notAuto = await pullTranscription(app, token, RECORDING);
+      expect(notAuto.body.state).toBe("TRANSCRIPTION_JOB_STATE_FAILED");
+      expect(draftCalls).toBe(0);
+      expect((await quotaUsage()).tokens).toBe(0);
+
+      // 手機「再試一次」走原本的 pull，但帶明確的一次性重試標頭。
+      const retried = await call<{
+        state: string;
+        draftId?: string;
+        transcripts: unknown[];
+      }>(app, "GET", `/v1/recordings/${RECORDING}/transcription/pull`, {
+        token,
+        headers: { "x-retry-transcription": "1" },
+      });
+      expect(retried.status).toBe(200);
+      expect(retried.body.state).toBe("TRANSCRIPTION_JOB_STATE_WAITING_PULL");
+      expect(retried.body.draftId).toBe("draft_qinghe_20261211");
+      expect(retried.body.transcripts).toHaveLength(1);
+      expect(draftCalls).toBe(1);
+      expect((await quotaUsage()).tokens).toBe(15);
+
+      // 再按一次重試或一般拉回都不重複送模型、不重複扣款。
+      const replay = await call<{ state: string; draftId?: string }>(
+        app,
+        "GET",
+        `/v1/recordings/${RECORDING}/transcription/pull`,
+        { token, headers: { "x-retry-transcription": "1" } },
+      );
+      expect(replay.body.state).toBe("TRANSCRIPTION_JOB_STATE_WAITING_PULL");
+      expect(replay.body.draftId).toBe("draft_qinghe_20261211");
+      expect(draftCalls).toBe(1);
+      expect((await quotaUsage()).tokens).toBe(15);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("審查回歸：配額失敗後重試不得復活私人刪除或已撤銷登入", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const base = createFakeProviders();
+    let draftCalls = 0;
+    const app = makeApp({
+      providers: { ...base, llm: { ...base.llm, draft: async (input) => { draftCalls += 1; return base.llm.draft(input); } } },
+    });
+    const { DirectoryDO } = await import("../src/directory-do");
+    const spend = DirectoryDO.prototype.spend;
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementation(async function (
+      this: InstanceType<typeof DirectoryDO>,
+      input: Parameters<typeof spend>[0],
+    ) {
+      if (input.tokens > 0) {
+        return {
+          ok: false as const,
+          details: { kind: "llm_tokens" as const, limit: 1, used: 1, resetsAt: "2026-12-28T00:00:00.000Z" },
+        };
+      }
+      return spend.call(this, input);
+    });
+    try {
+      await resetGlobalUsage();
+      await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+        token,
+        raw: audioWith("quota-deleted"),
+        headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+      });
+      await runWorkspaceAlarm(workspace);
+      const deleted = await call(app, "POST", `/v1/recordings/${RECORDING}/private-deletion`, {
+        token,
+        json: { mutation: { workspaceId: workspace, entityId: RECORDING, clientMutationId: "privdel_retry", baseRevision: "0" } },
+      });
+      expect(deleted.status).toBe(200);
+      const retryDeleted = await call<{ state: string; draftId?: string; transcripts?: unknown[] }>(
+        app,
+        "GET",
+        `/v1/recordings/${RECORDING}/transcription/pull`,
+        { token, headers: { "x-retry-transcription": "1" } },
+      );
+      expect(retryDeleted.status).toBe(200);
+      expect(retryDeleted.body.draftId).toBeUndefined();
+      expect(retryDeleted.body.transcripts ?? []).toHaveLength(0);
+      expect(draftCalls).toBe(0);
+
+      const workspace2 = uniqueWorkspace();
+      const token2 = await tokenFor(workspace2);
+      await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+        token: token2,
+        raw: audioWith("quota-revoked"),
+        headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+      });
+      await runWorkspaceAlarm(workspace2);
+      expect((await call(app, "POST", "/v1/session/logout-all", { token: token2 })).status).toBe(204);
+      const retryRevoked = await call(
+        app,
+        "GET",
+        `/v1/recordings/${RECORDING}/transcription/pull`,
+        { token: token2, headers: { "x-retry-transcription": "1" } },
+      );
+      expect(retryRevoked.status).toBe(401);
+      expect(draftCalls).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);

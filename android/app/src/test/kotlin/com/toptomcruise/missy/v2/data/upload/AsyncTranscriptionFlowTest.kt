@@ -184,6 +184,39 @@ class AsyncTranscriptionFlowTest {
     }
 
     @Test
+    fun `配額失敗後按再試一次會帶重試標頭並在雲端完成後拿到草稿`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        api.pullResponseWithRetry = { _, retry ->
+            if (!retry) {
+                transcriptionPullResponse {
+                    state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                    failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE
+                }
+            } else {
+                readyPull()
+            }
+        }
+        val first = coordinator.process("rec_async")
+        assertEquals(
+            ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, TranscriptionFailure.TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE.name),
+            first,
+        )
+        assertEquals(listOf(false), api.pullRetries)
+
+        coordinator.retryDraft("rec_async")
+        val second = coordinator.process("rec_async")
+        assertTrue(second is ProcessOutcome.Ready, "按再試一次要帶重試標頭拿到草稿：$second")
+        assertEquals(listOf(false, true), api.pullRetries)
+        assertEquals("draft_async", vault.draftForRecording("rec_async")!!.draft_id)
+        assertEquals(2, vault.transcriptLines("rec_async").size)
+        assertEquals(1, api.confirmCalls.size)
+
+        // 已拿到草稿後再跑一次不重打雲端。
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(listOf(false, true), api.pullRetries)
+    }
+
+    @Test
     fun `上傳回應遺失後重送回 202 UPLOADED 仍走拉回流程，不拿空逐字稿建草稿`() = runBlocking {
         var calls = 0
         api.uploadResponse = { call ->

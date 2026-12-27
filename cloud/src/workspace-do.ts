@@ -280,6 +280,7 @@ import {
   confirmTranscriptionJson,
   failSegmentClaim,
   getTranscriptionJson,
+  prepareDraftRetry,
   pullTranscriptionJson,
   recordLegacySegment,
   releaseSegmentClaim,
@@ -825,7 +826,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     return recordLegacySegment(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, deviceId: ctx.deviceId, startMs: input.startMs, endMs: input.endMs, localDigest: input.localDigest, state: input.state, failure: input.failure, transcribedAt: input.transcribedAt, nowIso: new Date().toISOString() });
   }
 
-  async pullTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }
+  async pullTranscription(ctx: WorkspaceContext, recordingId: string, retry = false): Promise<string> {
+    this.authorize(ctx);
+    if (retry) {
+      const parsed = RecordingId.parse(recordingId);
+      if (parsed && prepareDraftRetry(this.sql(), parsed, new Date().toISOString())) {
+        await this.runAsyncTranscriptionWork(Date.now());
+        await this.scheduleEarliestAlarm();
+      }
+    }
+    return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId);
+  }
 
   async confirmTranscription(ctx: WorkspaceContext, recordingId: string, request: { readonly draftId: string; readonly segmentIndices: readonly number[] }): Promise<string> {
     this.authorize(ctx);

@@ -263,8 +263,10 @@ class ProcessingCoordinator(
         segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>,
         durationMs: Long,
     ): ProcessOutcome {
+        val retryRequested = vault.setting(RETRY_KEY_PREFIX + recordingId) == "1"
         return try {
-            val pulled = api.pullTranscription(recordingId)
+            val pulled = api.pullTranscription(recordingId, retryRequested)
+            if (retryRequested) vault.clearSetting(RETRY_KEY_PREFIX + recordingId)
             // 失敗／過期優先：就算雲端還留著草稿編號，也不能跳過 EXPIRED 直接當 Ready。
             if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED) {
                 val detail = if (pulled.failure != TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED) {
@@ -372,6 +374,8 @@ class ProcessingCoordinator(
         if (vault.processing(recordingId)?.phase == PHASE_FAILED && vault.draftForRecording(recordingId) == null &&
             vault.segments(recordingId).none { it.state == PHASE_FAILED }
         ) {
+            // 票 #486：只有使用者按「再試一次」才記下這一次重試，下一次 pull 帶給雲端重跑一次失敗的草稿。
+            vault.setSetting(RETRY_KEY_PREFIX + recordingId, "1")
             vault.putProcessing(recordingId, PHASE_DRAFTING, "")
         }
     }
@@ -462,6 +466,7 @@ class ProcessingCoordinator(
         const val PHASE_UPLOADED = "SEGMENT_STATE_UPLOADED"
         const val ASYNC_KEY_PREFIX = "cloud_async:"
         const val CONFIRM_KEY_PREFIX = "cloud_confirm:"
+        const val RETRY_KEY_PREFIX = "cloud_retry:"
         const val PHASE_TRANSCRIBED = "SEGMENT_STATE_TRANSCRIBED"
         const val PHASE_FAILED = "SEGMENT_STATE_FAILED"
         const val PHASE_SKIPPED = "SEGMENT_STATE_SKIPPED"

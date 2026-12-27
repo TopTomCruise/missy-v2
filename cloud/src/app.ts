@@ -819,7 +819,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
-    const pulled = await durableObject(c).pullTranscription(ctx, recordingId);
+    const retry = c.req.header("x-retry-transcription") === "1";
+    const pulled = await durableObject(c).pullTranscription(ctx, recordingId, retry);
     return jsonResponse(JSON.parse(pulled), 200);
   });
 

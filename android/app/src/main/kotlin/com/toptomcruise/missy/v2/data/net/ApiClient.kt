@@ -162,8 +162,10 @@ class ApiClient(
         TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun pullTranscription(recordingId: String): TranscriptionPullResponse = withContext(Dispatchers.IO) {
-        val response = execute(request("/v1/recordings/$recordingId/transcription/pull").get())
+    override suspend fun pullTranscription(recordingId: String, retry: Boolean): TranscriptionPullResponse = withContext(Dispatchers.IO) {
+        val builder = request("/v1/recordings/$recordingId/transcription/pull").get()
+        if (retry) builder.header("x-retry-transcription", "1")
+        val response = execute(builder)
         TranscriptionPullResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
