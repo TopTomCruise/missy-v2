@@ -152,4 +152,18 @@ class AccountFileDatabaseThreadsTest : AccountSwitchTestBase() {
             reopened.close()
         }
     }
+
+    @Test
+    fun 背景開庫後同一條背景執行緒吞掉SQL錯誤仍須報到主線() {
+        val file = File(databaseDir, "background.db")
+        val worker = java.util.concurrent.FutureTask {
+            testFileDriver(file).use { driver ->
+                runCatching { driver.execute(null, "DELETE FROM no_such_table", 0) }.exceptionOrNull()
+            }
+        }
+        thread { worker.run() }
+        assertTrue(worker.get(10, TimeUnit.SECONDS) is java.sql.SQLException)
+        val failure = assertThrows(AssertionError::class.java) { shadowOf(Looper.getMainLooper()).idle() }
+        assertTrue(failure.cause is java.sql.SQLException)
+    }
 }

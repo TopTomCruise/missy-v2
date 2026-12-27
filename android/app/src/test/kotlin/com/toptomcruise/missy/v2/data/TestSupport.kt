@@ -240,7 +240,8 @@ private class PhoneLikeDriver(
     private val onRelease: () -> Unit,
     private val source: ConnectionSource = MemoryConnection(),
 ) : JdbcDriver() {
-    private val creator = Thread.currentThread()
+    // Robolectric 下以主 looper 執行緒為準（帳號切換可能在背景開庫）；純 JVM 沒 looper 才退回建庫執行緒。
+    private val mainThread = runCatching { Looper.getMainLooper().thread }.getOrNull() ?: Thread.currentThread()
     private val lock = object : ReentrantLock(true) {
         fun holder(): Thread? = owner
     }
@@ -248,7 +249,7 @@ private class PhoneLikeDriver(
     @Volatile private var backgroundFailure: AssertionError? = null
 
     override fun getConnection(): Connection {
-        if (Thread.currentThread() === creator) backgroundFailure?.let { throw it }
+        if (Thread.currentThread() === mainThread) backgroundFailure?.let { throw it }
         // 手機上也會互等的寫法，這裡要紅在原地，不要讓整套測試掛到 CI 逾時。
         if (!lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
             val holder = lock.holder()
@@ -304,7 +305,7 @@ private class PhoneLikeDriver(
     private inline fun <T> reporting(block: () -> T): T = try {
         block()
     } catch (error: SQLException) {
-        if (Thread.currentThread() !== creator) report(error)
+        if (Thread.currentThread() !== mainThread) report(error)
         throw error
     }
 
@@ -325,12 +326,18 @@ private class PhoneLikeDriver(
     override fun notifyListeners(vararg queryKeys: String) = source.notifyListeners(*queryKeys)
 
     override fun close() {
-        // 等正在執行 SQL 的執行緒把鎖還回來才關連線，避免把原生 stmt 抽走變成 stmt pointer is closed。
-        val acquired = lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+        // 等正在執行 SQL 的執行緒把鎖還回來才關連線，避免把原生 stmt 抽走；逾時也不強關使用中的連線。
+        if (!lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            val holder = lock.holder()
+            throw AssertionError(
+                "關資料庫連線等超過 $LOCK_WAIT_SECONDS 秒，拿著的是「${holder?.name}」：\n" +
+                    holder?.stackTrace.orEmpty().joinToString("\n") { "  at $it" },
+            )
+        }
         try {
             source.close()
         } finally {
-            if (acquired) lock.unlock()
+            lock.unlock()
         }
     }
 }
