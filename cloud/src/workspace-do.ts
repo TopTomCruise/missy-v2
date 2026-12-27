@@ -279,6 +279,7 @@ import {
   completeSegmentSubmission,
   confirmTranscriptionJson,
   failSegmentClaim,
+  expireTranscriptIfDue,
   getTranscriptionJson,
   prepareDraftRetry,
   pullTranscriptionJson,
@@ -837,6 +838,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     // 兩個 await 期間可能已登出所有裝置：回正文前再對一次世代，撤權後一律 401 不帶內容。
     this.authorize(ctx);
+    // 等待期間也可能已跨過期限：回正文前用當下時間清暫存並回 EXPIRED，不帶逐字稿。
+    const recordId = RecordingId.parse(recordingId);
+    if (recordId) expireTranscriptIfDue(this.sql(), recordId, new Date().toISOString());
     return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId);
   }
 

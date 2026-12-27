@@ -484,6 +484,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       });
       continue;
     }
+    // 等待配額 RPC 期間可能已跨過期限：已預留但未送模型的額度恰好釋放一次，清暫存且不再送出。
+    if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) {
+      await settleTokens(deps, spent.day, reservedTokens, 0);
+      continue;
+    }
     // 等待配額 RPC 期間可能已被標成私人：已預留但未送模型的額度恰好釋放一次，內容不再送出。
     if (isPrivatelyDeleted(sql, recordingId)) {
       await settleTokens(deps, spent.day, reservedTokens, 0);
@@ -596,18 +601,19 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
   }
 
-  // 4. 未拉回的暫存逐字稿到期清除正文，任務標成 EXPIRED。
+  // 4. 未拉回的暫存逐字稿到期清除正文，任務標成 EXPIRED（用清理當下時間，不用工作開始時間）。
+  const cleanupIso = new Date().toISOString();
   const expired = (only === null
-    ? sql.exec("SELECT DISTINCT recording_id FROM pending_transcript WHERE expires_at <= ?", nowIso)
-    : sql.exec("SELECT DISTINCT recording_id FROM pending_transcript WHERE expires_at <= ? AND recording_id = ?", nowIso, only)
+    ? sql.exec("SELECT DISTINCT recording_id FROM pending_transcript WHERE expires_at <= ?", cleanupIso)
+    : sql.exec("SELECT DISTINCT recording_id FROM pending_transcript WHERE expires_at <= ? AND recording_id = ?", cleanupIso, only)
   ).toArray() as Row[];
   for (const row of expired) {
     const recordingId = text(row, "recording_id");
     deps.transaction(() => {
-      sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+      sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, cleanupIso);
       const left = sql.exec("SELECT COUNT(*) AS count FROM pending_transcript WHERE recording_id = ?", recordingId).one() as Row;
       if (num(left, "count") === 0) {
-        sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+        sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", cleanupIso, recordingId);
       }
     });
   }

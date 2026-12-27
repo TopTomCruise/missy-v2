@@ -845,6 +845,32 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     expect(draft).toHaveBeenCalledTimes(0);
   });
 
+  it("review486 expiry while waiting for quota", async () => {
+    const { w, retry, draft } = await failed486();
+    const { DirectoryDO } = await import("../src/directory-do");
+    const spend = DirectoryDO.prototype.spend;
+    const due = Date.now() + 1000;
+    await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(w)), (_, state) => {
+      const deadline = new Date(due).toISOString();
+      state.storage.sql.exec("UPDATE pending_transcript SET expires_at = ?", deadline);
+      state.storage.sql.exec("UPDATE transcription_job SET expires_at = ?", deadline);
+    });
+    let crossed = false;
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementationOnce(async function(input) {
+      const result = await spend.call(this, input);
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      crossed = Date.now() >= due;
+      return result;
+    });
+    try {
+      const r = await retry();
+      expect(crossed).toBe(true);
+      expect.soft(draft).toHaveBeenCalledTimes(0);
+      expect.soft(r.body.transcripts ?? []).toHaveLength(0);
+      expect(r.body.state).toBe("TRANSCRIPTION_JOB_STATE_EXPIRED");
+    } finally { spy.mockRestore(); }
+  });
+
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
