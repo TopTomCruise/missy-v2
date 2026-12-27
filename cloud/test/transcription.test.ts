@@ -856,7 +856,7 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
       state.storage.sql.exec("UPDATE transcription_job SET expires_at = ?", deadline);
     });
     let crossed = false;
-    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementationOnce(async function(input) {
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementationOnce(async function(this: InstanceType<typeof DirectoryDO>, input) {
       const result = await spend.call(this, input);
       await new Promise(resolve => setTimeout(resolve, 1200));
       crossed = Date.now() >= due;
