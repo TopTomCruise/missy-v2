@@ -44,6 +44,7 @@ sealed interface CallHandoffResult {
  * 3. 中斷可回收——同一份重送時，殘留的 incoming 與同名段檔都會被覆蓋，結果與第一次成功相同。
  *
  * 檔名只有 rec_ + 十六進位與段號；電話號碼與姓名不進模型、不進資料庫、不進檔名。
+ * 票 #485：助手交來單一長音檔（>10 分鐘）時，在本機串流切成標準 10 分鐘段，後續判斷與上傳走同一條多段路徑。
  */
 class CallHandoffStore(
     private val vault: Vault,
@@ -96,26 +97,29 @@ class CallHandoffStore(
         }
 
         val directory = directoryFor(recordingId)
+        // 尚未有收據／場次時，這個目錄只可能是上一次中斷留下的；先清乾淨，
+        // 重試才不會把舊段號或半成品當成這一次的片段。
+        directory.deleteRecursively()
         val incoming = File(directory, INCOMING)
-        incoming.deleteRecursively()
-        val segments = mutableListOf<Recording_segment>()
-        var startMs = 0L
+        if (!incoming.mkdirs() && !incoming.isDirectory) {
+            cleanup(directory)
+            return rejectTemporary(REASON_STORAGE_FAILED)
+        }
+        val chunks = mutableListOf<Chunk>()
         for (segment in handoff.segments) {
-            val part = File(incoming, "${segment.sequence}.part")
-            val copy = copy(open(segment.uri), part)
-            if (copy != null) {
+            ingestSegment(segment, handoff.handoffId, open, incoming, chunks)?.let { result ->
                 cleanup(directory)
-                return rejectCopy(handoff.handoffId, copy)
+                return result
             }
-            val check = HandoffWav.check(part, HandoffProtocol.MAX_SEGMENT_BYTES)
-            if (check is HandoffWav.Check.Invalid) {
-                cleanup(directory)
-                return rejectPermanent(handoff.handoffId, check.reason)
-            }
-            val info = (check as HandoffWav.Check.Valid).info
-            val index = segment.sequence - 1
+        }
+        if (chunks.isEmpty()) {
+            cleanup(directory)
+            return rejectPermanent(handoff.handoffId, REASON_BAD_AUDIO)
+        }
+        val segments = mutableListOf<Recording_segment>()
+        for ((index, chunk) in chunks.withIndex()) {
             val target = File(directory, "%05d.wav".format(index))
-            runCatching { Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            runCatching { Files.move(chunk.part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
                 .onFailure {
                     cleanup(directory)
                     return rejectTemporary(REASON_STORAGE_FAILED)
@@ -123,8 +127,8 @@ class CallHandoffStore(
             segments += Recording_segment(
                 recording_id = recordingId,
                 idx = index.toLong(),
-                start_ms = startMs,
-                end_ms = startMs + info.durationMs,
+                start_ms = chunk.startMs,
+                end_ms = chunk.startMs + chunk.durationMs,
                 file_path = target.absolutePath,
                 local_digest = segmentDigest(target),
                 state = ProcessingCoordinator.PHASE_LOCAL,
@@ -133,12 +137,8 @@ class CallHandoffStore(
                 transcribed_at = null,
                 audio_removed = 0,
             )
-            startMs += info.durationMs
         }
-        if (segments.isEmpty()) {
-            cleanup(directory)
-            return rejectPermanent(handoff.handoffId, REASON_BAD_AUDIO)
-        }
+        val totalMs = chunks.last().let { it.startMs + it.durationMs }
         incoming.deleteRecursively()
         val session = Recording_session(
             recording_id = recordingId,
@@ -147,8 +147,8 @@ class CallHandoffStore(
             meeting_id = "",
             brand_id = "",
             started_at = handoff.occurredAtMs,
-            ended_at = handoff.occurredAtMs + startMs,
-            duration_ms = startMs,
+            ended_at = handoff.occurredAtMs + totalMs,
+            duration_ms = totalMs,
             segment_count = segments.size.toLong(),
             consent_version = consentVersion.toLong(),
             audio_expires_at = Retention.audioExpiresAt(handoff.occurredAtMs),
@@ -313,10 +313,6 @@ class CallHandoffStore(
     private fun rejectTemporary(reason: String): CallHandoffResult.Rejected =
         CallHandoffResult.Rejected(reason)
 
-    /** 複製階段的原因：超過上限是永久，讀寫失敗是暫時。 */
-    private fun rejectCopy(handoffId: String, reason: String): CallHandoffResult.Rejected =
-        if (reason == REASON_SEGMENT_TOO_LARGE) rejectPermanent(handoffId, reason) else rejectTemporary(reason)
-
     private fun receipt(handoffId: String, status: String, recordingId: String?, reason: String?) =
         Handoff_receipt(
             handoff_id = handoffId,
@@ -326,31 +322,91 @@ class CallHandoffStore(
             reason = reason,
         )
 
-    /** 複製到暫存檔；讀不到、寫不進去或超過上限都回拒收原因，null 代表這一段沒問題。 */
-    private fun copy(input: InputStream?, target: File): String? {
-        target.parentFile?.mkdirs()
-        input ?: return REASON_STORAGE_FAILED
-        return try {
-            input.use { source ->
-                FileOutputStream(target).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val read = source.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        if (total > HandoffProtocol.MAX_SEGMENT_BYTES) return REASON_SEGMENT_TOO_LARGE
-                        output.write(buffer, 0, read)
-                    }
-                    output.fd.sync()
-                }
+    /**
+     * 收下一段助手交來的 WAV。一般段（<=10 分鐘）原樣落地成一段；
+     * 長通話單檔（超過 10 分鐘）邊讀邊切成固定 10 分鐘的小段，每段重寫 RIFF/data 長度，
+     * 不把整個長檔放進記憶體，也不丟最後不足一段的尾音。
+     * 回 null 代表這一段全部寫進 [chunks]；有問題則回對應的收件結果。
+     */
+    private fun ingestSegment(
+        segment: HandoffSegment,
+        handoffId: String,
+        open: (String) -> InputStream?,
+        incoming: File,
+        chunks: MutableList<Chunk>,
+    ): CallHandoffResult? {
+        val input = open(segment.uri) ?: return rejectTemporary(REASON_STORAGE_FAILED)
+        try {
+            val headerBytes = ByteArray(HandoffWav.HEADER_BYTES)
+            if (!readFully(input, headerBytes)) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+            val header = HandoffWav.parseHeader(headerBytes) ?: return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+            if (header.durationMs <= 0) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+            val totalFrames = header.dataBytes / header.blockAlign
+            val framesPerChunk = minOf(
+                HandoffProtocol.MAX_SEGMENT_MS * header.sampleRate / 1000,
+                (HandoffProtocol.MAX_SEGMENT_BYTES - HandoffWav.HEADER_BYTES) / header.blockAlign,
+            )
+            if (framesPerChunk <= 0) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+            val chunkCount = ((totalFrames + framesPerChunk - 1) / framesPerChunk).toInt()
+            if (chunks.size + chunkCount > HandoffProtocol.MAX_SEGMENTS) {
+                return rejectPermanent(handoffId, REASON_TOO_MANY_SEGMENTS)
             }
-            null
+            val longCall = header.durationMs > HandoffProtocol.MAX_SEGMENT_MS
+            if (!longCall && header.dataBytes + HandoffWav.HEADER_BYTES > HandoffProtocol.MAX_SEGMENT_BYTES) {
+                return rejectPermanent(handoffId, REASON_SEGMENT_TOO_LARGE)
+            }
+            var remainingFrames = totalFrames
+            var startMs = chunks.lastOrNull()?.let { it.startMs + it.durationMs } ?: 0L
+            while (remainingFrames > 0) {
+                val frames = minOf(remainingFrames, framesPerChunk)
+                val dataBytes = frames * header.blockAlign
+                val durationMs = frames * 1000 / header.sampleRate
+                if (durationMs <= 0) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+                val part = File(incoming, "%05d.part".format(chunks.size))
+                if (!writeChunk(input, part, header, dataBytes)) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+                chunks += Chunk(part, startMs, durationMs)
+                startMs += durationMs
+                remainingFrames -= frames
+            }
+            return null
         } catch (_: Exception) {
-            target.delete()
-            REASON_STORAGE_FAILED
+            return rejectTemporary(REASON_STORAGE_FAILED)
+        } finally {
+            runCatching { input.close() }
         }
     }
+
+    private fun readFully(input: InputStream, target: ByteArray): Boolean {
+        var read = 0
+        while (read < target.size) {
+            val got = input.read(target, read, target.size - read)
+            if (got < 0) return false
+            if (got == 0) continue
+            read += got
+        }
+        return true
+    }
+
+    /** 回 false 代表來源提前結束（截斷的 WAV）；讀寫例外留給呼叫端當暫時失敗。 */
+    private fun writeChunk(input: InputStream, target: File, header: HandoffWav.Header, dataBytes: Long): Boolean {
+        target.parentFile?.mkdirs()
+        FileOutputStream(target).use { output ->
+            output.write(HandoffWav.headerBytes(header, dataBytes))
+            val buffer = ByteArray(64 * 1024)
+            var remaining = dataBytes
+            while (remaining > 0) {
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read < 0) return false
+                if (read == 0) continue
+                output.write(buffer, 0, read)
+                remaining -= read
+            }
+            output.fd.sync()
+        }
+        return true
+    }
+
+    private data class Chunk(val part: File, val startMs: Long, val durationMs: Long)
 
     private fun directoryFor(recordingId: String): File =
         CallHandoffFiles.directory(filesDir, workspaceId, recordingId)
