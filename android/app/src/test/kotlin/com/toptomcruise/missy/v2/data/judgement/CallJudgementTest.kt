@@ -543,8 +543,9 @@ class CallJudgementTest {
     }
 
     @Test
-    fun `判斷總期限六十秒對齊雲端單次上限`() {
-        assertEquals(60_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+    fun `通話判斷總期限涵蓋雲端重試最壞情況與傳輸`() {
+        assertEquals(150_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+        assertEquals(20_000L, ApiClient.CALENDAR_EVENT_JUDGEMENT_DEADLINE_MS)
     }
 
     @Test
@@ -593,7 +594,7 @@ class CallJudgementTest {
                 "http://127.0.0.1:${server.localPort}",
                 TokenProvider { "session-token" },
                 DeviceIdProvider { "dev_test" },
-                judgementDeadlineMs = 200,
+                callJudgementDeadlineMs = 200,
             )
             val wrapped = object : CloudApi by api {
                 override suspend fun judgeCall(recordingId: String, audio: ByteArray) =

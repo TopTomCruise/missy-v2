@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * 票 #258：手機呼叫行程判斷端點；本文沿用契約 proto JSON，只帶標題、起訖時間與例子（標題＋錄或不錄），
- * 不帶與會者、地點、內文或行事曆名稱。總期限對齊雲端 60 秒且不跟隨轉址，沿用 #256 的做法。
+ * 不帶與會者、地點、內文或行事曆名稱。總期限 20 秒且不跟隨轉址，沿用 #256 的做法。
  */
 class CalendarEventJudgementApiClientTest {
     private lateinit var server: MockWebServer
@@ -166,8 +166,8 @@ class CalendarEventJudgementApiClientTest {
     }
 
     @Test
-    fun `總期限對齊雲端 60 秒，讀取逾時標成逾時而不是一般沒網路`() {
-        assertEquals(60_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+    fun `總期限是 20 秒，讀取逾時標成逾時而不是一般沒網路`() {
+        assertEquals(20_000L, ApiClient.CALENDAR_EVENT_JUDGEMENT_DEADLINE_MS)
         val fastTimeout = ApiClient.defaultHttp().newBuilder()
             .readTimeout(100, TimeUnit.MILLISECONDS)
             .build()

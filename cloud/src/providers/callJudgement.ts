@@ -140,8 +140,10 @@ export function createFakeCallJudgementClient(
   };
 }
 
-/** 單次上游嘗試上限；手機判斷總期限對齊這個值（票 #483）。 */
+/** 單次上游嘗試上限；預設最多 2 次、重試前等 250ms（票 #483）。 */
 export const CALL_JUDGEMENT_TIMEOUT_MS = 60_000;
+export const CALL_JUDGEMENT_DEFAULT_ATTEMPTS = 2;
+export const CALL_JUDGEMENT_RETRY_DELAY_MS = 250;
 
 export interface GeminiCallJudgementOptions {
   /** 只放進 x-goog-api-key 標頭，不進網址、日誌或回應；空字串＝未設定。 */
@@ -221,8 +223,8 @@ export function createGeminiCallJudgementClient(
   };
   const policy: RetryPolicy = {
     timeoutMs: Math.max(1, options.requestTimeoutMs ?? CALL_JUDGEMENT_TIMEOUT_MS),
-    attempts: Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 2))),
-    retryDelayMs: Math.max(0, options.retryDelayMs ?? 250),
+    attempts: Math.max(1, Math.min(3, Math.trunc(options.attempts ?? CALL_JUDGEMENT_DEFAULT_ATTEMPTS))),
+    retryDelayMs: Math.max(0, options.retryDelayMs ?? CALL_JUDGEMENT_RETRY_DELAY_MS),
     // 這個 client 的時限要涵蓋讀完整份內容，不能收到標頭就放掉計時器。
     timeoutCoversBody: true,
   };

@@ -84,8 +84,8 @@ class CallJudgementApiClientTest {
     }
 
     @Test
-    fun `判斷總期限對齊雲端單次上限六十秒`() {
-        assertEquals(60_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+    fun `通話判斷總期限涵蓋雲端重試最壞情況與傳輸`() {
+        assertEquals(150_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
     }
 
     @Test

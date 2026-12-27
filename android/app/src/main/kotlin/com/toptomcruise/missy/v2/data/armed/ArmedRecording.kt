@@ -321,5 +321,5 @@ internal class ArmedRecordingCoordinator(
     }
     private fun meta(event: CalendarEvent): String = "${NextEventFormat.timeLabel(event.startMs, event.endMs, zone())}\u00A0·\u00A0${calendar.calendarName(event.calendarId)}"
     private fun localDate(nowMs: Long): LocalDate = localDateOf(nowMs); private fun localDateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate()
-    companion object { const val GRACE_MS = 2 * 60 * 1000L; const val JUDGEMENT_TIMEOUT_MS = 60_000L }
+    companion object { const val GRACE_MS = 2 * 60 * 1000L; const val JUDGEMENT_TIMEOUT_MS = 20_000L }
 }
