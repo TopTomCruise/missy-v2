@@ -14,10 +14,12 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import java.io.File
+import java.io.RandomAccessFile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -390,6 +392,279 @@ class CallHandoffStoreTest {
         assertTrue(theirs.recordingId != mine.recordingId)
         assertNull(otherVault.session(mine.recordingId), "別人的資料庫看不到我這一場")
         assertNull(vault.session(theirs.recordingId))
+    }
+
+
+    // ---------------------------------------------------------------- 票 #485：長通話自動分段收件
+
+    @Test
+    fun `長通話單一檔案自動切成十分鐘小段且時間無縫、尾段不丟、跨帳號隔離`() {
+        val duration = 2 * 60 * 60_000L + 3_000L
+        val handoffId = "hnd_long_2h"
+        val longHandoff = handoff(
+            handoffId = handoffId,
+            source = HandoffSource.LINE_CALL,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+
+        val stored = stored(
+            store().accept(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) },
+        )
+
+        assertFalse(stored.duplicate)
+        val session = vault.session(stored.recordingId)!!
+        assertEquals(duration, session.duration_ms, "總長度要等於原音實際長度")
+        assertEquals(13L, session.segment_count)
+        assertEquals(duration, session.ended_at!! - session.started_at)
+        val segments = vault.segments(stored.recordingId)
+        assertEquals(13, segments.size)
+        assertEquals((0L until 13L).toList(), segments.map { it.idx })
+        var expectedStart = 0L
+        var totalData = 0L
+        segments.forEachIndexed { index, segment ->
+            val expectedDuration = if (index < 12) HandoffProtocol.MAX_SEGMENT_MS else 3_000L
+            assertEquals(expectedStart, segment.start_ms, "第 ${index + 1} 段起點要接續上一段")
+            assertEquals(expectedStart + expectedDuration, segment.end_ms)
+            val file = File(segment.file_path)
+            assertTrue(file.isFile, "第 ${index + 1} 段要落地：${segment.file_path}")
+            val check = HandoffWav.check(file, HandoffProtocol.MAX_SEGMENT_BYTES)
+            assertTrue(check is HandoffWav.Check.Valid, "第 ${index + 1} 段標頭要合法：$check")
+            val info = (check as HandoffWav.Check.Valid).info
+            assertEquals(expectedDuration, info.durationMs)
+            assertEquals(expectedDuration * 32, info.dataBytes)
+            assertEquals(44L + info.dataBytes, file.length())
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(44)
+                val expectedByte = HandoffFixtures.syntheticBlockValue(totalData / 32_000).toInt() and 0xff
+                assertEquals(expectedByte, raf.read(), "第 ${index + 1} 段開頭的音訊要對到原始位置")
+            }
+            totalData += info.dataBytes
+            expectedStart += expectedDuration
+        }
+        assertEquals(duration, expectedStart)
+        assertEquals(duration * 32, totalData)
+        val last = segments.last()
+        RandomAccessFile(last.file_path, "r").use { raf ->
+            raf.seek(raf.length() - 1)
+            val expectedTail = HandoffFixtures.syntheticBlockValue((totalData - 1) / 32_000).toInt() and 0xff
+            assertEquals(expectedTail, raf.read(), "尾段最後一個 byte 不能丟")
+        }
+
+        val before = vault.segments(stored.recordingId).associate {
+            it.file_path to (File(it.file_path).length() to it.local_digest)
+        }
+        val otherVault = Vault(testDatabase(), clock)
+        val other = CallHandoffStore(otherVault, filesDir, clock, OTHER_WORKSPACE, "dev_other", 1, ownership)
+            .accept(longHandoff) { _: String -> throw AssertionError("乙不應讀甲的原檔") }
+
+        assertEquals(CallHandoffResult.OtherAccount, other)
+        assertTrue(otherVault.allSessions().isEmpty())
+        assertEquals(
+            before,
+            vault.segments(stored.recordingId).associate {
+                it.file_path to (File(it.file_path).length() to it.local_digest)
+            },
+            "乙的重送不能改動或刪掉甲的分段檔",
+        )
+        assertFalse(handoffDir(OTHER_WORKSPACE, stored.recordingId).exists())
+    }
+
+    @Test
+    fun `長通話同一交接重送不再讀原檔也不重複片段`() {
+        val duration = 15 * 60_000L
+        val handoffId = "hnd_long_resend"
+        val longHandoff = handoff(
+            handoffId = handoffId,
+            source = HandoffSource.GOOGLE_MEET,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+
+        val first = stored(store().accept(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) })
+        val filesBefore = vault.segments(first.recordingId).associate {
+            it.file_path to (File(it.file_path).length() to it.local_digest)
+        }
+        val second = stored(store().accept(longHandoff) { _: String -> throw AssertionError("重送不應再讀原檔") })
+
+        assertTrue(second.duplicate)
+        assertEquals(first.recordingId, second.recordingId)
+        assertEquals(1, vault.allSessions().count { it.recording_id == first.recordingId })
+        assertEquals(2, vault.segments(first.recordingId).size)
+        assertEquals(
+            filesBefore,
+            vault.segments(first.recordingId).associate {
+                it.file_path to (File(it.file_path).length() to it.local_digest)
+            },
+        )
+        assertEquals(
+            listOf("00000.wav", "00001.wav"),
+            handoffDir(WORKSPACE, first.recordingId).listFiles().orEmpty().map { it.name }.sorted(),
+        )
+    }
+
+    @Test
+    fun `切段中途來源中斷不留半份，同一 ID 重試成功且不重複片段`() {
+        val duration = 25 * 60_000L
+        val handoffId = "hnd_long_interrupted"
+        val longHandoff = handoff(
+            handoffId = handoffId,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+        val recordingId = HandoffProtocol.recordingIdFor(handoffId)
+
+        val first = store().accept(longHandoff) { _: String ->
+            HandoffFixtures.FailingInputStream(
+                HandoffFixtures.SyntheticWavStream(duration),
+                failAfter = 25_000_000L,
+            )
+        }
+
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_STORAGE_FAILED), first)
+        assertNull(vault.handoffReceipt(handoffId), "暫時失敗不能留收據擋住重試")
+        assertNull(vault.session(recordingId))
+        assertTrue(vault.segments(recordingId).isEmpty())
+        assertFalse(handoffDir(WORKSPACE, recordingId).exists(), "中斷不能留下半份")
+
+        val retry = stored(store().accept(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) })
+
+        assertFalse(retry.duplicate)
+        assertEquals(recordingId, retry.recordingId)
+        val segments = vault.segments(recordingId)
+        assertEquals(listOf(600_000L, 600_000L, 300_000L), segments.map { it.end_ms - it.start_ms })
+        assertEquals(listOf(0L, 600_000L, 1_200_000L), segments.map { it.start_ms })
+        assertEquals(1, vault.allSessions().count { it.recording_id == recordingId })
+        assertEquals(
+            listOf("00000.wav", "00001.wav", "00002.wav"),
+            handoffDir(WORKSPACE, recordingId).listFiles().orEmpty().map { it.name }.sorted(),
+        )
+        assertEquals(CallHandoffStore.STATUS_STORED, vault.handoffReceipt(handoffId)!!.status)
+    }
+
+    @Test
+    fun `切段中途被系統中斷留下殘檔，重開後同一 ID 收下且不重複片段`() {
+        val duration = 15 * 60_000L
+        val handoffId = "hnd_long_crash"
+        val longHandoff = handoff(
+            handoffId = handoffId,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+        val recordingId = HandoffProtocol.recordingIdFor(handoffId)
+        val directory = handoffDir(WORKSPACE, recordingId)
+        File(directory, "incoming").mkdirs()
+        File(directory, "incoming/00000.part").writeBytes(ByteArray(1024) { 7 })
+        File(directory, "00000.wav").writeBytes(ByteArray(100) { 1 })
+        File(directory, "99999.wav").writeBytes(ByteArray(100) { 2 })
+
+        val stored = stored(store().accept(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) })
+
+        assertEquals(recordingId, stored.recordingId)
+        assertEquals(1, vault.allSessions().size)
+        val segments = vault.segments(recordingId)
+        assertEquals(2, segments.size)
+        assertEquals(listOf(600_000L, 300_000L), segments.map { it.end_ms - it.start_ms })
+        assertEquals(
+            listOf("00000.wav", "00001.wav"),
+            directory.listFiles().orEmpty().map { it.name }.sorted(),
+            "中斷留下的殘檔與多餘段號不能留著",
+        )
+        assertFalse(File(directory, "incoming").exists())
+    }
+
+    @Test
+    fun `長通話切完超過二十四段整份拒收並留下超限收據`() {
+        val duration = (HandoffProtocol.MAX_SEGMENTS + 1) * HandoffProtocol.MAX_SEGMENT_MS
+        val handoffId = "hnd_long_too_many"
+        val longHandoff = handoff(
+            handoffId = handoffId,
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+
+        val result = store().accept(longHandoff) { _: String -> HandoffFixtures.SyntheticWavStream(duration) }
+
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_TOO_MANY_SEGMENTS), result)
+        assertEquals(
+            HandoffProtocol.STATUS_REJECTED to CallHandoffStore.REASON_TOO_MANY_SEGMENTS,
+            HandoffAck.of(result),
+        )
+        assertEquals(CallHandoffStore.REASON_TOO_MANY_SEGMENTS, vault.handoffReceipt(handoffId)!!.reason)
+        assertTrue(vault.allSessions().isEmpty())
+        assertFalse(handoffDir(WORKSPACE, HandoffProtocol.recordingIdFor(handoffId)).exists())
+    }
+
+    @Test
+    fun `六十五秒整仍依實際總長略過，六十六秒不因長通話規則誤判`() {
+        val short = stored(
+            store().accept(
+                handoff(handoffId = "hnd_short_65", segments = 1, durationMs = 65_000, segmentMs = 65_000),
+                open(wavBytes(65 * 32_000)),
+            ),
+        )
+        val shortSession = vault.session(short.recordingId)!!
+        assertEquals(65_000L, shortSession.duration_ms)
+        assertEquals(1, vault.segments(short.recordingId).size)
+        assertEquals(CallJudgementOutcome.TOO_SHORT, vault.callJudgement(short.recordingId)?.result)
+
+        val above = stored(
+            store().accept(
+                handoff(handoffId = "hnd_above_65", segments = 1, durationMs = 66_000, segmentMs = 66_000),
+                open(wavBytes(66 * 32_000)),
+            ),
+        )
+        val aboveSession = vault.session(above.recordingId)!!
+        assertEquals(66_000L, aboveSession.duration_ms)
+        assertEquals(1, vault.segments(above.recordingId).size)
+        assertNull(vault.callJudgement(above.recordingId))
+    }
+
+
+    @Test
+    fun `合法 WAV 尾段只有一個取樣仍保留，調整前一段切點且時間連續`() {
+        val n = 38_400_002
+        val h = handoff(handoffId = "hnd_one_sample", segments = 1, durationMs = 1_200_000L, segmentMs = 1_200_000L)
+        val result = stored(store().accept(h, open(wavBytes(n))))
+        val parts = vault.segments(result.recordingId)
+        assertEquals(n.toLong(), parts.sumOf { File(it.file_path).length() - 44L })
+        assertTrue(parts.all { it.end_ms > it.start_ms && it.end_ms - it.start_ms <= 600_000L })
+        assertEquals(1_200_000L, vault.session(result.recordingId)!!.duration_ms)
+        assertEquals(0L, parts.first().start_ms)
+        assertEquals(1_200_000L, parts.last().end_ms)
+        parts.zipWithNext().forEach { (left, right) -> assertEquals(left.end_ms, right.start_ms) }
+    }
+
+    @Test
+    fun `雙聲道長通話用累計取樣換算時間，總長不因逐段取整變短`() {
+        val duration = 1_229_000L
+        val h = handoff(
+            handoffId = "hnd_stereo_rounding",
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+        val result = stored(
+            store().accept(h) { _: String -> HandoffFixtures.SyntheticWavStream(duration, channels = 2) },
+        )
+        val parts = vault.segments(result.recordingId)
+        assertEquals(duration, vault.session(result.recordingId)!!.duration_ms)
+        assertEquals(duration, parts.sumOf { it.end_ms - it.start_ms })
+        assertEquals(0L, parts.first().start_ms)
+        assertEquals(duration, parts.last().end_ms)
+        parts.zipWithNext().forEach { (left, right) -> assertEquals(left.end_ms, right.start_ms) }
+        assertTrue(parts.all { it.end_ms > it.start_ms && it.end_ms - it.start_ms <= 600_000L })
+        assertEquals(duration * 64, parts.sumOf { File(it.file_path).length() - 44L })
+        parts.forEach { part ->
+            val file = File(part.file_path)
+            assertTrue(HandoffWav.check(file, HandoffProtocol.MAX_SEGMENT_BYTES) is HandoffWav.Check.Valid)
+            assertTrue(file.length() - 44L <= HandoffProtocol.MAX_SEGMENT_BYTES)
+        }
     }
 
     // ---------------------------------------------------------------- 測試資料

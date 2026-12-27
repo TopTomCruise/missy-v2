@@ -104,6 +104,9 @@ object HandoffProtocol {
     const val MAX_SEGMENT_BYTES = 25L * 1024 * 1024
     const val MAX_SEGMENT_MS = 600_000L
 
+    /** 長通話單檔交給本機切成標準段後仍不能超過 24 段（4 小時）。 */
+    const val MAX_HANDOFF_MS = MAX_SEGMENTS * MAX_SEGMENT_MS
+
     /** 助手把音訊放在這個路徑底下；不是這個形狀的 URI 一律不開。 */
     private const val HANDOFF_DIRECTORY = "handoffs"
     private val HANDOFF_ID = Regex("[A-Za-z0-9._:-]{8,128}")
@@ -194,7 +197,8 @@ object HandoffProtocol {
             val sequence = segment.long("sequence")?.toInt() ?: return Parsed.Invalid("segment.sequence")
             if (sequence != index + 1) return Parsed.Invalid("segment.sequence")
             val ms = segment.long("durationMs") ?: return Parsed.Invalid("segment.durationMs")
-            if (ms <= 0 || ms > MAX_SEGMENT_MS) return Parsed.Invalid("segment.durationMs")
+            if (ms <= 0) return Parsed.Invalid("segment.durationMs")
+            if (ms > MAX_HANDOFF_MS) return Parsed.Invalid(HandoffIntake.REASON_TOO_MANY_SEGMENTS)
             val uri = segment.string("uri")?.takeIf { isOwnSegment(it, handoffId) }
                 ?: return Parsed.Invalid("segment.uri")
             parsed += HandoffSegment(sequence, uri, ms)
