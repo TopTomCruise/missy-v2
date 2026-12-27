@@ -355,18 +355,38 @@ class CallHandoffStore(
             if (!longCall && header.dataBytes + HandoffWav.HEADER_BYTES > HandoffProtocol.MAX_SEGMENT_BYTES) {
                 return rejectPermanent(handoffId, REASON_SEGMENT_TOO_LARGE)
             }
+            val chunkFrames = ArrayList<Long>()
             var remainingFrames = totalFrames
-            var startMs = chunks.lastOrNull()?.let { it.startMs + it.durationMs } ?: 0L
             while (remainingFrames > 0) {
                 val frames = minOf(remainingFrames, framesPerChunk)
+                chunkFrames += frames
+                remainingFrames -= frames
+            }
+            // 尾段不足 1 ms（16 個取樣）時，把前一段的最後幾個取樣移到尾段，
+            // 讓每一段都仍有正長度；否則合法 WAV 會在取整後變成 0 ms 被永久拒收。
+            val minAudibleFrames = header.sampleRate / 1000L
+            if (chunkFrames.size > 1 && chunkFrames.last() < minAudibleFrames) {
+                val deficit = minAudibleFrames - chunkFrames.last()
+                val previous = chunkFrames[chunkFrames.size - 2]
+                if (previous <= deficit) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+                chunkFrames[chunkFrames.size - 2] = previous - deficit
+                chunkFrames[chunkFrames.size - 1] += deficit
+            }
+            val baseStartMs = chunks.lastOrNull()?.let { it.startMs + it.durationMs } ?: 0L
+            var cumulativeFrames = 0L
+            for (frames in chunkFrames) {
                 val dataBytes = frames * header.blockAlign
-                val durationMs = frames * 1000 / header.sampleRate
-                if (durationMs <= 0) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+                val startMs = baseStartMs + cumulativeFrames * 1000 / header.sampleRate
+                val nextFrames = cumulativeFrames + frames
+                val endMs = baseStartMs + nextFrames * 1000 / header.sampleRate
+                val durationMs = endMs - startMs
+                if (durationMs <= 0 || durationMs > HandoffProtocol.MAX_SEGMENT_MS) {
+                    return rejectPermanent(handoffId, REASON_BAD_AUDIO)
+                }
                 val part = File(incoming, "%05d.part".format(chunks.size))
                 if (!writeChunk(input, part, header, dataBytes)) return rejectPermanent(handoffId, REASON_BAD_AUDIO)
                 chunks += Chunk(part, startMs, durationMs)
-                startMs += durationMs
-                remainingFrames -= frames
+                cumulativeFrames = nextFrames
             }
             return null
         } catch (_: Exception) {

@@ -625,6 +625,48 @@ class CallHandoffStoreTest {
         assertNull(vault.callJudgement(above.recordingId))
     }
 
+
+    @Test
+    fun `合法 WAV 尾段只有一個取樣仍保留，調整前一段切點且時間連續`() {
+        val n = 38_400_002
+        val h = handoff(handoffId = "hnd_one_sample", segments = 1, durationMs = 1_200_000L, segmentMs = 1_200_000L)
+        val result = stored(store().accept(h, open(wavBytes(n))))
+        val parts = vault.segments(result.recordingId)
+        assertEquals(n.toLong(), parts.sumOf { File(it.file_path).length() - 44L })
+        assertTrue(parts.all { it.end_ms > it.start_ms && it.end_ms - it.start_ms <= 600_000L })
+        assertEquals(1_200_000L, vault.session(result.recordingId)!!.duration_ms)
+        assertEquals(0L, parts.first().start_ms)
+        assertEquals(1_200_000L, parts.last().end_ms)
+        parts.zipWithNext().forEach { (left, right) -> assertEquals(left.end_ms, right.start_ms) }
+    }
+
+    @Test
+    fun `雙聲道長通話用累計取樣換算時間，總長不因逐段取整變短`() {
+        val duration = 1_229_000L
+        val h = handoff(
+            handoffId = "hnd_stereo_rounding",
+            segments = 1,
+            durationMs = duration,
+            segmentMs = duration,
+        )
+        val result = stored(
+            store().accept(h) { _: String -> HandoffFixtures.SyntheticWavStream(duration, channels = 2) },
+        )
+        val parts = vault.segments(result.recordingId)
+        assertEquals(duration, vault.session(result.recordingId)!!.duration_ms)
+        assertEquals(duration, parts.sumOf { it.end_ms - it.start_ms })
+        assertEquals(0L, parts.first().start_ms)
+        assertEquals(duration, parts.last().end_ms)
+        parts.zipWithNext().forEach { (left, right) -> assertEquals(left.end_ms, right.start_ms) }
+        assertTrue(parts.all { it.end_ms > it.start_ms && it.end_ms - it.start_ms <= 600_000L })
+        assertEquals(duration * 64, parts.sumOf { File(it.file_path).length() - 44L })
+        parts.forEach { part ->
+            val file = File(part.file_path)
+            assertTrue(HandoffWav.check(file, HandoffProtocol.MAX_SEGMENT_BYTES) is HandoffWav.Check.Valid)
+            assertTrue(file.length() - 44L <= HandoffProtocol.MAX_SEGMENT_BYTES)
+        }
+    }
+
     // ---------------------------------------------------------------- 測試資料
 
     private fun store(): CallHandoffStore =
