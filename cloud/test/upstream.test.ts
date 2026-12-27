@@ -5,8 +5,8 @@ import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcripti
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, RecordingId, TraceId, WorkspaceId, brandIdFor } from "../src/ids";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
-import { CALL_JUDGEMENT_QUESTIONS, type CallJudgementQuestionKey } from "../src/callJudgement";
-import { createGeminiCallJudgementClient } from "../src/providers/callJudgement";
+import { CALL_JUDGEMENT_BASIS_KEY, CALL_JUDGEMENT_QUESTIONS, CALL_JUDGEMENT_VERDICT_KEY } from "../src/callJudgement";
+import { CALL_JUDGEMENT_TIMEOUT_MS, createGeminiCallJudgementClient } from "../src/providers/callJudgement";
 import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { upstreamFetch } from "../src/providers/http";
 import { createSonioxSttClient } from "../src/providers/stt";
@@ -559,22 +559,16 @@ function judgementInput(bytes = new Uint8Array([0, 1, 2, 3, 255])) {
   };
 }
 
-function judgementAnswers(
-  overrides: Partial<Record<CallJudgementQuestionKey, number>> = {},
-): Record<string, { type: "noul"; noul: number }> {
-  const probabilities: Record<CallJudgementQuestionKey, number> = {
-    has_substantive_dialogue: 0.95,
-    mentions_own_business_work: 0.95,
-    is_purely_personal_life: 0.05,
-    is_incoming_telemarketing: 0.02,
-    is_friends_venting_only: 0.01,
-    ...overrides,
+function judgementAnswers(choice: "business" | "skip" = "business", basis = "work"): Record<string, unknown> {
+  return {
+    [CALL_JUDGEMENT_VERDICT_KEY]: {
+      type: "choice",
+      choice,
+      confidence: 0.99,
+      probabilities: { business: 0.01, skip: 0.99 },
+    },
+    [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: basis },
   };
-  const answers: Record<string, { type: "noul"; noul: number }> = {};
-  for (const key of Object.keys(CALL_JUDGEMENT_QUESTIONS) as CallJudgementQuestionKey[]) {
-    answers[key] = { type: "noul", noul: probabilities[key] };
-  }
-  return answers;
 }
 
 function geminiReply(
@@ -611,13 +605,15 @@ function judgementClient(
 }
 
 describe("Gemini Decision 2（直接聽音檔）", () => {
-  it("音檔內嵌在 JSON、金鑰只在標頭、題目逐字照 decomposed_v1、不經上傳服務", async () => {
+  it("音檔內嵌在 JSON、金鑰只在標頭、題目直接交代目標、不經上傳服務", async () => {
+    expect(CALL_JUDGEMENT_TIMEOUT_MS).toBe(60_000);
     const upstream = fakeUpstream(() => geminiReply());
     const result = await judgementClient(upstream.fetch).judge(judgementInput());
 
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toBe("business");
+      expect(result.basis).toBe("work");
       expect(result.usage?.totalTokens).toBe(2_889);
     }
     expect(upstream.requests).toHaveLength(1);
@@ -638,31 +634,45 @@ describe("Gemini Decision 2（直接聽音檔）", () => {
     expect(body.model).toBe("gemini-decision-2");
     expect(body.input).toEqual([{ type: "audio", data: "AAECA/8=", mime_type: "audio/wav" }]);
     expect(body.questions).toEqual(CALL_JUDGEMENT_QUESTIONS);
+    expect(Object.keys(CALL_JUDGEMENT_QUESTIONS)).toEqual([CALL_JUDGEMENT_VERDICT_KEY, CALL_JUDGEMENT_BASIS_KEY]);
+    const questions = JSON.stringify(body.questions);
+    expect(questions).toContain("明確跟工作");
+    expect(questions).toContain("訂球場");
+    expect(questions).not.toContain("mentions_own_business_work");
+    expect(questions).not.toContain("has_substantive_dialogue");
     // 直接送 decisions，沒有任何上傳檔案或建立轉寫的路徑。
     expect(upstream.requests.some((item) => /upload|files|transcriptions/i.test(item.path))).toBe(false);
   });
 
-  it("三種結果列舉與不完整／壞掉的 200 回應：缺題壞值一律不確定，仍回報實際用量", async () => {
+  it("模型直接選 business／skip 就照做，不套機率門檻；壞掉或截斷的 200 回不確定並回報實際用量", async () => {
     const business = await judgementClient(fakeUpstream(() => geminiReply()).fetch).judge(judgementInput());
     expect(business.ok && business.value).toBe("business");
 
+    // probabilities 故意反向：choice=skip 仍是私人／略過，證明沒有拿機率再合成。
+    const skipAnswers = judgementAnswers("skip", "daily_booking");
+    (skipAnswers[CALL_JUDGEMENT_VERDICT_KEY] as Record<string, unknown>)["probabilities"] = {
+      business: 0.99,
+      skip: 0.01,
+    };
     const personal = await judgementClient(
-      fakeUpstream(() => geminiReply(judgementAnswers({ mentions_own_business_work: 0.05, is_purely_personal_life: 0.95 }))).fetch,
+      fakeUpstream(() => geminiReply(skipAnswers)).fetch,
     ).judge(judgementInput());
     expect(personal.ok && personal.value).toBe("personal");
+    if (personal.ok) expect(personal.basis).toBe("daily_booking");
 
     const missing = judgementAnswers();
-    delete missing["has_substantive_dialogue"];
+    delete missing[CALL_JUDGEMENT_VERDICT_KEY];
     const incomplete = await judgementClient(fakeUpstream(() => geminiReply(missing, 1_234)).fetch).judge(judgementInput());
     expect(incomplete.ok).toBe(true);
     if (incomplete.ok) {
       expect(incomplete.value).toBe("uncertain");
+      expect(incomplete.basis).toBeUndefined();
       expect(incomplete.usage?.totalTokens).toBe(1_234);
     }
 
-    const badProb = judgementAnswers();
-    badProb["mentions_own_business_work"] = { type: "noul", noul: 1.5 };
-    const broken = await judgementClient(fakeUpstream(() => geminiReply(badProb, 777)).fetch).judge(judgementInput());
+    const brokenAnswers = judgementAnswers();
+    brokenAnswers[CALL_JUDGEMENT_VERDICT_KEY] = { type: "choice", choice: "personal" };
+    const broken = await judgementClient(fakeUpstream(() => geminiReply(brokenAnswers, 777)).fetch).judge(judgementInput());
     expect(broken.ok).toBe(true);
     if (broken.ok) {
       expect(broken.value).toBe("uncertain");
@@ -670,7 +680,7 @@ describe("Gemini Decision 2（直接聽音檔）", () => {
     }
 
     const truncated = await judgementClient(
-      fakeUpstream(() => ({ status: 200, text: '{"answers":{"has_substantive' })).fetch,
+      fakeUpstream(() => ({ status: 200, text: '{"answers":{"call_verdict' })).fetch,
     ).judge(judgementInput());
     expect(truncated.ok).toBe(true);
     if (truncated.ok) {

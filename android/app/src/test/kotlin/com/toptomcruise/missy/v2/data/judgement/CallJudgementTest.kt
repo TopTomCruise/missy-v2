@@ -323,14 +323,68 @@ class CallJudgementTest {
     }
 
     @Test
-    fun `判斷逾時照常整理並記成逾時`() = runBlocking {
+    fun `判斷逾時先重試不立刻放行，恢復後判成私人就略過`() = runBlocking {
+        val stored = accept()
+        var calls = 0
+        api.judgementResponse = {
+            calls++
+            if (calls == 1) throw ApiException.timeout(IOException("timeout"))
+            CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL).build()
+        }
+        prepareUpload(stored.recordingId)
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process(stored.recordingId))
+        assertEquals(1, api.judgementCalls.size)
+        assertNull(vault.callJudgement(stored.recordingId), "逾時還沒判定前不寫結果")
+        assertTrue(api.uploads.isEmpty(), "逾時還沒判定前不先上傳放行")
+
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(stored.recordingId))
+        assertEquals(2, api.judgementCalls.size)
+        assertEquals(CallJudgementOutcome.PERSONAL, vault.callJudgement(stored.recordingId)?.result)
+        assertTrue(api.uploads.isEmpty())
+        assertNotNull(vault.callSkips.skipped(stored.recordingId))
+    }
+
+    @Test
+    fun `判斷逾時達三次上限才停止重試並照常整理`() = runBlocking {
         val stored = accept()
         api.judgementResponse = { throw ApiException.timeout(IOException("timeout")) }
         prepareUpload(stored.recordingId)
 
-        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, coordinator.process(stored.recordingId))
+            assertNull(vault.callJudgement(stored.recordingId))
+            assertTrue(api.uploads.isEmpty(), "達上限前不上傳")
+        }
+        assertEquals(2, api.judgementCalls.size)
 
+        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertEquals(3, api.judgementCalls.size)
         assertEquals(CallJudgementOutcome.TIMEOUT, vault.callJudgement(stored.recordingId)?.result)
+        assertEquals(2, api.uploads.size)
+        assertNotNull(vault.draftForRecording(stored.recordingId))
+
+        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertEquals(3, api.judgementCalls.size, "達上限記下結果後不再重判")
+    }
+
+    @Test
+    fun `斷網恢復後有限次數重判，重開 App 仍沿用已失敗次數`() = runBlocking {
+        val stored = accept()
+        prepareUpload(stored.recordingId)
+        api.judgementResponse = { throw ApiException.network(IOException("連不上")) }
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process(stored.recordingId))
+        assertNull(vault.callJudgement(stored.recordingId))
+        assertTrue(api.uploads.isEmpty())
+
+        // 重開 App（新的 Coordinator）失敗次數仍保留，第二、三次之間恢復網路就成功。
+        assertEquals(ProcessOutcome.Retry, coordinator().process(stored.recordingId))
+        assertEquals(2, api.judgementCalls.size)
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS)
+        assertTrue(coordinator().process(stored.recordingId) is ProcessOutcome.Ready)
+        assertEquals(3, api.judgementCalls.size)
+        assertEquals(CallJudgementOutcome.BUSINESS, vault.callJudgement(stored.recordingId)?.result)
         assertEquals(2, api.uploads.size)
         assertNotNull(vault.draftForRecording(stored.recordingId))
     }
@@ -362,27 +416,41 @@ class CallJudgementTest {
     }
 
     @Test
-    fun `沒網路不擋整理且記成沒網路`() = runBlocking {
+    fun `沒網路先重試不立刻放行，三次達上限才照常整理並記成沒網路`() = runBlocking {
         val stored = accept()
         prepareUpload(stored.recordingId)
         val offline = coordinator(online = false)
 
-        assertTrue(offline.process(stored.recordingId) is ProcessOutcome.Ready)
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, offline.process(stored.recordingId))
+            assertNull(vault.callJudgement(stored.recordingId))
+            assertTrue(api.uploads.isEmpty(), "沒網路達上限前不先上傳放行")
+        }
+        assertTrue(api.judgementCalls.isEmpty(), "沒網路不送判斷")
 
+        assertTrue(offline.process(stored.recordingId) is ProcessOutcome.Ready)
         assertTrue(api.judgementCalls.isEmpty(), "沒網路不送判斷")
         assertEquals(CallJudgementOutcome.NETWORK, vault.callJudgement(stored.recordingId)?.result)
         assertEquals(2, api.uploads.size)
         assertNotNull(vault.draftForRecording(stored.recordingId))
+
+        assertTrue(offline.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertTrue(api.judgementCalls.isEmpty(), "達上限記下結果後不再重判")
     }
 
     @Test
-    fun `網路錯誤也記成沒網路`() = runBlocking {
+    fun `網路錯誤三次達上限記成沒網路，恢復後不重判`() = runBlocking {
         val stored = accept()
         api.judgementResponse = { throw ApiException.network(IOException("連不上")) }
         prepareUpload(stored.recordingId)
 
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, coordinator.process(stored.recordingId))
+            assertNull(vault.callJudgement(stored.recordingId))
+            assertTrue(api.uploads.isEmpty())
+        }
         assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
-
+        assertEquals(3, api.judgementCalls.size)
         assertEquals(CallJudgementOutcome.NETWORK, vault.callJudgement(stored.recordingId)?.result)
         assertNotNull(vault.draftForRecording(stored.recordingId))
     }
@@ -402,24 +470,46 @@ class CallJudgementTest {
     }
 
     @Test
-    fun `超過十分鐘的第一段不送並記成音檔失敗，照常整理`() = runBlocking {
+    fun `超過十分鐘的第一段仍裁開頭三分鐘送判，不當壞檔放行`() = runBlocking {
         val stored = accept()
         val first = File(vault.segments(stored.recordingId).first { it.idx == 0L }.file_path)
         // 10 分鐘再多 1 毫秒：合法 16k 單聲道 WAV 標頭，檔案用稀疏長度，避免測試真的寫 19 MB。
         val dataBytes = 19_200_032
-        val total = 44L + dataBytes
-        RandomAccessFile(first, "rw").use { raf ->
-            raf.setLength(total)
-            raf.seek(0)
-            raf.write(header(dataBytes))
-        }
+        writeSparseWav(first, dataBytes)
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
         prepareUpload(stored.recordingId)
 
-        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(stored.recordingId))
 
-        assertTrue(api.judgementCalls.isEmpty(), "超過 10 分鐘不送端點")
-        assertEquals(CallJudgementOutcome.INVALID_AUDIO, vault.callJudgement(stored.recordingId)?.result)
-        assertNotNull(vault.draftForRecording(stored.recordingId))
+        val sent = api.judgementCalls.single().audio
+        assertEquals(44 + 5_760_000, sent.size)
+        val sentHeader = ByteBuffer.wrap(sent).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(36 + 5_760_000, sentHeader.getInt(4), "RIFF 大小")
+        assertEquals(5_760_000, sentHeader.getInt(40), "data 大小")
+        assertEquals(CallJudgementOutcome.PERSONAL, vault.callJudgement(stored.recordingId)?.result)
+        assertTrue(api.uploads.isEmpty(), "判成私人後沒有任何一段上傳")
+        assertEquals(44L + dataBytes, first.length(), "原檔不能動")
+    }
+
+    @Test
+    fun `一到兩小時的單段通話仍只裁開頭三分鐘送判，不讀整份也不當壞檔`() = runBlocking {
+        val stored = accept()
+        val first = File(vault.segments(stored.recordingId).first { it.idx == 0L }.file_path)
+        val dataBytes = 90 * 60 * 32_000 // 90 分鐘，約 165 MB，超過舊 25 MB 上限
+        writeSparseWav(first, dataBytes)
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        prepareUpload(stored.recordingId)
+
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(stored.recordingId))
+
+        val sent = api.judgementCalls.single().audio
+        assertEquals(44 + 5_760_000, sent.size)
+        val sentHeader = ByteBuffer.wrap(sent).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(36 + 5_760_000, sentHeader.getInt(4), "RIFF 大小")
+        assertEquals(5_760_000, sentHeader.getInt(40), "data 大小")
+        assertEquals(CallJudgementOutcome.PERSONAL, vault.callJudgement(stored.recordingId)?.result)
+        assertTrue(api.uploads.isEmpty())
+        assertEquals(44L + dataBytes, first.length(), "原檔不能動")
     }
 
     @Test
@@ -453,7 +543,13 @@ class CallJudgementTest {
     }
 
     @Test
-    fun `判斷總期限二十秒涵蓋完整回應，延遲二十五秒仍在時限內放行整理`() = runBlocking {
+    fun `通話判斷總期限涵蓋雲端重試最壞情況與傳輸`() {
+        assertEquals(150_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+        assertEquals(20_000L, ApiClient.CALENDAR_EVENT_JUDGEMENT_DEADLINE_MS)
+    }
+
+    @Test
+    fun `判斷總期限涵蓋完整回應，晚到的答案逾時算一次失敗不採用也不放行`() = runBlocking {
         val stored = accept()
         prepareUpload(stored.recordingId)
         val server = ServerSocket(0)
@@ -464,7 +560,7 @@ class CallJudgementTest {
                 val socket = server.accept()
                 accepted.set(socket)
                 socket.use { s ->
-                    // 讀完請求（含音檔本文）後先回標頭，本文延遲 25 秒才送：測總期限涵蓋讀完整份回應。
+                    // 讀完請求（含音檔本文）後先回標頭，本文延遲才送：測總期限涵蓋讀完整份回應。
                     val input = s.getInputStream()
                     val header = ByteArrayOutputStream()
                     while (!header.toString(Charsets.ISO_8859_1.name()).contains("\r\n\r\n")) {
@@ -488,7 +584,7 @@ class CallJudgementTest {
                             "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray(),
                     )
                     output.flush()
-                    Thread.sleep(25_000)
+                    Thread.sleep(700)
                     runCatching { output.write(body); output.flush() }
                 }
             }
@@ -498,6 +594,7 @@ class CallJudgementTest {
                 "http://127.0.0.1:${server.localPort}",
                 TokenProvider { "session-token" },
                 DeviceIdProvider { "dev_test" },
+                callJudgementDeadlineMs = 200,
             )
             val wrapped = object : CloudApi by api {
                 override suspend fun judgeCall(recordingId: String, audio: ByteArray) =
@@ -514,11 +611,10 @@ class CallJudgementTest {
             val startedAt = System.nanoTime()
             val outcome = slow.process(stored.recordingId)
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-            assertTrue(outcome is ProcessOutcome.Ready, "整理要照常完成：$outcome")
-            assertEquals(CallJudgementOutcome.TIMEOUT, vault.callJudgement(stored.recordingId)?.result)
-            assertTrue(elapsedMs in 19_000..22_000, "20 秒總期限要涵蓋讀完整份回應（實際 ${elapsedMs}ms）")
-            assertEquals(2, api.uploads.size)
-            assertNotNull(vault.draftForRecording(stored.recordingId))
+            assertEquals(ProcessOutcome.Retry, outcome)
+            assertNull(vault.callJudgement(stored.recordingId), "逾時晚到的答案不採用")
+            assertTrue(elapsedMs < 1_500, "總期限要涵蓋讀完整份回應（實際 ${elapsedMs}ms）")
+            assertTrue(api.uploads.isEmpty(), "逾時未判定前不放行上傳")
         } finally {
             runCatching { accepted.get()?.close() }
             runCatching { server.close() }
@@ -654,6 +750,14 @@ class CallJudgementTest {
         assertTrue(vault.speakerNames(recordingId).isEmpty())
         assertNull(vault.callLabel(recordingId))
         assertNull(vault.setting("note:$recordingId"))
+    }
+
+    private fun writeSparseWav(file: File, dataBytes: Int) {
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.setLength(44L + dataBytes)
+            raf.seek(0)
+            raf.write(header(dataBytes))
+        }
     }
 
     private fun header(dataBytes: Int): ByteArray {
