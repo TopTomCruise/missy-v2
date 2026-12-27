@@ -408,10 +408,11 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         var hostApp by mutableStateOf(h.app)
         var hostPresenter by mutableStateOf(T1Presenter(h.app.account?.repository, h.app.auth, context, presenterScope))
+        var hosting by mutableStateOf(true)
         compose.setContent {
             val app = hostApp
             val presenter = hostPresenter
-            MissyTheme { T1AccountHost(app.accounts, presenter) }
+            if (hosting) MissyTheme { T1AccountHost(app.accounts, presenter) }
         }
         compose.waitUntilAtLeastOneExists(hasText("略過 2 通未整理的通話"), 10_000)
         click(hasTestTag("skipped-entry"), scroll = true)
@@ -452,6 +453,12 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         assertTrue(allUiText().none { text -> leakTokens.any { token -> token.isNotEmpty() && text.contains(token) } })
 
         // 重開 App：規則與隱藏狀態都在，原略過紀錄、場次與錄音仍保留在手機。
+        // 重開 App＝舊畫面與舊 presenter 已經結束；先卸載並解綁，避免 launchApp() 關掉舊連線後仍讀到舊 Vault。
+        compose.runOnUiThread {
+            hosting = false
+            hostPresenter.bind(null)
+        }
+        compose.waitForIdle()
         val restarted = launchApp()
         restarted.awaitAccount(HandoffFixtures.WORKSPACE)
         assertTrue(restarted.account!!.vault.callSkips.rules().any { it.displayLabel == "許雅婷" })
@@ -471,6 +478,7 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
         compose.runOnUiThread {
             hostApp = restarted
             hostPresenter = newPresenter
+            hosting = true
         }
         compose.waitUntilAtLeastOneExists(hasText("略過 1 通未整理的通話"), 10_000)
         assertTrue(allUiText().none { text -> leakTokens.any { token -> token.isNotEmpty() && text.contains(token) } })
