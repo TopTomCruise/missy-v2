@@ -3,7 +3,7 @@ import type { ChatContext } from "../chatProtocol";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
 import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
-import type { MailJudgeInput, RawMailJudgement } from "../mailJudgement";
+import type { FollowUpJudgeInput, MailJudgeInput, RawMailFollowUp, RawMailJudgement } from "../mailJudgement";
 import type { BriefCandidate, BriefPick } from "../briefPlan";
 import { readMeetingPrepOutput, type MeetingPrepContext, type RawMeetingPrepOutput } from "../meetingPrepPlan";
 import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brandImport";
@@ -194,6 +194,7 @@ export interface MeetingPrepClient {
 /** 背景讀信判斷一封信（票 #433）：回傳還要經過 `materializeMailJudgement`。 */
 export interface MailJudgeClient {
   judgeMail(request: MailJudgeInput): Promise<LlmResult<RawMailJudgement>>;
+  judgeFollowUp(request: FollowUpJudgeInput): Promise<LlmResult<RawMailFollowUp>>;
 }
 
 /** 票 #442：名單的一批列；電話已經是代號。 */

@@ -172,7 +172,43 @@ class CallSkipTest {
     fun `判斷失敗照常整理`() = assertProcessedNormally { failJudgement(ApiException("upstream_unavailable", 502, "上游失敗")) }
 
     @Test
-    fun `判斷逾時照常整理`() = assertProcessedNormally { failJudgement(ApiException.timeout(IOException("timeout"))) }
+    fun `判斷逾時先重試不鎖死，恢復後判成私人就略過`() = runBlocking {
+        val recordingId = accept()
+        var calls = 0
+        api.judgementResponse = {
+            calls++
+            if (calls == 1) throw ApiException.timeout(IOException("timeout"))
+            CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL).build()
+        }
+        cloudWorks(recordingId)
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process(recordingId))
+        assertNull(vault.draftForRecording(recordingId))
+        assertTrue(api.uploads.isEmpty())
+
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(recordingId))
+        assertEquals(2, api.judgementCalls.size)
+        assertTrue(api.uploads.isEmpty(), "恢復後判成私人仍一段都不上傳")
+        assertNotNull(vault.callSkips.skipped(recordingId))
+    }
+
+    @Test
+    fun `判斷逾時三次達上限才照常整理`() = runBlocking {
+        val recordingId = accept()
+        failJudgement(ApiException.timeout(IOException("timeout")))
+        cloudWorks(recordingId)
+
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, coordinator.process(recordingId))
+            assertNull(vault.draftForRecording(recordingId))
+            assertTrue(api.uploads.isEmpty())
+        }
+        assertTrue(coordinator.process(recordingId) is ProcessOutcome.Ready)
+        assertEquals(3, api.judgementCalls.size)
+        assertEquals(2, api.uploads.size)
+        assertNotNull(vault.draftForRecording(recordingId))
+        assertNull(vault.callSkips.skipped(recordingId))
+    }
 
     @Test
     fun `判斷額度用完照常整理`() = assertProcessedNormally { failJudgement(ApiException("quota_exceeded", 429, "額度用完")) }
@@ -181,11 +217,40 @@ class CallSkipTest {
     fun `伺服器沒設定好照常整理`() = assertProcessedNormally { failJudgement(ApiException("internal", 500, "伺服器設定錯誤")) }
 
     @Test
-    fun `判斷時連不上照常整理`() = assertProcessedNormally { failJudgement(ApiException.network(IOException("連不上"))) }
+    fun `判斷時連不上三次達上限才照常整理`() = runBlocking {
+        val recordingId = accept()
+        failJudgement(ApiException.network(IOException("連不上")))
+        cloudWorks(recordingId)
+
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, coordinator.process(recordingId))
+            assertNull(vault.draftForRecording(recordingId))
+            assertTrue(api.uploads.isEmpty())
+        }
+        assertTrue(coordinator.process(recordingId) is ProcessOutcome.Ready)
+        assertEquals(3, api.judgementCalls.size)
+        assertEquals(2, api.uploads.size)
+        assertNotNull(vault.draftForRecording(recordingId))
+        assertNull(vault.callSkips.skipped(recordingId))
+    }
 
     @Test
-    fun `沒有網路照常整理`() = assertProcessedNormally(coordinator = { coordinator(online = false) }) {
+    fun `沒有網路三次達上限才照常整理`() = runBlocking {
+        val recordingId = accept()
         judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        cloudWorks(recordingId)
+        val offline = coordinator(online = false)
+
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, offline.process(recordingId))
+            assertNull(vault.draftForRecording(recordingId))
+            assertTrue(api.uploads.isEmpty())
+        }
+        assertTrue(api.judgementCalls.isEmpty(), "沒網路不送判斷")
+        assertTrue(offline.process(recordingId) is ProcessOutcome.Ready)
+        assertEquals(2, api.uploads.size)
+        assertNotNull(vault.draftForRecording(recordingId))
+        assertNull(vault.callSkips.skipped(recordingId))
     }
 
     @Test

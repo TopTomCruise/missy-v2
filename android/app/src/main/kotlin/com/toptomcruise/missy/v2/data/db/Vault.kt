@@ -110,7 +110,7 @@ class Vault(
     var todosChangedListener: (() -> Unit)? = null
 
     val queries get() = db.vaultQueries
-    private val q get() = db.vaultQueries
+    internal val q get() = db.vaultQueries
 
     /** 票 #339：略過清單、以後都略過與通話本機識別。 */
     val callSkips = CallSkipStore(db.vaultQueries)
@@ -441,11 +441,12 @@ class Vault(
             return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
         }
         return q.transactionWithResult {
-            callJudgement(recordingId) ?: run {
+            val saved = callJudgement(recordingId) ?: run {
                 q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
                 if (skip) callSkips.skip(recordingId, atMs)
                 callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
             }
+            saved.also { q.deleteSetting("call_judgement_attempts:$recordingId") }
         }
     }
 
@@ -547,14 +548,16 @@ class Vault(
 
     // ---------------------------------------------------------------- 票 #233 私人刪除、記號與復原
 
-    private data class PrivateDeletion(
+    internal data class PrivateDeletion(
         val snapshot: PrivateDraftSnapshot,
         val expiresAtMs: Long,
-        /** 票 #339：這一次才新增的以後都略過規則，4 秒復原時一起拿掉。 */
+        /** 票 #339／#484：這一次才新增的以後都略過規則，4 秒復原時一起拿掉。 */
         val addedRuleId: String? = null,
+        /** 舊 #233 標成私人流程；統一草稿刪除只刪草稿，不寫略過清單也不改通話判斷。 */
+        val legacyPrivate: Boolean = false,
     )
-    private val privateDeletions = LinkedHashMap<String, PrivateDeletion>()
-    private val privateDeletionsLock = Any()
+    internal val privateDeletions = LinkedHashMap<String, PrivateDeletion>()
+    internal val privateDeletionsLock = Any()
 
     /** 測試可觀察：時鐘過了 4 秒（或任何 Vault 操作）會先清掉到期快照。 */
     internal fun pendingPrivateDeletionCountForTest(): Int {
@@ -571,6 +574,10 @@ class Vault(
         expirePrivateDeletions(clock.nowMs())
         return hasDeletedRecording(recordingId)
     }
+
+    /** 目前有刪除記號（含 4 秒復原窗）的錄音：首頁不得再把這些場次畫成處理中卡片。 */
+    fun deletedRecordingIds(): Set<String> =
+        q.selectAllDeletedDrafts().executeAsList().mapTo(HashSet()) { it.recording_id }
 
     /** 還在 4 秒復原窗裡的那幾份（票 #415：一個字都不能送到雲端）。 */
     private fun undoableDraftIds(): Set<String> {
@@ -613,7 +620,7 @@ class Vault(
         return blockedRecording(draft.recording_id)
     }
 
-    private fun identifiersForDraft(draftId: String, recordingId: String): Set<String> {
+    internal fun identifiersForDraft(draftId: String, recordingId: String): Set<String> {
         val ids = linkedSetOf<String>()
         fun add(value: String?) {
             if (!value.isNullOrBlank()) ids += value
@@ -646,7 +653,7 @@ class Vault(
         return ids
     }
 
-    private fun matchingSettings(identifiers: Set<String>): List<Local_setting> =
+    internal fun matchingSettings(identifiers: Set<String>): List<Local_setting> =
         q.selectAllSettings().executeAsList().filter { setting ->
             identifiers.any { id -> id.isNotBlank() && (setting.key.contains(id) || setting.value_.contains(id)) }
         }
@@ -664,49 +671,30 @@ class Vault(
         q.deleteLocalCallMatch(recordingId)
     }
 
-    private fun deleteDraftRows(draftId: String, recordingId: String, identifiers: Set<String>) {
+    internal fun deleteDraftRows(
+        draftId: String,
+        recordingId: String,
+        identifiers: Set<String>,
+        keepTodoIds: Set<String> = emptySet(),
+        keepBrandFactIds: Set<String> = emptySet(),
+    ) {
         q.deleteSuggestionsForDraft(draftId)
         q.deleteLettersForDraft(draftId)
         q.selectDueReminders().executeAsList()
-            .filter { it.todo_id in identifiers }
+            .filter { it.todo_id in identifiers && it.todo_id !in keepTodoIds }
             .forEach { q.deleteDueReminderForTodo(it.todo_id) }
         cloudDeletions.keepStatusUpdateTodos(draftId)
-        q.deleteTodoCardsForDraft(draftId)
-        val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
+        q.selectTodoCardsForDraft(draftId).executeAsList()
+            .filter { it.todo_id !in keepTodoIds }
+            .forEach { q.deleteTodoCard(it.todo_id) }
+        q.selectAllBrandFacts().executeAsList()
+            .filter { (it.brand_fact_id in identifiers || it.pending_id in identifiers) && it.brand_fact_id !in keepBrandFactIds }
+            .forEach { q.deleteBrandFact(it.brand_fact_id) }
         q.deletePendingQuestionsForDraft(draftId)
-        brandFacts.forEach { q.deleteBrandFact(it.brand_fact_id) }
         q.deleteDraftRow(draftId)
         deleteTranscriptData(recordingId)
         q.deleteProcessingState(recordingId)
         deleteSettingsMatching(identifiers)
-    }
-
-    private fun snapshotDraft(draftId: String): PrivateDraftSnapshot? {
-        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return null
-        val recordingId = row.recording_id
-        val identifiers = identifiersForDraft(draftId, recordingId)
-        val todos = q.selectTodoCardsForDraft(draftId).executeAsList()
-        val pendings = q.selectPendingQuestionsForDraft(draftId).executeAsList()
-        val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
-        return PrivateDraftSnapshot(
-            draft = row,
-            letters = q.selectLettersForDraft(draftId).executeAsList(),
-            suggestions = q.selectSuggestionsForDraft(draftId).executeAsList(),
-            todos = todos,
-            pendings = pendings,
-            brandFacts = brandFacts,
-            transcriptLines = q.selectTranscriptLines(recordingId).executeAsList(),
-            transcriptMeta = q.selectTranscriptMeta(recordingId).executeAsOneOrNull(),
-            speakerNames = q.selectSpeakerNames(recordingId).executeAsList(),
-            callLabel = q.selectCallLabel(recordingId).executeAsOneOrNull(),
-            localCallMatch = q.selectLocalCallMatch(recordingId).executeAsOneOrNull(),
-            meetingLabel = q.selectMeetingLabel(recordingId).executeAsOneOrNull(),
-            dueReminders = q.selectDueReminders().executeAsList().filter { it.todo_id in identifiers },
-            processing = q.selectProcessingState(recordingId).executeAsOneOrNull(),
-            settings = matchingSettings(identifiers),
-            identifiers = identifiers,
-            previousManualPrivateAt = q.selectCallJudgement(recordingId).executeAsOneOrNull()?.manual_private_at,
-        )
     }
 
     /**
@@ -765,6 +753,7 @@ class Vault(
                 recording_id = recordingId,
                 deleted_at = atMs,
                 identifiers = snap.identifiers.joinToString("\n"),
+                deletion_kind = DELETION_KIND_PRIVATE_CALL,
             )
             deleteDraftRows(draftId, recordingId, snap.identifiers)
             if (q.selectCallJudgement(recordingId).executeAsOneOrNull() != null) {
@@ -775,7 +764,7 @@ class Vault(
             snap
         } ?: return false
         synchronized(privateDeletionsLock) {
-            privateDeletions[token] = PrivateDeletion(saved, expiresAtMs, addedRuleId)
+            privateDeletions[token] = PrivateDeletion(saved, expiresAtMs, addedRuleId, legacyPrivate = true)
         }
         if (saved.todos.isNotEmpty() || saved.dueReminders.isNotEmpty()) notifyTodosChanged()
         return true
@@ -813,7 +802,7 @@ class Vault(
         val d = snapshot.draft
         val restored = q.transactionWithResult {
             if (q.selectDraft(d.draft_id).executeAsOneOrNull() != null) return@transactionWithResult false
-            callSkips.remove(d.recording_id)
+            if (entry.legacyPrivate) callSkips.remove(d.recording_id)
             entry.addedRuleId?.let(callSkips::removeRule)
             q.deleteDeletedDraft(d.draft_id)
             q.insertDraft(
@@ -872,6 +861,7 @@ class Vault(
             snapshot.meetingLabel?.let { q.insertMeetingLabelIfAbsent(it.recording_id, it.title, it.start_ms, it.end_ms) }
             snapshot.processing?.let { q.putProcessingState(it.recording_id, it.phase, it.detail, it.updated_at) }
             snapshot.settings.forEach { q.putSetting(it.key, it.value_) }
+            if (!entry.legacyPrivate) snapshot.callIdentity?.let(callSkips::saveIdentityIfAbsent)
             q.setCallJudgementManualPrivate(
                 manual_private_at = snapshot.previousManualPrivateAt,
                 recording_id = d.recording_id,
@@ -2083,7 +2073,7 @@ class Vault(
         )
     }
 
-    private fun notifyTodosChanged() {
+    internal fun notifyTodosChanged() {
         todosChangedListener?.invoke()
     }
 

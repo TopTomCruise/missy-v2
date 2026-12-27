@@ -142,6 +142,8 @@ class PrivateCloudDeletionTest : AccountSwitchTestBase() {
         assertEquals(call.recordingId, sent.entityId)
         assertEquals(WORKSPACE, sent.workspaceId)
         assertEquals("token_$WORKSPACE", sent.token)
+        assertEquals(com.toptomcruise.missy.v2.DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED, sent.scope)
+        assertEquals("/v1/recordings/${call.recordingId}/private-deletion", sent.path)
         assertTrue(sent.deletionId, sent.deletionId.startsWith("privdel_"))
         assertNotNull("別場不動", account.vault.draftRow(other.draftId))
     }

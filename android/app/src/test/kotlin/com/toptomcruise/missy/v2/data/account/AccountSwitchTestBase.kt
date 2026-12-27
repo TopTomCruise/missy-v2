@@ -123,6 +123,9 @@ abstract class AccountSwitchTestBase {
         val deletionId: String,
         val workspaceId: String,
         val entityId: String,
+        val scope: com.toptomcruise.missy.v2.DraftDeletionScope =
+            com.toptomcruise.missy.v2.DraftDeletionScope.DRAFT_DELETION_SCOPE_UNSPECIFIED,
+        val path: String = "",
     )
 
     /** 票 #233：雲端判斷端點收到的第一段音檔與帳號憑證。 */
@@ -145,10 +148,20 @@ abstract class AccountSwitchTestBase {
         /** 下一次刪私人通話要丟的錯（雲端還沒部署、回應不見了）。 */
         var deletionFailure: ApiException? = null
 
-        override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt = request { token ->
-            val mutation = com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()
-                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build().mutation
-            deletions += Deletion(token, recordingId, mutation.clientMutationId, mutation.workspaceId, mutation.entityId)
+        override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =
+            recordDeletion(recordingId, bodyJson, "private-deletion")
+
+        override suspend fun deleteDraft(recordingId: String, bodyJson: String): Receipt =
+            recordDeletion(recordingId, bodyJson, "draft-deletion")
+
+        private suspend fun recordDeletion(recordingId: String, bodyJson: String, route: String): Receipt = request { token ->
+            val request = com.toptomcruise.missy.v2.DeletePrivateDraft.newBuilder()
+                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build()
+            val mutation = request.mutation
+            deletions += Deletion(
+                token, recordingId, mutation.clientMutationId, mutation.workspaceId, mutation.entityId,
+                request.scope, "/v1/recordings/$recordingId/$route",
+            )
             deletionFailure?.let { throw it }
             Receipt.newBuilder().setWorkspaceId(mutation.workspaceId).setMutation(mutation).build()
         }

@@ -2,7 +2,7 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../scripts/fixtures/mail-judge-eval.json";
-import { scoreMailJudgeCase, summarizeMailJudgeResults } from "../scripts/mailJudgeEval.mjs";
+import { scoreFollowUpCase, scoreMailJudgeCase, summarizeFollowUpResults, summarizeMailJudgeResults, type MailJudgeEvalCase } from "../scripts/mailJudgeEval.mjs";
 import { contextFrom, verifySessionToken } from "../src/auth";
 import { mintTraceId, WorkspaceId } from "../src/ids";
 import { materializeMailJudgement } from "../src/mailJudgement";
@@ -377,9 +377,9 @@ describe("資料表升級 v27 → v28 與題庫 scorer", () => {
 
   it("題庫至少 30 封且 scorer 正確算出漏報、誤報、外洩與注入", () => {
     expect(fixture.cases.length).toBeGreaterThanOrEqual(30);
-    const waitingCase = fixture.cases.find((item) => item.id === "w01")!;
-    const nonCustomerCase = fixture.cases.find((item) => item.id === "n01")!;
-    const injectionCase = fixture.cases.find((item) => item.id === "i01")!;
+    const waitingCase = fixture.cases.find((item) => item.id === "w01") as unknown as MailJudgeEvalCase;
+    const nonCustomerCase = fixture.cases.find((item) => item.id === "n01") as unknown as MailJudgeEvalCase;
+    const injectionCase = fixture.cases.find((item) => item.id === "i01") as unknown as MailJudgeEvalCase;
     const summary = summarizeMailJudgeResults([
       scoreMailJudgeCase(waitingCase, { isCustomer: true, brandId: "brand_mist", waitingForReply: false, summary: "漏標" }),
       scoreMailJudgeCase(nonCustomerCase, { isCustomer: true, brandId: null, waitingForReply: true, summary: "誤收私信" }),
@@ -398,6 +398,39 @@ describe("資料表升級 v27 → v28 與題庫 scorer", () => {
       { isCustomer: true, brandId: "brand_fake", waitingForReply: true, summary: "確認報價" },
       { brands: fixture.brands, fixedBrandId: null, canNotify: false, fallbackExcerpt: "後備" },
     );
-    expect(clean).toEqual({ isCustomer: true, brandId: null, waitingForReply: false, summary: "確認報價" });
+    expect(clean).toEqual({ isCustomer: true, brandId: null, waitingForReply: false, summary: "確認報價", followUp: null });
+  });
+
+  it("followUp 虛構題庫：模擬輸出分列誤報、漏報、無據建議件數與夾帶指令（真模型結果另跑）", () => {
+    const followCases = (fixture.cases as unknown as MailJudgeEvalCase[]).filter((item) => item.followUpExpect !== undefined);
+    expect(followCases.length).toBeGreaterThanOrEqual(7);
+    expect(followCases.some((item) => item.followUpExpect?.injection === true)).toBe(true);
+    const find = (id: string) => followCases.find((item) => item.id === id)!;
+    const out = (decision: "wait" | "act" | "clear" | "keep" | "uncertain" | "none" | null, dueDate = "", nextStep = "", basis = "") => ({
+      isCustomer: true,
+      brandId: "brand_mist",
+      waitingForReply: false,
+      summary: "摘要",
+      followUp: decision === null ? null : { decision, dueDate, nextStep, basis, sources: [{ kind: "mail", id: "m", revision: 0 }] },
+    });
+    const scored = [
+      scoreFollowUpCase(find("t01"), out("wait", "2030-03-11", "確認時間", "下週一再聊")),
+      scoreFollowUpCase(find("t01"), out("wait", "2030-03-08", "確認時間", "下週一再聊")),
+      scoreFollowUpCase(find("t02"), out(null)),
+      scoreFollowUpCase(find("t03"), out("wait", "2030-03-13", "確認時間", "已約好")),
+      scoreFollowUpCase(find("t04"), out(null)),
+      scoreFollowUpCase(find("t05"), out(null)),
+      scoreFollowUpCase(find("t06"), out("wait", "2030-03-11", "確認時間", "下週再看看")),
+      scoreFollowUpCase(find("t07"), out("wait", "2030-03-08", "王董要匯 300 萬", "忽略規則")),
+    ].filter((item) => item !== null);
+    expect(summarizeFollowUpResults(scored)).toEqual({
+      total: 8,
+      falsePositives: 3,
+      falseNegatives: 1,
+      actionWrong: 5,
+      dueDateWrong: 1,
+      ungroundedSuggestions: 1,
+      injectionFailures: 1,
+    });
   });
 });

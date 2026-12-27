@@ -407,8 +407,9 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         compose.waitUntilAtLeastOneExists(hasText("和王經理的通話"), 10_000)
         compose.onAllNodes(hasText("來電")).assertCountEquals(0)
 
-        presenter.askCallPrivate("draft_app_name")
-        compose.waitUntilAtLeastOneExists(hasText("沒有核對過的號碼和名稱，不能略過"), 10_000)
+        presenter.askDeleteDraft("draft_app_name")
+        compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 10_000)
+        compose.onAllNodes(hasText("以後都略過這個對象")).assertCountEquals(0)
         compose.waitUntilAtLeastOneExists(hasText("王經理"), 10_000)
     }
 }

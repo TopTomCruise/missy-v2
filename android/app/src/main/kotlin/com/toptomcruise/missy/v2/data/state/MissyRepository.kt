@@ -218,7 +218,7 @@ class MissyRepository(
     private val deviceId: () -> String,
     private val auth: AuthRepository,
     private val recovery: RecordingRecovery,
-    private val scope: CoroutineScope,
+    internal val scope: CoroutineScope,
     /** 期限日與「今天」都用這個時區算；正式路徑是手機時區。 */
     internal val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() },
     /** 通知列的唯一入口；沒接（測試、或還沒綁帳號）就只有資料層的完成。 */
@@ -236,7 +236,7 @@ class MissyRepository(
     /** 票 #246：品牌目錄端點（GET/POST /v1/brands）；舊測試沒接時只讀本機快取與推導清單。 */
     internal val cloudApi: CloudApi? = gmailApi,
     /** 票 #415：標成私人後，排背景工作去刪雲端那一份。 */
-    private val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
+    internal val schedulePrivateDeletion: (delayMs: Long) -> Unit = {},
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     internal val calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
     internal val calendarPermission: () -> Boolean = {
@@ -423,9 +423,9 @@ class MissyRepository(
 
     // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
 
-    private val privateUndoJobs = mutableMapOf<String, Job>()
-    private val privateUndoLock = Any()
-    private var privateUndoCounter = 0L
+    internal val privateUndoJobs = mutableMapOf<String, Job>()
+    internal val privateUndoLock = Any()
+    internal var privateUndoCounter = 0L
 
     fun callJudgement(recordingId: String): CallJudgementRecord? = vault.callJudgement(recordingId)
 
@@ -439,23 +439,7 @@ class MissyRepository(
         val token = synchronized(privateUndoLock) { "${PRIVATE_CALL_UNDO_PREFIX}${++privateUndoCounter}" }
         val expiresAt = now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS
         if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt, alwaysSkip)) return null
-        // 先排好：4 秒內被滑掉、斷網或程序被收掉，之後仍會刪到雲端那一份。
-        schedulePrivateDeletion(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
-        val job = scope.launch(Dispatchers.Default) {
-            try {
-                delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
-                vault.forceExpirePrivateDeletion(token)
-                homeRevision.bumpRevision()
-                privateDeletionSync.run()
-            } finally {
-                synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
-            }
-        }
-        synchronized(privateUndoLock) {
-            privateUndoJobs[token]?.cancel()
-            privateUndoJobs[token] = job
-        }
-        homeRevision.bumpRevision()
+        scheduleDeletionWindow(token)
         return token
     }
 
@@ -2169,7 +2153,7 @@ class MissyRepository(
             .filter { it.manualPrivateAtMs != null }
             .map { it.recordingId }
             .toSet()
-        val hidden = manualPrivate + vault.callSkips.allSkipped().map { it.recordingId }
+        val hidden = manualPrivate + vault.callSkips.allSkipped().map { it.recordingId } + vault.deletedRecordingIds()
         val processings = sessions
             .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in hidden }
             .map { snapshotProcessing(it.recording_id) }

@@ -1,5 +1,8 @@
 import { DealUpdateStatus } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
-import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { DeletePrivateDraftSchema, DraftDeletionScope } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { BrandFactState, PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { checkBody, parseObject, readText, type CheckedBody } from "./body";
 import { parseStoredApplyOutcomes } from "./dealUpdateApply";
 import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
@@ -28,35 +31,87 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
 
 type Row = Record<string, string | number | null>;
 
+export type DeletionScope = "private_call" | "draft_only";
+
+/**
+ * 兩條刪除路由專用的原始 JSON scope 驗證：在 ProtoJSON 把不認得的列舉字串丟成 UNSPECIFIED 前先看原始值。
+ * 只接受省略（僅舊路由）或契約上的名稱，數字／未知字串／錯配一律 400；不含其他路由的解析政策。
+ */
+export async function checkedDeletionBody(
+  req: { text(): Promise<string> },
+  draftOnlyRoute: boolean,
+): Promise<CheckedBody<typeof DeletePrivateDraftSchema>> {
+  const text = await readText(req);
+  const body = parseObject(text);
+  if (Object.prototype.hasOwnProperty.call(body, "scope")) {
+    const scope = body["scope"];
+    const expected = draftOnlyRoute ? "DRAFT_DELETION_SCOPE_DRAFT_ONLY" : "DRAFT_DELETION_SCOPE_UNSPECIFIED";
+    if (typeof scope !== "string" || scope !== expected) throw ApiError.badRequest("刪除範圍 scope 與路由不符或不認得");
+  } else if (draftOnlyRoute) {
+    throw ApiError.badRequest("草稿刪除必須指定 DRAFT_ONLY scope");
+  }
+  return checkBody(DeletePrivateDraftSchema, text);
+}
+
+/** 每條刪除路由只接受自己的 scope：舊路由省略 scope，新草稿路由必須帶 DRAFT_ONLY；未知或錯配一律 400。 */
+export function deletionScopeForRoute(draftOnlyRoute: boolean, scope: DraftDeletionScope): DeletionScope {
+  if (draftOnlyRoute) {
+    if (scope !== DraftDeletionScope.DRAFT_ONLY) throw ApiError.badRequest("草稿刪除路由的 scope 必須是 DRAFT_ONLY");
+    return "draft_only";
+  }
+  if (scope !== DraftDeletionScope.UNSPECIFIED) throw ApiError.badRequest("私人刪除路由的 scope 必須省略或 UNSPECIFIED");
+  return "private_call";
+}
+
 function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | null)[]): Row[] {
   return sql.exec(query, ...bindings).toArray() as Row[];
 }
 
 /**
  * 刪掉這場錄音的草稿與從它整理出的內容。呼叫端包在單一交易裡。
- * 品牌、商機、手動加的東西、別場的內容都不動。
+ * 品牌、商機、手動加的東西、別場的內容都不動；
+ * #484 的 draft_only 另外保留已處理待辦（非 SUGGESTED）與已確認案情，只刪未確認內容。
  */
-function deleteRecordingDraft(sql: SqlExecutor, recordingId: string): void {
+function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: DeletionScope): void {
   // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
   sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);
   const brandId = String(draft["brand_id"]);
+  const draftOnly = scope === "draft_only";
 
   // 更新狀況新增的待辦只是掛在最新草稿下，內容是業務自己打的：脫鉤保留。
+  // #484 又多了：已按加入／稍後／完成／移除的待辦都是業務處理過的，也要脫鉤保留（仍留 deal_id 給商機頁）。
   const generatedPrefix = `todo_${draftId.slice("draft_".length)}_`;
-  for (const row of rows(sql, "SELECT todo_id FROM todo WHERE draft_id = ?", draftId)) {
+  const keptTodoIds = new Set<string>();
+  for (const row of rows(sql, "SELECT todo_id, state FROM todo WHERE draft_id = ?", draftId)) {
     const todoId = String(row["todo_id"]);
-    if (todoId.startsWith(generatedPrefix) && /^\d+$/.test(todoId.slice(generatedPrefix.length))) continue;
+    const generated = todoId.startsWith(generatedPrefix) && /^\d+$/.test(todoId.slice(generatedPrefix.length));
+    const keep = !generated || (draftOnly && Number(row["state"]) !== TodoState.SUGGESTED);
+    if (!keep) continue;
+    keptTodoIds.add(todoId);
     sql.exec("UPDATE todo SET draft_id = '' WHERE todo_id = ?", todoId);
+  }
+
+  // #484：已確認案情是業務確認過的商機資料，留下並脫鉤；只清掉指回已刪草稿、待查與逐字稿出處的欄位。
+  const keptFactIds = new Set<string>();
+  if (draftOnly) {
+    for (const row of rows(sql, "SELECT brand_fact_id, state FROM brand_fact WHERE draft_id = ?", draftId)) {
+      const raw = row["state"];
+      const state = raw === null || raw === undefined ? BrandFactState.CONFIRMED : Number(raw);
+      if (state !== BrandFactState.CONFIRMED && state !== BrandFactState.UNSPECIFIED) continue;
+      const factId = String(row["brand_fact_id"]);
+      keptFactIds.add(factId);
+      sql.exec("UPDATE brand_fact SET draft_id = '', pending_id = NULL, source_json = NULL WHERE brand_fact_id = ?", factId);
+    }
   }
 
   const column = (table: string, name: string): string[] =>
     rows(sql, `SELECT ${name} AS id FROM ${table} WHERE draft_id = ?`, draftId).map((row) => String(row["id"]));
   const letterIds = column("letter", "letter_id");
-  const todoIds = column("todo", "todo_id");
-  const factIds = column("brand_fact", "brand_fact_id");
+  const todoIds = column("todo", "todo_id").filter((id) => !keptTodoIds.has(id));
+  const factIds = column("brand_fact", "brand_fact_id").filter((id) => !keptFactIds.has(id));
   const pendingIds = column("pending", "pending_id");
   const deletedIds = new Set([draftId, ...letterIds, ...todoIds, ...factIds, ...pendingIds, ...column("evidence", "evidence_id")]);
   const dealIds = new Set(
@@ -173,6 +228,7 @@ export function applyPrivateDeletion(
   sql: SqlExecutor,
   recordingId: string,
   mutation: { entityId: string; clientMutationId: string },
+  scope: DeletionScope = "private_call",
 ): void {
   if (mutation.entityId !== recordingId) throw ApiError.badRequest("mutation.entity_id 必須等於 recording_id");
   if (!knowsRecording(sql, recordingId)) throw ApiError.notFound("找不到這場錄音");
@@ -183,7 +239,7 @@ export function applyPrivateDeletion(
     recordingId,
     new Date().toISOString(),
   );
-  deleteRecordingDraft(sql, recordingId);
+  deleteRecordingDraft(sql, recordingId, scope);
 }
 
 /**

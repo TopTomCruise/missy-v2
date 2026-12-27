@@ -55,9 +55,9 @@ enum class T1StateId(val group: String, val label: String) {
     D1("D", "首頁草稿卡（合併卡）"),
     D1B("D", "首頁通話草稿・可能是私人"),
     D1P("D", "逐項處理（全螢幕逐件翻）"),
-    D2("D", "會後草稿・摘要"),
+    D2("D", "會後草稿・摘要"), D2D("D", "會後草稿刪除確認面板"),
     D2B("D", "通話草稿・可能是私人"),
-    D2M("D", "通話草稿更多動作・這是私人通話"),
+    D2M("D", "通話草稿刪除確認面板"),
     D2W("D", "待查・已記在手機"),
     D3("D", "待查原地長成輸入框"),
     D3S("D", "已補（你補的）"),
@@ -236,11 +236,11 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_B10("略過", "清單・沒有以後都略過"),
     SKIP_B11("略過", "清單・取消以後都略過"),
     SKIP_B12("略過", "清單・加入以後都略過"),
-    SKIP_D2("略過", "這是私人通話？"),
-    SKIP_D3("略過", "這是私人通話？已選以後都略過"),
-    SKIP_D4("略過", "已標成私人・可復原"),
-    SKIP_D5("略過", "已標成私人＋以後都略過"),
-    SKIP_D8("略過", "對方已存成聯絡人"),
+    SKIP_D2("略過", "刪除草稿？通話草稿"),
+    SKIP_D3("略過", "刪除草稿？已勾以後都略過"),
+    SKIP_D4("略過", "已刪除草稿・可復原"),
+    SKIP_D5("略過", "已刪除草稿＋以後都略過"),
+    SKIP_D8("略過", "刪除草稿？已存聯絡人不顯示勾選"),
     // 票 #350
     SKIP_R1("略過", "清單・沒名稱的號碼"),
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
@@ -358,7 +358,7 @@ data class DraftCardView(
     val meetingTitle: String? = null,
     /** 票 #233：判成私人時草稿卡顯示小標記「可能是私人」；其他結果不顯示。 */
     val personalCall: Boolean = false,
-    /** 票 #233：助手交來的通話草稿才有「這是私人通話」入口。 */
+    /** 票 #233：助手交來的通話草稿（票 #484 起所有草稿都有看得見的刪除入口）。 */
     val callDraft: Boolean = false,
 )
 
@@ -1305,11 +1305,11 @@ interface T1Actions {
     fun openPagerById(draftId: String) = Unit
     /** 整張草稿稍後：只存手機設定。 */
     fun snoozeDraft(draftId: String) = Unit
-    /** 「這是私人通話」先開提示，按「標成私人」才動資料。 */
-    fun askCallPrivate(draftId: String) = Unit
-    fun dismissCallPrivate() = Unit
-    /** 通話草稿標成私人：草稿與逐字稿刪掉，4 秒內可復原。 */
-    fun markCallPrivate(draftId: String, alwaysSkip: Boolean) = Unit
+    /** 票 #484：先開統一刪除確認面板，按「刪除」才動資料。 */
+    fun askDeleteDraft(draftId: String) = Unit
+    fun dismissDeleteDraft() = Unit
+    /** 刪除草稿：本機與雲端記號同步，4 秒內可復原；alwaysSkip 只對可核實非聯絡人通話生效。 */
+    fun deleteDraft(draftId: String, alwaysSkip: Boolean = false) = Unit
     fun openSkippedCalls() = Unit
     fun closeSkippedCalls() = Unit
     /** 「這是業務通話」：開始整理，這一通不再判斷。 */
@@ -1574,7 +1574,7 @@ data class T1Ui(
     val visit: Int = 0,
     val home: HomeView = HomeView(),
     val skipped: SkippedView = SkippedView(),
-    val privatePrompt: PrivatePromptView? = null,
+    val deletePrompt: DraftDeletePromptView? = null,
     /** 票 #342：Missy 面板；null = 沒開。 */
     val missy: MissyView? = null,
     val recording: RecordingView? = null,

@@ -120,7 +120,7 @@ fun T1CatalogScreen(
                             }
                         }
                     }
-                    ui.privatePrompt?.let { PrivateCallSheet(it, actions) }
+                    ui.deletePrompt?.let { DraftDeleteSheet(it, actions) }
                     if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                         ui.notice?.let { notice ->
                             MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.BrandList || ui.screen == T1Screen.Brand) {
@@ -451,6 +451,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         due = dueFixture(id),
         transcript = transcript,
+        deletePrompt = when (id) {
+            T1StateId.D2M -> catalogCallDeletePrompt
+            T1StateId.D2D -> catalogManualDeletePrompt
+            else -> null
+        },
         sync = sync,
         sheet = sheet,
         tab = when (id) {

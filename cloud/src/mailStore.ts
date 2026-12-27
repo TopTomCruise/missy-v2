@@ -3,7 +3,6 @@
  * （同一封只處理一次用），沒有寄件人、主旨或內容。帳號檢查在 WorkspaceDO。
  */
 import { create, toJson } from "@bufbuild/protobuf";
-
 import {
   PendingMailActionKind,
   PendingMailItemSchema,
@@ -11,18 +10,17 @@ import {
   type PendingMailAction,
   type PendingMailItem,
 } from "../../contract/gen/ts/missy/v2/brief_pb.js";
-import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { MailCircleResponseSchema, MailRecordSchema, type MailRecord } from "../../contract/gen/ts/missy/v2/mail_pb.js";
 import { MAX_BRAND_DISPLAY_NAME_CHARS, normalizeBrandDisplayName, UNNAMED_BRAND_DISPLAY_NAME } from "./brands";
 import { taipeiDay, textOf, type Row } from "./chatLookups";
 import { triggerMailWatches } from "./watches";
-import { isClosedStage } from "./dealExpectedClose";
 import { ApiError } from "./errors";
 import { backfillGmailExpiredAt, loadGmailExpiry } from "./gmailStore";
 import { cleanMailSummary, type MailJudgeBrand, type MailJudgement } from "./mailJudgement";
 import { excerptOf, type MailMessage } from "./mailbox";
 import { hasExplicitMailWatchForSender, reconcileSentEvidence, waitingMailsJsonFrom } from "./mailReplies";
+import { applyMailFollowUp, resolveMailDeal } from "./mailFollowUp";
 import type { SqlExecutor } from "./migrations";
 
 const DAY = 86_400_000;
@@ -299,14 +297,13 @@ export function gmailExpiryNotice(sql: SqlExecutor, workspaceId: string, nowMs: 
   const daysLeft = Math.max(1, Math.ceil(remainingMs / DAY));
   return `Gmail 授權已過期，${daysLeft} 天後將自動刪除從信讀來的紀錄；重新連接即可保留。`;
 }
-
 /**
  * 來信日期抄到別處的兩份：
  * 1. 讀過信那幾家的早報卡（理由寫得出「N 天沒有新往來」）。按過「明天再提」的列只清文字，今天照樣不冒出來。
  * 2. 回執裡存的整包商機：「上次聯絡」改回自己寫的紀錄那天，回執本身留著給重送。
  */
 function scrubMailDates(sql: SqlExecutor): void {
-  const read = "SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record)";
+  const read = "SELECT deal_id FROM deal WHERE brand_id IN (SELECT brand_id FROM mail_record UNION SELECT brand_id FROM mail_followup)";
   sql.exec(`DELETE FROM morning_brief_item WHERE state != 'snoozed' AND deal_id IN (${read})`);
   sql.exec(
     `UPDATE morning_brief_item SET reason = '', next_step = '', basis_json = CASE todo_id WHEN '' THEN '' ELSE basis_json END
@@ -336,11 +333,10 @@ export function forgetMail(sql: SqlExecutor): void {
   sql.exec("DELETE FROM mail_replied_sender");
   sql.exec("DELETE FROM mail_unverified");
   sql.exec("DELETE FROM mail_backfill_state");
-  sql.exec("DELETE FROM mail_sender_choice");
+  sql.exec("DELETE FROM mail_sender_choice"); sql.exec("DELETE FROM mail_followup"); sql.exec("DELETE FROM followup_eval_state");
 }
 
 export { hasExplicitMailWatchForSender } from "./mailReplies";
-
 export type SenderChoice = { readonly choice: "brand"; readonly brandId: string } | { readonly choice: "not_customer" };
 
 export function loadSenderChoice(sql: SqlExecutor, email: string): SenderChoice | null {
@@ -466,9 +462,9 @@ export function applyPendingMailAction(
     throw ApiError.badRequest("不支援的來信動作");
   }
   saveSenderChoice(sql, senderEmail, "brand", brandId, nowMs);
-  const dealId = dealOfBrand(sql, brandId);
   for (const target of relatedRows) {
     const targetMailId = textOf(target, "message_id");
+    const dealId = resolveMailDeal(sql, brandId, textOf(target, "thread_id"));
     const inserted = sql.exec(
       `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
@@ -503,7 +499,6 @@ export function applyPendingMailAction(
   }
   return { ok: true };
 }
-
 /** 只有真的看得到「同一串寄出之後沒有新回信」且目前連著 Gmail，才回天數；否則回 null。 */
 export function sentNoReplyDaysForDeal(sql: SqlExecutor, workspaceId: string, dealId: string, today: string): number | null {
   const expiry = loadGmailExpiry(sql, workspaceId);
@@ -652,14 +647,6 @@ export function brandsOfSender(sql: SqlExecutor, email: string): { brandId: stri
   ).map((row) => ({ brandId: textOf(row, "brand_id"), name: textOf(row, "name") }));
 }
 
-/** 這個品牌的信算在哪一案：還沒結束、最近動過的；都沒有案子是空字串。 */
-function dealOfBrand(sql: SqlExecutor, brandId: string): string {
-  const deals = rowsOf(sql, "SELECT deal_id, stage FROM deal WHERE brand_id = ? ORDER BY updated_at DESC, rowid DESC", brandId);
-  const open = deals.find((deal) => !isClosedStage(Number(deal["stage"]) as DealStage));
-  const chosen = open ?? deals[0];
-  return chosen === undefined ? "" : textOf(chosen, "deal_id");
-}
-
 /**
  * 存下模型判斷後的來信。不是客戶的信不呼叫這裡（什麼都不留）。
  * - 單一品牌聯絡人（或圈內且模型指得出唯一品牌）：記進 mail_record，依 judgement.waitingForReply 記要不要響。
@@ -672,6 +659,7 @@ export function recordJudgedMail(
   judgement: MailJudgement,
   contacts: readonly { readonly brandId: string; readonly name: string }[],
   inCircle = contacts.length > 0,
+  applyFollowUp = true,
 ): void {
   if (!judgement.isCustomer) return;
   const senderName = contacts[0]?.name || mail.senderName || mail.senderEmail;
@@ -712,7 +700,7 @@ export function recordJudgedMail(
     );
     return;
   }
-  const dealId = dealOfBrand(sql, brandId);
+  const dealId = resolveMailDeal(sql, brandId, mail.threadId);
   const inserted = sql.exec(
     `INSERT OR IGNORE INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt, waiting, thread_id, summary)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -729,6 +717,7 @@ export function recordJudgedMail(
     summary,
   );
   if (inserted.rowsWritten > 0) {
+    if (applyFollowUp) applyMailFollowUp(sql, { brandId, dealId, threadId: mail.threadId, messageId: mail.id, receivedMs: mail.receivedMs, followUp: judgement.followUp ?? null, nowMs: mail.receivedMs });
     triggerMailWatches(sql, {
       brandId,
       dealId,
@@ -753,7 +742,7 @@ export function recordMail(sql: SqlExecutor, mail: MailMessage): void {
   recordJudgedMail(
     sql,
     mail,
-    { isCustomer: true, brandId: brands.length === 1 ? first.brandId : null, waitingForReply: false, summary: "" },
+    { isCustomer: true, brandId: brands.length === 1 ? first.brandId : null, waitingForReply: false, summary: "", followUp: null },
     brands,
   );
 }

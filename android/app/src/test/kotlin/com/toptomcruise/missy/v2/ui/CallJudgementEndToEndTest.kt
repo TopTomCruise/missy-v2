@@ -175,25 +175,26 @@ class CallJudgementEndToEndTest : AccountSwitchTestBase() {
         val linesBefore = account.vault.transcriptLines(stored.recordingId)
         val labelBefore = account.vault.callLabel(stored.recordingId)
 
-        // 草稿頁更多選單 → 這是私人通話：草稿與逐字稿刪掉，回首頁並出現 4 秒復原快訊。
-        compose.onNode(hasContentDescription("草稿更多動作") and hasClickAction()).performClick()
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
-        compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
-        // 票 #339：先出確認提示，按「標成私人」才刪。
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話？"), 5_000)
-        compose.onNode(hasText("標成私人") and hasClickAction()).performClick()
+        // 票 #484：草稿詳情頁看得見「刪除」，沒有更多選單或「這是私人通話」；確認面板預設純刪除。
+        compose.onAllNodes(hasContentDescription("草稿更多動作")).assertCountEquals(0)
+        compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
+        compose.onNode(hasText("刪除") and hasClickAction()).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
+        compose.onNode(androidx.compose.ui.test.hasTestTag("draft-delete-confirm")).performClick()
         awaitIdle {
             account.vault.draftRow(draftId) == null &&
-                account.vault.transcriptLines(stored.recordingId).isEmpty() &&
-                account.vault.callJudgement(stored.recordingId)?.manualPrivateAtMs == clock.now
+                account.vault.transcriptLines(stored.recordingId).isEmpty()
         }
         assertNull(account.vault.callLabel(stored.recordingId))
         assertNull(account.vault.processing(stored.recordingId))
-        compose.waitUntilAtLeastOneExists(hasText("已標成私人通話"), 5_000)
+        assertNull(account.vault.callJudgement(stored.recordingId)?.manualPrivateAtMs)
+        assertTrue(account.vault.callSkips.allSkipped().isEmpty())
+        assertTrue(account.vault.callSkips.rules().isEmpty())
+        compose.waitUntilAtLeastOneExists(hasText("已刪除草稿"), 5_000)
         compose.onAllNodes(hasText("可能是私人")).assertCountEquals(0)
         awaitIdle { presenter.ui.value.home.drafts.isEmpty() && presenter.ui.value.home.processings.isEmpty() }
 
-        // 4 秒內按復原：草稿、逐字稿與標籤回到原樣，手動標記清除。
+        // 4 秒內按復原：草稿、逐字稿與標籤回到原樣。
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         awaitIdle {
             account.vault.draftRow(draftId) != null &&

@@ -5,7 +5,13 @@ import {
   type CalendarEventJudgementInputExample,
   type CalendarEventJudgementItemResult,
 } from "../calendarEventJudgement";
-import { CALL_JUDGEMENT_QUESTIONS, decideCallJudgement, usageTokensOf, type CallJudgementOutcome } from "../callJudgement";
+import {
+  CALL_JUDGEMENT_QUESTIONS,
+  decodeCallJudgement,
+  usageTokensOf,
+  type CallJudgementBasis,
+  type CallJudgementOutcome,
+} from "../callJudgement";
 import type { TokenUsage } from "../draftProtocol";
 import type { Ephemeral } from "../ephemeral";
 import type { TraceId, WorkspaceId } from "../ids";
@@ -15,7 +21,13 @@ import type { ZdrEndpoint } from "./zdr";
 export type CallJudgementFailure = "upstream_unavailable" | "input_rejected" | "not_configured";
 
 export type CallJudgementResult =
-  | { readonly ok: true; readonly value: CallJudgementOutcome; readonly usage?: TokenUsage }
+  | {
+      readonly ok: true;
+      readonly value: CallJudgementOutcome;
+      /** 模型回傳的簡短依據分類；模型格式不完整時沒有這一欄。 */
+      readonly basis?: CallJudgementBasis;
+      readonly usage?: TokenUsage;
+    }
   | { readonly ok: false; readonly failure: CallJudgementFailure; readonly usage?: TokenUsage };
 
 export interface CallJudgementRequest {
@@ -128,6 +140,11 @@ export function createFakeCallJudgementClient(
   };
 }
 
+/** 單次上游嘗試上限；預設最多 2 次、重試前等 250ms（票 #483）。 */
+export const CALL_JUDGEMENT_TIMEOUT_MS = 60_000;
+export const CALL_JUDGEMENT_DEFAULT_ATTEMPTS = 2;
+export const CALL_JUDGEMENT_RETRY_DELAY_MS = 250;
+
 export interface GeminiCallJudgementOptions {
   /** 只放進 x-goog-api-key 標頭，不進網址、日誌或回應；空字串＝未設定。 */
   readonly apiKey: string;
@@ -205,9 +222,9 @@ export function createGeminiCallJudgementClient(
     "x-goog-api-key": options.apiKey,
   };
   const policy: RetryPolicy = {
-    timeoutMs: Math.max(1, options.requestTimeoutMs ?? 60_000),
-    attempts: Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 2))),
-    retryDelayMs: Math.max(0, options.retryDelayMs ?? 250),
+    timeoutMs: Math.max(1, options.requestTimeoutMs ?? CALL_JUDGEMENT_TIMEOUT_MS),
+    attempts: Math.max(1, Math.min(3, Math.trunc(options.attempts ?? CALL_JUDGEMENT_DEFAULT_ATTEMPTS))),
+    retryDelayMs: Math.max(0, options.retryDelayMs ?? CALL_JUDGEMENT_RETRY_DELAY_MS),
     // 這個 client 的時限要涵蓋讀完整份內容，不能收到標頭就放掉計時器。
     timeoutCoversBody: true,
   };
@@ -237,8 +254,13 @@ export function createGeminiCallJudgementClient(
           return { ok: true, value: "uncertain" };
         }
         const tokens = usageTokensOf(parsed);
-        const answers = record(parsed)?.["answers"];
-        return { ok: true, value: decideCallJudgement(answers), ...usageOf(tokens) };
+        const decoded = decodeCallJudgement(record(parsed)?.["answers"]);
+        return {
+          ok: true,
+          value: decoded.outcome,
+          ...(decoded.basis === null ? {} : { basis: decoded.basis }),
+          ...usageOf(tokens),
+        };
       }
       await response.body?.cancel().catch(() => undefined);
       if (

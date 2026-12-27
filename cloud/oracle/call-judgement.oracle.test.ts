@@ -2,14 +2,19 @@ import fc from "fast-check";
 
 import { differs, oracleProperty, pass, type Observation } from "@tanstack/oracles";
 
-import { CALL_JUDGEMENT_QUESTION_KEYS, decideCallJudgement } from "../src/callJudgement";
+import {
+  CALL_JUDGEMENT_BASIS_KEY,
+  CALL_JUDGEMENT_VERDICT_KEY,
+  decodeCallJudgement,
+  type CallJudgementBasis,
+} from "../src/callJudgement";
 
 /**
- * 通話判斷門檻（票 #239）的 oracle。
+ * 通話判斷全交模型（票 #483）的 oracle。
  *
- * 參考模型只照任務與評測報告的合成規則檢查兩條安全定律，不 import 實作的門檻順序：
- * 1. 業務機率不低於 0.20 時永遠不會是私人（最怕業務通話被略過）。
- * 2. 任何缺漏或壞值永遠不會是私人（也絕不會是業務，只能不確定）。
+ * 參考模型只照票的規則：模型直接選 business（轉逐字稿）或 skip（略過），程式不再用
+ * 機率門檻合成；簡短依據只是附加欄位，缺了或壞了不影響分類；分類本身缺漏或壞掉時
+ * 寧可保留整理（uncertain），永遠不會因此略過。
  */
 
 function observed(trace: ReadonlyArray<Observation>, checkpoint: string): unknown {
@@ -18,138 +23,135 @@ function observed(trace: ReadonlyArray<Observation>, checkpoint: string): unknow
   return hit.value;
 }
 
-type Answers = Record<string, { type: "noul"; noul: number }>;
-
 const PROBABILITY = fc.oneof(
   fc.double({ min: 0, max: 1, noNaN: true, noDefaultInfinity: true }),
-  fc.constantFrom(0, 0.2, 0.5, 0.6, 0.7, 0.8, 1),
+  fc.constantFrom(0, 0.01, 0.2, 0.5, 0.8, 0.99, 1),
 );
+const VALID_BASES: readonly CallJudgementBasis[] = ["work", "daily_booking", "personal", "unclear"];
 
-interface HighBusinessPlan {
-  readonly pSub: number;
-  readonly pBiz: number;
-  readonly pPer: number;
-  readonly pTel: number;
-  readonly pVent: number;
+interface DirectPlan {
+  readonly choice: "business" | "skip";
+  readonly businessProbability: number;
+  readonly skipProbability: number;
+  readonly confidence: number;
+  readonly basis: string | null;
 }
 
-const highBusinessPlan: fc.Arbitrary<HighBusinessPlan> = fc.record({
-  pSub: PROBABILITY,
-  pBiz: fc.oneof(
-    fc.double({ min: 0.2, max: 1, noNaN: true, noDefaultInfinity: true }),
-    fc.constantFrom(0.2, 0.5, 1),
-  ),
-  pPer: PROBABILITY,
-  pTel: PROBABILITY,
-  pVent: PROBABILITY,
+const directPlan: fc.Arbitrary<DirectPlan> = fc.record({
+  choice: fc.constantFrom("business" as const, "skip" as const),
+  businessProbability: PROBABILITY,
+  skipProbability: PROBABILITY,
+  confidence: PROBABILITY,
+  basis: fc.constantFrom(...VALID_BASES, "not-a-basis", null),
 });
 
-function validAnswers(plan: HighBusinessPlan): Answers {
+function directAnswers(plan: DirectPlan): unknown {
   return {
-    has_substantive_dialogue: { type: "noul", noul: plan.pSub },
-    mentions_own_business_work: { type: "noul", noul: plan.pBiz },
-    is_purely_personal_life: { type: "noul", noul: plan.pPer },
-    is_incoming_telemarketing: { type: "noul", noul: plan.pTel },
-    is_friends_venting_only: { type: "noul", noul: plan.pVent },
+    [CALL_JUDGEMENT_VERDICT_KEY]: {
+      type: "choice",
+      choice: plan.choice,
+      confidence: plan.confidence,
+      probabilities: { business: plan.businessProbability, skip: plan.skipProbability },
+    },
+    ...(plan.basis === null ? {} : { [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: plan.basis } }),
   };
 }
 
-const HIGH_BIZ_STATEMENT =
-  "For every 五題皆為合法 noul 機率且業務機率 p_biz ≥ 0.20 的答案，decideCallJudgement 永遠不會回 personal（只能是 business 或 uncertain）。";
-const HIGH_BIZ_AUTHORITY =
-  "票 #239 評測報告的安全不對稱門檻（analyze_results.py decide_decomposed：p_biz < 0.20 才可能 personal）與『最怕的錯是業務通話被當成私人而略過』。";
-const HIGH_BIZ_LIMITS =
-  "只檢查 p_biz ≥ 0.20 時的分類安全界線；不檢查 p_biz < 0.20 的私人召回率，也不檢查模型上游回應格式（另一條 law 與 cloud/test 守）。";
+const DIRECT_STATEMENT =
+  "For every 模型回答 call_verdict 是合法 choice（business 或 skip）且任意 probabilities／confidence／basis 的輸入，decodeCallJudgement 的分類只照 choice：business→business、skip→personal；合法 basis 原樣回傳，缺漏或壞掉的 basis 回 null 但不改分類。";
+const DIRECT_AUTHORITY =
+  "票 #483：移除 4 題機率門檻合成公式，模型直接回傳業務整理／略過與簡短依據；程式不再用分數代模型判語意。";
+const DIRECT_LIMITS =
+  "只檢查模型回答的解碼與 choice 直判；不檢查上游 HTTP、音檔裁切或手機重試（cloud/test 與 Android 測試守）。";
 
-oracleProperty<HighBusinessPlan, { readonly notPersonal: true }>({
-  id: "call-judgement.high-business-never-personal",
-  law: { statement: HIGH_BIZ_STATEMENT, authority: HIGH_BIZ_AUTHORITY, limits: HIGH_BIZ_LIMITS },
-  histories: { arbitrary: highBusinessPlan, runs: 120, fixedSeeds: [1, 7] },
-  model() {
-    return { notPersonal: true };
+oracleProperty<DirectPlan, { readonly outcome: "business" | "personal"; readonly basis: CallJudgementBasis | null }>({
+  id: "call-judgement.model-choice-is-decision",
+  law: { statement: DIRECT_STATEMENT, authority: DIRECT_AUTHORITY, limits: DIRECT_LIMITS },
+  histories: { arbitrary: directPlan, runs: 120, fixedSeeds: [1, 7] },
+  model(plan) {
+    return {
+      outcome: plan.choice === "business" ? "business" : "personal",
+      basis: plan.basis !== null && (VALID_BASES as readonly string[]).includes(plan.basis)
+        ? (plan.basis as CallJudgementBasis)
+        : null,
+    };
   },
   driver(plan, observe) {
-    const outcome = decideCallJudgement(validAnswers(plan));
-    observe("notPersonal", outcome !== "personal");
+    const decoded = decodeCallJudgement(directAnswers(plan));
+    observe("outcome", decoded.outcome);
+    observe("basis", decoded.basis);
   },
   check(_plan, trace, expected) {
     return (
       differs(
-        "notPersonal",
-        HIGH_BIZ_STATEMENT,
-        observed(trace, "notPersonal"),
-        expected.notPersonal,
-        "業務機率不低於 0.20 卻回了 personal",
-      ) ?? pass
+        "outcome",
+        DIRECT_STATEMENT,
+        observed(trace, "outcome"),
+        expected.outcome,
+        "模型 choice 沒有直接決定分類（可能又套了機率門檻）",
+      ) ??
+      differs(
+        "basis",
+        DIRECT_STATEMENT,
+        observed(trace, "basis"),
+        expected.basis,
+        "簡短依據解碼與模型回答不一致",
+      ) ??
+      pass
     );
   },
 });
 
-const BAD_VALUES: readonly unknown[] = [
-  null,
-  undefined,
-  "0.5",
-  true,
-  -0.0001,
-  1.0001,
-  Number.NaN,
-  Number.POSITIVE_INFINITY,
-  Number.NEGATIVE_INFINITY,
-  {},
-  [],
-];
-
 interface MalformedPlan {
-  readonly mode: "missing" | "bad-noul" | "wrong-type" | "non-object";
-  readonly key: string;
-  readonly bad: unknown;
+  readonly mode: "missing" | "not-object" | "wrong-type" | "missing-choice" | "unknown-choice" | "non-object";
+  readonly choice: unknown;
+  readonly raw: unknown;
 }
 
 const malformedPlan: fc.Arbitrary<MalformedPlan> = fc.record({
-  mode: fc.constantFrom("missing" as const, "bad-noul" as const, "wrong-type" as const, "non-object" as const),
-  key: fc.constantFrom(...CALL_JUDGEMENT_QUESTION_KEYS),
-  bad: fc.constantFrom(...BAD_VALUES),
+  mode: fc.constantFrom(
+    "missing" as const,
+    "not-object" as const,
+    "wrong-type" as const,
+    "missing-choice" as const,
+    "unknown-choice" as const,
+    "non-object" as const,
+  ),
+  choice: fc.constantFrom("personal", "uncertain", "BUSINESS", "", 1, null, {}, []),
+  raw: fc.constantFrom(null, undefined, [], "answers", 42, true),
 });
 
-const VALID_BASE: Answers = {
-  has_substantive_dialogue: { type: "noul", noul: 0.99 },
-  mentions_own_business_work: { type: "noul", noul: 0.99 },
-  is_purely_personal_life: { type: "noul", noul: 0.01 },
-  is_incoming_telemarketing: { type: "noul", noul: 0.01 },
-  is_friends_venting_only: { type: "noul", noul: 0.01 },
-};
-
 function malformedAnswers(plan: MalformedPlan): unknown {
-  if (plan.mode === "non-object") return plan.bad;
-  const answers: Record<string, unknown> = { ...VALID_BASE };
-  if (plan.mode === "missing") {
-    delete answers[plan.key];
-    return answers;
+  if (plan.mode === "non-object") return plan.raw;
+  if (plan.mode === "missing") return { [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: "work" } };
+  if (plan.mode === "not-object") {
+    return { [CALL_JUDGEMENT_VERDICT_KEY]: plan.raw, [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: "work" } };
   }
   if (plan.mode === "wrong-type") {
-    answers[plan.key] = { type: "choice", noul: 0.99 };
-    return answers;
+    return { [CALL_JUDGEMENT_VERDICT_KEY]: { type: "noul", noul: 0.99 } };
   }
-  answers[plan.key] = { type: "noul", noul: plan.bad };
-  return answers;
+  if (plan.mode === "missing-choice") {
+    return { [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice" } };
+  }
+  return { [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice", choice: plan.choice } };
 }
 
 const MALFORMED_STATEMENT =
-  "For every 五題答案有缺任何一題、不是物件、type 不是 noul 或 noul 不是 0～1 有限數字的輸入，decideCallJudgement 一律回 uncertain（永遠不會是 personal）；寧可保留也不略過。";
+  "For every 模型回答缺 call_verdict、不是物件、type 不是 choice、缺 choice 或 choice 不是 business／skip 的輸入，decodeCallJudgement 一律回 uncertain（永遠不會是 personal），寧可保留整理也不略過。";
 const MALFORMED_AUTHORITY =
-  "票 #239『五題缺任何一題、機率不是 0～1 的數字、格式不對：不確定』與『最怕的錯是業務通話被當成私人而略過』。";
+  "票 #483 與共同守則：模型給了怪格式只丟壞的那一欄、不丟整份；最怕的錯是業務通話被當成私人而略過。";
 const MALFORMED_LIMITS =
-  "只檢查這一組明確的缺漏／壞值形狀；不檢查額外未知欄位、模型網路錯誤或 HTTP 契約（那些在 cloud/test/call-judgement.test.ts 與上游測試）。";
+  "只檢查分類欄位壞掉的形狀；額外未知欄位、網路錯誤與 HTTP 契約不在這條 law。";
 
 oracleProperty<MalformedPlan, "uncertain">({
-  id: "call-judgement.malformed-never-personal",
+  id: "call-judgement.malformed-never-skip",
   law: { statement: MALFORMED_STATEMENT, authority: MALFORMED_AUTHORITY, limits: MALFORMED_LIMITS },
   histories: { arbitrary: malformedPlan, runs: 160, fixedSeeds: [1, 7] },
   model() {
     return "uncertain";
   },
   driver(plan, observe) {
-    observe("outcome", decideCallJudgement(malformedAnswers(plan)));
+    observe("outcome", decodeCallJudgement(malformedAnswers(plan)).outcome);
   },
   check(_plan, trace, expected) {
     return (
@@ -158,7 +160,7 @@ oracleProperty<MalformedPlan, "uncertain">({
         MALFORMED_STATEMENT,
         observed(trace, "outcome"),
         expected,
-        "缺題或壞值沒有回 uncertain",
+        "分類缺漏或壞值沒有回 uncertain",
       ) ?? pass
     );
   },

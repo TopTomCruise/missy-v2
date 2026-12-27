@@ -408,7 +408,7 @@ describe("#473 審查回歸：遲到的寄件備份、同人兩串、舊待確�
     await context.read();
     await runInDurableObject(context.stub, (_instance, state) => {
       const sql = state.storage.sql as unknown as SqlExecutor;
-      sql.exec("DELETE FROM schema_migration WHERE version = 33");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 33");
       sql.exec("INSERT OR IGNORE INTO mail_seen (message_id, received_ms) VALUES ('sent_old_seen', ?)", at("2030-03-10T08:40:00"));
       migrate(sql);
     });
@@ -702,7 +702,7 @@ describe("#473 統一按實際先後：門鈴、遲到寄件備份與升級回�
     await context.connect();
     await runInDurableObject(context.stub, (_instance, state) => {
       const sql = state.storage.sql as unknown as SqlExecutor;
-      sql.exec("DELETE FROM schema_migration WHERE version = 33");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 33");
       sql.exec("DROP TABLE IF EXISTS mail_sent_recipient");
       sql.exec("DROP TABLE IF EXISTS mail_replied_sender");
       sql.exec("DROP TABLE IF EXISTS mail_unverified");

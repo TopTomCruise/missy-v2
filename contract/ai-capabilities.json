@@ -123,11 +123,12 @@
       ]
     },
     {
-      "action": "recording.markPrivate",
+      "action": "draft.delete",
       "ai": "human-only",
-      "reason": "刪除本機與雲端的草稿與逐字稿只能由使用者確認；AI 只判斷通話類型。",
+      "reason": "刪除本機與雲端的草稿、逐字稿與該場產出的未確認待辦／信稿，只能由使用者確認；AI 不能自動刪除。",
       "sources": [
-        "android:T1Actions.markCallPrivate",
+        "android:T1Actions.deleteDraft",
+        "cloud:POST /v1/recordings/:recordingId/draft-deletion",
         "cloud:POST /v1/recordings/:recordingId/private-deletion"
       ]
     },

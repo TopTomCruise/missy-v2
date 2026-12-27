@@ -8,11 +8,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -23,8 +25,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 票 #233：只有判成私人的通話草稿顯示「可能是私人」小標記；
- * 通話草稿頁更多選單有「這是私人通話」入口（首頁草稿卡沒有 ⋯，票 #372）。
+ * 票 #233／#484：判成私人的通話草稿仍顯示「可能是私人」小標記；
+ * 草稿詳情頁與首頁草稿卡都有看得見的「刪除」，沒有 ⋮／「這是私人通話」；
+ * 確認面板預設純刪除，合格通話草稿才顯示預設不勾的「以後都略過這個對象」。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
@@ -55,32 +58,34 @@ class CallJudgementUiTest {
     }
 
     @Test
-    fun draftPageMoreMenuHasPrivateCallAndCallsAction() {
+    fun draftPageHasVisibleDeleteAndNoPrivateCallMenu() {
         val actions = Recorder()
         compose.setContent { T1CatalogApp(T1StateId.D2B, actions = actions) }
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("草稿更多動作") and hasClickAction()).performClick()
+        compose.onAllNodes(hasContentDescriptionMatcher("草稿更多動作")).assertCountEquals(0)
+        compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
+        compose.onNodeWithTag("draft-detail-delete").performClick()
         compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
-        compose.onNode(hasText("這是私人通話") and hasClickAction()).performClick()
-        compose.waitForIdle()
-        // 票 #339：選單只開確認提示，按「標成私人」之前不動資料。
         assertEquals(listOf("draft_1"), actions.asked)
-        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
+        assertEquals(emptyList<Pair<String, Boolean>>(), actions.deleted)
     }
 
     @Test
-    fun catalogDraftMoreStateShowsPrivateCallRow() {
+    fun catalogCallDeletePanelShowsUncheckedAlwaysSkip() {
         compose.setContent { T1CatalogApp(T1StateId.D2M) }
         compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
+        compose.onNodeWithTag("always-skip").assertIsOff()
+        compose.onNode(hasText("以後都略過這個對象")).assertExists()
     }
 
     @Test
     fun promptConfirmsWithoutAlwaysSkipByDefault() {
         val actions = openPrompt(T1StateId.SKIP_D2)
-        click("標成私人")
-        assertEquals(listOf("draft_1" to false), actions.markedPrivate)
+        compose.onNodeWithTag("always-skip").assertIsOff()
+        compose.onNodeWithTag("draft-delete-confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("draft_1" to false), actions.deleted)
     }
 
     @Test
@@ -88,37 +93,43 @@ class CallJudgementUiTest {
         val actions = openPrompt(T1StateId.SKIP_D2)
         compose.onNodeWithTag("always-skip").performClick()
         compose.waitForIdle()
-        click("標成私人")
-        assertEquals(listOf("draft_1" to true), actions.markedPrivate)
+        compose.onNodeWithTag("always-skip").assertIsOn()
+        compose.onNodeWithTag("draft-delete-confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("draft_1" to true), actions.deleted)
     }
 
     @Test
-    fun savedContactCannotBeTickedForAlwaysSkip() {
+    fun savedContactHidesAlwaysSkipCheckbox() {
         val actions = openPrompt(T1StateId.SKIP_D8)
-        compose.onNodeWithTag("always-skip").assertHasNoClickAction()
-        click("標成私人")
-        assertEquals(listOf("draft_1" to false), actions.markedPrivate)
+        compose.onAllNodes(hasTestTag("always-skip")).assertCountEquals(0)
+        compose.onAllNodes(hasText("以後都略過這個對象")).assertCountEquals(0)
+        compose.onNodeWithTag("draft-delete-confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("draft_1" to false), actions.deleted)
     }
 
     @Test
     fun promptNotNowChangesNothing() {
         val actions = openPrompt(T1StateId.SKIP_D3)
-        click("先不要")
+        compose.onNodeWithTag("always-skip").assertIsOn()
+        compose.onNodeWithTag("draft-delete-cancel").performClick()
+        compose.waitForIdle()
         assertEquals(1, actions.dismissed)
-        assertEquals(emptyList<Pair<String, Boolean>>(), actions.markedPrivate)
+        assertEquals(emptyList<Pair<String, Boolean>>(), actions.deleted)
     }
 
     private fun openPrompt(id: T1StateId): Recorder {
         val actions = Recorder()
         compose.setContent { T1CatalogApp(id, actions = actions) }
-        compose.waitUntilAtLeastOneExists(hasText("這是私人通話？"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         return actions
     }
 
-    private fun click(text: String) {
-        compose.onNode(hasText(text) and hasClickAction()).performClick()
-        compose.waitForIdle()
-    }
+    private fun hasContentDescriptionMatcher(text: String): SemanticsMatcher =
+        SemanticsMatcher("內容描述 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains(text) }
+        }
 
     private fun hasText(text: String): SemanticsMatcher =
         SemanticsMatcher("文字包含 $text") { node ->
@@ -129,15 +140,15 @@ class CallJudgementUiTest {
 
     private class Recorder : T1Actions {
         val asked = mutableListOf<String>()
-        val markedPrivate = mutableListOf<Pair<String, Boolean>>()
+        val deleted = mutableListOf<Pair<String, Boolean>>()
         var dismissed = 0
-        override fun askCallPrivate(draftId: String) {
+        override fun askDeleteDraft(draftId: String) {
             asked += draftId
         }
-        override fun markCallPrivate(draftId: String, alwaysSkip: Boolean) {
-            markedPrivate += draftId to alwaysSkip
+        override fun deleteDraft(draftId: String, alwaysSkip: Boolean) {
+            deleted += draftId to alwaysSkip
         }
-        override fun dismissCallPrivate() {
+        override fun dismissDeleteDraft() {
             dismissed++
         }
     }

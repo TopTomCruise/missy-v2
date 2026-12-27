@@ -177,7 +177,7 @@ class T1KeyboardTest {
         val screen = screenHeight()
         val sheet = sheetBounds()
         val handleTop = handleBounds().top
-        val lastRow = nodeInSheet(hasTextPart("這是私人通話")).boundsInRoot
+        val lastRow = nodeInSheet(hasTextPart("以後都略過這個對象")).boundsInRoot
         println("KB 更多動作 sheet=$sheet handleTop=$handleTop lastRow=$lastRow 導覽列線=${screen - px(NAV_BAR)}")
 
         assertClose("短面板要貼齊底部", screen, sheet.bottom)

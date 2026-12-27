@@ -82,7 +82,7 @@ fun T1App(
                         }
                     }
                 }
-                ui.privatePrompt?.let { PrivateCallSheet(it, presenter) }
+                ui.deletePrompt?.let { DraftDeleteSheet(it, presenter) }
                 // 同一條提示列：平常浮在頁面上；對話打開時它是另一個視窗，提示要畫在面板裡才看得到。
                 val noticeBar: @Composable () -> Unit = {
                     ui.notice?.let { notice ->

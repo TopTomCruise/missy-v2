@@ -67,19 +67,29 @@ private fun list(
     notice: NoticeView? = null,
 ) = T1Ui(screen = T1Screen.Skipped, skipped = SkippedView(calls, rules, online), notice = notice)
 
-private val linPrompt = PrivatePromptView(
+internal val catalogCallDeletePrompt = DraftDeletePromptView(
     draftId = "draft_1",
     name = "林美玲",
     sourceLabel = "LINE 通話",
     detail = "LINE 通話・今天 16:05・${numberWithUnit(6, "分鐘")}",
 )
 
-private val savedPrompt = PrivatePromptView(
+internal val catalogManualDeletePrompt = DraftDeletePromptView(
+    draftId = "draft_1",
+    name = "會後草稿",
+    sourceLabel = "",
+    detail = "",
+    isCall = false,
+    canAlwaysSkip = false,
+)
+
+private val savedPrompt = DraftDeletePromptView(
     draftId = "draft_1",
     name = "林玉芬",
     sourceLabel = "電話",
     detail = "電話・今天 14:06・${numberWithUnit(18, "分鐘")}",
     savedContact = true,
+    canAlwaysSkip = false,
 )
 
 private fun home(count: Int, notice: NoticeView? = null): T1Ui {
@@ -104,15 +114,15 @@ private fun judging(): T1Ui {
     return base.copy(home = base.home.copy(processings = listOf(processing), drafts = emptyList()))
 }
 
-private fun promptOn(prompt: PrivatePromptView): T1Ui {
+private fun promptOn(prompt: DraftDeletePromptView): T1Ui {
     val base = catalogUi(T1StateId.D2)
     return base.copy(
         draft = base.draft?.copy(callDraft = true, savedContactCall = prompt.savedContact),
-        privatePrompt = prompt,
+        deletePrompt = prompt,
     )
 }
 
-private fun marked(message: String) = NoticeView(message, UndoView("private-call:catalog", message))
+private fun marked(message: String) = NoticeView(message, UndoView("draft-delete:catalog", message))
 
 internal fun skipCatalogUi(id: T1StateId): T1Ui = when (id) {
     T1StateId.SKIP_A2 -> home(1)
@@ -131,10 +141,10 @@ internal fun skipCatalogUi(id: T1StateId): T1Ui = when (id) {
     T1StateId.SKIP_B10 -> list(emptyList(), rules = emptyList())
     T1StateId.SKIP_B11 -> list(listOf(c1, c3), rules = listOf(cheng), notice = NoticeView("已取消以後都略過 許雅婷"))
     T1StateId.SKIP_B12 -> list(listOf(c12, c2), rules = listOf(chenVendor, hsu))
-    T1StateId.SKIP_D2 -> promptOn(linPrompt)
-    T1StateId.SKIP_D3 -> promptOn(linPrompt.copy(alwaysSkip = true))
-    T1StateId.SKIP_D4 -> home(2, marked("已標成私人通話"))
-    T1StateId.SKIP_D5 -> home(2, marked("已標成私人，以後都略過林美玲"))
+    T1StateId.SKIP_D2 -> promptOn(catalogCallDeletePrompt)
+    T1StateId.SKIP_D3 -> promptOn(catalogCallDeletePrompt.copy(alwaysSkip = true))
+    T1StateId.SKIP_D4 -> home(2, marked("已刪除草稿"))
+    T1StateId.SKIP_D5 -> home(2, marked("已刪除草稿，以後都略過林美玲"))
     T1StateId.SKIP_D8 -> promptOn(savedPrompt)
     T1StateId.SKIP_R1 -> list(listOf(c2), rules = listOf(unnamedA, unnamedB, hsu))
     T1StateId.SKIP_R2 -> catalogUi(T1StateId.H8).copy(

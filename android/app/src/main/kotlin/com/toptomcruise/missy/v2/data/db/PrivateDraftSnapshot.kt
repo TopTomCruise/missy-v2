@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.data.db
 
-/** 標成私人前的完整本機列快照：4 秒內復原要把草稿、逐字稿、講者、設定與相關列原樣放回。 */
+import com.toptomcruise.missy.v2.data.judgement.CallIdentity
+
+/** 草稿刪除前的完整本機列快照：4 秒內復原要把草稿、逐字稿、講者、設定與相關列原樣放回。 */
 data class PrivateDraftSnapshot(
     val draft: Draft,
     val letters: List<Letter>,
@@ -19,4 +21,6 @@ data class PrivateDraftSnapshot(
     val settings: List<Local_setting>,
     val identifiers: Set<String>,
     val previousManualPrivateAt: Long?,
+    /** 統一刪除會一併清掉本機通話識別；4 秒復原要放回。 */
+    val callIdentity: CallIdentity? = null,
 )
