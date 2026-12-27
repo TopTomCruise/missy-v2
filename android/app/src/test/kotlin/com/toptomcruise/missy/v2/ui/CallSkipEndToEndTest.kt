@@ -180,14 +180,12 @@ class CallSkipEndToEndTest : AccountSwitchTestBase() {
 
         fun markAlways() {
             presenter.openDraftById("draft_hnd_477_first", DraftTab.Summary)
-            compose.waitUntilAtLeastOneExists(hasContentDescription("草稿更多動作"), 10_000)
-            click(hasContentDescription("草稿更多動作") and hasClickAction())
-            compose.waitUntilAtLeastOneExists(hasText("這是私人通話"), 5_000)
-            click(hasText("這是私人通話") and hasClickAction())
+            compose.waitUntilAtLeastOneExists(hasTestTag("draft-detail-delete"), 10_000)
+            click(hasTestTag("draft-detail-delete"))
             compose.waitUntilAtLeastOneExists(hasTestTag("always-skip"), 5_000)
             click(hasTestTag("always-skip"))
-            click(hasText("標成私人") and hasClickAction())
-            compose.waitUntilAtLeastOneExists(hasText("已標成私人，以後都略過陳怡君"), 5_000)
+            click(hasTestTag("draft-delete-confirm"))
+            compose.waitUntilAtLeastOneExists(hasText("已刪除草稿，以後都略過陳怡君"), 5_000)
         }
         markAlways()
         click(hasText("復原") and hasClickAction())

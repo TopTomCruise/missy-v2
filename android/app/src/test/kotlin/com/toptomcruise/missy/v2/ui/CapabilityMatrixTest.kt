@@ -294,8 +294,8 @@ class CapabilityMatrixTest {
             "android:T1Actions.dismissCallHelperSheet",
             "android:T1Actions.openSkippedCalls",
             "android:T1Actions.closeSkippedCalls",
-            "android:T1Actions.askCallPrivate",
-            "android:T1Actions.dismissCallPrivate",
+            "android:T1Actions.askDeleteDraft",
+            "android:T1Actions.dismissDeleteDraft",
             // 讀取／本機提示／剪貼簿／播放／快訊
             "android:T1Actions.todoNudgeSeen",
             "android:T1Actions.markTodoNudgeSeen",

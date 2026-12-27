@@ -459,7 +459,8 @@ internal fun HomeSection(title: String, meta: String? = null) {
     }
 }
 
-/** 每場草稿一張卡：點卡看全文、左滑稍後、待處理的事走「逐項處理」（票 #372：一件事只有一個入口）。 */
+/** 每場草稿一張卡：點卡看全文、左滑稍後、看得見的「刪除」、待處理的事走「逐項處理」（票 #372／#484）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeDraftCard(
     draft: DraftCardView,
@@ -524,10 +525,21 @@ private fun HomeDraftCard(
             }
             Body(draft.conclusion)
             DraftCounts(draft)
-            if (items > 0) {
-                SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
-                    actions.openPagerById(draft.draftId)
-                })
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                if (items > 0) {
+                    SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
+                        actions.openPagerById(draft.draftId)
+                    })
+                }
+                SmallPillButton(
+                    "刪除",
+                    onClick = { actions.askDeleteDraft(draft.draftId) },
+                    modifier = Modifier.testTag("draft-card-delete:${draft.draftId}"),
+                )
             }
         }
     }

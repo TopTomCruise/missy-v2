@@ -110,7 +110,8 @@ class T1CatalogRenderTest {
         T1StateId.D1P -> "逐項處理"
         T1StateId.D2 -> "待查"
         T1StateId.D2B -> "可能是私人"
-        T1StateId.D2M -> "這是私人通話"
+        T1StateId.D2D -> "刪除這份草稿？"
+        T1StateId.D2M -> "刪除這份草稿？"
         T1StateId.SKIP_A2 -> "略過 1 通未整理的通話"
         T1StateId.SKIP_A3 -> "略過 3 通未整理的通話"
         T1StateId.SKIP_A4 -> "略過 9 通未整理的通話"
@@ -127,11 +128,11 @@ class T1CatalogRenderTest {
         T1StateId.SKIP_B10 -> "目前沒有以後都略過的人"
         T1StateId.SKIP_B11 -> "已取消以後都略過"
         T1StateId.SKIP_B12 -> "陳怡君（廠商）"
-        T1StateId.SKIP_D2 -> "以後都略過這個人"
-        T1StateId.SKIP_D3 -> "標成私人"
-        T1StateId.SKIP_D4 -> "已標成私人通話"
-        T1StateId.SKIP_D5 -> "已標成私人，以後都略過林美玲"
-        T1StateId.SKIP_D8 -> "已存成聯絡人，不會略過"
+        T1StateId.SKIP_D2 -> "以後都略過這個對象"
+        T1StateId.SKIP_D3 -> "刪除這份草稿？"
+        T1StateId.SKIP_D4 -> "已刪除草稿"
+        T1StateId.SKIP_D5 -> "已刪除草稿，以後都略過林美玲"
+        T1StateId.SKIP_D8 -> "刪除這份草稿？"
         T1StateId.SKIP_R1 -> "0987654321"
         T1StateId.SKIP_R2 -> "以後都略過"
         T1StateId.D2W -> "正在送出"
@@ -397,6 +398,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d2b() = render(T1StateId.D2B)
+
+    @Test
+    fun d2d() = render(T1StateId.D2D)
 
     @Test
     fun d2m() = render(T1StateId.D2M)

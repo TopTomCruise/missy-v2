@@ -161,19 +161,13 @@ class DraftSession(
     var sheet by mutableStateOf<SheetKind?>(
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
-            T1StateId.D2M -> SheetKind.More
             T1StateId.D11V, T1StateId.D11F, T1StateId.D11E -> SheetKind.Vocab
             T1StateId.D11S, T1StateId.D11N -> SheetKind.Speaker
             T1StateId.E1, T1StateId.E1P, T1StateId.E1F, T1StateId.E2, T1StateId.E3, T1StateId.E4 -> SheetKind.Source
             else -> ui.sheet?.kind
         },
     )
-    var moreKind by mutableStateOf(
-        when (ui.stateId) {
-            T1StateId.D2M -> "draft"
-            else -> null
-        },
-    )
+    var moreKind by mutableStateOf<String?>(null)
     var sendStage by mutableStateOf(ui.sendStage)
     var mailMode by mutableStateOf(if (ui.stateId == T1StateId.D7L) MailMode.Line else ui.mailMode)
     val editor = LetterEditor(
@@ -347,14 +341,6 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                 recording = ui.home.recording != null,
                 onBack = actions::goBack,
                 sub = true,
-                onMore = if (draft.callDraft) {
-                    {
-                        session.moreKind = "draft"
-                        session.sheet = SheetKind.More
-                    }
-                } else {
-                    null
-                },
             )
             if (!ui.sync.online) {
                 Row(
@@ -372,6 +358,16 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = MissySpacing.x8),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    SmallPillButton(
+                        "刪除",
+                        onClick = { actions.askDeleteDraft(draft.draftId) },
+                        modifier = Modifier.testTag("draft-detail-delete"),
+                    )
+                }
                 if (callMatch != null) {
                     CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
                         onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) })
@@ -1393,12 +1389,6 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
     val kind = session.moreKind
     MissyBottomSheet(title = "更多動作", onDismissRequest = { session.sheet = null }) {
         when (kind) {
-            "draft" -> {
-                MoreRow("這是私人通話") {
-                    session.sheet = null
-                    actions.askCallPrivate(draft.draftId)
-                }
-            }
             "mail" -> {
                 MoreRow("複製全文") {
                     session.sheet = null
