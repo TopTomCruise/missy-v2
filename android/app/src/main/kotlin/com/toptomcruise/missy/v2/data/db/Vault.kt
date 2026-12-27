@@ -441,11 +441,12 @@ class Vault(
             return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
         }
         return q.transactionWithResult {
-            callJudgement(recordingId) ?: run {
+            val saved = callJudgement(recordingId) ?: run {
                 q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
                 if (skip) callSkips.skip(recordingId, atMs)
                 callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
             }
+            saved.also { q.deleteSetting("call_judgement_attempts:$recordingId") }
         }
     }
 

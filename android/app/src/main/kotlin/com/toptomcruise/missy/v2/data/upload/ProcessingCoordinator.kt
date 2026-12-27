@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRunner
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementStep
 import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -64,7 +65,13 @@ class ProcessingCoordinator(
         // 失敗類別也算結果，重試只照既有上傳重試，不重複判斷、不擋整理。
         if (vault.isHandoffRecording(recordingId)) {
             if (vault.callJudgement(recordingId) == null) vault.putProcessing(recordingId, PHASE_JUDGING, "")
-            judgement.ensureJudged(recordingId)
+            when (judgement.ensureJudged(recordingId)) {
+                CallJudgementStep.Retry -> {
+                    vault.putProcessing(recordingId, PHASE_JUDGING, "retrying")
+                    return ProcessOutcome.Retry
+                }
+                is CallJudgementStep.Decided -> Unit
+            }
             if (vault.callSkips.isHeld(recordingId)) {
                 vault.clearProcessing(recordingId)
                 return ProcessOutcome.NothingToDo

@@ -249,7 +249,7 @@ class ApiClient(
     private val http: OkHttpClient = defaultHttp(),
     /** 帶登入的請求回來時回報（延長或 401）；沒接就不管，例如登入用的那條連線。 */
     private val sessions: SessionWatch? = null,
-    /** 判斷請求總期限；正式路徑固定 20 秒，測試注入較短期限驗整份回應逾時。 */
+    /** 判斷請求總期限；正式路徑固定 60 秒（對齊雲端單次上限），測試注入較短期限驗整份回應逾時。 */
     private val judgementDeadlineMs: Long = JUDGEMENT_DEADLINE_MS,
 ) : CloudApi {
     private val base = baseUrl.trimEnd('/')
@@ -258,7 +258,7 @@ class ApiClient(
     /** 草稿與改寫要等模型串流整場會議；其他請求維持原本的 180 秒。 */
     private val longReadHttp = http.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
     /**
-     * 票 #233／#258：判斷請求的總期限 20 秒（連線到讀完整份回應），且不跟隨任何轉址。
+     * 票 #233／#258／#483：判斷請求的總期限 60 秒（對齊雲端單次上限，連線到讀完整份回應），且不跟隨任何轉址。
      * 只套在通話與行程兩個判斷請求；其他 API 的逾時與轉址行為不變。
      */
     private val judgementHttp = http.newBuilder()
@@ -335,7 +335,7 @@ class ApiClient(
             CalendarEventJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
         }
 
-    /** 判斷請求共用 20 秒總期限與不跟隨轉址；可隨 coroutine 取消 OkHttp call，到期限一律算逾時。 */
+    /** 判斷請求共用 60 秒總期限與不跟隨轉址；可隨 coroutine 取消 OkHttp call，到期限一律算逾時。 */
     private suspend fun executeJudgement(builder: Request.Builder): String {
         val request = builder.build(); val sent = signedToken(request); val startedAtNs = System.nanoTime(); val call = judgementHttp.newCall(request)
         return try {
@@ -743,7 +743,7 @@ class ApiClient(
             text
         }
     } catch (failure: IOException) {
-        // 總期限可能在讀回應本文時到點（判斷請求的 20 秒涵蓋整份回應）；一樣記成逾時。
+        // 總期限可能在讀回應本文時到點（判斷請求的 60 秒涵蓋整份回應）；一樣記成逾時。
         throw ioFailure(failure)
     }
 
@@ -785,7 +785,7 @@ class ApiClient(
 
     companion object {
         /** 判斷請求的總期限：連線到讀完整份回應；只套在通話判斷與行程判斷。 */
-        const val JUDGEMENT_DEADLINE_MS = 20_000L
+        const val JUDGEMENT_DEADLINE_MS = 60_000L
 
         private const val BEARER = "Bearer "
 

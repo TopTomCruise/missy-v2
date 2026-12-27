@@ -84,6 +84,11 @@ class CallJudgementApiClientTest {
     }
 
     @Test
+    fun `判斷總期限對齊雲端單次上限六十秒`() {
+        assertEquals(60_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+    }
+
+    @Test
     fun `判斷請求不跟隨任何轉址，三開頭一律當失敗且第二台伺服器收不到音檔`() = runBlocking {
         val second = MockWebServer()
         second.start()

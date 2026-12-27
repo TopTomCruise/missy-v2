@@ -11,11 +11,17 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 
+/** 票 #483：一次判斷的結果；Retry 代表這通還沒判定，協調器先不要上傳放行。 */
+sealed interface CallJudgementStep {
+    data class Decided(val record: CallJudgementRecord) : CallJudgementStep
+    data object Retry : CallJudgementStep
+}
+
 /**
  * 一通助手交來的通話只判斷一次：已有結果（含失敗類別）直接沿用，不重送模型、不覆蓋。
  * 判斷失敗與否都不會擋住後面的逐字稿與整理；這裡只寫結果類別與時間。
- * 票 #339／#385：順序是短通話（收件時就略過）→已存聯絡人→以後都略過→只送開頭 3 分鐘問模型，
- * 只有短通話、符合規則或模型明確回私人才略過。
+ * 票 #339／#385／#483：順序是短通話（收件時就略過）→已存聯絡人→以後都略過→只送開頭 3 分鐘問模型，
+ * 只有短通話、符合規則或模型明確回 skip 才略過；斷網／逾時有上限重試，不第一次失敗就永久放行。
  * 已經上傳過任何一段或已有草稿的舊通話，不套規則也不略過。
  */
 class CallJudgementRunner(
@@ -26,15 +32,18 @@ class CallJudgementRunner(
     private val log: (CallJudgementOutcome) -> Unit = {},
     private val mode: CallSkipMode = CallSkipMode.CURRENT,
 ) {
-    suspend fun ensureJudged(recordingId: String): CallJudgementRecord? {
-        vault.callJudgement(recordingId)?.let { return it }
+    suspend fun ensureJudged(recordingId: String): CallJudgementStep {
+        vault.callJudgement(recordingId)?.let { existing ->
+            clearRetry(recordingId)
+            return CallJudgementStep.Decided(existing)
+        }
         val segments = vault.segments(recordingId)
         val untouched = segments.all { it.state == ProcessingCoordinator.PHASE_LOCAL } &&
             vault.draftForRecording(recordingId) == null
         if (untouched) {
             vault.decideCallLocally(recordingId, clock.nowMs())?.let { decided ->
                 decided.result?.let(log)
-                return decided
+                return CallJudgementStep.Decided(decided)
             }
         }
         val first = segments.minByOrNull { it.idx }
@@ -44,6 +53,13 @@ class CallJudgementRunner(
             !online() -> CallJudgementOutcome.NETWORK
             else -> judge(recordingId, audio)
         }
+        if (outcome == CallJudgementOutcome.NETWORK || outcome == CallJudgementOutcome.TIMEOUT) {
+            val attempts = retryAttempts(recordingId) + 1
+            if (attempts < MAX_ATTEMPTS) {
+                vault.setSetting(retryKey(recordingId), attempts.toString())
+                return CallJudgementStep.Retry
+            }
+        }
         val saved = vault.recordCallJudgementIfAbsent(
             recordingId,
             outcome,
@@ -51,7 +67,7 @@ class CallJudgementRunner(
             skip = untouched && mode == CallSkipMode.SKIP && outcome == CallJudgementOutcome.PERSONAL,
         )
         log(saved.result ?: outcome)
-        return saved
+        return CallJudgementStep.Decided(saved)
     }
 
     private suspend fun judge(recordingId: String, audio: ByteArray): CallJudgementOutcome =
@@ -82,5 +98,19 @@ class CallJudgementRunner(
         failure.code == ApiException.CODE_NETWORK -> CallJudgementOutcome.NETWORK
         failure.status == 400 || failure.status == 413 -> CallJudgementOutcome.INVALID_AUDIO
         else -> CallJudgementOutcome.FAILED
+    }
+
+    private fun retryAttempts(recordingId: String): Int =
+        vault.setting(retryKey(recordingId))?.toIntOrNull() ?: 0
+
+    private fun clearRetry(recordingId: String) {
+        if (vault.setting(retryKey(recordingId)) != null) vault.clearSetting(retryKey(recordingId))
+    }
+
+    private fun retryKey(recordingId: String): String = "call_judgement_attempts:$recordingId"
+
+    private companion object {
+        /** 斷網／逾時最多嘗試 3 次（含第一次），達上限才記下失敗並照常整理。 */
+        const val MAX_ATTEMPTS = 3
     }
 }
