@@ -432,6 +432,20 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       });
       continue;
     }
+    // 等待配額 RPC 期間可能已被標成私人：已預留但未送模型的額度恰好釋放一次，內容不再送出。
+    if (isPrivatelyDeleted(sql, recordingId)) {
+      await settleTokens(deps, spent.day, reservedTokens, 0);
+      deps.transaction(() => {
+        sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
     let drafted;
     try {
       drafted = await deps.providers.llm.draft({

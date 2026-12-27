@@ -582,6 +582,49 @@ describe("非同步分段上傳與雲端整理（票 #486）", () => {
     expect(pulled.body.transcripts ?? []).toHaveLength(0);
   });
 
+  it("審查回歸：私人刪除落在摘要配額等待期間，配額成功後也不能再送模型且預留恰好釋放一次", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const base = createFakeProviders();
+    const draft = vi.fn(base.llm.draft);
+    const app = makeApp({ providers: { ...base, llm: { ...base.llm, draft } } });
+    const { DirectoryDO } = await import("../src/directory-do");
+    const spend = DirectoryDO.prototype.spend;
+    let deleted = 0;
+    const spy = vi.spyOn(DirectoryDO.prototype, "spend").mockImplementation(async function (
+      this: InstanceType<typeof DirectoryDO>,
+      input: Parameters<typeof spend>[0],
+    ) {
+      const result = await spend.call(this, input);
+      if (input.tokens > 0) {
+        const mutation = { workspaceId: workspace, entityId: RECORDING, clientMutationId: "privdel_quota", baseRevision: "0" };
+        deleted = (
+          await call(app, "POST", `/v1/recordings/${RECORDING}/private-deletion`, { token, json: { mutation } })
+        ).status;
+      }
+      return result;
+    });
+    try {
+      await resetGlobalUsage();
+      await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+        token,
+        raw: audioWith("x"),
+        headers: { ...segmentHeaders(0), ...DRAFT_HEADERS, "x-segment-count": "1" },
+      });
+      await runWorkspaceAlarm(workspace);
+      expect(deleted).toBe(200);
+      expect(draft).toHaveBeenCalledTimes(0);
+      // 預留的 token 額度已釋放（只剩音訊分鐘，tokens 應回到 0）。
+      expect((await quotaUsage()).tokens).toBe(0);
+      // 再跑一次 alarm 也不能重試復活資料或再退一次額度。
+      await runWorkspaceAlarm(workspace);
+      expect(draft).toHaveBeenCalledTimes(0);
+      expect((await quotaUsage()).tokens).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("上游輪詢暫時失敗有上限：連續 5 次失敗後轉 FAILED 並嘗試清理，不無限重試", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
