@@ -106,6 +106,7 @@ class VaultMigrationTest {
         driver.execute(null, "DROP TABLE deal", 0)
         driver.execute(null, "DROP TABLE deal_snapshot", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
+        driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
         driver.resetLegacyWriteToMutationTable()
         driver.execute(null, "PRAGMA user_version = 2", 0)
         assertFalse(hasTable(driver, "deal"))

@@ -518,6 +518,9 @@ SELECT brand_fact.* FROM brand_fact
 JOIN pending_question ON pending_question.pending_id = brand_fact.pending_id
 WHERE pending_question.draft_id = ?;
 
+selectAllBrandFacts:
+SELECT brand_fact.* FROM brand_fact;
+
 -- 升級前留在離線佇列的舊列（票 #112）：佇列已刪，只剩這張只減不增的表。
 -- 沒有任何 INSERT：3.sqm 把舊的 mutation 表原地改名過來，成功送出或使用者放棄才刪列。
 -- base_revision 只是舊資料的欄位：drain 在送出那一刻才填真正要送的版本。
@@ -760,11 +763,13 @@ CREATE TABLE deleted_draft (
   deleted_at INTEGER NOT NULL,
   identifiers TEXT NOT NULL,
   -- 票 #415：雲端那份刪到哪一步。0 還沒送出；1 送出了但結果不明；2 雲端回覆刪好了。
-  cloud_state INTEGER NOT NULL DEFAULT 0
+  cloud_state INTEGER NOT NULL DEFAULT 0,
+  -- 票 #484：PRIVATE_CALL＝#415 整場私人刪除；DRAFT＝一般草稿刪除（保留已處理內容）。
+  deletion_kind TEXT NOT NULL DEFAULT 'PRIVATE_CALL'
 );
 
 insertDeletedDraft:
-INSERT OR REPLACE INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers) VALUES (?, ?, ?, ?);
+INSERT OR REPLACE INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers, deletion_kind) VALUES (?, ?, ?, ?, ?);
 
 deleteDeletedDraft:
 DELETE FROM deleted_draft WHERE draft_id = ?;

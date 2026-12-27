@@ -1,7 +1,9 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.DeletePrivateDraft
+import com.toptomcruise.missy.v2.DraftDeletionScope
 import com.toptomcruise.missy.v2.MutationRef
+import com.toptomcruise.missy.v2.data.db.DELETION_KIND_DRAFT
 import com.toptomcruise.missy.v2.data.db.PrivateCloudDeletion
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.MutationSyncNext
@@ -43,7 +45,8 @@ class PrivateDeletionSync(
             if (!connectivity.isOnlineNow()) return@withLock MutationSyncNext.Backoff
             if (!vault.cloudDeletions.markSending(deletion)) continue
             try {
-                cloud.deletePrivateDraft(deletion.recordingId, body(deletion))
+                if (deletion.deletionKind == DELETION_KIND_DRAFT) cloud.deleteDraft(deletion.recordingId, body(deletion))
+                else cloud.deletePrivateDraft(deletion.recordingId, body(deletion))
                 vault.cloudDeletions.markConfirmed(deletion)
             } catch (failure: ApiException) {
                 // 舊雲端沒有這個端點：記號留著，下次喚醒再送。
@@ -61,8 +64,8 @@ class PrivateDeletionSync(
         next
     }
 
-    private fun body(deletion: PrivateCloudDeletion): String = ProtoJson.write(
-        DeletePrivateDraft.newBuilder()
+    private fun body(deletion: PrivateCloudDeletion): String {
+        val request = DeletePrivateDraft.newBuilder()
             .setMutation(
                 MutationRef.newBuilder()
                     .setWorkspaceId(workspaceId)
@@ -70,6 +73,9 @@ class PrivateDeletionSync(
                     .setEntityId(deletion.recordingId)
                     .setBaseRevision(0),
             )
-            .build(),
-    )
+        if (deletion.deletionKind == DELETION_KIND_DRAFT) {
+            request.setScope(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY)
+        }
+        return ProtoJson.write(request.build())
+    }
 }

@@ -57,7 +57,10 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
-import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
+import com.toptomcruise.missy.v2.data.state.DRAFT_DELETE_UNDO_PREFIX
+import com.toptomcruise.missy.v2.data.state.deleteDraft
+import com.toptomcruise.missy.v2.data.state.deleteDraftPrompt
+import com.toptomcruise.missy.v2.data.state.restoreDraftDeletion
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -1799,18 +1802,12 @@ class T1Presenter(
         repository?.snoozeDraft(draftId)
     }
 
-    override fun askCallPrivate(draftId: String) {
-        val data = repository ?: return
-        val prompt = data.privateCallPrompt(draftId) ?: run {
-            notice("這份草稿暫時打不開")
-            return
-        }
-        _ui.value = _ui.value.copy(privatePrompt = prompt.toView(clock.nowMs()))
+    override fun askDeleteDraft(draftId: String) {
+        val prompt = repository?.deleteDraftPrompt(draftId) ?: run { notice("這份草稿暫時打不開"); return }
+        _ui.value = _ui.value.copy(deletePrompt = prompt.toView(clock.nowMs()))
     }
 
-    override fun dismissCallPrivate() {
-        _ui.value = _ui.value.copy(privatePrompt = null)
-    }
+    override fun dismissDeleteDraft() { _ui.value = _ui.value.copy(deletePrompt = null) }
 
     override fun openSkippedCalls() {
         contactEditor.runAfterGuard {
@@ -1844,23 +1841,16 @@ class T1Presenter(
         noticeWithUndo("已取消以後都略過 ${change.label}", change.token)
     }
 
-    override fun markCallPrivate(draftId: String, alwaysSkip: Boolean) {
+    override fun deleteDraft(draftId: String, alwaysSkip: Boolean) {
         val data = repository ?: return
-        val prompt = _ui.value.privatePrompt
-        _ui.value = _ui.value.copy(privatePrompt = null)
-        val token = data.markPrivateCall(draftId, alwaysSkip) ?: run {
-            notice("這份草稿暫時打不開")
-            return
-        }
+        val prompt = _ui.value.deletePrompt
+        _ui.value = _ui.value.copy(deletePrompt = null)
+        val token = data.deleteDraft(draftId, alwaysSkip) ?: run { notice("這份草稿暫時打不開"); return }
         if (draft?.draft?.draftId == draftId || _ui.value.screen == T1Screen.Pager || _ui.value.screen == T1Screen.Draft) {
-            draft = null
-            this.draftId.value = null
-            // 私人通話的逐字稿不留在畫面狀態：換掉訂閱的鍵。
-            recordingId.value = null
+            draft = null; this.draftId.value = null; recordingId.value = null
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
-        rebuild()
-        noticeWithUndo(privateMarkedMessage(prompt, alwaysSkip), token)
+        rebuild(); noticeWithUndo(draftDeletedMessage(prompt, alwaysSkip), token)
     }
 
     override fun restoreDraft(draftId: String) {
@@ -3350,13 +3340,12 @@ class T1Presenter(
             notice(if (ok) "已復原" else "沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
-        if (clientMutationId.startsWith(PRIVATE_CALL_UNDO_PREFIX)) {
-            val restored = repository?.restorePrivateCall(clientMutationId) == true
+        if (clientMutationId.startsWith(DRAFT_DELETE_UNDO_PREFIX)) {
+            val restored = repository?.restoreDraftDeletion(clientMutationId) == true
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
-                noticeJob?.cancel()
-                _ui.value = _ui.value.copy(notice = null)
+                noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null)
             }
-            if (restored) notice("已復原通話草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            if (restored) notice("已復原草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {

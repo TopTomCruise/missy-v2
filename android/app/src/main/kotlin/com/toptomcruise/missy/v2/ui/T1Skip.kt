@@ -53,6 +53,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -576,87 +577,72 @@ private fun SkipLabelSheetView(
     }
 }
 
-/** 標成私人前的提示；首頁與草稿頁的更多動作共用。 */
+/** 票 #484：所有草稿共用的刪除確認面板；通話草稿符合條件才顯示預設不勾的「以後都略過這個對象」。 */
 @Composable
-fun PrivateCallSheet(prompt: PrivatePromptView, actions: T1Actions) {
-    val allowed = !prompt.savedContact && prompt.canBeRule
+fun DraftDeleteSheet(prompt: DraftDeletePromptView, actions: T1Actions) {
+    val allowed = prompt.canAlwaysSkip
     var always by remember(prompt) { mutableStateOf(prompt.alwaysSkip && allowed) }
     MissyBottomSheet(
-        title = "這是私人通話？",
-        onDismissRequest = actions::dismissCallPrivate,
+        title = "刪除這份草稿？",
+        onDismissRequest = actions::dismissDeleteDraft,
         actions = {
-            SecondaryPillButton("先不要", onClick = actions::dismissCallPrivate)
-            PrimaryPillButton("標成私人", onClick = { actions.markCallPrivate(prompt.draftId, always) })
+            SecondaryPillButton("先不要", onClick = actions::dismissDeleteDraft, modifier = Modifier.testTag("draft-delete-cancel"))
+            PrimaryPillButton(
+                "刪除",
+                onClick = { actions.deleteDraft(prompt.draftId, always && allowed) },
+                modifier = Modifier.testTag("draft-delete-confirm"),
+            )
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
-            Meta("草稿與逐字稿會刪掉")
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MissyColors.sunken, RoundedCornerShape(MissyRadii.row))
-                    .padding(MissySpacing.x12),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SourceCircle()
-                Column(Modifier.weight(1f)) {
-                    T1Text(prompt.name, MissyType.titleRow)
-                    Meta(prompt.detail)
-                }
-            }
-            val shape = RoundedCornerShape(MissyRadii.row)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.rowMinHeight)
-                    .clip(shape)
-                    .background(if (allowed) MissyColors.raised else MissyColors.canvas)
-                    .border(MissyBorders.emphasis, if (always) MissyColors.textPrimary else MissyColors.borderSubtle, shape)
-                    .then(
-                        if (allowed) {
-                            Modifier.toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .testTag("always-skip")
-                    .padding(MissySpacing.x12),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val box = RoundedCornerShape(MissyRadii.chip)
-                Box(
+            Body("草稿、逐字稿、這場產出的未確認待辦與信稿會一起刪掉，4${NO_BREAK_SPACE}秒內可以復原。")
+            if (prompt.isCall) {
+                Row(
                     Modifier
-                        .size(24.dp)
-                        .background(
-                            when {
-                                always -> MissyColors.textPrimary
-                                allowed -> MissyColors.raised
-                                else -> MissyColors.sunken
-                            },
-                            box,
-                        )
-                        .border(MissyBorders.emphasis, if (always) MissyColors.textPrimary else MissyColors.borderUi, box),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .background(MissyColors.sunken, RoundedCornerShape(MissyRadii.row))
+                        .padding(MissySpacing.x12),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (always) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.textInverse, modifier = Modifier.size(16.dp))
+                    SourceCircle()
+                    Column(Modifier.weight(1f)) {
+                        T1Text(prompt.name, MissyType.titleRow)
+                        Meta(prompt.detail)
                     }
                 }
-                Column(Modifier.weight(1f)) {
-                    T1Text(
-                        "以後都略過這個人",
-                        MissyType.titleRow,
-                        color = if (allowed) MissyColors.textPrimary else MissyColors.textSecondary,
-                    )
-                    Meta(
-                        when {
-                            prompt.savedContact -> "已存成聯絡人，不會略過"
-                            !prompt.canBeRule -> "沒有核對過的號碼和名稱，不能略過"
-                            else -> "只存在這支手機"
-                        },
-                    )
+            }
+            if (allowed) {
+                val shape = RoundedCornerShape(MissyRadii.row)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MissySizes.rowMinHeight)
+                        .clip(shape)
+                        .background(MissyColors.raised)
+                        .border(MissyBorders.emphasis, if (always) MissyColors.textPrimary else MissyColors.borderSubtle, shape)
+                        .toggleable(value = always, role = Role.Checkbox, onValueChange = { always = it })
+                        .testTag("always-skip")
+                        .padding(MissySpacing.x12),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val box = RoundedCornerShape(MissyRadii.chip)
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .background(if (always) MissyColors.textPrimary else MissyColors.raised, box)
+                            .border(MissyBorders.emphasis, if (always) MissyColors.textPrimary else MissyColors.borderUi, box),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (always) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.textInverse, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        T1Text("以後都略過這個對象", MissyType.titleRow)
+                        Meta("只存在這支手機")
+                    }
                 }
             }
         }

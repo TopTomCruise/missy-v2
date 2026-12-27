@@ -2,7 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.judgement.CallSourceKind
 import com.toptomcruise.missy.v2.data.judgement.UNKNOWN_CALLER
-import com.toptomcruise.missy.v2.data.state.PrivateCallPromptUi
+import com.toptomcruise.missy.v2.data.state.DraftDeletePromptUi
 import com.toptomcruise.missy.v2.data.state.SkipReason
 import com.toptomcruise.missy.v2.data.state.SkipRuleUi
 import com.toptomcruise.missy.v2.data.state.SkippedAudio
@@ -50,15 +50,16 @@ data class SkippedView(
     val online: Boolean = true,
 )
 
-/** 「這是私人通話？」提示。 */
-data class PrivatePromptView(
+/** 票 #484：統一草稿刪除確認面板。 */
+data class DraftDeletePromptView(
     val draftId: String,
     val name: String,
     val sourceLabel: String,
     val detail: String,
+    val isCall: Boolean = true,
     val savedContact: Boolean = false,
-    val canBeRule: Boolean = true,
-    /** 只有目錄狀態會預先勾好。 */
+    val canAlwaysSkip: Boolean = true,
+    /** 只有目錄狀態會預先勾好；正式流程預設不勾。 */
     val alwaysSkip: Boolean = false,
 )
 
@@ -149,18 +150,19 @@ internal fun SkippedCallsUi.toView(): SkippedView = SkippedView(
     online = online,
 )
 
-internal fun PrivateCallPromptUi.toView(nowMs: Long): PrivatePromptView = PrivatePromptView(
+internal fun DraftDeletePromptUi.toView(nowMs: Long): DraftDeletePromptView = DraftDeletePromptView(
     draftId = draftId,
     name = name ?: UNKNOWN_CALLER,
     sourceLabel = callSourceLabel(source),
     detail = metaLine(listOf(callSourceLabel(source), callTimeLabel(startedAtMs, durationMs, nowMs))),
+    isCall = isCall,
     savedContact = savedContact,
-    canBeRule = canBeRule,
+    canAlwaysSkip = canAlwaysSkip,
 )
 
-/** 標成私人後的快訊；勾了以後都略過就帶上對象。 */
-internal fun privateMarkedMessage(prompt: PrivatePromptView?, alwaysSkip: Boolean): String = when {
-    !alwaysSkip -> "已標成私人通話"
-    prompt == null || prompt.name == UNKNOWN_CALLER -> "已標成私人，以後都略過這個人"
-    else -> "已標成私人，以後都略過${prompt.name}"
+/** 刪除草稿後的快訊；勾了以後都略過就帶上對象。 */
+internal fun draftDeletedMessage(prompt: DraftDeletePromptView?, alwaysSkip: Boolean): String = when {
+    !alwaysSkip || prompt == null || !prompt.canAlwaysSkip -> "已刪除草稿"
+    prompt.name == UNKNOWN_CALLER -> "已刪除草稿，以後都略過這個對象"
+    else -> "已刪除草稿，以後都略過${prompt.name}"
 }

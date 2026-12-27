@@ -119,6 +119,8 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
     /** 票 #415：刪掉雲端這場錄音的草稿與整理出的內容；同一個編號重送結果一樣。 */
     suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能刪私人通話")
+    suspend fun deleteDraft(recordingId: String, bodyJson: String): Receipt =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能只刪草稿")
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
     /**
@@ -412,12 +414,10 @@ class ApiClient(
         )
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
-
-    override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt = withContext(Dispatchers.IO) {
-        val response = postNew("/v1/recordings/$recordingId/private-deletion", bodyJson, "這個版本的雲端還不能刪私人通話")
-        Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
-    }
-
+    override suspend fun deletePrivateDraft(recordingId: String, bodyJson: String): Receipt =
+        withContext(Dispatchers.IO) { Receipt.newBuilder().also { ProtoJson.parseInto(postNew("/v1/recordings/$recordingId/private-deletion", bodyJson, "這個版本的雲端還不能刪私人通話"), it) }.build() }
+    override suspend fun deleteDraft(recordingId: String, bodyJson: String): Receipt =
+        withContext(Dispatchers.IO) { Receipt.newBuilder().also { ProtoJson.parseInto(postNew("/v1/recordings/$recordingId/draft-deletion", bodyJson, "這個版本的雲端還不能只刪草稿"), it) }.build() }
     override suspend fun getDraft(draftId: String): Draft = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/drafts/$draftId").get())
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()

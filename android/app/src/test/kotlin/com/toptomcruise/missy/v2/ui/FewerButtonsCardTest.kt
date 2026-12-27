@@ -51,6 +51,7 @@ class FewerButtonsCardTest {
         override fun openDraftById(draftId: String, tab: DraftTab) { calls += "open:$draftId:${tab.name}" }
         override fun openPagerById(draftId: String) { calls += "pager:$draftId" }
         override fun snoozeDraft(draftId: String) { calls += "snoozeDraft:$draftId" }
+        override fun askDeleteDraft(draftId: String) { calls += "askDeleteDraft:$draftId" }
         override fun todo(
             todoId: String,
             kind: TodoActionKind,
@@ -97,7 +98,7 @@ class FewerButtonsCardTest {
             .getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
     @Test
-    fun 草稿卡只剩逐項處理_點卡看全文_左滑稍後() {
+    fun 草稿卡有看得見刪除_逐項處理_點卡看全文_左滑稍後() {
         val ui = catalogUi(T1StateId.D1)
         val draft = ui.home.drafts.first()
         show(ui.copy(home = ui.home.copy(drafts = listOf(draft))))
@@ -106,10 +107,16 @@ class FewerButtonsCardTest {
         assertEquals("⋯ 拿掉", 0, described("草稿卡更多動作"))
         assertEquals("展開箭頭拿掉", 0, count("draft-expand-arrow"))
         assertEquals("看全文列拿掉", 0, buttons("看全文"))
+        assertEquals("刪除入口要看得見", 1, count("draft-card-delete:${draft.draftId}"))
         assertEquals("逐項處理保留", 1, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().count { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith("逐項處理") }
         })
 
+        compose.onNodeWithTag("draft-card-delete:${draft.draftId}").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("askDeleteDraft:${draft.draftId}"), actions.calls)
+
+        actions.calls.clear()
         compose.onNodeWithTag("draft-card:${draft.draftId}").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("open:${draft.draftId}:Summary"), actions.calls)

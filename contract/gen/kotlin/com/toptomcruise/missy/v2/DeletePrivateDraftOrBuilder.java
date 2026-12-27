@@ -24,4 +24,15 @@ public interface DeletePrivateDraftOrBuilder extends
    * <code>.missy.v2.MutationRef mutation = 1 [json_name = "mutation"];</code>
    */
   com.toptomcruise.missy.v2.MutationRefOrBuilder getMutationOrBuilder();
+
+  /**
+   * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+   * @return The enum numeric value on the wire for scope.
+   */
+  int getScopeValue();
+  /**
+   * <code>.missy.v2.DraftDeletionScope scope = 2 [json_name = "scope"];</code>
+   * @return The scope.
+   */
+  com.toptomcruise.missy.v2.DraftDeletionScope getScope();
 }

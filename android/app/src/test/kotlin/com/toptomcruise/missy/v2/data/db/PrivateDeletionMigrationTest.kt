@@ -17,6 +17,7 @@ class PrivateDeletionMigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
+        driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
         driver.execute(
             null,
             "INSERT INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers) " +
@@ -32,5 +33,6 @@ class PrivateDeletionMigrationTest {
         assertEquals("draft_old", pending.draftId)
         assertEquals("rec_old", pending.recordingId)
         assertFalse(pending.sentBefore)
+        assertEquals(DELETION_KIND_PRIVATE_CALL, pending.deletionKind)
     }
 }
