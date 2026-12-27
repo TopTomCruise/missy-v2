@@ -11,8 +11,8 @@ public inline fun recordingSegment(block: com.toptomcruise.missy.v2.RecordingSeg
   com.toptomcruise.missy.v2.RecordingSegmentKt.Dsl._create(com.toptomcruise.missy.v2.RecordingSegment.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每段 10 分鐘。上傳的是加密聲音片段，轉完上游不留，雲端只留這筆狀態。
- * 逐字稿正文回傳手機後不落雲端，所以這裡刻意沒有 text 欄位（D11 只在本機）。
+ * 每段 10 分鐘。上傳的是聲音片段；非同步轉錄取回後上游立刻刪除，
+ * 暫存逐字稿只在雲端留到手機拉回確認（或到期清除），正式逐字稿真相仍在手機。
  * ```
  *
  * Protobuf type `missy.v2.RecordingSegment`

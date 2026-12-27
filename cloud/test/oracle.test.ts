@@ -393,7 +393,7 @@ describe("Property oracle：全域每日上限", () => {
             },
           );
           const expected = model.spend(op.minutes);
-          expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 200 : 429);
+          expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 202 : 429);
           if (!expected) expect(result.body.error?.code).toBe("quota_exceeded");
         }
 

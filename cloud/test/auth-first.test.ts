@@ -142,6 +142,16 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
         calls.stt += 1;
         return base.stt.transcribe(input);
       },
+      async submit(input) {
+        calls.stt += 1;
+        return base.stt.submit(input);
+      },
+      async poll(input) {
+        return base.stt.poll(input);
+      },
+      async discard(input) {
+        return base.stt.discard(input);
+      },
     },
     llm: {
       async chat(input) {
@@ -377,6 +387,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     },
   },
   "POST /v1/recordings/:recordingId/draft": { body: JSON.stringify(draftRequestJson()) },
+  "POST /v1/recordings/:recordingId/transcription/confirm": {
+    body: JSON.stringify({ draftId: "" }),
+    headers: { "content-type": "application/json" },
+  },
   "POST /v1/recordings/:recordingId/private-deletion": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_private", "rec_auth_first") }),
   },

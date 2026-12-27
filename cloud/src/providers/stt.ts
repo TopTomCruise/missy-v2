@@ -65,12 +65,50 @@ export type SttResult =
       readonly cleanup: CleanupReport;
     };
 
+/** 非同步提交結果：只拿到上游 id，不輪詢。 */
+export type SttSubmitResult =
+  | { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly cleanup: CleanupReport }
+  | { readonly ok: false; readonly failure: TranscriptionFailure; readonly cleanup: CleanupReport };
+
+/** 非同步輪詢的輸入：用提交時拿到的 id 續查，音訊不再需要。 */
+export interface SttPollInput {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId: TraceId;
+  readonly transcriptionId: string;
+  readonly fileId: string;
+  readonly index: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly cleanup?: CleanupLedger;
+}
+
+export type SttPollResult =
+  | { readonly kind: "pending"; readonly audioMs: number | null }
+  | {
+      readonly kind: "completed";
+      readonly text: Ephemeral<string>;
+      readonly segments: Ephemeral<readonly SpeakerSegment[]>;
+      readonly audioMs: number | null;
+      readonly cleanup: CleanupReport;
+    }
+  | {
+      readonly kind: "failed";
+      readonly failure: TranscriptionFailure;
+      /** 暫時性失敗（網路／上游 5xx）可再輪詢；上游明確說失敗就不重試。 */
+      readonly retryable: boolean;
+      readonly audioMs: number | null;
+      readonly cleanup: CleanupReport;
+    };
+
 /**
  * 供應商介面：之後接真供應商只換實作，不改呼叫端。
- * 回傳的正文與講者分段都是 `Ephemeral`，呼叫端只能把它交給手機，不能存。
+ * `submit` 立刻回上游 id；`poll` 一次查詢並在完成／失敗時刪除上游資源；`transcribe` 保留給直接呼叫與舊測試。
  */
 export interface SttClient {
   transcribe(input: SttInput): Promise<SttResult>;
+  submit(input: SttInput): Promise<SttSubmitResult>;
+  poll(input: SttPollInput): Promise<SttPollResult>;
+  discard(input: SttPollInput): Promise<CleanupReport>;
 }
 
 export interface FakeSttOptions {
@@ -80,6 +118,8 @@ export interface FakeSttOptions {
   readonly delayMs?: number;
   /** 覆寫固定輸出；濫用測試用它模擬逐字稿裡的提示詞注入。 */
   readonly transcript?: string;
+  /** 前幾次 poll 回 pending，模擬背景轉錄還沒好。 */
+  readonly pendingPolls?: number;
 }
 
 export const DEFAULT_FAKE_TRANSCRIPT = "（假 STT 固定輸出）門市這邊的欄位跟我們不太一樣，下週三再對一次。";
@@ -99,24 +139,63 @@ async function sleep(ms: number): Promise<void> {
 
 export function createFakeSttClient(endpoint: ZdrEndpoint, options: FakeSttOptions = {}): SttClient {
   if (endpoint.kind !== "stt") throw new Error("STT client 只能用 kind=stt 的 ZDR endpoint 建構");
-  return {
-    async transcribe(input) {
+  let counter = 0;
+  const pending = new Map<string, number>();
+  const completed = (input: { startMs: number; endMs: number }): SttPollResult => {
+    const text = options.transcript ?? DEFAULT_FAKE_TRANSCRIPT;
+    return {
+      kind: "completed",
+      text: EphemeralValue.seal(text),
+      segments: EphemeralValue.seal([{ speakerLabel: "講者 1", startMs: input.startMs, endMs: input.endMs, text }]),
+      audioMs: Math.max(0, input.endMs - input.startMs),
+      cleanup: { transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null },
+    };
+  };
+  const client: SttClient = {
+    async submit() {
+      if (options.failure !== undefined) {
+        return { ok: false, failure: options.failure, cleanup: NO_CLEANUP };
+      }
+      counter += 1;
+      const transcriptionId = `tr_fake_${counter}`;
+      const fileId = `file_fake_${counter}`;
+      const remaining = options.pendingPolls ?? 0;
+      if (remaining > 0) pending.set(transcriptionId, remaining);
+      return { ok: true, transcriptionId, fileId, cleanup: NO_CLEANUP };
+    },
+    async poll(input) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) {
+        return { kind: "failed", failure: options.failure, retryable: false, audioMs: null, cleanup: NO_CLEANUP };
+      }
+      const left = pending.get(input.transcriptionId) ?? 0;
+      if (left > 0) {
+        pending.set(input.transcriptionId, left - 1);
+        return { kind: "pending", audioMs: null };
+      }
+      pending.delete(input.transcriptionId);
+      return completed(input);
+    },
+    async discard() {
+      return NO_CLEANUP;
+    },
+    async transcribe(input) {
+      if (options.failure !== undefined) {
+        await sleep(options.delayMs ?? 0);
         return { ok: false, failure: options.failure, audioMs: Math.max(0, input.endMs - input.startMs), cleanup: NO_CLEANUP };
       }
-      const text = options.transcript ?? DEFAULT_FAKE_TRANSCRIPT;
-      return {
-        ok: true,
-        text: EphemeralValue.seal(text),
-        segments: EphemeralValue.seal([
-          { speakerLabel: "講者 1", startMs: input.startMs, endMs: input.endMs, text },
-        ]),
-        audioMs: Math.max(0, input.endMs - input.startMs),
-        cleanup: NO_CLEANUP,
-      };
+      let polls = options.pendingPolls ?? 0;
+      while (polls > 0) {
+        await sleep(options.delayMs ?? 0);
+        polls -= 1;
+      }
+      await sleep(options.delayMs ?? 0);
+      const result = completed(input);
+      if (result.kind !== "completed") throw new Error("假 STT 應該完成");
+      return { ok: true, text: result.text, segments: result.segments, audioMs: result.audioMs, cleanup: result.cleanup };
     },
   };
+  return client;
 }
 
 export interface SonioxOptions {
@@ -221,12 +300,28 @@ export function speakerSegments(tokens: unknown, offsetMs: number): SpeakerSegme
   return segments;
 }
 
+function emptyCleanupReport(): {
+  transcription: CleanupState;
+  file: CleanupState;
+  attempts: number;
+  pendingTranscriptionId: string | null;
+  pendingFileId: string | null;
+} {
+  return {
+    transcription: "skipped",
+    file: "skipped",
+    attempts: 0,
+    pendingTranscriptionId: null,
+    pendingFileId: null,
+  };
+}
+
 /**
- * Soniox `stt-async-v6`（美國區）：上傳檔案 → 建轉寫 → 輪詢 → 取逐字稿 → 立刻刪轉寫與檔案。
+ * Soniox `stt-async-v6`（美國區）：上傳檔案 → 建轉寫 → 非同步輪詢 → 取逐字稿 → 立刻刪轉寫與檔案。
  *
  * Soniox 沒有零留存開關（最長 30 天自動刪除），所以「上游不留」唯一能執行的是刪除；
  * 刪除先用有界重試，最終失敗把 id 放進 `CleanupReport`，由 WorkspaceDO 的 alarm 繼續退避重試。
- * 逐字稿與講者分段只回手機，不進 DO 也不進日誌。
+ * `submit` 只上傳與建轉寫；`poll` 一次查狀態，完成才取逐字稿並刪除。
  */
 export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOptions): SttClient {
   if (endpoint.kind !== "stt") throw new Error("STT client 只能用 kind=stt 的 ZDR endpoint 建構");
@@ -249,184 +344,271 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
     attempts: options.cleanupAttempts ?? 3,
   });
 
-  async function pollCompleted(
-    transcriptionId: string,
-  ): Promise<{ completed: boolean; status: number | null; audioMs: number | null }> {
-    const deadline = Date.now() + pollTimeoutMs;
-    for (;;) {
+  const reportFor = async (input: {
+    workspaceId: WorkspaceId;
+    traceId: TraceId;
+    transcriptionId: string | null;
+    fileId: string | null;
+    cleanup?: CleanupLedger;
+  }): Promise<CleanupReport> => {
+    const report = emptyCleanupReport();
+    // 轉寫先刪，檔案再刪；最終失敗留下 id 讓 alarm 接手（只存 id，不存內容）。
+    if (input.transcriptionId !== null) {
+      const removed = await cleanup.deleteTranscription(input.transcriptionId);
+      report.transcription = removed.state;
+      report.attempts += removed.attempts;
+      if (removed.state === "deleted") await input.cleanup?.clear("transcription", input.transcriptionId).catch(() => undefined);
+      if (removed.state === "failed") {
+        report.pendingTranscriptionId = input.transcriptionId;
+        logUpstreamCleanup({
+          evt: "upstream_cleanup",
+          traceId: input.traceId,
+          workspaceId: input.workspaceId,
+          upstream: "soniox",
+          resource: "transcription",
+          status: removed.status,
+          attempts: removed.attempts,
+          errorClass: "delete_failed",
+        });
+      }
+    }
+    if (input.fileId !== null) {
+      const removed = await cleanup.deleteFile(input.fileId);
+      report.file = removed.state;
+      report.attempts += removed.attempts;
+      if (removed.state === "deleted") await input.cleanup?.clear("file", input.fileId).catch(() => undefined);
+      if (removed.state === "failed") {
+        report.pendingFileId = input.fileId;
+        logUpstreamCleanup({
+          evt: "upstream_cleanup",
+          traceId: input.traceId,
+          workspaceId: input.workspaceId,
+          upstream: "soniox",
+          resource: "file",
+          status: removed.status,
+          attempts: removed.attempts,
+          errorClass: "delete_failed",
+        });
+      }
+    }
+    return { ...report };
+  };
+
+  const client: SttClient = {
+    async submit(input) {
+      let fileId: string | null = null;
+      let transcriptionId: string | null = null;
+      let failure: TranscriptionFailure | null = null;
+
+      // 1. 上傳：multipart 的檔名固定，不帶會議名稱或客戶資訊。
+      const form = new FormData();
+      const bytes = input.audio.use((value) => value);
+      form.set("file", new Blob([bytes], { type: "audio/m4a" }), `segment-${input.index}.m4a`);
+      const uploaded = await upstreamFetch(fetchImpl, `${base}/v1/files`, { method: "POST", headers, body: form }, oncePolicy);
+      if (!uploaded.ok) {
+        failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+      } else if (!uploaded.response.ok) {
+        failure = failureFor(uploaded.response.status);
+      } else {
+        const uploadedBody = record(await readJson(uploaded.response));
+        fileId = uploadedBody === null ? null : stringField(uploadedBody, "id");
+        if (fileId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+        else await input.cleanup?.track("file", fileId);
+      }
+
+      // 2. 建轉寫：語言提示 zh+en、自動語言辨識、講者分離，記住的詞放 context。
+      if (failure === null && fileId !== null) {
+        const terms = contextTerms(input.hints);
+        const body = {
+          file_id: fileId,
+          model: endpoint.model,
+          language_hints: ["zh", "en"],
+          enable_language_identification: true,
+          enable_speaker_diarization: true,
+          client_reference_id: `${input.workspaceId}-seg-${input.index}`,
+          ...(terms.length === 0 ? {} : { context: { terms } }),
+        };
+        const created = await upstreamFetch(
+          fetchImpl,
+          `${base}/v1/transcriptions`,
+          { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) },
+          oncePolicy,
+        );
+        if (!created.ok) {
+          failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+        } else if (!created.response.ok) {
+          failure = failureFor(created.response.status);
+        } else {
+          const createdBody = record(await readJson(created.response));
+          transcriptionId = createdBody === null ? null : stringField(createdBody, "id");
+          if (transcriptionId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+          else await input.cleanup?.track("transcription", transcriptionId);
+        }
+      }
+
+      if (failure !== null || transcriptionId === null || fileId === null) {
+        // 建不起來就把已建立的檔案刪掉；最終刪不掉仍留給 alarm。
+        const cleanupReport = await reportFor({
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+          transcriptionId,
+          fileId,
+          ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+        });
+        return { ok: false, failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE, cleanup: cleanupReport };
+      }
+      return { ok: true, transcriptionId, fileId, cleanup: NO_CLEANUP };
+    },
+
+    async poll(input) {
       const outcome = await upstreamFetch(
         fetchImpl,
-        `${base}/v1/transcriptions/${encodeURIComponent(transcriptionId)}`,
+        `${base}/v1/transcriptions/${encodeURIComponent(input.transcriptionId)}`,
         { headers },
         readPolicy,
       );
-      if (!outcome.ok) return { completed: false, status: null, audioMs: null };
-      if (!outcome.response.ok) return { completed: false, status: outcome.response.status, audioMs: null };
+      if (!outcome.ok || !outcome.response.ok) {
+        const status = outcome.ok ? outcome.response.status : null;
+        const retryable = status === null || status >= 500 || status === 429;
+        return {
+          kind: "failed",
+          failure: failureFor(status),
+          retryable,
+          audioMs: null,
+          cleanup: NO_CLEANUP,
+        };
+      }
       const body = record(await readJson(outcome.response));
       const status = body === null ? null : stringField(body, "status");
       const duration = body === null ? null : body["audio_duration_ms"];
       const audioMs = typeof duration === "number" && Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : null;
-      if (status === "completed") return { completed: true, status: 200, audioMs };
-      if (status === "failed" || status === "error") return { completed: false, status: null, audioMs };
-      if (Date.now() >= deadline) return { completed: false, status: null, audioMs: null };
-      await sleep(pollIntervalMs);
-    }
-  }
-
-  return {
-    async transcribe(input) {
-      let fileId: string | null = null;
-      let transcriptionId: string | null = null;
-      let text: string | null = null;
-      let segments: readonly SpeakerSegment[] = [];
-      let audioMs: number | null = null;
-      let failure: TranscriptionFailure | null = null;
-      const report = {
-        transcription: "skipped" as CleanupState,
-        file: "skipped" as CleanupState,
-        attempts: 0,
-        pendingTranscriptionId: null as string | null,
-        pendingFileId: null as string | null,
-      };
-
-      try {
-        // 1. 上傳：multipart 的檔名固定，不帶會議名稱或客戶資訊。
-        const form = new FormData();
-        const bytes = input.audio.use((value) => value);
-        form.set("file", new Blob([bytes], { type: "audio/m4a" }), `segment-${input.index}.m4a`);
-        const uploaded = await upstreamFetch(fetchImpl, `${base}/v1/files`, { method: "POST", headers, body: form }, oncePolicy);
-        if (!uploaded.ok) {
-          failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-        } else if (!uploaded.response.ok) {
-          failure = failureFor(uploaded.response.status);
-        } else {
-          const uploadedBody = record(await readJson(uploaded.response));
-          fileId = uploadedBody === null ? null : stringField(uploadedBody, "id");
-          if (fileId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-          else await input.cleanup?.track("file", fileId);
-        }
-
-        // 2. 建轉寫：語言提示 zh+en、自動語言辨識、講者分離，記住的詞放 context。
-        if (failure === null && fileId !== null) {
-          const terms = contextTerms(input.hints);
-          const body = {
-            file_id: fileId,
-            model: endpoint.model,
-            language_hints: ["zh", "en"],
-            enable_language_identification: true,
-            enable_speaker_diarization: true,
-            client_reference_id: `${input.workspaceId}-seg-${input.index}`,
-            ...(terms.length === 0 ? {} : { context: { terms } }),
-          };
-          const created = await upstreamFetch(
+      if (status === "completed") {
+        let text: string | null = null;
+        let segments: readonly SpeakerSegment[] = [];
+        let failure: TranscriptionFailure | null = null;
+        let finalAudioMs = audioMs;
+        try {
+          const fetched = await upstreamFetch(
             fetchImpl,
-            `${base}/v1/transcriptions`,
-            { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) },
-            oncePolicy,
+            `${base}/v1/transcriptions/${encodeURIComponent(input.transcriptionId)}/transcript`,
+            { headers },
+            readPolicy,
           );
-          if (!created.ok) {
+          if (!fetched.ok) {
             failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-          } else if (!created.response.ok) {
-            failure = failureFor(created.response.status);
+          } else if (!fetched.response.ok) {
+            failure = failureFor(fetched.response.status);
           } else {
-            const createdBody = record(await readJson(created.response));
-            transcriptionId = createdBody === null ? null : stringField(createdBody, "id");
-            if (transcriptionId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-            else await input.cleanup?.track("transcription", transcriptionId);
-          }
-        }
-
-        // 3. 輪詢完成，取回逐字稿與講者分段（只放記憶體，交給手機）。
-        if (failure === null && transcriptionId !== null) {
-          const polled = await pollCompleted(transcriptionId);
-          audioMs = polled.audioMs;
-          if (!polled.completed) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-          else {
-            const fetched = await upstreamFetch(
-              fetchImpl,
-              `${base}/v1/transcriptions/${encodeURIComponent(transcriptionId)}/transcript`,
-              { headers },
-              readPolicy,
-            );
-            if (!fetched.ok) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-            else if (!fetched.response.ok) failure = failureFor(fetched.response.status);
+            const transcriptBody = record(await readJson(fetched.response));
+            const tokens = transcriptBody === null ? undefined : transcriptBody["tokens"];
+            text = transcriptBody === null ? null : transcriptText(transcriptBody);
+            segments = Array.isArray(tokens) ? speakerSegments(tokens, input.startMs) : [];
+            if (finalAudioMs === null && transcriptBody !== null) {
+              const reported = transcriptBody["audio_duration_ms"];
+              finalAudioMs =
+                typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? Math.round(reported) : null;
+            }
+            if (text === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
             else {
-              const transcriptBody = record(await readJson(fetched.response));
-              const tokens = transcriptBody === null ? undefined : transcriptBody["tokens"];
-              text = transcriptBody === null ? null : transcriptText(transcriptBody);
-              segments = Array.isArray(tokens) ? speakerSegments(tokens, input.startMs) : [];
-              if (audioMs === null && transcriptBody !== null) {
-                const reported = transcriptBody["audio_duration_ms"];
-                audioMs =
-                  typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? Math.round(reported) : null;
-              }
-              if (text === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
-              else {
-                // 逐字稿行與全文都在回手機前轉正體；時間碼與講者不動。
-                text = toTaiwanTraditional(text);
-                segments = segments.map((segment) => ({ ...segment, text: toTaiwanTraditional(segment.text) }));
-              }
+              // 逐字稿行與全文都在回手機前轉正體；時間碼與講者不動。
+              text = toTaiwanTraditional(text);
+              segments = segments.map((segment) => ({ ...segment, text: toTaiwanTraditional(segment.text) }));
             }
           }
-        }
-      } finally {
-        // 4. 無論成敗都要刪：轉寫先刪，檔案再刪；最終失敗留下 id 讓 alarm 接手（只存 id，不存內容）。
-        if (transcriptionId !== null) {
-          const removed = await cleanup.deleteTranscription(transcriptionId);
-          report.transcription = removed.state;
-          report.attempts += removed.attempts;
-          if (removed.state === "deleted") await input.cleanup?.clear("transcription", transcriptionId).catch(() => undefined);
-          if (removed.state === "failed") {
-            report.pendingTranscriptionId = transcriptionId;
-            logUpstreamCleanup({
-              evt: "upstream_cleanup",
-              traceId: input.traceId,
-              workspaceId: input.workspaceId,
-              upstream: "soniox",
-              resource: "transcription",
-              status: removed.status,
-              attempts: removed.attempts,
-              errorClass: "delete_failed",
-            });
+        } finally {
+          const cleanupReport = await reportFor({
+            workspaceId: input.workspaceId,
+            traceId: input.traceId,
+            transcriptionId: input.transcriptionId,
+            fileId: input.fileId,
+            ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+          });
+          if (failure !== null || text === null) {
+            return {
+              kind: "failed",
+              failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE,
+              retryable: false,
+              audioMs: finalAudioMs,
+              cleanup: cleanupReport,
+            };
           }
-        }
-        if (fileId !== null) {
-          const removed = await cleanup.deleteFile(fileId);
-          report.file = removed.state;
-          report.attempts += removed.attempts;
-          if (removed.state === "deleted") await input.cleanup?.clear("file", fileId).catch(() => undefined);
-          if (removed.state === "failed") {
-            report.pendingFileId = fileId;
-            logUpstreamCleanup({
-              evt: "upstream_cleanup",
-              traceId: input.traceId,
-              workspaceId: input.workspaceId,
-              upstream: "soniox",
-              resource: "file",
-              status: removed.status,
-              attempts: removed.attempts,
-              errorClass: "delete_failed",
-            });
-          }
+          return {
+            kind: "completed",
+            text: EphemeralValue.seal(text),
+            segments: EphemeralValue.seal(segments),
+            audioMs: finalAudioMs,
+            cleanup: cleanupReport,
+          };
         }
       }
+      if (status === "failed" || status === "error") {
+        const cleanupReport = await reportFor({
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+          transcriptionId: input.transcriptionId,
+          fileId: input.fileId,
+          ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+        });
+        return { kind: "failed", failure: TranscriptionFailure.UPSTREAM_UNAVAILABLE, retryable: false, audioMs, cleanup: cleanupReport };
+      }
+      return { kind: "pending", audioMs };
+    },
 
-      const cleanupReport: CleanupReport = { ...report };
-      if (text === null) {
-        return {
-          ok: false,
-          failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE,
-          audioMs,
-          cleanup: cleanupReport,
-        };
+    async discard(input) {
+      return reportFor({
+        workspaceId: input.workspaceId,
+        traceId: input.traceId,
+        transcriptionId: input.transcriptionId,
+        fileId: input.fileId,
+        ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+      });
+    },
+
+    async transcribe(input) {
+      const submitted = await client.submit(input);
+      if (!submitted.ok) {
+        return { ok: false, failure: submitted.failure, audioMs: null, cleanup: submitted.cleanup };
       }
-      return {
-        ok: true,
-        text: EphemeralValue.seal(text),
-        segments: EphemeralValue.seal(segments),
-        audioMs,
-        cleanup: cleanupReport,
-      };
+      const deadline = Date.now() + pollTimeoutMs;
+      for (;;) {
+        const polled = await client.poll({
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+          transcriptionId: submitted.transcriptionId,
+          fileId: submitted.fileId,
+          index: input.index,
+          startMs: input.startMs,
+          endMs: input.endMs,
+          ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+        });
+        if (polled.kind === "completed") {
+          return {
+            ok: true,
+            text: polled.text,
+            segments: polled.segments,
+            audioMs: polled.audioMs,
+            cleanup: polled.cleanup,
+          };
+        }
+        if (polled.kind === "failed") {
+          return { ok: false, failure: polled.failure, audioMs: polled.audioMs, cleanup: polled.cleanup };
+        }
+        if (Date.now() >= deadline) {
+          const cleanupReport = await client.discard({
+            workspaceId: input.workspaceId,
+            traceId: input.traceId,
+            transcriptionId: submitted.transcriptionId,
+            fileId: submitted.fileId,
+            index: input.index,
+            startMs: input.startMs,
+            endMs: input.endMs,
+            ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
+          });
+          return { ok: false, failure: TranscriptionFailure.UPSTREAM_UNAVAILABLE, audioMs: null, cleanup: cleanupReport };
+        }
+        await sleep(pollIntervalMs);
+      }
     },
   };
+  return client;
 }

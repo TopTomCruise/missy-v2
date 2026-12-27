@@ -1,0 +1,523 @@
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import type { WorkspaceContext } from "./auth";
+import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import type { Env } from "./env";
+import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
+import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
+import type { SqlExecutor } from "./migrations";
+import { rejectIfPrivatelyDeleted } from "./privateDeletion";
+import type { Providers } from "./providers/index";
+import type { DraftIngest, DraftIngestResult } from "./workspace-do";
+import { Ephemeral } from "./ephemeral";
+import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
+import type { PlanBrand, PlanDeal } from "./providers/llm";
+import type { ContactCandidate } from "./contacts";
+import { maybeNum, maybeText, num, text } from "./rows";
+import { parseDraftContext, parseSegments, segmentRow } from "./asyncTranscriptionStore";
+import {
+  INITIAL_POLL_DELAY_MS,
+  MAX_DRAFT_ATTEMPTS,
+  MAX_SEGMENT_POLL_ATTEMPTS,
+  SEGMENT_POLL_TIMEOUT_MS,
+  TRANSCRIPT_TTL_MS,
+  canRetryPoll,
+  draftRetryDelayMs,
+  pollRetryDelayMs,
+} from "./asyncTranscriptionRules";
+
+type Row = Record<string, unknown>;
+
+export {
+  INITIAL_POLL_DELAY_MS,
+  MAX_DRAFT_ATTEMPTS,
+  MAX_SEGMENT_POLL_ATTEMPTS,
+  SEGMENT_POLL_TIMEOUT_MS,
+  TRANSCRIPT_TTL_MS,
+  type AsyncDraftContext,
+} from "./asyncTranscriptionRules";
+export {
+  claimSegmentUpload,
+  completeSegmentSubmission,
+  confirmTranscriptionJson,
+  failSegmentClaim,
+  getTranscriptionJson,
+  parseDraftContext,
+  parseSegments,
+  pullTranscriptionJson,
+  releaseSegmentClaim,
+  type ClaimSegmentResult,
+} from "./asyncTranscriptionStore";
+
+const SUBMITTING_STALE_MS = 2 * 60_000;
+
+export interface AsyncRunDeps {
+  readonly sql: SqlExecutor;
+  readonly workspaceId: WorkspaceId;
+  readonly env: Env;
+  readonly nowMs: number;
+  readonly providers: Providers;
+  readonly transaction: <T>(work: () => T) => T;
+  readonly makeContext: (deviceId: string | null) => WorkspaceContext;
+  readonly brandCandidates: (ctx: WorkspaceContext) => Promise<PlanBrand[]>;
+  readonly dealCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<PlanDeal[]>;
+  readonly contactCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<ContactCandidate[]>;
+  readonly createDraft: (ctx: WorkspaceContext, input: DraftIngest) => Promise<DraftIngestResult>;
+}
+
+async function settleAudio(deps: AsyncRunDeps, day: string, reservedMs: number, actualMs: number | null): Promise<void> {
+  if (day.length === 0 || actualMs === null) return;
+  const delta = actualMs - reservedMs;
+  if (delta === 0) return;
+  const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+  await directory.settle({ day, audioMsDelta: delta });
+}
+
+async function settleTokens(deps: AsyncRunDeps, day: string, reservedTokens: number, actualTokens: number | null): Promise<void> {
+  if (day.length === 0) return;
+  const delta = (actualTokens ?? 0) - reservedTokens;
+  if (delta === 0) return;
+  const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+  await directory.settle({ day, audioMsDelta: 0, tokensDelta: delta });
+}
+
+function cleanupLedger(sql: SqlExecutor): {
+  track(resource: "transcription" | "file", externalId: string): Promise<void>;
+  clear(resource: "transcription" | "file", externalId: string): Promise<void>;
+} {
+  return {
+    async track(resource, externalId) {
+      sql.exec(
+        "INSERT OR IGNORE INTO pending_cleanup (resource, external_id, created_at, attempts) VALUES (?, ?, ?, 0)",
+        resource,
+        externalId,
+        new Date().toISOString(),
+      );
+    },
+    async clear(resource, externalId) {
+      sql.exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
+    },
+  };
+}
+
+/**
+ * DO alarm 的背景工作：輪詢非同步轉錄、取回後立刻刪上游、全部完成後產生草稿、清理過期暫存。
+ * 每一步都從 SQLite 現況推導，重跑或中途中斷都收斂到同一個結果。
+ */
+export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
+  const { sql, nowMs } = deps;
+  const nowIso = new Date(nowMs).toISOString();
+  const ledger = cleanupLedger(sql);
+
+  // 1. 提交中途死掉的佔位（超過 2 分鐘）收成失敗，讓手機可重送。
+  const stale = sql
+    .exec("SELECT * FROM async_transcription_job WHERE state = 'submitting' AND created_at <= ?", new Date(nowMs - SUBMITTING_STALE_MS).toISOString())
+    .toArray() as Row[];
+  for (const row of stale) {
+    const recordingId = text(row, "recording_id");
+    const index = num(row, "idx");
+    deps.transaction(() => {
+      sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+      const existing = segmentRow(sql, recordingId, index);
+      if (existing !== undefined && num(existing, "state") === SegmentState.UPLOADED) {
+        sql.exec(
+          "UPDATE segment SET state = ?, failure = ?, attempts = attempts + 1 WHERE recording_id = ? AND idx = ?",
+          SegmentState.FAILED,
+          TranscriptionFailure.UPSTREAM_UNAVAILABLE,
+          recordingId,
+          index,
+        );
+      }
+    });
+  }
+
+  // 2. 輪詢已提交的 Soniox 轉寫。
+  const active = sql
+    .exec("SELECT * FROM async_transcription_job WHERE state = 'active' AND next_poll_at <= ? ORDER BY created_at, recording_id, idx", nowMs)
+    .toArray() as Row[];
+  for (const row of active) {
+    const recordingId = text(row, "recording_id") as RecordingId;
+    const index = num(row, "idx");
+    const transcriptionId = maybeText(row, "transcription_id");
+    const fileId = maybeText(row, "file_id");
+    if (transcriptionId === null || fileId === null) {
+      deps.transaction(() => {
+        sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+        sql.exec(
+          "UPDATE segment SET state = ?, failure = ?, attempts = attempts + 1 WHERE recording_id = ? AND idx = ?",
+          SegmentState.FAILED,
+          TranscriptionFailure.UPSTREAM_UNAVAILABLE,
+          recordingId,
+          index,
+        );
+      });
+      continue;
+    }
+    const segment = segmentRow(sql, recordingId, index);
+    if (segment === undefined) {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
+    const polled = await deps.providers.stt.poll({
+      workspaceId: deps.workspaceId,
+      traceId: mintTraceId(),
+      transcriptionId,
+      fileId,
+      index,
+      startMs: num(segment, "start_ms"),
+      endMs: num(segment, "end_ms"),
+      cleanup: ledger,
+    });
+    if (polled.kind === "pending") {
+      const createdAt = text(row, "created_at");
+      const timedOut = Number.isFinite(Date.parse(createdAt)) && nowMs - Date.parse(createdAt) > SEGMENT_POLL_TIMEOUT_MS;
+      if (timedOut) {
+        const cleanupReport = await deps.providers.stt.discard({
+          workspaceId: deps.workspaceId,
+          traceId: mintTraceId(),
+          transcriptionId,
+          fileId,
+          index,
+          startMs: num(segment, "start_ms"),
+          endMs: num(segment, "end_ms"),
+          cleanup: ledger,
+        });
+        await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), null);
+        deps.transaction(() => {
+          sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+          sql.exec(
+            "UPDATE segment SET state = ?, failure = ?, attempts = attempts + 1 WHERE recording_id = ? AND idx = ?",
+            SegmentState.FAILED,
+            TranscriptionFailure.UPSTREAM_UNAVAILABLE,
+            recordingId,
+            index,
+          );
+        });
+      } else {
+        const polls = num(row, "polls") + 1;
+        const delay = pollRetryDelayMs(polls - 1);
+        deps.transaction(() => {
+          sql.exec(
+            "UPDATE async_transcription_job SET polls = ?, next_poll_at = ?, updated_at = ? WHERE recording_id = ? AND idx = ?",
+            polls,
+            nowMs + delay,
+            nowIso,
+            recordingId,
+            index,
+          );
+        });
+      }
+      continue;
+    }
+    if (polled.kind === "failed" && canRetryPoll(num(row, "poll_attempts"), polled.retryable)) {
+      const attempts = num(row, "poll_attempts") + 1;
+      const delay = pollRetryDelayMs(attempts);
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE async_transcription_job SET poll_attempts = ?, next_poll_at = ?, updated_at = ? WHERE recording_id = ? AND idx = ?",
+          attempts,
+          nowMs + delay,
+          nowIso,
+          recordingId,
+          index,
+        );
+      });
+      continue;
+    }
+    if (polled.kind === "completed") {
+      const body = polled.text.use((value) => value);
+      const parts = polled.segments.use((value) => value);
+      const expiresAt = new Date(nowMs + TRANSCRIPT_TTL_MS).toISOString();
+      deps.transaction(() => {
+        sql.exec(
+          `INSERT INTO pending_transcript (recording_id, idx, text, segments_json, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (recording_id, idx) DO UPDATE SET
+             text = excluded.text, segments_json = excluded.segments_json, created_at = excluded.created_at, expires_at = excluded.expires_at`,
+          recordingId,
+          index,
+          body,
+          JSON.stringify(parts),
+          nowIso,
+          expiresAt,
+        );
+        sql.exec(
+          "UPDATE segment SET state = ?, failure = NULL, transcribed_at = ? WHERE recording_id = ? AND idx = ?",
+          SegmentState.TRANSCRIBED,
+          nowIso,
+          recordingId,
+          index,
+        );
+        sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+        sql.exec(
+          "UPDATE transcription_job SET updated_at = ?, expires_at = COALESCE(expires_at, ?) WHERE recording_id = ?",
+          nowIso,
+          expiresAt,
+          recordingId,
+        );
+      });
+      await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), polled.audioMs);
+      continue;
+    }
+    // 非暫時失敗或重試次數用完：清理上游並標成失敗，不再無限退避。
+    const cleanupReport =
+      polled.kind === "failed" && !polled.retryable
+        ? polled.cleanup
+        : await deps.providers.stt.discard({
+            workspaceId: deps.workspaceId,
+            traceId: mintTraceId(),
+            transcriptionId,
+            fileId,
+            index,
+            startMs: num(segment, "start_ms"),
+            endMs: num(segment, "end_ms"),
+            cleanup: ledger,
+          });
+    const failure = polled.kind === "failed" ? polled.failure : TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+    const audioMs = polled.kind === "failed" ? polled.audioMs : null;
+    deps.transaction(() => {
+      sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+      sql.exec(
+        "UPDATE segment SET state = ?, failure = ?, attempts = attempts + 1, transcribed_at = NULL WHERE recording_id = ? AND idx = ?",
+        SegmentState.FAILED,
+        failure,
+        recordingId,
+        index,
+      );
+      sql.exec("UPDATE transcription_job SET updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+    });
+    await settleAudio(deps, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
+  }
+
+  // 3. 全部段落完成後自動在雲端產生草稿（有上限重試）。
+  const candidates = sql
+    .exec(
+      `SELECT * FROM transcription_job
+        WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0 AND next_draft_at <= ?
+          AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)`,
+      nowMs,
+    )
+    .toArray() as Row[];
+  for (const job of candidates) {
+    const recordingId = text(job, "recording_id") as RecordingId;
+    const segments = sql.exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recordingId).toArray() as Row[];
+    if (segments.some((segment) => num(segment, "state") === SegmentState.UPLOADED || num(segment, "state") === SegmentState.FAILED)) continue;
+    if (!segments.every((segment) => num(segment, "state") === SegmentState.TRANSCRIBED || num(segment, "state") === SegmentState.SKIPPED)) continue;
+    const transcriptRows = sql
+      .exec("SELECT * FROM pending_transcript WHERE recording_id = ? ORDER BY idx", recordingId)
+      .toArray() as Row[];
+    const transcriptParts: { speakerLabel: string; startMs: number; endMs: number; text: string }[] = [];
+    for (const row of transcriptRows) {
+      for (const part of parseSegments(text(row, "segments_json"))) {
+        if (part.text.trim().length > 0) transcriptParts.push(part);
+      }
+    }
+    if (transcriptParts.length === 0) {
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.EMPTY_TRANSCRIPT,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
+    const context = parseDraftContext(maybeText(job, "draft_context_json")) ?? {
+      brandId: brandIdFor(recordingId),
+      dealId: "",
+      startedAt: new Date(nowMs).toISOString(),
+      timezone: "Asia/Taipei",
+      durationMs: Math.max(0, ...segments.map((segment) => num(segment, "end_ms"))),
+      segmentCount: segments.length,
+      source: "unspecified" as DraftSourceKind,
+    };
+    const lines = compileDraftLines(transcriptParts);
+    const startedAt = new Date(context.startedAt);
+    const brandIdParsed = BrandId.parse(context.brandId);
+    const brandId = brandIdParsed ?? brandIdFor(recordingId);
+    const dealIdParsed = context.dealId.length === 0 ? null : DealId.parse(context.dealId);
+    const deviceId = maybeText(job, "device_id") ?? "device_unknown";
+    const ctx = deps.makeContext(deviceId);
+    let brands: PlanBrand[] = [];
+    let deals: PlanDeal[] = [];
+    let contacts: PlanContact[] = [];
+    try {
+      brands = await deps.brandCandidates(ctx);
+      deals = await deps.dealCandidates(ctx, brandIdParsed === null ? null : context.brandId);
+      contacts = await deps.contactCandidates(ctx, brandIdParsed === null ? null : context.brandId);
+    } catch {
+      brands = [];
+      deals = [];
+      contacts = [];
+    }
+    const reservedTokens = estimateDraftTokens(
+      lines,
+      { startedAt, timezone: context.timezone },
+      deals,
+      brands,
+      context.source,
+      [],
+      contacts,
+    );
+    const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+    const spent = await directory.spend({
+      audioMs: 0,
+      tokens: reservedTokens,
+      audioLimitMs: 240 * 60_000,
+      tokenLimit: positiveInt(deps.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY),
+      nowMs,
+    });
+    if (!spent.ok) {
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+      continue;
+    }
+    let drafted;
+    try {
+      drafted = await deps.providers.llm.draft({
+        workspaceId: deps.workspaceId,
+        brandId,
+        source: context.source,
+        transcript: Ephemeral.seal(lines),
+        startedAt,
+        timezone: context.timezone,
+        brands,
+        deals,
+        contacts,
+      });
+    } catch {
+      drafted = { ok: false as const, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+    }
+    const actualTokens = drafted.ok ? drafted.usage?.totalTokens ?? null : drafted.usage?.totalTokens ?? null;
+    await settleTokens(deps, spent.day, reservedTokens, actualTokens);
+    if (!drafted.ok) {
+      const attempts = num(job, "draft_attempts") + 1;
+      deps.transaction(() => {
+        if (attempts >= MAX_DRAFT_ATTEMPTS) {
+          sql.exec(
+            "UPDATE transcription_job SET draft_attempts = ?, job_failure = ?, updated_at = ? WHERE recording_id = ?",
+            attempts,
+            TranscriptionFailure.DRAFT_UNAVAILABLE,
+            nowIso,
+            recordingId,
+          );
+        } else {
+          sql.exec(
+            "UPDATE transcription_job SET draft_attempts = ?, next_draft_at = ?, updated_at = ? WHERE recording_id = ?",
+            attempts,
+            nowMs + draftRetryDelayMs(attempts),
+            nowIso,
+            recordingId,
+          );
+        }
+      });
+      continue;
+    }
+    const missingRanges = segments
+      .filter((segment) => num(segment, "state") === SegmentState.SKIPPED || !transcriptRows.some((row) => num(row, "idx") === num(segment, "idx")))
+      .map((segment) => ({ startMs: num(segment, "start_ms"), endMs: num(segment, "end_ms") }));
+    const durationMs = context.durationMs > 0 ? context.durationMs : Math.max(0, ...segments.map((segment) => num(segment, "end_ms")));
+    const segmentCount = context.segmentCount > 0 ? context.segmentCount : segments.length;
+    try {
+      rejectIfPrivatelyDeleted(sql, recordingId);
+      const result = await deps.createDraft(ctx, {
+        recordingId,
+        requestedBrandId: brandIdParsed,
+        requestedDealId: dealIdParsed,
+        fallbackBrandId: brandIdFor(recordingId),
+        deviceId,
+        plan: drafted.value,
+        startedAt: context.startedAt,
+        durationMs,
+        segmentCount,
+        missingRanges,
+        completedAt: nowIso,
+      });
+      const draftId = (JSON.parse(result.draftJson) as { draftId?: unknown }).draftId;
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE transcription_job SET draft_id = ?, draft_context_json = NULL, next_draft_at = 0, updated_at = ? WHERE recording_id = ?",
+          typeof draftId === "string" ? draftId : "",
+          nowIso,
+          recordingId,
+        );
+      });
+    } catch {
+      // 私人刪除或寫入衝突：不再重試，留下明確失敗狀態。
+      deps.transaction(() => {
+        sql.exec(
+          "UPDATE transcription_job SET job_failure = ?, updated_at = ? WHERE recording_id = ?",
+          TranscriptionFailure.DRAFT_UNAVAILABLE,
+          nowIso,
+          recordingId,
+        );
+      });
+    }
+  }
+
+  // 4. 未拉回的暫存逐字稿到期清除正文，任務標成 EXPIRED。
+  const expired = sql.exec("SELECT DISTINCT recording_id FROM pending_transcript WHERE expires_at <= ?", nowIso).toArray() as Row[];
+  for (const row of expired) {
+    const recordingId = text(row, "recording_id");
+    deps.transaction(() => {
+      sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND expires_at <= ?", recordingId, nowIso);
+      const left = sql.exec("SELECT COUNT(*) AS count FROM pending_transcript WHERE recording_id = ?", recordingId).one() as Row;
+      if (num(left, "count") === 0) {
+        sql.exec("UPDATE transcription_job SET expired = 1, updated_at = ? WHERE recording_id = ?", nowIso, recordingId);
+      }
+    });
+  }
+}
+
+/** 下一次非同步工作需要 alarm 的時間（epoch ms）；沒有就 null。 */
+export function nextAsyncAlarmMs(sql: SqlExecutor, nowMs: number): number | null {
+  let earliest: number | null = null;
+  const consider = (value: number | null): void => {
+    if (value === null || !Number.isFinite(value)) return;
+    earliest = earliest === null ? value : Math.min(earliest, value);
+  };
+  const active = sql.exec("SELECT MIN(next_poll_at) AS next FROM async_transcription_job WHERE state = 'active'").one() as Row;
+  const nextPoll = maybeNum(active, "next");
+  if (nextPoll !== null) consider(Math.max(nowMs, nextPoll));
+  const stale = sql
+    .exec("SELECT MIN(created_at) AS created FROM async_transcription_job WHERE state = 'submitting'")
+    .one() as Row;
+  const staleAt = maybeText(stale, "created");
+  if (staleAt !== null) {
+    const ms = Date.parse(staleAt);
+    if (Number.isFinite(ms)) consider(Math.max(nowMs, ms + SUBMITTING_STALE_MS));
+  }
+  const drafts = sql
+    .exec(
+      `SELECT MIN(next_draft_at) AS next FROM transcription_job
+        WHERE (draft_id IS NULL OR draft_id = '') AND expired = 0 AND job_failure = 0
+          AND EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id)
+          AND NOT EXISTS (SELECT 1 FROM segment s WHERE s.recording_id = transcription_job.recording_id AND s.state IN (?, ?))
+          AND NOT EXISTS (SELECT 1 FROM async_transcription_job a WHERE a.recording_id = transcription_job.recording_id)`,
+      SegmentState.UPLOADED,
+      SegmentState.FAILED,
+    )
+    .one() as Row;
+  const nextDraft = maybeNum(drafts, "next");
+  if (nextDraft !== null) consider(Math.max(nowMs, nextDraft));
+  const expiring = sql.exec("SELECT MIN(expires_at) AS expires FROM pending_transcript").one() as Row;
+  const expires = maybeText(expiring, "expires");
+  if (expires !== null) {
+    const ms = Date.parse(expires);
+    if (Number.isFinite(ms)) consider(Math.max(nowMs, ms));
+  }
+  return earliest;
+}
+
+export function hasPendingAsyncWork(sql: SqlExecutor): boolean {
+  const active = sql.exec("SELECT COUNT(*) AS count FROM async_transcription_job").one() as Row;
+  const pending = sql.exec("SELECT COUNT(*) AS count FROM pending_transcript").one() as Row;
+  return num(active, "count") > 0 || num(pending, "count") > 0;
+}

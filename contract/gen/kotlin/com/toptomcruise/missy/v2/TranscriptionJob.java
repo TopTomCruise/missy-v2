@@ -32,6 +32,8 @@ private static final long serialVersionUID = 0L;
     recordingId_ = "";
     state_ = 0;
     segments_ = java.util.Collections.emptyList();
+    draftId_ = "";
+    failure_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -233,6 +235,117 @@ private static final long serialVersionUID = 0L;
     return segments_.get(index);
   }
 
+  public static final int DRAFT_ID_FIELD_NUMBER = 8;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object draftId_ = "";
+  /**
+   * <pre>
+   * 背景整理完成後的草稿編號；還沒好時留空。
+   * </pre>
+   *
+   * <code>string draft_id = 8 [json_name = "draftId"];</code>
+   * @return The draftId.
+   */
+  @java.lang.Override
+  public java.lang.String getDraftId() {
+    java.lang.Object ref = draftId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      draftId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 背景整理完成後的草稿編號；還沒好時留空。
+   * </pre>
+   *
+   * <code>string draft_id = 8 [json_name = "draftId"];</code>
+   * @return The bytes for draftId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDraftIdBytes() {
+    java.lang.Object ref = draftId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      draftId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int FAILURE_FIELD_NUMBER = 9;
+  private int failure_ = 0;
+  /**
+   * <pre>
+   * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+   * </pre>
+   *
+   * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+   * @return The enum numeric value on the wire for failure.
+   */
+  @java.lang.Override public int getFailureValue() {
+    return failure_;
+  }
+  /**
+   * <pre>
+   * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+   * </pre>
+   *
+   * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+   * @return The failure.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.TranscriptionFailure getFailure() {
+    com.toptomcruise.missy.v2.TranscriptionFailure result = com.toptomcruise.missy.v2.TranscriptionFailure.forNumber(failure_);
+    return result == null ? com.toptomcruise.missy.v2.TranscriptionFailure.UNRECOGNIZED : result;
+  }
+
+  public static final int EXPIRES_AT_FIELD_NUMBER = 10;
+  private com.google.protobuf.Timestamp expiresAt_;
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   * @return Whether the expiresAt field is set.
+   */
+  @java.lang.Override
+  public boolean hasExpiresAt() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   * @return The expiresAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getExpiresAt() {
+    return expiresAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : expiresAt_;
+  }
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getExpiresAtOrBuilder() {
+    return expiresAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : expiresAt_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -267,6 +380,15 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < segments_.size(); i++) {
       output.writeMessage(7, segments_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 8, draftId_);
+    }
+    if (failure_ != com.toptomcruise.missy.v2.TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(9, failure_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(10, getExpiresAt());
     }
     getUnknownFields().writeTo(output);
   }
@@ -303,6 +425,17 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, segments_.get(i));
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(draftId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(8, draftId_);
+    }
+    if (failure_ != com.toptomcruise.missy.v2.TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(9, failure_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, getExpiresAt());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -334,6 +467,14 @@ private static final long serialVersionUID = 0L;
     }
     if (!getSegmentsList()
         .equals(other.getSegmentsList())) return false;
+    if (!getDraftId()
+        .equals(other.getDraftId())) return false;
+    if (failure_ != other.failure_) return false;
+    if (hasExpiresAt() != other.hasExpiresAt()) return false;
+    if (hasExpiresAt()) {
+      if (!getExpiresAt()
+          .equals(other.getExpiresAt())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -362,6 +503,14 @@ private static final long serialVersionUID = 0L;
     if (getSegmentsCount() > 0) {
       hash = (37 * hash) + SEGMENTS_FIELD_NUMBER;
       hash = (53 * hash) + getSegmentsList().hashCode();
+    }
+    hash = (37 * hash) + DRAFT_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDraftId().hashCode();
+    hash = (37 * hash) + FAILURE_FIELD_NUMBER;
+    hash = (53 * hash) + failure_;
+    if (hasExpiresAt()) {
+      hash = (37 * hash) + EXPIRES_AT_FIELD_NUMBER;
+      hash = (53 * hash) + getExpiresAt().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -495,6 +644,7 @@ private static final long serialVersionUID = 0L;
               .alwaysUseFieldBuilders) {
         internalGetStartedAtFieldBuilder();
         internalGetSegmentsFieldBuilder();
+        internalGetExpiresAtFieldBuilder();
       }
     }
     @java.lang.Override
@@ -518,6 +668,13 @@ private static final long serialVersionUID = 0L;
         segmentsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000040);
+      draftId_ = "";
+      failure_ = 0;
+      expiresAt_ = null;
+      if (expiresAtBuilder_ != null) {
+        expiresAtBuilder_.dispose();
+        expiresAtBuilder_ = null;
+      }
       return this;
     }
 
@@ -586,6 +743,18 @@ private static final long serialVersionUID = 0L;
             : startedAtBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.draftId_ = draftId_;
+      }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.failure_ = failure_;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.expiresAt_ = expiresAtBuilder_ == null
+            ? expiresAt_
+            : expiresAtBuilder_.build();
+        to_bitField0_ |= 0x00000002;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -648,6 +817,17 @@ private static final long serialVersionUID = 0L;
             segmentsBuilder_.addAllMessages(other.segments_);
           }
         }
+      }
+      if (!other.getDraftId().isEmpty()) {
+        draftId_ = other.draftId_;
+        bitField0_ |= 0x00000080;
+        onChanged();
+      }
+      if (other.failure_ != 0) {
+        setFailureValue(other.getFailureValue());
+      }
+      if (other.hasExpiresAt()) {
+        mergeExpiresAt(other.getExpiresAt());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -720,6 +900,23 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 58
+            case 66: {
+              draftId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 66
+            case 72: {
+              failure_ = input.readEnum();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 72
+            case 82: {
+              input.readMessage(
+                  internalGetExpiresAtFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1355,6 +1552,326 @@ private static final long serialVersionUID = 0L;
         segments_ = null;
       }
       return segmentsBuilder_;
+    }
+
+    private java.lang.Object draftId_ = "";
+    /**
+     * <pre>
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * </pre>
+     *
+     * <code>string draft_id = 8 [json_name = "draftId"];</code>
+     * @return The draftId.
+     */
+    public java.lang.String getDraftId() {
+      java.lang.Object ref = draftId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        draftId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * </pre>
+     *
+     * <code>string draft_id = 8 [json_name = "draftId"];</code>
+     * @return The bytes for draftId.
+     */
+    public com.google.protobuf.ByteString
+        getDraftIdBytes() {
+      java.lang.Object ref = draftId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        draftId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * </pre>
+     *
+     * <code>string draft_id = 8 [json_name = "draftId"];</code>
+     * @param value The draftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDraftId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      draftId_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * </pre>
+     *
+     * <code>string draft_id = 8 [json_name = "draftId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDraftId() {
+      draftId_ = getDefaultInstance().getDraftId();
+      bitField0_ = (bitField0_ & ~0x00000080);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * </pre>
+     *
+     * <code>string draft_id = 8 [json_name = "draftId"];</code>
+     * @param value The bytes for draftId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDraftIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      draftId_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+
+    private int failure_ = 0;
+    /**
+     * <pre>
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * </pre>
+     *
+     * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+     * @return The enum numeric value on the wire for failure.
+     */
+    @java.lang.Override public int getFailureValue() {
+      return failure_;
+    }
+    /**
+     * <pre>
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * </pre>
+     *
+     * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+     * @param value The enum numeric value on the wire for failure to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFailureValue(int value) {
+      failure_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * </pre>
+     *
+     * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+     * @return The failure.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.TranscriptionFailure getFailure() {
+      com.toptomcruise.missy.v2.TranscriptionFailure result = com.toptomcruise.missy.v2.TranscriptionFailure.forNumber(failure_);
+      return result == null ? com.toptomcruise.missy.v2.TranscriptionFailure.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * </pre>
+     *
+     * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+     * @param value The failure to set.
+     * @return This builder for chaining.
+     */
+    public Builder setFailure(com.toptomcruise.missy.v2.TranscriptionFailure value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000100;
+      failure_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * </pre>
+     *
+     * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearFailure() {
+      bitField0_ = (bitField0_ & ~0x00000100);
+      failure_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.Timestamp expiresAt_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> expiresAtBuilder_;
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     * @return Whether the expiresAt field is set.
+     */
+    public boolean hasExpiresAt() {
+      return ((bitField0_ & 0x00000200) != 0);
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     * @return The expiresAt.
+     */
+    public com.google.protobuf.Timestamp getExpiresAt() {
+      if (expiresAtBuilder_ == null) {
+        return expiresAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : expiresAt_;
+      } else {
+        return expiresAtBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public Builder setExpiresAt(com.google.protobuf.Timestamp value) {
+      if (expiresAtBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        expiresAt_ = value;
+      } else {
+        expiresAtBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public Builder setExpiresAt(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (expiresAtBuilder_ == null) {
+        expiresAt_ = builderForValue.build();
+      } else {
+        expiresAtBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public Builder mergeExpiresAt(com.google.protobuf.Timestamp value) {
+      if (expiresAtBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0) &&
+          expiresAt_ != null &&
+          expiresAt_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getExpiresAtBuilder().mergeFrom(value);
+        } else {
+          expiresAt_ = value;
+        }
+      } else {
+        expiresAtBuilder_.mergeFrom(value);
+      }
+      if (expiresAt_ != null) {
+        bitField0_ |= 0x00000200;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public Builder clearExpiresAt() {
+      bitField0_ = (bitField0_ & ~0x00000200);
+      expiresAt_ = null;
+      if (expiresAtBuilder_ != null) {
+        expiresAtBuilder_.dispose();
+        expiresAtBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getExpiresAtBuilder() {
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return internalGetExpiresAtFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getExpiresAtOrBuilder() {
+      if (expiresAtBuilder_ != null) {
+        return expiresAtBuilder_.getMessageOrBuilder();
+      } else {
+        return expiresAt_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : expiresAt_;
+      }
+    }
+    /**
+     * <pre>
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetExpiresAtFieldBuilder() {
+      if (expiresAtBuilder_ == null) {
+        expiresAtBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getExpiresAt(),
+                getParentForChildren(),
+                isClean());
+        expiresAt_ = null;
+      }
+      return expiresAtBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.TranscriptionJob)

@@ -27,6 +27,8 @@ export type RouteName =
   | "call_judgement"
   | "calendar_event_judgements"
   | "transcription_get"
+  | "transcription_pull"
+  | "transcription_confirm"
   | "draft_create"
   | "draft_get"
   | "private_deletion"

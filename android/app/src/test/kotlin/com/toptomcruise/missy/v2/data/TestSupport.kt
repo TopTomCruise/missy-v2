@@ -65,7 +65,9 @@ import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
+import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
 import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
@@ -1133,6 +1135,7 @@ class FakeCloudApi : CloudApi {
         endMs: Long,
         localDigest: String,
         rememberedTermsHeader: String,
+        draftContext: com.toptomcruise.missy.v2.data.net.UploadDraftContext?,
     ): SegmentUploadResponse {
         failIfExpired()
         val call = UploadCall(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
@@ -1143,6 +1146,32 @@ class FakeCloudApi : CloudApi {
     override suspend fun transcription(recordingId: String): TranscriptionJob {
         failIfExpired()
         return TranscriptionJob.getDefaultInstance()
+    }
+
+    // ---------------------------------------------------------------- 票 #486 非同步轉錄拉回
+    var pullResponse: (String) -> TranscriptionPullResponse = { TranscriptionPullResponse.getDefaultInstance() }
+    var confirmFailure: ApiException? = null
+    data class ConfirmCall(val recordingId: String, val draftId: String, val segmentIndices: List<Int>)
+    val confirmCalls = mutableListOf<ConfirmCall>()
+
+    override suspend fun pullTranscription(recordingId: String): TranscriptionPullResponse {
+        failIfExpired()
+        return pullResponse(recordingId)
+    }
+
+    override suspend fun confirmTranscription(
+        recordingId: String,
+        draftId: String,
+        segmentIndices: List<Int>,
+    ): ConfirmTranscriptionResponse {
+        failIfExpired()
+        confirmCalls += ConfirmCall(recordingId, draftId, segmentIndices)
+        confirmFailure?.let { throw it }
+        return ConfirmTranscriptionResponse.newBuilder()
+            .setRecordingId(recordingId)
+            .setClearedSegments(segmentIndices.size)
+            .setDraftConfirmed(draftId.isNotEmpty())
+            .build()
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse {

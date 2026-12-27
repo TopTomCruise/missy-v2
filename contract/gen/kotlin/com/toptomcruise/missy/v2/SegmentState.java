@@ -25,7 +25,7 @@ public enum SegmentState
   SEGMENT_STATE_LOCAL(1),
   /**
    * <pre>
-   * 已送雲端轉寫
+   * 已送雲端非同步轉寫（202 已受理）
    * </pre>
    *
    * <code>SEGMENT_STATE_UPLOADED = 2;</code>
@@ -77,7 +77,7 @@ public enum SegmentState
   public static final int SEGMENT_STATE_LOCAL_VALUE = 1;
   /**
    * <pre>
-   * 已送雲端轉寫
+   * 已送雲端非同步轉寫（202 已受理）
    * </pre>
    *
    * <code>SEGMENT_STATE_UPLOADED = 2;</code>

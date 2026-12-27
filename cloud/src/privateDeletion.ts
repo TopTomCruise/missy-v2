@@ -27,6 +27,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
   draft_close_estimate: "delete", // 這場估的成交日與那句話
   draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
+  transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };
 
 type Row = Record<string, string | number | null>;
@@ -75,6 +76,9 @@ function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | n
 function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: DeletionScope): void {
   // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
   sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
+  // 票 #486：私人通話的暫存逐字稿與進行中的非同步轉錄也一起清掉。
+  sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+  sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ?", recordingId);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);

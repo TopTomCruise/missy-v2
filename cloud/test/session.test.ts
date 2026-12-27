@@ -320,6 +320,16 @@ describe("登出所有裝置", () => {
         sttCalls += 1;
         return base.stt.transcribe(input);
       },
+      async submit(input) {
+        sttCalls += 1;
+        return base.stt.submit(input);
+      },
+      async poll(input) {
+        return base.stt.poll(input);
+      },
+      async discard(input) {
+        return base.stt.discard(input);
+      },
     };
     const app = createApp({ providers: { stt: countingStt, llm: base.llm, judgement: base.judgement } });
     // 剛登入不到一天：不需要換發，所以中介層不會替這條請求先驗世代——
@@ -394,7 +404,7 @@ describe("登出所有裝置", () => {
       headers: { "x-local-digest": "sha256_dos_b", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
       bindings: { AUDIO_MINUTES_PER_DAY: "10" },
     });
-    expect(bUpload.status, "A 已撤銷的登入不應耗盡全域配額影響 B").toBe(200);
+    expect(bUpload.status, "A 已撤銷的登入不應耗盡全域配額影響 B").toBe(202);
   });
 
   it("已撤銷的登入在還沒進 DO 的路徑上也是 401，不會換到新登入", async () => {
@@ -434,6 +444,16 @@ describe("登出所有裝置", () => {
           async transcribe(input) {
             sttCalls += 1;
             return base.stt.transcribe(input);
+          },
+          async submit(input) {
+            sttCalls += 1;
+            return base.stt.submit(input);
+          },
+          async poll(input) {
+            return base.stt.poll(input);
+          },
+          async discard(input) {
+            return base.stt.discard(input);
           },
         },
         llm: base.llm,

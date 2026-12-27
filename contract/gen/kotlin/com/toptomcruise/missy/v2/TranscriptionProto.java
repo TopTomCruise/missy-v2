@@ -46,6 +46,26 @@ public final class TranscriptionProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_TranscriptionJob_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_PendingTranscript_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_PendingTranscript_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_TranscriptionPullResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_TranscriptionPullResponse_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ConfirmTranscriptionRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ConfirmTranscriptionRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ConfirmTranscriptionResponse_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ConfirmTranscriptionResponse_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -73,7 +93,7 @@ public final class TranscriptionProto {
       "\001\n\025SegmentUploadResponse\0224\n\007segment\030\001 \001(" +
       "\0132\032.missy.v2.RecordingSegmentR\007segment\022\022" +
       "\n\004text\030\002 \001(\tR\004text\0227\n\010segments\030\003 \003(\0132\033.m" +
-      "issy.v2.TranscriptSegmentR\010segments\"\316\002\n\020" +
+      "issy.v2.TranscriptSegmentR\010segments\"\336\003\n\020" +
       "TranscriptionJob\022!\n\014workspace_id\030\001 \001(\tR\013" +
       "workspaceId\022!\n\014recording_id\030\002 \001(\tR\013recor" +
       "dingId\0225\n\005state\030\003 \001(\0162\037.missy.v2.Transcr" +
@@ -82,23 +102,50 @@ public final class TranscriptionProto {
       "\001(\rR\014segmentsDone\0229\n\nstarted_at\030\006 \001(\0132\032." +
       "google.protobuf.TimestampR\tstartedAt\0226\n\010" +
       "segments\030\007 \003(\0132\032.missy.v2.RecordingSegme" +
-      "ntR\010segments*\266\001\n\014SegmentState\022\035\n\031SEGMENT" +
-      "_STATE_UNSPECIFIED\020\000\022\027\n\023SEGMENT_STATE_LO" +
-      "CAL\020\001\022\032\n\026SEGMENT_STATE_UPLOADED\020\002\022\035\n\031SEG" +
-      "MENT_STATE_TRANSCRIBED\020\003\022\030\n\024SEGMENT_STAT" +
-      "E_FAILED\020\004\022\031\n\025SEGMENT_STATE_SKIPPED\020\005*\231\001" +
-      "\n\024TranscriptionFailure\022%\n!TRANSCRIPTION_" +
-      "FAILURE_UNSPECIFIED\020\000\022*\n&TRANSCRIPTION_F" +
-      "AILURE_AUDIO_UNREADABLE\020\001\022.\n*TRANSCRIPTI" +
-      "ON_FAILURE_UPSTREAM_UNAVAILABLE\020\002*\260\001\n\025Tr" +
-      "anscriptionJobState\022\'\n#TRANSCRIPTION_JOB" +
-      "_STATE_UNSPECIFIED\020\000\022\"\n\036TRANSCRIPTION_JO" +
-      "B_STATE_ACTIVE\020\001\022%\n!TRANSCRIPTION_JOB_ST" +
-      "ATE_COMPLETED\020\002\022#\n\037TRANSCRIPTION_JOB_STA" +
-      "TE_PARTIAL\020\003Bp\n\031com.toptomcruise.missy.v" +
-      "2B\022TranscriptionProtoP\001\242\002\003MXX\252\002\010Missy.V2" +
-      "\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMis" +
-      "sy::V2b\006proto3"
+      "ntR\010segments\022\031\n\010draft_id\030\010 \001(\tR\007draftId\022" +
+      "8\n\007failure\030\t \001(\0162\036.missy.v2.Transcriptio" +
+      "nFailureR\007failure\0229\n\nexpires_at\030\n \001(\0132\032." +
+      "google.protobuf.TimestampR\texpiresAt\"v\n\021" +
+      "PendingTranscript\022\024\n\005index\030\001 \001(\rR\005index\022" +
+      "\022\n\004text\030\002 \001(\tR\004text\0227\n\010segments\030\003 \003(\0132\033." +
+      "missy.v2.TranscriptSegmentR\010segments\"\347\002\n" +
+      "\031TranscriptionPullResponse\022!\n\014workspace_" +
+      "id\030\001 \001(\tR\013workspaceId\022!\n\014recording_id\030\002 " +
+      "\001(\tR\013recordingId\0225\n\005state\030\003 \001(\0162\037.missy." +
+      "v2.TranscriptionJobStateR\005state\022=\n\013trans" +
+      "cripts\030\004 \003(\0132\033.missy.v2.PendingTranscrip" +
+      "tR\013transcripts\022\031\n\010draft_id\030\005 \001(\tR\007draftI" +
+      "d\0228\n\007failure\030\006 \001(\0162\036.missy.v2.Transcript" +
+      "ionFailureR\007failure\0229\n\nexpires_at\030\007 \001(\0132" +
+      "\032.google.protobuf.TimestampR\texpiresAt\"a" +
+      "\n\033ConfirmTranscriptionRequest\022\031\n\010draft_i" +
+      "d\030\001 \001(\tR\007draftId\022\'\n\017segment_indices\030\002 \003(" +
+      "\rR\016segmentIndices\"\225\001\n\034ConfirmTranscripti" +
+      "onResponse\022!\n\014recording_id\030\001 \001(\tR\013record" +
+      "ingId\022)\n\020cleared_segments\030\002 \001(\rR\017cleared" +
+      "Segments\022\'\n\017draft_confirmed\030\003 \001(\010R\016draft" +
+      "Confirmed*\266\001\n\014SegmentState\022\035\n\031SEGMENT_ST" +
+      "ATE_UNSPECIFIED\020\000\022\027\n\023SEGMENT_STATE_LOCAL" +
+      "\020\001\022\032\n\026SEGMENT_STATE_UPLOADED\020\002\022\035\n\031SEGMEN" +
+      "T_STATE_TRANSCRIBED\020\003\022\030\n\024SEGMENT_STATE_F" +
+      "AILED\020\004\022\031\n\025SEGMENT_STATE_SKIPPED\020\005*\362\001\n\024T" +
+      "ranscriptionFailure\022%\n!TRANSCRIPTION_FAI" +
+      "LURE_UNSPECIFIED\020\000\022*\n&TRANSCRIPTION_FAIL" +
+      "URE_AUDIO_UNREADABLE\020\001\022.\n*TRANSCRIPTION_" +
+      "FAILURE_UPSTREAM_UNAVAILABLE\020\002\022*\n&TRANSC" +
+      "RIPTION_FAILURE_EMPTY_TRANSCRIPT\020\003\022+\n\'TR" +
+      "ANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE\020\004*" +
+      "\243\002\n\025TranscriptionJobState\022\'\n#TRANSCRIPTI" +
+      "ON_JOB_STATE_UNSPECIFIED\020\000\022\"\n\036TRANSCRIPT" +
+      "ION_JOB_STATE_ACTIVE\020\001\022%\n!TRANSCRIPTION_" +
+      "JOB_STATE_COMPLETED\020\002\022#\n\037TRANSCRIPTION_J" +
+      "OB_STATE_PARTIAL\020\003\022(\n$TRANSCRIPTION_JOB_" +
+      "STATE_WAITING_PULL\020\004\022\"\n\036TRANSCRIPTION_JO" +
+      "B_STATE_FAILED\020\005\022#\n\037TRANSCRIPTION_JOB_ST" +
+      "ATE_EXPIRED\020\006Bp\n\031com.toptomcruise.missy." +
+      "v2B\022TranscriptionProtoP\001\242\002\003MXX\252\002\010Missy.V" +
+      "2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMi" +
+      "ssy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -128,7 +175,31 @@ public final class TranscriptionProto {
     internal_static_missy_v2_TranscriptionJob_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TranscriptionJob_descriptor,
-        new java.lang.String[] { "WorkspaceId", "RecordingId", "State", "SegmentsTotal", "SegmentsDone", "StartedAt", "Segments", });
+        new java.lang.String[] { "WorkspaceId", "RecordingId", "State", "SegmentsTotal", "SegmentsDone", "StartedAt", "Segments", "DraftId", "Failure", "ExpiresAt", });
+    internal_static_missy_v2_PendingTranscript_descriptor =
+      getDescriptor().getMessageTypes().get(4);
+    internal_static_missy_v2_PendingTranscript_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_PendingTranscript_descriptor,
+        new java.lang.String[] { "Index", "Text", "Segments", });
+    internal_static_missy_v2_TranscriptionPullResponse_descriptor =
+      getDescriptor().getMessageTypes().get(5);
+    internal_static_missy_v2_TranscriptionPullResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_TranscriptionPullResponse_descriptor,
+        new java.lang.String[] { "WorkspaceId", "RecordingId", "State", "Transcripts", "DraftId", "Failure", "ExpiresAt", });
+    internal_static_missy_v2_ConfirmTranscriptionRequest_descriptor =
+      getDescriptor().getMessageTypes().get(6);
+    internal_static_missy_v2_ConfirmTranscriptionRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ConfirmTranscriptionRequest_descriptor,
+        new java.lang.String[] { "DraftId", "SegmentIndices", });
+    internal_static_missy_v2_ConfirmTranscriptionResponse_descriptor =
+      getDescriptor().getMessageTypes().get(7);
+    internal_static_missy_v2_ConfirmTranscriptionResponse_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ConfirmTranscriptionResponse_descriptor,
+        new java.lang.String[] { "RecordingId", "ClearedSegments", "DraftConfirmed", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
   }

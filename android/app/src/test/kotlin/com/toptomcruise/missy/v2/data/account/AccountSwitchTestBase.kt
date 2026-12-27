@@ -238,9 +238,10 @@ abstract class AccountSwitchTestBase {
             endMs: Long,
             localDigest: String,
             rememberedTermsHeader: String,
+            draftContext: com.toptomcruise.missy.v2.data.net.UploadDraftContext?,
         ): com.toptomcruise.missy.v2.SegmentUploadResponse = request { token ->
             uploads += Upload(workspaceId, token, recordingId, index)
-            reference.uploadSegment(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
+            reference.uploadSegment(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader, draftContext)
         }
 
         override suspend fun createDraft(

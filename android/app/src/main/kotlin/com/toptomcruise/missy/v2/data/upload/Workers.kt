@@ -6,10 +6,12 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -61,16 +63,32 @@ object ProcessingScheduler {
                 ),
             )
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            // 票 #486：加急工作＋上傳進度前景通知，不要求使用者改電池設定。
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
 }
 
 class ProcessingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        UploadProgress.foregroundInfo(applicationContext, 0, 0)
+
     override suspend fun doWork(): Result {
         val container = (applicationContext as MissyApp).container
         // 沒有場次的工作沒事可做：一樣安靜結束（不能回 failure，會連累排在後面的工作）。
         val recordingId = inputData.getString(KEY_RECORDING_ID) ?: return Result.success()
-        return processingWork(container.accounts, inputData.getString(KEY_WORKSPACE_ID), recordingId)
+        // 加急工作可搭配前景通知；即使系統不給加急額度，也能照 RUN_AS_NON_EXPEDITED 繼續上傳。
+        runCatching { setForeground(UploadProgress.foregroundInfo(applicationContext, 0, 0)) }
+        return processingWork(
+            container.accounts,
+            inputData.getString(KEY_WORKSPACE_ID),
+            recordingId,
+            runAttemptCount = runAttemptCount,
+            progress = { done, total ->
+                runCatching { setProgress(workDataOf(UploadProgress.KEY_DONE to done, UploadProgress.KEY_TOTAL to total)) }
+                runCatching { setForeground(UploadProgress.foregroundInfo(applicationContext, done, total)) }
+            },
+        )
     }
 
     companion object {
@@ -84,18 +102,34 @@ class ProcessingWorker(context: Context, params: WorkerParameters) : CoroutineWo
  * 回 failure 會讓 WorkManager 把排在後面的工作（正是使用者剛按的重試）一起作廢。
  * 失敗已經寫進資料庫；不是目前那一組、或登入過期，都安靜結束、不算失敗。
  */
-internal suspend fun processingWork(accounts: Accounts, owner: String?, recordingId: String): ListenableWorker.Result {
+internal suspend fun processingWork(
+    accounts: Accounts,
+    owner: String?,
+    recordingId: String,
+    runAttemptCount: Int = 0,
+    progress: (suspend (Int, Int) -> Unit)? = null,
+): ListenableWorker.Result {
     val account = accounts.accountForWork(owner, recordingId) ?: return ListenableWorker.Result.success()
+    account.processing.uploadProgressObserver = progress
     return try {
         when (account.processing.process(recordingId)) {
             is ProcessOutcome.Ready, ProcessOutcome.NothingToDo -> ListenableWorker.Result.success()
-            // 還有段落沒傳完或網路錯：等一下再試。
-            ProcessOutcome.Retry -> ListenableWorker.Result.retry()
+            // 還有段落沒傳完或網路錯：有限次數內重試，超過就明確停成失敗，不讓 WorkManager 退避到 5 小時。
+            ProcessOutcome.Retry -> {
+                if (runAttemptCount + 1 >= ProcessingCoordinator.MAX_WORKER_ATTEMPTS) {
+                    account.processing.failRetriesExhausted(recordingId)
+                    ListenableWorker.Result.success()
+                } else {
+                    ListenableWorker.Result.retry()
+                }
+            }
             // 失敗與額度用完都已經記在資料庫，這一輪結束；重新登入或使用者按重試會再排一次。
             is ProcessOutcome.Failed -> ListenableWorker.Result.success()
         }
     } catch (error: ApiException) {
         if (error.isUnauthorized) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
+    } finally {
+        account.processing.uploadProgressObserver = null
     }
 }
 

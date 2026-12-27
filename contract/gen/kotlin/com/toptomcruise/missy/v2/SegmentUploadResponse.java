@@ -7,8 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
- * 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+ * 分段上傳的回應：非同步受理回 202，segment.state 為 UPLOADED；text 與 segments 只在舊同步回應才有值。
  * </pre>
  *
  * Protobuf type {@code missy.v2.SegmentUploadResponse}
@@ -344,8 +343,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
-   * 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+   * 分段上傳的回應：非同步受理回 202，segment.state 為 UPLOADED；text 與 segments 只在舊同步回應才有值。
    * </pre>
    *
    * Protobuf type {@code missy.v2.SegmentUploadResponse}

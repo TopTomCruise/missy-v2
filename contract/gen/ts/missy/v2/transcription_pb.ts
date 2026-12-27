@@ -12,11 +12,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/transcription.proto.
  */
 export const file_missy_v2_transcription: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi90cmFuc2NyaXB0aW9uLnByb3RvEghtaXNzeS52MiKjAgoQUmVjb3JkaW5nU2VnbWVudBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEg0KBWluZGV4GAMgASgNEhAKCHN0YXJ0X21zGAQgASgDEg4KBmVuZF9tcxgFIAEoAxIUCgxsb2NhbF9kaWdlc3QYBiABKAkSJQoFc3RhdGUYByABKA4yFi5taXNzeS52Mi5TZWdtZW50U3RhdGUSEAoIYXR0ZW1wdHMYCCABKA0SLwoHZmFpbHVyZRgJIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEjIKDnRyYW5zY3JpYmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJaChFUcmFuc2NyaXB0U2VnbWVudBIVCg1zcGVha2VyX2xhYmVsGAEgASgJEhAKCHN0YXJ0X21zGAIgASgDEg4KBmVuZF9tcxgDIAEoAxIMCgR0ZXh0GAQgASgJIoEBChVTZWdtZW50VXBsb2FkUmVzcG9uc2USKwoHc2VnbWVudBgBIAEoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQSDAoEdGV4dBgCIAEoCRItCghzZWdtZW50cxgDIAMoCzIbLm1pc3N5LnYyLlRyYW5zY3JpcHRTZWdtZW50IvsBChBUcmFuc2NyaXB0aW9uSm9iEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIUCgxyZWNvcmRpbmdfaWQYAiABKAkSLgoFc3RhdGUYAyABKA4yHy5taXNzeS52Mi5UcmFuc2NyaXB0aW9uSm9iU3RhdGUSFgoOc2VnbWVudHNfdG90YWwYBCABKA0SFQoNc2VnbWVudHNfZG9uZRgFIAEoDRIuCgpzdGFydGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghzZWdtZW50cxgHIAMoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQqtgEKDFNlZ21lbnRTdGF0ZRIdChlTRUdNRU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASFwoTU0VHTUVOVF9TVEFURV9MT0NBTBABEhoKFlNFR01FTlRfU1RBVEVfVVBMT0FERUQQAhIdChlTRUdNRU5UX1NUQVRFX1RSQU5TQ1JJQkVEEAMSGAoUU0VHTUVOVF9TVEFURV9GQUlMRUQQBBIZChVTRUdNRU5UX1NUQVRFX1NLSVBQRUQQBSqZAQoUVHJhbnNjcmlwdGlvbkZhaWx1cmUSJQohVFJBTlNDUklQVElPTl9GQUlMVVJFX1VOU1BFQ0lGSUVEEAASKgomVFJBTlNDUklQVElPTl9GQUlMVVJFX0FVRElPX1VOUkVBREFCTEUQARIuCipUUkFOU0NSSVBUSU9OX0ZBSUxVUkVfVVBTVFJFQU1fVU5BVkFJTEFCTEUQAiqwAQoVVHJhbnNjcmlwdGlvbkpvYlN0YXRlEicKI1RSQU5TQ1JJUFRJT05fSk9CX1NUQVRFX1VOU1BFQ0lGSUVEEAASIgoeVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfQUNUSVZFEAESJQohVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfQ09NUExFVEVEEAISIwofVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfUEFSVElBTBADQnYKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCElRyYW5zY3JpcHRpb25Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChxtaXNzeS92Mi90cmFuc2NyaXB0aW9uLnByb3RvEghtaXNzeS52MiKjAgoQUmVjb3JkaW5nU2VnbWVudBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEg0KBWluZGV4GAMgASgNEhAKCHN0YXJ0X21zGAQgASgDEg4KBmVuZF9tcxgFIAEoAxIUCgxsb2NhbF9kaWdlc3QYBiABKAkSJQoFc3RhdGUYByABKA4yFi5taXNzeS52Mi5TZWdtZW50U3RhdGUSEAoIYXR0ZW1wdHMYCCABKA0SLwoHZmFpbHVyZRgJIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEjIKDnRyYW5zY3JpYmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJaChFUcmFuc2NyaXB0U2VnbWVudBIVCg1zcGVha2VyX2xhYmVsGAEgASgJEhAKCHN0YXJ0X21zGAIgASgDEg4KBmVuZF9tcxgDIAEoAxIMCgR0ZXh0GAQgASgJIoEBChVTZWdtZW50VXBsb2FkUmVzcG9uc2USKwoHc2VnbWVudBgBIAEoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQSDAoEdGV4dBgCIAEoCRItCghzZWdtZW50cxgDIAMoCzIbLm1pc3N5LnYyLlRyYW5zY3JpcHRTZWdtZW50Iu4CChBUcmFuc2NyaXB0aW9uSm9iEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIUCgxyZWNvcmRpbmdfaWQYAiABKAkSLgoFc3RhdGUYAyABKA4yHy5taXNzeS52Mi5UcmFuc2NyaXB0aW9uSm9iU3RhdGUSFgoOc2VnbWVudHNfdG90YWwYBCABKA0SFQoNc2VnbWVudHNfZG9uZRgFIAEoDRIuCgpzdGFydGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghzZWdtZW50cxgHIAMoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQSEAoIZHJhZnRfaWQYCCABKAkSLwoHZmFpbHVyZRgJIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEi4KCmV4cGlyZXNfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIl8KEVBlbmRpbmdUcmFuc2NyaXB0Eg0KBWluZGV4GAEgASgNEgwKBHRleHQYAiABKAkSLQoIc2VnbWVudHMYAyADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudCKcAgoZVHJhbnNjcmlwdGlvblB1bGxSZXNwb25zZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEi4KBXN0YXRlGAMgASgOMh8ubWlzc3kudjIuVHJhbnNjcmlwdGlvbkpvYlN0YXRlEjAKC3RyYW5zY3JpcHRzGAQgAygLMhsubWlzc3kudjIuUGVuZGluZ1RyYW5zY3JpcHQSEAoIZHJhZnRfaWQYBSABKAkSLwoHZmFpbHVyZRgGIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkgKG0NvbmZpcm1UcmFuc2NyaXB0aW9uUmVxdWVzdBIQCghkcmFmdF9pZBgBIAEoCRIXCg9zZWdtZW50X2luZGljZXMYAiADKA0iZwocQ29uZmlybVRyYW5zY3JpcHRpb25SZXNwb25zZRIUCgxyZWNvcmRpbmdfaWQYASABKAkSGAoQY2xlYXJlZF9zZWdtZW50cxgCIAEoDRIXCg9kcmFmdF9jb25maXJtZWQYAyABKAgqtgEKDFNlZ21lbnRTdGF0ZRIdChlTRUdNRU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASFwoTU0VHTUVOVF9TVEFURV9MT0NBTBABEhoKFlNFR01FTlRfU1RBVEVfVVBMT0FERUQQAhIdChlTRUdNRU5UX1NUQVRFX1RSQU5TQ1JJQkVEEAMSGAoUU0VHTUVOVF9TVEFURV9GQUlMRUQQBBIZChVTRUdNRU5UX1NUQVRFX1NLSVBQRUQQBSryAQoUVHJhbnNjcmlwdGlvbkZhaWx1cmUSJQohVFJBTlNDUklQVElPTl9GQUlMVVJFX1VOU1BFQ0lGSUVEEAASKgomVFJBTlNDUklQVElPTl9GQUlMVVJFX0FVRElPX1VOUkVBREFCTEUQARIuCipUUkFOU0NSSVBUSU9OX0ZBSUxVUkVfVVBTVFJFQU1fVU5BVkFJTEFCTEUQAhIqCiZUUkFOU0NSSVBUSU9OX0ZBSUxVUkVfRU1QVFlfVFJBTlNDUklQVBADEisKJ1RSQU5TQ1JJUFRJT05fRkFJTFVSRV9EUkFGVF9VTkFWQUlMQUJMRRAEKqMCChVUcmFuc2NyaXB0aW9uSm9iU3RhdGUSJwojVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5UUkFOU0NSSVBUSU9OX0pPQl9TVEFURV9BQ1RJVkUQARIlCiFUUkFOU0NSSVBUSU9OX0pPQl9TVEFURV9DT01QTEVURUQQAhIjCh9UUkFOU0NSSVBUSU9OX0pPQl9TVEFURV9QQVJUSUFMEAMSKAokVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfV0FJVElOR19QVUxMEAQSIgoeVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfRkFJTEVEEAUSIwofVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfRVhQSVJFRBAGQnYKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCElRyYW5zY3JpcHRpb25Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
- * 每段 10 分鐘。上傳的是加密聲音片段，轉完上游不留，雲端只留這筆狀態。
- * 逐字稿正文回傳手機後不落雲端，所以這裡刻意沒有 text 欄位（D11 只在本機）。
+ * 每段 10 分鐘。上傳的是聲音片段；非同步轉錄取回後上游立刻刪除，
+ * 暫存逐字稿只在雲端留到手機拉回確認（或到期清除），正式逐字稿真相仍在手機。
  *
  * @generated from message missy.v2.RecordingSegment
  */
@@ -86,7 +86,7 @@ export const RecordingSegmentSchema: GenMessage<RecordingSegment> = /*@__PURE__*
   messageDesc(file_missy_v2_transcription, 0);
 
 /**
- * 上游講者分離的結果。只在分段上傳的回應裡出現（與 text 一樣是揮發態），雲端不存、日誌不印。
+ * 上游講者分離的結果。手機拉回後存本機，確認後雲端清除暫存；日誌不印。
  * 時間碼已換算成整場錄音的毫秒（加上第 N 段的偏移），手機用它顯示時間碼、改講者與改名。
  *
  * @generated from message missy.v2.TranscriptSegment
@@ -123,8 +123,7 @@ export const TranscriptSegmentSchema: GenMessage<TranscriptSegment> = /*@__PURE_
   messageDesc(file_missy_v2_transcription, 1);
 
 /**
- * 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
- * 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+ * 分段上傳的回應：非同步受理回 202，segment.state 為 UPLOADED；text 與 segments 只在舊同步回應才有值。
  *
  * @generated from message missy.v2.SegmentUploadResponse
  */
@@ -190,6 +189,27 @@ export type TranscriptionJob = Message<"missy.v2.TranscriptionJob"> & {
    * @generated from field: repeated missy.v2.RecordingSegment segments = 7;
    */
   segments: RecordingSegment[];
+
+  /**
+   * 背景整理完成後的草稿編號；還沒好時留空。
+   *
+   * @generated from field: string draft_id = 8;
+   */
+  draftId: string;
+
+  /**
+   * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+   *
+   * @generated from field: missy.v2.TranscriptionFailure failure = 9;
+   */
+  failure: TranscriptionFailure;
+
+  /**
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 10;
+   */
+  expiresAt?: Timestamp | undefined;
 };
 
 /**
@@ -198,6 +218,138 @@ export type TranscriptionJob = Message<"missy.v2.TranscriptionJob"> & {
  */
 export const TranscriptionJobSchema: GenMessage<TranscriptionJob> = /*@__PURE__*/
   messageDesc(file_missy_v2_transcription, 3);
+
+/**
+ * 手機拉回的一段落暫存逐字稿；正文只在此回應與暫存表出現，確認後刪除。
+ *
+ * @generated from message missy.v2.PendingTranscript
+ */
+export type PendingTranscript = Message<"missy.v2.PendingTranscript"> & {
+  /**
+   * @generated from field: uint32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: repeated missy.v2.TranscriptSegment segments = 3;
+   */
+  segments: TranscriptSegment[];
+};
+
+/**
+ * Describes the message missy.v2.PendingTranscript.
+ * Use `create(PendingTranscriptSchema)` to create a new message.
+ */
+export const PendingTranscriptSchema: GenMessage<PendingTranscript> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 4);
+
+/**
+ * GET /v1/recordings/{recordingId}/transcription/pull 的回應。
+ *
+ * @generated from message missy.v2.TranscriptionPullResponse
+ */
+export type TranscriptionPullResponse = Message<"missy.v2.TranscriptionPullResponse"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string recording_id = 2;
+   */
+  recordingId: string;
+
+  /**
+   * @generated from field: missy.v2.TranscriptionJobState state = 3;
+   */
+  state: TranscriptionJobState;
+
+  /**
+   * @generated from field: repeated missy.v2.PendingTranscript transcripts = 4;
+   */
+  transcripts: PendingTranscript[];
+
+  /**
+   * @generated from field: string draft_id = 5;
+   */
+  draftId: string;
+
+  /**
+   * @generated from field: missy.v2.TranscriptionFailure failure = 6;
+   */
+  failure: TranscriptionFailure;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 7;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message missy.v2.TranscriptionPullResponse.
+ * Use `create(TranscriptionPullResponseSchema)` to create a new message.
+ */
+export const TranscriptionPullResponseSchema: GenMessage<TranscriptionPullResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 5);
+
+/**
+ * POST /v1/recordings/{recordingId}/transcription/confirm 的請求。
+ * 手機把逐字稿與草稿寫進本機後才送；draft_id 必須是這次拉回的草稿（沒有草稿時留空）。
+ *
+ * @generated from message missy.v2.ConfirmTranscriptionRequest
+ */
+export type ConfirmTranscriptionRequest = Message<"missy.v2.ConfirmTranscriptionRequest"> & {
+  /**
+   * @generated from field: string draft_id = 1;
+   */
+  draftId: string;
+
+  /**
+   * 已落本機的段落編號；留空代表全部。只清除列出的段落暫存正文。
+   *
+   * @generated from field: repeated uint32 segment_indices = 2;
+   */
+  segmentIndices: number[];
+};
+
+/**
+ * Describes the message missy.v2.ConfirmTranscriptionRequest.
+ * Use `create(ConfirmTranscriptionRequestSchema)` to create a new message.
+ */
+export const ConfirmTranscriptionRequestSchema: GenMessage<ConfirmTranscriptionRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 6);
+
+/**
+ * @generated from message missy.v2.ConfirmTranscriptionResponse
+ */
+export type ConfirmTranscriptionResponse = Message<"missy.v2.ConfirmTranscriptionResponse"> & {
+  /**
+   * @generated from field: string recording_id = 1;
+   */
+  recordingId: string;
+
+  /**
+   * @generated from field: uint32 cleared_segments = 2;
+   */
+  clearedSegments: number;
+
+  /**
+   * @generated from field: bool draft_confirmed = 3;
+   */
+  draftConfirmed: boolean;
+};
+
+/**
+ * Describes the message missy.v2.ConfirmTranscriptionResponse.
+ * Use `create(ConfirmTranscriptionResponseSchema)` to create a new message.
+ */
+export const ConfirmTranscriptionResponseSchema: GenMessage<ConfirmTranscriptionResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 7);
 
 /**
  * @generated from enum missy.v2.SegmentState
@@ -216,7 +368,7 @@ export enum SegmentState {
   LOCAL = 1,
 
   /**
-   * 已送雲端轉寫
+   * 已送雲端非同步轉寫（202 已受理）
    *
    * @generated from enum value: SEGMENT_STATE_UPLOADED = 2;
    */
@@ -268,6 +420,16 @@ export enum TranscriptionFailure {
    * @generated from enum value: TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;
    */
   UPSTREAM_UNAVAILABLE = 2,
+
+  /**
+   * @generated from enum value: TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT = 3;
+   */
+  EMPTY_TRANSCRIPT = 3,
+
+  /**
+   * @generated from enum value: TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE = 4;
+   */
+  DRAFT_UNAVAILABLE = 4,
 }
 
 /**
@@ -286,13 +448,15 @@ export enum TranscriptionJobState {
   UNSPECIFIED = 0,
 
   /**
-   * C1／C2／C8
+   * C1／C2／C8（上傳、背景轉錄或雲端整理中）
    *
    * @generated from enum value: TRANSCRIPTION_JOB_STATE_ACTIVE = 1;
    */
   ACTIVE = 1,
 
   /**
+   * 手機已拉回並確認
+   *
    * @generated from enum value: TRANSCRIPTION_JOB_STATE_COMPLETED = 2;
    */
   COMPLETED = 2,
@@ -303,6 +467,27 @@ export enum TranscriptionJobState {
    * @generated from enum value: TRANSCRIPTION_JOB_STATE_PARTIAL = 3;
    */
   PARTIAL = 3,
+
+  /**
+   * 背景轉錄與草稿完成，等手機拉回
+   *
+   * @generated from enum value: TRANSCRIPTION_JOB_STATE_WAITING_PULL = 4;
+   */
+  WAITING_PULL = 4,
+
+  /**
+   * 有限重試仍失敗，手機明確顯示
+   *
+   * @generated from enum value: TRANSCRIPTION_JOB_STATE_FAILED = 5;
+   */
+  FAILED = 5,
+
+  /**
+   * 未拉回暫存已過期清除
+   *
+   * @generated from enum value: TRANSCRIPTION_JOB_STATE_EXPIRED = 6;
+   */
+  EXPIRED = 6,
 }
 
 /**

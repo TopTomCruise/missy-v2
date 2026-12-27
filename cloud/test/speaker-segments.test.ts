@@ -4,7 +4,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
-import { call, makeApp, storageContains, tokenFor, uniqueWorkspace } from "./support";
+import { call, makeApp, pullTranscription, runWorkspaceAlarm, storageContains, tokenFor, uniqueWorkspace } from "./support";
 
 const API_KEY = "test-key-do-not-log-not-a-real-key";
 
@@ -97,24 +97,32 @@ describe("講者分段（只在回應）", () => {
       spy.mockRestore();
     }
 
-    expect(uploaded.status).toBe(200);
-    expect(uploaded.body.text).toBe(text);
-    expect(uploaded.body.segments).toEqual(expected);
-    expect(uploaded.body.segments?.map((segment) => segment.speakerLabel)).toEqual(["講者 1", "講者 2"]);
+    expect(uploaded.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
+    const pulled = await pullTranscription(app, token, "rec_speaker_1");
+    expect(pulled.body.transcripts[0]?.text).toBe(text);
+    expect(pulled.body.transcripts[0]?.segments).toEqual(expected);
+    expect(pulled.body.transcripts[0]?.segments.map((segment) => segment.speakerLabel)).toEqual(["講者 1", "講者 2"]);
 
-    // 分段只是這次回應：DO 沒有逐字稿、也沒有講者文字；日誌同樣沒有。
-    expect(await storageContains(workspace, text)).toBe(false);
-    expect(await storageContains(workspace, "講者 1")).toBe(false);
+    // 確認前暫存只在 DO；日誌從頭到尾都不含逐字稿或講者文字。
+    expect(await storageContains(workspace, text)).toBe(true);
     expect(logs.join("\n")).not.toContain(text);
     expect(logs.join("\n")).not.toContain(API_KEY);
 
-    // 取回後刪轉寫與檔案。
+    // 取回後刪轉寫與檔案；手機確認後清暫存正文與講者分段。
     expect(
       upstream.requests
         .filter((request) => request.method === "DELETE")
         .map((request) => request.path)
         .sort(),
     ).toEqual(["/v1/files/file_segments", "/v1/transcriptions/tr_segments"]);
+    const confirmed = await call(app, "POST", "/v1/recordings/rec_speaker_1/transcription/confirm", {
+      token,
+      json: { draftId: pulled.body.draftId, segmentIndices: [1] },
+    });
+    expect(confirmed.status).toBe(200);
+    expect(await storageContains(workspace, text)).toBe(false);
+    expect(await storageContains(workspace, "講者 1")).toBe(false);
   });
 
   it("上游沒給講者標籤時仍是一段，不讓手機看到空陣列", async () => {
@@ -123,7 +131,8 @@ describe("講者分段（只在回應）", () => {
       { text: "這樣。", start_ms: 220, end_ms: 600 },
     ];
     const { app } = appWithTranscript(tokens, "先這樣。");
-    const token = await tokenFor(uniqueWorkspace());
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
 
     const uploaded = await call<UploadJson>(app, "PUT", `/v1/recordings/rec_speaker_2/segments/0`, {
       token,
@@ -135,8 +144,10 @@ describe("講者分段（只在回應）", () => {
       },
     });
 
-    expect(uploaded.status).toBe(200);
-    expect(uploaded.body.segments).toEqual([
+    expect(uploaded.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
+    const pulled = await pullTranscription(app, token, "rec_speaker_2");
+    expect(pulled.body.transcripts[0]?.segments).toEqual([
       { speakerLabel: "講者 1", startMs: "0", endMs: "600", text: "先這樣。" },
     ]);
   });

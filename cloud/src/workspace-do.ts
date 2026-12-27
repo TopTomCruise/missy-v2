@@ -237,6 +237,7 @@ import {
   BrandFactId,
   BrandId,
   ContactId,
+  DeviceId,
   DealId,
   DraftId,
   LetterId,
@@ -271,6 +272,18 @@ import {
   type SonioxCleanupClient,
 } from "./providers/soniox-cleanup";
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
+import { createProviders } from "./providers/index";
+import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
+import {
+  claimSegmentUpload,
+  completeSegmentSubmission,
+  confirmTranscriptionJson,
+  failSegmentClaim,
+  getTranscriptionJson,
+  pullTranscriptionJson,
+  releaseSegmentClaim,
+  type ClaimSegmentResult,
+} from "./asyncTranscriptionStore";
 
 type Row = Record<string, unknown>;
 
@@ -771,119 +784,46 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 轉寫進度
 
-  async ingestSegment(ctx: WorkspaceContext, input: SegmentIngest): Promise<string> {
-    this.authorize(ctx);
-    if (input.index < 0 || input.index > 48) throw ApiError.badRequest("segment index 超出範圍");
-    if (input.endMs <= input.startMs) throw ApiError.badRequest("segment 時間範圍不合法");
-
-    this.sql().exec(
-      "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at) VALUES (?, ?, ?)",
-      input.recordingId,
-      input.deviceId,
-      input.transcribedAt ?? new Date().toISOString(),
-    );
-    const existing = this.sql()
-      .exec(
-        "SELECT local_digest, state, attempts FROM segment WHERE recording_id = ? AND idx = ?",
-        input.recordingId,
-        input.index,
-      )
-      .toArray()[0];
-    if (existing !== undefined) {
-      const existingState = num(existing, "state") as SegmentState;
-      // 同一段、同一 digest 的重送是同一筆：不再更新，也不累加 attempts。
-      if (text(existing, "local_digest") === input.localDigest && existingState === SegmentState.TRANSCRIBED) {
-        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
-      }
-      // 已完成的段落不能因重轉失敗而倒退；保留原本的完成時間與狀態，回應由 app 標成失敗。
-      if (existingState === SegmentState.TRANSCRIBED && input.state === SegmentState.FAILED) {
-        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
-      }
-    }
-    const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
-
-    this.sql().exec(
-      `INSERT INTO segment (recording_id, idx, device_id, start_ms, end_ms, local_digest, state, attempts, failure, transcribed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (recording_id, idx) DO UPDATE SET
-         device_id = excluded.device_id,
-         start_ms = excluded.start_ms,
-         end_ms = excluded.end_ms,
-         local_digest = excluded.local_digest,
-         state = excluded.state,
-         attempts = excluded.attempts,
-         failure = excluded.failure,
-         -- 重送已完成的段落時不覆寫原本的完成時間（excluded 是 null）。
-         transcribed_at = COALESCE(excluded.transcribed_at, segment.transcribed_at)`,
-      input.recordingId,
-      input.index,
-      input.deviceId,
-      input.startMs,
-      input.endMs,
-      input.localDigest,
-      input.state,
-      attempts,
-      input.failure,
-      input.transcribedAt,
-    );
-    return JSON.stringify(this.segmentJson(input.recordingId, input.index));
-  }
-
   async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> {
     this.authorize(ctx);
-    const recording = this.recording(recordingId);
-    const job = this.sql().exec("SELECT started_at FROM transcription_job WHERE recording_id = ?", recording).toArray()[0];
-    if (job === undefined) throw ApiError.notFound("這場錄音還沒有任何轉寫紀錄");
-    const rows = this.sql().exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recording).toArray();
-    const segments: RecordingSegment[] = rows.map((row) => this.segmentMessage(recording, row));
-    const lastIndex = rows.length === 0 ? -1 : num(rows[rows.length - 1] ?? {}, "idx");
-    const done = segments.filter((segment) => segment.state === SegmentState.TRANSCRIBED).length;
-    const skipped = segments.some((segment) => segment.state === SegmentState.SKIPPED);
-    const state =
-      segments.length > 0 && done + segments.filter((segment) => segment.state === SegmentState.SKIPPED).length === segments.length
-        ? skipped
-          ? TranscriptionJobState.PARTIAL
-          : TranscriptionJobState.COMPLETED
-        : TranscriptionJobState.ACTIVE;
-    return JSON.stringify(
-      toJson(
-        TranscriptionJobSchema,
-        create(TranscriptionJobSchema, {
-          workspaceId: this.#workspaceId,
-          recordingId: recording,
-          state,
-          segmentsTotal: lastIndex + 1,
-          segmentsDone: done,
-          startedAt: timestampFromDate(new Date(text(job, "started_at"))),
-          segments,
-        }),
-      ),
-    );
+    return getTranscriptionJson(this.sql(), this.#workspaceId, recordingId);
   }
 
-  private segmentJson(recordingId: string, index: number): JsonValue {
-    const row = this.sql()
-      .exec("SELECT * FROM segment WHERE recording_id = ? AND idx = ?", recordingId, index)
-      .toArray()[0];
-    if (row === undefined) throw ApiError.notFound("找不到這段錄音");
-    return toJson(RecordingSegmentSchema, this.segmentMessage(recordingId, row));
+  /** 票 #486：先在上傳前卡位（同 digest 重送回既有狀態，不重複送上游／扣額度）。 */
+  async claimSegmentUpload(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly startMs: number; readonly endMs: number; readonly localDigest: string; readonly draftContextJson: string }): Promise<ClaimSegmentResult> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    return claimSegmentUpload(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, deviceId: ctx.deviceId, startMs: input.startMs, endMs: input.endMs, localDigest: input.localDigest, draftContextJson: input.draftContextJson, nowIso: new Date().toISOString() });
   }
 
-  private segmentMessage(recordingId: string, row: unknown): RecordingSegment {
-    const transcribedAt = maybeText(row, "transcribed_at");
-    const failure = maybeNum(row, "failure");
-    return create(RecordingSegmentSchema, {
-      workspaceId: this.#workspaceId,
-      recordingId,
-      index: num(row, "idx"),
-      startMs: BigInt(num(row, "start_ms")),
-      endMs: BigInt(num(row, "end_ms")),
-      localDigest: text(row, "local_digest"),
-      state: num(row, "state") as SegmentState,
-      attempts: num(row, "attempts"),
-      ...(failure === null ? {} : { failure: failure as TranscriptionFailure }),
-      ...(transcribedAt === null ? {} : { transcribedAt: timestampFromDate(new Date(transcribedAt)) }),
-    });
+  async releaseSegmentClaim(ctx: WorkspaceContext, recordingId: string, index: number): Promise<void> { this.authorize(ctx); releaseSegmentClaim(this.sql(), recordingId, index); }
+
+  async completeSegmentSubmission(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly outcome: { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly quotaDay: string; readonly reservedMs: number } | { readonly ok: false; readonly failure: TranscriptionFailure } }): Promise<string> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    const json = completeSegmentSubmission(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, nowIso: new Date().toISOString(), outcome: input.outcome });
+    await this.scheduleEarliestAlarm();
+    return json;
+  }
+
+  async failSegmentClaim(ctx: WorkspaceContext, recordingId: string, index: number, failure: TranscriptionFailure): Promise<string> {
+    this.authorize(ctx);
+    const parsed = RecordingId.parse(recordingId);
+    if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
+    const json = failSegmentClaim(this.sql(), this.#workspaceId, parsed, index, failure, new Date().toISOString());
+    await this.scheduleEarliestAlarm();
+    return json;
+  }
+
+  async pullTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }
+
+  async confirmTranscription(ctx: WorkspaceContext, recordingId: string, request: { readonly draftId: string; readonly segmentIndices: readonly number[] }): Promise<string> {
+    this.authorize(ctx);
+    const json = confirmTranscriptionJson(this.sql(), recordingId, request, new Date().toISOString());
+    await this.scheduleEarliestAlarm();
+    return json;
   }
 
   // ---------------------------------------------------------------- 上游刪除待辦
@@ -934,9 +874,33 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.scheduleEarliestAlarm(retryDeadline ?? undefined);
   }
 
+  private async runAsyncTranscriptionWork(nowMs: number): Promise<void> {
+    const contextFor = (deviceIdRaw: string | null): WorkspaceContext => ({
+      workspaceId: this.#workspaceId,
+      deviceId: deviceIdRaw === null ? null : DeviceId.parse(deviceIdRaw),
+      traceId: mintTraceId(),
+      generation: this.sessionGeneration(),
+    });
+    await runAsyncTranscription({
+      sql: this.sql(),
+      workspaceId: this.#workspaceId,
+      env: this.env,
+      nowMs,
+      providers: createProviders(this.env, undefined, this.#workspaceId),
+      transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work),
+      makeContext: (deviceIdRaw) => contextFor(deviceIdRaw),
+      brandCandidates: (ctx) => this.brandCandidates(ctx),
+      dealCandidates: (ctx, brandId) => this.dealCandidates(ctx, brandId),
+      contactCandidates: (ctx, brandId) => this.contactCandidates(ctx, brandId),
+      createDraft: (ctx, input) => this.createDraft(ctx, input),
+    });
+  }
+
   private async runAlarmWork(): Promise<number | null> {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    // 票 #486：先推非同步轉錄與草稿，再處理清理與其他背景工作。
+    await this.runAsyncTranscriptionWork(nowMs);
     // 票 #222：到期先刪掉建議內容（含 mutation_claim 副本），只留下無內容的過期記號。
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
@@ -1726,10 +1690,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
-    if (earliest === null) return;
+    if (earliest === null) {
+      // 沒有任何待辦時把舊的 TTL／清理計時器收掉，避免已確認清除後還留著空跑的 alarm。
+      if (!this.#alarmRunning) {
+        const current = await this.ctx.storage.getAlarm();
+        if (current !== null) await this.ctx.storage.deleteAlarm();
+      }
+      return;
+    }
     const current = await this.ctx.storage.getAlarm();
     // 目前已有更早的喚醒時間就原樣保留（不是延後）；同一時間也重寫一次，
     // 確保在 alarm handler 執行中呼叫時，結束後不會被系統清掉。
