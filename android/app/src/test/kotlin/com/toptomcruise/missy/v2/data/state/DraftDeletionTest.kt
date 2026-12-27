@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.account.AccountData
 import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.account.TestWorkApp
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.db.beginDraftDeletion
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.draft.mutationWork
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
@@ -29,6 +30,7 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
 import com.toptomcruise.missy.v2.data.handoff.HandoffSource
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.upload.processingWork
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.draft
 import com.toptomcruise.missy.v2.fieldOwnership
 import com.toptomcruise.missy.v2.letter
@@ -500,7 +502,8 @@ class DraftDeletionTest : AccountSwitchTestBase() {
                 .addDraftIds(draft.draftId).build(),
         )
 
-        val token = requireNotNull(account.repository.deleteDraft(draft.draftId))
+        val token = "draft-delete:keep-test"
+        assertTrue(vault.beginDraftDeletion(draft.draftId, token, clock.nowMs(), clock.nowMs() + MissySnackbarTiming.UNDOABLE_MILLIS))
         assertNull(vault.draftRow(draft.draftId))
         assertTrue(vault.transcriptLines(draft.recordingId).isEmpty())
         assertTrue(vault.letters(draft.draftId).isEmpty())
@@ -522,7 +525,7 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertEquals("改過的案情", vault.dealSnapshot(dealKey)?.factsList?.single()?.text)
 
         clock.now += 3_999
-        assertTrue(account.repository.restoreDraftDeletion(token))
+        assertTrue(vault.restorePrivateDeletion(token, clock.nowMs()))
         assertNotNull(vault.draftRow(draft.draftId))
         assertEquals(draft.draftId, vault.todo(addedId)?.draftId)
         assertNotNull(vault.todo(suggestedId))
@@ -530,9 +533,10 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertTrue(vault.transcriptLines(draft.recordingId).isNotEmpty())
         assertTrue(vault.pendingCards(draft.draftId).any { it.pendingId == pendingId })
 
-        val second = requireNotNull(account.repository.deleteDraft(draft.draftId))
+        val second = "draft-delete:keep-test-2"
+        assertTrue(vault.beginDraftDeletion(draft.draftId, second, clock.nowMs(), clock.nowMs() + MissySnackbarTiming.UNDOABLE_MILLIS))
         clock.now += UNDO_MS
-        assertFalse(account.repository.restoreDraftDeletion(second))
+        assertFalse(vault.restorePrivateDeletion(second, clock.nowMs()))
         app.wake()
         app.wake()
         assertEquals(DraftDeletionScope.DRAFT_DELETION_SCOPE_DRAFT_ONLY, deletions().single().scope)
