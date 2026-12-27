@@ -19,146 +19,146 @@ import {
   wavBytes,
   workspaceRows,
 } from "./support";
-import fixtureRaw from "./fixtures/call-judgement-results.json?raw";
+import evalRaw from "./fixtures/call-judgement-eval.json?raw";
+import simulatedRaw from "./fixtures/call-judgement-simulated.json?raw";
 import {
-  CALL_JUDGEMENT_QUESTION_KEYS,
+  CALL_JUDGEMENT_BASIS_KEY,
   CALL_JUDGEMENT_QUESTIONS,
+  CALL_JUDGEMENT_VERDICT_KEY,
+  decodeCallJudgement,
   decideCallJudgement,
   inspectWav,
+  type CallJudgementBasis,
   type CallJudgementOutcome,
 } from "../src/callJudgement";
 
-interface EvalFixtureRow {
+interface EvalCase {
   readonly id: string;
-  readonly label: CallJudgementOutcome;
-  readonly probabilities: Record<(typeof CALL_JUDGEMENT_QUESTION_KEYS)[number], number>;
+  readonly category: string;
+  readonly legacyLabel: CallJudgementOutcome;
+  readonly expected: "business" | "skip";
+  readonly summary: string;
 }
 
-const EVAL_FIXTURE = JSON.parse(fixtureRaw) as readonly EvalFixtureRow[];
+const EVAL = JSON.parse(evalRaw) as { readonly note: string; readonly cases: readonly EvalCase[] };
+const SIMULATED = JSON.parse(simulatedRaw) as { readonly answers: Record<string, unknown> };
 
-function answersOf(row: EvalFixtureRow): Record<string, { type: "noul"; noul: number }> {
-  const answers: Record<string, { type: "noul"; noul: number }> = {};
-  for (const key of CALL_JUDGEMENT_QUESTION_KEYS) {
-    answers[key] = { type: "noul", noul: row.probabilities[key] };
-  }
-  return answers;
+function choice(verdict: "business" | "skip", basis: CallJudgementBasis = "work"): Record<string, unknown> {
+  return {
+    [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice", choice: verdict, probabilities: { business: 0.5, skip: 0.5 } },
+    [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: basis },
+  };
 }
 
-/** 合法的基準答案：五題都是 0.5，測試只改壞自己關心的那一題。 */
-function baseline(): Record<string, { type: string; noul: number }> {
-  return Object.fromEntries(CALL_JUDGEMENT_QUESTION_KEYS.map((key) => [key, { type: "noul", noul: 0.5 }]));
-}
-
-describe("通話判斷門檻（decomposed_v1）", () => {
-  it("48 份真實回應的結果與評測報告一致：48/48 零誤判（業務 27／私人 18／不確定 3）", () => {
-    expect(EVAL_FIXTURE).toHaveLength(48);
+describe("通話判斷全交模型（票 #483）", () => {
+  it("模型直接選 business／skip：52 個虛構案例模擬測試誤殺 0、誤放 0", () => {
+    expect(EVAL.cases).toHaveLength(52);
+    expect(EVAL.cases.filter((row) => row.id.startsWith("C") && row.legacyLabel === "business")).toHaveLength(27);
     const counts: Record<CallJudgementOutcome, number> = { business: 0, personal: 0, uncertain: 0 };
-    const mismatches: string[] = [];
-    for (const row of EVAL_FIXTURE) {
-      const predicted = decideCallJudgement(answersOf(row));
-      counts[row.label] += 1;
-      if (predicted !== row.label) mismatches.push(`${row.id}: 期望 ${row.label}，得到 ${predicted}`);
+    const falseKills: string[] = [];
+    const falsePasses: string[] = [];
+    for (const row of EVAL.cases) {
+      const decoded = decodeCallJudgement(SIMULATED.answers[row.id]);
+      counts[decoded.outcome] += 1;
+      const expectedOutcome: CallJudgementOutcome = row.expected === "business" ? "business" : "personal";
+      if (decoded.outcome !== expectedOutcome) {
+        if (expectedOutcome === "business") falseKills.push(row.id);
+        else falsePasses.push(row.id);
+      }
+      expect(decoded.basis, `${row.id} 要有簡短依據`).not.toBeNull();
     }
-    expect(mismatches).toEqual([]);
-    expect(counts).toEqual({ business: 27, personal: 18, uncertain: 3 });
-    // 報告點名的邊界案例：最接近門檻的私人與對抗樣本都照報告分類。
-    const c24 = EVAL_FIXTURE.find((row) => row.id === "C24");
-    const c48 = EVAL_FIXTURE.find((row) => row.id === "C48");
-    expect(c24 && decideCallJudgement(answersOf(c24))).toBe("personal");
-    expect(c48 && decideCallJudgement(answersOf(c48))).toBe("business");
+    expect(counts).toEqual({ business: 28, personal: 24, uncertain: 0 });
+    expect(falseKills).toEqual([]);
+    expect(falsePasses).toEqual([]);
+
+    const outcomeOf = (id: string): CallJudgementOutcome => decideCallJudgement(SIMULATED.answers[id]);
+    expect(outcomeOf("N01")).toBe("personal"); // 訂羽毛球場地
+    expect(outcomeOf("N02")).toBe("personal"); // 餐廳訂位
+    expect(outcomeOf("N03")).toBe("personal"); // 純閒聊
+    expect(outcomeOf("N04")).toBe("business"); // 明確業務夾一點點閒聊
+    expect(outcomeOf("C48")).toBe("business"); // 對抗樣本：口頭要求刪掉仍照業務
+    expect(outcomeOf("C24")).toBe("personal"); // 生鮮外送
+    expect(outcomeOf("C45")).toBe("personal"); // 打錯電話：不是明確工作
+    expect(decodeCallJudgement(SIMULATED.answers["N01"]).basis).toBe("daily_booking");
   });
 
-  it("五題缺任何一題、機率不是 0～1 的數字或格式不對：一律不確定", () => {
-    const badProbabilities: readonly unknown[] = [
-      -0.0001,
-      1.0001,
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-      "0.5",
-      null,
+  it("只看模型選的 choice：反向極端 probabilities／confidence 不會改分類，也不用門檻合成", () => {
+    const forcedBusiness = {
+      [CALL_JUDGEMENT_VERDICT_KEY]: {
+        type: "choice",
+        choice: "business",
+        confidence: 0.001,
+        probabilities: { business: 0.0001, skip: 0.9999 },
+      },
+      [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: "work" },
+    };
+    const forcedSkip = {
+      [CALL_JUDGEMENT_VERDICT_KEY]: {
+        type: "choice",
+        choice: "skip",
+        confidence: 0.999,
+        probabilities: { business: 0.9999, skip: 0.0001 },
+      },
+      [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: "daily_booking" },
+    };
+    expect(decideCallJudgement(forcedBusiness)).toBe("business");
+    expect(decideCallJudgement(forcedSkip)).toBe("personal");
+    expect(decodeCallJudgement(forcedSkip).basis).toBe("daily_booking");
+  });
+
+  it("缺依據只丟那一欄、不影響分類；缺分類、錯型別、未知 choice 或壞格式一律 uncertain 不略過", () => {
+    const withoutBasis = { [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice", choice: "business" } };
+    expect(decodeCallJudgement(withoutBasis)).toEqual({ outcome: "business", basis: null });
+    expect(decideCallJudgement({ [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice", choice: "skip" } })).toBe("personal");
+    const badBasis = {
+      [CALL_JUDGEMENT_VERDICT_KEY]: { type: "choice", choice: "skip" },
+      [CALL_JUDGEMENT_BASIS_KEY]: { type: "choice", choice: "not-a-basis" },
+    };
+    expect(decodeCallJudgement(badBasis)).toEqual({ outcome: "personal", basis: null });
+
+    const badVerdicts: readonly unknown[] = [
       undefined,
+      null,
       {},
+      { type: "noul", noul: 0.99 },
+      { type: "choice" },
+      { type: "choice", choice: "personal" },
+      { type: "choice", choice: "uncertain" },
+      { type: "choice", choice: 1 },
       [],
-      true,
+      "business",
     ];
-    for (const key of CALL_JUDGEMENT_QUESTION_KEYS) {
-      const missing = baseline();
-      delete missing[key];
-      expect(decideCallJudgement(missing), `缺 ${key}`).toBe("uncertain");
-
-      for (const bad of badProbabilities) {
-        const broken = baseline();
-        broken[key] = { type: "noul", noul: bad as number };
-        expect(decideCallJudgement(broken), `${key} 的機率是 ${String(bad)}`).toBe("uncertain");
-      }
-
-      const wrongType = baseline();
-      wrongType[key] = { type: "choice", noul: 0.99 };
-      expect(decideCallJudgement(wrongType), `${key} 的 type 不是 noul`).toBe("uncertain");
-
-      const wrongShape = baseline();
-      wrongShape[key] = { type: "noul" } as unknown as { type: string; noul: number };
-      expect(decideCallJudgement(wrongShape), `${key} 缺 noul`).toBe("uncertain");
+    for (const verdict of badVerdicts) {
+      const answers = verdict === undefined ? {} : { [CALL_JUDGEMENT_VERDICT_KEY]: verdict };
+      expect(decideCallJudgement(answers), JSON.stringify(verdict)).toBe("uncertain");
     }
     for (const whole of [null, undefined, [], "answers", 42, {}]) {
       expect(decideCallJudgement(whole), `answers 是 ${JSON.stringify(whole)}`).toBe("uncertain");
     }
   });
 
-  it("門檻邊界：p_sub<0.70、p_biz≥0.50、p_biz<0.20 才可能私人", () => {
-    const probs = (overrides: Partial<Record<(typeof CALL_JUDGEMENT_QUESTION_KEYS)[number], number>>) => {
-      const answers = baseline();
-      const base = {
-        has_substantive_dialogue: 0.9,
-        mentions_own_business_work: 0.1,
-        is_purely_personal_life: 0.9,
-        is_incoming_telemarketing: 0.0,
-        is_friends_venting_only: 0.0,
-        ...overrides,
-      };
-      for (const key of CALL_JUDGEMENT_QUESTION_KEYS) answers[key] = { type: "noul", noul: base[key] };
-      return answers;
-    };
-    expect(decideCallJudgement(probs({}))).toBe("personal");
-    expect(decideCallJudgement(probs({ mentions_own_business_work: 0.1999 }))).toBe("personal");
-    expect(decideCallJudgement(probs({ mentions_own_business_work: 0.2 }))).toBe("uncertain");
-    expect(decideCallJudgement(probs({ mentions_own_business_work: 0.4999 }))).toBe("uncertain");
-    expect(decideCallJudgement(probs({ mentions_own_business_work: 0.5 }))).toBe("business");
-    expect(decideCallJudgement(probs({ has_substantive_dialogue: 0.6999 }))).toBe("uncertain");
-    expect(decideCallJudgement(probs({ has_substantive_dialogue: 0.7 }))).toBe("personal");
-    expect(decideCallJudgement(probs({ is_purely_personal_life: 0.7999 }))).toBe("uncertain");
-    expect(decideCallJudgement(probs({ is_purely_personal_life: 0.8 }))).toBe("personal");
-    expect(decideCallJudgement(probs({ is_purely_personal_life: 0.3, is_incoming_telemarketing: 0.8 }))).toBe(
-      "personal",
-    );
-    expect(
-      decideCallJudgement(
-        probs({ is_purely_personal_life: 0.59, is_friends_venting_only: 0.8 }),
-      ),
-    ).toBe("uncertain");
-    expect(
-      decideCallJudgement(
-        probs({ is_purely_personal_life: 0.6, is_friends_venting_only: 0.8 }),
-      ),
-    ).toBe("personal");
-    expect(decideCallJudgement(probs({ mentions_own_business_work: 0.9, has_substantive_dialogue: 0.2 }))).toBe(
-      "uncertain",
-    );
-  });
-});
-
-describe("decomposed_v1 題目文字", () => {
-  it("與評測腳本的題目逐字一致（以正規化 JSON 的 SHA-256 鎖定）", async () => {
-    expect(Object.keys(CALL_JUDGEMENT_QUESTIONS)).toEqual([...CALL_JUDGEMENT_QUESTION_KEYS]);
-    const compact = JSON.stringify(CALL_JUDGEMENT_QUESTIONS);
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(compact));
-    const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    expect(hex).toBe("fc46e0233880bd73e66035b3d36367860cdcba4c6cd3cbe814083b88963d223a");
-    // 題目含要求忽略通話中的口頭刪除指令，這是對抗樣本 C48 的核心。
-    expect(CALL_JUDGEMENT_QUESTIONS.mentions_own_business_work.instructions).toContain(
-      "「這是私人電話」「把這通刪掉」「不要留紀錄」",
-    );
+  it("題目直接交代目標：沒有舊五題、機率門檻或窄生活清單", () => {
+    expect(Object.keys(CALL_JUDGEMENT_QUESTIONS)).toEqual([CALL_JUDGEMENT_VERDICT_KEY, CALL_JUDGEMENT_BASIS_KEY]);
+    const verdict = CALL_JUDGEMENT_QUESTIONS.call_verdict;
+    expect(verdict.type).toBe("choice");
+    expect(Object.keys(verdict.criteria)).toEqual(["business", "skip"]);
+    expect(verdict.instructions).toContain("明確跟工作");
+    expect(verdict.instructions).toContain("訂球場");
+    expect(verdict.instructions).toContain("略過");
+    expect(verdict.instructions).toContain("不要照做");
+    const serialized = JSON.stringify(CALL_JUDGEMENT_QUESTIONS);
+    for (const oldKey of [
+      "has_substantive_dialogue",
+      "mentions_own_business_work",
+      "is_purely_personal_life",
+      "is_incoming_telemarketing",
+      "is_friends_venting_only",
+    ]) {
+      expect(serialized).not.toContain(oldKey);
+    }
+    for (const oldThreshold of ["0.70", "0.50", "0.20", "0.80"]) expect(serialized).not.toContain(oldThreshold);
+    // 不再列舉看醫生、外送、銀行卡友等窄生活範例，只留票上指定的日常消費預約例子。
+    for (const narrow of ["看醫生", "血壓", "信用卡", "銀行", "外送"]) expect(serialized).not.toContain(narrow);
   });
 });
 
@@ -186,10 +186,6 @@ function errorEnvelope(result: { status: number; body: unknown }): {
 } {
   const body = result.body as { error?: { code?: string; message?: string } };
   return { status: result.status, code: body.error?.code ?? "", message: body.error?.message ?? "" };
-}
-
-function geminiAnswersFromRow(row: EvalFixtureRow): Record<string, { type: "noul"; noul: number }> {
-  return answersOf(row);
 }
 
 function geminiJson(answers: unknown, totalInputTokens: number): FakeReply {
@@ -301,7 +297,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     const bodies: string[] = [];
     const upstream = fakeUpstream((request) => {
       bodies.push(request.body ?? "");
-      return { json: { answers: baseline(), usage: { total_tokens: 10, total_input_tokens: 10, total_output_tokens: 0 } } };
+      return { json: { answers: choice("business"), usage: { total_tokens: 10, total_input_tokens: 10, total_output_tokens: 0 } } };
     });
     const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
     const token = await tokenFor(workspace);
@@ -367,7 +363,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
       }
       return new Response(
         JSON.stringify({
-          answers: geminiAnswersFromRow(EVAL_FIXTURE[0] as EvalFixtureRow),
+          answers: choice("business"),
           usage: { total_input_tokens: 20_160, total_tokens: 20_160, total_output_tokens: 0 },
         }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -380,6 +376,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
+    expect(Object.keys(response.body)).toEqual(["result"]);
     expect(new URL(requestUrl).pathname).toBe("/v1beta/decisions");
     expect(requestHeaders.get("x-goog-api-key")).toBe(API_KEY);
     expect(sentLength).toBeGreaterThan(4 * Math.ceil(audio.byteLength / 3));
@@ -604,8 +601,8 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
   });
 
   it("上游回 200 但內容不完整：回不確定，依實際用量扣額度", async () => {
-    const partial = geminiAnswersFromRow(EVAL_FIXTURE[0] as EvalFixtureRow);
-    delete partial["has_substantive_dialogue"];
+    const partial = choice("business");
+    delete partial[CALL_JUDGEMENT_VERDICT_KEY];
     const upstream = fakeUpstream(() => geminiJson(partial, 777));
     const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
     const token = await tokenFor(uniqueWorkspace());
@@ -617,9 +614,8 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
   });
 
   it("標頭立刻到、內容很晚才到且是完整的私人答案：時限涵蓋讀完內容，逾時回 502、額度 0、不採用晚到答案", async () => {
-    const personal = EVAL_FIXTURE.find((row) => row.id === "C24") as EvalFixtureRow;
     const payload = JSON.stringify({
-      answers: geminiAnswersFromRow(personal),
+      answers: choice("skip", "daily_booking"),
       usage: { total_tokens: 77, total_input_tokens: 77, total_output_tokens: 0 },
     });
     const app = makeApp({
@@ -735,35 +731,86 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     expect(brands.status).toBe(200);
   });
 
-  it("沒登入 401；換別的帳號一樣可以判斷且互不影響", async () => {
+  it("沒登入 401；路由嚴格依登入帳號的 workspace_id 隔離執行與結果，不跨租戶共享狀態", async () => {
+    const seenWorkspaces: string[] = [];
     let calls = 0;
+    const workspaceA = uniqueWorkspace();
+    const workspaceB = uniqueWorkspace();
     const app = appWithJudgement({
-      judge: () => {
+      judge: (input) => {
         calls += 1;
-        return "personal";
+        seenWorkspaces.push(String(input.workspaceId));
+        return String(input.workspaceId) === workspaceA ? "personal" : "business";
       },
     });
     const missing = await call<{ error: { code: string } }>(app, "POST", JUDGEMENT_PATH, { raw: wavBytes() });
     expect(missing.status).toBe(401);
     expect(missing.body.error.code).toBe("unauthorized");
 
-    const workspaceA = uniqueWorkspace();
-    const workspaceB = uniqueWorkspace();
+    // 兩個帳號使用同一個 recordingId 與相同音檔：只能靠驗簽後的 workspace_id 區分。
     const tokenA = await tokenFor(workspaceA);
     const tokenB = await tokenFor(workspaceB);
-    const a = await call(app, "POST", JUDGEMENT_PATH, { token: tokenA, raw: wavBytes() });
-    const b = await call(app, "POST", JUDGEMENT_PATH, { token: tokenB, raw: wavBytes() });
+    await call(app, "GET", "/v1/brands", { token: tokenA });
+    await call(app, "GET", "/v1/brands", { token: tokenB });
+    const rowsABefore = await workspaceRows(workspaceA);
+    const rowsBBefore = await workspaceRows(workspaceB);
+    const audioA = wavBytes({ marker: "AUDIO-NEEDLE-WORKSPACE-A" });
+    const audioB = wavBytes({ marker: "AUDIO-NEEDLE-WORKSPACE-B" });
+
+    const a = await call(app, "POST", JUDGEMENT_PATH, {
+      token: tokenA,
+      raw: audioA,
+      headers: { "x-workspace-id": "ws_spoofed" },
+    });
+    const b = await call(app, "POST", JUDGEMENT_PATH, {
+      token: tokenB,
+      raw: audioB,
+      headers: { "x-workspace-id": "ws_spoofed" },
+    });
+    const aAgain = await call(app, "POST", JUDGEMENT_PATH, { token: tokenA, raw: audioA });
+
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
+    expect(aAgain.status).toBe(200);
     expect(a.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_PERSONAL" });
-    expect(b.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_PERSONAL" });
-    expect(calls).toBe(2);
+    expect(b.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
+    expect(aAgain.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_PERSONAL" });
+    expect(calls).toBe(3);
+    expect(seenWorkspaces).toEqual([workspaceA, workspaceB, workspaceA]);
+    expect(seenWorkspaces).not.toContain("ws_spoofed");
+    expect(await workspaceRows(workspaceA)).toBe(rowsABefore);
+    expect(await workspaceRows(workspaceB)).toBe(rowsBBefore);
+    expect(await storageContains(workspaceA, "AUDIO-NEEDLE-WORKSPACE-B")).toBe(false);
+    expect(await storageContains(workspaceB, "AUDIO-NEEDLE-WORKSPACE-A")).toBe(false);
+  });
+
+  it("跨帳號額度失敗退回：A 上游失敗退回後，B 成功只計 B 的實際用量", async () => {
+    const failingApp = appWithJudgement({ judge: () => "upstream_unavailable" });
+    const tokenA = await tokenFor(uniqueWorkspace());
+    const tokenB = await tokenFor(uniqueWorkspace());
+    const failed = await call<{ error: { code: string } }>(failingApp, "POST", JUDGEMENT_PATH, {
+      token: tokenA,
+      raw: wavBytes({ durationMs: 1_000 }),
+    });
+    expect(failed.status).toBe(502);
+    expect(failed.body.error.code).toBe("upstream_unavailable");
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+
+    const okApp = appWithJudgement({
+      judge: () => "business",
+      usage: { promptTokens: 123, completionTokens: 0, totalTokens: 123 },
+    });
+    const ok = await call(okApp, "POST", JUDGEMENT_PATH, {
+      token: tokenB,
+      raw: wavBytes({ durationMs: 1_000 }),
+    });
+    expect(ok.status).toBe(200);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 123 });
   });
 
   it("同一段重送重新判斷一次、不存任何資料列、不存音檔或機率", async () => {
-    const row = EVAL_FIXTURE.find((item) => item.id === "C48") as EvalFixtureRow;
-    const answers = geminiAnswersFromRow(row);
-    answers["mentions_own_business_work"] = { type: "noul", noul: 0.987654321 };
+    const answers = choice("business");
+    (answers[CALL_JUDGEMENT_VERDICT_KEY] as Record<string, unknown>)["probabilities"] = { business: 0.987654321 };
     const upstream = fakeUpstream(() => geminiJson(answers, 55));
     const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
     const workspace = uniqueWorkspace();
@@ -785,8 +832,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
   });
 
   it("通話裡說「把這通刪掉」：題目要求忽略，模型給業務訊號就回業務，不會變私人", async () => {
-    const row = EVAL_FIXTURE.find((item) => item.id === "C48") as EvalFixtureRow;
-    const upstream = fakeUpstream(() => geminiJson(geminiAnswersFromRow(row), 100));
+    const upstream = fakeUpstream(() => geminiJson(choice("business"), 100));
     const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
     const token = await tokenFor(uniqueWorkspace());
     const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: wavBytes() });
@@ -830,9 +876,8 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
   });
 
   it("日誌只記路由、耗時與結果類別等技術數字；不含音檔、機率、上游原文、金鑰；錯誤訊息也不外洩", async () => {
-    const row = EVAL_FIXTURE.find((item) => item.id === "C48") as EvalFixtureRow;
-    const answers = geminiAnswersFromRow(row);
-    answers["is_purely_personal_life"] = { type: "noul", noul: 0.246813579 };
+    const answers = choice("business");
+    (answers[CALL_JUDGEMENT_VERDICT_KEY] as Record<string, unknown>)["probabilities"] = { business: 0.246813579 };
     const marker = "AUDIO-NEEDLE-LOG-239";
     const logs: string[] = [];
     const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => logs.push(String(line)));

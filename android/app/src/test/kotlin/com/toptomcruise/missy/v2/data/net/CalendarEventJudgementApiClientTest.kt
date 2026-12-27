@@ -167,7 +167,7 @@ class CalendarEventJudgementApiClientTest {
 
     @Test
     fun `總期限是 20 秒，讀取逾時標成逾時而不是一般沒網路`() {
-        assertEquals(20_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
+        assertEquals(20_000L, ApiClient.CALENDAR_EVENT_JUDGEMENT_DEADLINE_MS)
         val fastTimeout = ApiClient.defaultHttp().newBuilder()
             .readTimeout(100, TimeUnit.MILLISECONDS)
             .build()

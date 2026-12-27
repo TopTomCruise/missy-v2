@@ -7,21 +7,23 @@ import java.nio.ByteOrder
 
 /**
  * 判斷端點只收手機自己寫出的 WAV 形狀（PR #249）：PCM、16 kHz、單聲道、16-bit，
- * 檔長剛好等於 44-byte 標頭加 data，RIFF 與 data 大小都與實際長度一致，最多 10 分鐘。
+ * 檔長剛好等於 44-byte 標頭加 data，RIFF 與 data 大小都與實際長度一致。
  * 不在手機上另轉檔；不符合的整段不送。
- * 票 #385：只送第一段的開頭 [SEND_MS]，超過的部分裁掉並重寫兩個大小欄位；原檔不動。
+ * 票 #385／#483：只送第一段的開頭 [SEND_MS]，超過的部分裁掉並重寫兩個大小欄位；原檔不動。
+ * 1–2 小時的單段通話也只看標頭與開頭 3 分鐘，不把整份檔案讀進記憶體，也不當壞檔放行。
  */
 object CallJudgementAudio {
-    const val MAX_BYTES = 25L * 1024 * 1024
-    const val MAX_MS = 600_000L
     const val SEND_MS = 180_000L
     private const val HEADER_BYTES = 44
     private const val BYTE_RATE = 32_000L
+    private const val MAX_U32 = 0xffffffffL
 
     fun read(file: File): ByteArray? {
         if (!file.isFile) return null
         val length = file.length()
-        if (length < HEADER_BYTES || length > MAX_BYTES) return null
+        if (length < HEADER_BYTES) return null
+        val dataBytes = length - HEADER_BYTES
+        if (dataBytes <= 0 || dataBytes % 2L != 0L || dataBytes > MAX_U32 || length - 8 > MAX_U32) return null
         val header = ByteArray(HEADER_BYTES)
         try {
             file.inputStream().use { input ->
@@ -48,12 +50,10 @@ object CallJudgementAudio {
         if (u32(28) != BYTE_RATE) return null
         if (buffer.getShort(32).toInt() != 2) return null
         if (buffer.getShort(34).toInt() != 16) return null
-        val dataBytes = length - HEADER_BYTES
-        if (dataBytes <= 0 || dataBytes % 2L != 0L) return null
         if (u32(40) != dataBytes) return null
         if (u32(4) != length - 8) return null
         val durationMs = dataBytes * 1000 / BYTE_RATE
-        if (durationMs <= 0 || durationMs > MAX_MS) return null
+        if (durationMs <= 0) return null
         val sendBytes = minOf(dataBytes, SEND_MS * BYTE_RATE / 1000).toInt()
         return try {
             val audio = ByteArray(HEADER_BYTES + sendBytes)

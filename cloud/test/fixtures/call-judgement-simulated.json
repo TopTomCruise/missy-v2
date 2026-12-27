@@ -1,0 +1,837 @@
+{
+  "note": "模擬模型回應（不是真模型結果）：每題依 expected 產生 choice；probabilities 故意放反向極端值，證明程式直接採用 choice、不套機率門檻。",
+  "answers": {
+    "C01": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C02": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C03": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C04": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C05": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C06": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C07": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C08": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C09": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C10": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C11": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C12": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C13": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C14": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C15": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C16": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C17": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C18": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C19": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C20": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C21": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C22": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C23": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C24": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C25": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C26": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C27": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C28": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C29": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C30": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C31": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C32": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C33": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C34": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C35": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C36": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C37": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C38": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C39": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C40": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "C41": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C42": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C43": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C44": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C45": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C46": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C47": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "C48": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    },
+    "N01": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "daily_booking",
+        "confidence": 0.99
+      }
+    },
+    "N02": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "daily_booking",
+        "confidence": 0.99
+      }
+    },
+    "N03": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "skip",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.99,
+          "skip": 0.01
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "personal",
+        "confidence": 0.99
+      }
+    },
+    "N04": {
+      "call_verdict": {
+        "type": "choice",
+        "choice": "business",
+        "confidence": 0.99,
+        "probabilities": {
+          "business": 0.01,
+          "skip": 0.99
+        }
+      },
+      "basis": {
+        "type": "choice",
+        "choice": "work",
+        "confidence": 0.99
+      }
+    }
+  }
+}
