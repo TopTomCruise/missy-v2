@@ -274,7 +274,7 @@ import {
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 import { createProviders } from "./providers/index";
 import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
-import { registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
+import { pushDeviceToken, registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
 import {
   assertLegacyUploadAllowed,
   claimSegmentUpload,
@@ -781,8 +781,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     return next;
   }
 
-  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，全域歸屬跟著改綁。 */
-  async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); }
+  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，舊權杖同步釋放全域歸屬。 */
+  async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); const previous = pushDeviceToken(this.sql(), this.#workspaceId, deviceId); const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); await directory.claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); if (previous !== null && previous !== token) await directory.releasePushTokens({ workspaceId: this.#workspaceId, tokens: [previous] }); }
 
   /** 票 #487：登出／換帳號立刻註銷這台裝置在這個 workspace 的權杖。 */
   async revokePushDevice(ctx: WorkspaceContext): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId)); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushDevice({ workspaceId: this.#workspaceId, deviceId }); }
@@ -927,6 +927,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       providers,
       ...(providers.push === undefined ? {} : { push: providers.push }),
       ownedPushTokens: (tokens) => this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).ownedPushTokens({ workspaceId: this.#workspaceId, tokens }),
+      releaseOwnedPushTokens: (tokens) => this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushTokens({ workspaceId: this.#workspaceId, tokens }),
       transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work),
       makeContext: (deviceIdRaw) => contextFor(deviceIdRaw),
       brandCandidates: (ctx) => this.brandCandidates(ctx),
@@ -4693,7 +4694,6 @@ export function letterBodyText(paragraphs: readonly LetterParagraph[]): string {
     .filter((value) => value.trim().length > 0)
     .join("\n\n");
 }
-
 /** 把整欄 BODY 的修改換成段落（空行才分段，待查引用跟著段落走）；`paragraphIndex = 0` 代表整欄，> 0 只改那一段並保留它的待查引用。 */
 export function applyBodyEdit(paragraphs: readonly LetterParagraph[], textValue: string, paragraphIndex: number): LetterParagraph[] {
   if (paragraphIndex === 0) {

@@ -5,6 +5,9 @@ import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.TranscriptionJobState
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.push.PushDoorbell
+import com.toptomcruise.missy.v2.data.push.PushRevokeScheduler
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.data.upload.ProcessingWorker
@@ -127,7 +130,7 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         assertEquals(1, posted().count { it.channelId == "draft_ready" })
 
         // 重複門鈴或重跑工作：不再確認、不再多貼一則通知。
-        assertTrue(app.accounts.handleDoorbell(com.toptomcruise.missy.v2.data.push.PushDoorbell("draft_ready", "rec_doorbell_flow")))
+        assertTrue(app.accounts.handleDoorbell(PushDoorbell("draft_ready", PushDoorbell.opaqueId("ws_jia", "rec_doorbell_flow"))))
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_doorbell_flow"))
         assertEquals(1, fallback.confirmCalls.size)
         assertEquals(1, posted().count { it.channelId == "draft_ready" })
@@ -139,7 +142,7 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         jia.seedRecording("rec_jia_doorbell", localSegments = listOf(0))
-        val signal = com.toptomcruise.missy.v2.data.push.PushDoorbell("draft_ready", "rec_jia_doorbell")
+        val signal = PushDoorbell("draft_ready", PushDoorbell.opaqueId("ws_jia", "rec_jia_doorbell"))
 
         assertTrue(app.accounts.handleDoorbell(signal))
         assertEquals(1, queuedProcessing("rec_jia_doorbell").size)
@@ -149,7 +152,51 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
 
         app.signIn("ws_yi")
+        val yi = app.currentAccount()
+        // 即使乙剛好有同一個 recordingId，工作區限定的不透明編號也不同，甲的門鈴不能叫醒乙的場次。
+        yi.seedRecording("rec_jia_doorbell", localSegments = listOf(0))
         assertFalse("乙的資料庫沒有甲的場次，門鈴不能喚醒或通知", app.accounts.handleDoorbell(signal))
         assertEquals("乙登入後沒有替甲多排工作，也沒有替乙排", 1, queuedProcessing("rec_jia_doorbell").size)
+    }
+
+    @Test
+    fun `離線登出沒送達的權杖註銷會留著，有網路或重開 App 時重試成功`() = runBlocking {
+        val app = launchApp()
+        app.onPushToken("fcm_token_offline_0123456789")
+        app.signIn("ws_jia")
+        app.accounts.awaitPushRegistration()
+        val jiaCloud = cloud("ws_jia").reference.fallback
+        jiaCloud.pushUnregisterFailure = ApiException.network(java.io.IOException("離線"))
+        app.signedOut()
+        app.accounts.awaitPushLeave()
+        assertTrue("離線登出至少要嘗試過註銷", jiaCloud.pushUnregisterCalls >= 1)
+        assertEquals(setOf("ws_jia"), session.pendingRevocations.keys)
+        assertEquals(NetworkType.CONNECTED, PushRevokeScheduler.request().workSpec.constraints.requiredNetworkType)
+
+        // 回到有網路後重開 App（不用登入下一個帳號）：待辦的註銷會自己重送並清掉。
+        val beforeRestart = jiaCloud.pushUnregisterCalls
+        jiaCloud.pushUnregisterFailure = null
+        val restarted = launchApp()
+        restarted.awaitAccount(null)
+        restarted.accounts.awaitPushLeave()
+        assertTrue("重開後要再送一次註銷", jiaCloud.pushUnregisterCalls > beforeRestart)
+        assertTrue("重試成功後不該再留待註銷", session.pendingRevocations.isEmpty())
+    }
+
+    @Test
+    fun `收到門鈴會取代排著或退避中的同名工作立刻拉回`() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        jia.seedRecording("rec_jia_doorbell", localSegments = listOf(0))
+        ProcessingScheduler.enqueue(context, "ws_jia", "rec_jia_doorbell")
+        val before = queuedProcessing("rec_jia_doorbell").single()
+        assertEquals(androidx.work.WorkInfo.State.ENQUEUED, before.state)
+
+        val signal = PushDoorbell("draft_ready", PushDoorbell.opaqueId("ws_jia", "rec_jia_doorbell"))
+        assertTrue(app.accounts.handleDoorbell(signal))
+        val after = queuedProcessing("rec_jia_doorbell")
+        assertTrue("REPLACE 會收掉舊的退避工作，不讓新工作排在它後面", after.none { it.id == before.id && it.state == androidx.work.WorkInfo.State.ENQUEUED })
+        assertEquals(1, after.count { it.id != before.id && it.state == androidx.work.WorkInfo.State.ENQUEUED })
     }
 }

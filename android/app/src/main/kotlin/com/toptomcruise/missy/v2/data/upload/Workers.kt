@@ -41,6 +41,11 @@ object ProcessingScheduler {
         enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.KEEP)
     }
 
+    /** 票 #487：收到 FCM 門鈴時立刻拉回；取代同名排著或退避中的舊工作，不能排在它後面多等 30 秒。 */
+    fun enqueueDoorbell(context: Context, workspaceId: String, recordingId: String) {
+        enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.REPLACE)
+    }
+
     private fun enqueue(
         context: Context,
         workspaceId: String,

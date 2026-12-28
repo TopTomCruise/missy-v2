@@ -4,9 +4,12 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { createFakeProviders, type FakeProviders, type Providers } from "../src/providers/index";
 import { createFakePushClient, type FakePushClient } from "../src/providers/fcm";
+import { doorbellOpaqueId } from "../src/push";
+import { WorkspaceId } from "../src/ids";
 import { call, makeApp, pullTranscription, quotaUsage, resetGlobalUsage, runWorkspaceAlarm, storageContains, tokenFor, uniqueWorkspace, type TestApp } from "./support";
 
 const RECORDING = "rec_doorbell_20261228";
+const opaque = (workspace: string, recordingId: string) => doorbellOpaqueId(WorkspaceId.trust(workspace), recordingId);
 const SECRET = "林經理-晴禾選品-九萬八-逐字稿機密";
 const DRAFT_HEADERS = {
   "x-recording-started-at": String(Date.parse("2026-12-28T06:00:00.000Z")),
@@ -68,7 +71,10 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     const callRecord = push.calls[0]!;
     expect(callRecord.workspaceId).toBe(workspace);
     expect(callRecord.token).toBe("fcm_token_device_a_0123456789");
-    expect(callRecord.signal).toEqual({ event: "draft_ready", id: RECORDING });
+    const expectedId = await opaque(workspace, RECORDING);
+    expect(callRecord.signal).toEqual({ event: "draft_ready", id: expectedId });
+    expect(expectedId).toMatch(/^[0-9a-f]{64}$/);
+    expect(await opaque("ws_test", "rec_1")).toBe("e00622621d64fec0bbaf85b3d8ed24c8c253858b982e90a0de1852216d5ec37f");
     expect(Object.keys(callRecord.signal).sort()).toEqual(["event", "id"]);
     const payload = JSON.stringify(callRecord.signal);
     for (const secret of [SECRET, "林經理", "晴禾", "九萬八", "逐字稿", "draft_qinghe"]) {
@@ -109,7 +115,8 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     const recording2 = "rec_doorbell_next";
     await upload(app, tokenB, recording2);
     await runWorkspaceAlarm(workspace);
-    expect(push.calls.filter((item) => item.signal.id === recording2).map((item) => item.token)).toEqual([
+    const secondId = await opaque(workspace, recording2);
+    expect(push.calls.filter((item) => item.signal.id === secondId).map((item) => item.token)).toEqual([
       "fcm_token_phone_b_0123456789",
     ]);
   });
@@ -132,7 +139,8 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     await upload(app, tokenB, "rec_after_logout");
     expect((await call(app, "POST", "/v1/session/logout-all", { token: tokenB })).status).toBe(204);
     await runWorkspaceAlarm(workspace);
-    expect(push.calls.filter((item) => item.signal.id === "rec_after_logout")).toEqual([]);
+    const afterLogoutId = await opaque(workspace, "rec_after_logout");
+    expect(push.calls.filter((item) => item.signal.id === afterLogoutId)).toEqual([]);
   });
 
   it("跨工作區隔離：A 登記的權杖不會收到 B 工作區的門鈴；同權杖轉到 B 前先撤銷 A", async () => {
@@ -151,17 +159,20 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     await register(app, tokenB, "fcm_token_shared_device_0123456789");
     await upload(app, tokenA, "rec_workspace_a_after_switch");
     await runWorkspaceAlarm(workspaceA);
-    expect(push.calls.filter((item) => item.signal.id === "rec_workspace_a_after_switch")).toEqual([]);
+    const afterSwitchAId = await opaque(workspaceA, "rec_workspace_a_after_switch");
+    expect(push.calls.filter((item) => item.signal.id === afterSwitchAId)).toEqual([]);
     await upload(app, tokenB, "rec_workspace_b_after_switch");
     await runWorkspaceAlarm(workspaceB);
+    const afterSwitchBId = await opaque(workspaceB, "rec_workspace_b_after_switch");
     expect(push.calls.map((item) => `${item.workspaceId}:${item.signal.id}`)).toEqual([
-      `${workspaceB}:rec_workspace_b_after_switch`,
+      `${workspaceB}:${afterSwitchBId}`,
     ]);
     // 明確註銷 B 後，B 也不再推這支權杖。
     expect((await call(app, "DELETE", "/v1/push/devices", { token: tokenB })).status).toBe(204);
     await upload(app, tokenB, "rec_workspace_b_revoked");
     await runWorkspaceAlarm(workspaceB);
-    expect(push.calls.filter((item) => item.signal.id === "rec_workspace_b_revoked")).toEqual([]);
+    const revokedBId = await opaque(workspaceB, "rec_workspace_b_revoked");
+    expect(push.calls.filter((item) => item.signal.id === revokedBId)).toEqual([]);
   });
 
   it("權杖格式錯誤、缺少裝置 id 都拒絕，且不寫入任何權杖", async () => {
@@ -251,7 +262,7 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
       expect(retried.body.transcripts).toHaveLength(1);
       expect(draftCalls).toBe(1);
       expect(push.calls).toHaveLength(1);
-      expect(push.calls[0]?.signal).toEqual({ event: "draft_ready", id: RECORDING });
+      expect(push.calls[0]?.signal).toEqual({ event: "draft_ready", id: await opaque(workspace, RECORDING) });
 
       // 重按一次不再多跑模型、不多扣款、不多送門鈴。
       const replay = await call<{ state: string; draftId?: string }>(
@@ -284,5 +295,60 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     expect(ready.body.draftId).toBe("draft_doorbell_20261228");
     await runWorkspaceAlarm(workspace);
     expect(push.calls).toHaveLength(1);
+  });
+
+  it("審查回歸：客戶端可控的 recordingId 不會原樣進 FCM（工作區限定不透明編號）", async () => {
+    const workspace = uniqueWorkspace("ws_private");
+    const token = await tokenFor(workspace);
+    const { app, push } = pushApp();
+    await register(app, token, "fcm_token_private_0123456789");
+    await upload(app, token, "rec_0900000000");
+    await runWorkspaceAlarm(workspace);
+    expect(push.calls).toHaveLength(1);
+    const signal = push.calls[0]!.signal;
+    expect(signal.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(signal)).not.toContain("0900000000");
+    expect(signal.id).toBe(await opaque(workspace, "rec_0900000000"));
+    // 同一 recordingId 在另一個 workspace 會得到不同不透明編號。
+    const other = uniqueWorkspace("ws_private_other");
+    expect(await opaque(other, "rec_0900000000")).not.toBe(signal.id);
+  });
+
+  it("審查回歸：多裝置發送途中第二台改綁 B，A 不再送給第二台（每台送前重驗）", async () => {
+    const workspaceA = uniqueWorkspace("ws_old");
+    const workspaceB = uniqueWorkspace("ws_new");
+    const first = await tokenFor(workspaceA, "device_a");
+    const second = await tokenFor(workspaceA, "device_b");
+    const next = await tokenFor(workspaceB, "device_b");
+    const { app, push } = pushApp();
+    await register(app, first, "fake_a");
+    await register(app, second, "fake_b");
+    const send = push.send.bind(push);
+    let switched = false;
+    push.send = async (input) => {
+      if (input.token === "fake_a") {
+        await register(app, next, "fake_b");
+        switched = true;
+      }
+      return send(input);
+    };
+    await upload(app, first);
+    await runWorkspaceAlarm(workspaceA);
+    expect(switched).toBe(true);
+    expect(push.calls.map((item) => item.token)).toEqual(["fake_a"]);
+  });
+
+  it("審查回歸：權杖輪替與失效清理會同步釋放 Directory 歸屬", async () => {
+    const workspace = uniqueWorkspace("ws_cleanup");
+    const token = await tokenFor(workspace);
+    const { app, push } = pushApp();
+    await register(app, token, "fake_old");
+    await register(app, token, "fake_invalid");
+    push.invalidTokens.add("fake_invalid");
+    await upload(app, token);
+    await runWorkspaceAlarm(workspace);
+    expect(push.calls.map((item) => item.token)).toEqual(["fake_invalid"]);
+    const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+    expect(await directory.ownedPushTokens({ workspaceId: WorkspaceId.trust(workspace), tokens: ["fake_old", "fake_invalid"] })).toEqual([]);
   });
 });

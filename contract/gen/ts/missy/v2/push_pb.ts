@@ -72,8 +72,9 @@ export const RegisterPushDeviceResponseSchema: GenMessage<RegisterPushDeviceResp
   messageDesc(file_missy_v2_push, 2);
 
 /**
- * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與不透明編號兩個欄位，
- * 不含客戶、品牌、摘要或逐字稿文字；欄位名與 FCM data key 完全一致。
+ * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號
+ * （SHA-256("missy.doorbell.v1\n" + workspace_id + "\n" + recording_id) 十六進位）兩個欄位，
+ * 不含客戶、品牌、摘要、逐字稿或客戶端可控的原始編號；欄位名與 FCM data key 完全一致。
  *
  * @generated from message missy.v2.PushDoorbell
  */

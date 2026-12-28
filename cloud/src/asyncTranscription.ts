@@ -99,6 +99,7 @@ export interface AsyncRunDeps {
   /** 票 #487：草稿完成後的無內容門鈴；undefined 或未設定憑據時不送。 */
   readonly push?: PushClient;
   readonly ownedPushTokens?: (tokens: readonly string[]) => Promise<readonly string[]>;
+  readonly releaseOwnedPushTokens?: (tokens: readonly string[]) => Promise<void>;
 }
 
 async function settleAudio(deps: AsyncRunDeps, day: string, reservedMs: number, actualMs: number | null): Promise<void> {
@@ -608,6 +609,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
           ...(deps.push === undefined ? {} : { push: deps.push }),
           ...(deps.ownedPushTokens === undefined ? {} : { ownedTokens: deps.ownedPushTokens }),
+          ...(deps.releaseOwnedPushTokens === undefined ? {} : { releaseOwnedTokens: deps.releaseOwnedPushTokens }),
         });
       }
     } catch {

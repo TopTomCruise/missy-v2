@@ -34,6 +34,13 @@ export function registerPushDevice(
   );
 }
 
+export function pushDeviceToken(sql: SqlExecutor, workspaceId: WorkspaceId, deviceId: string): string | null {
+  const row = sql
+    .exec("SELECT token FROM push_device WHERE workspace_id = ? AND device_id = ?", workspaceId, deviceId)
+    .toArray()[0] as Record<string, unknown> | undefined;
+  return row === undefined ? null : text(row, "token");
+}
+
 export function revokePushDevice(sql: SqlExecutor, workspaceId: WorkspaceId, deviceId: string): void {
   sql.exec("DELETE FROM push_device WHERE workspace_id = ? AND device_id = ?", workspaceId, deviceId);
 }

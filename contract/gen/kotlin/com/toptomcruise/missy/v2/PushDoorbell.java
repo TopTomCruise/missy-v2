@@ -7,8 +7,9 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與不透明編號兩個欄位，
- * 不含客戶、品牌、摘要或逐字稿文字；欄位名與 FCM data key 完全一致。
+ * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號
+ * （SHA-256("missy.doorbell.v1&#92;n" + workspace_id + "&#92;n" + recording_id) 十六進位）兩個欄位，
+ * 不含客戶、品牌、摘要、逐字稿或客戶端可控的原始編號；欄位名與 FCM data key 完全一致。
  * </pre>
  *
  * Protobuf type {@code missy.v2.PushDoorbell}
@@ -296,8 +297,9 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與不透明編號兩個欄位，
-   * 不含客戶、品牌、摘要或逐字稿文字；欄位名與 FCM data key 完全一致。
+   * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號
+   * （SHA-256("missy.doorbell.v1&#92;n" + workspace_id + "&#92;n" + recording_id) 十六進位）兩個欄位，
+   * 不含客戶、品牌、摘要、逐字稿或客戶端可控的原始編號；欄位名與 FCM data key 完全一致。
    * </pre>
    *
    * Protobuf type {@code missy.v2.PushDoorbell}

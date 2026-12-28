@@ -120,6 +120,9 @@ class AppContainer(
             api = apiFor,
             callSkipMode = callSkipMode,
             pushToken = { pushTokens.token() },
+            pendingPushRevocations = { session.pendingPushRevocations() },
+            savePendingPushRevocation = { workspaceId, token -> session.savePendingPushRevocation(workspaceId, token) },
+            clearPendingPushRevocation = { workspaceId, token -> session.clearPendingPushRevocation(workspaceId, token) },
             reminders = { vault, repository ->
                 val prepSettings = com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault)
                 DueReminderCoordinator(

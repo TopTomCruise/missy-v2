@@ -8,17 +8,20 @@ import org.junit.jupiter.api.Test
 class PushDoorbellTest {
     @Test
     fun `只接受事件類型與不透明編號兩個欄位`() {
+        val id = PushDoorbell.opaqueId("ws_test", "rec_1")
+        assertEquals("e00622621d64fec0bbaf85b3d8ed24c8c253858b982e90a0de1852216d5ec37f", id)
         assertEquals(
-            PushDoorbell("draft_ready", "rec_20261228_abc"),
-            PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_20261228_abc")),
+            PushDoorbell("draft_ready", id),
+            PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to id)),
         )
-        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_1", "brand" to "晴禾")))
-        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_1", "title" to "林經理")))
-        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_1", "body" to "摘要")))
-        assertNull(PushDoorbell.parse(mapOf("event" to "other_event", "id" to "rec_1")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to id, "brand" to "晴禾")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to id, "title" to "林經理")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to id, "body" to "摘要")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "other_event", "id" to id)))
         assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready")))
         assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_0900000000")))
         assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "有中文")))
-        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "rec_1 ")))
+        assertNull(PushDoorbell.parse(mapOf("event" to "draft_ready", "id" to "$id ")))
     }
 }
