@@ -506,7 +506,7 @@
         "deal_id": "deal_qinghe_wudian",
         "todo_deals": [
           {
-            "contains": "五店開店",
+            "contains": "開店時程",
             "deal_id": "deal_qinghe_wudian"
           },
           {

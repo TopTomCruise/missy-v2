@@ -255,6 +255,7 @@ function scoreCase(item, plan, brands, deals) {
   }
   const todos = plan.todos ?? [];
   const matched = new Set();
+  const matchedByDeal = new Set();
   const todoResults = [];
   const fallbackDeal = effectiveDeal(plan.dealId ?? "");
   const todoDeal = (todo) => {
@@ -270,8 +271,14 @@ function scoreCase(item, plan, brands, deals) {
       todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual: null, raw: null, text: null });
       continue;
     }
-    matched.add(index);
     const todo = todos[index];
+    if (expected.deal_id === null && matchedByDeal.has(index)) {
+      missedAmbiguous.push(`待辦「${expected.contains}」併入其他商機待辦，沒有單獨留下來問`);
+      todoResults.push({ contains: expected.contains, expected: null, actual: null, raw: null, text: todo.text ?? "", merged: true });
+      continue;
+    }
+    matched.add(index);
+    if (expected.deal_id !== null) matchedByDeal.add(index);
     const { actual, raw, missing } = todoDeal(todo);
     todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual, raw, text: todo.text ?? "" });
     if (expected.deal_id === null) {
