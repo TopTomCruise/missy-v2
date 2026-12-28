@@ -221,7 +221,7 @@ class GmailUiTest {
         assertTrue("雲端還沒回之前不改畫面", textExists("已連接") && textExists(email))
 
         cloud.gmailDisconnectGate!!.complete(Unit)
-        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        awaitGmailDisconnected()
         compose.waitForIdle()
         waitForText("未連接")
         waitForText("連接 Gmail")
@@ -612,7 +612,7 @@ class GmailUiTest {
 
         cloud.gmailDisconnectFailure = null
         clickTag("gmail-disconnect-confirm", scroll = false)
-        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        awaitGmailDisconnected()
         compose.waitForIdle()
         waitForText("未連接")
         assertEquals(2, cloud.gmailDisconnectCalls)
@@ -736,7 +736,7 @@ class GmailUiTest {
         clickTag("gmail-disconnect")
         waitForText("中斷 Gmail 連接？")
         clickTag("gmail-disconnect-confirm", scroll = false)
-        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        awaitGmailDisconnected()
 
         openBrand()
 
@@ -756,7 +756,7 @@ class GmailUiTest {
         clickTag("gmail-disconnect")
         waitForText("中斷 Gmail 連接？")
         clickTag("gmail-disconnect-confirm", scroll = false)
-        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED }
+        awaitGmailDisconnected()
         assertEquals(1, cloud.gmailDisconnectCalls)
 
         openBrand()
@@ -816,6 +816,14 @@ class GmailUiTest {
         awaitPresenter {
             presenter.ui.value.gmail.state == expected &&
                 presenter.ui.value.gmail.email == if (expected == GmailConnectionStateUi.NOT_CONNECTED) "" else address
+        }
+    }
+
+    /** disconnectGmail() 先把連線流切到 NOT_CONNECTED，再切 IO 清快取，最後才關對話框與跳通知；等整條流程收尾。 */
+    private fun awaitGmailDisconnected() {
+        awaitPresenter {
+            !presenter.ui.value.gmail.disconnecting &&
+                presenter.ui.value.gmail.state == GmailConnectionStateUi.NOT_CONNECTED
         }
     }
 

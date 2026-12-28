@@ -95,8 +95,9 @@ class AccountRetentionTest : AccountSwitchTestBase() {
         assertNull("更新後第一次開是登出狀態，舊檔也沒有主人", app.account)
 
         app.accounts.cleanupExpired(clock.nowMs())
-        assertExpiredCleaned(legacy, "rec_legacy_old")
-        assertNotNull("草稿保留", legacy.draftRow("draft_legacy"))
+        val after = Vault(database("missy.db"), clock) { taipei }
+        assertExpiredCleaned(after, "rec_legacy_old")
+        assertNotNull("草稿保留", after.draftRow("draft_legacy"))
         assertTrue("舊檔本身不刪", File(databaseDir, "missy.db").isFile)
     }
 

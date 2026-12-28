@@ -191,8 +191,9 @@ class CallJudgementEndToEndTest : AccountSwitchTestBase() {
         assertTrue(account.vault.callSkips.allSkipped().isEmpty())
         assertTrue(account.vault.callSkips.rules().isEmpty())
         compose.waitUntilAtLeastOneExists(hasText("已刪除草稿"), 5_000)
-        compose.onAllNodes(hasText("可能是私人")).assertCountEquals(0)
+        // 首頁草稿清單由 IO Flow 非同步重算；先等清單反映刪除，再斷言畫面已無標記（比照下方復原順序）。
         awaitIdle { presenter.ui.value.home.drafts.isEmpty() && presenter.ui.value.home.processings.isEmpty() }
+        compose.onAllNodes(hasText("可能是私人")).assertCountEquals(0)
 
         // 4 秒內按復原：草稿、逐字稿與標籤回到原樣。
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
