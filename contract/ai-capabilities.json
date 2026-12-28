@@ -485,7 +485,15 @@
         "android:T1Actions.createDealForDraft",
         "cloud:POST /v1/drafts/:draftId/assignments",
         "cloud:POST /v1/drafts/:draftId/auto-actions/undo",
-        "cloud:POST /v1/drafts/:draftId/auto-actions/assign"
+        "cloud:POST /v1/drafts/:draftId/auto-actions/assign",
+        "android:T1Actions.undoDraftAssignment",
+        "android:T1Actions.undoDraftTodo",
+        "android:T1Actions.undoDraftAutoAll",
+        "android:T1Actions.assignDraftTodoDeal",
+        "android:DraftAutoActionsController.undoAssignment",
+        "android:DraftAutoActionsController.undoTodo",
+        "android:DraftAutoActionsController.undoAll",
+        "android:DraftAutoActionsController.answerTodo"
       ]
     },
     {
