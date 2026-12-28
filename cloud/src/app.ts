@@ -43,6 +43,7 @@ import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
+import { trackChatTiming } from "./chatTiming";
 import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -1199,6 +1200,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/chat/turns", name: "chat_turn" }, async (c) => {
     const ctx = workspace(c);
     const sentAt = deps.now();
+    const chatTiming = trackChatTiming({ sentAt, now: deps.now, traceId: c.get("traceId"), workspaceId: ctx.workspaceId });
     let request: ChatTurnRequest;
     try {
       request = parseMessage(ChatTurnRequestSchema, await readText(c.req));
@@ -1225,13 +1227,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
     const answer = async (onProgress?: (label: string) => void): Promise<ChatTurnResponse> => {
       let actualTokens: number | null = null;
+      let outcome: "ok" | "failed" = "failed";
       try {
         const understood = await answerChat({
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
           traceId: c.get("traceId"),
-          sentAt,
-          now: deps.now,
           context,
           lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
@@ -1239,10 +1240,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         actualTokens = understood.usage?.totalTokens ?? null;
         if (!understood.ok) throw mapSummarizeFailure(understood.failure);
         await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-        return chatResponse(request.requestId, understood.value);
+        const response = chatResponse(request.requestId, understood.value);
+        chatTiming.markVisible();
+        outcome = "ok";
+        return response;
       } catch (error) {
         await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
         throw error;
+      } finally {
+        chatTiming.finish(outcome);
       }
     };
     if (!wantsEventStream(c.req.header("accept"))) return jsonResponse(toJson(ChatTurnResponseSchema, await answer()), 200);

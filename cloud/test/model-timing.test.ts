@@ -549,4 +549,63 @@ describe("每次模型呼叫記一筆（票 #511）", () => {
     expect(calls[0]).toMatchObject({ attempt: 1, endReason, finishReason: "stop" });
     expect(calls[0]?.["firstTokenMs"]).toEqual(expect.any(Number));
   });
+
+  it("轉寫階段包括等待最後一次輪詢結果", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace();
+    const app = makeApp({ providers: createFakeProviders({
+      stt: { transcript: "明天開會", delayMs: 300 },
+    }) });
+    await uploadSegments(app, await tokenFor(workspace), "rec_poll_time", 1, {
+      headers: { "x-segment-count": "1", "x-brand-id": BRAND_QINGHE },
+    });
+    const { logs } = await capture(() => runWorkspaceAlarm(workspace));
+    const [event] = eventsOf(logs, "meeting_timing");
+    expect(event?.["outcome"]).toBe("ok");
+    expect(event?.["audioUploadedToTranscribedMs"]).toBeGreaterThanOrEqual(290);
+  });
+
+  it("第一個可送出的聊天回覆包括用量結算", async () => {
+    let clock = 10_000;
+    const app = makeApp({ now: () => clock, providers: createFakeProviders({ llm: {
+      usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+      chat: () => { clock += 400; return { reply: "好的", actions: [] }; },
+    } }) });
+    const directory = {
+      idFromName: () => "directory",
+      get: () => ({
+        spend: async () => ({ ok: true, day: "2026-12-28" }),
+        settle: async () => { clock += 250; },
+      }),
+    } as unknown as typeof env.DIRECTORY;
+    const token = await tokenFor(uniqueWorkspace());
+    const { result, logs } = await capture(() => call(app, "POST", "/v1/chat/turns", {
+      token, bindings: { DIRECTORY: directory },
+      json: { request_id: "req_settle", messages: [{ role: "CHAT_ROLE_USER", text: "你好" }] },
+    }));
+    expect(result.status).toBe(200);
+    expect(clock).toBe(10_650);
+    expect(eventsOf(logs, "chat_timing")[0]).toMatchObject({
+      userSendToFirstVisibleMs: 650, totalMs: 650,
+    });
+  });
+
+  it("Gemini 只回輸入量時總量仍未知", async () => {
+    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "call_judgement");
+    if (spec === undefined) throw new Error("ZDR 白名單缺少判斷 endpoint");
+    const upstream = fakeUpstream(() => ({ json: {
+      answers: { event_0: { type: "noul", noul: 0.9 } },
+      usage: { total_input_tokens: 77 },
+    } }));
+    const client = createGeminiCallJudgementClient(ZdrEndpoint.approve(spec), {
+      apiKey: "local-test", fetch: upstream.fetch,
+    });
+    const { logs } = await capture(() => client.judgeEvents({
+      workspaceId: WORKSPACE, traceId: TRACE, examples: [],
+      events: [{ occurrenceKey: "k", title: "會議", startMs: 1, endMs: 2 }],
+    }));
+    expect(eventsOf(logs, "model_call")[0]).toMatchObject({
+      inputTokens: 77, outputTokens: null, totalTokens: null,
+    });
+  });
 });

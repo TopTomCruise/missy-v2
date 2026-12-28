@@ -327,6 +327,8 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       const parts = rawParts.length > 0 || body.length === 0
         ? rawParts
         : [{ speakerLabel: "講者 1", startMs: num(segment, "start_ms"), endMs: num(segment, "end_ms"), text: body }];
+      // 量測用：輪詢等待結束才取時間；到期與重試仍用同一次 alarm 的 nowMs／nowIso。
+      const transcribedAtIso = new Date().toISOString();
       const expiresAt = new Date(nowMs + TRANSCRIPT_TTL_MS).toISOString();
       deps.transaction(() => {
         sql.exec(
@@ -344,7 +346,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         sql.exec(
           "UPDATE segment SET state = ?, failure = NULL, transcribed_at = ? WHERE recording_id = ? AND idx = ?",
           SegmentState.TRANSCRIBED,
-          nowIso,
+          transcribedAtIso,
           recordingId,
           index,
         );

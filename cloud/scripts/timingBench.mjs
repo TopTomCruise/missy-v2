@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * 票 #511 基準：用全虛構資料跑真 OpenKodo 模型，量每次模型呼叫的第一個字、總時間與用量，
- * 以及聊天（answerChat）的使用者送出到第一個看得到的字、會後草稿（client.draft）的牆上時間。
+ * 以及聊天（answerChat）的牆上時間、會後草稿（client.draft）的牆上時間。
+ * 限制：直接呼叫 answerChat，不含路由授權、額度結算與手機渲染；會議只量模型呼叫，不含真 STT／佇列／DB 寫入。
  * 金鑰只從環境變數 OPENKODO_API_KEY 讀，不印出、不寫檔。
  * 每次回應檢查 x-openkodo-credits-remaining-micros；用掉超過四分之一或遇到 429 就停，不重試。
  */
@@ -132,6 +133,7 @@ async function main() {
       const response = await realFetch(`${endpoint.endpoint.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        redirect: "manual",
         body: JSON.stringify({
           model: endpoint.model,
           messages: [{ role: "user", content: "只回 OK" }],
@@ -229,14 +231,14 @@ async function main() {
       });
       const wallMs = performance.now() - started;
       const newEvents = events.slice(before);
-      const timing = newEvents.find((event) => event.evt === "chat_timing") ?? null;
       const calls = newEvents.filter((event) => event.evt === "model_call" && event.purpose === "chat");
       const firstCall = calls.find((call) => typeof call.firstTokenMs === "number") ?? calls[0] ?? null;
       chats.push({
         run: index + 1,
         ok: result.ok,
-        userSendToFirstVisibleMs: timing?.userSendToFirstVisibleMs ?? null,
-        totalMs: timing?.totalMs ?? wallMs,
+        // 腳本直接呼叫 answerChat：這個時間不含路由的授權、額度結算與手機渲染。
+        userSendToFirstVisibleMs: wallMs,
+        totalMs: wallMs,
         wallMs,
         modelCalls: calls.length,
         endReasons: calls.map((call) => call.endReason),
@@ -250,11 +252,15 @@ async function main() {
       });
       await probeCredits();
       process.stderr.write(
-        `[chat ${index + 1}/${CHAT_PROMPTS.length}] ok=${result.ok} visible=${Math.round(timing?.userSendToFirstVisibleMs ?? -1)}ms first=${firstCall?.firstTokenMs ?? "?"}ms calls=${calls.length} credits=${lastCredits ?? "?"}\n`,
+        `[chat ${index + 1}/${CHAT_PROMPTS.length}] ok=${result.ok} visible=${Math.round(wallMs)}ms first=${firstCall?.firstTokenMs ?? "?"}ms calls=${calls.length} credits=${lastCredits ?? "?"}\n`,
       );
     }
     const summary = {
       model: endpoint.model,
+      limitations: [
+        "基準直接呼叫 answerChat，聊天可見時間不含路由授權、額度結算與手機渲染；正式環境由 chat_timing 記到回覆可送出（含結算）。",
+        "會議只量 OpenKodo 模型呼叫；沒有真 Soniox 音檔轉寫與雲端佇列／DB 寫入，這兩段由正式環境 meeting_timing 記錄。",
+      ],
       credits: { first: baselineCredits, last: lastCredits, stopReason, samples: creditHistory.length },
       meetings: Object.fromEntries(
         Object.entries(meetings).map(([kind, runs]) => [

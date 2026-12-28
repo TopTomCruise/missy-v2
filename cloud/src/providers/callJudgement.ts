@@ -243,7 +243,7 @@ export function createGeminiCallJudgementClient(
     return {
       inputTokens: numField(usage?.["total_input_tokens"]),
       outputTokens: numField(usage?.["total_output_tokens"]),
-      totalTokens: numField(usage?.["total_tokens"]) ?? numField(usage?.["total_input_tokens"]),
+      totalTokens: numField(usage?.["total_tokens"]),
     };
   };
   const emitAttempts = (input: {
