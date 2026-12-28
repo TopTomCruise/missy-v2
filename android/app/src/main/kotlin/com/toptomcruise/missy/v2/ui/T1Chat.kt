@@ -164,8 +164,13 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                     if (position == previous) return@collect
                     previous = position
                     // 自己捲到回覆開頭不算使用者離開；其他位移都是使用者在看舊訊息。
-                    if (!autoScrolling.value && position != autoTarget.value) {
-                        followLatest.value = !listState.canScrollBackward
+                    if (!autoScrolling.value) {
+                        if (position != autoTarget.value) {
+                            followLatest.value = !listState.canScrollBackward
+                        } else if (!listState.canScrollBackward) {
+                            // 自己捲回最下面（也可能是剛剛送出後的終點）就重新跟隨最新。
+                            followLatest.value = true
+                        }
                     }
                 }
         }

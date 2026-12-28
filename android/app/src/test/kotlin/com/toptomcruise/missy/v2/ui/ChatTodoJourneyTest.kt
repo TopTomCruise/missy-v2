@@ -22,11 +22,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -1645,6 +1645,42 @@ class ChatTodoJourneyTest {
         },
         useUnmergedTree = true,
     ).fetchSemanticsNodes()
+
+    @Test
+    fun 鍵盤開著_看完舊訊息捲回最新後要看到回答開頭() {
+        val oldReply = "舊回覆。" + "來龍去脈交代清楚。".repeat(35)
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(oldReply).build() }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.waitForIdle()
+        say("舊問題")
+        settle { ui().missy?.chat?.items?.any { it.text == oldReply } == true && ui().missy?.chat?.busy == false }
+        val gate = CompletableDeferred<Unit>()
+        api.fallback.chatGate = gate
+        val answer = "新回覆開頭。" + "請確認後續細節。".repeat(45)
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(answer).build() }
+        say("新問題")
+        settle { ui().missy?.chat?.waiting == true }
+        val list = compose.onNodeWithTag("chat-list")
+        list.performScrollToNode(SemanticsMatcher("舊問題") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.replace("\u2060", "").contains("舊問題") }
+        })
+        compose.waitForIdle()
+        val bottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        assertTrue(isFullyVisible(textNode("舊問題"), bottom))
+        list.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(isFullyVisible(textNode("新問題"), bottom))
+        gate.complete(Unit)
+        settle { ui().missy?.chat?.items?.any { it.text == answer } == true && ui().missy?.chat?.busy == false }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val top = list.fetchSemanticsNode().positionInWindow.y
+        val reply = textNode("新回覆開頭")
+        assertTrue("listTop=$top reply=${describeNode(reply)}", reply != null && reply.positionInWindow.y >= top - 1f)
+    }
 
     private fun topWindow(): View? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
 
