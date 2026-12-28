@@ -146,10 +146,6 @@
           {
             "contains": "報價",
             "deal_id": "deal_qinghe_web"
-          },
-          {
-            "contains": "商品頁",
-            "deal_id": "deal_qinghe_web"
           }
         ]
       }
@@ -265,10 +261,6 @@
         "todo_deals": [
           {
             "contains": "報價",
-            "deal_id": "deal_alt_web"
-          },
-          {
-            "contains": "商品頁",
             "deal_id": "deal_alt_web"
           }
         ]
@@ -651,10 +643,6 @@
           {
             "contains": "報價",
             "deal_id": "deal_qinghe_web"
-          },
-          {
-            "contains": "商品頁",
-            "deal_id": "deal_qinghe_web"
           }
         ]
       }
@@ -690,10 +678,6 @@
         "todo_deals": [
           {
             "contains": "報價",
-            "deal_id": "deal_alt_web"
-          },
-          {
-            "contains": "商品頁",
             "deal_id": "deal_alt_web"
           }
         ]
