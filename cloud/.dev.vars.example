@@ -24,6 +24,9 @@ SONIOX_API_KEY=
 # OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）。
 OPENKODO_API_KEY=
 
+# Firebase Cloud Messaging 服務帳號 JSON（票 #487，只送無內容門鈴；未設定就不發推播）。
+FCM_SERVICE_ACCOUNT_JSON=
+
 # Gemini Decision 2（通話判斷直接聽音檔）。只准付費層金鑰；免費層會拿資料改善產品。
 GEMINI_API_KEY=
 

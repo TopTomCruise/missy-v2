@@ -7,6 +7,7 @@ import { Ephemeral } from "../src/ephemeral";
 import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
 import { logRequest, type DraftLogEvent, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
 import type { SttClient } from "../src/providers/stt";
+import type { PushSignal } from "../src/providers/fcm";
 import type { DraftIngest, SegmentIngest } from "../src/workspace-do";
 
 type NoKey<T, K extends string> = K extends keyof T ? true : false;
@@ -62,6 +63,13 @@ type _StuckEventHasNoContent = AssertFalse<
 type _SttInputHasNoTranscript = AssertFalse<
   NoKey<Parameters<SttClient["transcribe"]>[0], "transcript" | "text" | "apiKey">
 >;
+// 推播門鈴訊號只有事件類型與不透明編號；姓名、品牌、摘要、逐字稿在型別上就放不進來。
+type _PushSignalHasNoContent = AssertFalse<
+  NoKey<PushSignal, "name" | "brand" | "brandName" | "summary" | "transcript" | "text" | "title" | "body" | "phone">
+>;
+type _PushSignalKeys = keyof PushSignal extends "event" | "id" ? true : false;
+type _AssertTrue<T extends true> = T;
+type _PushSignalOnlyEventAndId = _AssertTrue<_PushSignalKeys>;
 
 const sealed = Ephemeral.seal("完整逐字稿正文");
 const baseLog = {

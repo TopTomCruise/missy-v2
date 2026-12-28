@@ -389,6 +389,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     },
   },
   "POST /v1/recordings/:recordingId/draft": { body: JSON.stringify(draftRequestJson()) },
+  "PUT /v1/push/devices": {
+    body: JSON.stringify({ token: "fcm_slow_body_token_0123456789" }),
+    headers: { "content-type": "application/json" },
+  },
   "POST /v1/recordings/:recordingId/transcription/confirm": {
     body: JSON.stringify({ draftId: "" }),
     headers: { "content-type": "application/json" },

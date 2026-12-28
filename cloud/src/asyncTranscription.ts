@@ -7,6 +7,8 @@ import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
 import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import type { Providers } from "./providers/index";
+import type { PushClient } from "./providers/fcm";
+import { sendDraftDoorbell } from "./push";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
@@ -94,6 +96,9 @@ export interface AsyncRunDeps {
   readonly dealCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<PlanDeal[]>;
   readonly contactCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<ContactCandidate[]>;
   readonly createDraft: (ctx: WorkspaceContext, input: DraftIngest) => Promise<DraftIngestResult>;
+  /** 票 #487：草稿完成後的無內容門鈴；undefined 或未設定憑據時不送。 */
+  readonly push?: PushClient;
+  readonly ownedPushTokens?: (tokens: readonly string[]) => Promise<readonly string[]>;
 }
 
 async function settleAudio(deps: AsyncRunDeps, day: string, reservedMs: number, actualMs: number | null): Promise<void> {
@@ -589,6 +594,22 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
         );
       });
+      const pushDue = deps.transaction(() => {
+        const row = sql.exec("SELECT push_sent_at FROM transcription_job WHERE recording_id = ?", recordingId).toArray()[0] as Row | undefined;
+        if (row === undefined || maybeText(row, "push_sent_at") !== null) return false;
+        sql.exec("UPDATE transcription_job SET push_sent_at = ? WHERE recording_id = ?", nowIso, recordingId);
+        return true;
+      });
+      if (pushDue) {
+        await sendDraftDoorbell({
+          sql,
+          workspaceId: deps.workspaceId,
+          traceId: mintTraceId(),
+          recordingId,
+          ...(deps.push === undefined ? {} : { push: deps.push }),
+          ...(deps.ownedPushTokens === undefined ? {} : { ownedTokens: deps.ownedPushTokens }),
+        });
+      }
     } catch {
       // 私人刪除或寫入衝突：不再重試，留下明確失敗狀態；已是終態則不再改狀態。
       if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {

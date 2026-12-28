@@ -49,6 +49,15 @@ export class DirectoryDO extends DurableObject<Env> {
            tokens INTEGER NOT NULL
          )`,
       );
+      // 票 #487：FCM 權杖目前屬於哪個 workspace；換帳號／離線登出後同一個權杖只認最新登記的帳號。
+      state.storage.sql.exec(
+        `CREATE TABLE IF NOT EXISTS push_token_owner (
+           token TEXT PRIMARY KEY,
+           workspace_id TEXT NOT NULL,
+           device_id TEXT NOT NULL,
+           updated_at TEXT NOT NULL
+         )`,
+      );
     });
   }
 
@@ -79,6 +88,38 @@ export class DirectoryDO extends DurableObject<Env> {
       );
       return { ok: true, day };
     });
+  }
+
+  /** 登記／輪替權杖擁有者：同一個權杖換到別的 workspace 時直接改綁，舊帳號之後就推不到。 */
+  async claimPushToken(input: { readonly token: string; readonly workspaceId: string; readonly deviceId: string; readonly nowIso: string }): Promise<void> {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO push_token_owner (token, workspace_id, device_id, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (token) DO UPDATE SET workspace_id = excluded.workspace_id, device_id = excluded.device_id, updated_at = excluded.updated_at`,
+      input.token,
+      input.workspaceId,
+      input.deviceId,
+      input.nowIso,
+    );
+  }
+
+  async releasePushDevice(input: { readonly workspaceId: string; readonly deviceId: string }): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM push_token_owner WHERE workspace_id = ? AND device_id = ?", input.workspaceId, input.deviceId);
+  }
+
+  async releaseWorkspacePushTokens(workspaceId: string): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM push_token_owner WHERE workspace_id = ?", workspaceId);
+  }
+
+  /** 回傳這批權杖中目前真的屬於這個 workspace 的那些（其他帳號已接手的不推）。 */
+  async ownedPushTokens(input: { readonly workspaceId: string; readonly tokens: readonly string[] }): Promise<string[]> {
+    const owned: string[] = [];
+    for (const token of input.tokens) {
+      const row = this.ctx.storage.sql.exec("SELECT workspace_id FROM push_token_owner WHERE token = ?", token).toArray()[0] as
+        | { readonly workspace_id: string }
+        | undefined;
+      if (row?.workspace_id === input.workspaceId) owned.push(token);
+    }
+    return owned;
   }
 
   /**

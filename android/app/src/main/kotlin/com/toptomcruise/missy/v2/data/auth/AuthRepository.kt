@@ -49,6 +49,10 @@ class AuthRepository internal constructor(
     private val googleToken: suspend (Activity, String) -> String,
     private val clientId: String,
     private val logoutAllRemote: suspend (String) -> Unit = { api.logoutAll() },
+    /** 換帳號或登出前通知（票 #487：立刻註銷舊帳號的推播權杖）；失敗不擋切換。 */
+    private val onSessionLeaving: (SessionPair) -> Unit = {},
+    /** 登出所有裝置成功、雲端已清掉權杖：只清本機「已登記」記號，讓下次登入重登記。 */
+    private val onSessionRevoked: (String) -> Unit = {},
 ) {
     constructor(api: ApiClient, store: SessionStore, google: GoogleSignIn) : this(
         api = api,
@@ -146,6 +150,8 @@ class AuthRepository internal constructor(
             return SignInFailure.RecordingActive
         }
         synchronized(session) {
+            val previous = session.session()
+            if (previous != null && previous.workspaceId != google.workspaceId) onSessionLeaving(previous)
             session.save(SessionPair(token = google.token, workspaceId = google.workspaceId))
             loginEpoch++
         }
@@ -162,6 +168,8 @@ class AuthRepository internal constructor(
         if (!canSwitchTo(workspaceId)) return SignInFailure.RecordingActive
         val token = api.devSession(workspaceId)
         synchronized(session) {
+            val previous = session.session()
+            if (previous != null && previous.workspaceId != workspaceId) onSessionLeaving(previous)
             session.save(SessionPair(token = token, workspaceId = workspaceId))
             loginEpoch++
         }
@@ -176,6 +184,8 @@ class AuthRepository internal constructor(
             return SignInFailure.RecordingActive
         }
         synchronized(session) {
+            val previous = session.session()
+            if (previous != null) onSessionLeaving(previous)
             session.clear()
             loginEpoch++
         }
@@ -213,6 +223,7 @@ class AuthRepository internal constructor(
             if (loginEpoch != start.epoch) return@synchronized false
             if (revoked) {
                 // 同一個登入的換發 token 也是舊世代，雲端已撤銷，一起清掉。
+                onSessionRevoked(start.workspaceId)
                 session.clear()
                 loginEpoch++
             }

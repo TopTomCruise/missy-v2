@@ -104,6 +104,7 @@ import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
+import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
 
 type AppEnv = {
@@ -551,6 +552,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await durableObject(c).revokeAllSessions(workspace(c));
     return new Response(null, { status: 204 });
   });
+
+  registerRoute(app, { method: "PUT", path: "/v1/push/devices", name: "push_device_register" }, (c) => registerPushDeviceRoute(c, durableObject(c), workspace(c)));
+  registerRoute(app, { method: "DELETE", path: "/v1/push/devices", name: "push_device_revoke" }, (c) => revokePushDeviceRoute(durableObject(c), workspace(c)));
 
   // ---------------------------------------------------------------- 連接 Gmail
 

@@ -130,7 +130,7 @@ class AsyncTranscriptionFlowTest {
         api.uploadResponse = { call -> accepted(call.index, call.startMs) }
 
         val first = coordinator.process("rec_async")
-        assertEquals(ProcessOutcome.NothingToDo, first)
+        assertEquals(ProcessOutcome.Pending, first)
         assertEquals(2, api.uploads.size)
         assertEquals(
             listOf(ProcessingCoordinator.PHASE_UPLOADED, ProcessingCoordinator.PHASE_UPLOADED),
@@ -178,7 +178,7 @@ class AsyncTranscriptionFlowTest {
         assertEquals(1, vault.segment("rec_async", 1)!!.attempts)
         assertEquals(listOf(0, 1), api.uploads.map { it.index })
 
-        assertEquals(ProcessOutcome.NothingToDo, coordinator.process("rec_async"))
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
         assertEquals(listOf(0, 1, 1), api.uploads.map { it.index }, "已受理的第 0 段不能重送")
         assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 1)!!.state)
     }
@@ -214,6 +214,49 @@ class AsyncTranscriptionFlowTest {
         // 已拿到草稿後再跑一次不重打雲端。
         assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
         assertEquals(listOf(false, true), api.pullRetries)
+    }
+
+    @Test
+    fun `第一次拉回雲端還在轉錄回 Pending 背景會再查，稍後就緒同一次工作拉回並只通知一次`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        var pulls = 0
+        api.pullResponse = {
+            pulls += 1
+            if (pulls == 1) {
+                transcriptionPullResponse { state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_ACTIVE }
+            } else {
+                readyPull()
+            }
+        }
+        var notified = 0
+        coordinator = ProcessingCoordinator(
+            vault,
+            api,
+            SegmentUploader(api, { emptyList() }),
+            clock,
+            timezone = { "Asia/Taipei" },
+            onDraftReady = { notified += 1 },
+        )
+
+        val first = coordinator.process("rec_async")
+        assertEquals(ProcessOutcome.Pending, first)
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADING, vault.processing("rec_async")!!.phase)
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 0)!!.state)
+        assertNull(vault.draftForRecording("rec_async"))
+        assertTrue(api.confirmCalls.isEmpty())
+
+        // 模擬背景工作稍後再跑一次（不重開 App、也沒收到推播）：這次雲端好了就拉回、確認、通知一次。
+        val second = coordinator.process("rec_async")
+        assertTrue(second is ProcessOutcome.Ready, "第二次拉回要拿到草稿：$second")
+        assertEquals(1, notified)
+        assertEquals(1, api.confirmCalls.size)
+        assertEquals("draft_async", vault.draftForRecording("rec_async")!!.draft_id)
+        assertEquals(2, vault.transcriptLines("rec_async").size)
+
+        // 再跑或重複門鈴：不再拉、不再確認、不再通知。
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(1, notified)
+        assertEquals(1, api.confirmCalls.size)
     }
 
     @Test

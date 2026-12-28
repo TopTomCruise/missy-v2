@@ -19,6 +19,7 @@ export const PARSE_BUDGET = {
   "src/mailStore.ts": 1, // 資料庫欄位（候選品牌清單）
   "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
+  "src/providers/fcm.ts": 3,
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,
   "src/receiptEntity.ts": 1, // 自己寫的回執

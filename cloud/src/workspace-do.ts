@@ -274,6 +274,7 @@ import {
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 import { createProviders } from "./providers/index";
 import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
+import { registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
 import {
   assertLegacyUploadAllowed,
   claimSegmentUpload,
@@ -770,12 +771,21 @@ export class WorkspaceDO extends DurableObject<Env> {
    */
   async revokeAllSessions(ctx: WorkspaceContext): Promise<number> {
     this.authorize(ctx);
-    return this.ctx.storage.transactionSync(() => {
+    const next = this.ctx.storage.transactionSync(() => {
       const next = this.sessionGeneration() + 1;
       this.sql().exec("UPDATE session_generation SET generation = ? WHERE id = 1", next);
+      revokeAllPushDevices(this.sql(), this.#workspaceId);
       return next;
     });
+    await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releaseWorkspacePushTokens(this.#workspaceId);
+    return next;
   }
+
+  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，全域歸屬跟著改綁。 */
+  async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); }
+
+  /** 票 #487：登出／換帳號立刻註銷這台裝置在這個 workspace 的權杖。 */
+  async revokePushDevice(ctx: WorkspaceContext): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId)); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushDevice({ workspaceId: this.#workspaceId, deviceId }); }
 
   /**
    * 發登入前讀目前的世代（兩個登入端點用）。登入還沒有 session，這裡只讀一個整數、
@@ -785,7 +795,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (pre.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
     return this.sessionGeneration();
   }
-
   // ---------------------------------------------------------------- 轉寫進度
 
   async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return getTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }
@@ -853,7 +862,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.scheduleEarliestAlarm();
     return json;
   }
-
   // ---------------------------------------------------------------- 上游刪除待辦
 
   /**
@@ -909,13 +917,16 @@ export class WorkspaceDO extends DurableObject<Env> {
       traceId: mintTraceId(),
       generation: this.sessionGeneration(),
     });
+    const providers = createProviders(this.env, undefined, this.#workspaceId);
     await runAsyncTranscription({
       sql: this.sql(),
       workspaceId: this.#workspaceId,
       env: this.env,
       nowMs,
       ...(onlyRecordingId === undefined ? {} : { onlyRecordingId }),
-      providers: createProviders(this.env, undefined, this.#workspaceId),
+      providers,
+      ...(providers.push === undefined ? {} : { push: providers.push }),
+      ownedPushTokens: (tokens) => this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).ownedPushTokens({ workspaceId: this.#workspaceId, tokens }),
       transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work),
       makeContext: (deviceIdRaw) => contextFor(deviceIdRaw),
       brandCandidates: (ctx) => this.brandCandidates(ctx),
@@ -1004,7 +1015,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (spec === undefined) throw new Error("ZDR 白名單缺少 stt endpoint");
     return createSonioxCleanupClient(ZdrEndpoint.approve(spec), { apiKey: this.env.SONIOX_API_KEY ?? "" });
   }
-
   // ---------------------------------------------------------------- Gmail 連接
 
   /** 一個 workspace 最多一個連接；沒有就回 null（未連接）。 */
@@ -1084,7 +1094,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       forgetMail(this.sql());
     });
   }
-
   // ---------------------------------------------------------------- 更新狀況（票 #222）
 
   /**
@@ -1812,7 +1821,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("private_deletion", mutation, this.appliedReceipt(mutation, 0));
     });
   }
-
   // ---------------------------------------------------------------- 會後草稿
 
   async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
@@ -2199,7 +2207,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return this.saveReceipt("suggestion_decision", mutation, this.appliedReceipt(mutation, applied.revision));
   }
-
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
   /**
@@ -2671,7 +2678,6 @@ export class WorkspaceDO extends DurableObject<Env> {
           );
     return updated.rowsWritten;
   }
-
   // ---------------------------------------------------------------- 處理中記號（票 #164）
 
   /**
@@ -2768,7 +2774,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return this.saveReceipt("letter_attachment_edit", mutation, this.appliedReceipt(mutation, letter.revision + 1));
   }
-
   // ---------------------------------------------------------------- 聯絡人（票 #291）
 
   /** 這個帳號所有活躍聯絡人（建立順序）；雲端只存品牌、稱呼、Email 與職稱。 */
@@ -2905,7 +2910,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       result: (value, contact, existing) => this.contactMutationResult(value, contact, existing),
     };
   }
-
   // ---------------------------------------------------------------- 品牌
 
   /** 這個帳號的品牌清單（建立順序）。 */
@@ -3212,7 +3216,6 @@ export class WorkspaceDO extends DurableObject<Env> {
         throw ApiError.badRequest("未知的品牌改選方式");
     }
   }
-
   // ---------------------------------------------------------------- 案子
 
   /**
@@ -3526,7 +3529,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
   }
-
   // ---------------------------------------------------------------- 預期成交日（票 #412）
 
   async setExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetExpectedCloseSchema>): Promise<string> {
@@ -3579,7 +3581,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
   }
-
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -3767,7 +3768,6 @@ export class WorkspaceDO extends DurableObject<Env> {
         return ApiError.badRequest(SHORT_NAME_REASON[problem]);
     }
   }
-
   // ---------------------------------------------------------------- 內部：回執
   private mutationOf(raw: MutationRef | undefined): MutationRef {
     const mutation = fromJson(MutationRefSchema, raw === undefined ? {} : toJson(MutationRefSchema, raw));

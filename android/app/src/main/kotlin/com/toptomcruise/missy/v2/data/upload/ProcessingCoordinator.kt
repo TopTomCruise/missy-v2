@@ -19,6 +19,8 @@ import com.toptomcruise.missy.v2.timeRange
 sealed class ProcessOutcome {
     data class Ready(val draft: Draft) : ProcessOutcome()
     data object Retry : ProcessOutcome()
+    /** 票 #487：雲端還在背景轉錄／整理，不是失敗；背景工作要再排一次拉回。 */
+    data object Pending : ProcessOutcome()
     data class Failed(val phase: String, val detail: String) : ProcessOutcome()
     data object NothingToDo : ProcessOutcome()
 }
@@ -332,9 +334,9 @@ class ProcessingCoordinator(
                 }
                 return finishPulled(recordingId, draft, durationMs)
             }
-            // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；下次 App 回來或背景排程再拉。
+            // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；背景工作稍後再拉，收到門鈴也會立刻拉。
             vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
-            ProcessOutcome.NothingToDo
+            ProcessOutcome.Pending
         } catch (error: ApiException) {
             if (error.isUnauthorized) throw error
             if (error.isQuota) {
@@ -493,5 +495,7 @@ class ProcessingCoordinator(
         const val DRAFT_EMPTY_TRANSCRIPT = "empty_transcript"
         const val RETRY_LIMIT = "retry_limit"
         const val MAX_WORKER_ATTEMPTS = 5
+        /** 雲端仍在轉錄／整理時的背景補拉上限（線性退避 30 秒起，足夠等過轉錄 30 分鐘與草稿重試）。 */
+        const val MAX_PENDING_ATTEMPTS = 20
     }
 }

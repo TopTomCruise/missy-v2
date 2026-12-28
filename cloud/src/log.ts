@@ -23,6 +23,8 @@ export type RouteName =
   | "mail_pending_action"
   | "dev_session"
   | "logout_all"
+  | "push_device_register"
+  | "push_device_revoke"
   | "segment_put"
   | "call_judgement"
   | "calendar_event_judgements"

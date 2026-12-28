@@ -66,6 +66,7 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
+import com.toptomcruise.missy.v2.RegisterPushDeviceResponse
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.Suggestion
@@ -1176,6 +1177,30 @@ class FakeCloudApi : CloudApi {
             .setClearedSegments(segmentIndices.size)
             .setDraftConfirmed(draftId.isNotEmpty())
             .build()
+    }
+
+    // ---------------------------------------------------------------- 票 #487 推播權杖登記
+    val pushRegisterCalls = mutableListOf<String>()
+    var pushUnregisterCalls = 0
+    var pushRegisterFailure: ApiException? = null
+    var pushUnregisterFailure: ApiException? = null
+
+    override suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse {
+        failIfExpired()
+        pushRegisterCalls += token
+        pushRegisterFailure?.let { throw it }
+        return RegisterPushDeviceResponse.newBuilder()
+            .setDevice(com.toptomcruise.missy.v2.pushDeviceRegistration {
+                workspaceId = "ws_test"
+                deviceId = "device_test"
+            })
+            .build()
+    }
+
+    override suspend fun unregisterPushDevice() {
+        failIfExpired()
+        pushUnregisterCalls += 1
+        pushUnregisterFailure?.let { throw it }
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse {

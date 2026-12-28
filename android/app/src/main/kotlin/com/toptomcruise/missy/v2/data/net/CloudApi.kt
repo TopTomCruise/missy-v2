@@ -62,6 +62,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
+import com.toptomcruise.missy.v2.RegisterPushDeviceResponse
 import com.toptomcruise.missy.v2.TranscriptionPullResponse
 
 
@@ -252,4 +253,12 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
         segmentIndices: List<Int> = emptyList(),
     ): ConfirmTranscriptionResponse =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能確認背景轉錄")
+
+    /** 票 #487：登記／輪替這台裝置的 FCM 權杖（同一裝置只留最新一個）。 */
+    suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能登記推播裝置")
+
+    /** 票 #487：登出／換帳號時立刻註銷這台裝置的推播權杖。 */
+    suspend fun unregisterPushDevice(): Unit =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能註銷推播裝置")
 }

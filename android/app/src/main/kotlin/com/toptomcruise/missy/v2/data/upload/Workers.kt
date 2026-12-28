@@ -123,6 +123,15 @@ internal suspend fun processingWork(
                     ListenableWorker.Result.retry()
                 }
             }
+            // 票 #487：雲端還在背景處理，不是失敗；不重開 App 也要繼續查，直到拿到草稿或上限。
+            ProcessOutcome.Pending -> {
+                if (runAttemptCount + 1 >= ProcessingCoordinator.MAX_PENDING_ATTEMPTS) {
+                    account.processing.failRetriesExhausted(recordingId)
+                    ListenableWorker.Result.success()
+                } else {
+                    ListenableWorker.Result.retry()
+                }
+            }
             // 失敗與額度用完都已經記在資料庫，這一輪結束；重新登入或使用者按重試會再排一次。
             is ProcessOutcome.Failed -> ListenableWorker.Result.success()
         }

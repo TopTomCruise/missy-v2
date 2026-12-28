@@ -81,6 +81,15 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- 票 #487：FCM 無內容門鈴喚醒；只解析 event／id，不帶內容通知。 -->
+        <service
+            android:name=".data.push.MissyFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- 前景收音；錄音中不上傳，停止後才排 WorkManager（recording.proto）。 -->
         <service
             android:name=".data.recording.RecordingService"

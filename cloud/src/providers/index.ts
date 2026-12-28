@@ -12,11 +12,18 @@ import { createFakeLlmClient, type FakeLlmOptions } from "./llm";
 import { createOpenkodoLlmClient } from "./openkodo";
 import { createFakeSttClient, createSonioxSttClient, type FakeSttOptions } from "./stt";
 import { ZdrEndpoint, whitelistedSpecs, type ProviderKind } from "./zdr";
+import { createFakePushClient, createFcmPushClient, type FakePushClient, type PushClient } from "./fcm";
 
 export interface Providers {
   readonly stt: SttClient;
   readonly llm: LlmClient;
   readonly judgement: CallJudgementClient;
+  /** 票 #487：FCM 無內容門鈴；沒設定憑據時 configured=false，不發真推播。 */
+  readonly push?: PushClient;
+}
+
+export interface FakeProviders extends Providers {
+  readonly push: FakePushClient;
 }
 
 export interface FakeProviderOptions {
@@ -74,6 +81,7 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?
       apiKey: env.GEMINI_API_KEY ?? "",
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
+    push: createFcmPushClient(env, fetchImpl ?? fetch),
   };
 }
 
@@ -81,11 +89,12 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?
  * 測試與本機單元測試用的假供應商：固定輸出、可注入失敗與延遲，不會連任何外部 API。
  * 呼叫端一律經過 `ZdrEndpoint`，所以「只能由白名單型別建 client」對真假都成立。
  */
-export function createFakeProviders(options: FakeProviderOptions = {}): Providers {
+export function createFakeProviders(options: FakeProviderOptions = {}): FakeProviders {
   return {
     stt: createFakeSttClient(endpointOf("stt"), options.stt),
     llm: createFakeLlmClient(endpointOf("llm"), options.llm),
     judgement: createFakeCallJudgementClient(endpointOf("call_judgement"), options.judgement),
+    push: createFakePushClient(),
   };
 }
 
