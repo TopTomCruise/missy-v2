@@ -58,12 +58,13 @@ internal fun DraftMissyAutoSection(
     }
     val autoAssigned = draft.deal?.autoAssigned == true
     if (autoTodos.isEmpty() && unresolved.isEmpty() && !autoAssigned) return
+    val showSummary = autoAssigned || autoTodos.isNotEmpty()
     var expanded by remember(draft.draftId) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16).testTag("draft-auto-todos"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
-        Column(
+        if (showSummary) Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MissyRadii.card))
@@ -108,7 +109,7 @@ internal fun DraftMissyAutoSection(
                 )
             }
         }
-        MissyFoldContainer(expanded) {
+        MissyFoldContainer(expanded = showSummary && expanded) {
             Column(
                 Modifier.fillMaxWidth().testTag("draft-auto-details"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
