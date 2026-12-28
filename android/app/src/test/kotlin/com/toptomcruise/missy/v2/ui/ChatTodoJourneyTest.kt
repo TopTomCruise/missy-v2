@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -179,9 +180,9 @@ class ChatTodoJourneyTest {
         say("山霧美業要給他報價")
         settle { count("要掛在哪個商機？") > 0 }
         assertEquals(0, api.todoCreateCalls.size)
-        assertSays("掛在「週年慶」")
+        compose.onNodeWithTag("chat-deal:$first").assertExists()
 
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
         createdTodo()
 
         assertEquals(second, api.todoCreateCalls.single().dealId)
@@ -200,7 +201,7 @@ class ChatTodoJourneyTest {
 
         say("山霧美業要給他報價")
         settle { count("要掛在哪個商機？") > 0 }
-        assertSays("掛在「舊案」")
+        compose.onNodeWithTag("chat-deal:$won").assertExists()
         assertEquals(1, api.serverDeals.size)
 
         compose.onNode(button("開新的")).performScrollTo().performClick()
@@ -1059,12 +1060,14 @@ class ChatTodoJourneyTest {
         openChat()
 
         say("幫山嵐加個待辦：回電")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
         assertSays("「回電」要記在哪一家？")
         compose.onNodeWithTag("chat-brand:$shop").assertExists()
         compose.onNodeWithTag("chat-brand:$house").assertExists()
+        // 卡片本身就是選項，下面不再多一顆重複的按鈕。
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
 
-        compose.onNode(option("就這家：山嵐茶坊")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-brand:$house").performScrollTo().performClick()
         createdTodo()
 
         val sent = api.fallback.chatCalls.last()
@@ -1075,7 +1078,7 @@ class ChatTodoJourneyTest {
         // 看得出選了哪個，其他不能再按。
         compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
         compose.onNode(hasContentDescription("已選：就這家：山嵐茶坊")).assertExists()
-        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(1)
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
     }
 
     @Test
@@ -1183,10 +1186,10 @@ class ChatTodoJourneyTest {
         show()
         openChat()
         say("幫山嵐加個待辦：回電")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
         api.fallback.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
 
-        compose.onNode(option("就這家：山嵐茶行")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-brand:$shop").performScrollTo().performClick()
         settle { count("沒送成功") > 0 && !ui().missy!!.chat.busy }
         compose.onNode(button("再送一次")).performScrollTo().performClick()
         createdTodo()
@@ -1206,12 +1209,13 @@ class ChatTodoJourneyTest {
         settle { count("要掛在哪個商機？") > 0 }
         compose.onNodeWithTag("chat-deal:$first").assertExists()
         compose.onNodeWithTag("chat-deal:$second").assertExists()
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
 
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
         createdTodo()
 
         compose.onNode(hasContentDescription("已選：掛在「中秋禮盒」：中秋禮盒")).assertExists()
-        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(1)
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
         assertEquals(second, api.todoCreateCalls.single().dealId)
     }
 
@@ -1243,7 +1247,7 @@ class ChatTodoJourneyTest {
         show()
         openChat()
         say("山嵐的案子到哪了")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
 
         say("第二個")
         settle { count("好。") > 0 }
@@ -1268,6 +1272,179 @@ class ChatTodoJourneyTest {
         assertEquals("不用了", api.fallback.chatCalls.last().messagesList.last().text)
     }
 
+    // ---------------------------------------------------------------- 票 #514：問選擇題時卡片本身就是選項
+
+    @Test
+    fun 問哪一家_點品牌卡片就是選它_不改名也不離開對話() {
+        val (shop, house) = twoLan()
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking("要選哪一家？", brandOption(shop), brandOption(house))
+        }
+        show()
+        openChat()
+        say("山嵐的案子")
+
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-brand:$house").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("山嵐茶坊", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_BRAND to house, sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改名", exists("brand-name-input"))
+    }
+
+    @Test
+    fun 問哪個商機_點商機卡片就是選它_不改名也不離開對話() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+
+        settle { count("要掛在哪個商機？") > 0 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        createdTodo()
+
+        assertEquals(second, api.todoCreateCalls.single().dealId)
+        assertTrue("第一個商機沒有被選到", api.todosOf(first).isEmpty())
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改名", exists("deal-name-input"))
+    }
+
+    @Test
+    fun 問哪位聯絡人_點聯絡人卡片就是選它_不改聯絡人也不離開對話() {
+        val brand = knownBrand("山霧美業")
+        cloudContact("contact_pick", "林曉晴", brand)
+        cloudContact("contact_other", "陳彥廷", brand)
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking(
+                "要選哪位聯絡人？",
+                ChatOption.newBuilder().setCard(card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_pick")).build(),
+                ChatOption.newBuilder().setCard(card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_other")).build(),
+            )
+        }
+        show()
+        openChat()
+        say("山霧美業的窗口")
+
+        settle {
+            exists("chat-contact:contact_pick") && exists("chat-contact:contact_other") &&
+                count("林曉晴") > 0 && count("陳彥廷") > 0
+        }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-contact:contact_pick").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("林曉晴", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_CONTACT to "contact_pick", sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改聯絡人", exists("contact-input:contact_pick:NAME"))
+    }
+
+    @Test
+    fun 問哪件待辦_點待辦卡片就是選它_不改待辦也不離開對話() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_pick", deal, "寄報價"), serverTodo("todo_other", deal, "寄樣品"))
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking(
+                "要選哪一件？",
+                ChatOption.newBuilder().setCard(ref("todo_pick", deal)).build(),
+                ChatOption.newBuilder().setCard(ref("todo_other", deal)).build(),
+            )
+        }
+        say("哪一件待辦")
+
+        settle { exists("chat-todo:todo_pick") && exists("chat-todo:todo_other") && count("寄報價") > 0 && count("寄樣品") > 0 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-todo:todo_pick").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("寄報價", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_TODO to "todo_pick", sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改待辦", exists("todo-edit:todo_pick"))
+    }
+
+    @Test
+    fun 選過之後點卡片回到原本的行為_不再送一次() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        createdTodo()
+        compose.waitForIdle()
+        val calls = api.fallback.chatCalls.size
+        val todos = api.fallback.createdTodos.size
+        // 選過就沒有重複的選項按鈕；卡片回到原本：點名稱打開改名。
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal-name:$second", useUnmergedTree = true).performScrollTo().performClick()
+        settle { exists("deal-name-input") }
+        assertEquals(calls, api.fallback.chatCalls.size)
+        assertEquals(todos, api.fallback.createdTodos.size)
+    }
+
+    @Test
+    fun 問題過期之後點卡片回到原本的行為_不再送一次() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { request ->
+            if (request.messagesList.size == 1) plan(todo("給他報價", brand))
+            else ChatTurnResponse.newBuilder().setReply("好，先不用。").build()
+        }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+        say("先不用")
+        settle { count("好，先不用。") > 0 }
+        val calls = api.fallback.chatCalls.size
+
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        settle { ui().screen == T1Screen.Deal && ui().dealPage?.dealId == second }
+        assertEquals(calls, api.fallback.chatCalls.size)
+        assertTrue(api.todoCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 連點兩下同一張商機卡片只送一次() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        val gate = CompletableDeferred<Unit>()
+        api.todoCreateGate = gate
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        gate.complete(Unit)
+        settle { api.todoCreateCalls.isNotEmpty() && ui().missy?.chat?.busy != true }
+
+        assertEquals(1, api.todoCreateCalls.size)
+        assertEquals(1, api.todosOf(second).size)
+        assertTrue(api.todosOf(first).isEmpty())
+    }
+
     private fun twoLan(): Pair<String, String> = knownBrand("山嵐茶行") to knownBrand("山嵐茶坊")
 
     private fun brandOption(id: String): ChatOption =
@@ -1278,7 +1455,7 @@ class ChatTodoJourneyTest {
     private fun asking(reply: String, vararg options: ChatOption): ChatTurnResponse =
         ChatTurnResponse.newBuilder().setReply(reply).addAllOptions(options.asList()).build()
 
-    /** 還能按的那一顆：卡片選項用念出來的字（「就這家：名稱」），按鈕用上面的字。 */
+    /** 還能按的那一顆按鈕選項（文字選項）。 */
     private fun option(spoken: String) = SemanticsMatcher("可按的選項 $spoken") { node ->
         node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("chat-retry:") && spoken in node.spoken()
     }
@@ -1337,7 +1514,7 @@ class ChatTodoJourneyTest {
         settle { count("要掛在哪個商機？") > 0 }
 
         api.serverDeals.remove(second)
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
 
         settle { count("找不到這個商機") > 0 && !ui().missy!!.chat.busy }
         assertEquals(listOf(second), api.todoCreateCalls.map { it.dealId }.distinct())
