@@ -23,6 +23,7 @@ import {
   materializeMeetingPrep,
   type RawMeetingPrepOutput,
 } from "./meetingPrepPlan";
+import { mintTraceId } from "./ids";
 import type { Providers } from "./providers/index";
 import type { WorkspaceDO } from "./workspace-do";
 
@@ -88,7 +89,7 @@ export async function handleMeetingPrep(input: {
       if (!spent.ok) throw new ApiError("quota_exceeded", "今天的整理次數用完了", { status: 429 });
       let used: number | null = null;
       try {
-        const result = await llm.meetingPrep(context);
+        const result = await llm.meetingPrep({ ...context, workspaceId: input.ctx.workspaceId, traceId: mintTraceId() });
         used = result.usage?.totalTokens ?? null;
         if (result.ok) output = result.value;
       } finally {

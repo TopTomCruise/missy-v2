@@ -131,11 +131,11 @@ export interface DraftLogEvent extends DraftRun {
 }
 
 export function logDraft(event: DraftLogEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
 }
 
 export function logRequest(event: LogEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
 }
 
 /**
@@ -154,7 +154,7 @@ export interface UpstreamCleanupEvent {
 }
 
 export function logUpstreamCleanup(event: UpstreamCleanupEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
 }
 
 /**
@@ -172,7 +172,7 @@ export interface UpstreamCleanupStuckEvent {
 }
 
 export function logUpstreamCleanupStuck(event: UpstreamCleanupStuckEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
 }
 
 /** 半夜整理「今天先追」的結果（票 #431）：只有固定代碼與計數。 */
@@ -184,7 +184,7 @@ export interface MorningBriefEvent {
 }
 
 export function logMorningBrief(event: MorningBriefEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
 }
 
 /** 背景讀信（票 #433）：只記代碼與封數，寄件人、主旨、內容在型別上就進不來。 */
@@ -197,5 +197,110 @@ export interface MailReadEvent {
 }
 
 export function logMailRead(event: MailReadEvent): void {
-  console.log(JSON.stringify(event));
+  writeLog(event);
+}
+
+/** 記錄失敗（例如序列化或輸出被攔截）不能影響原本功能；這裡吞掉錯誤、不等待。 */
+function writeLog(event: object): void {
+  try {
+    console.log(JSON.stringify(event));
+  } catch {
+    // 量測不是業務路徑：寫不出來就算了。
+  }
+}
+
+/** 模型呼叫的用途（固定代碼，不是 prompt 或內容）。 */
+export type ModelCallPurpose =
+  | "chat"
+  | "draft"
+  | "rewrite"
+  | "todo_reply"
+  | "deal_update"
+  | "brand_import"
+  | "import_opportunities"
+  | "meeting_prep"
+  | "morning_brief"
+  | "mail_judge"
+  | "mail_follow_up"
+  | "call_judgement"
+  | "event_judgement";
+
+/** 一次嘗試的結束原因；供應商沒回報的結束原因（finishReason）另外是 null。 */
+export type ModelCallEndReason =
+  | "ok"
+  | "timeout"
+  | "aborted"
+  | "interrupted"
+  | "network"
+  | "stream_error"
+  | "truncated"
+  | "http_error"
+  | "redirect"
+  | "input_rejected"
+  | "model_config"
+  | "empty_content"
+  | "invalid_json"
+  | "no_ack"
+  | "unusable";
+
+/** 供應商回報的 finish_reason，只留白名單；沒回報＝null（未知），不填 0 或空字串。 */
+export type ModelCallFinishReason = "stop" | "length" | "tool_calls" | "content_filter" | "function_call" | "other" | null;
+
+/**
+ * 一次模型呼叫嘗試（票 #511）：只記用途、模型、時間與用量數字。
+ * 逐字稿、prompt、回覆內容、姓名、品牌、Email、電話與金鑰在型別上就沒有欄位可放。
+ * 供應商沒回報的用量一律 null（未知），不填 0。
+ */
+export interface ModelCallEvent {
+  readonly evt: "model_call";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId | null;
+  readonly purpose: ModelCallPurpose;
+  readonly model: string;
+  readonly attempt: number;
+  readonly firstTokenMs: number | null;
+  readonly durationMs: number;
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly totalTokens: number | null;
+  readonly reusedTokens: number | null;
+  readonly thinkingTokens: number | null;
+  readonly endReason: ModelCallEndReason;
+  readonly finishReason: ModelCallFinishReason;
+}
+
+export function logModelCall(event: ModelCallEvent): void {
+  writeLog(event);
+}
+
+/** 聊天：使用者送出到第一個看得到的字（完整回應送出的時間）與整次耗時。 */
+export interface ChatTimingEvent {
+  readonly evt: "chat_timing";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId;
+  readonly outcome: "ok" | "failed";
+  readonly userSendToFirstVisibleMs: number | null;
+  readonly totalMs: number;
+}
+
+export function logChatTiming(event: ChatTimingEvent): void {
+  writeLog(event);
+}
+
+/** 會後整理：音傳完到草稿好的各段耗時；只有毫秒數字與結果代碼，沒有逐字稿或草稿內容。 */
+export interface MeetingTimingEvent {
+  readonly evt: "meeting_timing";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId;
+  readonly outcome: "ok" | "failed";
+  readonly draftAttempt: number;
+  readonly audioUploadedToTranscribedMs: number | null;
+  readonly transcribedToDraftStartMs: number | null;
+  readonly draftModelMs: number | null;
+  readonly draftWriteMs: number | null;
+  readonly audioUploadedToDraftReadyMs: number | null;
+}
+
+export function logMeetingTiming(event: MeetingTimingEvent): void {
+  writeLog(event);
 }

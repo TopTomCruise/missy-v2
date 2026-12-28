@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -1022,7 +1022,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }]);
   });
 });
 
@@ -1073,7 +1073,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }]);
   });
 });
 
@@ -1232,5 +1232,32 @@ describe("回過信才算回覆（v32 → v33）", () => {
     expect(result.watch).toEqual({ watch_id: "watch_keep", brand_id: "brand_a", state: 1 });
     expect(result.pending).toEqual({ message_id: "old_pending", excerpt: "舊開頭" });
     expect(result.record).toEqual({ message_id: "old_record", excerpt: "舊往來" });
+  });
+});
+
+describe("會後整理量測（v36 → v37）", () => {
+  it("既有 transcription_job 補上 audio_uploaded_at_ms = 0，舊資料不動，中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV36 = migrate(sql, 36);
+      sql.exec(
+        "INSERT INTO transcription_job (recording_id, device_id, started_at, updated_at, draft_id) VALUES ('rec_v36', 'device_old', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 'draft_v36')",
+      );
+      const atLatest = migrate(sql);
+      const row = sql.exec("SELECT recording_id, device_id, draft_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v36'").one();
+      sql.exec("DELETE FROM schema_migration WHERE version = 37");
+      const rerun = migrate(sql);
+      return { atV36, atLatest, rerun, row };
+    });
+
+    expect(result.atV36).toBe(36);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.row).toEqual({ recording_id: "rec_v36", device_id: "device_old", draft_id: "draft_v36", audio_uploaded_at_ms: 0 });
   });
 });

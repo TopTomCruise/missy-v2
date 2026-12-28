@@ -14,8 +14,9 @@ import {
 } from "../callJudgement";
 import type { TokenUsage } from "../draftProtocol";
 import type { Ephemeral } from "../ephemeral";
-import type { TraceId, WorkspaceId } from "../ids";
-import { record, upstreamFetch, type RetryPolicy } from "./http";
+import { mintTraceId, type TraceId, type WorkspaceId } from "../ids";
+import { logModelCall, type ModelCallEndReason, type ModelCallPurpose } from "../log";
+import { record, upstreamFetch, type AttemptObservation, type RetryPolicy } from "./http";
 import type { ZdrEndpoint } from "./zdr";
 
 export type CallJudgementFailure = "upstream_unavailable" | "input_rejected" | "not_configured";
@@ -230,78 +231,193 @@ export function createGeminiCallJudgementClient(
   };
   const usageOf = (tokens: number | null): { readonly usage?: TokenUsage } =>
     tokens === null ? {} : { usage: { promptTokens: tokens, completionTokens: 0, totalTokens: tokens } };
+  interface GeminiUsage {
+    readonly inputTokens: number | null;
+    readonly outputTokens: number | null;
+    readonly totalTokens: number | null;
+  }
+  const numField = (value: unknown): number | null =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null;
+  const geminiUsageOf = (parsed: unknown): GeminiUsage => {
+    const usage = record(record(parsed)?.["usage"]);
+    return {
+      inputTokens: numField(usage?.["total_input_tokens"]),
+      outputTokens: numField(usage?.["total_output_tokens"]),
+      totalTokens: numField(usage?.["total_tokens"]) ?? numField(usage?.["total_input_tokens"]),
+    };
+  };
+  const emitAttempts = (input: {
+    readonly workspaceId: WorkspaceId;
+    readonly traceId: TraceId;
+    readonly purpose: ModelCallPurpose;
+    readonly attempts: readonly AttemptObservation[];
+    readonly finalReason: ModelCallEndReason;
+    readonly usage: GeminiUsage;
+  }): void => {
+    const traceId = input.traceId ?? mintTraceId();
+    for (const observation of input.attempts) {
+      let endReason: ModelCallEndReason;
+      if (observation.failure === "timeout") endReason = "timeout";
+      else if (observation.failure === "network") endReason = "network";
+      else if (observation.failure === "upstream_redirect") endReason = "redirect";
+      else if (observation.status === null) endReason = "network";
+      else if (observation.status >= 200 && observation.status < 300) endReason = input.finalReason;
+      else if (observation.status === 429 || observation.status >= 500) endReason = "http_error";
+      else if ([400, 413, 415, 422].includes(observation.status)) endReason = "input_rejected";
+      else if (observation.status === 401 || observation.status === 403) endReason = "model_config";
+      else endReason = "http_error";
+      const okResponse = observation.status !== null && observation.status >= 200 && observation.status < 300;
+      logModelCall({
+        evt: "model_call",
+        traceId,
+        workspaceId: input.workspaceId,
+        purpose: input.purpose,
+        model: endpoint.model,
+        attempt: observation.attempt,
+        firstTokenMs: null,
+        durationMs: observation.durationMs,
+        inputTokens: okResponse ? input.usage.inputTokens : null,
+        outputTokens: okResponse ? input.usage.outputTokens : null,
+        totalTokens: okResponse ? input.usage.totalTokens : null,
+        reusedTokens: null,
+        thinkingTokens: null,
+        endReason,
+        finishReason: null,
+      });
+    }
+  };
 
   return {
     configured,
     async judge(input) {
       if (!configured) return { ok: false, failure: "not_configured" };
-      const body = input.audio.use((bytes) => encodeGeminiDecisionBody(endpoint.model, bytes));
-      const outcome = await upstreamFetch(
-        fetchImpl,
-        url,
-        { method: "POST", headers, body },
-        policy,
-      );
-      if (!outcome.ok) return { ok: false, failure: "upstream_unavailable" };
-      const response = outcome.response;
-      if (response.status === 200) {
-        if (outcome.bodyText === undefined) return { ok: false, failure: "upstream_unavailable" };
-        let parsed: unknown = null;
-        try {
-          parsed = JSON.parse(outcome.bodyText) as unknown;
-        } catch {
-          // 200 但內容截斷／不是 JSON：不確定，沒有可解析的用量就交給呼叫端保留預估。
-          return { ok: true, value: "uncertain" };
+      const attempts: AttemptObservation[] = [];
+      let finalReason: ModelCallEndReason = "http_error";
+      let observedUsage: GeminiUsage = { inputTokens: null, outputTokens: null, totalTokens: null };
+      try {
+        const body = input.audio.use((bytes) => encodeGeminiDecisionBody(endpoint.model, bytes));
+        const outcome = await upstreamFetch(
+          fetchImpl,
+          url,
+          { method: "POST", headers, body },
+          { ...policy, onAttempt: (observation) => attempts.push(observation) },
+        );
+        if (!outcome.ok) {
+          finalReason =
+            outcome.failure === "timeout" ? "timeout" : outcome.failure === "upstream_redirect" ? "redirect" : "network";
+          return { ok: false, failure: "upstream_unavailable" };
         }
-        const tokens = usageTokensOf(parsed);
-        const decoded = decodeCallJudgement(record(parsed)?.["answers"]);
-        return {
-          ok: true,
-          value: decoded.outcome,
-          ...(decoded.basis === null ? {} : { basis: decoded.basis }),
-          ...usageOf(tokens),
-        };
+        const response = outcome.response;
+        if (response.status === 200) {
+          if (outcome.bodyText === undefined) {
+            finalReason = "empty_content";
+            return { ok: false, failure: "upstream_unavailable" };
+          }
+          let parsed: unknown = null;
+          try {
+            parsed = JSON.parse(outcome.bodyText) as unknown;
+          } catch {
+            // 200 但內容截斷／不是 JSON：不確定，沒有可解析的用量就交給呼叫端保留預估。
+            finalReason = "invalid_json";
+            return { ok: true, value: "uncertain" };
+          }
+          observedUsage = geminiUsageOf(parsed);
+          finalReason = "ok";
+          const tokens = usageTokensOf(parsed);
+          const decoded = decodeCallJudgement(record(parsed)?.["answers"]);
+          return {
+            ok: true,
+            value: decoded.outcome,
+            ...(decoded.basis === null ? {} : { basis: decoded.basis }),
+            ...usageOf(tokens),
+          };
+        }
+        await response.body?.cancel().catch(() => undefined);
+        if (
+          response.status === 400 ||
+          response.status === 413 ||
+          response.status === 415 ||
+          response.status === 422
+        ) {
+          finalReason = "input_rejected";
+          return { ok: false, failure: "input_rejected" };
+        }
+        finalReason = "http_error";
+        return { ok: false, failure: "upstream_unavailable" };
+      } finally {
+        emitAttempts({
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+          purpose: "call_judgement",
+          attempts,
+          finalReason,
+          usage: observedUsage,
+        });
       }
-      await response.body?.cancel().catch(() => undefined);
-      if (
-        response.status === 400 ||
-        response.status === 413 ||
-        response.status === 415 ||
-        response.status === 422
-      ) {
-        return { ok: false, failure: "input_rejected" };
-      }
-      return { ok: false, failure: "upstream_unavailable" };
     },
     async judgeEvents(input) {
       if (!configured) return { ok: false, failure: "not_configured" };
-      const body = encodeEventJudgementBody(endpoint.model, input.events, input.examples);
-      const outcome = await upstreamFetch(fetchImpl, url, { method: "POST", headers, body }, policy);
-      if (!outcome.ok) return { ok: false, failure: "upstream_unavailable" };
-      const response = outcome.response;
-      if (response.status === 200) {
-        if (outcome.bodyText === undefined) return { ok: false, failure: "upstream_unavailable" };
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(outcome.bodyText) as unknown;
-        } catch {
+      const attempts: AttemptObservation[] = [];
+      let finalReason: ModelCallEndReason = "http_error";
+      let observedUsage: GeminiUsage = { inputTokens: null, outputTokens: null, totalTokens: null };
+      try {
+        const body = encodeEventJudgementBody(endpoint.model, input.events, input.examples);
+        const outcome = await upstreamFetch(
+          fetchImpl,
+          url,
+          { method: "POST", headers, body },
+          { ...policy, onAttempt: (observation) => attempts.push(observation) },
+        );
+        if (!outcome.ok) {
+          finalReason =
+            outcome.failure === "timeout" ? "timeout" : outcome.failure === "upstream_redirect" ? "redirect" : "network";
           return { ok: false, failure: "upstream_unavailable" };
         }
-        const tokens = usageTokensOf(parsed);
-        const results = decodeEventJudgementAnswers(input.events, record(parsed)?.["answers"]);
-        if (results === null) return { ok: false, failure: "upstream_unavailable", ...usageOf(tokens) };
-        return { ok: true, value: results, ...usageOf(tokens) };
+        const response = outcome.response;
+        if (response.status === 200) {
+          if (outcome.bodyText === undefined) {
+            finalReason = "empty_content";
+            return { ok: false, failure: "upstream_unavailable" };
+          }
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(outcome.bodyText) as unknown;
+          } catch {
+            finalReason = "invalid_json";
+            return { ok: false, failure: "upstream_unavailable" };
+          }
+          observedUsage = geminiUsageOf(parsed);
+          const tokens = usageTokensOf(parsed);
+          const results = decodeEventJudgementAnswers(input.events, record(parsed)?.["answers"]);
+          if (results === null) {
+            finalReason = "unusable";
+            return { ok: false, failure: "upstream_unavailable", ...usageOf(tokens) };
+          }
+          finalReason = "ok";
+          return { ok: true, value: results, ...usageOf(tokens) };
+        }
+        await response.body?.cancel().catch(() => undefined);
+        if (
+          response.status === 400 ||
+          response.status === 413 ||
+          response.status === 415 ||
+          response.status === 422
+        ) {
+          finalReason = "input_rejected";
+          return { ok: false, failure: "input_rejected" };
+        }
+        finalReason = "http_error";
+        return { ok: false, failure: "upstream_unavailable" };
+      } finally {
+        emitAttempts({
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+          purpose: "event_judgement",
+          attempts,
+          finalReason,
+          usage: observedUsage,
+        });
       }
-      await response.body?.cancel().catch(() => undefined);
-      if (
-        response.status === 400 ||
-        response.status === 413 ||
-        response.status === 415 ||
-        response.status === 422
-      ) {
-        return { ok: false, failure: "input_rejected" };
-      }
-      return { ok: false, failure: "upstream_unavailable" };
     },
   };
 }

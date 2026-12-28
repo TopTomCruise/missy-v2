@@ -12,6 +12,7 @@ import { sendDraftDoorbell } from "./push";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
+import { logMeetingTiming } from "./log";
 import type { PlanBrand, PlanDeal } from "./providers/llm";
 import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
@@ -526,10 +527,21 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       await settleTokens(deps, spent.day, reservedTokens, 0);
       continue;
     }
+    const pipelineTraceId = mintTraceId();
+    const draftAttempt = num(job, "draft_attempts") + 1;
+    const transcribedTimes = segments.flatMap((segment) => {
+      const at = maybeText(segment, "transcribed_at");
+      if (at === null) return [];
+      const ms = Date.parse(at);
+      return Number.isFinite(ms) ? [ms] : [];
+    });
+    const transcribedAtMs = transcribedTimes.length === 0 ? null : Math.max(...transcribedTimes);
+    const draftStartMs = Date.now();
     let drafted;
     try {
       drafted = await deps.providers.llm.draft({
         workspaceId: deps.workspaceId,
+        traceId: pipelineTraceId,
         brandId,
         source: context.source,
         transcript: Ephemeral.seal(lines),
@@ -542,6 +554,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     } catch {
       drafted = { ok: false as const, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
     }
+    const draftModelEndMs = Date.now();
     const actualTokens = drafted.ok ? drafted.usage?.totalTokens ?? null : drafted.usage?.totalTokens ?? null;
     await settleTokens(deps, spent.day, reservedTokens, actualTokens);
     if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;
@@ -576,6 +589,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     const segmentCount = context.segmentCount > 0 ? context.segmentCount : segments.length;
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     try {
+      const draftWriteStartMs = Date.now();
       const result = await deps.createDraft(ctx, {
         recordingId,
         requestedBrandId: brandIdParsed,
@@ -588,6 +602,21 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         segmentCount,
         missingRanges,
         completedAt: nowIso,
+      });
+      const draftReadyMs = Date.now();
+      const audioUploadedAtMs = num(job, "audio_uploaded_at_ms");
+      logMeetingTiming({
+        evt: "meeting_timing",
+        traceId: pipelineTraceId,
+        workspaceId: deps.workspaceId,
+        outcome: "ok",
+        draftAttempt,
+        audioUploadedToTranscribedMs:
+          audioUploadedAtMs > 0 && transcribedAtMs !== null ? Math.max(0, transcribedAtMs - audioUploadedAtMs) : null,
+        transcribedToDraftStartMs: transcribedAtMs === null ? null : Math.max(0, draftStartMs - transcribedAtMs),
+        draftModelMs: Math.max(0, draftModelEndMs - draftStartMs),
+        draftWriteMs: Math.max(0, draftReadyMs - draftWriteStartMs),
+        audioUploadedToDraftReadyMs: audioUploadedAtMs > 0 ? Math.max(0, draftReadyMs - audioUploadedAtMs) : null,
       });
       const draftId = (JSON.parse(result.draftJson) as { draftId?: unknown }).draftId;
       if (expireTranscriptIfDue(sql, recordingId, new Date().toISOString())) continue;

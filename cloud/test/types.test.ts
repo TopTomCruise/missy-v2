@@ -5,7 +5,7 @@ import type { WorkspaceContext } from "../src/auth";
 import type { ContactCandidate, ContactWriteInput } from "../src/contacts";
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
-import { logRequest, type DraftLogEvent, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
+import { logRequest, type ChatTimingEvent, type DraftLogEvent, type MeetingTimingEvent, type ModelCallEvent, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
 import type { SttClient } from "../src/providers/stt";
 import type { PushSignal } from "../src/providers/fcm";
 import type { DraftIngest, SegmentIngest } from "../src/workspace-do";
@@ -52,6 +52,16 @@ type _LogEventJudgementsHasNoTitles = AssertFalse<
 // 草稿紀錄只有數字與固定代碼（票 #401）：內容、品牌、檔名與核對碼都沒有欄位可放。
 type _DraftLogHasNoContent = AssertFalse<
   NoKey<DraftLogEvent, "transcript" | "draft" | "brandId" | "brandName" | "recordingId" | "fileName" | "ack" | "code" | "details">
+>;
+// 模型呼叫與整理量測只有固定代碼、時間與用量數字：內容、姓名、品牌、Email、電話與金鑰沒有欄位可放。
+type _ModelCallHasNoContent = AssertFalse<
+  NoKey<ModelCallEvent, "transcript" | "prompt" | "content" | "reply" | "brandId" | "brandName" | "name" | "email" | "phone" | "apiKey" | "details">
+>;
+type _ChatTimingHasNoContent = AssertFalse<
+  NoKey<ChatTimingEvent, "text" | "reply" | "transcript" | "brandId" | "name" | "email" | "phone" | "apiKey" | "details">
+>;
+type _MeetingTimingHasNoContent = AssertFalse<
+  NoKey<MeetingTimingEvent, "transcript" | "draft" | "brandId" | "brandName" | "recordingId" | "name" | "email" | "phone" | "apiKey" | "details">
 >;
 // 上游刪除事件只能有資源、次數、狀態碼；內容與金鑰在型別上就進不來。
 type _CleanupEventHasNoContent = AssertFalse<NoKey<UpstreamCleanupEvent, "transcript" | "text" | "apiKey" | "terms">>;

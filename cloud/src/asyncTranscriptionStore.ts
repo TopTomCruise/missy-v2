@@ -421,12 +421,14 @@ export function claimSegmentUpload(
     input.nowIso,
   );
   // 每次上傳都更新整理上下文（最後一次帶上來的會議時間／品牌／時長為準）；不改已建立的草稿。
+  const uploadedAtMs = Math.max(0, Date.parse(input.nowIso) || 0);
   sql.exec(
-    "UPDATE transcription_job SET device_id = COALESCE(?, device_id), draft_context_json = ?, expected_segment_count = CASE WHEN ? > 0 THEN MAX(expected_segment_count, ?) ELSE expected_segment_count END, updated_at = ? WHERE recording_id = ?",
+    "UPDATE transcription_job SET device_id = COALESCE(?, device_id), draft_context_json = ?, expected_segment_count = CASE WHEN ? > 0 THEN MAX(expected_segment_count, ?) ELSE expected_segment_count END, audio_uploaded_at_ms = MAX(audio_uploaded_at_ms, ?), updated_at = ? WHERE recording_id = ?",
     input.deviceId,
     input.draftContextJson,
     expectedCount,
     expectedCount,
+    uploadedAtMs,
     input.nowIso,
     input.recordingId,
   );

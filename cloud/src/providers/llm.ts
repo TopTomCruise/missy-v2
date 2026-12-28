@@ -10,7 +10,7 @@ import { readImportPlan, type ImportBatch, type ImportBatchPlan } from "../brand
 import { readOpportunityPicks, type OpportunityCandidate, type OpportunityPick } from "../importOpportunities";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanContact, PlanDeal, PlanDealFact, PlanDismissedTodo, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
-import type { BrandId, DealId, WorkspaceId } from "../ids";
+import type { BrandId, DealId, TraceId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import type { ZdrEndpoint } from "./zdr";
@@ -87,6 +87,7 @@ export type DraftResult = LlmResult<DraftPlan> & { readonly run?: DraftRun };
 
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly brandId: BrandId;
   /** 這一場的來源（契約 `DraftSource`）。只換 prompt 指涉這一場的那個名詞；缺欄位＝未指定（今天的「會議」）。 */
   readonly source?: DraftSourceKind;
@@ -106,6 +107,7 @@ export interface DraftRequest {
 
 export interface RewriteRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly letterId: string;
   readonly field: string;
   readonly paragraphIndex: number;
@@ -124,6 +126,7 @@ export interface RewriteProposal {
 /** D5Q：待辦回覆改成期限。待辦文字與回覆原文都是資料，模型只回一個日期或「看不出」。 */
 export interface TodoReplyRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly todoId: string;
   readonly todoText: string;
   readonly currentDue: string;
@@ -141,6 +144,7 @@ export interface TodoReplyProposal {
 
 export interface DealUpdateRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly dealId: DealId;
   readonly inputText: string;
   readonly context: DealUpdateDealContext;
@@ -161,6 +165,7 @@ export type ChatStepMessage =
 /** 票 #374、#419：對話的一次模型呼叫。對話內容只在這次請求裡用。 */
 export interface ChatRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly context: ChatContext;
   readonly system: string;
   /** 第一則一定是使用者訊息。 */
@@ -176,6 +181,8 @@ export interface ChatStep {
 }
 
 export interface MorningBriefRequest {
+  readonly workspaceId?: WorkspaceId;
+  readonly traceId?: TraceId;
   /** YYYY-MM-DD（台北）。 */
   readonly today: string;
   readonly candidates: readonly BriefCandidate[];
@@ -200,11 +207,13 @@ export interface MailJudgeClient {
 /** 票 #442：名單的一批列；電話已經是代號。 */
 export interface BrandImportBatch extends ImportBatch {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
 }
 
 /** 票 #444：從匯入的商機挑最多 5 家近期有機會的。 */
 export interface ImportOpportunitiesRequest {
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly today: string;
   readonly candidates: readonly OpportunityCandidate[];
 }
