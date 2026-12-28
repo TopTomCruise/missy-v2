@@ -68,7 +68,35 @@ internal fun TodoSwipeRow(
     addedStyle: Boolean = false,
     initialHalf: Boolean = false,
     initialHalfRight: Boolean = false,
+    /** 票 #514：正在問選哪一筆時只顯示內容，不滑、不改字、不給移除；整張卡由外面接選項。 */
+    picking: Boolean = false,
 ) {
+    if (picking) {
+        Box(Modifier.fillMaxWidth().testTag("todo-row:$todoId")) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .background(MissyColors.raised)
+                    .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
+                    .padding(MissySpacing.x16),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = MissySizes.minTouch), contentAlignment = Alignment.CenterStart) {
+                        T1Text(text, MissyType.titleRow)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        dueContent()
+                    }
+                }
+            }
+        }
+        return
+    }
     val hasSync = sync != null && sync.state != MutationSyncStateUi.SYNCED
     val textBusy = sync?.textEdit == true && sync.state != MutationSyncStateUi.SYNCED
     val locked = sync?.onlineAction == true || sync?.stopped == true || textBusy

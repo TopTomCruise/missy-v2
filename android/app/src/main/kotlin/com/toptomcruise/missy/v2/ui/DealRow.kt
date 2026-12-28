@@ -32,6 +32,8 @@ internal fun DealRow(
     nameModifier: Modifier = Modifier,
     stage: DealPhase? = null,
     onName: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val next = deal.todos.filter { !it.done && !it.closedByUpdate }.minByOrNull { it.dueDate ?: "9999" }
@@ -39,7 +41,7 @@ internal fun DealRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
             .testTag(tag)
             // 名稱可點時，上方留白算進名稱的點擊區（48dp）。
             .padding(

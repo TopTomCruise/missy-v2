@@ -69,17 +69,17 @@ internal fun contactFieldLabel(field: ContactField): String = when (field) {
 /** 卡片的內容（不含外框）：呼叫端決定外框，對話要在底下多放一顆「復原」。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ContactCardFields(card: ContactCardState, actions: ContactCardActions, host: String) {
+internal fun ContactCardFields(card: ContactCardState, actions: ContactCardActions, host: String, readOnly: Boolean = false) {
     val shown = ContactField.entries.filter {
         card.expanded || it in BASIC_FIELDS || card.values[it].orEmpty().isNotBlank() || it in card.edits
     }
     Column(Modifier.fillMaxWidth().testTag("contact-fields:${card.contactId}")) {
-        ContactBrandRow(card, actions)
+        ContactBrandRow(card, actions, readOnly)
         shown.forEach { field ->
             HorizontalDivider(color = MissyColors.borderSubtle)
-            key(card.contactId, field) { ContactRow(card, field, actions, host) }
+            key(card.contactId, field) { ContactRow(card, field, actions, host, readOnly) }
         }
-        if (card.expanded || shown.size < ContactField.entries.size) {
+        if (!readOnly && (card.expanded || shown.size < ContactField.entries.size)) {
             HorizontalDivider(color = MissyColors.borderSubtle)
             Row(Modifier.fillMaxWidth().padding(horizontal = MissySpacing.x12), horizontalArrangement = Arrangement.Start) {
                 SmallPillButton(
@@ -102,14 +102,20 @@ internal fun ContactCardBox(modifier: Modifier = Modifier, content: @Composable 
 }
 
 @Composable
-private fun ContactRow(card: ContactCardState, field: ContactField, actions: ContactCardActions, host: String) {
+private fun ContactRow(
+    card: ContactCardState,
+    field: ContactField,
+    actions: ContactCardActions,
+    host: String,
+    readOnly: Boolean,
+) {
     val id = card.contactId
     val label = contactFieldLabel(field)
     val value = card.values[field].orEmpty()
     val edit = card.edits[field]
     val tag = "contact-value:$id:${field.name}"
     val elsewhere = edit != null && otherCard(edit.host, host)
-    if (edit == null || edit.saving || elsewhere) {
+    if (readOnly || edit == null || edit.saving || elsewhere) {
         val saving = edit?.saving == true
         DisplayRow(
             label = label,
@@ -117,7 +123,7 @@ private fun ContactRow(card: ContactCardState, field: ContactField, actions: Con
             note = if (saving) "儲存中…" else null,
             tag = tag,
             emphasized = field == ContactField.NAME,
-            onClick = if (saving) null else ({ actions.edit(id, field, host) }),
+            onClick = if (readOnly || saving) null else ({ actions.edit(id, field, host) }),
         )
         return
     }
@@ -206,7 +212,7 @@ private fun DisplayRow(
 }
 
 @Composable
-private fun ContactBrandRow(card: ContactCardState, actions: ContactCardActions) {
+private fun ContactBrandRow(card: ContactCardState, actions: ContactCardActions, readOnly: Boolean) {
     var picking by remember(card.contactId) { mutableStateOf(false) }
     var selected by remember(card.contactId) { mutableStateOf(emptyList<String>()) }
     var added by remember(card.contactId) { mutableStateOf(emptyList<String>()) }
@@ -218,7 +224,7 @@ private fun ContactBrandRow(card: ContactCardState, actions: ContactCardActions)
         value = names.joinToString("、"),
         note = if (edit?.saving == true) "儲存中…" else null,
         tag = "contact-brands:${card.contactId}",
-        onClick = if (edit?.saving == true) {
+        onClick = if (readOnly || edit?.saving == true) {
             null
         } else {
             {
@@ -228,6 +234,7 @@ private fun ContactBrandRow(card: ContactCardState, actions: ContactCardActions)
             }
         },
     )
+    if (readOnly) return
     edit?.error?.let { error ->
         Column(
             Modifier.fillMaxWidth().padding(start = MissySpacing.x16, end = MissySpacing.x16, bottom = MissySpacing.x12),

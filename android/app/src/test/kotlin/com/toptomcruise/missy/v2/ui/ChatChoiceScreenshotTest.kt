@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +22,7 @@ import java.io.File
 
 /**
  * 票 #436：問句下面的選項——選哪一家（卡片）、要不要／哪一天（按鈕）、按過之後；
- * 360dp 寬、100% 與 130%。
+ * 票 #514：正在問與選完之後，四種卡片本身就是選項，不再重複一顆按鈕；360dp 寬、100% 與 130%。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi", application = Application::class)
@@ -33,7 +34,7 @@ class ChatChoiceScreenshotTest {
 
     private val generation = mutableIntStateOf(0)
     private val shown = mutableStateOf(chat())
-    private val out = File("build/reports/chat-choices-436")
+    private val out = File("build/reports/chat-choices-514")
 
     private fun chat(vararg items: ChatItemView): MissyView = MissyView(chat = ChatView(items = items.asList()))
 
@@ -48,6 +49,71 @@ class ChatChoiceScreenshotTest {
             mine = false,
             text = "",
             card = ChatBrandCardView(name, BrandRowView(name, name, dealCount = 1)),
+        ),
+        open = open,
+        chosen = chosen,
+    )
+
+    private fun deal(label: String, name: String, open: Boolean = true, chosen: Boolean = false) = ChatChoiceView(
+        id = "q#$name",
+        label = label,
+        name = name,
+        card = ChatItemView(
+            "q#$name:card",
+            mine = false,
+            text = "",
+            deal = ChatDealCardView(name, "brand_a", DealSummaryView(name, name, facts = emptyList(), todos = emptyList())),
+        ),
+        open = open,
+        chosen = chosen,
+    )
+
+    private fun contact(label: String, name: String, open: Boolean = true, chosen: Boolean = false) = ChatChoiceView(
+        id = "q#$name",
+        label = label,
+        name = name,
+        card = ChatItemView(
+            "q#$name:card",
+            mine = false,
+            text = "",
+            contact = ChatContactCardView(
+                contactId = name,
+                card = ContactCardState(
+                    contactId = name,
+                    values = mapOf(
+                        ContactField.NAME to name,
+                        ContactField.PHONE to "0912-000-111",
+                        ContactField.LINE_NAME to "lin",
+                        ContactField.EMAIL to "lin@example.test",
+                    ),
+                    brandIds = listOf("brand_a"),
+                    knownBrands = listOf(KnownBrandView("brand_a", "山霧美業")),
+                ),
+            ),
+        ),
+        open = open,
+        chosen = chosen,
+    )
+
+    private fun todo(label: String, text: String, open: Boolean = true, chosen: Boolean = false) = ChatChoiceView(
+        id = "q#$text",
+        label = label,
+        name = text,
+        card = ChatItemView(
+            "q#$text:card",
+            mine = false,
+            text = "",
+            todo = ChatTodoCardView(
+                todoId = "todo_$text",
+                brandId = "brand_a",
+                dealName = "週年慶",
+                row = DealTodoView(
+                    "todo_$text",
+                    text,
+                    "12月31日（四）",
+                    actions = TodoActionAvailability(complete = true, snooze = true, remove = true, editText = true),
+                ),
+            ),
         ),
         open = open,
         chosen = chosen,
@@ -85,6 +151,37 @@ class ChatChoiceScreenshotTest {
             said("u", "幫週年慶加個待辦：回訪"),
             asked("回訪要排哪一天？", word("今天", open = false), word("明天", open = false, chosen = true), word("下週一", open = false)),
             said("u2", "明天"),
+        ),
+        "which-deal" to chat(
+            said("u", "山霧美業要寄樣品"),
+            asked("「寄樣品」要掛在哪個商機？", deal("掛在「週年慶」", "週年慶"), deal("掛在「中秋禮盒」", "中秋禮盒")),
+        ),
+        "chosen-deal" to chat(
+            said("u", "山霧美業要寄樣品"),
+            asked(
+                "「寄樣品」要掛在哪個商機？",
+                deal("掛在「週年慶」", "週年慶", open = false),
+                deal("掛在「中秋禮盒」", "中秋禮盒", open = false, chosen = true),
+            ),
+            said("u2", "掛在「中秋禮盒」"),
+        ),
+        "which-contact" to chat(
+            said("u", "山霧美業要寄樣品給窗口"),
+            asked("要選哪位聯絡人？", contact("就這位", "林曉晴"), contact("就這位", "陳彥廷")),
+        ),
+        "chosen-contact" to chat(
+            said("u", "山霧美業要寄樣品給窗口"),
+            asked("要選哪位聯絡人？", contact("就這位", "林曉晴", open = false, chosen = true), contact("就這位", "陳彥廷", open = false)),
+            said("u2", "就這位：林曉晴"),
+        ),
+        "which-todo" to chat(
+            said("u", "山霧美業要選一件待辦"),
+            asked("要選哪一件？", todo("就這件", "寄報價"), todo("就這件", "寄樣品")),
+        ),
+        "chosen-todo" to chat(
+            said("u", "山霧美業要選一件待辦"),
+            asked("要選哪一件？", todo("就這件", "寄報價", open = false, chosen = true), todo("就這件", "寄樣品", open = false)),
+            said("u2", "就這件：寄報價"),
         ),
     )
 

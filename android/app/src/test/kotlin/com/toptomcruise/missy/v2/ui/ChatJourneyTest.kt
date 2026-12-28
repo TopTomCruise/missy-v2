@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import android.app.Application
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
@@ -1020,11 +1021,9 @@ class ChatJourneyTest {
         assertEquals("山霧美業", cardName("brand_a"))
         assertEquals("山霧美學", cardName("brand_b"))
         assertTrue(api.brandRenameCalls.isEmpty())
-        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(2)
-        assertEquals(2, count("改這一個"))
-
-        // 第二個選項的編號結尾是 #1。
-        compose.onNode(retryEndingWith("#1")).performClick()
+        // 卡片本身就是選項，不再多一顆重複的按鈕。
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-brand:brand_b").performClick()
         settle { count("改好了。") > 0 }
 
         assertEquals("山霧美業", api.brands.getValue("brand_a").displayName)
@@ -1063,7 +1062,7 @@ class ChatJourneyTest {
         openChat()
         say("把山霧改名成晴禾選品")
 
-        compose.onNode(retryEndingWith("#0")).performClick()
+        compose.onNodeWithTag("chat-brand:brand_a").performClick()
         settle { count("還是要用這個名稱嗎") > 0 }
 
         assertTrue(api.brandRenameCalls.isEmpty())
@@ -1856,7 +1855,11 @@ class ChatJourneyTest {
         say("新增山霧美業，窗口林經理")
         assertEquals(0, api.contactCreateCalls.size)
 
-        compose.onNode(retryEndingWith(":1:ask-brand#0")).performClick()
+        val pick = SemanticsMatcher("可選的品牌卡") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) == "chat-brand:brand_a" &&
+                node.config.getOrNull(SemanticsActions.OnClick)?.label != null
+        }
+        compose.onNode(pick).performClick()
         settle { savedContacts().size == 1 }
 
         assertEquals(listOf("brand_a"), savedContacts().single().brandIds)
