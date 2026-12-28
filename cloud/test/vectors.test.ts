@@ -1171,6 +1171,7 @@ it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原�
   const parsedDraft = fromJson(DraftSchema, data.draft as JsonValue);
   expect(parsedDraft.assignmentStatus).toBe(DraftAssignmentStatus.SUGGESTED);
   expect(parsedDraft.autoAssignmentState).toBe(DraftAutoAssignmentState.APPLIED);
+  expect(parsedDraft.autoActionsEnabled).toBe(true);
   expect(parsedDraft.todos[0]?.autoState).toBe(TodoAutoState.APPLIED);
   expect(parsedDraft.todos[1]?.autoState).toBe(TodoAutoState.MODIFIED);
   expect(expectation["applied_auto_assignment"]).toBe(DraftAutoAssignmentState.APPLIED);

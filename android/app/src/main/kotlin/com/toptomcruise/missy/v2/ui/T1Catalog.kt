@@ -1657,6 +1657,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         framework = framework,
         pending = pending,
         todos = todos,
+        autoActionsEnabled = id == T1StateId.S5,
         letters = listOf(email, line),
         suggestions = if (id in setOf(T1StateId.D7R, T1StateId.D10)) listOf(suggestion) else emptyList(),
         transcript = null,

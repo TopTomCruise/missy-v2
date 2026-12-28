@@ -814,6 +814,8 @@ data class DraftView(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
+    /** 票 #508：這份草稿建立時啟用 Missy 自動歸案與待辦；舊草稿 false。 */
+    val autoActionsEnabled: Boolean = false,
     /** 票 #508：Missy 直接做的歸案／待辦復原送出中。 */
     val autoBusy: Boolean = false,
     /** 這場建議勾的推進項目。 */

@@ -4667,6 +4667,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           assignmentStatus: num(row, "assignment_status") as DraftAssignmentStatus,
           assignmentSource: num(row, "assignment_source") as DraftAssignmentSource,
           autoAssignmentState: draftAutoAssignmentStateMessage(row),
+          autoActionsEnabled: num(row, "auto_actions_enabled") === 1,
           ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
           brandId,

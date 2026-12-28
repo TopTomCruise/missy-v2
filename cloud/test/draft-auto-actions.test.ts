@@ -622,6 +622,7 @@ describe("會後草稿自動歸案與加入待辦", () => {
     });
     const legacy = await readDraft(app, context.token, created.draftId);
     expect(legacy.autoAssignmentState ?? "DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED").toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED");
+    expect(legacy.autoActionsEnabled ?? false).toBe(false);
     expect(legacy.todos.every((item) => item.state === "TODO_STATE_SUGGESTED" && (item.autoState ?? "TODO_AUTO_STATE_UNSPECIFIED") === "TODO_AUTO_STATE_UNSPECIFIED")).toBe(true);
 
     await assignDraft(app, context, created.draftId, legacy.revision, context.dealB.dealId, "cm_auto_legacy_assign");

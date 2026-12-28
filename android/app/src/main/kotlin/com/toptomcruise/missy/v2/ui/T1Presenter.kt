@@ -4246,15 +4246,11 @@ class T1Presenter(
             ),
             framework = FrameworkView(d.framework.name, facets),
             pending = pending,
-            todos = run {
-                val autoAssigned = ui.deal?.autoAssigned == true
-                val hasAutoTodos = ui.todos.any { it.autoState != com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED }
-                ui.todos.map { todo ->
-                    val view = toTodoView(todo, ui.todoActions[todo.todoId] ?: TodoActionAvailability.None)
-                    if ((autoAssigned || hasAutoTodos) && todo.state == TodoState.TODO_STATE_SUGGESTED &&
-                        todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED && todo.dealId.isBlank()
-                    ) view.copy(unresolvedAuto = true) else view
-                }
+            todos = ui.todos.map { todo ->
+                val view = toTodoView(todo, ui.todoActions[todo.todoId] ?: TodoActionAvailability.None)
+                if (d.autoActionsEnabled && todo.state == TodoState.TODO_STATE_SUGGESTED &&
+                    todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED && todo.dealId.isBlank()
+                ) view.copy(unresolvedAuto = true) else view
             },
             letters = letters,
             suggestions = ui.suggestions.filter { it.state.name == "SUGGESTION_STATE_PENDING" }.map {
@@ -4280,6 +4276,7 @@ class T1Presenter(
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
+            autoActionsEnabled = d.autoActionsEnabled,
             autoBusy = draftAutoActions.busy,
             progress = ui.progress,
             callLabel = toCallLabel(ui.callLabel),

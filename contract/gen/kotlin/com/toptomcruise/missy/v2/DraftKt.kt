@@ -1111,6 +1111,31 @@ public object DraftKt {
     public fun clearAutoAssignmentState() {
       _builder.clearAutoAssignmentState()
     }
+
+    /**
+     * ```
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * ```
+     *
+     * `bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];`
+     */
+    public var autoActionsEnabled: kotlin.Boolean
+      @kotlin.jvm.JvmName("getAutoActionsEnabled")
+        get() = _builder.autoActionsEnabled
+      @kotlin.jvm.JvmName("setAutoActionsEnabled")
+        set(value) {
+        _builder.autoActionsEnabled = value
+      }
+    /**
+     * ```
+     * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+     * ```
+     *
+     * `bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];`
+     */
+    public fun clearAutoActionsEnabled() {
+      _builder.clearAutoActionsEnabled()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

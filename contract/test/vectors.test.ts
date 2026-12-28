@@ -1156,6 +1156,7 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   const draft = fromJson(DraftSchema, vector.draft);
   assert.equal(draft.assignmentStatus, DraftAssignmentStatus.SUGGESTED, "舊版看到 SUGGESTED 才能繼續改選");
   assert.equal(draft.autoAssignmentState, DraftAutoAssignmentState.APPLIED);
+  assert.equal(draft.autoActionsEnabled, true);
   assert.equal(draft.todos[0]?.state, TodoState.ADDED, "舊版看到 ADDED 不會再按一次加入");
   assert.equal(draft.todos[0]?.autoState, TodoAutoState.APPLIED);
   assert.equal(draft.todos[1]?.autoState, TodoAutoState.MODIFIED);
@@ -1172,6 +1173,7 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   const legacy = fromJson(DraftSchema, vector.legacy_draft);
   assert.equal(legacy.assignmentStatus, DraftAssignmentStatus.SUGGESTED);
   assert.equal(legacy.autoAssignmentState, DraftAutoAssignmentState.UNSPECIFIED);
+  assert.equal(legacy.autoActionsEnabled, false);
   assert.equal(legacy.todos[0]?.state, TodoState.ADDED);
   assert.equal(legacy.todos[0]?.autoState, TodoAutoState.UNSPECIFIED);
   const legacyWithUnknown = fromJson(

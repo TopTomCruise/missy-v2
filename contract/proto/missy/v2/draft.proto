@@ -86,4 +86,6 @@ message Draft {
   google.protobuf.Timestamp occurred_at = 27;
   // 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
   DraftAutoAssignmentState auto_assignment_state = 28;
+  // 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+  bool auto_actions_enabled = 29;
 }

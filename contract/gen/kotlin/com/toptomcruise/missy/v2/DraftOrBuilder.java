@@ -554,4 +554,14 @@ public interface DraftOrBuilder extends
    * @return The autoAssignmentState.
    */
   com.toptomcruise.missy.v2.DraftAutoAssignmentState getAutoAssignmentState();
+
+  /**
+   * <pre>
+   * 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
+   * </pre>
+   *
+   * <code>bool auto_actions_enabled = 29 [json_name = "autoActionsEnabled"];</code>
+   * @return The autoActionsEnabled.
+   */
+  boolean getAutoActionsEnabled();
 }

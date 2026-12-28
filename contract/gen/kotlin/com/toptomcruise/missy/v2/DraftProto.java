@@ -60,7 +60,7 @@ public final class DraftProto {
       "emKindR\004kind\022\027\n\007item_id\030\002 \001(\tR\006itemId\"Z\n" +
       "\025TerminologySuggestion\022\022\n\004term\030\001 \001(\tR\004te" +
       "rm\022\031\n\010heard_as\030\002 \001(\tR\007heardAs\022\022\n\004line\030\003 " +
-      "\001(\005R\004line\"\332\013\n\005Draft\022!\n\014workspace_id\030\001 \001(" +
+      "\001(\005R\004line\"\214\014\n\005Draft\022!\n\014workspace_id\030\001 \001(" +
       "\tR\013workspaceId\022\031\n\010draft_id\030\002 \001(\tR\007draftI" +
       "d\022!\n\014recording_id\030\003 \001(\tR\013recordingId\022\032\n\010" +
       "revision\030\004 \001(\003R\010revision\022*\n\005state\030\005 \001(\0162" +
@@ -97,21 +97,22 @@ public final class DraftProto {
       "s\022;\n\013occurred_at\030\033 \001(\0132\032.google.protobuf" +
       ".TimestampR\noccurredAt\022V\n\025auto_assignmen" +
       "t_state\030\034 \001(\0162\".missy.v2.DraftAutoAssign" +
-      "mentStateR\023autoAssignmentState*Y\n\nDraftS" +
-      "tate\022\033\n\027DRAFT_STATE_UNSPECIFIED\020\000\022\025\n\021DRA" +
-      "FT_STATE_READY\020\001\022\027\n\023DRAFT_STATE_HANDLED\020" +
-      "\002*\203\001\n\rDraftItemKind\022\037\n\033DRAFT_ITEM_KIND_U" +
-      "NSPECIFIED\020\000\022\033\n\027DRAFT_ITEM_KIND_PENDING\020" +
-      "\001\022\030\n\024DRAFT_ITEM_KIND_TODO\020\002\022\032\n\026DRAFT_ITE" +
-      "M_KIND_LETTER\020\003*\304\001\n\030DraftAutoAssignmentS" +
-      "tate\022+\n\'DRAFT_AUTO_ASSIGNMENT_STATE_UNSP" +
-      "ECIFIED\020\000\022\'\n#DRAFT_AUTO_ASSIGNMENT_STATE" +
-      "_APPLIED\020\001\022&\n\"DRAFT_AUTO_ASSIGNMENT_STAT" +
-      "E_UNDONE\020\002\022*\n&DRAFT_AUTO_ASSIGNMENT_STAT" +
-      "E_SUPERSEDED\020\003Bh\n\031com.toptomcruise.missy" +
-      ".v2B\nDraftProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mis" +
-      "sy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2" +
-      "b\006proto3"
+      "mentStateR\023autoAssignmentState\0220\n\024auto_a" +
+      "ctions_enabled\030\035 \001(\010R\022autoActionsEnabled" +
+      "*Y\n\nDraftState\022\033\n\027DRAFT_STATE_UNSPECIFIE" +
+      "D\020\000\022\025\n\021DRAFT_STATE_READY\020\001\022\027\n\023DRAFT_STAT" +
+      "E_HANDLED\020\002*\203\001\n\rDraftItemKind\022\037\n\033DRAFT_I" +
+      "TEM_KIND_UNSPECIFIED\020\000\022\033\n\027DRAFT_ITEM_KIN" +
+      "D_PENDING\020\001\022\030\n\024DRAFT_ITEM_KIND_TODO\020\002\022\032\n" +
+      "\026DRAFT_ITEM_KIND_LETTER\020\003*\304\001\n\030DraftAutoA" +
+      "ssignmentState\022+\n\'DRAFT_AUTO_ASSIGNMENT_" +
+      "STATE_UNSPECIFIED\020\000\022\'\n#DRAFT_AUTO_ASSIGN" +
+      "MENT_STATE_APPLIED\020\001\022&\n\"DRAFT_AUTO_ASSIG" +
+      "NMENT_STATE_UNDONE\020\002\022*\n&DRAFT_AUTO_ASSIG" +
+      "NMENT_STATE_SUPERSEDED\020\003Bh\n\031com.toptomcr" +
+      "uise.missy.v2B\nDraftProtoP\001\242\002\003MXX\252\002\010Miss" +
+      "y.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002" +
+      "\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -142,7 +143,7 @@ public final class DraftProto {
     internal_static_missy_v2_Draft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_Draft_descriptor,
-        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", "BrandId", "BrandDisplayName", "BrandAssignmentStatus", "BrandAssignmentSource", "SuggestedBrandName", "TerminologySuggestions", "OccurredAt", "AutoAssignmentState", });
+        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", "BrandId", "BrandDisplayName", "BrandAssignmentStatus", "BrandAssignmentSource", "SuggestedBrandName", "TerminologySuggestions", "OccurredAt", "AutoAssignmentState", "AutoActionsEnabled", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.DealProto.getDescriptor();

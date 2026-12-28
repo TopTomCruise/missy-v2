@@ -270,6 +270,7 @@ class T15DealJourneyTest {
         suggested = "門市導入",
     ).toBuilder()
         .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        .setAutoActionsEnabled(true)
         .clearTodos()
         .addTodos(
             dealTodo("todo_auto_1", "draft_a", "整理 POS 欄位對照表寄給林經理").toBuilder()
@@ -370,6 +371,7 @@ class T15DealJourneyTest {
             suggested = "門市導入",
         ).toBuilder()
             .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+            .setAutoActionsEnabled(true)
             .clearTodos()
             .addTodos(
                 dealTodo("todo_multi_a", "draft_a", "整理五店欄位").toBuilder()
@@ -507,6 +509,7 @@ class T15DealJourneyTest {
         suggested = "門市導入",
     ).toBuilder()
         .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        .setAutoActionsEnabled(true)
         .clearTodos()
         .addTodos(
             dealTodo("todo_auto_a", "draft_a", "整理五店欄位").toBuilder()
