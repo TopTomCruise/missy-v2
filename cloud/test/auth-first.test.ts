@@ -317,6 +317,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/gmail/expiry-notice/ack",
     why: "標記授權過期刪前提醒已看沒有本文：對象就是這個帳號的 Gmail 連接。",
   },
+  {
+    method: "POST",
+    path: "/v1/recordings/:recordingId/segments/:index/skip",
+    why: "略過某一段沒有本文：哪一場第幾段都在路徑上。",
+  },
 ];
 
 /**
