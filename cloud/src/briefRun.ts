@@ -6,7 +6,7 @@ import { buildBriefUserMessage, candidateBlock, type BriefCandidate } from "./br
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
-import type { WorkspaceId } from "./ids";
+import { mintTraceId, type WorkspaceId } from "./ids";
 import { logMorningBrief, type MorningBriefEvent } from "./log";
 import type { SqlExecutor } from "./migrations";
 import { claimBriefRun, collectCandidates, storeBrief } from "./morningBrief";
@@ -48,7 +48,7 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
       log("quota");
       return;
     }
-    const result = await llm.morningBrief({ today, candidates });
+    const result = await llm.morningBrief({ today, candidates, workspaceId, traceId: mintTraceId() });
     const used = result.usage?.totalTokens ?? null;
     if (used !== null) await directory.settle({ day: spent.day, audioMsDelta: 0, tokensDelta: used - reserved });
     if (!result.ok) {

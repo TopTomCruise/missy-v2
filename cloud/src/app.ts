@@ -43,6 +43,7 @@ import { handleMeetingPrep } from "./meetingPrepRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
+import { trackChatTiming } from "./chatTiming";
 import { chatLookupsOver } from "./chatDirectory";
 import { chatEventStream, wantsEventStream, type ChatStreamOutcome } from "./chatStream";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -1102,6 +1103,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const draftingAt = deps.now();
       const drafted = await providers.llm.draft({
         workspaceId: ctx.workspaceId,
+        traceId: c.get("traceId"),
         brandId: requestedBrandId ?? fallbackBrandId,
         source,
         transcript: Ephemeral.seal(lines),
@@ -1197,6 +1199,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 只讀：可以查這個帳號的資料，不寫業務資料、不存對話內容；要做什麼交給手機用畫面上同一個動作去做。 */
   registerRoute(app, { method: "POST", path: "/v1/chat/turns", name: "chat_turn" }, async (c) => {
     const ctx = workspace(c);
+    const sentAt = deps.now();
+    const chatTiming = trackChatTiming({ sentAt, now: deps.now, traceId: c.get("traceId"), workspaceId: ctx.workspaceId });
     let request: ChatTurnRequest;
     try {
       request = parseMessage(ChatTurnRequestSchema, await readText(c.req));
@@ -1223,10 +1227,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
     const answer = async (onProgress?: (label: string) => void): Promise<ChatTurnResponse> => {
       let actualTokens: number | null = null;
+      let outcome: "ok" | "failed" = "failed";
       try {
         const understood = await answerChat({
           llm: providers.llm,
           workspaceId: ctx.workspaceId,
+          traceId: c.get("traceId"),
           context,
           lookups: chatLookupsOver((lookup) => durableObject(c).chatLookup(ctx, lookup), deps.now),
           ...(onProgress === undefined ? {} : { onProgress }),
@@ -1234,10 +1240,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         actualTokens = understood.usage?.totalTokens ?? null;
         if (!understood.ok) throw mapSummarizeFailure(understood.failure);
         await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-        return chatResponse(request.requestId, understood.value);
+        const response = chatResponse(request.requestId, understood.value);
+        chatTiming.markVisible();
+        outcome = "ok";
+        return response;
       } catch (error) {
         await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
         throw error;
+      } finally {
+        chatTiming.finish(outcome);
       }
     };
     if (!wantsEventStream(c.req.header("accept"))) return jsonResponse(toJson(ChatTurnResponseSchema, await answer()), 200);
@@ -1266,7 +1277,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const reservedTokens = batches.reduce((sum, batch) => sum + estimateTextTokens(system + buildImportUserMessage(batch)), 0);
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
     const answers = await Promise.all(
-      batches.map(async (batch) => ({ batch, answer: await providers.llm.brandImport({ workspaceId: ctx.workspaceId, ...batch }) })),
+      batches.map(async (batch) => ({ batch, answer: await providers.llm.brandImport({ workspaceId: ctx.workspaceId, traceId: c.get("traceId"), ...batch }) })),
     );
     const actualTokens = answers.some(({ answer }) => answer.usage === undefined)
       ? null
@@ -1298,7 +1309,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const picks = await runOpportunitySelection(prepared.candidates, today, async (batches) => {
       const reserved = batches.reduce((sum, batch) => sum + estimateTextTokens(OPPORTUNITY_SYSTEM + buildOpportunityUserMessage(today, batch)), 0);
       const day = await spendQuota(c, { audioMs: 0, tokens: reserved });
-      const answers = await Promise.all(batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, today, candidates })));
+      const answers = await Promise.all(batches.map((candidates) => providers.llm.importOpportunities({ workspaceId: ctx.workspaceId, traceId: c.get("traceId"), today, candidates })));
       const actual = answers.some((answer) => answer.usage === undefined) ? null : answers.reduce((sum, answer) => sum + (answer.usage?.totalTokens ?? 0), 0);
       const failed = answers.find((answer) => !answer.ok);
       if (failed !== undefined) {
@@ -1531,6 +1542,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
       const generated = await providers.llm.dealUpdate({
         workspaceId: ctx.workspaceId,
+        traceId: c.get("traceId"),
         dealId,
         inputText: checked.text,
         context: outcome.context,
@@ -1644,6 +1656,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
       const rewritten = await providers.llm.rewrite({
         workspaceId: ctx.workspaceId,
+        traceId: c.get("traceId"),
         letterId,
         field: fieldName,
         paragraphIndex,
@@ -1714,6 +1727,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const timezone = action.timezone.length === 0 ? "Asia/Taipei" : action.timezone;
       const parsed = await providers.llm.todoReply({
         workspaceId: ctx.workspaceId,
+        traceId: c.get("traceId"),
         todoId,
         todoText: claimed.todoText,
         currentDue: claimed.currentDue,

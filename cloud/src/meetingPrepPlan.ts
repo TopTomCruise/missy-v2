@@ -6,6 +6,7 @@
  * - 問項來自現有資料（待查、MEDDIC 缺口、客戶希望）；模型只排先後，不捏造問題。
  */
 import { grounded, groundedText } from "./briefPlan";
+import type { TraceId, WorkspaceId } from "./ids";
 
 export const MAX_MEETING_PREP_TITLE_CHARS = 200;
 export const MAX_MEETING_PREP_DEALS = 40;
@@ -42,6 +43,8 @@ export interface MeetingPrepQuestionCandidate {
 }
 
 export interface MeetingPrepContext {
+  readonly workspaceId?: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly today: string;
   readonly title: string;
   readonly confirmedDeal: MeetingPrepDealCandidate | null;

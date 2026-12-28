@@ -22,7 +22,7 @@ import {
   type ChatToolSpec,
 } from "./chatTools";
 import type { TokenUsage } from "./draftProtocol";
-import type { WorkspaceId } from "./ids";
+import { mintTraceId, type TraceId, type WorkspaceId } from "./ids";
 import { MASKED_PHONE } from "./phoneMask";
 import type { ChatStepMessage, LlmClient, LlmFailure, LlmResult } from "./providers/llm";
 import { toTaiwanTraditional } from "./providers/opencc";
@@ -53,6 +53,7 @@ const MAX_ASK_CHARS = 30;
 export interface ChatLoopOptions {
   readonly llm: LlmClient;
   readonly workspaceId: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly context: ChatContext;
   readonly lookups: ChatLookups;
   /** 開始查某一樣時叫一次。 */
@@ -182,6 +183,7 @@ function historyReply(
 
 export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<ChatAnswer>> {
   const { llm, workspaceId, context } = options;
+  const traceId = options.traceId ?? mintTraceId();
   const session = chatLookupSession(context, options.lookups);
   const system = chatSystemPrompt();
   const deadlineAt = Date.now() + CHAT_DEADLINE_MS;
@@ -248,7 +250,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
       const messages = stepMessages(llmContext.messages);
       const last = messages.at(-1);
       if (exhausted && last?.role === "tool") messages[messages.length - 1] = { ...last, content: `${last.content}\n${ROUNDS_USED_NOTE}` };
-      const step = await llm.chat({ workspaceId, context, system, messages, tools, deadlineAt });
+      const step = await llm.chat({ workspaceId, traceId, context, system, messages, tools, deadlineAt });
       if (step.usage !== undefined) {
         reported = true;
         spent.promptTokens += step.usage.promptTokens;

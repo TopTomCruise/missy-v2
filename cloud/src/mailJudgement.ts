@@ -2,6 +2,7 @@
  * 票 #433／#474：讀信與跟進判斷給模型看什麼、收回來怎麼檢查。
  * 模型讀語意並指名來源；程式只驗形狀、日期合法、來源存在與版本、狀態更新與去重。
  */
+import type { TraceId, WorkspaceId } from "./ids";
 import { MAX_EXCERPT_CHARS } from "./mailbox";
 
 export const MAX_JUDGE_BODY_CHARS = 2000;
@@ -21,6 +22,8 @@ export interface MailJudgeBrand {
 }
 
 export interface MailJudgeInput {
+  readonly workspaceId?: WorkspaceId;
+  readonly traceId?: TraceId;
   readonly senderEmail: string;
   readonly senderName: string;
   readonly subject: string;
@@ -91,6 +94,8 @@ export interface FollowUpJudgeSource {
 }
 
 export interface FollowUpJudgeInput {
+  readonly workspaceId?: WorkspaceId;
+  readonly traceId?: TraceId;
   /** YYYY-MM-DD（台北）。 */
   readonly today: string;
   readonly brandId: string;
