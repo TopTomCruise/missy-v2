@@ -37,6 +37,8 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.LazyStringArrayList.emptyList();
     reminderTitle_ = "";
     dealId_ = "";
+    autoState_ = 0;
+    dealShortName_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -544,6 +546,79 @@ private static final long serialVersionUID = 0L;
     return closeSource_ == null ? com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance() : closeSource_;
   }
 
+  public static final int AUTO_STATE_FIELD_NUMBER = 15;
+  private int autoState_ = 0;
+  /**
+   * <pre>
+   * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+   * @return The enum numeric value on the wire for autoState.
+   */
+  @java.lang.Override public int getAutoStateValue() {
+    return autoState_;
+  }
+  /**
+   * <pre>
+   * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+   * @return The autoState.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.TodoAutoState getAutoState() {
+    com.toptomcruise.missy.v2.TodoAutoState result = com.toptomcruise.missy.v2.TodoAutoState.forNumber(autoState_);
+    return result == null ? com.toptomcruise.missy.v2.TodoAutoState.UNRECOGNIZED : result;
+  }
+
+  public static final int DEAL_SHORT_NAME_FIELD_NUMBER = 16;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealShortName_ = "";
+  /**
+   * <pre>
+   * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+   * </pre>
+   *
+   * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+   * @return The dealShortName.
+   */
+  @java.lang.Override
+  public java.lang.String getDealShortName() {
+    java.lang.Object ref = dealShortName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealShortName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+   * </pre>
+   *
+   * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+   * @return The bytes for dealShortName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealShortNameBytes() {
+    java.lang.Object ref = dealShortName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealShortName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -599,6 +674,12 @@ private static final long serialVersionUID = 0L;
     }
     if (((bitField0_ & 0x00000008) != 0)) {
       output.writeMessage(14, getCloseSource());
+    }
+    if (autoState_ != com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(15, autoState_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 16, dealShortName_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -663,6 +744,13 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(14, getCloseSource());
     }
+    if (autoState_ != com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(15, autoState_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(16, dealShortName_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -717,6 +805,9 @@ private static final long serialVersionUID = 0L;
       if (!getCloseSource()
           .equals(other.getCloseSource())) return false;
     }
+    if (autoState_ != other.autoState_) return false;
+    if (!getDealShortName()
+        .equals(other.getDealShortName())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -768,6 +859,10 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + CLOSE_SOURCE_FIELD_NUMBER;
       hash = (53 * hash) + getCloseSource().hashCode();
     }
+    hash = (37 * hash) + AUTO_STATE_FIELD_NUMBER;
+    hash = (53 * hash) + autoState_;
+    hash = (37 * hash) + DEAL_SHORT_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getDealShortName().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -939,6 +1034,8 @@ private static final long serialVersionUID = 0L;
         closeSourceBuilder_.dispose();
         closeSourceBuilder_ = null;
       }
+      autoState_ = 0;
+      dealShortName_ = "";
       return this;
     }
 
@@ -1028,6 +1125,12 @@ private static final long serialVersionUID = 0L;
             : closeSourceBuilder_.build();
         to_bitField0_ |= 0x00000008;
       }
+      if (((from_bitField0_ & 0x00004000) != 0)) {
+        result.autoState_ = autoState_;
+      }
+      if (((from_bitField0_ & 0x00008000) != 0)) {
+        result.dealShortName_ = dealShortName_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -1103,6 +1206,14 @@ private static final long serialVersionUID = 0L;
       }
       if (other.hasCloseSource()) {
         mergeCloseSource(other.getCloseSource());
+      }
+      if (other.autoState_ != 0) {
+        setAutoStateValue(other.getAutoStateValue());
+      }
+      if (!other.getDealShortName().isEmpty()) {
+        dealShortName_ = other.dealShortName_;
+        bitField0_ |= 0x00008000;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -1209,6 +1320,16 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00002000;
               break;
             } // case 114
+            case 120: {
+              autoState_ = input.readEnum();
+              bitField0_ |= 0x00004000;
+              break;
+            } // case 120
+            case 130: {
+              dealShortName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00008000;
+              break;
+            } // case 130
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2572,6 +2693,169 @@ private static final long serialVersionUID = 0L;
         closeSource_ = null;
       }
       return closeSourceBuilder_;
+    }
+
+    private int autoState_ = 0;
+    /**
+     * <pre>
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+     * @return The enum numeric value on the wire for autoState.
+     */
+    @java.lang.Override public int getAutoStateValue() {
+      return autoState_;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+     * @param value The enum numeric value on the wire for autoState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoStateValue(int value) {
+      autoState_ = value;
+      bitField0_ |= 0x00004000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+     * @return The autoState.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.TodoAutoState getAutoState() {
+      com.toptomcruise.missy.v2.TodoAutoState result = com.toptomcruise.missy.v2.TodoAutoState.forNumber(autoState_);
+      return result == null ? com.toptomcruise.missy.v2.TodoAutoState.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+     * @param value The autoState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoState(com.toptomcruise.missy.v2.TodoAutoState value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00004000;
+      autoState_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAutoState() {
+      bitField0_ = (bitField0_ & ~0x00004000);
+      autoState_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dealShortName_ = "";
+    /**
+     * <pre>
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * </pre>
+     *
+     * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+     * @return The dealShortName.
+     */
+    public java.lang.String getDealShortName() {
+      java.lang.Object ref = dealShortName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealShortName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * </pre>
+     *
+     * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+     * @return The bytes for dealShortName.
+     */
+    public com.google.protobuf.ByteString
+        getDealShortNameBytes() {
+      java.lang.Object ref = dealShortName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealShortName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * </pre>
+     *
+     * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+     * @param value The dealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealShortName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealShortName_ = value;
+      bitField0_ |= 0x00008000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * </pre>
+     *
+     * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealShortName() {
+      dealShortName_ = getDefaultInstance().getDealShortName();
+      bitField0_ = (bitField0_ & ~0x00008000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+     * </pre>
+     *
+     * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+     * @param value The bytes for dealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealShortNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealShortName_ = value;
+      bitField0_ |= 0x00008000;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.TodoCard)

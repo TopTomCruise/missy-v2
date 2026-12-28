@@ -333,6 +333,10 @@ class T1Presenter(
         openedDealId = { openedDealId }, online = { sync.online }, launchBound = { block -> boundScope.launch { block() } },
         rebuild = { rebuild() }, notify = { notice(it) }, notifyUndo = { message, token -> noticeWithUndo(message, token) },
     )
+    private val draftAutoActions = DraftAutoActionsController(
+        repository = { this.repository }, online = { sync.online },
+        launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, notify = { notice(it) },
+    )
     private val notes = NoteController(
         repository = { this.repository }, page = { brandPage }, currentScreen = { _ui.value.screen },
         openedDealId = { openedDealId }, online = { sync.online },
@@ -436,7 +440,7 @@ class T1Presenter(
         dealNames.reset()
         dealStages.reset()
         dealCloses.reset()
-        dealProgressEdits.reset()
+        dealProgressEdits.reset(); draftAutoActions.reset()
         notes.reset()
         brandNotes.reset()
         openedDealId = null
@@ -776,7 +780,6 @@ class T1Presenter(
         calendarState = data.calendar.value
         syncCalendarPage()
     }
-
     private fun callHelperView(): CallHelperView = CallHelperProjection.view(
         reading = callHelperReading,
         checking = callHelperChecking,
@@ -2831,6 +2834,9 @@ class T1Presenter(
     }
     override fun dismissDealName() = dealNames.close()
     override fun submitDealName(name: String, status: String) = dealNames.submit(name, status)
+    override fun undoDraftAssignment(draftId: String) = draftAutoActions.undoAssignment(draftId)
+    override fun undoDraftTodo(draftId: String, todoId: String) = draftAutoActions.undoTodo(draftId, todoId)
+    override fun undoDraftAutoAll(draftId: String) = draftAutoActions.undoAll(draftId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
@@ -4262,6 +4268,7 @@ class T1Presenter(
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
+            autoBusy = draftAutoActions.busy,
             progress = ui.progress,
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
@@ -4349,6 +4356,7 @@ class T1Presenter(
         brandDisplayName = deal.brandDisplayName,
         dealId = deal.dealId,
         shortName = deal.shortName,
+        autoAssigned = deal.autoAssigned,
         status = when (deal.status) {
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED
@@ -4494,6 +4502,8 @@ class T1Presenter(
             timecode = todo.sourceRef.takeIf { it.startMs > 0 }?.let { T1Format.timecode(it.startMs) },
             quote = todo.sourceRef.excerpt,
             state = todo.state,
+            autoState = todo.autoState,
+            dealLabel = todo.dealShortName,
             snoozedUntil = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 else null,
             acceptsInput = todo.acceptsInput,
             quickReplies = todo.quickRepliesList,

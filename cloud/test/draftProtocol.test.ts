@@ -223,6 +223,29 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.dropped).not.toContainEqual({ kind: "todo", reason: "missing_text" });
   });
 
+  it("每件待辦的商機欄位：有給保留、空字串代表分不出、缺欄位代表沿用整場，怪格式只丟那一欄", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        todos: [
+          { text: "整理五店欄位", dealId: "deal_a" },
+          { text: "分不出是哪個商機", dealId: "" },
+          { text: "沒給商機欄位" },
+          { text: "怪格式只丟欄位", dealId: 123 },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.todos).toHaveLength(4);
+    expect(result.plan?.todos[0]?.dealId).toBe("deal_a");
+    expect(result.plan?.todos[1]?.dealId).toBe("");
+    expect(result.plan?.todos[2]?.dealId).toBeUndefined();
+    expect(result.plan?.todos[3]?.text).toBe("怪格式只丟欄位");
+    expect(result.plan?.todos[3]?.dealId).toBe("");
+    expect(DRAFT_SYSTEM).toContain("dealId 是這件待辦要歸到哪個商機");
+    expect(DRAFT_SYSTEM).toContain("商機要從清單挑，不要用關鍵字判斷");
+  });
+
   it("時間碼：未滿一小時 mm:ss，滿一小時 h:mm:ss；空講者補「講者」", () => {
     expect(formatTimecode(5_000)).toBe("00:05");
     expect(formatTimecode(3_600_000)).toBe("1:00:00");

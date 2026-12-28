@@ -52,6 +52,8 @@ export interface PlanPending {
 
 export interface PlanTodo {
   readonly text: string;
+  /** 票 #508：這件待辦自己的商機；undefined＝模型沒給（沿用整場猜的）、空字串＝分不出。 */
+  readonly dealId?: string;
   readonly dueDate?: string;
   readonly dueAt?: string;
   readonly quickReplies?: readonly string[];
@@ -243,14 +245,14 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 
 要整理的東西：
 - 摘要：一句結論，加上業務會想回頭看的重點。
-- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。reminderTitle 是鎖定畫面提醒用的短主題：只寫要做什麼，不放人名、公司名、金額；寫不出來就留空字串。
+- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。reminderTitle 是鎖定畫面提醒用的短主題：只寫要做什麼，不放人名、公司名、金額；寫不出來就留空字串。dealId 是這件待辦要歸到哪個商機：如果明顯只屬於使用者訊息列出的某一個商機，填那個商機的 id（整場只談一個商機時每件都填同一個）；分不出來、同時跟好幾個商機都說得通、或清單上沒有對應商機，就留空字串，不要猜。只能填清單上的商機 id，不要自己編；商機要從清單挑，不要用關鍵字判斷。
 - 信稿：一封會後 email，確認共識與下一步；語氣自然、簡短、可以直接寄。另給一則更短的 LINE。信裡只寫會議裡有依據的事，沒有依據的不要承諾；內部的事（例如還不能公開的資訊、對客戶的評估）不要寫進信裡。
 - 收件人（to）：只填逐字稿裡真的聽得到的對方姓名，可以連職稱一起寫；整場聽不出對方叫什麼，to 就給空陣列，不要填問候語（例如「您好」）、單獨的職稱、講者代號或「客戶窗口」這類泛稱。信的開頭要不要問候、怎麼問候，照你的判斷。
 - 聯絡人：使用者訊息會列出聯絡人（contactId｜所屬品牌｜姓名｜職稱｜Email）。聽到的對方如果就是清單裡、屬於你挑中那個品牌的某一位（依姓名、稱呼、職稱與上下文判斷），to 那一項的 contactId 填它的 id，name 照樣填聽到的稱呼。對不上任何一位、或分不出是哪一位，contactId 留空字串，不要硬挑；整場沒提到的人，不要因為清單裡有就填進去。不要自己寫 Email。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。每一題用 confirmable 標記：連到這題、摘要裡留給使用者確認的那一句，必須是「會議裡已經成立、按確認就能整句存成事實」的完整陳述才填 true。那句話只要是在說「尚未確認／待確認／不確定／還沒定」、是問句、占位字或只寫「待補」，都填 false（那句話本身不是事實）。例：「預算由總部核准，但沒說是誰」→ true；「預算與決策者尚未確認」→ false；「預算是誰核准的？」→ false。依語意判斷，不要只看問號。
 - 客戶希望：客戶明確表達希望、要求或期待的內容（例：「希望五店同月上線」）。只寫客戶那邊的期望，不要寫成確定發生的事實，也不要寫業務自己要做的事。一件一張，文字照客戶原意；lines 填最直接講出這件事的那一行。
-- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
+- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。逐字稿完全沒提到任何品牌或客戶名稱時，brandId 留空字串，不要靠主題、專案名稱或關鍵字猜；這時商機與每件待辦的 dealId 也都留空。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
 - 商機：使用者訊息會列出商機（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。商機必須屬於你選的那個品牌；選不到品牌就把商機也留空。若這場看起來是一個新商機，給 shortName 一個 12 字以內的短名稱建議（不要公司名、不要日期）；看不出來就留空字串。
 - 案情：商機底下縮排的是那一案目前的事實（已確認／客戶希望），最新在前；沒有列事實的商機就是還沒有事實。只採用你挑中的那一案的事實，同品牌其他商機的事實不要混進來。客戶希望只是客戶說的期望，不是已確認的事實，不要說成確定會發生；同一件事以最新的那一筆為準，不要拿舊的蓋掉新的；沒列出來的不要自己補。
 - 已刪除待辦：商機底下若列出「已刪除（以後別推這類）」的項目，是使用者刪卡時說過這類不要再建議；只採用你挑中的那一案，新的待辦與重點不要再提同一類的事。其他刪除原因不會列出。
@@ -268,7 +270,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "conclusion": "",
   "points": [{"text": "", "lines": [1], "pendingKey": null}],
   "pending": [{"key": "budget_amount", "reason": "為什麼要確認，一句話", "lines": [1], "confirmable": false}],
-  "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"], "reminderTitle": ""}],
+  "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"], "reminderTitle": "", "dealId": ""}],
   "letters": [{"channel": "email 或 line", "subject": "", "to": [{"contactId": "", "name": "王大明"}], "paragraphs": [{"text": "", "pendingKey": null}]}],
   "meddic": [{"facet": "M|E|D1|D2|I|C", "status": "evidence 或 pending", "point": "", "lines": [1], "pendingKey": null}],
   "customerHopes": [{"text": "", "lines": [1]}],
@@ -834,8 +836,12 @@ function parseTodos(
     }
     const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
     const reminderTitle = entry === null ? null : asText(entry["reminderTitle"]);
+    const dealId = entry !== null && Object.prototype.hasOwnProperty.call(entry, "dealId")
+      ? (typeof entry["dealId"] === "string" ? entry["dealId"].trim() : "")
+      : undefined;
     todos.push({
       text,
+      ...(dealId === undefined ? {} : { dealId }),
       ...due,
       quickReplies,
       acceptsInput: true,

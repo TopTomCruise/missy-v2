@@ -368,6 +368,8 @@ data class DraftDealUi(
     val dealId: String,
     val shortName: String,
     val status: DraftAssignmentStatus,
+    /** 票 #508：Missy 直接歸到這裡（可復原）；舊草稿與人工歸案是 false。 */
+    val autoAssigned: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceUi>,
     val allChoices: List<DealChoiceUi>,

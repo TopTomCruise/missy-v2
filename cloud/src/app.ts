@@ -18,6 +18,7 @@ import {
 import { ChatRole, ChatTurnRequestSchema, ChatTurnResponseSchema, type ChatTurnRequest, type ChatTurnResponse } from "../../contract/gen/ts/missy/v2/chat_pb.js";
 import { CreateDealUpdateRequestSchema, ApplyDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -1581,6 +1582,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftSchema);
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦；只反轉 Missy 做的。 */
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => {
+    const raw = await checkedBody(c, UndoDraftAutoActionsSchema);
+    const result = await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

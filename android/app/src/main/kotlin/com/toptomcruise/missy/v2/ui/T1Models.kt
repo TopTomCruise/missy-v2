@@ -1,5 +1,4 @@
 package com.toptomcruise.missy.v2.ui
-
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
@@ -10,6 +9,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoAutoState
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -117,6 +117,7 @@ enum class T1StateId(val group: String, val label: String) {
     S1("S", "會後歸入商機・系統先猜"),
     S2("S", "改選後・原商機無殘影"),
     S3("S", "猜不出來・第一次見的品牌"),
+    S5("S", "會後歸入商機・Missy 直接歸到"),
     S3Q("S", "選品牌・搜尋中"),
     S3A("S", "選品牌・新增列"),
     S3N("S", "選品牌・已有同名"),
@@ -245,9 +246,7 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_R1("略過", "清單・沒名稱的號碼"),
     SKIP_R2("略過", "通話自動錄音・以後都略過"),
 }
-
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, BrandList, Brand, Deal, CallRecording, Skipped, MeetingPrep }
-
 enum class DraftTab(val title: String) {
     Summary("摘要"),
     Meddic("MEDDIC"),
@@ -255,13 +254,9 @@ enum class DraftTab(val title: String) {
     Mail("信稿"),
     Transcript("逐字稿"),
 }
-
 enum class MailMode { Email, Line }
-
 enum class SendStage { Review, Sending }
-
 enum class SheetKind { Storage, StopConfirm, Partial, More, Vocab, Speaker, SpeakerRename, Source }
-
 data class SheetState(
     val kind: SheetKind,
     val moreKind: String? = null,
@@ -286,7 +281,6 @@ sealed interface HomeNextEvent {
         val updated: Boolean = false, val dealLabel: String? = null,
     ) : HomeNextEvent
 }
-
 data class HomeView(
     val nextEvent: HomeNextEvent = HomeNextEvent.Absent,
     val brief: List<BriefCardView> = emptyList(), val mailBrief: MailBriefView = MailBriefView(), val opportunities: List<com.toptomcruise.missy.v2.data.brandimport.ImportOpportunityCardUi> = emptyList(),
@@ -328,7 +322,6 @@ data class HomeDueView(
     val today: Boolean,
     val notSent: Boolean = false,
 )
-
 data class InterruptedView(
     val recordingId: String,
     val savedDurationLabel: String,
@@ -589,6 +582,7 @@ data class DraftDealView(
     val dealId: String,
     val shortName: String,
     val status: DealAssignmentStateUi,
+    val autoAssigned: Boolean = false,
     val suggestedShortName: String,
     val choices: List<DealChoiceView>,
     val allChoices: List<DealChoiceView>,
@@ -811,6 +805,8 @@ data class DraftView(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
+    /** 票 #508：Missy 直接做的歸案／待辦復原送出中。 */
+    val autoBusy: Boolean = false,
     /** 這場建議勾的推進項目。 */
     val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
     val callLabel: CallLabelView? = null,
@@ -1008,6 +1004,8 @@ data class TodoView(
     val timecode: String?,
     val quote: String,
     val state: TodoState,
+    val autoState: TodoAutoState = TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED,
+    val dealLabel: String = "",
     val snoozedUntil: Long?,
     val acceptsInput: Boolean,
     val quickReplies: List<String>,
@@ -1391,6 +1389,8 @@ interface T1Actions {
     fun setMailMode(mode: MailMode) = Unit
     fun confirmDeal(draftId: String) = Unit
     fun assignDeal(draftId: String, dealId: String) = Unit
+    /** 票 #508：復原 Missy 直接做的歸案、單件自動待辦或全部；連網送出。 */
+    fun undoDraftAssignment(draftId: String) = Unit; fun undoDraftTodo(draftId: String, todoId: String) = Unit; fun undoDraftAutoAll(draftId: String) = Unit
     /** 開「選品牌或案子」：順便補拉這個帳號所有品牌的案子（清單要能挑別的品牌的案子）。 */
     fun loadAllDeals() = Unit
     /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */

@@ -17,6 +17,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { applySkipReason, dealUpdateItemMessage } from "./dealUpdateMessages";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import { autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, planCreateAssignmentState, todoAutoStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
   ContactListSchema,
@@ -590,7 +591,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -613,7 +614,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo",
 ]);
 
 /**
@@ -685,7 +686,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     // SqlStorage 與遷移用最小介面同構；轉一次讓 migrations 也能以純 SQLite 測試重用。
     return this.ctx.storage.sql as unknown as SqlExecutor;
   }
-
   /**
    * 每一個收 `WorkspaceContext` 的公開方法第一步都要呼叫這裡：
    * ① 用自己的名字對帳（租戶隔離）② 比對登入世代（「登出所有裝置」之後舊 token 一律 401）。
@@ -698,12 +698,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (ctx.generation !== this.sessionGeneration()) throw ApiError.unauthorized("這個登入已失效，請重新登入");
     return ctx.workspaceId;
   }
-
   /** 目前登入世代；表只有一列，不是數字就是資料壞了。 */
   private sessionGeneration(): number {
     return num(this.sql().exec("SELECT generation FROM session_generation WHERE id = 1").one(), "generation");
   }
-
   /**
    * 只驗身分、不動任何資料。給「還沒碰到業務狀態就要先扣全域配額或叫上游」的路徑用，
    * 也用在回應換發新登入之前：沒有這一步，已撤銷的登入可以在 authorize() 之前就把
@@ -712,7 +710,6 @@ export class WorkspaceDO extends DurableObject<Env> {
   async assertSession(ctx: WorkspaceContext): Promise<void> {
     this.authorize(ctx);
   }
-
   /**
    * 登出所有裝置：世代 +1，之前發出的登入（含呼叫的這台）下一個請求就 401。
    * 只增不減，所以重複呼叫不會把「重送之前才登入的裝置」也撤銷：重送的登入已不在目前世代，
@@ -729,13 +726,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releaseWorkspacePushTokens(this.#workspaceId);
     return next;
   }
-
   /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，舊權杖同步釋放全域歸屬。 */
   async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); const previous = pushDeviceToken(this.sql(), this.#workspaceId, deviceId); const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); await directory.claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); if (previous !== null && previous !== token) await directory.releasePushTokens({ workspaceId: this.#workspaceId, tokens: [previous] }); }
-
   /** 票 #487：登出／換帳號立刻註銷這台裝置在這個 workspace 的權杖。 */
   async revokePushDevice(ctx: WorkspaceContext): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId)); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushDevice({ workspaceId: this.#workspaceId, deviceId }); }
-
   /**
    * 發登入前讀目前的世代（兩個登入端點用）。登入還沒有 session，這裡只讀一個整數、
    * 不碰任何業務資料；workspace 由驗簽後的身分推導（Google 的 `sub`）或本機 dev 指定。
@@ -811,7 +805,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.scheduleEarliestAlarm();
     return json;
   }
-
   /** 票 #503：使用者明確略過背景轉錄失敗的那一段；狀態與晚到結果的守門在 asyncTranscriptionStore。 */
   async skipTranscriptionSegment(ctx: WorkspaceContext, recordingId: string, index: number): Promise<string> {
     this.authorize(ctx);
@@ -838,7 +831,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     return outcome.json;
   }
   // ---------------------------------------------------------------- 上游刪除待辦
-
   /**
    * 逐字稿取回後，Soniox 的轉寫與檔案必須刪掉（Soniox 沒有零留存開關）。
    * 供應商拿到 id 的當下就呼叫這裡登記；請求中途中止時，alarm 仍會接手刪除。
@@ -1827,7 +1819,10 @@ export class WorkspaceDO extends DurableObject<Env> {
 
     // 品牌確定且手機帶入的商機屬於本帳號同一品牌才算 HUMAN/CONFIRMED；否則退回模型猜測（票 #435）。
     const confirmedDeal = input.requestedDealId != null && brand.status === DraftAssignmentStatus.CONFIRMED && this.loadDeal(input.requestedDealId)?.brandId === brand.brandId ? input.requestedDealId : null;
-    const guess = confirmedDeal ?? resolveModelGuess(this.brandDealRefs(brand.brandId), input.plan.dealId), suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
+    const dealRefs = this.brandDealRefs(brand.brandId);
+    const guess = confirmedDeal ?? resolveModelGuess(dealRefs, input.plan.dealId), suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
+    const autoAssignment = planCreateAssignmentState(confirmedDeal !== null, guess);
+    const autoTodos = createTodoAutoPlan(this.sql(), guess, dealRefs, input.plan.todos);
 
     const createdAt = new Date().toISOString();
     const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>
@@ -1850,8 +1845,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             started_at, deal_id, assignment_status, assignment_source, suggested_short_name,
-                            brand_assignment_status, brand_assignment_source, suggested_brand_name, terminology_suggestions_json)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            brand_assignment_status, brand_assignment_source, suggested_brand_name, terminology_suggestions_json,
+                            auto_actions_enabled, auto_assignment_state)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
         brand.brandId,
@@ -1900,6 +1896,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         brand.source,
         brand.suggestedName,
         JSON.stringify(input.plan.terminologySuggestions),
+        1,
+        autoAssignment,
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
@@ -1939,12 +1937,14 @@ export class WorkspaceDO extends DurableObject<Env> {
           dueDate: todo.dueDate,
           dueAt: todo.dueAt,
           dueSource: TodoDueSource.AGENT,
-          state: TodoState.SUGGESTED,
+          state: autoTodos[index]!.state,
+          autoState: autoTodos[index]!.autoState,
           acceptsInput: todo.acceptsInput === true,
           quickReplies: todo.quickReplies ?? [],
           sourceRefJson: ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
           reminderTitle: todo.reminderTitle ?? "",
-          dealId: guess,
+          dealId: autoTodos[index]!.dealId,
+          dealFollowsDraft: autoTodos[index]!.dealFollowsDraft,
         });
       });
       // 收件人的姓名與 Email 只從這個品牌仍在的聯絡人查（票 #294）；模型寫的不採用。
@@ -2311,14 +2311,18 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const next = revision + 1;
     switch (action.kind) {
-      case TodoActionKind.ADD:
+      case TodoActionKind.ADD: {
+        const draftRow = maybeText(row, "draft_id") === null ? undefined : this.sql().exec("SELECT deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
+        const addedDeal = maybeText(row, "deal_id") ?? (draftRow === undefined ? null : maybeText(draftRow, "deal_id"));
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, deal_id = ?, deal_follows_draft = CASE WHEN deal_id IS NULL THEN 1 ELSE deal_follows_draft END, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, done_ms = 0, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
+          addedDeal,
           next,
           todoId,
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+      }
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         // 已加入的維持已加入、只記喚回時間（手機清單先收起來，期限提醒照響）；手機同一條規則（票 #329）。
@@ -3052,15 +3056,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     const request = openBody(AssignDraftBrandSchema, raw);
     const mutation = this.mutationOf(request.mutation);
     const draftId = DraftId.parse(draftIdRaw);
-    if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
-    if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
+    if (!draftId || mutation.entityId !== draftId) throw ApiError.badRequest(!draftId ? "draft_id 格式不正確" : "mutation.entity_id 必須等於 draft_id");
     const selection = this.brandSelection(request.target, request.brandId, request.displayName);
     if (request.restoreDealId.length > 0 && selection.target === "new") {
       throw ApiError.badRequest("新品牌沒有商機可以還原");
     }
     const replayed = this.replayReceipt("draft_brand_assign", mutation);
     if (replayed !== null) return replayed;
-    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision, assignment_status, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = ?", draftId).toArray()[0];
     if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
     const previousBrandId = BrandId.trust(text(draftRow, "brand_id"));
     const previousDealId = maybeText(draftRow, "deal_id");
@@ -3129,7 +3132,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           DraftAssignmentSource.HUMAN,
           draftId,
         );
-        this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", restoreDeal.dealId, draftId);
+        this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", restoreDeal.dealId, draftId);
         this.sql().exec(
           "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE draft_id = ?",
           brand.brandId,
@@ -3145,13 +3148,15 @@ export class WorkspaceDO extends DurableObject<Env> {
           DraftAssignmentSource.UNSPECIFIED,
           draftId,
         );
-        this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ?", draftId);
+        this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ? AND deal_follows_draft = 1", draftId);
         this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
       }
       // 自動填的收件人跟著品牌走（票 #314）：同一個交易，不會只換品牌、信還寄給原品牌的人。
       // 確認原品牌也重算：聯絡人在這之間刪掉或改了 Email，舊地址不能留著。
       this.refitDraftRecipients(draftId, brand.brandId);
       const dealNow = restoreDeal !== null ? restoreDeal.dealId : brandChanged ? null : previousDealId;
+      if (restoreDeal !== null && num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, restoreDeal.dealId);
+      if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
       moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
       return this.saveReceipt(
@@ -3676,7 +3681,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
     const replayed = this.replayReceipt("draft_assign", mutation);
     if (replayed !== null) return replayed;
-    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision, assignment_status, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = ?", draftId).toArray()[0];
     if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
     const revision = num(draftRow, "revision");
@@ -3725,10 +3730,24 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
-      this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
       this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
+      if (num(draftRow, "auto_actions_enabled") === 1 && num(draftRow, "assignment_status") === DraftAssignmentStatus.UNASSIGNED) autoAddTodosOnAssign(this.sql(), draftId, deal.dealId);
       return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
     });
+  }
+
+  /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦；使用者改過的留下。 */
+  async undoDraftAutoActions(ctx: WorkspaceContext, draftIdRaw: string, raw: CheckedBody<typeof UndoDraftAutoActionsSchema>): Promise<string> {
+    this.authorize(ctx);
+    const request = openBody(UndoDraftAutoActionsSchema, raw), mutation = this.mutationOf(request.mutation), draftId = DraftId.parse(draftIdRaw);
+    if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
+    if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
+    const replayed = this.replayReceipt("draft_auto_undo", mutation); if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => undoDraftAutoActionsResult({ sql: this.sql(), draftId, mutation, request,
+      appliedReceipt: (revision) => this.appliedReceipt(mutation, revision), staleReceipt: (revision) => this.staleReceipt(mutation, "revision", revision),
+      draftJson: () => this.draftJson(draftId), saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json) }));
   }
 
   /** 歸案被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
@@ -4341,20 +4360,22 @@ export class WorkspaceDO extends DurableObject<Env> {
     readonly dueAt: string | undefined;
     readonly dueSource: TodoDueSource;
     readonly state: TodoState;
+    readonly autoState?: number;
     readonly acceptsInput: boolean;
     readonly quickReplies: readonly string[];
     readonly sourceRefJson: string | null;
     readonly reminderTitle: string;
     readonly dealId: string | null;
+    readonly dealFollowsDraft?: boolean;
     readonly imported?: boolean;
   }): void {
     this.sql().exec(
       `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
-                         accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)`,
+                         accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id, auto_state, deal_follows_draft)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
       input.todoId, input.draftId, input.text, input.dueDate !== undefined || input.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
       input.dueAt ?? null, input.dueDate ?? null, input.dueSource, input.state, input.acceptsInput ? 1 : 0, JSON.stringify(input.quickReplies),
-      input.sourceRefJson, 1, input.reminderTitle, input.dealId,
+      input.sourceRefJson, 1, input.reminderTitle, input.dealId, input.autoState ?? 0, input.dealFollowsDraft === false ? 0 : 1,
     );
     if (input.imported) this.sql().exec("INSERT INTO imported_todo (todo_id) VALUES (?)", input.todoId);
   }
@@ -4374,6 +4395,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dueState = num(row, "due_state") as TodoDueState;
     const reminderTitle = maybeText(row, "reminder_title");
     const dealId = maybeText(row, "deal_id");
+    const dealShortName = dealId === null ? "" : (maybeText(this.sql().exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0], "short_name") ?? "");
     const closeSourceJson = maybeText(row, "close_source_json");
     return create(TodoCardSchema, {
       workspaceId: this.#workspaceId,
@@ -4393,7 +4415,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       ...(sourceRef ? { sourceRef } : {}),
       ...(reminderTitle === null || reminderTitle.length === 0 ? {} : { reminderTitle }),
       revision: BigInt(num(row, "revision")),
+      autoState: todoAutoStateMessage(row),
       ...(dealId === null ? {} : { dealId }),
+      ...(dealShortName.length === 0 ? {} : { dealShortName }),
       ...(closeSourceJson === null
         ? {}
         : { closeSource: fromJson(TodoCloseSourceSchema, JSON.parse(closeSourceJson) as JsonValue, JSON_READ) }),
@@ -4648,6 +4672,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(dealId === null ? {} : { dealId }),
           assignmentStatus: num(row, "assignment_status") as DraftAssignmentStatus,
           assignmentSource: num(row, "assignment_source") as DraftAssignmentSource,
+          autoAssignmentState: draftAutoAssignmentStateMessage(row),
           ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
           brandId,

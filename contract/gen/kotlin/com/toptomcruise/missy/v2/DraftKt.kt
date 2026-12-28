@@ -1079,6 +1079,38 @@ public object DraftKt {
 
     public val DraftKt.Dsl.occurredAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.occurredAtOrNull
+
+    /**
+     * ```
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * ```
+     *
+     * `.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];`
+     */
+    public var autoAssignmentState: com.toptomcruise.missy.v2.DraftAutoAssignmentState
+      @kotlin.jvm.JvmName("getAutoAssignmentState")
+        get() = _builder.autoAssignmentState
+      @kotlin.jvm.JvmName("setAutoAssignmentState")
+        set(value) {
+        _builder.autoAssignmentState = value
+      }
+    public var autoAssignmentStateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAutoAssignmentStateValue")
+        get() = _builder.autoAssignmentStateValue
+      @kotlin.jvm.JvmName("setAutoAssignmentStateValue")
+        set(value) {
+        _builder.autoAssignmentStateValue = value
+      }
+    /**
+     * ```
+     * 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+     * ```
+     *
+     * `.missy.v2.DraftAutoAssignmentState auto_assignment_state = 28 [json_name = "autoAssignmentState"];`
+     */
+    public fun clearAutoAssignmentState() {
+      _builder.clearAutoAssignmentState()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

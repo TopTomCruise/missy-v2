@@ -78,6 +78,20 @@ async function seedPrivateCall(token: string, workspace: string, recordingId: st
   return { deal, draft };
 }
 
+/** 把 Missy 自動加的待辦復原成待決，讓刪除測試回到「已處理 vs 未處理」的原始前提。 */
+async function undoAutoAll(token: string, workspace: string, draft: DraftJson): Promise<DraftJson> {
+  const result = await call<{ receipt: ReceiptJson; draft: DraftJson }>(makeApp(), "POST", `/v1/drafts/${draft.draftId}/auto-actions/undo`, {
+    token,
+    json: {
+      mutation: mutation(workspace, draft.draftId, `cm_undo_auto_${draft.draftId}`, draft.revision),
+      scope: "DRAFT_AUTO_UNDO_SCOPE_ALL",
+    },
+  });
+  expect(result.status).toBe(200);
+  expect(result.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  return result.body.draft;
+}
+
 function mutation(workspace: string, entityId: string, clientMutationId: string, baseRevision = "0") {
   return { workspaceId: workspace, clientMutationId, entityId, baseRevision };
 }
@@ -550,7 +564,8 @@ describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理�
     const ws = uniqueWorkspace();
     const token = await tokenFor(ws);
     const { deal, draft } = await seedPrivateCall(token, ws, "rec_keep");
-    const todo = draft.todos[0]!;
+    const fresh = await undoAutoAll(token, ws, draft);
+    const todo = fresh.todos[0]!;
     const action = await call<ReceiptJson>(makeApp(), "POST", `/v1/todos/${todo.todoId}/actions`, {
       token,
       json: {
@@ -564,14 +579,15 @@ describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理�
     expect((await deleteDraft(token, ws, "rec_keep", "cm_delete_source")).status).toBe(200);
     expect(await draftStatus(token, draft.draftId)).toBe(404);
     expect(await ids()).toContain(todo.todoId);
-    expect(await ids()).not.toContain(draft.todos[1]!.todoId);
+    expect(await ids()).not.toContain(fresh.todos[1]!.todoId);
   });
 
   it("刪草稿保留稍後與移除的待辦", async () => {
     const ws = uniqueWorkspace();
     const token = await tokenFor(ws);
     const { deal, draft } = await seedPrivateCall(token, ws, "rec_keep_states");
-    const [snoozedTodo, removedTodo] = draft.todos as [TodoJson, TodoJson];
+    const fresh = await undoAutoAll(token, ws, draft);
+    const [snoozedTodo, removedTodo] = fresh.todos as [TodoJson, TodoJson];
     const snoozed = await call<ReceiptJson>(makeApp(), "POST", `/v1/todos/${snoozedTodo.todoId}/actions`, {
       token,
       json: {
@@ -637,6 +653,7 @@ describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理�
     const ws = uniqueWorkspace();
     const token = await tokenFor(ws);
     const { deal, draft } = await seedPrivateCall(token, ws, "rec_drop_hope");
+    await undoAutoAll(token, ws, draft);
 
     expect((await deleteDraft(token, ws, "rec_drop_hope", "privdel_drop_hope")).status).toBe(200);
     expect(await draftStatus(token, draft.draftId)).toBe(404);

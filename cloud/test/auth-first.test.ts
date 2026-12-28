@@ -465,6 +465,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/drafts/:draftId/assignments": {
     body: JSON.stringify(mutationBody("cm_slow_assign", "draft_auth_first")),
   },
+  "POST /v1/drafts/:draftId/auto-actions/undo": {
+    body: JSON.stringify(mutationBody("cm_slow_auto_undo", "draft_auth_first")),
+  },
   "POST /v1/letters/:letterId/edits": { body: JSON.stringify(mutationBody("cm_slow_letter", "letter_auth_first")) },
   "POST /v1/letters/:letterId/attachments": {
     body: JSON.stringify(mutationBody("cm_slow_attachment", "letter_auth_first")),

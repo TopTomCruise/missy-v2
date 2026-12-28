@@ -265,4 +265,43 @@ public interface TodoCardOrBuilder extends
    * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
    */
   com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder getCloseSourceOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+   * @return The enum numeric value on the wire for autoState.
+   */
+  int getAutoStateValue();
+  /**
+   * <pre>
+   * 票 #508：這件是不是 Missy 自動加的、現在能不能復原。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoAutoState auto_state = 15 [json_name = "autoState"];</code>
+   * @return The autoState.
+   */
+  com.toptomcruise.missy.v2.TodoAutoState getAutoState();
+
+  /**
+   * <pre>
+   * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+   * </pre>
+   *
+   * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+   * @return The dealShortName.
+   */
+  java.lang.String getDealShortName();
+  /**
+   * <pre>
+   * 票 #508：這件待辦歸到哪個商機的短名稱，讓畫面直接看得出各歸到哪。
+   * </pre>
+   *
+   * <code>string deal_short_name = 16 [json_name = "dealShortName"];</code>
+   * @return The bytes for dealShortName.
+   */
+  com.google.protobuf.ByteString
+      getDealShortNameBytes();
 }

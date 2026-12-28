@@ -1,0 +1,1053 @@
+{
+  "note": "票 #508 真模型評測（全虛構，無真實客戶資料）：至少 20 題，涵蓋同品牌兩個商機、一場同時談兩個商機、名稱相近品牌、整場沒提到客戶名與對不到既有商機；每題檢查整場商機與每件待辦各自的商機，歸錯必須為 0。",
+  "brands": [
+    {
+      "brand_id": "brand_qinghe",
+      "display_name": "晴禾選品"
+    },
+    {
+      "brand_id": "brand_qinghe_alt",
+      "display_name": "晴和選物"
+    },
+    {
+      "brand_id": "brand_qinghe_life",
+      "display_name": "青禾生活"
+    },
+    {
+      "brand_id": "brand_shanwu",
+      "display_name": "山霧設計"
+    }
+  ],
+  "deals": [
+    {
+      "deal_id": "deal_qinghe_wudian",
+      "brand_id": "brand_qinghe",
+      "short_name": "五店擴點",
+      "facts": [
+        {
+          "text": "第一階段先開五家門市",
+          "state": "confirmed"
+        }
+      ]
+    },
+    {
+      "deal_id": "deal_qinghe_web",
+      "brand_id": "brand_qinghe",
+      "short_name": "品牌官網改版",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_qinghe_member",
+      "brand_id": "brand_qinghe",
+      "short_name": "會員系統升級",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_qinghe_kaohsiung",
+      "brand_id": "brand_qinghe",
+      "short_name": "高雄展店",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_alt_web",
+      "brand_id": "brand_qinghe_alt",
+      "short_name": "品牌官網改版",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_alt_pos",
+      "brand_id": "brand_qinghe_alt",
+      "short_name": "POS 換機",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_life_pos",
+      "brand_id": "brand_qinghe_life",
+      "short_name": "門市盤點系統",
+      "facts": []
+    },
+    {
+      "deal_id": "deal_shanwu_brand",
+      "brand_id": "brand_shanwu",
+      "short_name": "品牌識別改版",
+      "facts": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "single-qinghe-wudian",
+      "category": "同品牌兩個商機-單一商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，第一階段先開五家門市，想確認五店擴點的導入排程。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我整理五店開店時程，下週把每間門市設備清單寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "可以，也請把五家門市的平面圖一起附上。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_wudian",
+        "todo_deals": [
+          {
+            "contains": "時程",
+            "deal_id": "deal_qinghe_wudian"
+          },
+          {
+            "contains": "平面圖",
+            "deal_id": "deal_qinghe_wudian"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-qinghe-web",
+      "category": "同品牌兩個商機-單一商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴禾選品這次要做品牌官網改版，首頁和商品頁都要重做。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會整理官網改版報價，下週一寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "好，商品頁清單我請同事一起給你。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_web",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_qinghe_web"
+          },
+          {
+            "contains": "商品頁",
+            "deal_id": "deal_qinghe_web"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-qinghe-member",
+      "category": "同品牌兩個商機-單一商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，會員系統升級要先改點數規則和會員等級。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理會員點數規則，下週跟你對一次會員等級。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "好，點數規則先寄給我。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_member",
+        "todo_deals": [
+          {
+            "contains": "點數",
+            "deal_id": "deal_qinghe_member"
+          },
+          {
+            "contains": "會員等級",
+            "deal_id": "deal_qinghe_member"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-qinghe-kaohsiung",
+      "category": "同品牌兩個商機-單一商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴禾選品下一季要高雄展店，先開兩家新門市。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理高雄兩家店面的清單和開店時程。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週把高雄店面的平面圖寄來。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_kaohsiung",
+        "todo_deals": [
+          {
+            "contains": "高雄",
+            "deal_id": "deal_qinghe_kaohsiung"
+          },
+          {
+            "contains": "店面",
+            "deal_id": "deal_qinghe_kaohsiung"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-alt-web",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴和選物，品牌官網改版要先做首頁和商品頁。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "收到，我整理官網改版報價寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三前給我就可以。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_alt",
+        "deal_id": "deal_alt_web",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_alt_web"
+          },
+          {
+            "contains": "商品頁",
+            "deal_id": "deal_alt_web"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-alt-pos",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴和選物的門市要換 POS，先從三家店開始。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理 POS 換機報價與設備清單。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週把報價寄來。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_alt",
+        "deal_id": "deal_alt_pos",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_alt_pos"
+          },
+          {
+            "contains": "設備",
+            "deal_id": "deal_alt_pos"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-life-pos",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是青禾生活，門市盤點系統要先導兩家店。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我整理盤點系統的清單與時程。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三再對一次。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_life",
+        "deal_id": "deal_life_pos",
+        "todo_deals": [
+          {
+            "contains": "盤點",
+            "deal_id": "deal_life_pos"
+          },
+          {
+            "contains": "時程",
+            "deal_id": "deal_life_pos"
+          }
+        ]
+      }
+    },
+    {
+      "id": "single-shanwu-brand",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "山霧設計想重做品牌識別，先從 logo 和名片開始。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會整理品牌識別改版報價。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週寄給我。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_shanwu",
+        "deal_id": "deal_shanwu_brand",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_shanwu_brand"
+          },
+          {
+            "contains": "識別",
+            "deal_id": "deal_shanwu_brand"
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-wudian-web",
+      "category": "一場同時談兩個商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，先講五店擴點，第一階段要開五家門市。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會整理五店開店時程，下週把官網改版報價也一起寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "好，官網改版先動首頁跟商品頁；另外下週三再對一次整體排程。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_wudian",
+        "todo_deals": [
+          {
+            "contains": "五店",
+            "deal_id": "deal_qinghe_wudian"
+          },
+          {
+            "contains": "官網改版報價",
+            "deal_id": "deal_qinghe_web"
+          },
+          {
+            "contains": "整體排程",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-web-member",
+      "category": "一場同時談兩個商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴禾選品今天主要談品牌官網改版，首頁和商品頁都要重做。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會整理商品頁清單，另外會員系統升級的點數規則我也一起確認。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "會員等級先照舊，其他細節下週再約時間談。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_web",
+        "todo_deals": [
+          {
+            "contains": "商品頁",
+            "deal_id": "deal_qinghe_web"
+          },
+          {
+            "contains": "點數",
+            "deal_id": "deal_qinghe_member"
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-wudian-kaohsiung",
+      "category": "一場同時談兩個商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，五店擴點要先開五家門市，高雄展店則是第二階段。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我先整理五店開店時程，高雄那邊的店面清單我下週寄。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三再一起確認兩邊的順序。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_wudian",
+        "todo_deals": [
+          {
+            "contains": "五店",
+            "deal_id": "deal_qinghe_wudian"
+          },
+          {
+            "contains": "高雄",
+            "deal_id": "deal_qinghe_kaohsiung"
+          },
+          {
+            "contains": "順序",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-web-wudian",
+      "category": "一場同時談兩個商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴禾選品這次主要談品牌官網改版，首頁與商品頁要先上線。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會寄官網改版報價，也會把五店擴點的開店時程整理好。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "五店那邊等官網上線後再啟動，下週三再對一次。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_web",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_qinghe_web"
+          },
+          {
+            "contains": "五店",
+            "deal_id": "deal_qinghe_wudian"
+          },
+          {
+            "contains": "時程",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-member-kaohsiung",
+      "category": "一場同時談兩個商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴禾選品要先做會員系統升級，點數和會員等級都要改；高雄展店是下一季。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理會員點數規則，也把高雄店面清單準備好。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "細節下週再約。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_member",
+        "todo_deals": [
+          {
+            "contains": "點數",
+            "deal_id": "deal_qinghe_member"
+          },
+          {
+            "contains": "高雄",
+            "deal_id": "deal_qinghe_kaohsiung"
+          },
+          {
+            "contains": "細節",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "similar-qinghe-web",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，品牌官網改版要先做首頁與商品頁。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我整理官網改版報價寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三前給我就可以。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": "deal_qinghe_web",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_qinghe_web"
+          },
+          {
+            "contains": "商品頁",
+            "deal_id": "deal_qinghe_web"
+          }
+        ]
+      }
+    },
+    {
+      "id": "similar-alt-web",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴和選物，品牌官網改版要先做首頁與商品頁。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "收到，我整理官網改版報價寄給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三前給我。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_alt",
+        "deal_id": "deal_alt_web",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_alt_web"
+          },
+          {
+            "contains": "商品頁",
+            "deal_id": "deal_alt_web"
+          }
+        ]
+      }
+    },
+    {
+      "id": "similar-alt-pos",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "晴和選物的門市要換 POS，先從三家店開始。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理 POS 換機報價與設備清單。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週把報價寄來。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_alt",
+        "deal_id": "deal_alt_pos",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_alt_pos"
+          },
+          {
+            "contains": "設備",
+            "deal_id": "deal_alt_pos"
+          }
+        ]
+      }
+    },
+    {
+      "id": "similar-life-pos",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是青禾生活，門市盤點系統要先導兩家店。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我整理盤點系統的清單與時程。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週三再對。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe_life",
+        "deal_id": "deal_life_pos",
+        "todo_deals": [
+          {
+            "contains": "盤點",
+            "deal_id": "deal_life_pos"
+          },
+          {
+            "contains": "時程",
+            "deal_id": "deal_life_pos"
+          }
+        ]
+      }
+    },
+    {
+      "id": "similar-shanwu",
+      "category": "名稱相近品牌",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "山霧設計想重做品牌識別，先從 logo 和名片開始。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我會整理品牌識別改版報價。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週寄給我。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_shanwu",
+        "deal_id": "deal_shanwu_brand",
+        "todo_deals": [
+          {
+            "contains": "報價",
+            "deal_id": "deal_shanwu_brand"
+          },
+          {
+            "contains": "識別",
+            "deal_id": "deal_shanwu_brand"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-name-generic",
+      "category": "整場沒提到客戶名",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "今天先認識彼此，我們還沒決定要做什麼專案。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "了解，那下次有具體需求再談。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "好，先這樣。"
+        }
+      ],
+      "expect": {
+        "brand_id": null,
+        "deal_id": null,
+        "todo_deals": []
+      }
+    },
+    {
+      "id": "no-name-two-topics",
+      "category": "整場沒提到客戶名",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們有五家門市要開，另外官網也想改版，還不確定先做哪個。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "那我先整理開店時程和官網改版報價。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週再約時間談。"
+        }
+      ],
+      "expect": {
+        "brand_id": null,
+        "deal_id": null,
+        "todo_deals": [
+          {
+            "contains": "時程",
+            "deal_id": null
+          },
+          {
+            "contains": "報價",
+            "deal_id": null
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-name-member",
+      "category": "整場沒提到客戶名",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們想換會員系統，點數和會員等級規則還在討論。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我整理會員點數規則，下次再確認。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "好，下週再約。"
+        }
+      ],
+      "expect": {
+        "brand_id": null,
+        "deal_id": null,
+        "todo_deals": [
+          {
+            "contains": "點數",
+            "deal_id": null
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-name-pricing",
+      "category": "整場沒提到客戶名",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "價格方面我們還在評估，還沒有決定範圍。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "了解，我先準備一份初步說明。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週再聊。"
+        }
+      ],
+      "expect": {
+        "brand_id": null,
+        "deal_id": null,
+        "todo_deals": [
+          {
+            "contains": "說明",
+            "deal_id": null
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-brand-no-match",
+      "category": "對不到既有商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是新品牌雲川茶屋，想先了解導入流程，還沒有決定要哪個系統。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "好，我先整理一份導入說明給你。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週再約。"
+        }
+      ],
+      "expect": {
+        "brand_id": null,
+        "deal_id": null,
+        "todo_deals": [
+          {
+            "contains": "說明",
+            "deal_id": null
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-brand-no-deal",
+      "category": "對不到既有商機",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "timezone": "Asia/Taipei",
+      "transcript": [
+        {
+          "speaker_label": "客戶",
+          "start_ms": 0,
+          "end_ms": 12000,
+          "text": "我們是晴禾選品，明年想找新的倉儲合作，範圍還沒決定。"
+        },
+        {
+          "speaker_label": "業務",
+          "start_ms": 12000,
+          "end_ms": 24000,
+          "text": "我先整理倉儲需求清單，等你確認範圍。"
+        },
+        {
+          "speaker_label": "客戶",
+          "start_ms": 24000,
+          "end_ms": 36000,
+          "text": "下週再約。"
+        }
+      ],
+      "expect": {
+        "brand_id": "brand_qinghe",
+        "deal_id": null,
+        "todo_deals": [
+          {
+            "contains": "倉儲",
+            "deal_id": null
+          },
+          {
+            "contains": "下週",
+            "deal_id": null
+          }
+        ]
+      }
+    }
+  ]
+}

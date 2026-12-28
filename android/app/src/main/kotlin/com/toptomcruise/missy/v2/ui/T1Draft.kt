@@ -392,10 +392,12 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         draft.draftId,
                         actions,
                         online = ui.sync.online,
+                        autoBusy = draft.autoBusy,
                         brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
                         showCrossBrandSync = callMatch == null,
                     )
                 }
+                DraftMissyTodoSection(draft, ui.sync.online, draft.autoBusy, showUndoAll = draft.deal?.autoAssigned != true, actions = actions)
                 if (draft.terminologySuggestions.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth(),

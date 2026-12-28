@@ -39,6 +39,14 @@ message TerminologySuggestion {
   int32 line = 3; // 逐字稿行號（1 起算）
 }
 
+// 票 #508：Missy 直接做的歸案。舊草稿與人工歸案是 UNSPECIFIED。
+enum DraftAutoAssignmentState {
+  DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED = 0;
+  DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED = 1; // Missy 直接歸到 deal_id，可復原
+  DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE = 2; // 已復原，回到系統建議
+  DRAFT_AUTO_ASSIGNMENT_STATE_SUPERSEDED = 3; // 使用者已改選或確認，以使用者為準
+}
+
 message Draft {
   string workspace_id = 1;
   string draft_id = 2;
@@ -76,4 +84,6 @@ message Draft {
   repeated TerminologySuggestion terminology_suggestions = 26;
   // 這一場什麼時候發生（會議開始時間，舊資料是草稿建立時間）；換手機沒有本機錄音時往來照它排（票 #396）。
   google.protobuf.Timestamp occurred_at = 27;
+  // 票 #508：Missy 直接歸到商機的狀態；assignment_status 仍是 SUGGESTED 讓舊版 App 仍能改選。
+  DraftAutoAssignmentState auto_assignment_state = 28;
 }

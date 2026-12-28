@@ -8,7 +8,10 @@ import { ConsentRecordSchema } from "../../contract/gen/ts/missy/v2/consent_pb.j
 import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
-import { TodoActionKind, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { TodoActionKind, TodoAutoState, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { DraftAutoAssignmentState, DraftSchema } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import { DraftAssignmentStatus } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import { DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealUpdateApplyResultSchema,
   DealUpdateItemSchema,
@@ -1159,4 +1162,73 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     const legacyParsed = fromJson(DealUpdateItemSchema, { futureUnknownRenameBrand: { brandId: "brand_x", newName: "新名字", quote: "q" } }, { ignoreUnknownFields: true });
     expect(legacyParsed.item.case).toBeUndefined();
   });
+});
+
+
+it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原留下使用者改過的那一件", async () => {
+  const data = vector("draft-auto-actions.json");
+  const expectation = data.expect as Record<string, unknown>;
+  const parsedDraft = fromJson(DraftSchema, data.draft as JsonValue);
+  expect(parsedDraft.assignmentStatus).toBe(DraftAssignmentStatus.SUGGESTED);
+  expect(parsedDraft.autoAssignmentState).toBe(DraftAutoAssignmentState.APPLIED);
+  expect(parsedDraft.todos[0]?.autoState).toBe(TodoAutoState.APPLIED);
+  expect(parsedDraft.todos[1]?.autoState).toBe(TodoAutoState.MODIFIED);
+  expect(expectation["applied_auto_assignment"]).toBe(DraftAutoAssignmentState.APPLIED);
+  expect(expectation["undo_scope_all"]).toBe(DraftAutoUndoScope.ALL);
+  const request = fromJson(UndoDraftAutoActionsSchema, data.undo_request as JsonValue);
+  expect(request.scope).toBe(DraftAutoUndoScope.ALL);
+
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  const setupApp = makeApp();
+  const deal = await createDeal(setupApp, token, workspace, "cm_vector_auto_deal", "五店擴點");
+  const app = makeApp({
+    providers: createFakeProviders({
+      llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: deal.dealId, todos: FIXED_DRAFT_PLAN.todos.slice(0, 2) } },
+    }),
+  });
+  const created = await createDraft(app, token, "rec_qinghe_20261211");
+  const first = created.todos[0]!;
+  const edited = await call<ReceiptJson>(app, "POST", `/v1/todos/${first.todoId}/actions`, {
+    token,
+    json: {
+      mutation: { workspace_id: workspace, client_mutation_id: "cm_vector_auto_edit", entity_id: first.todoId, base_revision: first.revision },
+      kind: "TODO_ACTION_KIND_UPDATE_TEXT",
+      text: "使用者改過的待辦",
+    },
+  });
+  expect(edited.body.status).toBe("RECEIPT_STATUS_APPLIED");
+  const undoBody = {
+    ...(data.undo_request as Record<string, unknown>),
+    mutation: {
+      ...((data.undo_request as { mutation: Record<string, unknown> }).mutation),
+      workspace_id: workspace,
+      entity_id: created.draftId,
+      base_revision: created.revision,
+    },
+  };
+  const undone = await call<{ receipt: ReceiptJson; draft: DraftJson; keptTodoCount?: number }>(
+    app,
+    "POST",
+    `/v1/drafts/${created.draftId}/auto-actions/undo`,
+    { token, json: undoBody },
+  );
+  expect(undone.status).toBe(200);
+  expect(undone.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  expect(undone.body.receipt.revision).toBe("2");
+  expect(undone.body.keptTodoCount).toBe(1);
+  expect(undone.body.draft.autoAssignmentState).toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE");
+  expect(undone.body.draft.todos.find((item) => item.todoId === first.todoId)).toMatchObject({
+    state: "TODO_STATE_ADDED",
+    text: "使用者改過的待辦",
+    autoState: "TODO_AUTO_STATE_KEPT",
+  });
+  expect(undone.body.draft.todos.find((item) => item.todoId !== first.todoId)).toMatchObject({
+    state: "TODO_STATE_SUGGESTED",
+    autoState: "TODO_AUTO_STATE_UNDONE",
+  });
+  const vectorResult = fromJson(UndoDraftAutoActionsResultSchema, data.undo_result as JsonValue);
+  expect(vectorResult.keptTodoCount).toBe(undone.body.keptTodoCount);
+  expect(vectorResult.draft?.autoAssignmentState).toBe(DraftAutoAssignmentState.UNDONE);
+  expect(vectorResult.draft?.todos[1]?.autoState).toBe(TodoAutoState.KEPT);
 });

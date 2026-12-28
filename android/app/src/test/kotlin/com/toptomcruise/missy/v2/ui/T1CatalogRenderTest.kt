@@ -192,6 +192,7 @@ class T1CatalogRenderTest {
         T1StateId.S1 -> "這場是"
         T1StateId.S2 -> "已移到"
         T1StateId.S3 -> "這場是哪個商機"
+        T1StateId.S5 -> "Missy 直接歸到這裡"
         T1StateId.S3Q -> "晴禾生活"
         T1StateId.S3A -> "＋ 新增『山霧設計』"
         T1StateId.S3N -> "已有同名"
@@ -647,6 +648,14 @@ class T1CatalogRenderTest {
 
     @Test
     fun s3() = render(T1StateId.S3)
+
+    @Test
+    fun s5() {
+        render(T1StateId.S5)
+        assertTrue(compose.onAllNodes(markerMatcher("歸到 五店擴點")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(markerMatcher("歸到 品牌官網改版")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(markerMatcher("這幾件是哪個商機？")).fetchSemanticsNodes().isNotEmpty())
+    }
 
     @Test
     fun s3q() = render(T1StateId.S3Q)

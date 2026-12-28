@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAutoAssignmentState
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
@@ -1573,6 +1574,7 @@ class Vault(
         brandDisplayName: String? = null,
         brandAssignmentStatus: DraftAssignmentStatus? = null,
         brandAssignmentSource: DraftAssignmentSource? = null,
+        autoAssignmentState: DraftAutoAssignmentState? = null,
     ) {
         if (blockedDraft(draftId)) return
         val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
@@ -1595,6 +1597,11 @@ class Vault(
                 if (brandDisplayName != null) setBrandDisplayName(brandDisplayName)
                 if (brandAssignmentStatus != null) setBrandAssignmentStatus(brandAssignmentStatus)
                 if (brandAssignmentSource != null) setBrandAssignmentSource(brandAssignmentSource)
+                val nextAuto = autoAssignmentState ?: if (
+                    draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED &&
+                    (assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED || assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+                ) DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_SUPERSEDED else draft.autoAssignmentState
+                if (nextAuto != draft.autoAssignmentState) setAutoAssignmentState(nextAuto)
             }
             .setRevision(revision)
             .build()

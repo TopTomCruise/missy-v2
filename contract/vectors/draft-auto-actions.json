@@ -1,0 +1,135 @@
+{
+  "name": "draft-auto-actions-and-undo",
+  "note": "票 #508：Missy 直接歸到商機（assignment_status 仍是 SUGGESTED，舊版 App 仍能改選）並把待辦直接加入（state 是 ADDED，舊版不會重複加）。新欄位 auto_assignment_state 與 auto_state 是 additive 的列舉；舊版忽略不認得的欄位。復原端點一次或逐項反轉，使用者改過的一律留下並回報件數。",
+  "draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_qinghe_20261211",
+    "recordingId": "rec_qinghe_20261211",
+    "revision": "1",
+    "dealId": "deal_qinghe_wudian",
+    "dealShortName": "五店擴點",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+    "autoAssignmentState": "DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED",
+    "todos": [
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_qinghe_20261211_0",
+        "draftId": "draft_qinghe_20261211",
+        "text": "整理 POS 欄位對照表",
+        "state": "TODO_STATE_ADDED",
+        "autoState": "TODO_AUTO_STATE_APPLIED",
+        "revision": "1",
+        "acceptsInput": true,
+        "quickReplies": []
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_qinghe_20261211_1",
+        "draftId": "draft_qinghe_20261211",
+        "text": "約下週三對齊匯入欄位",
+        "state": "TODO_STATE_ADDED",
+        "autoState": "TODO_AUTO_STATE_MODIFIED",
+        "revision": "2",
+        "acceptsInput": false,
+        "quickReplies": []
+      }
+    ]
+  },
+  "legacy_draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_qinghe_20261211",
+    "recordingId": "rec_qinghe_20261211",
+    "revision": "1",
+    "dealId": "deal_qinghe_wudian",
+    "dealShortName": "五店擴點",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+    "todos": [
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_qinghe_20261211_0",
+        "draftId": "draft_qinghe_20261211",
+        "text": "整理 POS 欄位對照表",
+        "state": "TODO_STATE_ADDED",
+        "revision": "1",
+        "acceptsInput": true,
+        "quickReplies": []
+      }
+    ]
+  },
+  "undo_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_auto_undo_all",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "scope": "DRAFT_AUTO_UNDO_SCOPE_ALL"
+  },
+  "undo_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_auto_undo_all",
+        "entityId": "draft_qinghe_20261211",
+        "baseRevision": "1"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "2",
+      "appliedAt": "2026-12-11T06:00:00Z"
+    },
+    "draft": {
+      "workspaceId": "ws_qinghe",
+      "draftId": "draft_qinghe_20261211",
+      "recordingId": "rec_qinghe_20261211",
+      "revision": "2",
+      "dealId": "deal_qinghe_wudian",
+      "dealShortName": "五店擴點",
+      "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+      "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+      "autoAssignmentState": "DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE",
+      "todos": [
+        {
+          "workspaceId": "ws_qinghe",
+          "todoId": "todo_qinghe_20261211_0",
+          "draftId": "draft_qinghe_20261211",
+          "text": "整理 POS 欄位對照表",
+          "state": "TODO_STATE_SUGGESTED",
+          "autoState": "TODO_AUTO_STATE_UNDONE",
+          "revision": "2",
+          "acceptsInput": true,
+          "quickReplies": []
+        },
+        {
+          "workspaceId": "ws_qinghe",
+          "todoId": "todo_qinghe_20261211_1",
+          "draftId": "draft_qinghe_20261211",
+          "text": "約下週三對齊匯入欄位",
+          "state": "TODO_STATE_ADDED",
+          "autoState": "TODO_AUTO_STATE_KEPT",
+          "revision": "2",
+          "acceptsInput": false,
+          "quickReplies": []
+        }
+      ]
+    },
+    "keptTodoCount": 1
+  },
+  "expect": {
+    "applied_auto_assignment": 1,
+    "undone_auto_assignment": 2,
+    "superseded_auto_assignment": 3,
+    "todo_applied": 1,
+    "todo_modified": 2,
+    "todo_undone": 3,
+    "todo_kept": 4,
+    "undo_scope_assignment": 1,
+    "undo_scope_todo": 2,
+    "undo_scope_all": 3,
+    "legacy_ignores_new_fields": true,
+    "old_app_keeps_assignment_status": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "old_app_todo_state": "TODO_STATE_ADDED"
+  }
+}
