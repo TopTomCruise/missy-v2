@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +92,36 @@ internal data class ChoicePick(
     val onPick: () -> Unit,
 )
 
+/** 票 #516：同一句使用者的回覆（一句話加接下來的卡片）放在同一個清單項目，才能量整段高度並從開頭看。 */
+private data class ChatUnit(val key: String, val items: List<ChatItemView>)
+
+private fun chatUnits(items: List<ChatItemView>): List<ChatUnit> {
+    val units = mutableListOf<ChatUnit>()
+    var index = 0
+    while (index < items.size) {
+        val first = items[index]
+        if (first.mine) {
+            units += ChatUnit(first.id, listOf(first))
+            index++
+            continue
+        }
+        val turn = first.id.substringBefore(':')
+        val group = mutableListOf(first)
+        index++
+        while (index < items.size) {
+            val next = items[index]
+            if (next.mine || next.id.substringBefore(':') != turn) break
+            group += next
+            index++
+        }
+        units += ChatUnit(first.id, group)
+    }
+    return units
+}
+
+private suspend fun LazyListState.scrollToNewest(index: Int, offset: Int, animate: Boolean) =
+    if (animate) animateScrollToItem(index, offset) else scrollToItem(index, offset)
+
 @Composable
 internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
     MissyChatContainer(onDismissRequest = actions::closeMissy) {
@@ -119,13 +151,68 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
         // 有新的一則或開始等回覆就回到最下面（V0 `MissyChat.kt`：最新的是清單第一項）。
         val listState = rememberLazyListState()
         val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
-        LaunchedEffect(chat.items.lastOrNull()?.id, chat.waiting) {
-            if (motion) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+        val units = chatUnits(chat.items).asReversed()
+        val newest = units.firstOrNull()
+        val followLatest = remember { mutableStateOf(true) }
+        val autoScrolling = remember { mutableStateOf(false) }
+        val autoTarget = remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val initialized = remember { mutableStateOf(false) }
+        LaunchedEffect(listState, chat.items.size, chat.waiting) {
+            var previous = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                .collect { position ->
+                    if (position == previous) return@collect
+                    previous = position
+                    // 自己捲到回覆開頭不算使用者離開；其他位移都是使用者在看舊訊息。
+                    if (!autoScrolling.value && position != autoTarget.value) {
+                        followLatest.value = !listState.canScrollBackward
+                    }
+                }
+        }
+        suspend fun scrollNewest(index: Int, offset: Int, animate: Boolean = motion) {
+            autoScrolling.value = true
+            try {
+                listState.scrollToNewest(index, offset, animate)
+            } finally {
+                autoTarget.value = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                autoScrolling.value = false
+            }
+        }
+        LaunchedEffect(chat.waiting, newest?.key, chat.items.size) {
+            if (!initialized.value) {
+                initialized.value = true
+                return@LaunchedEffect
+            }
+            val unit = newest ?: return@LaunchedEffect
+            val mine = unit.items.first().mine
+            if (mine) {
+                // 剛送出：跟到最下面看自己的訊息和等待中的回覆。
+                followLatest.value = true
+                scrollNewest(0, 0)
+                return@LaunchedEffect
+            }
+            if (chat.waiting) {
+                if (followLatest.value) scrollNewest(0, 0)
+                return@LaunchedEffect
+            }
+            if (!followLatest.value) return@LaunchedEffect
+            // 量新的回覆整段有多高，再決定要停在最下面還是把開頭對到上面。
+            var info = listState.layoutInfo
+            var first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+            if (first == null) {
+                // 前一段看的是長回覆、人還停在它開頭時，新回覆還捲在畫面外；先捲到清單起點量高度。
+                scrollNewest(0, 0, animate = false)
+                info = listState.layoutInfo
+                first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+                if (first == null) return@LaunchedEffect
+            }
+            val offset = (first.size - info.viewportEndOffset).coerceAtLeast(0)
+            scrollNewest(0, offset)
         }
         LazyColumn(
             state = listState,
             reverseLayout = true,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("chat-list"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         ) {
@@ -138,7 +225,15 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                 }
             }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
-            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+            items(units, key = { it.key }) { unit ->
+                if (unit.items.size == 1) {
+                    ChatItem(unit.items.single(), chat.online && !chat.busy, chat.online, actions)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        unit.items.forEach { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+                    }
+                }
+            }
             if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
         // 完成、移除、改字的「復原」。
