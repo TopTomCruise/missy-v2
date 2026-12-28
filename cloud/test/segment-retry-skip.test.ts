@@ -26,7 +26,8 @@ async function makeHarness(recordingId: string, segmentCount: number) {
     discards: [] as number[],
     drafts: 0,
   };
-  const controls: { failPollOnce: number | null; onPoll: ((input: SttPollInput) => Promise<void> | void) | null } = {
+  const controls: { onSubmit: (() => Promise<void>) | null; onDraft: (() => Promise<void>) | null; failPollOnce: number | null; onPoll: ((input: SttPollInput) => Promise<void> | void) | null } = {
+    onSubmit: null, onDraft: null,
     failPollOnce: null,
     onPoll: null,
   };
@@ -50,6 +51,7 @@ async function makeHarness(recordingId: string, segmentCount: number) {
     },
     async submit(input) {
       calls.submits.push(input.index);
+      await controls.onSubmit?.();
       return { ok: true, transcriptionId: `tx_${input.index}_${calls.submits.length}`, fileId: `file_${input.index}_${calls.submits.length}`, cleanup: NO_CLEANUP };
     },
     async poll(input) {
@@ -79,6 +81,7 @@ async function makeHarness(recordingId: string, segmentCount: number) {
       ...base.llm,
       draft: async (input) => {
         calls.drafts += 1;
+        await controls.onDraft?.();
         return base.llm.draft(input);
       },
     },
@@ -261,4 +264,39 @@ describe("背景轉錄失敗後的手機重試與略過（票 #503）", () => {
     expect(state.body.failure).toBe("TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT");
     expect(state.body.draftId).toBeUndefined();
   });
+});
+it("重試提交途中略過要退回預留", async () => {
+  await resetGlobalUsage();
+  const { workspace, upload, job, controls, skip } = await makeHarness("rec_mid_submit", 1);
+  await upload(0);
+  controls.failPollOnce = 0;
+  await runWorkspaceAlarm(workspace);
+  expect((await job()).body.segments?.[0]?.state).toBe("SEGMENT_STATE_FAILED");
+  const before = await quotaUsage();
+  controls.onSubmit = async () => { expect((await skip(0)).status).toBe(200); };
+  await upload(0);
+  await runWorkspaceAlarm(workspace);
+  expect((await job()).body.segments?.[0]?.state).toBe("SEGMENT_STATE_SKIPPED");
+  expect(await quotaUsage()).toEqual(before);
+});
+
+it("整理期間受理略過後草稿不可標成完整", async () => {
+  await resetGlobalUsage();
+  const { workspace, upload, job, controls, skip, app, token } = await makeHarness("rec_mid_draft", 2);
+  await upload(0);
+  await upload(1);
+  controls.failPollOnce = 1;
+  await runWorkspaceAlarm(workspace);
+  await upload(1);
+  let accepted = false;
+  controls.onDraft = async () => { accepted = (await skip(1)).status === 200; };
+  await runWorkspaceAlarm(workspace);
+  controls.onDraft = null;
+  await runWorkspaceAlarm(workspace);
+  const result = await job();
+  expect(result.body.draftId).toBeTruthy();
+  const draft = await call<{ transcript: { coverage: string } }>(
+    app, "GET", `/v1/drafts/${result.body.draftId}`, { token },
+  );
+  expect(draft.body.transcript.coverage).toBe(accepted ? "TRANSCRIPT_COVERAGE_PARTIAL" : "TRANSCRIPT_COVERAGE_FULL");
 });

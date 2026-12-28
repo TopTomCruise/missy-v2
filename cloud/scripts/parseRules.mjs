@@ -7,6 +7,7 @@ export const PARSE_BUDGET = {
   "src/asyncTranscription.ts": 1, // 自己 DO 回傳的草稿 JSON
   "src/asyncTranscriptionStore.ts": 2, // 資料庫欄位（draft_context_json、segments_json）
   "src/legacySegmentUpload.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
+  "src/segmentSubmission.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/auth.ts": 1,
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
   "src/dealProgress.ts": 4, // 資料庫欄位（忽略清單、確認前的樣子）、自己寫的回執

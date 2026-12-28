@@ -508,7 +508,11 @@ describe("任意順序的上傳、輪詢、拉回、略過、確認、到期與�
     const seen = new Set<string>();
     await fc.assert(
       fc.asyncProperty(historyArb, (actions) => replay(actions, reservedMs, seen)),
-      { numRuns: 25, seed: 486 },
+      {
+        numRuns: 25,
+        seed: 486,
+        examples: [[[...DRAFTED_START, { kind: "deadline" }, { kind: "confirm" }]]],
+      },
     );
     // 產生器真的走到每一種狀態，不是只在開頭打轉。
     expect([...seen].sort()).toEqual(["ACTIVE", "COMPLETED", "EXPIRED", "FAILED", "PARTIAL", "WAITING_PULL"]);

@@ -31,6 +31,7 @@ import type { PlanBrand, PlanDeal } from "./providers/llm";
 import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
 import {
+  ASYNC_DRAFT_CLAIM_PREFIX,
   initialPollDelayMs,
   segmentReplayDecision,
   transcriptionActionDecision,
@@ -136,8 +137,15 @@ function jobExpired(sql: SqlExecutor, job: Row, nowIso: string): boolean {
 function transcriptionGuardSnapshot(sql: SqlExecutor, recordingId: string, nowIso: string): AsyncJobGuardInput {
   const job = jobRow(sql, recordingId);
   const deleted = isPrivatelyDeleted(sql, recordingId);
+  const drafting =
+    sql
+      .exec(
+        "SELECT 1 AS held FROM mutation_claim WHERE claim_key = ? AND operation = 'async_draft' AND result_json IS NULL",
+        `${ASYNC_DRAFT_CLAIM_PREFIX}${recordingId}`,
+      )
+      .toArray().length > 0;
   if (job === undefined) {
-    return { expired: false, jobFailure: 0, segmentStates: [], draftId: "", confirmed: false, deleted };
+    return { expired: false, jobFailure: 0, segmentStates: [], draftId: "", confirmed: false, deleted, drafting };
   }
   const segments = sql.exec("SELECT state FROM segment WHERE recording_id = ?", recordingId).toArray() as Row[];
   return {
@@ -147,6 +155,7 @@ function transcriptionGuardSnapshot(sql: SqlExecutor, recordingId: string, nowIs
     draftId: maybeText(job, "draft_id") ?? "",
     confirmed: maybeText(job, "confirmed_at") !== null,
     deleted,
+    drafting,
   };
 }
 
@@ -484,6 +493,12 @@ function holdsSubmittingClaim(sql: SqlExecutor, recordingId: string, index: numb
   return sql.exec("SELECT 1 AS held FROM async_transcription_job WHERE recording_id = ? AND idx = ? AND state = 'submitting'", recordingId, index).toArray().length > 0;
 }
 
+export interface CompleteSegmentResult {
+  readonly json: string;
+  /** 佔位還握著才會有後續輪詢；false 代表提交途中已被略過／清掉，呼叫端要清上游並退回預留。 */
+  readonly accepted: boolean;
+}
+
 export function completeSegmentSubmission(
   sql: SqlExecutor,
   input: {
@@ -495,10 +510,10 @@ export function completeSegmentSubmission(
       | { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly quotaDay: string; readonly reservedMs: number }
       | { readonly ok: false; readonly failure: TranscriptionFailure };
   },
-): string {
+): CompleteSegmentResult {
   if (!holdsSubmittingClaim(sql, input.recordingId, input.index) || transcriptionTransition(sql, input.recordingId, "resend", input.nowIso) !== "allow") {
     const existing = segmentRow(sql, input.recordingId, input.index);
-    if (existing !== undefined) return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    if (existing !== undefined) return { json: segmentJson(input.workspaceId, input.recordingId, input.index, existing), accepted: false };
     throw ApiError.notFound("找不到這段錄音");
   }
   if (input.outcome.ok) {
@@ -537,7 +552,7 @@ export function completeSegmentSubmission(
   }
   const row = segmentRow(sql, input.recordingId, input.index);
   if (row === undefined) throw ApiError.notFound("找不到這段錄音");
-  return segmentJson(input.workspaceId, input.recordingId, input.index, row);
+  return { json: segmentJson(input.workspaceId, input.recordingId, input.index, row), accepted: true };
 }
 
 export function failSegmentClaim(

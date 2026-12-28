@@ -58,7 +58,7 @@ class SegmentRetrySkipUiTest : AccountSwitchTestBase() {
 
     private fun seedFailedSecondSegment(app: com.toptomcruise.missy.v2.data.AppContainer) {
         val vault = app.currentAccount().vault
-        val started = clock.now - 1_200_000
+        val started = clock.now - 1_800_000
         val audio = File(databaseDir, "seg1.wav").apply { writeBytes(ByteArray(16)) }
         vault.saveSession(
             Recording_session(
@@ -69,8 +69,8 @@ class SegmentRetrySkipUiTest : AccountSwitchTestBase() {
                 brand_id = "",
                 started_at = started,
                 ended_at = clock.now,
-                duration_ms = 1_200_000,
-                segment_count = 2,
+                duration_ms = 1_800_000,
+                segment_count = 3,
                 consent_version = 3,
                 audio_expires_at = Retention.audioExpiresAt(started),
                 transcript_expires_at = Retention.transcriptExpiresAt(started),
@@ -108,6 +108,22 @@ class SegmentRetrySkipUiTest : AccountSwitchTestBase() {
                 audio_removed = 0,
             ),
         )
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = recordingId,
+                idx = 2,
+                start_ms = 1_200_000,
+                end_ms = 1_800_000,
+                file_path = audio.absolutePath,
+                local_digest = "sha256:ui:2",
+                state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                attempts = 1,
+                failure = null,
+                transcribed_at = clock.now,
+                audio_removed = 0,
+            ),
+        )
+        vault.appendTranscriptLine(recordingId, 1, 2, "講者 1", 1_200_000, 1_201_000, "第三段有轉到")
         vault.putProcessing(recordingId, ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.SEGMENT_FAILED)
     }
 
@@ -134,6 +150,7 @@ class SegmentRetrySkipUiTest : AccountSwitchTestBase() {
 
         show(app)
         compose.waitUntilAtLeastOneExists(says("第 2 段轉不出來"), 10_000)
+        compose.waitUntilAtLeastOneExists(says("第 2／3 段 · 有一段失敗"), 10_000)
         compose.waitUntilAtLeastOneExists(says("重試這段") and hasClickAction(), 10_000)
         compose.waitUntilAtLeastOneExists(says("略過這段繼續") and hasClickAction(), 10_000)
 

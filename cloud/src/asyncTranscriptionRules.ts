@@ -17,6 +17,7 @@ export interface AsyncDraftContext {
 export type AsyncJobStateName = "ACTIVE" | "COMPLETED" | "PARTIAL" | "WAITING_PULL" | "FAILED" | "EXPIRED";
 export type SegmentReplayDecision = "existing" | "resubmit" | "conflict";
 
+export const ASYNC_DRAFT_CLAIM_PREFIX = "async_draft:";
 export const MAX_SEGMENT_POLL_ATTEMPTS = 5;
 export const MAX_DRAFT_ATTEMPTS = 3;
 export const TRANSCRIPT_TTL_MS = 24 * 60 * 60_000;
@@ -60,6 +61,8 @@ export interface AsyncJobGuardInput {
   readonly draftId: string;
   readonly confirmed: boolean;
   readonly deleted: boolean;
+  /** 整理草稿的互斥佔位還握著：整理途中不能再受理略過，否則舊快照會產出完整草稿。 */
+  readonly drafting?: boolean;
 }
 
 /**
@@ -82,7 +85,8 @@ export function transcriptionActionDecision(input: AsyncJobGuardInput, action: A
     return retryable ? "allow" : "block";
   }
   if (action === "skip") {
-    const skippable = !input.deleted && !input.expired && input.jobFailure === 0 && input.draftId.length === 0;
+    const skippable =
+      !input.deleted && !input.expired && input.jobFailure === 0 && input.draftId.length === 0 && input.drafting !== true;
     return skippable ? "allow" : "block";
   }
   if (transcriptionClosed(input)) {

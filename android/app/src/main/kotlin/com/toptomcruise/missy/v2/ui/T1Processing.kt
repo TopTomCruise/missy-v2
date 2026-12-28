@@ -192,7 +192,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                         SecondaryPillButton("開啟網路設定", onClick = { actions.notice("到系統設定開啟網路") })
                     }
                 }
-                StepCard(processing, transcribed, emptyTranscript, ui.sync.online)
+                StepCard(processing, transcribed, emptyTranscript, ui.sync.online, failedSegment)
                 if (processing.phase == ProcessingPhases.Ready && processing.draftId != null) {
                     Spacer(Modifier.height(MissySpacing.x16))
                     PrimaryPillButton(
@@ -261,7 +261,7 @@ private fun FixCard(
 }
 
 @Composable
-private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTranscript: Boolean, online: Boolean) {
+private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTranscript: Boolean, online: Boolean, failedSegment: Int?) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -287,15 +287,15 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 emptyTranscript -> "${processing.segmentsTotal}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}沒有聽到說話"
                 !online -> "等網路中"
                 transcribed -> "${processing.segmentsDone}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}轉完不留"
-                processing.failedSegments.isNotEmpty() ->
-                    "第 ${processing.segmentsDone + 1}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}有一段失敗"
+                failedSegment != null ->
+                    "第 ${failedSegment + 1}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}有一段失敗"
                 else -> "第 ${(processing.segmentsDone + 1).coerceAtMost(processing.segmentsTotal)}／${processing.segmentsTotal} 段"
             },
             state = when {
                 emptyTranscript -> StepState.Done
                 !online -> StepState.Wait
                 transcribed -> StepState.Done
-                processing.failedSegments.isNotEmpty() -> StepState.Fix
+                failedSegment != null -> StepState.Fix
                 else -> StepState.Active
             },
             last = false,

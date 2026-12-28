@@ -34,6 +34,7 @@ interface JobHistory {
   readonly segmentStates: readonly number[];
   readonly draftId: string;
   readonly confirmed: boolean;
+  readonly drafting: boolean;
 }
 
 const jobArb: fc.Arbitrary<JobHistory> = fc.record({
@@ -42,6 +43,7 @@ const jobArb: fc.Arbitrary<JobHistory> = fc.record({
   segmentStates: fc.array(fc.constantFrom(1, 2, 3, 4, 5), { maxLength: 12 }),
   draftId: fc.constantFrom("", "", "draft_abc"),
   confirmed: fc.boolean(),
+  drafting: fc.boolean(),
 });
 
 function referenceJobState(history: JobHistory): AsyncJobStateName {
@@ -251,7 +253,7 @@ function referenceLifecycleStep(
     return { decision: "allow", next: { ...current, confirmed: true }, deleted, settlement: 0 };
   }
   if (action === "skip") {
-    if (current.draftId.length > 0) return { decision: "block", next: current, deleted, settlement: 0 };
+    if (current.draftId.length > 0 || current.drafting) return { decision: "block", next: current, deleted, settlement: 0 };
     const at = current.segmentStates.findIndex((segment) => segment !== 5);
     const segmentStates = at < 0 ? current.segmentStates : current.segmentStates.map((segment, index) => (index === at ? 5 : segment));
     return { decision: "allow", next: { ...current, segmentStates }, deleted, settlement: 0 };

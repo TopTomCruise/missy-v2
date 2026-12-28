@@ -281,6 +281,7 @@ import {
   releaseSegmentClaim,
   skipTranscriptionSegment,
   type ClaimSegmentResult,
+  type CompleteSegmentResult,
 } from "./asyncTranscriptionStore";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { brandDisplayName, brandNameErrorReason, contactInputErrorReason, contactStateFromDb, dealShortName, shortNameErrorReason } from "./workspaceInputs";
@@ -762,7 +763,7 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   async releaseSegmentClaim(ctx: WorkspaceContext, recordingId: string, index: number): Promise<void> { this.authorize(ctx); releaseSegmentClaim(this.sql(), recordingId, index); }
 
-  async completeSegmentSubmission(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly outcome: { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly quotaDay: string; readonly reservedMs: number } | { readonly ok: false; readonly failure: TranscriptionFailure } }): Promise<string> {
+  async completeSegmentSubmission(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly outcome: { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly quotaDay: string; readonly reservedMs: number } | { readonly ok: false; readonly failure: TranscriptionFailure } }): Promise<CompleteSegmentResult> {
     this.authorize(ctx);
     const recordingId = RecordingId.parse(input.recordingId);
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
