@@ -312,7 +312,7 @@ class T15DealJourneyTest {
 
         clickTag("draft-auto-undo-all")
         awaitPresenter {
-            presenter.ui.value.notice?.message == "已全部復原，留下 1 件你改過的待辦" &&
+            normalize(presenter.ui.value.notice?.message.orEmpty()) == "已全部復原，留下 1 件你改過的待辦" &&
                 vault.draft("draft_a").autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE
         }
         waitForText("這場是")
@@ -634,7 +634,7 @@ class T15DealJourneyTest {
         awaitPresenter {
             val stored = vault.draft("draft_a")
             stored.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE &&
-                presenter.ui.value.notice?.message == "已復原歸屬，留下 1 件你改過的待辦"
+                normalize(presenter.ui.value.notice?.message.orEmpty()) == "已復原歸屬，留下 1 件你改過的待辦"
         }
         val stored = vault.draft("draft_a")
         val untouched = stored.todosList.first { it.todoId == "todo_auto_1" }

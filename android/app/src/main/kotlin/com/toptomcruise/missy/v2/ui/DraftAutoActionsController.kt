@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.assignDraftTodoDeal
 import com.toptomcruise.missy.v2.data.state.draftAutoRevision
 import com.toptomcruise.missy.v2.data.state.undoDraftAutoAction
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.util.UUID
 import kotlinx.coroutines.Job
 
@@ -116,8 +117,8 @@ internal class DraftAutoActionsController(
                     when {
                         result.keptTodoCount <= 0 -> doneMessage
                         scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT ->
-                            "已復原歸屬，留下 ${result.keptTodoCount} 件你改過的待辦"
-                        else -> "已全部復原，留下 ${result.keptTodoCount} 件你改過的待辦"
+                            "已復原歸屬，留下 ${numberWithUnit(result.keptTodoCount, "件")}你改過的待辦"
+                        else -> "已全部復原，留下 ${numberWithUnit(result.keptTodoCount, "件")}你改過的待辦"
                     },
                 )
                 is DraftAutoUndoOutcome.Conflict -> notify(conflictMessage)

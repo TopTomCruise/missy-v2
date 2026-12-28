@@ -27,6 +27,8 @@ import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 
 /**
@@ -91,10 +93,10 @@ internal fun DraftMissyAutoSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
-                        if (autoTodos.isNotEmpty()) Meta("${autoTodos.size} 件已加入")
+                        if (autoTodos.isNotEmpty()) Meta("${numberWithUnit(autoTodos.size, "件")}已加入")
                         if (unresolved.isNotEmpty()) {
                             androidx.compose.foundation.layout.Box(Modifier.testTag("draft-auto-pending-count")) {
-                                Chip("${unresolved.size} 件待確認", MissyColors.highlighterTint, MissyColors.highlighterText)
+                                Chip("${numberWithUnit(unresolved.size, "件")}待確認", MissyColors.highlighterTint, MissyColors.highlighterText)
                             }
                         }
                     }
@@ -150,7 +152,7 @@ internal fun DraftMissyAutoSection(
                             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         ) {
                             Meta(
-                                if (undoable) "已加入待辦" else "已加入待辦 · 你改過",
+                                if (undoable) "已加入待辦" else "已加入待辦${NO_BREAK_SPACE}·${NO_BREAK_SPACE}你改過",
                                 modifier = Modifier.weight(1f),
                                 color = if (undoable) MissyColors.done else MissyColors.textSecondary,
                             )
