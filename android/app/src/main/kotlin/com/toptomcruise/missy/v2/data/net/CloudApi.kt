@@ -246,6 +246,10 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
     suspend fun pullTranscription(recordingId: String, retry: Boolean = false): TranscriptionPullResponse =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能拉回背景轉錄")
 
+    /** 票 #503：略過背景轉錄失敗的那一段，雲端用其餘段落整理並留下缺段；回更新後的轉錄工作。 */
+    suspend fun skipSegment(recordingId: String, index: Int): TranscriptionJob =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能略過轉錄段落")
+
     /** 票 #486：手機把逐字稿與草稿落本機後確認，雲端立刻清暫存正文。 */
     suspend fun confirmTranscription(
         recordingId: String,

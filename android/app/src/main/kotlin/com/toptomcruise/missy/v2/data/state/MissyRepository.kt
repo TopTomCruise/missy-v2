@@ -127,6 +127,7 @@ import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentActionOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.readAtOrNull
 import com.toptomcruise.missy.v2.localSourceRef
@@ -1357,15 +1358,15 @@ class MissyRepository(
 
     // ---------------------------------------------------------------- 處理動作（C3）
 
-    fun retrySegment(recordingId: String, index: Int) {
-        processor.retrySegment(recordingId, index)
-        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
-    }
+    suspend fun retrySegment(recordingId: String, index: Int): SegmentActionOutcome =
+        processor.retrySegment(recordingId, index).also {
+            if (it == SegmentActionOutcome.Accepted) ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
+        }
 
-    fun skipSegment(recordingId: String, index: Int) {
-        processor.skipSegment(recordingId, index)
-        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
-    }
+    suspend fun skipSegment(recordingId: String, index: Int): SegmentActionOutcome =
+        processor.skipSegment(recordingId, index).also {
+            if (it == SegmentActionOutcome.Accepted) ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
+        }
 
     fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId.also(processor::retryDraft))
 

@@ -26,6 +26,7 @@ export type RouteName =
   | "push_device_register"
   | "push_device_revoke"
   | "segment_put"
+  | "segment_skip"
   | "call_judgement"
   | "calendar_event_judgements"
   | "transcription_get"

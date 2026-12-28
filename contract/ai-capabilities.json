@@ -107,9 +107,10 @@
     {
       "action": "recording.skipSegment",
       "ai": "human-only",
-      "reason": "跳過未轉寫的音訊段由使用者決定，只在本機標記。",
+      "reason": "跳過未轉寫的音訊段由使用者決定；手機送雲端標成 SKIPPED，AI 不自動略過。",
       "sources": [
-        "android:T1Actions.skipSegment"
+        "android:T1Actions.skipSegment",
+        "cloud:POST /v1/recordings/:recordingId/segments/:index/skip"
       ]
     },
     {

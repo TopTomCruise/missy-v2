@@ -17,6 +17,7 @@ import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
 import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow, transcriptionTransition } from "./asyncTranscriptionStore";
 import {
+  ASYNC_DRAFT_CLAIM_PREFIX,
   INITIAL_POLL_DELAY_MS,
   MAX_DRAFT_ATTEMPTS,
   MAX_SEGMENT_POLL_ATTEMPTS,
@@ -52,13 +53,12 @@ export {
 } from "./asyncTranscriptionStore";
 
 const SUBMITTING_STALE_MS = 2 * 60_000;
-const DRAFT_CLAIM_PREFIX = "async_draft:";
 const DRAFT_CLAIM_STALE_MS = 5 * 60_000;
 const DRAFT_CLAIM_RETRY_MS = 60_000;
 
 /** 與 alarm 共用的製稿互斥領取：mutation_claim 的單次原子寫入決定唯一贏家。 */
 function acquireDraftClaim(sql: SqlExecutor, recordingId: string, nowMs: number): string | null {
-  const key = `${DRAFT_CLAIM_PREFIX}${recordingId}`;
+  const key = `${ASYNC_DRAFT_CLAIM_PREFIX}${recordingId}`;
   const token = new Date(nowMs).toISOString();
   const staleBefore = new Date(nowMs - DRAFT_CLAIM_STALE_MS).toISOString();
   const cursor = sql.exec(
@@ -77,7 +77,7 @@ function acquireDraftClaim(sql: SqlExecutor, recordingId: string, nowMs: number)
 function releaseDraftClaim(sql: SqlExecutor, recordingId: string, token: string): void {
   sql.exec(
     "DELETE FROM mutation_claim WHERE claim_key = ? AND operation = 'async_draft' AND claimed_at = ? AND result_json IS NULL",
-    `${DRAFT_CLAIM_PREFIX}${recordingId}`,
+    `${ASYNC_DRAFT_CLAIM_PREFIX}${recordingId}`,
     token,
   );
 }
@@ -141,7 +141,7 @@ async function settleTokens(deps: AsyncRunDeps, day: string, reservedTokens: num
   await directory.settle({ day, audioMsDelta: 0, tokensDelta: delta });
 }
 
-function cleanupLedger(sql: SqlExecutor): {
+export function cleanupLedger(sql: SqlExecutor): {
   track(resource: "transcription" | "file", externalId: string): Promise<void>;
   clear(resource: "transcription" | "file", externalId: string): Promise<void>;
 } {
@@ -226,7 +226,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       continue;
     }
     const segment = segmentRow(sql, recordingId, index);
-    if (segment === undefined) {
+    if (segment === undefined || num(segment, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }
@@ -241,6 +241,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       cleanup: ledger,
     });
     const pollsMade = num(row, "polls") + 1;
+    const afterPoll = segmentRow(sql, recordingId, index);
+    if (afterPoll === undefined || num(afterPoll, "state") === SegmentState.SKIPPED) {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
       if (polled.kind !== "completed") {
         await deps.providers.stt.discard({
@@ -274,7 +279,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           cleanup: ledger,
         });
         await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), null);
-        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
           deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
           continue;
         }
@@ -370,7 +375,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     const failure = polled.kind === "failed" ? polled.failure : TranscriptionFailure.UPSTREAM_UNAVAILABLE;
     const audioMs = polled.kind === "failed" ? polled.audioMs : null;
     await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
-    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }

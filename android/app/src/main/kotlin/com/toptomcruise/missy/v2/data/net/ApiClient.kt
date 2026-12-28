@@ -171,6 +171,14 @@ class ApiClient(
         TranscriptionPullResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
+    override suspend fun skipSegment(recordingId: String, index: Int): TranscriptionJob = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/recordings/$recordingId/segments/$index/skip")
+                .post(ByteArray(0).toRequestBody(null)),
+        )
+        TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
     override suspend fun confirmTranscription(
         recordingId: String,
         draftId: String,
