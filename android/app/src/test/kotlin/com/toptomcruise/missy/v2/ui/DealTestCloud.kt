@@ -893,8 +893,12 @@ class DealFakeCloud(
         var kept = 0
         var conflict = false
         fun untouched(todo: TodoCard): Boolean =
-            (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) &&
-                todo.state == TodoState.TODO_STATE_ADDED && todo.revision == 1L && !todo.hasSnoozedUntil()
+            when (todo.autoState) {
+                TodoAutoState.TODO_AUTO_STATE_ANSWERED -> todo.state == TodoState.TODO_STATE_ADDED && !todo.hasSnoozedUntil()
+                TodoAutoState.TODO_AUTO_STATE_APPLIED ->
+                    todo.state == TodoState.TODO_STATE_ADDED && todo.revision == 1L && !todo.hasSnoozedUntil()
+                else -> false
+            }
         val todos = draft.todosList.map { todo ->
             var next = todo
             when (body.scope) {
@@ -914,6 +918,7 @@ class DealFakeCloud(
                 }
                 DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT -> when {
                     todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED -> kept += 1
+                    todo.dealId.isNotBlank() && draft.dealId.isNotBlank() && todo.dealId != draft.dealId -> Unit
                     todo.autoState == TodoAutoState.TODO_AUTO_STATE_MODIFIED -> {
                         changed = true
                         kept += 1

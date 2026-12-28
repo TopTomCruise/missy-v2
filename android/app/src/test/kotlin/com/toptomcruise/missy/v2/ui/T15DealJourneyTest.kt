@@ -574,6 +574,22 @@ class T15DealJourneyTest {
         }
         waitForTag("draft-auto-unresolved:todo_unresolved")
         assertEquals("復原後商機頁不再看到", 0, api.snapshot(dealB).todosList.count { it.todoId == "todo_unresolved" })
+
+        // 改答另一個商機後仍可逐件復原。
+        clickTag("draft-auto-unresolved-deal:todo_unresolved:$dealA")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_ADDED && todo.dealId == dealA &&
+                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_ANSWERED
+        }
+        if (compose.onAllNodes(tagMatcher("draft-auto-details")).fetchSemanticsNodes().isEmpty()) clickTag("draft-auto-expand")
+        waitForTag("draft-auto-todo-undo:todo_unresolved")
+        clickTag("draft-auto-todo-undo:todo_unresolved")
+        awaitPresenter {
+            val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
+            todo.state == TodoState.TODO_STATE_SUGGESTED && todo.dealId.isBlank()
+        }
+        waitForTag("draft-auto-unresolved:todo_unresolved")
     }
 
     @Test
