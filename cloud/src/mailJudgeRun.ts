@@ -6,7 +6,7 @@ import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { mailGmail } from "./gmailStore";
-import type { WorkspaceId } from "./ids";
+import { mintTraceId, type WorkspaceId } from "./ids";
 import { buildFollowUpUserMessage, buildMailJudgeUserMessage, FOLLOW_UP_JUDGE_SYSTEM, MAIL_JUDGE_MODEL_OPTIONS, MAIL_JUDGE_SYSTEM, materializeFollowUp, type FollowUpJudgeInput, type MailJudgeInput, type RawMailFollowUp } from "./mailJudgement";
 import { taipeiDay } from "./chatLookups";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -18,7 +18,7 @@ import type { SqlExecutor } from "./migrations";
 import { createOpenkodoLlmClient } from "./providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
 
-export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJudgeInput, nowMs: number) => Promise<MailJudgeOutcome> {
+export function createMailJudge(env: Env, workspaceId: WorkspaceId, signal?: AbortSignal): (input: MailJudgeInput, nowMs: number) => Promise<MailJudgeOutcome> {
   return async (input, nowMs) => {
     if (signal?.aborted) return { ok: false, failure: "unavailable" };
     const apiKey = env.OPENKODO_API_KEY ?? "";
@@ -39,7 +39,7 @@ export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJud
       nowMs,
     });
     if (!spent.ok) return { ok: false, failure: "quota" };
-    const result = await llm.judgeMail(input);
+    const result = await llm.judgeMail({ ...input, workspaceId, traceId: mintTraceId() });
     const used = result.usage?.totalTokens ?? null;
     if (used !== null) await directory.settle({ day: spent.day, audioMsDelta: 0, tokensDelta: used - reserved });
     if (!result.ok) return { ok: false, failure: "unavailable" };
@@ -47,7 +47,7 @@ export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJud
   };
 }
 
-export function createFollowUpJudge(env: Env, signal?: AbortSignal): (input: FollowUpJudgeInput, nowMs: number) => Promise<{ readonly ok: true; readonly value: RawMailFollowUp } | { readonly ok: false; readonly failure: "quota" | "unavailable" }> {
+export function createFollowUpJudge(env: Env, workspaceId: WorkspaceId, signal?: AbortSignal): (input: FollowUpJudgeInput, nowMs: number) => Promise<{ readonly ok: true; readonly value: RawMailFollowUp } | { readonly ok: false; readonly failure: "quota" | "unavailable" }> {
   return async (input, nowMs) => {
     if (signal?.aborted) return { ok: false, failure: "unavailable" };
     const apiKey = env.OPENKODO_API_KEY ?? "";
@@ -64,7 +64,7 @@ export function createFollowUpJudge(env: Env, signal?: AbortSignal): (input: Fol
       nowMs,
     });
     if (!spent.ok) return { ok: false, failure: "quota" };
-    const result = await llm.judgeFollowUp(input);
+    const result = await llm.judgeFollowUp({ ...input, workspaceId, traceId: mintTraceId() });
     const used = result.usage?.totalTokens ?? null;
     if (used !== null) await directory.settle({ day: spent.day, audioMsDelta: 0, tokensDelta: used - reserved });
     if (!result.ok) return { ok: false, failure: "unavailable" };
@@ -130,10 +130,10 @@ export async function runBudgetedMailRead(
     await runMailRead(
       env,
       workspaceId,
-      { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env, mailBudget.signal), signal: mailBudget.signal },
+      { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env, workspaceId, mailBudget.signal), signal: mailBudget.signal },
       nowMs,
     );
-    await runFollowUpEvaluations(env, sql, transaction, createFollowUpJudge(env, mailBudget.signal), nowMs);
+    await runFollowUpEvaluations(env, sql, transaction, createFollowUpJudge(env, workspaceId, mailBudget.signal), nowMs);
   } finally {
     clearTimeout(mailTimer);
   }
@@ -148,5 +148,5 @@ export function runDoorbellMailCheck(
   hint: DoorbellHint,
   nowMs: number,
 ): Promise<{ readonly checked: boolean; readonly read: number }> {
-  return checkMailFromSender(env, workspaceId, { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env) }, hint, nowMs);
+  return checkMailFromSender(env, workspaceId, { sql, transaction, ...mailGmail(sql, workspaceId), judge: createMailJudge(env, workspaceId) }, hint, nowMs);
 }

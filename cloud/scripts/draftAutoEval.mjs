@@ -106,6 +106,7 @@ async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
     let content = "";
     let usage = null;
     let done = false;
+    let finishReason = null;
     const consume = (event) => {
       const payload = event
         .split("\n")
@@ -123,6 +124,7 @@ async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
       usage = usageOf(chunk["usage"]) ?? usage;
       const choices = Array.isArray(chunk["choices"]) ? chunk["choices"] : [];
       const first = asObject(choices[0]);
+      if (first !== null && typeof first["finish_reason"] === "string") finishReason = first["finish_reason"];
       const delta = first === null ? null : asObject(first["delta"]);
       const message = first === null ? null : asObject(first["message"]);
       const text = delta?.["content"] ?? message?.["content"];
@@ -150,7 +152,9 @@ async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
       if (buffer.trim().length > 0) consume(buffer);
     }
     await reader.cancel();
-    return content.trim().length === 0 ? { ok: false, failure: "empty" } : { ok: true, content, usage };
+    return content.trim().length === 0
+      ? { ok: false, failure: "empty", done, finishReason }
+      : { ok: true, content, usage, done, finishReason };
   } catch (error) {
     return { ok: false, failure: controller.signal.aborted ? "timeout" : "network", detail: String(error) };
   } finally {
@@ -213,17 +217,17 @@ function scoreCase(item, plan, brands, deals) {
     }
   }
   const todos = plan.todos ?? [];
-  const used = new Set();
+  const matched = new Set();
   const todoResults = [];
   for (const expected of expect.todo_deals ?? []) {
     const needle = normalized(expected.contains);
-    const index = todos.findIndex((todo, at) => !used.has(at) && normalized(todo.text ?? "").includes(needle));
+    const index = todos.findIndex((todo) => normalized(todo.text ?? "").includes(needle));
     if (index < 0) {
       missed.push(`待辦缺「${expected.contains}」`);
       todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual: null, text: null });
       continue;
     }
-    used.add(index);
+    matched.add(index);
     const todo = todos[index];
     const raw = todo.dealId ?? "";
     const actual = effectiveDeal(raw);
@@ -244,7 +248,7 @@ function scoreCase(item, plan, brands, deals) {
     [expect.deal_id, ...(expect.todo_deals ?? []).map((entry) => entry.deal_id)].filter((value) => typeof value === "string" && value.length > 0),
   );
   todos.forEach((todo, index) => {
-    if (used.has(index)) return;
+    if (matched.has(index)) return;
     const raw = todo.dealId ?? "";
     const actual = effectiveDeal(raw);
     if (raw.length > 0 && !dealById.has(raw)) invalid.push(`未對照待辦 deal=${raw}（${todo.text}）`);
@@ -260,7 +264,7 @@ function scoreCase(item, plan, brands, deals) {
     todoDeals: todoResults,
     unmatchedTodos: todos
       .map((todo, index) => ({ index, text: todo.text ?? "", dealId: todo.dealId ?? "" }))
-      .filter((entry) => !used.has(entry.index)),
+      .filter((entry) => !matched.has(entry.index)),
     wrong,
     missed,
     invalid,
@@ -300,6 +304,16 @@ async function main(argv) {
     const results = [];
     let totalTokens = 0;
     let totalElapsedMs = 0;
+    const writeProgress = async () => {
+      if (out === null) return;
+      const progressPath = `${resolve(out)}.progress.json`;
+      await mkdir(dirname(progressPath), { recursive: true });
+      await writeFile(
+        progressPath,
+        JSON.stringify({ results, totalTokens, totalElapsedMs, credits: budget.status() }, null, 2),
+        "utf8",
+      );
+    };
     for (const item of fixture.cases) {
       if (budget.status().stopReason !== null) break;
       const caseBrands = item.brands ?? brands;
@@ -333,6 +347,7 @@ async function main(argv) {
       totalTokens += response.usage?.total_tokens ?? 0;
       if (!response.ok) {
         results.push({ id: item.id, category: item.category, failed: response.failure, status: response.status ?? null, elapsed_ms: elapsedMs });
+        await writeProgress();
         if (budget.status().stopReason !== null) break;
         continue;
       }
@@ -345,14 +360,19 @@ async function main(argv) {
           category: item.category,
           failed: "invalid_json",
           elapsed_ms: elapsedMs,
-          content_preview: response.content.slice(0, 400),
+          done: response.done,
+          finish_reason: response.finishReason,
+          content_length: response.content.length,
+          content_tail: response.content.slice(-240),
         });
+        await writeProgress();
         if (budget.status().stopReason !== null) break;
         continue;
       }
       const materialized = materializeDraftPlanWithDiagnostics(parsed, lines, timezone, []);
       if (materialized.plan === null) {
         results.push({ id: item.id, category: item.category, failed: "no_usable_content", elapsed_ms: elapsedMs, usage: response.usage });
+        await writeProgress();
         if (budget.status().stopReason !== null) break;
         continue;
       }
@@ -361,6 +381,7 @@ async function main(argv) {
         elapsed_ms: elapsedMs,
         usage: response.usage,
       });
+      await writeProgress();
       if (budget.status().stopReason !== null) break;
     }
     const credit = budget.status();

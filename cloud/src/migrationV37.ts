@@ -1,9 +1,9 @@
 import type { MigrationStep } from "./migrations";
 
-/** 票 #508：會後草稿自動歸案與加入待辦的紀錄與復原狀態；舊草稿預設 0，不補做。 */
+/** 票 #511：會後整理量測。只記最後一段音檔上傳完成的時間（毫秒），不含任何內容。 */
 export const V37: readonly MigrationStep[] = [
-  { addColumn: ["draft", "auto_actions_enabled"], sql: "ALTER TABLE draft ADD COLUMN auto_actions_enabled INTEGER NOT NULL DEFAULT 0" },
-  { addColumn: ["draft", "auto_assignment_state"], sql: "ALTER TABLE draft ADD COLUMN auto_assignment_state INTEGER NOT NULL DEFAULT 0" },
-  { addColumn: ["todo", "auto_state"], sql: "ALTER TABLE todo ADD COLUMN auto_state INTEGER NOT NULL DEFAULT 0" },
-  { addColumn: ["todo", "deal_follows_draft"], sql: "ALTER TABLE todo ADD COLUMN deal_follows_draft INTEGER NOT NULL DEFAULT 1" },
+  {
+    addColumn: ["transcription_job", "audio_uploaded_at_ms"],
+    sql: "ALTER TABLE transcription_job ADD COLUMN audio_uploaded_at_ms INTEGER NOT NULL DEFAULT 0",
+  },
 ];

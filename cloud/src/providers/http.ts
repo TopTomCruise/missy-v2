@@ -11,6 +11,13 @@ export type FetchOutcome =
   | { readonly ok: true; readonly response: Response; readonly attempts: number; readonly bodyText?: string }
   | { readonly ok: false; readonly failure: FetchFailure; readonly attempts: number };
 
+export interface AttemptObservation {
+  readonly attempt: number;
+  readonly durationMs: number;
+  readonly status: number | null;
+  readonly failure: FetchFailure | null;
+}
+
 export interface RetryPolicy {
   /** 單次嘗試的逾時；逾時就 abort，不讓請求掛到平台極限。 */
   readonly timeoutMs: number;
@@ -22,6 +29,8 @@ export interface RetryPolicy {
    * 為 true 時逾時計時涵蓋讀完整份回應內容，成功結果帶 bodyText。
    */
   readonly timeoutCoversBody?: boolean;
+  /** 每次外呼嘗試結束時回報（量測用；丟錯不影響外呼）。 */
+  readonly onAttempt?: (observation: AttemptObservation) => void;
 }
 
 /** 524 是 Cloudflare 對「上游想太久」的回應，跟 5xx 一樣屬於可重試。 */
@@ -81,27 +90,48 @@ export async function upstreamFetch(
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(1, policy.timeoutMs));
+    const attemptStarted = Date.now();
+    let observed = false;
+    const note = (status: number | null, attemptFailure: FetchFailure | null): void => {
+      if (observed) return;
+      observed = true;
+      try {
+        policy.onAttempt?.({
+          attempt,
+          durationMs: Math.max(0, Date.now() - attemptStarted),
+          status,
+          failure: attemptFailure,
+        });
+      } catch {
+        // 量測失敗不影響外呼。
+      }
+    };
     try {
       const response = await fetchImpl(url, { ...init, redirect: "manual", signal: controller.signal });
       // 3xx 不跟隨（不把金鑰或內容帶到下一站），而且重送只會再撞一次，所以不重試。
       if ((response.status >= 300 && response.status < 400)) {
         await response.body?.cancel();
+        note(response.status, "upstream_redirect");
         return { ok: false, failure: "upstream_redirect", attempts: attempt };
       }
       if (isRetryableStatus(response.status) && attempt < attempts) {
         // 先釋放失敗回應的 body，否則 workerd 會保留整段上游內容。
         await response.body?.cancel();
+        note(response.status, null);
         await sleep(policy.retryDelayMs * attempt);
         continue;
       }
       if (policy.timeoutCoversBody === true && response.status >= 200 && response.status < 300) {
         // timer 要等 body 讀完才在 finally 清除；abort 時主動取消 reader，不依賴上游是否理會 signal。
         const bodyText = await readBodyText(response, controller.signal);
+        note(response.status, null);
         return { ok: true, response, attempts: attempt, bodyText };
       }
+      note(response.status, null);
       return { ok: true, response, attempts: attempt };
     } catch {
       failure = controller.signal.aborted ? "timeout" : "network";
+      note(null, failure);
       if (attempt < attempts) await sleep(policy.retryDelayMs * attempt);
     } finally {
       clearTimeout(timer);

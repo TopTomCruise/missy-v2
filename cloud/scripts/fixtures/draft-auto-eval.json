@@ -416,7 +416,7 @@
           "speaker_label": "客戶",
           "start_ms": 24000,
           "end_ms": 36000,
-          "text": "好，官網改版先動首頁跟商品頁；另外下週三再對一次整體排程。"
+          "text": "好，官網改版先動首頁跟商品頁；另外下週三再一起確認五店和官網兩邊的排程。"
         }
       ],
       "expect": {
@@ -424,7 +424,7 @@
         "deal_id": "deal_qinghe_wudian",
         "todo_deals": [
           {
-            "contains": "五店",
+            "contains": "五店開店",
             "deal_id": "deal_qinghe_wudian"
           },
           {
@@ -432,7 +432,7 @@
             "deal_id": "deal_qinghe_web"
           },
           {
-            "contains": "整體排程",
+            "contains": "兩邊",
             "deal_id": null
           }
         ]
@@ -460,7 +460,7 @@
           "speaker_label": "客戶",
           "start_ms": 24000,
           "end_ms": 36000,
-          "text": "會員等級先照舊，其他細節下週再約時間談。"
+          "text": "會員等級先照舊，下週再約時間一起談官網和會員兩邊的細節。"
         }
       ],
       "expect": {
@@ -476,7 +476,7 @@
             "deal_id": "deal_qinghe_member"
           },
           {
-            "contains": "下週",
+            "contains": "兩邊",
             "deal_id": null
           }
         ]
@@ -504,7 +504,7 @@
           "speaker_label": "客戶",
           "start_ms": 24000,
           "end_ms": 36000,
-          "text": "下週三再一起確認兩邊的順序。"
+          "text": "另外，下週三請再跟我確認五店和高雄兩邊的順序。"
         }
       ],
       "expect": {
@@ -512,7 +512,7 @@
         "deal_id": "deal_qinghe_wudian",
         "todo_deals": [
           {
-            "contains": "五店",
+            "contains": "五店開店",
             "deal_id": "deal_qinghe_wudian"
           },
           {
@@ -520,7 +520,7 @@
             "deal_id": "deal_qinghe_kaohsiung"
           },
           {
-            "contains": "順序",
+            "contains": "兩邊",
             "deal_id": null
           }
         ]
@@ -548,7 +548,7 @@
           "speaker_label": "客戶",
           "start_ms": 24000,
           "end_ms": 36000,
-          "text": "五店那邊等官網上線後再啟動，下週三再對一次。"
+          "text": "五店那邊等官網上線後再啟動，下週三再一起確認兩邊的時程。"
         }
       ],
       "expect": {
@@ -560,11 +560,11 @@
             "deal_id": "deal_qinghe_web"
           },
           {
-            "contains": "五店",
+            "contains": "五店擴點",
             "deal_id": "deal_qinghe_wudian"
           },
           {
-            "contains": "時程",
+            "contains": "兩邊",
             "deal_id": null
           }
         ]
@@ -592,7 +592,7 @@
           "speaker_label": "客戶",
           "start_ms": 24000,
           "end_ms": 36000,
-          "text": "細節下週再約。"
+          "text": "下週再約時間一起確認會員和高雄兩邊的細節。"
         }
       ],
       "expect": {
@@ -604,11 +604,11 @@
             "deal_id": "deal_qinghe_member"
           },
           {
-            "contains": "高雄",
+            "contains": "高雄店面",
             "deal_id": "deal_qinghe_kaohsiung"
           },
           {
-            "contains": "細節",
+            "contains": "兩邊",
             "deal_id": null
           }
         ]
