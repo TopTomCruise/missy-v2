@@ -45,6 +45,7 @@ export function workerConfigForMode(
         ALLOWED_GOOGLE_EMAILS: bindings.secret(),
         SONIOX_API_KEY: bindings.secret(),
         OPENKODO_API_KEY: bindings.secret(),
+        FCM_SERVICE_ACCOUNT_JSON: bindings.secret(),
         // Gemini Decision 2 付費層金鑰；只准付費層，免費層會拿資料改善產品。
         ...(mode !== "staging" || declareGeminiInStaging ? { GEMINI_API_KEY: bindings.secret() } : {}),
         WORKSPACE: bindings.durableObject({ worker: workerName, exportName: "WorkspaceDO" }),

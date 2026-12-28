@@ -40,6 +40,22 @@ class DraftNotifierTest {
     }
 
     @Test
+    fun duplicateDoorbellForSameDraftDoesNotNotifyAgain() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val notifier = DraftNotifier(app)
+
+        notifier.notifyDraftReady(draftId = "draft_e2e", recordingId = "rec_e2e")
+        notifier.notifyDraftReady(draftId = "draft_e2e", recordingId = "rec_e2e")
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+
+        // 使用者收掉之後，同一場重複的門鈴也不能再貼一次。
+        notifier.cancel()
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        notifier.notifyDraftReady(draftId = "draft_e2e", recordingId = "rec_e2e")
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+    }
+
+    @Test
     fun deniedPermissionDoesNotPostAnything() {
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 

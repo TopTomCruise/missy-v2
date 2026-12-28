@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 36;
 
 interface Migration {
   readonly version: number;
@@ -25,7 +25,7 @@ interface Migration {
  * 一般語句（要能重跑：DDL 一律帶 `IF NOT EXISTS`）或「補欄位」：
  * SQLite 的 `ALTER TABLE ... ADD COLUMN` 不能重跑，所以先查欄位在不在再執行。
  */
-type MigrationStep = string | { readonly sql: string; readonly addColumn: readonly [table: string, column: string] };
+export type MigrationStep = string | { readonly sql: string; readonly addColumn: readonly [table: string, column: string] };
 
 /** 品牌 id 的前綴；預設案 id 是「換前綴」（deal_ + 品牌 id 的尾碼），尾碼長度不變才不會撞到 DealId 上限。 */
 const BRAND_PREFIX_LENGTH = "brand_".length;
@@ -698,6 +698,9 @@ const V34: readonly MigrationStep[] = [
   `CREATE TABLE IF NOT EXISTS followup_eval_state (deal_id TEXT PRIMARY KEY, brand_id TEXT NOT NULL, context_hash TEXT NOT NULL, updated_ms INTEGER NOT NULL)`,
 ];
 
+import { V35 } from "./migrationV35";
+import { V36 } from "./migrationV36";
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -733,6 +736,8 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 32, statements: V32 },
   { version: 33, statements: V33 },
   { version: 34, statements: V34 },
+  { version: 35, statements: V35 },
+  { version: 36, statements: V36 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

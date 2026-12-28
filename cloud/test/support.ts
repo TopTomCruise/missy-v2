@@ -1,4 +1,4 @@
-import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext, env, runDurableObjectAlarm, runInDurableObject, waitOnExecutionContext } from "cloudflare:test";
 
 import { createApp, type AppDeps } from "../src/app";
 import { signSessionToken, verifySessionToken } from "../src/auth";
@@ -6,6 +6,11 @@ import { createFakeProviders } from "../src/providers/index";
 import { DIRECTORY_OBJECT_NAME } from "../src/directory-do";
 import type { Env } from "../src/env";
 import { DeviceId, WorkspaceId } from "../src/ids";
+import { setInitialPollDelayForTests } from "../src/asyncTranscriptionRules";
+
+// 測試用：第一次背景輪詢排到 24 小時後，只有測試明確跑 runWorkspaceAlarm 才會接手；
+// 避免長整套測試時上一個測試的 alarm 自動在後面的測試裡跑，改到共用配額。
+setInitialPollDelayForTests(24 * 60 * 60_000);
 
 export type TestApp = ReturnType<typeof createApp>;
 
@@ -333,7 +338,7 @@ export async function uploadSegments(
   token: string,
   recordingId: string,
   count: number,
-  options: { bytes?: Uint8Array } = {},
+  options: { bytes?: Uint8Array; headers?: Record<string, string> } = {},
 ): Promise<void> {
   for (let index = 0; index < count; index++) {
     const audio = options.bytes ?? new Uint8Array([index, 1, 2, 3]);
@@ -341,13 +346,58 @@ export async function uploadSegments(
       token,
       raw: audio,
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": `sha256_seg_${index}`,
         "x-segment-start-ms": String(index * 600_000),
         "x-segment-end-ms": String(index * 600_000 + 600_000),
+        ...(options.headers ?? {}),
       },
     });
-    if (result.status !== 200) throw new Error(`上傳第 ${index} 段失敗：${result.status} ${JSON.stringify(result.body)}`);
+    if (result.status !== 202 && result.status !== 200) {
+      throw new Error(`上傳第 ${index} 段失敗：${result.status} ${JSON.stringify(result.body)}`);
+    }
   }
+}
+
+/** 把 DO 內非同步工作的時間欄位推到現在以前，讓下一次 alarm 立刻接手（模擬時間流逝）。 */
+export async function makeAsyncWorkDue(workspace: string): Promise<void> {
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec("UPDATE async_transcription_job SET next_poll_at = 0");
+    state.storage.sql.exec("UPDATE transcription_job SET next_draft_at = 0");
+  });
+}
+
+/** 跑一次這個 workspace 的 DO alarm（先把背景工作的到期時間推到现在，模擬手機收工後雲端接手）。 */
+export async function runWorkspaceAlarm(workspace: string): Promise<boolean> {
+  await makeAsyncWorkDue(workspace);
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  return runDurableObjectAlarm(stub);
+}
+
+/** 直接讀 pull 回應（手機拉回暫存逐字稿與草稿編號）。 */
+export async function pullTranscription(app: TestApp, token: string, recordingId: string) {
+  const result = await call<{
+    state: string;
+    draftId?: string;
+    transcripts: { index: number; text: string; segments: { speakerLabel: string; startMs: string; endMs: string; text: string }[] }[];
+    failure?: string;
+  }>(app, "GET", `/v1/recordings/${recordingId}/transcription/pull`, { token });
+  return {
+    ...result,
+    body: {
+      ...result.body,
+      transcripts: (result.body.transcripts ?? []).map((item) => ({
+        ...item,
+        index: item.index ?? 0,
+        segments: (item.segments ?? []).map((segment) => ({
+          ...segment,
+          startMs: segment.startMs ?? "0",
+          endMs: segment.endMs ?? "0",
+        })),
+      })),
+    },
+  };
 }
 
 /** 新協定的最小請求：一段逐字稿、固定會議時間；測試要特別形狀時再覆寫。 */

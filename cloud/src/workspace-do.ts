@@ -158,13 +158,9 @@ import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, n
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief, syncFollowUpBriefItems } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
-  MAX_CONTACT_BRANDS,
-  MAX_CONTACT_NAME_CHARS,
-  MAX_CONTACT_TITLE_CHARS,
   decideContactCreate,
   normalizeContactInput,
   type ContactCandidate,
-  type ContactInputProblem,
   type ContactWriteInput,
 } from "./contacts";
 import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
@@ -173,9 +169,7 @@ import { jsonArray, maybeNum, maybeText, num, text } from "./rows";
 import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
 import { refitRecipients } from "./letterRecipients";
 import {
-  MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
-  normalizeBrandDisplayName,
   resolveBrandAssignment,
   resolveModelBrandGuess,
   type BrandAssignmentProblem,
@@ -224,8 +218,6 @@ import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_r
 import type { GmailConnectionRecord } from "./gmail";
 import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
-  MAX_DEAL_SHORT_NAME_CHARS,
-  normalizeDealShortName,
   resolveAssignment,
   resolveModelGuess,
   suggestedShortName,
@@ -237,6 +229,7 @@ import {
   BrandFactId,
   BrandId,
   ContactId,
+  DeviceId,
   DealId,
   DraftId,
   LetterId,
@@ -271,6 +264,27 @@ import {
   type SonioxCleanupClient,
 } from "./providers/soniox-cleanup";
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
+import { createProviders } from "./providers/index";
+import { cleanupLedger, nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
+import { pushDeviceToken, registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
+import {
+  assertLegacyUploadAllowed,
+  claimSegmentUpload,
+  completeSegmentSubmission,
+  confirmTranscriptionJson,
+  failSegmentClaim,
+  expireTranscriptIfDue,
+  getTranscriptionJson,
+  prepareDraftRetry,
+  pullTranscriptionJson,
+  recordLegacySegment,
+  releaseSegmentClaim,
+  skipTranscriptionSegment,
+  type ClaimSegmentResult,
+  type CompleteSegmentResult,
+} from "./asyncTranscriptionStore";
+import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { brandDisplayName, brandNameErrorReason, contactInputErrorReason, contactStateFromDb, dealShortName, shortNameErrorReason } from "./workspaceInputs";
 
 type Row = Record<string, unknown>;
 
@@ -292,53 +306,6 @@ interface BrandRow {
   revision: number;
   createdAt: string;
   updatedAt: string;
-}
-
-function contactStateFromDb(value: number): ContactState {
-  switch (value) {
-    case ContactState.ACTIVE:
-      return ContactState.ACTIVE;
-    case ContactState.DELETED:
-      return ContactState.DELETED;
-    default:
-      throw new Error(`SQLite contact.state 不是契約列舉：${value}`);
-  }
-}
-
-const CONTACT_INPUT_REASON: Record<ContactInputProblem, string> = {
-  name_or_email_required: "姓名或 Email 至少填一項",
-  name_too_long: `姓名最多 ${MAX_CONTACT_NAME_CHARS} 字`,
-  name_control_chars: "姓名不可含換行或其他控制字元",
-  title_too_long: `職稱最多 ${MAX_CONTACT_TITLE_CHARS} 字`,
-  title_control_chars: "職稱不可含換行或其他控制字元",
-  email_invalid: "Email 格式不正確",
-  brand_count: `品牌需 1–${MAX_CONTACT_BRANDS} 個`,
-};
-
-/** 品牌顯示名稱不合法就 400；是哪一種問題由 brands.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
-const BRAND_NAME_REASON: Record<Exclude<BrandAssignmentProblem, "unknown_brand">, string> = {
-  empty: "品牌名稱不可空白",
-  too_long: `品牌名稱最多 ${MAX_BRAND_DISPLAY_NAME_CHARS} 字`,
-  control_chars: "品牌名稱不可含換行或其他控制字元",
-};
-
-function brandDisplayName(raw: string): string {
-  const name = normalizeBrandDisplayName(raw);
-  if (!name.ok) throw ApiError.badRequest(BRAND_NAME_REASON[name.problem]);
-  return name.value;
-}
-
-/** 短名稱不合法就 400；是哪一種問題由 deals.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
-const SHORT_NAME_REASON: Record<Exclude<AssignmentProblem, "unknown_deal" | "other_brand" | "new_deal_brand_mismatch">, string> = {
-  empty: "商機的短名稱不可空白",
-  too_long: `商機的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`,
-  control_chars: "商機的短名稱不可含換行或其他控制字元",
-};
-
-function dealShortName(raw: string): string {
-  const name = normalizeDealShortName(raw);
-  if (!name.ok) throw ApiError.badRequest(SHORT_NAME_REASON[name.problem]);
-  return name.value;
 }
 
 /** 待刪登記後先等 30 分鐘（10 分鐘音訊＋10 分鐘輪詢＋上傳緩衝）讓請求自己刪；中止才由 alarm 接手。 */
@@ -753,12 +720,21 @@ export class WorkspaceDO extends DurableObject<Env> {
    */
   async revokeAllSessions(ctx: WorkspaceContext): Promise<number> {
     this.authorize(ctx);
-    return this.ctx.storage.transactionSync(() => {
+    const next = this.ctx.storage.transactionSync(() => {
       const next = this.sessionGeneration() + 1;
       this.sql().exec("UPDATE session_generation SET generation = ? WHERE id = 1", next);
+      revokeAllPushDevices(this.sql(), this.#workspaceId);
       return next;
     });
+    await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releaseWorkspacePushTokens(this.#workspaceId);
+    return next;
   }
+
+  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，舊權杖同步釋放全域歸屬。 */
+  async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); const previous = pushDeviceToken(this.sql(), this.#workspaceId, deviceId); const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); await directory.claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); if (previous !== null && previous !== token) await directory.releasePushTokens({ workspaceId: this.#workspaceId, tokens: [previous] }); }
+
+  /** 票 #487：登出／換帳號立刻註銷這台裝置在這個 workspace 的權杖。 */
+  async revokePushDevice(ctx: WorkspaceContext): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId)); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushDevice({ workspaceId: this.#workspaceId, deviceId }); }
 
   /**
    * 發登入前讀目前的世代（兩個登入端點用）。登入還沒有 session，這裡只讀一個整數、
@@ -768,124 +744,99 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (pre.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
     return this.sessionGeneration();
   }
-
   // ---------------------------------------------------------------- 轉寫進度
 
-  async ingestSegment(ctx: WorkspaceContext, input: SegmentIngest): Promise<string> {
-    this.authorize(ctx);
-    if (input.index < 0 || input.index > 48) throw ApiError.badRequest("segment index 超出範圍");
-    if (input.endMs <= input.startMs) throw ApiError.badRequest("segment 時間範圍不合法");
+  async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> { this.authorize(ctx); return getTranscriptionJson(this.sql(), this.#workspaceId, recordingId); }
 
-    this.sql().exec(
-      "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at) VALUES (?, ?, ?)",
-      input.recordingId,
-      input.deviceId,
-      input.transcribedAt ?? new Date().toISOString(),
-    );
-    const existing = this.sql()
-      .exec(
-        "SELECT local_digest, state, attempts FROM segment WHERE recording_id = ? AND idx = ?",
-        input.recordingId,
-        input.index,
-      )
-      .toArray()[0];
-    if (existing !== undefined) {
-      const existingState = num(existing, "state") as SegmentState;
-      // 同一段、同一 digest 的重送是同一筆：不再更新，也不累加 attempts。
-      if (text(existing, "local_digest") === input.localDigest && existingState === SegmentState.TRANSCRIBED) {
-        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
-      }
-      // 已完成的段落不能因重轉失敗而倒退；保留原本的完成時間與狀態，回應由 app 標成失敗。
-      if (existingState === SegmentState.TRANSCRIBED && input.state === SegmentState.FAILED) {
-        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
+  async assertTranscriptionWritable(ctx: WorkspaceContext, recordingId: string, index: number, localDigest: string): Promise<void> {
+    this.authorize(ctx); const parsed = RecordingId.parse(recordingId);
+    if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
+    assertLegacyUploadAllowed(this.sql(), parsed, index, localDigest, new Date().toISOString());
+  }
+  /** 票 #486：先在上傳前卡位（同 digest 重送回既有狀態，不重複送上游／扣額度）。 */
+  async claimSegmentUpload(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly startMs: number; readonly endMs: number; readonly localDigest: string; readonly draftContextJson: string }): Promise<ClaimSegmentResult> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    return claimSegmentUpload(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, deviceId: ctx.deviceId, startMs: input.startMs, endMs: input.endMs, localDigest: input.localDigest, draftContextJson: input.draftContextJson, nowIso: new Date().toISOString() });
+  }
+
+  async releaseSegmentClaim(ctx: WorkspaceContext, recordingId: string, index: number): Promise<void> { this.authorize(ctx); releaseSegmentClaim(this.sql(), recordingId, index); }
+
+  async completeSegmentSubmission(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly outcome: { readonly ok: true; readonly transcriptionId: string; readonly fileId: string; readonly quotaDay: string; readonly reservedMs: number } | { readonly ok: false; readonly failure: TranscriptionFailure } }): Promise<CompleteSegmentResult> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    const json = completeSegmentSubmission(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, nowIso: new Date().toISOString(), outcome: input.outcome });
+    await this.scheduleEarliestAlarm();
+    return json;
+  }
+
+  async failSegmentClaim(ctx: WorkspaceContext, recordingId: string, index: number, failure: TranscriptionFailure): Promise<string> {
+    this.authorize(ctx);
+    const parsed = RecordingId.parse(recordingId);
+    if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
+    const json = failSegmentClaim(this.sql(), this.#workspaceId, parsed, index, failure, new Date().toISOString());
+    await this.scheduleEarliestAlarm();
+    return json;
+  }
+
+  async ingestLegacySegment(ctx: WorkspaceContext, input: { readonly recordingId: string; readonly index: number; readonly startMs: number; readonly endMs: number; readonly localDigest: string; readonly state: SegmentState; readonly failure: TranscriptionFailure | null; readonly transcribedAt: string | null }): Promise<string> {
+    this.authorize(ctx);
+    const recordingId = RecordingId.parse(input.recordingId);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    return recordLegacySegment(this.sql(), { workspaceId: this.#workspaceId, recordingId, index: input.index, deviceId: ctx.deviceId, startMs: input.startMs, endMs: input.endMs, localDigest: input.localDigest, state: input.state, failure: input.failure, transcribedAt: input.transcribedAt, nowIso: new Date().toISOString() });
+  }
+
+  async pullTranscription(ctx: WorkspaceContext, recordingId: string, retry = false): Promise<string> {
+    this.authorize(ctx);
+    if (retry) {
+      const parsed = RecordingId.parse(recordingId);
+      if (parsed && prepareDraftRetry(this.sql(), parsed, new Date().toISOString())) {
+        await this.runAsyncTranscriptionWork(Date.now(), parsed);
+        await this.scheduleEarliestAlarm();
       }
     }
-    const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
-
-    this.sql().exec(
-      `INSERT INTO segment (recording_id, idx, device_id, start_ms, end_ms, local_digest, state, attempts, failure, transcribed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (recording_id, idx) DO UPDATE SET
-         device_id = excluded.device_id,
-         start_ms = excluded.start_ms,
-         end_ms = excluded.end_ms,
-         local_digest = excluded.local_digest,
-         state = excluded.state,
-         attempts = excluded.attempts,
-         failure = excluded.failure,
-         -- 重送已完成的段落時不覆寫原本的完成時間（excluded 是 null）。
-         transcribed_at = COALESCE(excluded.transcribed_at, segment.transcribed_at)`,
-      input.recordingId,
-      input.index,
-      input.deviceId,
-      input.startMs,
-      input.endMs,
-      input.localDigest,
-      input.state,
-      attempts,
-      input.failure,
-      input.transcribedAt,
-    );
-    return JSON.stringify(this.segmentJson(input.recordingId, input.index));
-  }
-
-  async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> {
+    // 兩個 await 期間可能已登出所有裝置：回正文前再對一次世代，撤權後一律 401 不帶內容。
     this.authorize(ctx);
-    const recording = this.recording(recordingId);
-    const job = this.sql().exec("SELECT started_at FROM transcription_job WHERE recording_id = ?", recording).toArray()[0];
-    if (job === undefined) throw ApiError.notFound("這場錄音還沒有任何轉寫紀錄");
-    const rows = this.sql().exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recording).toArray();
-    const segments: RecordingSegment[] = rows.map((row) => this.segmentMessage(recording, row));
-    const lastIndex = rows.length === 0 ? -1 : num(rows[rows.length - 1] ?? {}, "idx");
-    const done = segments.filter((segment) => segment.state === SegmentState.TRANSCRIBED).length;
-    const skipped = segments.some((segment) => segment.state === SegmentState.SKIPPED);
-    const state =
-      segments.length > 0 && done + segments.filter((segment) => segment.state === SegmentState.SKIPPED).length === segments.length
-        ? skipped
-          ? TranscriptionJobState.PARTIAL
-          : TranscriptionJobState.COMPLETED
-        : TranscriptionJobState.ACTIVE;
-    return JSON.stringify(
-      toJson(
-        TranscriptionJobSchema,
-        create(TranscriptionJobSchema, {
-          workspaceId: this.#workspaceId,
-          recordingId: recording,
-          state,
-          segmentsTotal: lastIndex + 1,
-          segmentsDone: done,
-          startedAt: timestampFromDate(new Date(text(job, "started_at"))),
-          segments,
-        }),
-      ),
+    // 等待期間也可能已跨過期限：回正文前用當下時間清暫存並回 EXPIRED，不帶逐字稿。
+    const recordId = RecordingId.parse(recordingId);
+    if (recordId) expireTranscriptIfDue(this.sql(), recordId, new Date().toISOString());
+    return pullTranscriptionJson(this.sql(), this.#workspaceId, recordingId);
+  }
+
+  async confirmTranscription(ctx: WorkspaceContext, recordingId: string, request: { readonly draftId: string; readonly segmentIndices: readonly number[] }): Promise<string> {
+    this.authorize(ctx);
+    const json = confirmTranscriptionJson(this.sql(), recordingId, request, new Date().toISOString());
+    await this.scheduleEarliestAlarm();
+    return json;
+  }
+
+  /** 票 #503：使用者明確略過背景轉錄失敗的那一段；狀態與晚到結果的守門在 asyncTranscriptionStore。 */
+  async skipTranscriptionSegment(ctx: WorkspaceContext, recordingId: string, index: number): Promise<string> {
+    this.authorize(ctx);
+    const parsed = RecordingId.parse(recordingId);
+    if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
+    const nowMs = Date.now();
+    const outcome = this.ctx.storage.transactionSync(() =>
+      skipTranscriptionSegment(this.sql(), this.#workspaceId, parsed, index, new Date(nowMs).toISOString()),
     );
+    if (outcome.refund !== null) {
+      const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+      await directory.settle({ day: outcome.refund.day, audioMsDelta: -outcome.refund.reservedMs });
+    }
+    if (outcome.discard !== null) {
+      const providers = createProviders(this.env, undefined, this.#workspaceId);
+      await providers.stt.discard({
+        workspaceId: this.#workspaceId,
+        traceId: mintTraceId(),
+        ...outcome.discard,
+        cleanup: cleanupLedger(this.sql()),
+      });
+    }
+    await this.scheduleEarliestAlarm();
+    return outcome.json;
   }
-
-  private segmentJson(recordingId: string, index: number): JsonValue {
-    const row = this.sql()
-      .exec("SELECT * FROM segment WHERE recording_id = ? AND idx = ?", recordingId, index)
-      .toArray()[0];
-    if (row === undefined) throw ApiError.notFound("找不到這段錄音");
-    return toJson(RecordingSegmentSchema, this.segmentMessage(recordingId, row));
-  }
-
-  private segmentMessage(recordingId: string, row: unknown): RecordingSegment {
-    const transcribedAt = maybeText(row, "transcribed_at");
-    const failure = maybeNum(row, "failure");
-    return create(RecordingSegmentSchema, {
-      workspaceId: this.#workspaceId,
-      recordingId,
-      index: num(row, "idx"),
-      startMs: BigInt(num(row, "start_ms")),
-      endMs: BigInt(num(row, "end_ms")),
-      localDigest: text(row, "local_digest"),
-      state: num(row, "state") as SegmentState,
-      attempts: num(row, "attempts"),
-      ...(failure === null ? {} : { failure: failure as TranscriptionFailure }),
-      ...(transcribedAt === null ? {} : { transcribedAt: timestampFromDate(new Date(transcribedAt)) }),
-    });
-  }
-
   // ---------------------------------------------------------------- 上游刪除待辦
 
   /**
@@ -934,9 +885,38 @@ export class WorkspaceDO extends DurableObject<Env> {
     await this.scheduleEarliestAlarm(retryDeadline ?? undefined);
   }
 
+  private async runAsyncTranscriptionWork(nowMs: number, onlyRecordingId?: RecordingId): Promise<void> {
+    const contextFor = (deviceIdRaw: string | null): WorkspaceContext => ({
+      workspaceId: this.#workspaceId,
+      deviceId: deviceIdRaw === null ? null : DeviceId.parse(deviceIdRaw),
+      traceId: mintTraceId(),
+      generation: this.sessionGeneration(),
+    });
+    const providers = createProviders(this.env, undefined, this.#workspaceId);
+    await runAsyncTranscription({
+      sql: this.sql(),
+      workspaceId: this.#workspaceId,
+      env: this.env,
+      nowMs,
+      ...(onlyRecordingId === undefined ? {} : { onlyRecordingId }),
+      providers,
+      ...(providers.push === undefined ? {} : { push: providers.push }),
+      ownedPushTokens: (tokens) => this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).ownedPushTokens({ workspaceId: this.#workspaceId, tokens }),
+      releaseOwnedPushTokens: (tokens) => this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushTokens({ workspaceId: this.#workspaceId, tokens }),
+      transaction: <T>(work: () => T): T => this.ctx.storage.transactionSync(work),
+      makeContext: (deviceIdRaw) => contextFor(deviceIdRaw),
+      brandCandidates: (ctx) => this.brandCandidates(ctx),
+      dealCandidates: (ctx, brandId) => this.dealCandidates(ctx, brandId),
+      contactCandidates: (ctx, brandId) => this.contactCandidates(ctx, brandId),
+      createDraft: (ctx, input) => this.createDraft(ctx, input),
+    });
+  }
+
   private async runAlarmWork(): Promise<number | null> {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    // 票 #486：先推非同步轉錄與草稿，再處理清理與其他背景工作。
+    await this.runAsyncTranscriptionWork(nowMs);
     // 票 #222：到期先刪掉建議內容（含 mutation_claim 副本），只留下無內容的過期記號。
     this.expireDealUpdateSuggestions(nowMs);
     dealClose.purgeAllExpiredCloseQuotes(this.sql(), nowIso); // 票 #412：逐字稿到期的那句話
@@ -1011,7 +991,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (spec === undefined) throw new Error("ZDR 白名單缺少 stt endpoint");
     return createSonioxCleanupClient(ZdrEndpoint.approve(spec), { apiKey: this.env.SONIOX_API_KEY ?? "" });
   }
-
   // ---------------------------------------------------------------- Gmail 連接
 
   /** 一個 workspace 最多一個連接；沒有就回 null（未連接）。 */
@@ -1091,7 +1070,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       forgetMail(this.sql());
     });
   }
-
   // ---------------------------------------------------------------- 更新狀況（票 #222）
 
   /**
@@ -1726,10 +1704,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
-    if (earliest === null) return;
+    if (earliest === null) {
+      // 沒有任何待辦時把舊的 TTL／清理計時器收掉，避免已確認清除後還留著空跑的 alarm。
+      if (!this.#alarmRunning) {
+        const current = await this.ctx.storage.getAlarm();
+        if (current !== null) await this.ctx.storage.deleteAlarm();
+      }
+      return;
+    }
     const current = await this.ctx.storage.getAlarm();
     // 目前已有更早的喚醒時間就原樣保留（不是延後）；同一時間也重寫一次，
     // 確保在 alarm handler 執行中呼叫時，結束後不會被系統清掉。
@@ -1812,7 +1797,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("private_deletion", mutation, this.appliedReceipt(mutation, 0));
     });
   }
-
   // ---------------------------------------------------------------- 會後草稿
 
   async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
@@ -2199,7 +2183,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return this.saveReceipt("suggestion_decision", mutation, this.appliedReceipt(mutation, applied.revision));
   }
-
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
   /**
@@ -2671,7 +2654,6 @@ export class WorkspaceDO extends DurableObject<Env> {
           );
     return updated.rowsWritten;
   }
-
   // ---------------------------------------------------------------- 處理中記號（票 #164）
 
   /**
@@ -2768,7 +2750,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
     return this.saveReceipt("letter_attachment_edit", mutation, this.appliedReceipt(mutation, letter.revision + 1));
   }
-
   // ---------------------------------------------------------------- 聯絡人（票 #291）
 
   /** 這個帳號所有活躍聯絡人（建立順序）；雲端只存品牌、稱呼、Email 與職稱。 */
@@ -2880,7 +2861,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 正規化四個雲端欄位並確認品牌都是這個帳號的。 */
   private contactInput(input: ContactWriteInput): ContactWriteInput {
     const normalized = normalizeContactInput(input);
-    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
+    if (!normalized.ok) throw ApiError.badRequest(contactInputErrorReason(normalized.problem));
     for (const rawBrandId of normalized.value.brandIds) {
       const brandId = BrandId.parse(rawBrandId);
       if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
@@ -2905,7 +2886,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       result: (value, contact, existing) => this.contactMutationResult(value, contact, existing),
     };
   }
-
   // ---------------------------------------------------------------- 品牌
 
   /** 這個帳號的品牌清單（建立順序）。 */
@@ -3198,7 +3178,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case "unknown_brand":
         return ApiError.notFound("找不到這個品牌");
       default:
-        return ApiError.badRequest(BRAND_NAME_REASON[problem]);
+        return ApiError.badRequest(brandNameErrorReason(problem));
     }
   }
 
@@ -3212,7 +3192,6 @@ export class WorkspaceDO extends DurableObject<Env> {
         throw ApiError.badRequest("未知的品牌改選方式");
     }
   }
-
   // ---------------------------------------------------------------- 案子
 
   /**
@@ -3526,7 +3505,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
   }
-
   // ---------------------------------------------------------------- 預期成交日（票 #412）
 
   async setExpectedClose(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof SetExpectedCloseSchema>): Promise<string> {
@@ -3579,7 +3557,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     const { mutation, completedItemIds } = openBody(DismissDealStageSuggestionSchema, raw);
     return dismissStageSuggestion(this.dealWriteHost("progress"), dealIdRaw, this.mutationOf(mutation), completedItemIds);
   }
-
   // ---------------------------------------------------------------- 往來紀錄（票 #396）
 
   async createDealNote(ctx: WorkspaceContext, dealIdRaw: string, raw: CheckedBody<typeof CreateDealNoteSchema>): Promise<string> {
@@ -3764,10 +3741,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       case "new_deal_brand_mismatch":
         return ApiError.badRequest("新商機必須是這份草稿的品牌");
       default:
-        return ApiError.badRequest(SHORT_NAME_REASON[problem]);
+        return ApiError.badRequest(shortNameErrorReason(problem));
     }
   }
-
   // ---------------------------------------------------------------- 內部：回執
   private mutationOf(raw: MutationRef | undefined): MutationRef {
     const mutation = fromJson(MutationRefSchema, raw === undefined ? {} : toJson(MutationRefSchema, raw));
@@ -4693,7 +4669,6 @@ export function letterBodyText(paragraphs: readonly LetterParagraph[]): string {
     .filter((value) => value.trim().length > 0)
     .join("\n\n");
 }
-
 /** 把整欄 BODY 的修改換成段落（空行才分段，待查引用跟著段落走）；`paragraphIndex = 0` 代表整欄，> 0 只改那一段並保留它的待查引用。 */
 export function applyBodyEdit(paragraphs: readonly LetterParagraph[], textValue: string, paragraphIndex: number): LetterParagraph[] {
   if (paragraphIndex === 0) {

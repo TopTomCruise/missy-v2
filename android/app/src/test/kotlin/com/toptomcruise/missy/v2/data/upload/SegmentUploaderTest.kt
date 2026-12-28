@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.net.UploadDraftContext
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.terms.RememberedTermsCodec
 import com.toptomcruise.missy.v2.data.testVault
@@ -134,6 +135,94 @@ class SegmentUploaderTest {
         assertNull(server.takeRequest(100, java.util.concurrent.TimeUnit.MILLISECONDS))
         assertTrue(outcome is UploadOutcome.Failed)
         assertEquals(SegmentUploader.FAILURE_UNREADABLE, (outcome as UploadOutcome.Failed).failure)
+    }
+
+    @Test
+    fun `202 已受理回 Accepted 並帶會議整理上下文，不把 uploaded 當失敗`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(202).setBody(
+                ProtoJson.write(
+                    segmentUploadResponse {
+                        segment = recordingSegment {
+                            workspaceId = "ws_test"
+                            recordingId = "rec_test"
+                            index = 0
+                            startMs = 600_000
+                            endMs = 1_200_000
+                            localDigest = "sha256:abc"
+                            state = SegmentState.SEGMENT_STATE_UPLOADED
+                        }
+                    },
+                ),
+            ),
+        )
+        val outcome = uploader.upload(
+            segment(),
+            UploadDraftContext(
+                startedAtMs = 1_700_000_000_000L,
+                timezone = "Asia/Taipei",
+                durationMs = 1_200_000,
+                segmentCount = 2,
+                brandId = "brand_1",
+                dealId = "deal_1",
+            ),
+        )
+        assertTrue(outcome is UploadOutcome.Accepted)
+        val request = server.takeRequest()
+        assertEquals("1700000000000", request.getHeader("x-recording-started-at"))
+        assertEquals("Asia/Taipei", request.getHeader("x-timezone"))
+        assertEquals("1200000", request.getHeader("x-duration-ms"))
+        assertEquals("2", request.getHeader("x-segment-count"))
+        assertEquals("brand_1", request.getHeader("x-brand-id"))
+        assertEquals("deal_1", request.getHeader("x-deal-id"))
+    }
+
+    @Test
+    fun `202 失敗狀態：聽不懂不重試，上游暫時失敗可重試`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(202).setBody(
+                ProtoJson.write(
+                    segmentUploadResponse {
+                        segment = recordingSegment {
+                            workspaceId = "ws_test"
+                            recordingId = "rec_test"
+                            index = 0
+                            startMs = 0
+                            endMs = 600_000
+                            localDigest = "sha256:abc"
+                            state = SegmentState.SEGMENT_STATE_FAILED
+                            failure = com.toptomcruise.missy.v2.TranscriptionFailure.TRANSCRIPTION_FAILURE_AUDIO_UNREADABLE
+                        }
+                    },
+                ),
+            ),
+        )
+        val unreadable = uploader.upload(segment())
+        assertTrue(unreadable is UploadOutcome.Failed)
+        assertFalse((unreadable as UploadOutcome.Failed).retryable)
+        assertEquals(SegmentUploader.FAILURE_UNREADABLE, unreadable.failure)
+
+        server.enqueue(
+            MockResponse().setResponseCode(202).setBody(
+                ProtoJson.write(
+                    segmentUploadResponse {
+                        segment = recordingSegment {
+                            workspaceId = "ws_test"
+                            recordingId = "rec_test"
+                            index = 0
+                            startMs = 0
+                            endMs = 600_000
+                            localDigest = "sha256:abc"
+                            state = SegmentState.SEGMENT_STATE_FAILED
+                            failure = com.toptomcruise.missy.v2.TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+                        }
+                    },
+                ),
+            ),
+        )
+        val upstream = uploader.upload(segment())
+        assertTrue(upstream is UploadOutcome.Failed)
+        assertTrue((upstream as UploadOutcome.Failed).retryable)
     }
 
     @Test

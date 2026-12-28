@@ -135,28 +135,20 @@ class AccountWorkerResultTest : AccountSwitchTestBase() {
         jia.vault.updateSegment(recId, 0, ProcessingCoordinator.PHASE_FAILED, 3, "upstream", null, false)
 
         val jiaCloud = cloud("ws_jia")
-        val uploadStarted = CountDownLatch(1)
-        val releaseUpload = CountDownLatch(1)
         jiaCloud.reference.fallback.uploadResponse = { call ->
-            uploadStarted.countDown()
-            assertTrue("上傳沒有開始", releaseUpload.await(10, TimeUnit.SECONDS))
             transcribed("ws_jia", call.recordingId, call.index, call.startMs, call.endMs, call.digest)
         }
         jiaCloud.reference.fallback.draft = jiaCloud.reference.serverDraft().toBuilder().setRecordingId(recId).build()
         jiaCloud.draftFailure = ApiException("quota_exceeded", 429, "今天的額度用完了", resetsAt = "2026-01-01T00:00:00Z")
 
-        // 第 0 段是失敗的，先把它按回待傳，排第一個工作。
+        // 第 0 段是失敗的，先按一次重試送出並排第一個工作；再按一次也不能被前面的工作吃掉。
         jia.repository.retrySegment(recId, 0)
         val first = queuedProcessing(recId).single().id
-        runWork(first)
-        assertTrue("第一個工作沒有開始", uploadStarted.await(10, TimeUnit.SECONDS))
-
-        // 還在跑的時候再按一次重試：這一個不能被前面的工作吃掉。
         jia.repository.retrySegment(recId, 0)
         awaitQueuedProcessing(recId, 2)
         val second = queuedProcessing(recId).first { it.id != first }.id
 
-        releaseUpload.countDown()
+        runWork(first)
         awaitWorksFinished(first)
         assertEquals("額度用完也只是這一輪做完了", WorkInfo.State.SUCCEEDED, workState(first))
         assertEquals(

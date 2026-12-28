@@ -89,6 +89,7 @@ import {
   CalendarEventVerdict,
   CalendarEventVerdictSchema,
 } from "../gen/ts/missy/v2/calendar_event_judgement_pb.js";
+import { PushDoorbellSchema } from "../gen/ts/missy/v2/push_pb.js";
 
 /**
  * proto JSON 的列舉是全名（DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL），
@@ -1137,4 +1138,11 @@ test("行程判斷請求只帶標題與時間，回應只有 occurrence_key 與 
   assert.equal(expect["has_calendar_name"], false);
   assert.equal(expect["missing_key_is_uncertain"], true);
   assert.equal(expect["unknown_key_ignored"], true);
+});
+
+test("推播門鈴契約只有事件類型與不透明編號，沒有任何內容欄位", () => {
+  assert.deepEqual(
+    PushDoorbellSchema.fields.map((field) => field.name).sort(),
+    ["event", "id"],
+  );
 });

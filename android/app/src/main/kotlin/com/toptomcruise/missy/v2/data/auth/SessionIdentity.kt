@@ -32,6 +32,11 @@ interface SessionAccess : SessionSource {
 
     /** 現在這個登入被雲端回過 401；重開 App 仍在，換了登入就沒有。 */
     fun expired(): Boolean = false
+
+    /** 票 #487：離線登出／換帳號時還沒送達的推播權杖註銷（workspaceId → 舊 session token）；重開 App 後重試。 */
+    fun pendingPushRevocations(): Map<String, String> = emptyMap()
+    fun savePendingPushRevocation(workspaceId: String, token: String) = Unit
+    fun clearPendingPushRevocation(workspaceId: String, token: String) = Unit
 }
 
 /** `x-missy-session`：同一個帳號、重新算 30 天的新登入。 */

@@ -708,7 +708,13 @@ class LocalCloudIntegrationTest {
                 clock = clock,
                 timezone = { "Asia/Taipei" },
             )
-            val outcome = runBlocking { coordinator.process(recordingId) }
+            // 票 #486：上傳回 202 後手機先收工；雲端 alarm 非同步轉錄＋整理，手機再拉回。
+            var outcome: ProcessOutcome = ProcessOutcome.NothingToDo
+            for (attempt in 0 until 25) {
+                outcome = runBlocking { coordinator.process(recordingId) }
+                if (outcome is ProcessOutcome.Ready) break
+                Thread.sleep(1_000)
+            }
             assertTrue(outcome is ProcessOutcome.Ready, "交接進來的音檔要能產出草稿：$outcome")
             val draft = (outcome as ProcessOutcome.Ready).draft
             assertEquals(recordingId, draft.recordingId, "草稿是這一場的")

@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- T1：收音、背景上傳、網路狀態與草稿通知。 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 票 #486：加急上傳工作的前景通知（Android 14+ 需要宣告資料同步類型）。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -71,6 +74,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/ocr_file_paths" />
         </provider>
+
+        <!-- 票 #486：WorkManager 加急上傳的前景服務類型。 -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- 票 #487：FCM 無內容門鈴喚醒；只解析 event／id，不帶內容通知。 -->
+        <service
+            android:name=".data.push.MissyFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- 前景收音；錄音中不上傳，停止後才排 WorkManager（recording.proto）。 -->
         <service

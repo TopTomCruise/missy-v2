@@ -8,8 +8,10 @@ import {
   call,
   callStatus,
   makeApp,
+  pullTranscription,
   quotaUsage,
   resetGlobalUsage,
+  runWorkspaceAlarm,
   storageContains,
   tokenFor,
   uniqueWorkspace,
@@ -121,6 +123,7 @@ describe("記住的詞（只存在手機）", () => {
           token,
           raw: new Uint8Array([9, 9, 9]),
           headers: {
+            "x-recording-started-at": "1797000000000",
             "x-local-digest": "sha256_vector_terms",
             "x-segment-start-ms": "0",
             "x-segment-end-ms": "600000",
@@ -131,8 +134,10 @@ describe("記住的詞（只存在手機）", () => {
     } finally {
       spy.mockRestore();
     }
-    expect(uploaded.status).toBe(200);
-    expect(uploaded.body.text).toBe("門市的欄位要再對一次");
+    expect(uploaded.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
+    const pulled = await pullTranscription(app, token, RECORDING);
+    expect(pulled.body.transcripts[0]?.text).toBe("門市的欄位要再對一次");
 
     // 向量檔描述的請求形狀與真 client 送出的一致（語言、辨識、分離、context）。
     expect(sttRequest.language_hints).toEqual(["zh", "en"]);
@@ -156,21 +161,29 @@ describe("記住的詞（只存在手機）", () => {
     expect(logs.join("\n")).not.toContain("91APP");
     expect(logs.join("\n")).not.toContain(API_KEY);
 
-    // 取回後刪轉寫與檔案，逐字稿不進雲端。
+    // 取回後刪轉寫與檔案；逐字稿只暫存到手機確認，確認後清掉。
     expect(
       upstream.requests
         .filter((request) => request.method === "DELETE")
         .map((request) => request.path)
         .sort(),
     ).toEqual(["/v1/files/file_terms", "/v1/transcriptions/tr_terms"]);
+    expect(await storageContains(workspace, "門市的欄位要再對一次")).toBe(true);
+    const confirmed = await call(app, "POST", `/v1/recordings/${RECORDING}/transcription/confirm`, {
+      token,
+      json: { draftId: pulled.body.draftId },
+    });
+    expect(confirmed.status).toBe(200);
     expect(await storageContains(workspace, "門市的欄位要再對一次")).toBe(false);
   });
 
-  it("重送會重新轉寫並補送這次的詞；每次上游資源都清理", async () => {
+  it("重送同一段冪等：不重新轉寫、不重複清理；新的一次上傳才送新詞", async () => {
     const upstream = fakeUpstream(sonioxReplies);
     const app = appWithSoniox(upstream.fetch);
-    const token = await tokenFor(uniqueWorkspace());
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_terms_replay",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
@@ -181,26 +194,45 @@ describe("記住的詞（只存在手機）", () => {
       raw: new Uint8Array([1, 2, 3]),
       headers,
     });
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
     const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
     expect(JSON.parse(created?.body ?? "{}")).not.toHaveProperty("context");
 
-    const replay = await call<{ text: string | null }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+    const replay = await call<{ segment: { state: string } }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: { ...headers, "x-remembered-terms": termsHeader([{ original: "歐卡", replacement: "Ocard" }]) },
     });
-    expect(replay.status).toBe(200);
-    expect(replay.body.text).toBe("門市的欄位要再對一次");
+    expect(replay.status).toBe(202);
+    expect(replay.body.segment.state).toBe("SEGMENT_STATE_UPLOADED");
 
     const transcriptions = upstream.requests.filter(
       (request) => request.method === "POST" && request.path === "/v1/transcriptions",
     );
-    expect(transcriptions).toHaveLength(2);
-    const replayBody = JSON.parse(transcriptions[1]?.body ?? "{}") as { context?: { terms?: string[] } };
-    expect(replayBody.context?.terms).toEqual(["Ocard"]);
-    // 重轉一樣要刪掉這次的轉寫與檔案，不能沿用上一次的清理結果。
-    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(4);
+    expect(transcriptions).toHaveLength(1);
+    // 重送不重轉也不重刪，上游只留一次建立與一次清理。
+    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(2);
+
+    // 另一段新上傳才送這次的詞。
+    const next = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, {
+      token,
+      raw: new Uint8Array([4, 5, 6]),
+      headers: {
+        ...headers,
+        "x-recording-started-at": "1797000000000",
+        "x-local-digest": "sha256_terms_next",
+        "x-segment-start-ms": "600000",
+        "x-segment-end-ms": "1200000",
+        "x-remembered-terms": termsHeader([{ original: "歐卡", replacement: "Ocard" }]),
+      },
+    });
+    expect(next.status).toBe(202);
+    const createdAfter = upstream.requests.filter(
+      (request) => request.method === "POST" && request.path === "/v1/transcriptions",
+    );
+    expect(createdAfter).toHaveLength(2);
+    expect(JSON.parse(createdAfter[1]?.body ?? "{}")).toMatchObject({ context: { terms: ["Ocard"] } });
   });
 
   it("標頭格式與單詞長度會被擋下，且不會偷偷呼叫上游", async () => {
@@ -212,6 +244,7 @@ describe("記住的詞（只存在手機）", () => {
         token,
         raw: new Uint8Array([1]),
         headers: {
+          "x-recording-started-at": "1797000000000",
           "x-local-digest": "sha256_terms_bad",
           "x-segment-start-ms": "0",
           "x-segment-end-ms": "1000",
@@ -231,6 +264,7 @@ describe("記住的詞（只存在手機）", () => {
     const app = appWithSoniox(upstream.fetch);
     const token = await tokenFor(uniqueWorkspace());
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_terms_8kb",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
@@ -242,7 +276,7 @@ describe("記住的詞（只存在手機）", () => {
       raw: new Uint8Array([1, 2, 3]),
       headers: { ...headers, "x-remembered-terms": exact },
     });
-    expect(ok.status).toBe(200);
+    expect(ok.status).toBe(202);
     const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
     const body = JSON.parse(created?.body ?? "{}") as { context?: { terms?: string[] } };
     expect((body.context?.terms ?? []).length).toBeGreaterThan(0);

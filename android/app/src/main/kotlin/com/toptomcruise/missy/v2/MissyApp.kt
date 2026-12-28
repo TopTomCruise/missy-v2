@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2
 
 import android.app.Application
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.push.FirebasePushClient
 import com.toptomcruise.missy.v2.data.upload.CleanupScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,10 @@ class MissyApp : Application(), ContainerOwner {
             // 上次回執成功但補拉失敗的草稿，先自己補一次；沒登入就沒有那一組。
             runCatching { container.account?.draftEditor?.refreshPendingDrafts() }
             container.requestReminderReschedule()
+            // 票 #487：已設定 Firebase 才取 FCM 權杖並登記到目前帳號；未設定就完全跳過。
+            if (FirebasePushClient.initialize(this@MissyApp)) {
+                runCatching { FirebasePushClient.currentToken(this@MissyApp) }.getOrNull()?.let(container::onPushToken)
+            }
         }
     }
 }

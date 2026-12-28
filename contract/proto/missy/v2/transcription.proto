@@ -4,8 +4,8 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 
-// 每段 10 分鐘。上傳的是加密聲音片段，轉完上游不留，雲端只留這筆狀態。
-// 逐字稿正文回傳手機後不落雲端，所以這裡刻意沒有 text 欄位（D11 只在本機）。
+// 每段 10 分鐘。上傳的是聲音片段；非同步轉錄取回後上游立刻刪除，
+// 暫存逐字稿只在雲端留到手機拉回確認（或到期清除），正式逐字稿真相仍在手機。
 message RecordingSegment {
   string workspace_id = 1;
   string recording_id = 2;
@@ -22,7 +22,7 @@ message RecordingSegment {
 enum SegmentState {
   SEGMENT_STATE_UNSPECIFIED = 0;
   SEGMENT_STATE_LOCAL = 1; // 只在手機，等網路（C2）
-  SEGMENT_STATE_UPLOADED = 2; // 已送雲端轉寫
+  SEGMENT_STATE_UPLOADED = 2; // 已送雲端非同步轉寫（202 已受理）
   SEGMENT_STATE_TRANSCRIBED = 3;
   SEGMENT_STATE_FAILED = 4; // C3
   SEGMENT_STATE_SKIPPED = 5; // C3 使用者選略過，D4 留洞
@@ -33,9 +33,11 @@ enum TranscriptionFailure {
   TRANSCRIPTION_FAILURE_UNSPECIFIED = 0;
   TRANSCRIPTION_FAILURE_AUDIO_UNREADABLE = 1;
   TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;
+  TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT = 3;
+  TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE = 4;
 }
 
-// 上游講者分離的結果。只在分段上傳的回應裡出現（與 text 一樣是揮發態），雲端不存、日誌不印。
+// 上游講者分離的結果。手機拉回後存本機，確認後雲端清除暫存；日誌不印。
 // 時間碼已換算成整場錄音的毫秒（加上第 N 段的偏移），手機用它顯示時間碼、改講者與改名。
 message TranscriptSegment {
   string speaker_label = 1; // 上游 cluster 標籤（例：講者 1）；手機可改成名字
@@ -44,8 +46,7 @@ message TranscriptSegment {
   string text = 4;
 }
 
-// 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
-// 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+// 分段上傳的回應：非同步受理回 202，segment.state 為 UPLOADED；text 與 segments 只在舊同步回應才有值。
 message SegmentUploadResponse {
   RecordingSegment segment = 1;
   string text = 2;
@@ -54,9 +55,12 @@ message SegmentUploadResponse {
 
 enum TranscriptionJobState {
   TRANSCRIPTION_JOB_STATE_UNSPECIFIED = 0;
-  TRANSCRIPTION_JOB_STATE_ACTIVE = 1; // C1／C2／C8
-  TRANSCRIPTION_JOB_STATE_COMPLETED = 2;
+  TRANSCRIPTION_JOB_STATE_ACTIVE = 1; // C1／C2／C8（上傳、背景轉錄或雲端整理中）
+  TRANSCRIPTION_JOB_STATE_COMPLETED = 2; // 手機已拉回並確認
   TRANSCRIPTION_JOB_STATE_PARTIAL = 3; // 有段落被略過（D4）
+  TRANSCRIPTION_JOB_STATE_WAITING_PULL = 4; // 背景轉錄與草稿完成，等手機拉回
+  TRANSCRIPTION_JOB_STATE_FAILED = 5; // 有限重試仍失敗，手機明確顯示
+  TRANSCRIPTION_JOB_STATE_EXPIRED = 6; // 未拉回暫存已過期清除
 }
 
 message TranscriptionJob {
@@ -67,4 +71,42 @@ message TranscriptionJob {
   uint32 segments_done = 5;
   google.protobuf.Timestamp started_at = 6;
   repeated RecordingSegment segments = 7;
+  // 背景整理完成後的草稿編號；還沒好時留空。
+  string draft_id = 8;
+  // 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+  TranscriptionFailure failure = 9;
+  // 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+  google.protobuf.Timestamp expires_at = 10;
+}
+
+// 手機拉回的一段落暫存逐字稿；正文只在此回應與暫存表出現，確認後刪除。
+message PendingTranscript {
+  uint32 index = 1;
+  string text = 2;
+  repeated TranscriptSegment segments = 3;
+}
+
+// GET /v1/recordings/{recordingId}/transcription/pull 的回應。
+message TranscriptionPullResponse {
+  string workspace_id = 1;
+  string recording_id = 2;
+  TranscriptionJobState state = 3;
+  repeated PendingTranscript transcripts = 4;
+  string draft_id = 5;
+  TranscriptionFailure failure = 6;
+  google.protobuf.Timestamp expires_at = 7;
+}
+
+// POST /v1/recordings/{recordingId}/transcription/confirm 的請求。
+// 手機把逐字稿與草稿寫進本機後才送；draft_id 必須是這次拉回的草稿（沒有草稿時留空）。
+message ConfirmTranscriptionRequest {
+  string draft_id = 1;
+  // 已落本機的段落編號；留空代表全部。只清除列出的段落暫存正文。
+  repeated uint32 segment_indices = 2;
+}
+
+message ConfirmTranscriptionResponse {
+  string recording_id = 1;
+  uint32 cleared_segments = 2;
+  bool draft_confirmed = 3;
 }

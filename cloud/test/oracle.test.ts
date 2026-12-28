@@ -386,6 +386,7 @@ describe("Property oracle：全域每日上限", () => {
               // 4 kbps 下 1 分鐘約 30 KB；用真實量級的位元組數，預留上界才會等於宣告長度。
               raw: new Uint8Array(op.minutes * 30_000),
               headers: {
+                "x-recording-started-at": "1797000000000",
                 "x-local-digest": `sha256_oracle_${step}`,
                 "x-segment-start-ms": "0",
                 "x-segment-end-ms": String(op.minutes * 60_000),
@@ -393,7 +394,7 @@ describe("Property oracle：全域每日上限", () => {
             },
           );
           const expected = model.spend(op.minutes);
-          expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 200 : 429);
+          expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 202 : 429);
           if (!expected) expect(result.body.error?.code).toBe("quota_exceeded");
         }
 

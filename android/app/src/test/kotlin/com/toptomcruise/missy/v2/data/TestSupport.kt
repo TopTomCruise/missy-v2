@@ -65,7 +65,10 @@ import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
+import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
+import com.toptomcruise.missy.v2.RegisterPushDeviceResponse
 import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
@@ -1247,6 +1250,7 @@ class FakeCloudApi : CloudApi {
         endMs: Long,
         localDigest: String,
         rememberedTermsHeader: String,
+        draftContext: com.toptomcruise.missy.v2.data.net.UploadDraftContext?,
     ): SegmentUploadResponse {
         failIfExpired()
         val call = UploadCall(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
@@ -1254,9 +1258,73 @@ class FakeCloudApi : CloudApi {
         return uploadResponse(call)
     }
 
+    var transcriptionResponse: (String) -> TranscriptionJob = { TranscriptionJob.getDefaultInstance() }
+    var skipResponse: ((String, Int) -> TranscriptionJob)? = null
+    var skipFailure: ApiException? = null
+    val skipCalls = mutableListOf<Pair<String, Int>>()
     override suspend fun transcription(recordingId: String): TranscriptionJob {
         failIfExpired()
-        return TranscriptionJob.getDefaultInstance()
+        return transcriptionResponse(recordingId)
+    }
+    override suspend fun skipSegment(recordingId: String, index: Int): TranscriptionJob {
+        failIfExpired()
+        skipCalls += recordingId to index
+        skipFailure?.let { throw it }
+        return skipResponse?.invoke(recordingId, index) ?: TranscriptionJob.getDefaultInstance()
+    }
+
+    // ---------------------------------------------------------------- 票 #486 非同步轉錄拉回
+    var pullResponse: (String) -> TranscriptionPullResponse = { TranscriptionPullResponse.getDefaultInstance() }
+    /** 票 #486：可依 pull 是否帶重試標頭回不同結果；沒設定就沿用 pullResponse。 */
+    var pullResponseWithRetry: ((String, Boolean) -> TranscriptionPullResponse)? = null
+    val pullRetries = mutableListOf<Boolean>()
+    var confirmFailure: ApiException? = null
+    data class ConfirmCall(val recordingId: String, val draftId: String, val segmentIndices: List<Int>)
+    val confirmCalls = mutableListOf<ConfirmCall>()
+
+    override suspend fun pullTranscription(recordingId: String, retry: Boolean): TranscriptionPullResponse {
+        failIfExpired()
+        pullRetries += retry
+        return pullResponseWithRetry?.invoke(recordingId, retry) ?: pullResponse(recordingId)
+    }
+
+    override suspend fun confirmTranscription(
+        recordingId: String,
+        draftId: String,
+        segmentIndices: List<Int>,
+    ): ConfirmTranscriptionResponse {
+        failIfExpired()
+        confirmCalls += ConfirmCall(recordingId, draftId, segmentIndices)
+        confirmFailure?.let { throw it }
+        return ConfirmTranscriptionResponse.newBuilder()
+            .setRecordingId(recordingId)
+            .setClearedSegments(segmentIndices.size)
+            .setDraftConfirmed(draftId.isNotEmpty())
+            .build()
+    }
+
+    // ---------------------------------------------------------------- 票 #487 推播權杖登記
+    val pushRegisterCalls = mutableListOf<String>()
+    var pushUnregisterCalls = 0
+    var pushRegisterFailure: ApiException? = null
+    var pushUnregisterFailure: ApiException? = null
+
+    override suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse {
+        failIfExpired()
+        pushRegisterCalls += token
+        pushRegisterFailure?.let { throw it }
+        return RegisterPushDeviceResponse.newBuilder()
+            .setDevice(com.toptomcruise.missy.v2.pushDeviceRegistration {
+                workspaceId = "ws_test"
+                deviceId = "device_test"
+            })
+            .build()
+    }
+
+    override suspend fun unregisterPushDevice() {
+        failIfExpired()
+        pushUnregisterCalls += 1
+        pushUnregisterFailure?.let { throw it }
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse {

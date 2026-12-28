@@ -2,7 +2,7 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { materializeMailJudgement, type RawMailJudgement } from "../src/mailJudgement";
-import { migrate, type SqlExecutor } from "../src/migrations";
+import { migrate, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
 import { collectCandidates } from "../src/morningBrief";
 import { mailSetup, type FakeMail } from "./mail-support";
 import { at, stubModel } from "./morning-brief-support";
@@ -1016,11 +1016,11 @@ describe("#474 模型回傳格式與模擬評測對照", () => {
       return { atV33, atLatest, table, evalTable, doneColumn, rerun, mail };
     });
     expect(result.atV33).toBe(33);
-    expect(result.atLatest).toBe(34);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.table).toEqual([{ name: "mail_followup" }]);
     expect(result.evalTable).toEqual([{ name: "followup_eval_state" }]);
     expect(result.doneColumn).toEqual([{ name: "done_ms" }]);
-    expect(result.rerun).toBe(34);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.mail).toEqual({ message_id: "keep_mail", excerpt: "舊往來" });
   });
 });

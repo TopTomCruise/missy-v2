@@ -320,6 +320,16 @@ describe("登出所有裝置", () => {
         sttCalls += 1;
         return base.stt.transcribe(input);
       },
+      async submit(input) {
+        sttCalls += 1;
+        return base.stt.submit(input);
+      },
+      async poll(input) {
+        return base.stt.poll(input);
+      },
+      async discard(input) {
+        return base.stt.discard(input);
+      },
     };
     const app = createApp({ providers: { stt: countingStt, llm: base.llm, judgement: base.judgement } });
     // 剛登入不到一天：不需要換發，所以中介層不會替這條請求先驗世代——
@@ -330,7 +340,7 @@ describe("登出所有裝置", () => {
     const upload = await call(app, "PUT", "/v1/recordings/rec_revoked_seg/segments/0", {
       token,
       raw: new Uint8Array([1, 2, 3, 4]),
-      headers: { "x-local-digest": "sha256_revoked_0", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+      headers: { "x-recording-started-at": "1797000000000", "x-local-digest": "sha256_revoked_0", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
     });
     expect(upload.status).toBe(401);
     expect(await quotaUsage(), "已撤銷的登入不應扣掉全域音訊配額").toEqual({ audioMs: 0, tokens: 0 });
@@ -364,7 +374,7 @@ describe("登出所有裝置", () => {
     const upload = await call(app, "PUT", "/v1/recordings/rec_revoked_soniox/segments/0", {
       token,
       raw: new Uint8Array(64_000),
-      headers: { "x-local-digest": "sha256_revoked_soniox", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
+      headers: { "x-recording-started-at": "1797000000000", "x-local-digest": "sha256_revoked_soniox", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
     });
     expect(upload.status).toBe(401);
     expect(upstreamRequests, "已撤銷的登入不應先對 Soniox 發出外呼").toEqual([]);
@@ -384,17 +394,17 @@ describe("登出所有裝置", () => {
     await call(app, "PUT", "/v1/recordings/rec_dos_a/segments/0", {
       token: tokenA,
       raw: new Uint8Array([1, 2, 3, 4]),
-      headers: { "x-local-digest": "sha256_dos_a", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+      headers: { "x-recording-started-at": "1797000000000", "x-local-digest": "sha256_dos_a", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
       bindings: { AUDIO_MINUTES_PER_DAY: "10" },
     });
 
     const bUpload = await call(app, "PUT", "/v1/recordings/rec_dos_b/segments/0", {
       token: tokenB,
       raw: new Uint8Array([1, 2, 3, 4]),
-      headers: { "x-local-digest": "sha256_dos_b", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
+      headers: { "x-recording-started-at": "1797000000000", "x-local-digest": "sha256_dos_b", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
       bindings: { AUDIO_MINUTES_PER_DAY: "10" },
     });
-    expect(bUpload.status, "A 已撤銷的登入不應耗盡全域配額影響 B").toBe(200);
+    expect(bUpload.status, "A 已撤銷的登入不應耗盡全域配額影響 B").toBe(202);
   });
 
   it("已撤銷的登入在還沒進 DO 的路徑上也是 401，不會換到新登入", async () => {
@@ -435,6 +445,16 @@ describe("登出所有裝置", () => {
             sttCalls += 1;
             return base.stt.transcribe(input);
           },
+          async submit(input) {
+            sttCalls += 1;
+            return base.stt.submit(input);
+          },
+          async poll(input) {
+            return base.stt.poll(input);
+          },
+          async discard(input) {
+            return base.stt.discard(input);
+          },
         },
         llm: base.llm,
         judgement: base.judgement,
@@ -453,7 +473,7 @@ describe("登出所有裝置", () => {
     const expired = await call(app, "PUT", "/v1/recordings/rec_expired/segments/0", {
       token: oldToken,
       raw: new Uint8Array([1, 2, 3, 4]),
-      headers: { "x-local-digest": "sha256_expired", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+      headers: { "x-recording-started-at": "1797000000000", "x-local-digest": "sha256_expired", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
     });
     expect(expired.status).toBe(401);
     expect(sttCalls, "已撤銷的登入不應在過期後還叫得到上游轉寫").toBe(0);

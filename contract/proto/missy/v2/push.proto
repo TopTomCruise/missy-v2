@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 裝置推播權杖登記（票 #487）。一個 workspace（帳號）在一台裝置只留最新一個 FCM 權杖；
+// 權杖只是不透明字串，不進日誌、不進 FCM 訊號本文。
+message RegisterPushDeviceRequest {
+  string token = 1;
+}
+
+message PushDeviceRegistration {
+  string workspace_id = 1;
+  string device_id = 2;
+}
+
+message RegisterPushDeviceResponse {
+  PushDeviceRegistration device = 1;
+}
+
+// 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號
+// （SHA-256("missy.doorbell.v1\n" + workspace_id + "\n" + recording_id) 十六進位）兩個欄位，
+// 不含客戶、品牌、摘要、逐字稿或客戶端可控的原始編號；欄位名與 FCM data key 完全一致。
+message PushDoorbell {
+  string event = 1;
+  string id = 2;
+}

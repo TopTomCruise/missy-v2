@@ -12,11 +12,18 @@ import { createFakeLlmClient, type FakeLlmOptions } from "./llm";
 import { createOpenkodoLlmClient } from "./openkodo";
 import { createFakeSttClient, createSonioxSttClient, type FakeSttOptions } from "./stt";
 import { ZdrEndpoint, whitelistedSpecs, type ProviderKind } from "./zdr";
+import { createFakePushClient, createFcmPushClient, type FakePushClient, type PushClient } from "./fcm";
 
 export interface Providers {
   readonly stt: SttClient;
   readonly llm: LlmClient;
   readonly judgement: CallJudgementClient;
+  /** 票 #487：FCM 無內容門鈴；沒設定憑據時 configured=false，不發真推播。 */
+  readonly push?: PushClient;
+}
+
+export interface FakeProviders extends Providers {
+  readonly push: FakePushClient;
 }
 
 export interface FakeProviderOptions {
@@ -31,6 +38,18 @@ function endpointOf(kind: ProviderKind): ZdrEndpoint {
   return ZdrEndpoint.approve(spec);
 }
 
+/**
+ * 測試與本機整合入口注入的假供應商：依 workspace 記住最後一次請求用的 providers，
+ * 讓 DO alarm 的非同步轉錄／摘要也用同一組假供應商，不打外部 API，也不互相污染其他測試的計數器。
+ * 正式入口沒有設定時走 env 建構正式 client。
+ */
+const providerOverrides = new Map<string, Providers>();
+
+export function setProviderOverride(workspaceId: string, providers: Providers | null): void {
+  if (providers === null) providerOverrides.delete(workspaceId);
+  else providerOverrides.set(workspaceId, providers);
+}
+
 function requiredKey(value: string | undefined, name: string): string {
   if (value === undefined || value.length === 0) {
     throw new ApiError("internal", `伺服器設定錯誤：${name} 未設定`, { status: 500 });
@@ -43,7 +62,11 @@ function requiredKey(value: string | undefined, name: string): string {
  * 白名單有 `trust` 分級，但建構路徑完全相同：`owner-accepted-risk` 不是執行期分支，
  * 而是 `/healthz` 與日誌要說清楚的標記。
  */
-export function createProviders(env: Env, fetchImpl?: typeof fetch): Providers {
+export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?: string): Providers {
+  if (fetchImpl === undefined && workspaceId !== undefined) {
+    const override = providerOverrides.get(workspaceId);
+    if (override !== undefined) return override;
+  }
   return {
     stt: createSonioxSttClient(endpointOf("stt"), {
       apiKey: requiredKey(env.SONIOX_API_KEY, "SONIOX_API_KEY"),
@@ -58,6 +81,7 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch): Providers {
       apiKey: env.GEMINI_API_KEY ?? "",
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
+    push: createFcmPushClient(env, fetchImpl ?? fetch),
   };
 }
 
@@ -65,11 +89,12 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch): Providers {
  * 測試與本機單元測試用的假供應商：固定輸出、可注入失敗與延遲，不會連任何外部 API。
  * 呼叫端一律經過 `ZdrEndpoint`，所以「只能由白名單型別建 client」對真假都成立。
  */
-export function createFakeProviders(options: FakeProviderOptions = {}): Providers {
+export function createFakeProviders(options: FakeProviderOptions = {}): FakeProviders {
   return {
     stt: createFakeSttClient(endpointOf("stt"), options.stt),
     llm: createFakeLlmClient(endpointOf("llm"), options.llm),
     judgement: createFakeCallJudgementClient(endpointOf("call_judgement"), options.judgement),
+    push: createFakePushClient(),
   };
 }
 

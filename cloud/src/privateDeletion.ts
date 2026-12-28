@@ -27,6 +27,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   brand_fact: "delete", // 案情（含人確認、改過的）：出處就是這一場
   draft_close_estimate: "delete", // 這場估的成交日與那句話
   draft_progress_candidate: "delete", // 這場建議勾的推進項目與那句話（你按過寫進清單的值照留）
+  transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };
 
 type Row = Record<string, string | number | null>;
@@ -75,6 +76,9 @@ function rows(sql: SqlExecutor, query: string, ...bindings: (string | number | n
 function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: DeletionScope): void {
   // 處理中或做完的「整理這場」記號一起拿掉：晚回來的結果寫不進去，重送也拿不到舊內容。
   sql.exec("DELETE FROM mutation_claim WHERE claim_key = ?", `recording:${recordingId}`);
+  // 票 #486：私人通話的暫存逐字稿與進行中的非同步轉錄也一起清掉。
+  sql.exec("DELETE FROM pending_transcript WHERE recording_id = ?", recordingId);
+  sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ?", recordingId);
   const draft = rows(sql, "SELECT draft_id, brand_id, deal_id, created_at FROM draft WHERE recording_id = ?", recordingId)[0];
   if (draft === undefined) return;
   const draftId = String(draft["draft_id"]);
@@ -262,13 +266,18 @@ export function admitRecording(sql: SqlExecutor, recordingId: string, revokeDele
 }
 
 /** 這場錄音還有沒撤銷的刪除：任何整理結果都不准寫回去。 */
-export function rejectIfPrivatelyDeleted(sql: SqlExecutor, recordingId: string): void {
-  const blocked = rows(
-    sql,
-    "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
-    recordingId,
+export function isPrivatelyDeleted(sql: SqlExecutor, recordingId: string): boolean {
+  return (
+    rows(
+      sql,
+      "SELECT 1 FROM private_deletion WHERE recording_id = ? AND deleted_at IS NOT NULL AND revoked_at IS NULL LIMIT 1",
+      recordingId,
+    ).length > 0
   );
-  if (blocked.length > 0) throw ApiError.conflict("這場通話已標成私人，不再整理");
+}
+
+export function rejectIfPrivatelyDeleted(sql: SqlExecutor, recordingId: string): void {
+  if (isPrivatelyDeleted(sql, recordingId)) throw ApiError.conflict("這場通話已標成私人，不再整理");
 }
 
 /** 這個帳號看過這場錄音沒有；沒看過（例如別人的）一律 404。 */

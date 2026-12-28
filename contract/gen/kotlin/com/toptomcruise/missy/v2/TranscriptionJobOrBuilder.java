@@ -95,4 +95,70 @@ public interface TranscriptionJobOrBuilder extends
    */
   com.toptomcruise.missy.v2.RecordingSegmentOrBuilder getSegmentsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 背景整理完成後的草稿編號；還沒好時留空。
+   * </pre>
+   *
+   * <code>string draft_id = 8 [json_name = "draftId"];</code>
+   * @return The draftId.
+   */
+  java.lang.String getDraftId();
+  /**
+   * <pre>
+   * 背景整理完成後的草稿編號；還沒好時留空。
+   * </pre>
+   *
+   * <code>string draft_id = 8 [json_name = "draftId"];</code>
+   * @return The bytes for draftId.
+   */
+  com.google.protobuf.ByteString
+      getDraftIdBytes();
+
+  /**
+   * <pre>
+   * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+   * </pre>
+   *
+   * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+   * @return The enum numeric value on the wire for failure.
+   */
+  int getFailureValue();
+  /**
+   * <pre>
+   * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+   * </pre>
+   *
+   * <code>.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];</code>
+   * @return The failure.
+   */
+  com.toptomcruise.missy.v2.TranscriptionFailure getFailure();
+
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   * @return Whether the expiresAt field is set.
+   */
+  boolean hasExpiresAt();
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   * @return The expiresAt.
+   */
+  com.google.protobuf.Timestamp getExpiresAt();
+  /**
+   * <pre>
+   * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getExpiresAtOrBuilder();
 }

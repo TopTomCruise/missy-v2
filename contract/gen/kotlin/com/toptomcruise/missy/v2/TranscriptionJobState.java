@@ -17,13 +17,17 @@ public enum TranscriptionJobState
   TRANSCRIPTION_JOB_STATE_UNSPECIFIED(0),
   /**
    * <pre>
-   * C1／C2／C8
+   * C1／C2／C8（上傳、背景轉錄或雲端整理中）
    * </pre>
    *
    * <code>TRANSCRIPTION_JOB_STATE_ACTIVE = 1;</code>
    */
   TRANSCRIPTION_JOB_STATE_ACTIVE(1),
   /**
+   * <pre>
+   * 手機已拉回並確認
+   * </pre>
+   *
    * <code>TRANSCRIPTION_JOB_STATE_COMPLETED = 2;</code>
    */
   TRANSCRIPTION_JOB_STATE_COMPLETED(2),
@@ -35,6 +39,30 @@ public enum TranscriptionJobState
    * <code>TRANSCRIPTION_JOB_STATE_PARTIAL = 3;</code>
    */
   TRANSCRIPTION_JOB_STATE_PARTIAL(3),
+  /**
+   * <pre>
+   * 背景轉錄與草稿完成，等手機拉回
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_WAITING_PULL = 4;</code>
+   */
+  TRANSCRIPTION_JOB_STATE_WAITING_PULL(4),
+  /**
+   * <pre>
+   * 有限重試仍失敗，手機明確顯示
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_FAILED = 5;</code>
+   */
+  TRANSCRIPTION_JOB_STATE_FAILED(5),
+  /**
+   * <pre>
+   * 未拉回暫存已過期清除
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_EXPIRED = 6;</code>
+   */
+  TRANSCRIPTION_JOB_STATE_EXPIRED(6),
   UNRECOGNIZED(-1),
   ;
 
@@ -53,13 +81,17 @@ public enum TranscriptionJobState
   public static final int TRANSCRIPTION_JOB_STATE_UNSPECIFIED_VALUE = 0;
   /**
    * <pre>
-   * C1／C2／C8
+   * C1／C2／C8（上傳、背景轉錄或雲端整理中）
    * </pre>
    *
    * <code>TRANSCRIPTION_JOB_STATE_ACTIVE = 1;</code>
    */
   public static final int TRANSCRIPTION_JOB_STATE_ACTIVE_VALUE = 1;
   /**
+   * <pre>
+   * 手機已拉回並確認
+   * </pre>
+   *
    * <code>TRANSCRIPTION_JOB_STATE_COMPLETED = 2;</code>
    */
   public static final int TRANSCRIPTION_JOB_STATE_COMPLETED_VALUE = 2;
@@ -71,6 +103,30 @@ public enum TranscriptionJobState
    * <code>TRANSCRIPTION_JOB_STATE_PARTIAL = 3;</code>
    */
   public static final int TRANSCRIPTION_JOB_STATE_PARTIAL_VALUE = 3;
+  /**
+   * <pre>
+   * 背景轉錄與草稿完成，等手機拉回
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_WAITING_PULL = 4;</code>
+   */
+  public static final int TRANSCRIPTION_JOB_STATE_WAITING_PULL_VALUE = 4;
+  /**
+   * <pre>
+   * 有限重試仍失敗，手機明確顯示
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_FAILED = 5;</code>
+   */
+  public static final int TRANSCRIPTION_JOB_STATE_FAILED_VALUE = 5;
+  /**
+   * <pre>
+   * 未拉回暫存已過期清除
+   * </pre>
+   *
+   * <code>TRANSCRIPTION_JOB_STATE_EXPIRED = 6;</code>
+   */
+  public static final int TRANSCRIPTION_JOB_STATE_EXPIRED_VALUE = 6;
 
 
   public final int getNumber() {
@@ -101,6 +157,9 @@ public enum TranscriptionJobState
       case 1: return TRANSCRIPTION_JOB_STATE_ACTIVE;
       case 2: return TRANSCRIPTION_JOB_STATE_COMPLETED;
       case 3: return TRANSCRIPTION_JOB_STATE_PARTIAL;
+      case 4: return TRANSCRIPTION_JOB_STATE_WAITING_PULL;
+      case 5: return TRANSCRIPTION_JOB_STATE_FAILED;
+      case 6: return TRANSCRIPTION_JOB_STATE_EXPIRED;
       default: return null;
     }
   }

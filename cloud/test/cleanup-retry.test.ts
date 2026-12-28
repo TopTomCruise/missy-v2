@@ -7,7 +7,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
-import { call, makeApp, pendingCleanupRows, tokenFor, uniqueWorkspace } from "./support";
+import { call, makeApp, pendingCleanupRows, pullTranscription, runWorkspaceAlarm, tokenFor, uniqueWorkspace } from "./support";
 
 const API_KEY = "test-key-do-not-log-not-a-real-key";
 
@@ -68,18 +68,21 @@ function stubCleanupFetch(): void {
   });
 }
 
-async function uploadWithFailingCleanup(app: ReturnType<typeof makeApp>, token: string, recording: string) {
-  const uploaded = await call<{ text: string | null }>(app, "PUT", `/v1/recordings/${recording}/segments/0`, {
+async function uploadWithFailingCleanup(app: ReturnType<typeof makeApp>, token: string, recording: string, workspace: string) {
+  const uploaded = await call(app, "PUT", `/v1/recordings/${recording}/segments/0`, {
     token,
     raw: new Uint8Array([5, 6, 7]),
     headers: {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": `sha256_${recording}`,
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
     },
   });
-  expect(uploaded.status).toBe(200);
-  expect(uploaded.body.text).toBe("這段照樣回手機");
+  expect(uploaded.status).toBe(202);
+  await runWorkspaceAlarm(workspace);
+  const pulled = await pullTranscription(app, token, recording);
+  expect(pulled.body.transcripts[0]?.text).toBe("這段照樣回手機");
 }
 
 describe("上游刪除待辦（DO alarm）", () => {
@@ -141,10 +144,19 @@ describe("上游刪除待辦（DO alarm）", () => {
     const app = makeApp({
       providers: {
         stt: {
-          async transcribe(input) {
+          async transcribe() {
+            throw new Error("client disconnected");
+          },
+          async submit(input) {
             await input.cleanup?.track("file", "file_aborted");
             await input.cleanup?.track("transcription", "tr_aborted");
             throw new Error("client disconnected");
+          },
+          async poll() {
+            throw new Error("client disconnected");
+          },
+          async discard() {
+            return { transcription: "skipped", file: "skipped", attempts: 0, pendingTranscriptionId: null, pendingFileId: null };
           },
         },
         llm: fake.llm,
@@ -158,6 +170,7 @@ describe("上游刪除待辦（DO alarm）", () => {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_cleanup_abort",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "1000",
@@ -177,7 +190,7 @@ describe("上游刪除待辦（DO alarm）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
 
-    await uploadWithFailingCleanup(app, token, "rec_cleanup_retry");
+    await uploadWithFailingCleanup(app, token, "rec_cleanup_retry", workspace);
 
     expect(await pendingCleanupRows(workspace)).toEqual([
       expect.objectContaining({ resource: "file", externalId: "file_retry", attempts: 0 }),
@@ -195,6 +208,13 @@ describe("上游刪除待辦（DO alarm）", () => {
     }
 
     expect(await pendingCleanupRows(workspace)).toEqual([]);
+    // 清理完成後仍有未拉回的暫存逐字稿，alarm 留給 TTL 到期清除；手機確認後就沒有下一次。
+    const pulled = await pullTranscription(app, token, "rec_cleanup_retry");
+    expect(pulled.body.transcripts[0]?.text).toBe("這段照樣回手機");
+    expect((await call(app, "POST", "/v1/recordings/rec_cleanup_retry/transcription/confirm", {
+      token,
+      json: { draftId: pulled.body.draftId },
+    })).status).toBe(200);
     const alarm = await runInDurableObject(workspaceStub(workspace), (_instance, state) => state.storage.getAlarm());
     expect(alarm).toBeNull();
   });
@@ -205,7 +225,7 @@ describe("上游刪除待辦（DO alarm）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
 
-    await uploadWithFailingCleanup(app, token, "rec_cleanup_restart");
+    await uploadWithFailingCleanup(app, token, "rec_cleanup_restart", workspace);
     const stub = workspaceStub(workspace);
     await evictDurableObject(stub);
 
@@ -221,7 +241,7 @@ describe("上游刪除待辦（DO alarm）", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
 
-    await uploadWithFailingCleanup(app, token, "rec_cleanup_stuck");
+    await uploadWithFailingCleanup(app, token, "rec_cleanup_stuck", workspace);
     const stub = workspaceStub(workspace);
     const old = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
     await runInDurableObject(stub, (_instance, state) => {

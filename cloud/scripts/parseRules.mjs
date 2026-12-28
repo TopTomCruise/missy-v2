@@ -3,7 +3,11 @@
 // 各檔目前還有的直接解析都是「資料庫欄位、DO 的回傳值、上游回應、token」，不是請求本文。
 // 數量只准少不准多：要解析請求本文就走 body.ts；真的是別的資料，改這張表並在 PR 說明寫是什麼。
 export const PARSE_BUDGET = {
-  "src/app.ts": 2,
+  "src/app.ts": 3, // 自己 DO 回傳的分段 JSON（不是請求本文）
+  "src/asyncTranscription.ts": 1, // 自己 DO 回傳的草稿 JSON
+  "src/asyncTranscriptionStore.ts": 2, // 資料庫欄位（draft_context_json、segments_json）
+  "src/legacySegmentUpload.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
+  "src/segmentSubmission.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/auth.ts": 1,
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
   "src/dealProgress.ts": 4, // 資料庫欄位（忽略清單、確認前的樣子）、自己寫的回執
@@ -16,6 +20,7 @@ export const PARSE_BUDGET = {
   "src/mailStore.ts": 1, // 資料庫欄位（候選品牌清單）
   "src/privateDeletion.ts": 1,
   "src/providers/callJudgement.ts": 2,
+  "src/providers/fcm.ts": 3,
   "src/providers/openkodo.ts": 2,
   "src/rows.ts": 1,
   "src/receiptEntity.ts": 1, // 自己寫的回執

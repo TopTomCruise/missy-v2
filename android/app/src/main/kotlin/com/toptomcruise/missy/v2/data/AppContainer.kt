@@ -27,6 +27,7 @@ import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.SurfaceOwnership
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
+import com.toptomcruise.missy.v2.data.push.PushTokenStore
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.reminder.Busy
 import com.toptomcruise.missy.v2.data.state.meetingEndsAt
@@ -77,6 +78,8 @@ class AppContainer(
     ),
     /** 票 #339：判成私人要略過還是只標記。 */
     callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
+    /** 票 #487：FCM 權杖儲存（測試可注入自己的那一份）。 */
+    private val pushTokens: PushTokenStore = PushTokenStore(context.applicationContext),
 ) {
     val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -108,7 +111,7 @@ class AppContainer(
             surfaces = surfaces,
             onDraftReady = { workspaceId, draftId, recordingId ->
                 // 甲在乙登入後才處理好：只留在甲的資料，不跳通知；甲登回來在首頁看到那張卡。
-                surfaces.onlyFor(workspaceId) { notifier.notifyDraftReady(draftId, recordingId) }
+                surfaces.onlyFor(workspaceId) { notifier.notifyDraftReady(draftId, recordingId, workspaceId) }
             },
             scheduleFlush = scheduleFlush,
             wakeSync = wakeSync,
@@ -116,6 +119,10 @@ class AppContainer(
             openExistingDatabase = openExistingDatabase,
             api = apiFor,
             callSkipMode = callSkipMode,
+            pushToken = { pushTokens.token() },
+            pendingPushRevocations = { session.pendingPushRevocations() },
+            savePendingPushRevocation = { workspaceId, token -> session.savePendingPushRevocation(workspaceId, token) },
+            clearPendingPushRevocation = { workspaceId, token -> session.clearPendingPushRevocation(workspaceId, token) },
             reminders = { vault, repository ->
                 val prepSettings = com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault)
                 DueReminderCoordinator(
@@ -174,6 +181,13 @@ class AppContainer(
 
     /** 目前登入的那一組；沒登入就是 null（畫面停在登入頁，不開任何人的資料庫）。 */
     val account get() = accounts.current.value
+
+    /** 票 #487：FCM 權杖更新（首次取得或輪替）：記在裝置層，立刻向目前帳號重新登記。 */
+    fun onPushToken(token: String) {
+        if (token.isBlank()) return
+        pushTokens.save(token)
+        accounts.registerPushTokenForCurrent()
+    }
 
     /** 只有這支手機有原音；跟帳號無關，換帳號不變。 */
     val deviceId: String get() = session.deviceId()

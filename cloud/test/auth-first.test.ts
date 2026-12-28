@@ -122,6 +122,7 @@ function envelopeFor(route: Route): { readonly headers: Record<string, string>; 
     return {
       headers: {
         "content-type": "application/octet-stream",
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_auth_first",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "600000",
@@ -141,6 +142,16 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
       async transcribe(input) {
         calls.stt += 1;
         return base.stt.transcribe(input);
+      },
+      async submit(input) {
+        calls.stt += 1;
+        return base.stt.submit(input);
+      },
+      async poll(input) {
+        return base.stt.poll(input);
+      },
+      async discard(input) {
+        return base.stt.discard(input);
       },
     },
     llm: {
@@ -306,6 +317,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/gmail/expiry-notice/ack",
     why: "標記授權過期刪前提醒已看沒有本文：對象就是這個帳號的 Gmail 連接。",
   },
+  {
+    method: "POST",
+    path: "/v1/recordings/:recordingId/segments/:index/skip",
+    why: "略過某一段沒有本文：哪一場第幾段都在路徑上。",
+  },
 ];
 
 /**
@@ -371,12 +387,21 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
     body: new Uint8Array(4096).fill(7),
     headers: {
       "content-type": "application/octet-stream",
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_slow_body",
       "x-segment-start-ms": "0",
       "x-segment-end-ms": "600000",
     },
   },
   "POST /v1/recordings/:recordingId/draft": { body: JSON.stringify(draftRequestJson()) },
+  "PUT /v1/push/devices": {
+    body: JSON.stringify({ token: "fcm_slow_body_token_0123456789" }),
+    headers: { "content-type": "application/json" },
+  },
+  "POST /v1/recordings/:recordingId/transcription/confirm": {
+    body: JSON.stringify({ draftId: "" }),
+    headers: { "content-type": "application/json" },
+  },
   "POST /v1/recordings/:recordingId/private-deletion": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_private", "rec_auth_first") }),
   },

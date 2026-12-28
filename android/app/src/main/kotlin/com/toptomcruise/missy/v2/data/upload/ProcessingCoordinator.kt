@@ -2,6 +2,9 @@ package com.toptomcruise.missy.v2.data.upload
 
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.TranscriptionFailure
+import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -11,14 +14,24 @@ import com.toptomcruise.missy.v2.data.judgement.CallJudgementStep
 import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.UploadDraftContext
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.timeRange
 
 sealed class ProcessOutcome {
     data class Ready(val draft: Draft) : ProcessOutcome()
     data object Retry : ProcessOutcome()
+    /** 票 #487：雲端還在背景轉錄／整理，不是失敗；背景工作要再排一次拉回。 */
+    data object Pending : ProcessOutcome()
     data class Failed(val phase: String, val detail: String) : ProcessOutcome()
     data object NothingToDo : ProcessOutcome()
+}
+
+/** 票 #503：使用者對失敗段按重試或略過，只有雲端明確受理才改本機狀態。 */
+sealed class SegmentActionOutcome {
+    data object Accepted : SegmentActionOutcome()
+    data object Offline : SegmentActionOutcome()
+    data object Failed : SegmentActionOutcome()
 }
 
 /**
@@ -44,6 +57,9 @@ class ProcessingCoordinator(
     /** 票 #232：草稿剛落地時通知資料層套用本機通話配對（不擋整理流程）。 */
     var draftReadyObserver: ((Draft) -> Unit)? = null
 
+    /** 票 #486：上傳進度回呼（已處理段數、總段數），Worker 拿它更新前景通知。 */
+    var uploadProgressObserver: (suspend (Int, Int) -> Unit)? = null
+
     suspend fun process(recordingId: String): ProcessOutcome {
         val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
         // 票 #233：已標成私人刪除的場次不再上傳或重建草稿。
@@ -51,7 +67,8 @@ class ProcessingCoordinator(
         // 票 #339：略過中的通話一段都不送，除非使用者按了「這是業務通話」。
         if (vault.callSkips.isHeld(recordingId)) return ProcessOutcome.NothingToDo
         // 票 #402：自動重試用完就停在失敗，等使用者按「再試一次」；背景工作被系統重跑也不再打雲端。
-        val gaveUp = vault.processing(recordingId)?.takeIf { it.phase == PHASE_FAILED && draftRounds.exhausted(recordingId) }
+        val priorProcessing = vault.processing(recordingId)
+        val gaveUp = priorProcessing?.takeIf { it.phase == PHASE_FAILED && draftRounds.exhausted(recordingId) }
         if (gaveUp != null && vault.draftForRecording(recordingId) == null) {
             return ProcessOutcome.Failed(PHASE_FAILED, gaveUp.detail)
         }
@@ -77,14 +94,22 @@ class ProcessingCoordinator(
                 return ProcessOutcome.NothingToDo
             }
         }
+        val confirmedDealId = com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault)
+            .resolveByKey(session.meeting_id)?.dealId.orEmpty()
+        val draftContext = draftContextFor(recordingId, session, confirmedDealId)
         vault.putProcessing(recordingId, PHASE_UPLOADING, "")
         var retry = false
-        for (segment in vault.segments(recordingId)) {
+        val initialSegments = vault.segments(recordingId)
+        val progressTotal = initialSegments.size
+        var progressDone = 0
+        for (segment in initialSegments) {
             when (segment.state) {
-                PHASE_TRANSCRIBED, PHASE_SKIPPED -> continue
+                PHASE_TRANSCRIBED, PHASE_SKIPPED, PHASE_UPLOADED -> continue
                 PHASE_FAILED -> continue
             }
-            val outcome = uploader.upload(segment)
+            val outcome = uploader.upload(segment, draftContext)
+            progressDone += 1
+            uploadProgressObserver?.invoke(progressDone, progressTotal)
             if (rescuing && !willRetry(outcome, segment.attempts.toInt() + 1)) {
                 // 雲端回覆了（成功或確定失敗）：離開略過清單，接著照一般整理的畫面走。
                 vault.callSkips.remove(recordingId)
@@ -108,6 +133,20 @@ class ProcessingCoordinator(
                     transcribedAt = clock.nowMs(),
                     audioRemoved = segment.audio_removed == 1L,
                 )
+                UploadOutcome.Accepted -> {
+                    // 票 #486：雲端 202 已受理就標 uploaded，不留在 local 重送，也不等轉錄完成。
+                    vault.setSetting(ASYNC_KEY_PREFIX + recordingId, "1")
+                    vault.clearSetting(CONFIRM_KEY_PREFIX + recordingId)
+                    vault.updateSegment(
+                        recordingId = recordingId,
+                        index = segment.idx.toInt(),
+                        state = PHASE_UPLOADED,
+                        attempts = segment.attempts.toInt() + 1,
+                        failure = null,
+                        transcribedAt = null,
+                        audioRemoved = segment.audio_removed == 1L,
+                    )
+                }
                 is UploadOutcome.Failed -> {
                     val attempts = segment.attempts.toInt() + 1
                     if (willRetry(outcome, attempts)) {
@@ -141,6 +180,8 @@ class ProcessingCoordinator(
         if (rescuing && !retry) vault.callSkips.remove(recordingId)
         val failed = segments.any { it.state == PHASE_FAILED }
         val pending = segments.any { it.state == PHASE_LOCAL }
+        val uploaded = segments.any { it.state == PHASE_UPLOADED }
+        val async = vault.setting(ASYNC_KEY_PREFIX + recordingId) == "1"
         writeMeta(recordingId, segments, session.duration_ms)
         if (retry) {
             vault.putProcessing(recordingId, PHASE_UPLOADING, "retrying")
@@ -162,8 +203,20 @@ class ProcessingCoordinator(
             return ProcessOutcome.Failed(PHASE_FAILED, SEGMENT_FAILED)
         }
         vault.draftForRecording(recordingId)?.let { existing ->
+            if (async && vault.setting(CONFIRM_KEY_PREFIX + recordingId) != "1") {
+                // 草稿已存本機但上次確認沒成功（或還沒確認）：再拉一次確認雲端清暫存。
+                if (draftRounds.exhausted(recordingId)) {
+                    return ProcessOutcome.Failed(PHASE_FAILED, priorProcessing?.takeIf { it.phase == PHASE_FAILED }?.detail ?: "confirm_failed")
+                }
+                return pullCloud(recordingId, segments, session.duration_ms)
+            }
             vault.putProcessing(recordingId, PHASE_READY, existing.draft_id)
             return ProcessOutcome.Ready(vault.draft(existing.draft_id))
+        }
+
+        // 票 #486：全部段已 202 受理（或已轉好但草稿還沒拉）就拉一次雲端結果；單次查詢不阻塞等轉錄。
+        if (uploaded || async) {
+            return pullCloud(recordingId, segments, session.duration_ms)
         }
 
         draftRounds.begin(recordingId)
@@ -174,8 +227,6 @@ class ProcessingCoordinator(
             return ProcessOutcome.Failed(PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
         }
         return try {
-            val confirmedDealId = com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault)
-                .resolveByKey(session.meeting_id)?.dealId.orEmpty()
             val draft = api.createDraft(
                 recordingId = recordingId,
                 brandId = session.brand_id,
@@ -210,6 +261,137 @@ class ProcessingCoordinator(
         }
     }
 
+    /** 票 #486：一次拉回查詢。草稿與逐字稿都落本機後才確認，雲端才清暫存正文。 */
+    private suspend fun pullCloud(
+        recordingId: String,
+        segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>,
+        durationMs: Long,
+    ): ProcessOutcome {
+        val retryRequested = vault.setting(RETRY_KEY_PREFIX + recordingId) == "1"
+        return try {
+            val pulled = api.pullTranscription(recordingId, retryRequested)
+            if (retryRequested) vault.clearSetting(RETRY_KEY_PREFIX + recordingId)
+            // 失敗／過期優先：就算雲端還留著草稿編號，也不能跳過 EXPIRED 直接當 Ready。
+            if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED) {
+                val job = try {
+                    api.transcription(recordingId)
+                } catch (error: ApiException) {
+                    if (error.isUnauthorized) throw error
+                    if (error.retryable) {
+                        vault.putProcessing(recordingId, PHASE_UPLOADING, error.code)
+                        return ProcessOutcome.Retry
+                    }
+                    null
+                }
+                if (job != null) applyCloudJobStates(recordingId, job)
+                if (vault.segments(recordingId).any { it.state == PHASE_FAILED }) {
+                    // 票 #503：讓原本的「第 N 段轉不出來」卡片指出是哪一段，等使用者選重試或略過。
+                    writeMeta(recordingId, vault.segments(recordingId), durationMs)
+                    vault.putProcessing(recordingId, PHASE_FAILED, SEGMENT_FAILED)
+                    return ProcessOutcome.Failed(PHASE_FAILED, SEGMENT_FAILED)
+                }
+                if (pulled.failure == TranscriptionFailure.TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT) {
+                    vault.putProcessing(recordingId, PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
+                    return ProcessOutcome.Failed(PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
+                }
+                val detail = if (pulled.failure != TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED) {
+                    pulled.failure.name
+                } else {
+                    "transcription_failed"
+                }
+                vault.putProcessing(recordingId, PHASE_FAILED, detail)
+                return ProcessOutcome.Failed(PHASE_FAILED, detail)
+            }
+            if (pulled.state == com.toptomcruise.missy.v2.TranscriptionJobState.TRANSCRIPTION_JOB_STATE_EXPIRED) {
+                // 上次確認沒送到、雲端就自己到期清掉了：草稿與逐字稿早已落本機，不算失敗。
+                vault.draftForRecording(recordingId)?.let { saved ->
+                    return finishPulled(recordingId, vault.draft(saved.draft_id), durationMs)
+                }
+                vault.putProcessing(recordingId, PHASE_FAILED, "transcription_expired")
+                return ProcessOutcome.Failed(PHASE_FAILED, "transcription_expired")
+            }
+            if (pulled.draftId.isNotEmpty()) {
+                val indices = mutableListOf<Int>()
+                for (transcript in pulled.transcriptsList) {
+                    val index = transcript.index
+                    val segment = vault.segment(recordingId, index) ?: continue
+                    val lines = transcript.segmentsList.map {
+                        TranscriptLineInput(
+                            speakerLabel = it.speakerLabel,
+                            startMs = it.startMs,
+                            endMs = it.endMs,
+                            text = it.text,
+                        )
+                    }.ifEmpty {
+                        if (transcript.text.isEmpty()) emptyList() else listOf(
+                            TranscriptLineInput(
+                                speakerLabel = "講者 1",
+                                startMs = segment.start_ms,
+                                endMs = segment.end_ms,
+                                text = transcript.text,
+                            ),
+                        )
+                    }
+                    if (lines.isNotEmpty()) {
+                        vault.replaceSegmentTranscript(
+                            recordingId = recordingId,
+                            segmentIndex = index,
+                            lines = lines,
+                            state = PHASE_TRANSCRIBED,
+                            attempts = segment.attempts.toInt(),
+                            failure = null,
+                            transcribedAt = clock.nowMs(),
+                            audioRemoved = segment.audio_removed == 1L,
+                        )
+                        indices += index
+                    }
+                }
+                // 先把雲端草稿存進本機，再確認清雲端暫存逐字稿（回應遺失時重拉仍拿得到同一份）。
+                val draft = api.getDraft(pulled.draftId)
+                vault.saveDraft(draft)
+                try {
+                    api.confirmTranscription(recordingId, pulled.draftId, indices)
+                } catch (error: ApiException) {
+                    // 409＝雲端這場已經結束（例如剛好過期），暫存由雲端自己清；本機已存好，不重送也不算失敗。
+                    if (error.status != 409) throw error
+                }
+                return finishPulled(recordingId, draft, durationMs)
+            }
+            // 背景還在轉錄／整理：這一輪先收工，不佔著連線等；背景工作稍後再拉，收到門鈴也會立刻拉。
+            vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
+            ProcessOutcome.Pending
+        } catch (error: ApiException) {
+            if (error.isUnauthorized) throw error
+            if (error.isQuota) {
+                draftRounds.restartClock(recordingId)
+                vault.putProcessing(recordingId, PHASE_QUOTA, error.resetsAt ?: "")
+                ProcessOutcome.Failed(PHASE_QUOTA, error.resetsAt ?: "")
+            } else if (error.retryable) {
+                if (draftRounds.countFailure(recordingId)) {
+                    vault.putProcessing(recordingId, PHASE_FAILED, error.code)
+                    ProcessOutcome.Failed(PHASE_FAILED, error.code)
+                } else {
+                    vault.putProcessing(recordingId, PHASE_UPLOADING, error.code)
+                    ProcessOutcome.Retry
+                }
+            } else {
+                vault.putProcessing(recordingId, PHASE_FAILED, error.code)
+                ProcessOutcome.Failed(PHASE_FAILED, error.code)
+            }
+        }
+    }
+
+    /** 草稿與逐字稿都已落本機、雲端暫存也確認清掉（或雲端自己到期清掉）後的收尾。 */
+    private fun finishPulled(recordingId: String, draft: Draft, durationMs: Long): ProcessOutcome {
+        vault.setSetting(CONFIRM_KEY_PREFIX + recordingId, "1")
+        writeMeta(recordingId, vault.segments(recordingId), durationMs)
+        draftRounds.reset(recordingId)
+        vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
+        onDraftReady(draft)
+        runCatching { draftReadyObserver?.invoke(draft) }
+        return ProcessOutcome.Ready(draft)
+    }
+
     /** 雲端回覆失敗（5xx）才算一輪；斷網、沒回覆、還在處理照舊等。 */
     private fun draftNotReady(recordingId: String, error: ApiException): ProcessOutcome = vault.atomically {
         if (error.status >= 500 && draftRounds.countFailure(recordingId)) {
@@ -230,38 +412,156 @@ class ProcessingCoordinator(
         if (vault.processing(recordingId)?.phase == PHASE_FAILED && vault.draftForRecording(recordingId) == null &&
             vault.segments(recordingId).none { it.state == PHASE_FAILED }
         ) {
+            // 票 #486：只有使用者按「再試一次」才記下這一次重試，下一次 pull 帶給雲端重跑一次失敗的草稿。
+            vault.setSetting(RETRY_KEY_PREFIX + recordingId, "1")
             vault.putProcessing(recordingId, PHASE_DRAFTING, "")
         }
     }
 
     fun draftingSlow(recordingId: String): Boolean = draftRounds.slow(recordingId)
 
-    fun retrySegment(recordingId: String, index: Int) {
-        vault.updateSegment(
-            recordingId = recordingId,
-            index = index,
-            state = PHASE_LOCAL,
-            attempts = 0,
-            failure = null,
-            transcribedAt = null,
-            audioRemoved = vault.segment(recordingId, index)?.audio_removed == 1L,
-        )
-        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+    /** 票 #486：背景工作重試次數用完（網路／逾時連續失敗）就明確停在失敗，不再讓系統退避到 5 小時。 */
+    fun failRetriesExhausted(recordingId: String) {
+        if (vault.draftForRecording(recordingId) != null) return
+        if (vault.processing(recordingId)?.phase != PHASE_READY) {
+            vault.putProcessing(recordingId, PHASE_FAILED, RETRY_LIMIT)
+        }
     }
 
-    fun skipSegment(recordingId: String, index: Int) {
-        val segment = vault.segment(recordingId, index) ?: return
-        vault.updateSegment(
-            recordingId = recordingId,
-            index = index,
-            state = PHASE_SKIPPED,
-            attempts = segment.attempts.toInt(),
-            failure = segment.failure,
-            transcribedAt = null,
-            audioRemoved = segment.audio_removed == 1L,
+    /** 票 #503：重試只重送這一份音檔，等雲端受理才改成本機已上傳；斷網／失敗保留原失敗卡片。 */
+    suspend fun retrySegment(recordingId: String, index: Int): SegmentActionOutcome {
+        val segment = vault.segment(recordingId, index) ?: return SegmentActionOutcome.Failed
+        if (segment.state != PHASE_FAILED) return SegmentActionOutcome.Accepted
+        val session = vault.session(recordingId) ?: return SegmentActionOutcome.Failed
+        val confirmedDealId = com.toptomcruise.missy.v2.data.prep.MeetingMappingStore(vault)
+            .resolveByKey(session.meeting_id)?.dealId.orEmpty()
+        val outcome = try {
+            uploader.upload(segment, draftContextFor(recordingId, session, confirmedDealId))
+        } catch (error: ApiException) {
+            if (error.isUnauthorized) throw error
+            return if (error.code == ApiException.CODE_NETWORK) SegmentActionOutcome.Offline else SegmentActionOutcome.Failed
+        }
+        return when (outcome) {
+            is UploadOutcome.Accepted -> {
+                vault.setSetting(ASYNC_KEY_PREFIX + recordingId, "1")
+                vault.clearSetting(CONFIRM_KEY_PREFIX + recordingId)
+                vault.updateSegment(
+                    recordingId = recordingId,
+                    index = index,
+                    state = PHASE_UPLOADED,
+                    attempts = segment.attempts.toInt() + 1,
+                    failure = null,
+                    transcribedAt = null,
+                    audioRemoved = segment.audio_removed == 1L,
+                )
+                vault.putProcessing(recordingId, PHASE_UPLOADING, "processing")
+                SegmentActionOutcome.Accepted
+            }
+            is UploadOutcome.Transcribed -> {
+                vault.replaceSegmentTranscript(
+                    recordingId = recordingId,
+                    segmentIndex = index,
+                    lines = outcome.lines.map {
+                        TranscriptLineInput(
+                            speakerLabel = it.speakerLabel,
+                            startMs = it.startMs,
+                            endMs = it.endMs,
+                            text = it.text,
+                        )
+                    },
+                    state = PHASE_TRANSCRIBED,
+                    attempts = segment.attempts.toInt() + 1,
+                    failure = null,
+                    transcribedAt = clock.nowMs(),
+                    audioRemoved = segment.audio_removed == 1L,
+                )
+                vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+                SegmentActionOutcome.Accepted
+            }
+            is UploadOutcome.Failed ->
+                if (outcome.failure == ApiException.CODE_NETWORK) SegmentActionOutcome.Offline else SegmentActionOutcome.Failed
+        }
+    }
+
+    /** 票 #503：略過要雲端也記成 SKIPPED 才算數；晚到的結果守門在雲端，手機只照回覆更新。 */
+    suspend fun skipSegment(recordingId: String, index: Int): SegmentActionOutcome {
+        val segment = vault.segment(recordingId, index) ?: return SegmentActionOutcome.Failed
+        if (segment.state == PHASE_SKIPPED) return SegmentActionOutcome.Accepted
+        val job = try {
+            api.skipSegment(recordingId, index)
+        } catch (error: ApiException) {
+            if (error.isUnauthorized) throw error
+            return if (error.code == ApiException.CODE_NETWORK) SegmentActionOutcome.Offline else SegmentActionOutcome.Failed
+        }
+        val cloudSegment = job.segmentsList.firstOrNull { it.index == index }
+        if (cloudSegment?.state != SegmentState.SEGMENT_STATE_SKIPPED) return SegmentActionOutcome.Failed
+        applyCloudJobStates(recordingId, job)
+        if (vault.segment(recordingId, index)?.state != PHASE_SKIPPED) {
+            vault.updateSegment(
+                recordingId = recordingId,
+                index = index,
+                state = PHASE_SKIPPED,
+                attempts = segment.attempts.toInt(),
+                failure = segment.failure,
+                transcribedAt = null,
+                audioRemoved = segment.audio_removed == 1L,
+            )
+        }
+        val segments = vault.segments(recordingId)
+        writeMeta(recordingId, segments, vault.session(recordingId)?.duration_ms ?: 0)
+        val failed = segments.any { it.state == PHASE_FAILED }
+        vault.putProcessing(
+            recordingId,
+            if (failed) PHASE_FAILED else PHASE_UPLOADING,
+            if (failed) SEGMENT_FAILED else "processing",
         )
-        writeMeta(recordingId, vault.segments(recordingId), vault.session(recordingId)?.duration_ms ?: 0)
-        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+        return SegmentActionOutcome.Accepted
+    }
+
+    private fun draftContextFor(
+        recordingId: String,
+        session: com.toptomcruise.missy.v2.data.db.Recording_session,
+        dealId: String,
+    ): UploadDraftContext = UploadDraftContext(
+        startedAtMs = session.started_at,
+        timezone = timezone(),
+        durationMs = session.duration_ms,
+        segmentCount = vault.segments(recordingId).size,
+        brandId = session.brand_id,
+        dealId = dealId,
+    )
+
+    /** 雲端回每段狀態時同步到本機；已略過的段是最終決定， stale 回覆不能再改回來。 */
+    private fun applyCloudJobStates(recordingId: String, job: TranscriptionJob) {
+        val local = vault.segments(recordingId).associateBy { it.idx.toInt() }
+        for (remote in job.segmentsList) {
+            val segment = local[remote.index] ?: continue
+            val target = when (remote.state) {
+                SegmentState.SEGMENT_STATE_FAILED -> PHASE_FAILED
+                SegmentState.SEGMENT_STATE_SKIPPED -> PHASE_SKIPPED
+                SegmentState.SEGMENT_STATE_TRANSCRIBED -> PHASE_TRANSCRIBED
+                SegmentState.SEGMENT_STATE_UPLOADED -> PHASE_UPLOADED
+                else -> continue
+            }
+            if (segment.state == PHASE_SKIPPED && target != PHASE_SKIPPED) continue
+            val failure = if (remote.state == SegmentState.SEGMENT_STATE_FAILED &&
+                remote.failure != TranscriptionFailure.TRANSCRIPTION_FAILURE_UNSPECIFIED
+            ) {
+                remote.failure.name
+            } else {
+                null
+            }
+            if (segment.state == target && segment.failure == failure) continue
+            vault.updateSegment(
+                recordingId = recordingId,
+                index = remote.index,
+                state = target,
+                attempts = remote.attempts.toInt(),
+                failure = failure,
+                transcribedAt = if (target == PHASE_TRANSCRIBED) segment.transcribed_at ?: clock.nowMs() else null,
+                audioRemoved = segment.audio_removed == 1L,
+            )
+        }
     }
 
     /** 目前已記住的詞只帶正確寫法（詞表只在手機）；最近記住的先，最多 200 個。 */
@@ -309,6 +609,10 @@ class ProcessingCoordinator(
 
     companion object {
         const val PHASE_LOCAL = "SEGMENT_STATE_LOCAL"
+        const val PHASE_UPLOADED = "SEGMENT_STATE_UPLOADED"
+        const val ASYNC_KEY_PREFIX = "cloud_async:"
+        const val CONFIRM_KEY_PREFIX = "cloud_confirm:"
+        const val RETRY_KEY_PREFIX = "cloud_retry:"
         const val PHASE_TRANSCRIBED = "SEGMENT_STATE_TRANSCRIBED"
         const val PHASE_FAILED = "SEGMENT_STATE_FAILED"
         const val PHASE_SKIPPED = "SEGMENT_STATE_SKIPPED"
@@ -320,5 +624,9 @@ class ProcessingCoordinator(
         const val SEGMENT_FAILED = "segment_failed"
         const val MAX_REMEMBERED_TERMS_IN_DRAFT = 200
         const val DRAFT_EMPTY_TRANSCRIPT = "empty_transcript"
+        const val RETRY_LIMIT = "retry_limit"
+        const val MAX_WORKER_ATTEMPTS = 5
+        /** 雲端仍在轉錄／整理時的背景補拉上限（線性退避 30 秒起，足夠等過轉錄 30 分鐘與草稿重試）。 */
+        const val MAX_PENDING_ATTEMPTS = 20
     }
 }

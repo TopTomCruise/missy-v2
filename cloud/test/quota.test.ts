@@ -19,6 +19,7 @@ import {
   quotaDays,
   quotaUsage,
   resetGlobalUsage,
+  runWorkspaceAlarm,
   tokenFor,
   uniqueWorkspace,
   wavBytes,
@@ -80,6 +81,7 @@ function segment(
       bindings,
       raw: new Uint8Array([index + 1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": `sha256_quota_${index}`,
         "x-segment-start-ms": String(startMs),
         "x-segment-end-ms": String(endMs),
@@ -93,12 +95,14 @@ describe("全域每日上限（不是每 workspace）", () => {
 
   it("音訊分鐘跨 workspace 累計：A 用完之後，B 也被擋", async () => {
     const app = makeApp();
-    const tokenA = await tokenFor(uniqueWorkspace());
+    const workspaceA = uniqueWorkspace();
+    const tokenA = await tokenFor(workspaceA);
     const tokenB = await tokenFor(uniqueWorkspace());
     const bindings = { AUDIO_MINUTES_PER_DAY: "10" };
 
     const first = await segment(app, tokenA, "rec_quota_a", 0, 0, 10 * MINUTE, bindings);
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(202);
+    await runWorkspaceAlarm(workspaceA);
     expect((await quotaUsage()).audioMs).toBe(10 * MINUTE);
 
     const blocked = await segment(app, tokenB, "rec_quota_b", 0, 0, 10 * MINUTE, bindings);
@@ -300,13 +304,15 @@ describe("全域每日上限（不是每 workspace）", () => {
     const dayTwo = makeApp({ now: () => Date.parse("2026-12-12T01:00:00Z") });
     // app 的 now 固定在 2026-12，token 的有效期要涵蓋它（不是執行測試當下的時鐘）。
     const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
-    const token = await tokenFor(uniqueWorkspace(), DEVICE_A, ttlSeconds);
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace, DEVICE_A, ttlSeconds);
     const bindings = { AUDIO_MINUTES_PER_DAY: "10" };
 
-    expect((await segment(dayOne, token, "rec_day_1", 0, 0, 10 * MINUTE, bindings)).status).toBe(200);
+    expect((await segment(dayOne, token, "rec_day_1", 0, 0, 10 * MINUTE, bindings)).status).toBe(202);
+    await runWorkspaceAlarm(workspace);
     expect((await segment(dayOne, token, "rec_day_1", 1, 10 * MINUTE, 20 * MINUTE, bindings)).status).toBe(429);
     // UTC 跨日後是新的那一天，額度重新開始。
-    expect((await segment(dayTwo, token, "rec_day_2", 0, 0, 10 * MINUTE, bindings)).status).toBe(200);
+    expect((await segment(dayTwo, token, "rec_day_2", 0, 0, 10 * MINUTE, bindings)).status).toBe(202);
   });
 
   it("跨午夜結算仍記在預留當天的日桶", async () => {
@@ -314,33 +320,47 @@ describe("全域每日上限（不是每 workspace）", () => {
     let nowMs = Date.parse("2026-12-11T23:59:59Z");
     const stt: SttClient = {
       async transcribe() {
+        return { ok: false, failure: 2, audioMs: null, cleanup: NO_CLEANUP };
+      },
+      async submit() {
+        return { ok: true, transcriptionId: "tr_midnight", fileId: "file_midnight", cleanup: NO_CLEANUP };
+      },
+      async poll() {
         // 預留發生在 23:59:59；上游回報時已跨到隔天 00:00:01。
         nowMs = Date.parse("2026-12-12T00:00:01Z");
         return {
-          ok: true,
+          kind: "completed",
           text: Ephemeral.seal("跨午夜測試逐字稿"),
           segments: Ephemeral.seal([]),
           audioMs: 120_000,
-          cleanup: NO_CLEANUP,
+          cleanup: { transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null },
         };
+      },
+      async discard() {
+        return NO_CLEANUP;
       },
     };
     const app = makeApp({ now: () => nowMs, providers: { stt, llm: createFakeProviders().llm, judgement: createFakeProviders().judgement } });
     const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
-    const token = await tokenFor(uniqueWorkspace(), DEVICE_A, ttlSeconds);
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace, DEVICE_A, ttlSeconds);
 
     const response = await call(app, "PUT", "/v1/recordings/rec_quota_midnight/segments/0", {
       token,
       bindings: { AUDIO_MINUTES_PER_DAY: "10" },
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_quota_midnight",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "120000",
+        // 宣告 2 段但只送 1 段：保持 ACTIVE 不出稿，這條只驗音訊配額跨午夜結算。
+        "x-segment-count": "2",
       },
     });
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
     // 舊日由 6 ms 預留結算成 120 秒；新日不因結算而多出一筆。
     expect(await quotaDays()).toEqual([{ day: "2026-12-11", audioMs: 120_000, tokens: 0 }]);
   });
@@ -349,8 +369,10 @@ describe("全域每日上限（不是每 workspace）", () => {
     await resetGlobalUsage();
     const upstream = fakeUpstream(sonioxReplies);
     const app = appWithSoniox(upstream.fetch);
-    const token = await tokenFor(uniqueWorkspace());
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
     const headers = {
+      "x-recording-started-at": "1797000000000",
       "x-local-digest": "sha256_quota_untrusted",
       "x-segment-start-ms": "0",
       // 客戶端聲稱只有 1 ms；實際位元組數與上游回報都不是這個數字。
@@ -373,7 +395,8 @@ describe("全域每日上限（不是每 workspace）", () => {
       raw: new Uint8Array([1, 2, 3]),
       headers: { ...headers, "x-local-digest": "sha256_quota_settle" },
     });
-    expect(settled.status).toBe(200);
+    expect(settled.status).toBe(202);
+    await runWorkspaceAlarm(workspace);
     // Soniox 回報 5 分鐘，不是客戶端說的 1 ms。
     expect((await quotaUsage()).audioMs).toBe(300_000);
   });
@@ -387,6 +410,7 @@ describe("全域每日上限（不是每 workspace）", () => {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: {
+        "x-recording-started-at": "1797000000000",
         "x-local-digest": "sha256_quota_index",
         "x-segment-start-ms": "0",
         "x-segment-end-ms": "1000",

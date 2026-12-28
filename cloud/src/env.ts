@@ -33,6 +33,8 @@ export interface Bindings {
   readonly SONIOX_API_KEY?: string;
   /** OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）；只從 `.dev.vars` 讀。 */
   readonly OPENKODO_API_KEY?: string;
+  /** Firebase Cloud Messaging 服務帳號 JSON（只送無內容門鈴）；未設定就停用推播。 */
+  readonly FCM_SERVICE_ACCOUNT_JSON?: string;
   /**
    * Gemini Decision 2 付費層金鑰（通話判斷直接聽音檔）；只從 `.dev.vars` 讀。
    * 未設定只讓通話判斷端點回「未設定」，其他功能照常。
@@ -67,6 +69,7 @@ export const REQUIRED_BINDING_NAMES = [
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
   "OPENKODO_API_KEY",
+  "FCM_SERVICE_ACCOUNT_JSON",
   "GEMINI_API_KEY",
   "WORKSPACE",
   "DIRECTORY",

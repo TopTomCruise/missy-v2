@@ -35,6 +35,11 @@ android {
             "GOOGLE_WEB_CLIENT_ID",
             "\"${localProperty("missy.googleWebClientId", "842293394255-1rgf82kvvq5drijj0g3ju3uunk99eoqc.apps.googleusercontent.com")}\"",
         )
+        // 票 #487：FCM 無內容門鈴。憑據只從 local.properties 讀，不進版控；留空就停用推播（不影響其他功能）。
+        buildConfigField("String", "FIREBASE_APPLICATION_ID", "\"${localProperty("missy.firebaseApplicationId", "")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${localProperty("missy.firebaseApiKey", "")}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${localProperty("missy.firebaseProjectId", "")}\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${localProperty("missy.firebaseSenderId", "")}\"")
     }
 
     buildTypes {
@@ -128,6 +133,8 @@ dependencies {
     implementation(libs.credentials.play.services)
     implementation(libs.googleid)
     implementation(libs.play.services.auth)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(libs.security.crypto)
     implementation(libs.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)

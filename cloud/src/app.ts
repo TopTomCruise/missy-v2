@@ -26,9 +26,8 @@ import {
 import { LetterField, LetterEditSchema, LetterAttachmentEditSchema } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk, SuggestionDecisionSchema } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
 import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
-import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { ConfirmTranscriptionRequestSchema, SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { CreateContactSchema, UpdateContactSchema, DeleteContactSchema } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { CreateBrandRequestSchema, RenameBrandSchema, SetBrandNoteSchema, AssignDraftBrandSchema } from "../../contract/gen/ts/missy/v2/brand_pb.js";
 import { CreateDealSchema, RenameDealSchema, ChangeDealStageSchema, CreateDealNoteSchema, EditDealNoteSchema, DeleteDealNoteSchema, AssignDraftSchema } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -37,11 +36,11 @@ import { DecideExpectedCloseSuggestionSchema, SetExpectedCloseSchema, UndoExpect
 import { PendingAnswerSchema, BrandFactActionSchema } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { CreateTodoRequestSchema, TodoActionKind, TodoActionSchema, UndoCreateTodoRequestSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
-import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
+import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { handleMeetingPrep } from "./meetingPrepRoute";
-import { checkBody, decodeJson, openBody, parseJson, parseMessage, parseObject, readText, type CheckedBody } from "./body";
+import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
 import { chatLookupsOver } from "./chatDirectory";
@@ -100,10 +99,15 @@ import {
 } from "./ids";
 import type { ClaimHandover } from "./workspace-do";
 import { logDraft, logRequest, type EventJudgementLog, type RouteName } from "./log";
-import { createProviders, type Providers } from "./providers/index";
+import { createProviders, setProviderOverride, type Providers } from "./providers/index";
 import type { LlmFailure } from "./providers/llm";
-import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
+import type { CleanupLedger } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
+import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
+import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
+import { legacySegmentUpload } from "./legacySegmentUpload";
+import { finishSegmentSubmission } from "./segmentSubmission";
+import { skipSegmentJson } from "./segmentSkipRoute";
 
 type AppEnv = {
   Bindings: Env;
@@ -138,52 +142,6 @@ export interface AppDeps {
 
 /** 模組層 JWKS 快取：同一個 isolate 內的登入不必每次抓 Google 憑證。 */
 const GOOGLE_JWKS = googleJwksFromNetwork();
-
-/** 標頭值（base64url 後）上限 8 KB；手機超過時自己從最近記住的詞開始截，完整清單留在手機。 */
-const MAX_REMEMBERED_TERMS_HEADER_BYTES = 8 * 1024;
-/** Google 的 server auth code 實務上不到 1 KB；超長的字串直接擋掉，不送進外呼。 */
-const MAX_AUTH_CODE_LENGTH = 4096;
-/** 單一詞的長度上限；數量不另設限，總量只受 8 KB 標頭限制。 */
-const MAX_TERM_LENGTH = 40;
-
-/**
- * 「記住的詞」只存在手機，隨每次分段上傳放在 `x-remembered-terms` 標頭（base64url(JSON)）。
- * 這裡只取出正確的寫法當 Soniox 提示；不寫入任何儲存，也不放進日誌或回應。
- * 大小驗證在解碼、扣配額與呼叫上游之前。
- */
-function termHintsFromHeader(raw: string | undefined): string[] {
-  if (raw === undefined || raw.length === 0) return [];
-  if (new TextEncoder().encode(raw).byteLength > MAX_REMEMBERED_TERMS_HEADER_BYTES) {
-    throw ApiError.badRequest(`x-remembered-terms 超過 ${MAX_REMEMBERED_TERMS_HEADER_BYTES / 1024} KB；手機請從最近記住的詞開始取`);
-  }
-  const bytes = base64UrlDecode(raw);
-  if (bytes === null) throw ApiError.badRequest("x-remembered-terms 必須是 base64url(JSON)");
-  const parsed = parseJson(new TextDecoder().decode(bytes), "x-remembered-terms 不是合法 JSON");
-  const request: RememberedTerms = decodeJson(RememberedTermsSchema, parsed, { message: "x-remembered-terms 內容不符合契約" });
-  const hints: string[] = [];
-  for (const term of request.terms) {
-    const original = term.original.trim();
-    const replacement = term.replacement.trim();
-    if ([...original].length === 0 || [...original].length > MAX_TERM_LENGTH) {
-      throw ApiError.badRequest(`原本聽到的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
-    }
-    if ([...replacement].length === 0 || [...replacement].length > MAX_TERM_LENGTH) {
-      throw ApiError.badRequest(`正確的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
-    }
-    hints.push(replacement);
-  }
-  return hints;
-}
-
-/** 講者分段只在這次回應裡出現；時間碼用 proto JSON 的 int64 字串。 */
-function segmentsJson(segments: readonly SpeakerSegment[]): unknown[] {
-  return segments.map((segment) => ({
-    speakerLabel: segment.speakerLabel,
-    startMs: String(segment.startMs),
-    endMs: String(segment.endMs),
-    text: segment.text,
-  }));
-}
 
 /**
  * 路由的唯一註冊入口：方法、路徑與日誌名稱在同一個呼叫裡綁定（票 #150）。
@@ -220,6 +178,8 @@ const FIELD_BY_NAME: Record<string, LetterField> = {
   attachments: LetterField.ATTACHMENTS,
 };
 
+/** Google 的 server auth code 實務上不到 1 KB；超長的字串直接擋掉，不送進外呼。 */
+const MAX_AUTH_CODE_LENGTH = 4096;
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 /** 單段名義上限；同時用來限制客戶端宣告的時間範圍與配額預留。 */
 const MAX_SEGMENT_MS = 10 * 60_000;
@@ -419,6 +379,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds);
     const ctx = contextFrom(verified);
     c.set("ctx", ctx);
+    if (deps.providers !== undefined) setProviderOverride(ctx.workspaceId, deps.providers);
     // 授權先於一切副作用：登入世代只存在 `WorkspaceDO`，所以在這裡（路由跑起來之前）先驗一次。
     // 放在路由裡就會漏：解析本文、讀設定、扣全域配額、叫上游都在 `authorize()` 之前，
     // 已撤銷的登入因此換得到 400／500、燒得掉別人的額度（PR #52、#64 兩次退修的成因）。
@@ -594,6 +555,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return new Response(null, { status: 204 });
   });
 
+  registerRoute(app, { method: "PUT", path: "/v1/push/devices", name: "push_device_register" }, (c) => registerPushDeviceRoute(c, durableObject(c), workspace(c)));
+  registerRoute(app, { method: "DELETE", path: "/v1/push/devices", name: "push_device_revoke" }, (c) => revokePushDeviceRoute(durableObject(c), workspace(c)));
+
   // ---------------------------------------------------------------- 連接 Gmail
 
   /**
@@ -768,9 +732,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (endMs - startMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
 
     const stub = durableObject(c);
-    // 重送代表手機沒拿到逐字稿；雲端不存正文，所以一律重新轉寫並回完整結果。
-    // 音訊額度照實再算一次：這一次確實又用了上游的轉寫資源。
     const hints = termHintsFromHeader(c.req.header("x-remembered-terms"));
+    const asyncHeader = c.req.header("x-recording-started-at");
+    const legacy = asyncHeader === undefined || asyncHeader.length === 0;
+    const draftContext = legacy ? null : asyncDraftContextFromHeaders(c.req, recordingId, index, endMs, deps.now());
     const declared = Number.parseInt(c.req.header("content-length") ?? "0", 10);
     if (declared > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
     const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -780,69 +745,88 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 本文收完才驗：音訊可能傳很久（上限 25 MB），這期間「登出所有裝置」可能已經把這個登入
     // 撤銷了，而中介層是在本文之前驗的。扣全域額度與送上游之前再驗一次（#69 退修）。
     await stub.assertSession(ctx);
+    if (legacy) await stub.assertTranscriptionWritable(ctx, recordingId, index, digest);
+
+    // 同 digest 重送是同一件事：回 202 與既有狀態，不重複送上游、不重複扣額度。
+    let claim: Awaited<ReturnType<typeof stub.claimSegmentUpload>> | null = null;
+    if (!legacy) {
+      claim = await stub.claimSegmentUpload(ctx, { recordingId, index, startMs, endMs, localDigest: digest, draftContextJson: JSON.stringify(draftContext) });
+      if (claim.kind === "existing") {
+        return jsonResponse({ segment: JSON.parse(claim.segmentJson), text: "", segments: [] }, 202);
+      }
+    }
 
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
-    const providers = providersFor(c.env);
+    let providers;
+    let reservedDay: string;
     const reservedMs = audioReservationMs(bytes.byteLength);
-    const reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
+    try {
+      providers = providersFor(c.env);
+      reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
+    } catch (error) {
+      if (!legacy) await stub.releaseSegmentClaim(ctx, recordingId, index).catch(() => undefined);
+      throw error;
+    }
+    if (legacy) {
+      const result = await legacySegmentUpload({
+        ctx, stub, providers, traceId: c.get("traceId"), recordingId, index, startMs, endMs, digest, hints, bytes,
+        reservedDay, reservedMs, nowMs: deps.now(),
+        settleAudioQuota: (day, reserved, actual) => settleAudioQuota(c, day, reserved, actual),
+      });
+      return jsonResponse(result.body, result.status);
+    }
     const cleanup: CleanupLedger = {
       track: (resource, externalId) => stub.trackPendingCleanup(ctx, resource, externalId),
       clear: (resource, externalId) => stub.clearPendingCleanup(ctx, resource, externalId),
     };
-    const result = await providers.stt.transcribe({
-      workspaceId: ctx.workspaceId,
-      traceId: c.get("traceId"),
-      audio: Ephemeral.seal(bytes),
-      index,
-      startMs,
-      endMs,
-      hints,
-      cleanup,
-    });
-    // Soniox 回報實際長度後多退少補；沒有回報就保留保守預留。
-    await settleAudioQuota(c, reservedDay, reservedMs, result.audioMs);
-    if (!result.ok) {
-      const segment = JSON.parse(
-        await stub.ingestSegment(ctx, {
-          recordingId,
-          index,
-          deviceId: ctx.deviceId,
-          startMs,
-          endMs,
-          localDigest: digest,
-          state: SegmentState.FAILED,
-          failure: result.failure,
-          transcribedAt: null,
-        }),
-      ) as Record<string, unknown>;
-      // 已完成的段落不能因這次重轉失敗而退回 FAILED；但這次回應仍要讓手機知道
-      // 沒拿到逐字稿、下次會重試，否則會把空正文當成功而默默漏掉一段。
-      if (segment["state"] === "SEGMENT_STATE_TRANSCRIBED") {
-        segment["state"] = "SEGMENT_STATE_FAILED";
-        segment["failure"] = transcriptionFailureName(result.failure);
-      }
-      return jsonResponse({ segment, text: null, segments: [] }, 200);
+    let submitted;
+    try {
+      submitted = await providers.stt.submit({
+        workspaceId: ctx.workspaceId,
+        traceId: c.get("traceId"),
+        audio: Ephemeral.seal(bytes),
+        index,
+        startMs,
+        endMs,
+        hints,
+        cleanup,
+      });
+    } catch (error) {
+      // 請求中途壞掉：不留下 accepted 假象，交給手機重送；已建立的上游資源由 alarm 清。
+      await stub.failSegmentClaim(ctx, recordingId, index, TranscriptionFailure.UPSTREAM_UNAVAILABLE).catch(() => undefined);
+      await settleAudioQuota(c, reservedDay, reservedMs, 0).catch(() => undefined);
+      throw error;
     }
-    const segment = await stub.ingestSegment(ctx, {
-      recordingId,
-      index,
-      deviceId: ctx.deviceId,
-      startMs,
-      endMs,
-      localDigest: digest,
-      state: SegmentState.TRANSCRIBED,
-      failure: null,
-      transcribedAt: new Date(deps.now()).toISOString(),
+    const result = await finishSegmentSubmission({
+      stub, ctx, providers, traceId: c.get("traceId"), recordingId, index, startMs, endMs, submitted,
+      reservedDay, reservedMs, cleanup, settleAudioQuota: (day, reserved, actual) => settleAudioQuota(c, day, reserved, actual),
     });
-    // 逐字稿正文與講者分段只在這次回應裡出現，不寫進 DO。
-    return jsonResponse(
-      {
-        segment: JSON.parse(segment),
-        text: result.text.use((value) => value),
-        segments: result.segments.use((items) => segmentsJson(items)),
-      },
-      200,
-    );
+    // 非同步受理：正文與講者分段等手機稍後拉回；這裡只回 202 與狀態。
+    return jsonResponse(result.body, result.status);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/segments/:index/skip", name: "segment_skip" }, async (c) =>
+    jsonResponse(JSON.parse(await skipSegmentJson(c, workspace(c), durableObject(c))), 200));
+  registerRoute(app, { method: "GET", path: "/v1/recordings/:recordingId/transcription/pull", name: "transcription_pull" }, async (c) => {
+    const ctx = workspace(c);
+    const recordingId = RecordingId.parse(c.req.param("recordingId"));
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    const retry = c.req.header("x-retry-transcription") === "1";
+    const pulled = await durableObject(c).pullTranscription(ctx, recordingId, retry);
+    return jsonResponse(JSON.parse(pulled), 200);
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/transcription/confirm", name: "transcription_confirm" }, async (c) => {
+    const ctx = workspace(c);
+    const recordingId = RecordingId.parse(c.req.param("recordingId"));
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    const raw = await readText(c.req);
+    const request = parseMessage(ConfirmTranscriptionRequestSchema, raw);
+    const confirmed = await durableObject(c).confirmTranscription(ctx, recordingId, {
+      draftId: request.draftId,
+      segmentIndices: request.segmentIndices,
+    });
+    return jsonResponse(JSON.parse(confirmed), 200);
   });
 
   /**

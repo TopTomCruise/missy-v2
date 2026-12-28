@@ -27,6 +27,14 @@ public enum TranscriptionFailure
    * <code>TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;</code>
    */
   TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE(2),
+  /**
+   * <code>TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT = 3;</code>
+   */
+  TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT(3),
+  /**
+   * <code>TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE = 4;</code>
+   */
+  TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE(4),
   UNRECOGNIZED(-1),
   ;
 
@@ -51,6 +59,14 @@ public enum TranscriptionFailure
    * <code>TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;</code>
    */
   public static final int TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE_VALUE = 2;
+  /**
+   * <code>TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT = 3;</code>
+   */
+  public static final int TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT_VALUE = 3;
+  /**
+   * <code>TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE = 4;</code>
+   */
+  public static final int TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE_VALUE = 4;
 
 
   public final int getNumber() {
@@ -80,6 +96,8 @@ public enum TranscriptionFailure
       case 0: return TRANSCRIPTION_FAILURE_UNSPECIFIED;
       case 1: return TRANSCRIPTION_FAILURE_AUDIO_UNREADABLE;
       case 2: return TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE;
+      case 3: return TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT;
+      case 4: return TRANSCRIPTION_FAILURE_DRAFT_UNAVAILABLE;
       default: return null;
     }
   }

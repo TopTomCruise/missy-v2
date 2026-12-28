@@ -11,7 +11,7 @@ public inline fun transcriptSegment(block: com.toptomcruise.missy.v2.TranscriptS
   com.toptomcruise.missy.v2.TranscriptSegmentKt.Dsl._create(com.toptomcruise.missy.v2.TranscriptSegment.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 上游講者分離的結果。只在分段上傳的回應裡出現（與 text 一樣是揮發態），雲端不存、日誌不印。
+ * 上游講者分離的結果。手機拉回後存本機，確認後雲端清除暫存；日誌不印。
  * 時間碼已換算成整場錄音的毫秒（加上第 N 段的偏移），手機用它顯示時間碼、改講者與改名。
  * ```
  *

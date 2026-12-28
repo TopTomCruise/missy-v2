@@ -217,6 +217,102 @@ public object TranscriptionJobKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.RecordingSegment, SegmentsProxy>.clear() {
       _builder.clearSegments()
     }
+
+    /**
+     * ```
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * ```
+     *
+     * `string draft_id = 8 [json_name = "draftId"];`
+     */
+    public var draftId: kotlin.String
+      @kotlin.jvm.JvmName("getDraftId")
+        get() = _builder.draftId
+      @kotlin.jvm.JvmName("setDraftId")
+        set(value) {
+        _builder.draftId = value
+      }
+    /**
+     * ```
+     * 背景整理完成後的草稿編號；還沒好時留空。
+     * ```
+     *
+     * `string draft_id = 8 [json_name = "draftId"];`
+     */
+    public fun clearDraftId() {
+      _builder.clearDraftId()
+    }
+
+    /**
+     * ```
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * ```
+     *
+     * `.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];`
+     */
+    public var failure: com.toptomcruise.missy.v2.TranscriptionFailure
+      @kotlin.jvm.JvmName("getFailure")
+        get() = _builder.failure
+      @kotlin.jvm.JvmName("setFailure")
+        set(value) {
+        _builder.failure = value
+      }
+    public var failureValue: kotlin.Int
+      @kotlin.jvm.JvmName("getFailureValue")
+        get() = _builder.failureValue
+      @kotlin.jvm.JvmName("setFailureValue")
+        set(value) {
+        _builder.failureValue = value
+      }
+    /**
+     * ```
+     * 整場層級的失敗類別（例如摘要服務連續失敗、整場沒有逐字稿）；段落失敗看 segments。
+     * ```
+     *
+     * `.missy.v2.TranscriptionFailure failure = 9 [json_name = "failure"];`
+     */
+    public fun clearFailure() {
+      _builder.clearFailure()
+    }
+
+    /**
+     * ```
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * ```
+     *
+     * `.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];`
+     */
+    public var expiresAt: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getExpiresAt")
+        get() = _builder.expiresAt
+      @kotlin.jvm.JvmName("setExpiresAt")
+        set(value) {
+        _builder.expiresAt = value
+      }
+    /**
+     * ```
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * ```
+     *
+     * `.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];`
+     */
+    public fun clearExpiresAt() {
+      _builder.clearExpiresAt()
+    }
+    /**
+     * ```
+     * 未拉回的暫存逐字稿到期時間；確認拉回後即清除正文。
+     * ```
+     *
+     * `.google.protobuf.Timestamp expires_at = 10 [json_name = "expiresAt"];`
+     * @return Whether the expiresAt field is set.
+     */
+    public fun hasExpiresAt(): kotlin.Boolean {
+      return _builder.hasExpiresAt()
+    }
+
+    public val TranscriptionJobKt.Dsl.expiresAtOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.expiresAtOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -225,4 +321,7 @@ public inline fun com.toptomcruise.missy.v2.TranscriptionJob.copy(block: `com.to
 
 public val com.toptomcruise.missy.v2.TranscriptionJobOrBuilder.startedAtOrNull: com.google.protobuf.Timestamp?
   get() = if (hasStartedAt()) getStartedAt() else null
+
+public val com.toptomcruise.missy.v2.TranscriptionJobOrBuilder.expiresAtOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasExpiresAt()) getExpiresAt() else null
 
