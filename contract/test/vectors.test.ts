@@ -1199,4 +1199,21 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   assert.equal(result.draft?.todos[1]?.autoState, TodoAutoState.KEPT);
   const roundTrip = fromJson(UndoDraftAutoActionsResultSchema, toJson(UndoDraftAutoActionsResultSchema, result) as JsonValue);
   assert.ok(equals(UndoDraftAutoActionsResultSchema, result, roundTrip));
+
+  const multi = fromJson(DraftSchema, vector.multi_deal_draft);
+  assert.equal(multi.brandId, "brand_qinghe");
+  assert.equal(multi.brandDisplayName, "晴禾選品");
+  assert.equal(multi.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(multi.assignmentStatus, DraftAssignmentStatus.UNASSIGNED);
+  assert.equal(multi.todos[0]?.dealId, "deal_qinghe_wudian");
+  assert.equal(multi.todos[0]?.dealShortName, "五店擴點");
+  assert.equal(multi.todos[1]?.dealId, "deal_qinghe_web");
+  assert.equal(multi.todos[1]?.dealShortName, "品牌官網改版");
+  assert.equal(multi.todos[2]?.dealId ?? "", "");
+  assert.equal(multi.todos[2]?.state, TodoState.SUGGESTED);
+  const brandOnly = fromJson(DraftSchema, vector.brand_only_draft);
+  assert.equal(brandOnly.brandId, "brand_qinghe");
+  assert.equal(brandOnly.brandDisplayName, "晴禾選品");
+  assert.equal(brandOnly.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(brandOnly.assignmentStatus, DraftAssignmentStatus.UNASSIGNED);
 });

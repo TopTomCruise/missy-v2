@@ -8,7 +8,8 @@ import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema, type UndoDraftAutoActions } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 export { UndoDraftAutoActionsSchema };
 import { DraftAutoAssignmentState, DraftSchema } from "../../contract/gen/ts/missy/v2/draft_pb.js";
-import { ReceiptSchema, type MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import type { Receipt } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import type { MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { TodoAutoState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
@@ -294,15 +295,15 @@ export interface UndoAutoResultHost {
   readonly draftId: string;
   readonly mutation: MutationRef;
   readonly request: UndoDraftAutoActions;
-  readonly appliedReceipt: (revision: number) => string;
-  readonly staleReceipt: (revision: number) => string;
+  readonly appliedReceipt: (revision: number) => Receipt;
+  readonly staleReceipt: (revision: number) => Receipt;
   readonly draftJson: () => string;
   readonly saveReceipt: (json: string) => string;
 }
 
-function undoResultJson(receiptJson: string, draftJson: string, keptTodoCount: number): string {
+function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: number): string {
   const result = create(UndoDraftAutoActionsResultSchema, {
-    receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+    receipt,
     draft: fromJson(DraftSchema, JSON.parse(draftJson) as JsonValue),
     keptTodoCount,
   });

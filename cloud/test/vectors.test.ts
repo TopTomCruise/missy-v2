@@ -1231,4 +1231,22 @@ it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原�
   expect(vectorResult.keptTodoCount).toBe(undone.body.keptTodoCount);
   expect(vectorResult.draft?.autoAssignmentState).toBe(DraftAutoAssignmentState.UNDONE);
   expect(vectorResult.draft?.todos[1]?.autoState).toBe(TodoAutoState.KEPT);
+
+  // 同一品牌兩個既有商機：品牌歸到既有那家、整場商機留白，每件待辦各自歸到自己的商機，分不出的留著。
+  const multi = fromJson(DraftSchema, data.multi_deal_draft as JsonValue);
+  expect(multi.brandId).toBe("brand_qinghe");
+  expect(multi.brandDisplayName).toBe("晴禾選品");
+  expect(multi.brandAssignmentStatus).toBe(DraftAssignmentStatus.SUGGESTED);
+  expect(multi.assignmentStatus).toBe(DraftAssignmentStatus.UNASSIGNED);
+  expect(multi.todos.map((item) => [item.dealId, item.dealShortName, item.state, item.autoState])).toEqual([
+    ["deal_qinghe_wudian", "五店擴點", TodoState.ADDED, TodoAutoState.APPLIED],
+    ["deal_qinghe_web", "品牌官網改版", TodoState.ADDED, TodoAutoState.APPLIED],
+    ["", "", TodoState.SUGGESTED, TodoAutoState.UNSPECIFIED],
+  ]);
+  const brandOnly = fromJson(DraftSchema, data.brand_only_draft as JsonValue);
+  expect(brandOnly.brandId).toBe("brand_qinghe");
+  expect(brandOnly.brandDisplayName).toBe("晴禾選品");
+  expect(brandOnly.brandAssignmentStatus).toBe(DraftAssignmentStatus.SUGGESTED);
+  expect(brandOnly.assignmentStatus).toBe(DraftAssignmentStatus.UNASSIGNED);
+  expect(brandOnly.todos[0]?.state).toBe(TodoState.SUGGESTED);
 });

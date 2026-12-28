@@ -432,10 +432,11 @@
             "deal_id": "deal_qinghe_web"
           },
           {
-            "contains": "兩邊",
+            "contains": "確認",
             "deal_id": null
           }
-        ]
+        ],
+        "draft_deal_ambiguous": true
       }
     },
     {
@@ -476,10 +477,11 @@
             "deal_id": "deal_qinghe_member"
           },
           {
-            "contains": "兩邊",
+            "contains": "細節",
             "deal_id": null
           }
-        ]
+        ],
+        "draft_deal_ambiguous": true
       }
     },
     {
@@ -520,10 +522,11 @@
             "deal_id": "deal_qinghe_kaohsiung"
           },
           {
-            "contains": "兩邊",
+            "contains": "順序",
             "deal_id": null
           }
-        ]
+        ],
+        "draft_deal_ambiguous": true
       }
     },
     {
@@ -564,10 +567,11 @@
             "deal_id": "deal_qinghe_wudian"
           },
           {
-            "contains": "兩邊",
+            "contains": "確認",
             "deal_id": null
           }
-        ]
+        ],
+        "draft_deal_ambiguous": true
       }
     },
     {
@@ -608,10 +612,11 @@
             "deal_id": "deal_qinghe_kaohsiung"
           },
           {
-            "contains": "兩邊",
+            "contains": "會議時間",
             "deal_id": null
           }
-        ]
+        ],
+        "draft_deal_ambiguous": true
       }
     },
     {

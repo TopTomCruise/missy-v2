@@ -46,6 +46,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -77,9 +78,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
@@ -421,6 +424,43 @@ class T15DealJourneyTest {
         compose.waitForDealLoaded()
         waitForText("整理五店欄位")
         assertFalse("第三個商機不該看到官網的待辦", normalizedTexts("missy-screen:Deal").contains("整理官網改版欄位"))
+    }
+
+    private fun vectorDraft(field: String): Draft {
+        val dir = File(System.getProperty("missy.contractVectors") ?: error("少了 missy.contractVectors"))
+        val json = JSONObject(File(dir, "draft-auto-actions.json").readText()).getJSONObject(field).toString()
+        return Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }
+
+    @Test
+    fun 一場同品牌兩個既有商機_雲端草稿到手機_品牌與各待辦歸屬看得到且分不出的直接問() {
+        seedTwoDeals()
+        seedDraft(vectorDraft("multi_deal_draft"))
+        show()
+        openDraft("draft_qinghe_two_deals")
+        waitForTag("deal-unassigned")
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("既有品牌要照實顯示：$card", card.contains("晴禾選品"))
+        assertFalse("品牌已存在不能寫第一次看到：$card", card.contains("第一次看到這個品牌"))
+        waitForTag("draft-auto-todos")
+        waitForText("歸到 五店擴點")
+        waitForText("歸到 品牌官網改版")
+        waitForText("這幾件是哪個商機？")
+        assertTrue(normalizedTexts("draft-auto-todos").contains("約下週三對齊"))
+    }
+
+    @Test
+    fun 只認得品牌沒有商機_雲端草稿到手機_照實顯示品牌不寫第一次看到() {
+        seedTwoDeals()
+        seedDraft(vectorDraft("brand_only_draft"))
+        show()
+        openDraft("draft_qinghe_brand_only")
+        waitForTag("deal-unassigned")
+        waitForTag("deal-brand-name")
+        val card = normalizedTexts("deal-unassigned")
+        assertTrue("要顯示認得的品牌：$card", card.contains("晴禾選品"))
+        assertFalse("不能寫第一次看到這個品牌：$card", card.contains("第一次看到這個品牌"))
+        waitForText("這場是哪個商機？")
     }
 
     @Test

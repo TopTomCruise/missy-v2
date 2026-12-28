@@ -189,6 +189,7 @@ export interface TodoJson {
   acceptsInput: boolean;
   reminderTitle?: string;
   dealId?: string;
+  dealShortName?: string;
   autoState?: string;
   closeSource?: {
     suggestionId: string;

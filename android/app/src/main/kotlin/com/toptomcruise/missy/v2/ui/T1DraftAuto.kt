@@ -38,7 +38,7 @@ internal fun DraftMissyTodoSection(
         it.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || it.autoState == TodoAutoState.TODO_AUTO_STATE_MODIFIED
     }
     val unresolved = draft.todos.filter {
-        draft.deal?.autoAssigned == true && it.state == TodoState.TODO_STATE_SUGGESTED &&
+        (draft.deal?.autoAssigned == true || autoTodos.isNotEmpty()) && it.state == TodoState.TODO_STATE_SUGGESTED &&
             it.autoState == TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED && it.dealLabel.isBlank()
     }
     if (autoTodos.isEmpty() && unresolved.isEmpty()) return

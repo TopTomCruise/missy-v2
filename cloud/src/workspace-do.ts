@@ -3746,7 +3746,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
     const replayed = this.replayReceipt("draft_auto_undo", mutation); if (replayed !== null) return replayed;
     return this.ctx.storage.transactionSync(() => undoDraftAutoActionsResult({ sql: this.sql(), draftId, mutation, request,
-      appliedReceipt: (revision) => this.appliedReceipt(mutation, revision), staleReceipt: (revision) => this.staleReceipt(mutation, "revision", revision),
+      appliedReceipt: (revision) => this.receiptOf(this.appliedReceipt(mutation, revision)), staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
       draftJson: () => this.draftJson(draftId), saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json) }));
   }
 
@@ -4395,7 +4395,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dueState = num(row, "due_state") as TodoDueState;
     const reminderTitle = maybeText(row, "reminder_title");
     const dealId = maybeText(row, "deal_id");
-    const dealShortName = dealId === null ? "" : (maybeText(this.sql().exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0], "short_name") ?? "");
+    const dealShortName = dealId === null ? "" : (maybeText(this.sql().exec("SELECT short_name FROM deal WHERE deal_id = ?", dealId).toArray()[0] ?? {}, "short_name") ?? "");
     const closeSourceJson = maybeText(row, "close_source_json");
     return create(TodoCardSchema, {
       workspaceId: this.#workspaceId,

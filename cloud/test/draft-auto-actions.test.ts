@@ -60,6 +60,10 @@ async function setup() {
   const fixture = makeApp();
   const dealA = await createDeal(fixture, token, workspace, "cm_auto_deal_a", "五店擴點");
   const dealB = await createDeal(fixture, token, workspace, "cm_auto_deal_b", "品牌官網改版");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec("UPDATE brand SET display_name = '晴禾選品' WHERE brand_id = ?", BRAND_QINGHE);
+  });
   return { workspace, token, dealA, dealB };
 }
 
@@ -69,13 +73,13 @@ async function draft(
   context: Context,
   app: App,
   recordingId: string,
-  options: { requestedDealId?: string } = {},
+  options: { requestedDealId?: string; omitBrand?: boolean } = {},
 ): Promise<DraftJson> {
   const response = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
     token: context.token,
     json: draftRequestJson(
       "林經理：總部這邊就能簽，下週三再對欄位。",
-      BRAND_QINGHE,
+      options.omitBrand === true ? undefined : BRAND_QINGHE,
       options.requestedDealId === undefined ? {} : { dealId: options.requestedDealId },
     ),
   });
@@ -605,6 +609,54 @@ describe("會後草稿自動歸案與加入待辦", () => {
     expect(only.autoState ?? "TODO_AUTO_STATE_UNSPECIFIED").toBe("TODO_AUTO_STATE_UNSPECIFIED");
     expect(only.dealId ?? "").toBe("");
     expect((await snapshot(app, context.token, context.dealA.dealId)).todos ?? []).toEqual([]);
+  });
+
+  it("一場同品牌兩個既有商機：品牌歸到既有那家、整場商機留白，每件待辦各自歸到自己的商機", async () => {
+    const context = await setup();
+    const plan: DraftPlan = {
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      todos: [
+        { ...todo("整理五店開店時程"), dealId: context.dealA.dealId },
+        { ...todo("寄官網改版報價"), dealId: context.dealB.dealId },
+        { ...todo("約下週三對齊"), dealId: "" },
+      ],
+    };
+    const app = appWithPlan(plan);
+    const created = await draft(context, app, "rec_auto_two_deals_known_brand", { omitBrand: true });
+    expect(created.brandId).toBe(BRAND_QINGHE);
+    expect(created.brandDisplayName).toBe("晴禾選品");
+    expect(created.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(created.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(created.dealId ?? "").toBe("");
+    expect(created.autoAssignmentState ?? "DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED").toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED");
+    const [first, second, unresolved] = created.todos as [TodoJson, TodoJson, TodoJson];
+    expect(first).toMatchObject({ state: "TODO_STATE_ADDED", autoState: TODO_APPLIED, dealId: context.dealA.dealId, dealShortName: "五店擴點" });
+    expect(second).toMatchObject({ state: "TODO_STATE_ADDED", autoState: TODO_APPLIED, dealId: context.dealB.dealId, dealShortName: "品牌官網改版" });
+    expect(unresolved.state).toBe("TODO_STATE_SUGGESTED");
+    expect(unresolved.autoState ?? "TODO_AUTO_STATE_UNSPECIFIED").toBe("TODO_AUTO_STATE_UNSPECIFIED");
+    expect(unresolved.dealId ?? "").toBe("");
+    expect(unresolved.dealShortName ?? "").toBe("");
+    expect((await snapshot(app, context.token, context.dealA.dealId)).todos?.map((item) => item.todoId)).toEqual([first.todoId]);
+    expect((await snapshot(app, context.token, context.dealB.dealId)).todos?.map((item) => item.todoId)).toEqual([second.todoId]);
+  });
+
+  it("只認得品牌、整場商機分不出來：照實留下品牌名，不當成新品牌", async () => {
+    const context = await setup();
+    const plan: DraftPlan = {
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      todos: [todo("整理門市需求")],
+    };
+    const app = appWithPlan(plan);
+    const created = await draft(context, app, "rec_auto_brand_only", { omitBrand: true });
+    expect(created.brandId).toBe(BRAND_QINGHE);
+    expect(created.brandDisplayName).toBe("晴禾選品");
+    expect(created.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(created.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(created.dealId ?? "").toBe("");
+    expect(created.todos[0]).toMatchObject({ state: "TODO_STATE_SUGGESTED", text: "整理門市需求" });
+    expect(created.todos[0]?.dealId ?? "").toBe("");
   });
 
   it("單項復原遇到使用者改過的待辦回 CONFLICT，內容留著", async () => {

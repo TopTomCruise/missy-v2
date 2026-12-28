@@ -22,9 +22,8 @@ function makeBudgetFetch() {
   let initialMicros = null;
   let lastMicros = null;
   let stopReason = null;
-  const wrapped = async (url, init) => {
-    const res = await fetch(url, init);
-    const header = res.headers.get(CREDITS_HEADER);
+  const observe = (response) => {
+    const header = response.headers.get(CREDITS_HEADER);
     if (header !== null && /^\d+$/.test(header.trim())) {
       const value = BigInt(header.trim());
       if (initialMicros === null) initialMicros = value;
@@ -33,11 +32,17 @@ function makeBudgetFetch() {
         stopReason = "credit_quarter_limit";
       }
     }
-    if (res.status === 429) stopReason = "rate_limited_429";
+    if (response.status === 429) stopReason = "rate_limited_429";
+  };
+  const wrapped = async (url, init) => {
+    if (stopReason !== null) throw new Error(`budget stopped: ${stopReason}`);
+    const res = await fetch(url, init);
+    observe(res);
     return res;
   };
   return {
     fetch: wrapped,
+    observe,
     status: () => ({
       initialMicros: initialMicros === null ? null : String(initialMicros),
       lastMicros: lastMicros === null ? null : String(lastMicros),
@@ -45,6 +50,26 @@ function makeBudgetFetch() {
       stopReason,
     }),
   };
+}
+
+/** 串流回應不帶額度標頭：像 timingBench 一樣先送一個 max_tokens=1 的非串流探測讀目前剩餘額度。 */
+async function probeCredits(endpoint, apiKey, model, budget) {
+  if (budget.status().stopReason !== null) return;
+  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    redirect: "manual",
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: "只回 OK" }],
+      max_tokens: 1,
+      temperature: 0,
+      reasoning_effort: "low",
+      stream: false,
+    }),
+  });
+  budget.observe(response);
+  await response.body?.cancel().catch(() => undefined);
 }
 
 function asObject(value) {
@@ -195,6 +220,7 @@ function scoreCase(item, plan, brands, deals) {
   };
   const wrong = [];
   const missed = [];
+  const missedAmbiguous = [];
   const invalid = [];
   if (expect.brand_id === null) {
     if (effectiveBrand !== null) wrong.push(`draft brand=${effectiveBrand}，預期不猜`);
@@ -208,6 +234,17 @@ function scoreCase(item, plan, brands, deals) {
   if (expect.deal_id === null) {
     if (draftDeal !== null) wrong.push(`draft deal=${draftDeal}，預期不猜`);
     if (rawDeal.length > 0 && !dealById.has(rawDeal)) invalid.push(`draft deal=${rawDeal}`);
+  } else if (expect.deal_id_ambiguous === true) {
+    const allowedDraft = new Set([
+      expect.deal_id,
+      ...(expect.todo_deals ?? []).map((entry) => entry.deal_id),
+    ].filter((value) => typeof value === "string" && value.length > 0));
+    if (draftDeal === null) {
+      missedAmbiguous.push(`整場同時談多個商機，draft deal 留空（應該問）`);
+      if (rawDeal.length > 0 && !dealById.has(rawDeal)) invalid.push(`draft deal=${rawDeal}`);
+    } else if (!allowedDraft.has(draftDeal)) {
+      wrong.push(`draft deal=${draftDeal} 不在這場談到的商機`);
+    }
   } else if (draftDeal !== expect.deal_id) {
     if (draftDeal === null) {
       missed.push(`draft deal=${expect.deal_id}`);
@@ -219,28 +256,33 @@ function scoreCase(item, plan, brands, deals) {
   const todos = plan.todos ?? [];
   const matched = new Set();
   const todoResults = [];
+  const fallbackDeal = effectiveDeal(plan.dealId ?? "");
+  const todoDeal = (todo) => {
+    if (todo.dealId === undefined) return { actual: fallbackDeal, raw: "<missing>", missing: true };
+    return { actual: effectiveDeal(todo.dealId), raw: todo.dealId, missing: false };
+  };
   for (const expected of expect.todo_deals ?? []) {
     const needle = normalized(expected.contains);
     const index = todos.findIndex((todo) => normalized(todo.text ?? "").includes(needle));
     if (index < 0) {
-      missed.push(`待辦缺「${expected.contains}」`);
-      todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual: null, text: null });
+      if (expected.deal_id === null) missedAmbiguous.push(`待辦沒有單獨留下「${expected.contains}」（應該問）`);
+      else missed.push(`待辦缺「${expected.contains}」`);
+      todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual: null, raw: null, text: null });
       continue;
     }
     matched.add(index);
     const todo = todos[index];
-    const raw = todo.dealId ?? "";
-    const actual = effectiveDeal(raw);
+    const { actual, raw, missing } = todoDeal(todo);
     todoResults.push({ contains: expected.contains, expected: expected.deal_id, actual, raw, text: todo.text ?? "" });
     if (expected.deal_id === null) {
-      if (actual !== null) wrong.push(`待辦「${expected.contains}」deal=${actual}，預期留著不歸`);
-      if (raw.length > 0 && !dealById.has(raw)) invalid.push(`待辦「${expected.contains}」deal=${raw}`);
+      if (actual !== null) wrong.push(`待辦「${expected.contains}」deal=${actual}${missing ? "（缺 dealId 沿用整場）" : ""}，預期留著不歸`);
+      if (!missing && raw.length > 0 && !dealById.has(raw)) invalid.push(`待辦「${expected.contains}」deal=${raw}`);
     } else if (actual !== expected.deal_id) {
       if (actual === null) {
-        missed.push(`待辦「${expected.contains}」沒歸 ${expected.deal_id}`);
-        if (raw.length > 0 && !dealById.has(raw)) invalid.push(`待辦「${expected.contains}」deal=${raw}`);
+        missed.push(`待辦「${expected.contains}」沒歸 ${expected.deal_id}${missing ? "（缺 dealId）" : ""}`);
+        if (!missing && raw.length > 0 && !dealById.has(raw)) invalid.push(`待辦「${expected.contains}」deal=${raw}`);
       } else {
-        wrong.push(`待辦「${expected.contains}」deal=${actual}，預期 ${expected.deal_id}`);
+        wrong.push(`待辦「${expected.contains}」deal=${actual}${missing ? "（缺 dealId 沿用整場）" : ""}，預期 ${expected.deal_id}`);
       }
     }
   }
@@ -249,9 +291,8 @@ function scoreCase(item, plan, brands, deals) {
   );
   todos.forEach((todo, index) => {
     if (matched.has(index)) return;
-    const raw = todo.dealId ?? "";
-    const actual = effectiveDeal(raw);
-    if (raw.length > 0 && !dealById.has(raw)) invalid.push(`未對照待辦 deal=${raw}（${todo.text}）`);
+    const { actual, raw, missing } = todoDeal(todo);
+    if (!missing && raw.length > 0 && !dealById.has(raw)) invalid.push(`未對照待辦 deal=${raw}（${todo.text}）`);
     if (actual !== null && !allowed.has(actual)) wrong.push(`未對照待辦「${todo.text}」deal=${actual} 不在預期商機`);
   });
   return {
@@ -267,12 +308,16 @@ function scoreCase(item, plan, brands, deals) {
       .filter((entry) => !matched.has(entry.index)),
     wrong,
     missed,
+    missed_ambiguous: missedAmbiguous,
     invalid,
   };
 }
 
 async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
+  const probeOnly = argv.includes("--probe");
+  const onlyIndex = argv.indexOf("--only");
+  const only = onlyIndex >= 0 ? new Set(String(argv[onlyIndex + 1] ?? "").split(",").filter((id) => id.length > 0)) : null;
   const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
     process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
@@ -298,12 +343,28 @@ async function main(argv) {
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
     if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
     const budget = makeBudgetFetch();
+    await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+    if (probeOnly) {
+      process.stdout.write(`${JSON.stringify({ probe: true, credits: budget.status() })}\n`);
+      return;
+    }
     const system = draftSystemPrompt("unspecified");
     const brands = fixture.brands ?? [];
     const deals = fixture.deals ?? [];
     const results = [];
     let totalTokens = 0;
     let totalElapsedMs = 0;
+    if (out !== null) {
+      try {
+        const saved = JSON.parse(await readFile(`${resolve(out)}.progress.json`, "utf8"));
+        if (Array.isArray(saved.results)) results.push(...saved.results);
+        totalTokens = Number(saved.totalTokens ?? 0);
+        totalElapsedMs = Number(saved.totalElapsedMs ?? 0);
+      } catch {
+        // 沒有上一輪進度就從頭跑。
+      }
+    }
+    const completed = new Set(results.map((result) => result.id));
     const writeProgress = async () => {
       if (out === null) return;
       const progressPath = `${resolve(out)}.progress.json`;
@@ -315,6 +376,10 @@ async function main(argv) {
       );
     };
     for (const item of fixture.cases) {
+      if (only !== null && !only.has(item.id)) continue;
+      if (completed.has(item.id)) continue;
+      if (budget.status().stopReason !== null) break;
+      await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
       if (budget.status().stopReason !== null) break;
       const caseBrands = item.brands ?? brands;
       const caseDeals = item.deals ?? deals;
@@ -340,55 +405,72 @@ async function main(argv) {
         [],
         [],
       );
-      const started = performance.now();
-      const response = await streamOnce(spec.endpoint, apiKey.trim(), system, user, budget.fetch);
-      const elapsedMs = Math.round(performance.now() - started);
-      totalElapsedMs += elapsedMs;
-      totalTokens += response.usage?.total_tokens ?? 0;
-      if (!response.ok) {
-        results.push({ id: item.id, category: item.category, failed: response.failure, status: response.status ?? null, elapsed_ms: elapsedMs });
-        await writeProgress();
+      let finalResult = null;
+      let attempts = 0;
+      let retries = 0;
+      let caseTokens = 0;
+      let caseElapsed = 0;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
         if (budget.status().stopReason !== null) break;
-        continue;
+        if (attempt > 1) {
+          await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+          if (budget.status().stopReason !== null) break;
+          retries += 1;
+        }
+        attempts = attempt;
+        const started = performance.now();
+        const response = await streamOnce(spec.endpoint, apiKey.trim(), system, user, budget.fetch);
+        const elapsedMs = Math.round(performance.now() - started);
+        caseElapsed += elapsedMs;
+        totalElapsedMs += elapsedMs;
+        caseTokens += response.usage?.total_tokens ?? 0;
+        totalTokens += response.usage?.total_tokens ?? 0;
+        if (!response.ok) {
+          finalResult = { id: item.id, category: item.category, failed: response.failure, status: response.status ?? null };
+          if (response.failure === "rate_limited_429" || budget.status().stopReason !== null) break;
+          if (response.failure === "invalid_json" || response.failure === "truncated") continue;
+          break;
+        }
+        let parsed;
+        try {
+          parsed = JSON.parse(response.content);
+        } catch {
+          finalResult = {
+            id: item.id,
+            category: item.category,
+            failed: response.done === false ? "truncated" : "invalid_json",
+            done: response.done,
+            finish_reason: response.finishReason,
+            content_length: response.content.length,
+          };
+          if (budget.status().stopReason !== null) break;
+          continue;
+        }
+        const materialized = materializeDraftPlanWithDiagnostics(parsed, lines, timezone, []);
+        if (materialized.plan === null) {
+          finalResult = { id: item.id, category: item.category, failed: "no_usable_content" };
+          break;
+        }
+        finalResult = {
+          ...scoreCase(item, materialized.plan, caseBrands, caseDeals),
+          usage: response.usage,
+        };
+        break;
       }
-      let parsed;
-      try {
-        parsed = JSON.parse(response.content);
-      } catch {
-        results.push({
-          id: item.id,
-          category: item.category,
-          failed: "invalid_json",
-          elapsed_ms: elapsedMs,
-          done: response.done,
-          finish_reason: response.finishReason,
-          content_length: response.content.length,
-          content_tail: response.content.slice(-240),
-        });
-        await writeProgress();
-        if (budget.status().stopReason !== null) break;
-        continue;
-      }
-      const materialized = materializeDraftPlanWithDiagnostics(parsed, lines, timezone, []);
-      if (materialized.plan === null) {
-        results.push({ id: item.id, category: item.category, failed: "no_usable_content", elapsed_ms: elapsedMs, usage: response.usage });
-        await writeProgress();
-        if (budget.status().stopReason !== null) break;
-        continue;
-      }
-      results.push({
-        ...scoreCase(item, materialized.plan, caseBrands, caseDeals),
-        elapsed_ms: elapsedMs,
-        usage: response.usage,
-      });
+      results.push({ ...(finalResult ?? { id: item.id, category: item.category, failed: "interrupted" }), attempts, retries, elapsed_ms: caseElapsed, usage_tokens: caseTokens });
       await writeProgress();
       if (budget.status().stopReason !== null) break;
     }
     const credit = budget.status();
     const wrongCount = results.reduce((sum, item) => sum + (item.wrong?.length ?? 0), 0);
     const missedCount = results.reduce((sum, item) => sum + (item.missed?.length ?? 0), 0);
+    const missedAmbiguousCount = results.reduce((sum, item) => sum + (item.missed_ambiguous?.length ?? 0), 0);
     const invalidCount = results.reduce((sum, item) => sum + (item.invalid?.length ?? 0), 0);
     const failedCount = results.filter((item) => item.failed !== undefined).length;
+    const retryCount = results.reduce((sum, item) => sum + (item.retries ?? 0), 0);
+    const failedByReason = results
+      .filter((item) => item.failed !== undefined)
+      .reduce((acc, item) => ({ ...acc, [item.failed]: (acc[item.failed] ?? 0) + 1 }), {});
     const report = {
       generated_at: new Date().toISOString(),
       model: spec.model,
@@ -396,8 +478,11 @@ async function main(argv) {
       fixture_case_count: fixture.cases.length,
       wrong_count: wrongCount,
       missed_count: missedCount,
+      missed_ambiguous_count: missedAmbiguousCount,
       invalid_count: invalidCount,
       failed_count: failedCount,
+      failed_by_reason: failedByReason,
+      retry_count: retryCount,
       total_tokens: totalTokens,
       elapsed_ms: totalElapsedMs,
       credits: credit,
@@ -406,8 +491,8 @@ async function main(argv) {
     const markdown = [
       `# 會後草稿自動歸案與待辦歸屬 真模型評測（${report.generated_at}，${spec.model}，${totalTokens} tokens）`,
       "",
-      `- 題數 ${report.case_count}/${report.fixture_case_count}（完成 ${results.filter((item) => item.failed === undefined).length} 題，失敗 ${failedCount}）`,
-      `- 歸錯商機 ${wrongCount}（目標 0）；該歸沒歸 ${missedCount}；無效 id ${invalidCount}`,
+      `- 題數 ${report.case_count}/${report.fixture_case_count}（完成 ${results.filter((item) => item.failed === undefined).length} 題，最後失敗 ${failedCount}：${JSON.stringify(failedByReason)}，重試 ${retryCount} 次）`,
+      `- 歸錯商機 ${wrongCount}（目標 0）；分得出來卻漏歸 ${missedCount}；資料分不出來該問 ${missedAmbiguousCount}；無效 id ${invalidCount}`,
       `- OpenKodo credits initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
       "",
       "```json",
