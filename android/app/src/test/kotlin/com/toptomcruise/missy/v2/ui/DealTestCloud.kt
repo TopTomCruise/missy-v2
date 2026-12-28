@@ -903,10 +903,7 @@ class DealFakeCloud(
                         (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) && untouched(todo) -> {
                             next = todo.toBuilder()
                                 .setState(TodoState.TODO_STATE_SUGGESTED)
-                                .setAutoState(
-                                    if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED
-                                    else TodoAutoState.TODO_AUTO_STATE_UNDONE,
-                                )
+                                .setAutoState(TodoAutoState.TODO_AUTO_STATE_UNDONE)
                                 .apply { if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) setDealId("").setDealShortName("") }
                                 .setRevision(todo.revision + 1).build()
                             changed = true

@@ -4249,7 +4249,8 @@ class T1Presenter(
             todos = ui.todos.map { todo ->
                 val view = toTodoView(todo, ui.todoActions[todo.todoId] ?: TodoActionAvailability.None)
                 if (d.autoActionsEnabled && todo.state == TodoState.TODO_STATE_SUGGESTED &&
-                    todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED && todo.dealId.isBlank()
+                    (todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED ||
+                        todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE) && todo.dealId.isBlank()
                 ) view.copy(unresolvedAuto = true) else view
             },
             letters = letters,

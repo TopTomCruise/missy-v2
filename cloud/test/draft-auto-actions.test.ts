@@ -423,7 +423,7 @@ describe("會後草稿自動歸案與加入待辦", () => {
       state: "TODO_STATE_SUGGESTED",
     });
     expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.dealId ?? "").toBe("");
-    expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.autoState ?? "TODO_AUTO_STATE_UNSPECIFIED").toBe("TODO_AUTO_STATE_UNSPECIFIED");
+    expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.autoState).toBe(TODO_UNDONE);
     expect((await snapshot(app, context.token, context.dealB.dealId)).todos ?? []).toEqual([]);
 
     // 復原後再重送舊的回答編號：回同一份舊結果，但雲端狀態不再被做回去。
@@ -832,4 +832,56 @@ describe("會後草稿自動歸案與加入待辦", () => {
       autoState: TODO_MODIFIED,
     });
   });
+
+  it("改答商機後仍能逐件復原", async () => {
+    const c = await setup();
+    const app = appWithPlan(planFor(c.dealA.dealId, [{ ...todo("寄報價"), dealId: "" }]));
+    const d = await draft(c, app, "rec_answer_twice");
+    const todoId = d.todos[0]!.todoId;
+    let rev = d.revision;
+    for (const deal of [c.dealA, c.dealB]) {
+      const a = await assignTodoDeal(app, c, d.draftId, rev, todoId, deal.dealId, "cm_answer_" + rev);
+      expect(a.body.receipt.status).toBe(APPLIED);
+      const u = await undoAuto(app, c, d.draftId, a.body.draft.revision, "TODO", { todoId });
+      expect(u.body.receipt.status).toBe(APPLIED);
+      expect(u.body.draft.todos[0]?.dealId ?? "").toBe("");
+      rev = u.body.draft.revision;
+    }
+  });
+
+  it("復原整場甲的歸屬不撤銷獨立歸乙的待辦", async () => {
+    const c = await setup();
+    const app = appWithPlan(planFor(c.dealA.dealId, [
+      { ...todo("五店需求"), dealId: c.dealA.dealId },
+      { ...todo("官網需求"), dealId: c.dealB.dealId },
+    ]));
+    const d = await draft(c, app, "rec_undo_only_a");
+    const u = await undoAuto(app, c, d.draftId, d.revision, "ASSIGNMENT");
+    expect(u.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(app, c.token, c.dealA.dealId)).todos ?? []).toEqual([]);
+    expect((await snapshot(app, c.token, c.dealB.dealId)).todos?.map((t) => t.todoId) ?? []).toEqual([d.todos[1]!.todoId]);
+  });
+
+  it("逐件復原回答後再選整場商機不把它加回", async () => {
+    const c = await setup();
+    const app = appWithPlan(withoutDeal(planFor(undefined, [{ ...todo("寄報價"), dealId: "" }])));
+    const d = await draft(c, app, "rec_undo_then_assign");
+    const todoId = d.todos[0]!.todoId;
+    const a = await assignTodoDeal(app, c, d.draftId, d.revision, todoId, c.dealB.dealId, "cm_answer_once");
+    const u = await undoAuto(app, c, d.draftId, a.body.draft.revision, "TODO", { todoId });
+    expect(u.body.receipt.status).toBe(APPLIED);
+    const m = await assignDraft(app, c, d.draftId, u.body.draft.revision, c.dealA.dealId, "cm_select_whole");
+    expect(m.receipt.status).toBe(APPLIED);
+    expect((await readDraft(app, c.token, d.draftId)).todos[0]?.state).toBe("TODO_STATE_SUGGESTED");
+  });
+
+  it("使用者已指定乙，模型整場和唯一待辦都猜甲時仍以乙為準", async () => {
+    const c = await setup();
+    const app = appWithPlan(planFor(c.dealA.dealId, [{ ...todo("寄出本案報價"), dealId: c.dealA.dealId }]));
+    const d = await draft(c, app, "rec_human_first_explicit", { requestedDealId: c.dealB.dealId });
+    expect(d.dealId).toBe(c.dealB.dealId);
+    expect(d.todos[0]?.dealId).toBe(c.dealB.dealId);
+    expect((await snapshot(app, c.token, c.dealA.dealId)).todos ?? []).toEqual([]);
+  });
+
 });

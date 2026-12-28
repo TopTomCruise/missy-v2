@@ -1830,9 +1830,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 品牌確定且手機帶入的商機屬於本帳號同一品牌才算 HUMAN/CONFIRMED；否則退回模型猜測（票 #435）。
     const confirmedDeal = input.requestedDealId != null && brand.status === DraftAssignmentStatus.CONFIRMED && this.loadDeal(input.requestedDealId)?.brandId === brand.brandId ? input.requestedDealId : null;
     const dealRefs = this.brandDealRefs(brand.brandId);
-    const guess = confirmedDeal ?? resolveModelGuess(dealRefs, input.plan.dealId), suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
+    const modelGuess = resolveModelGuess(dealRefs, input.plan.dealId);
+    const guess = confirmedDeal ?? modelGuess, suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
     const autoAssignment = planCreateAssignmentState(confirmedDeal !== null, guess);
-    const autoTodos = createTodoAutoPlan(this.sql(), guess, dealRefs, input.plan.todos);
+    const autoTodos = createTodoAutoPlan(this.sql(), guess, dealRefs, input.plan.todos, modelGuess);
 
     const createdAt = new Date().toISOString();
     const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>

@@ -6,4 +6,5 @@ export const V38: readonly MigrationStep[] = [
   { addColumn: ["draft", "auto_assignment_state"], sql: "ALTER TABLE draft ADD COLUMN auto_assignment_state INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["todo", "auto_state"], sql: "ALTER TABLE todo ADD COLUMN auto_state INTEGER NOT NULL DEFAULT 0" },
   { addColumn: ["todo", "deal_follows_draft"], sql: "ALTER TABLE todo ADD COLUMN deal_follows_draft INTEGER NOT NULL DEFAULT 1" },
+  { addColumn: ["todo", "auto_base_revision"], sql: "ALTER TABLE todo ADD COLUMN auto_base_revision INTEGER NOT NULL DEFAULT 1" },
 ];

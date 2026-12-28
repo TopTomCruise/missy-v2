@@ -1282,7 +1282,7 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
       );
       const atLatest = migrate(sql);
       const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v36'").one();
-      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft FROM todo WHERE todo_id = 'todo_v36'").one();
+      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v36'").one();
       const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v36'").one();
       sql.exec("DELETE FROM schema_migration WHERE version = 38");
       const rerun = migrate(sql);
@@ -1293,7 +1293,7 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
     expect(result.atLatest).toBe(38);
     expect(result.rerun).toBe(38);
     expect(result.draft).toEqual({ draft_id: "draft_v36", auto_actions_enabled: 0, auto_assignment_state: 0 });
-    expect(result.todo).toEqual({ todo_id: "todo_v36", auto_state: 0, deal_follows_draft: 1 });
+    expect(result.todo).toEqual({ todo_id: "todo_v36", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
     expect(result.job).toEqual({ recording_id: "rec_v36", audio_uploaded_at_ms: 0 });
   });
 
@@ -1317,7 +1317,7 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
       );
       const atLatest = migrate(sql);
       const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v37'").one();
-      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft FROM todo WHERE todo_id = 'todo_v37'").one();
+      const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v37'").one();
       const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v37'").one();
       sql.exec("DELETE FROM schema_migration WHERE version = 38");
       const rerun = migrate(sql);
@@ -1328,7 +1328,7 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
     expect(result.atLatest).toBe(38);
     expect(result.rerun).toBe(38);
     expect(result.draft).toEqual({ draft_id: "draft_v37", auto_actions_enabled: 0, auto_assignment_state: 0 });
-    expect(result.todo).toEqual({ todo_id: "todo_v37", auto_state: 0, deal_follows_draft: 1 });
+    expect(result.todo).toEqual({ todo_id: "todo_v37", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
     expect(result.job).toEqual({ recording_id: "rec_v37", audio_uploaded_at_ms: 1767225600123 });
   });
 });

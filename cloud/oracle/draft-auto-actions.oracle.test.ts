@@ -31,6 +31,7 @@ interface SimTodo {
   readonly snoozedUntil: string | null;
   readonly autoState: number;
   readonly dealId: string | null;
+  readonly dealFollowsDraft?: boolean;
 }
 
 interface SimState {
@@ -94,6 +95,7 @@ function refUndo(state: SimState, scope: number, todoId: string): UndoOutcome {
     if (state.assignment !== 1) return noop("conflict", false);
     let kept = 0;
     const todos = state.todos.map((todo) => {
+      if (todo.dealFollowsDraft === false) return todo;
       if (todo.autoState === 4) {
         kept += 1;
         return todo;
@@ -113,7 +115,7 @@ function refUndo(state: SimState, scope: number, todoId: string): UndoOutcome {
     if ((target.autoState !== 1 && target.autoState !== 4) || !untouched(target)) return noop("conflict", false);
     const todos = state.todos.map((todo, at) =>
       at === index
-        ? { ...todo, state: SUGGESTED, autoState: target.autoState === 4 ? 0 : 2, ...(target.autoState === 4 ? { dealId: null } : {}), revision: todo.revision + 1 }
+        ? { ...todo, state: SUGGESTED, autoState: 2, ...(target.autoState === 4 ? { dealId: null } : {}), revision: todo.revision + 1 }
         : todo,
     );
     return { applied: true, problem: "none", kept: 0, changed: true, state: { ...state, todos } };

@@ -570,7 +570,7 @@ class T15DealJourneyTest {
         awaitPresenter {
             val todo = vault.draft("draft_a").todosList.first { it.todoId == "todo_unresolved" }
             todo.state == TodoState.TODO_STATE_SUGGESTED && todo.dealId.isBlank() &&
-                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED
+                todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE
         }
         waitForTag("draft-auto-unresolved:todo_unresolved")
         assertEquals("復原後商機頁不再看到", 0, api.snapshot(dealB).todosList.count { it.todoId == "todo_unresolved" })

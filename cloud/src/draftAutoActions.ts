@@ -36,6 +36,8 @@ export interface AutoTodoSnapshot {
   readonly autoState: StoredTodoAutoState;
   readonly dealId?: string | null;
   readonly dealFollowsDraft?: boolean;
+  /** 這件待辦最後一次由系統或使用者回答加入時的版次；用來區分之後的人工編輯。 */
+  readonly autoBaseRevision?: number;
 }
 
 export interface AutoUndoInput {
@@ -56,9 +58,14 @@ export interface AutoUndoPlan {
 
 const stateOf = (raw: number): TodoState => raw as TodoState;
 
-/** 使用者還沒動過的自動待辦：剛加入（revision 1、ADDED、沒有稍後時間）。 */
+/** 使用者還沒動過的自動待辦：加入後版次沒再被人工改過、ADDED、沒有稍後時間。 */
 export function untouchedAutoTodo(todo: AutoTodoSnapshot): boolean {
-  return (todo.autoState === 1 || todo.autoState === 4) && todo.state === TodoState.ADDED && todo.revision === 1 && todo.snoozedUntil === null;
+  return (
+    (todo.autoState === 1 || todo.autoState === 4) &&
+    todo.state === TodoState.ADDED &&
+    todo.revision === (todo.autoBaseRevision ?? 1) &&
+    todo.snoozedUntil === null
+  );
 }
 
 /** 使用者說過「以後別推這類」的文字比對：去掉空白與標點、NFKC、忽略大小寫；互相包含算同一類。 */
@@ -100,6 +107,8 @@ export function planCreateTodos(
   validDeals: readonly { readonly dealId: string }[],
   dismissedByDeal: (dealId: string) => readonly string[],
   todos: readonly PlanTodoInput[],
+  /** 模型整場猜的商機（可能被使用者指定的 draftDealId 覆蓋）；跟它一致的待辦算跟隨整場。 */
+  modelDealId: string | null = draftDealId,
 ): readonly PlannedTodo[] {
   const validIds = new Set(validDeals.map((deal) => deal.dealId));
   return todos.map((todo) => {
@@ -113,8 +122,9 @@ export function planCreateTodos(
       target = null;
       follows = true;
     } else {
-      target = explicit;
-      follows = draftDealId === null ? false : explicit === draftDealId;
+      // 先看這件是不是跟著模型整場猜的商機：是的話套用使用者後來的整場選擇，其餘才是真正跨商機。
+      target = modelDealId !== null && explicit === modelDealId ? draftDealId : explicit;
+      follows = draftDealId === null ? false : target === draftDealId;
     }
     if (target === null) return { state: TodoState.SUGGESTED, autoState: 0, dealId: null, dealFollowsDraft: false };
     if (matchesDismissedTodo(todo.text, dismissedByDeal(target))) {
@@ -154,8 +164,8 @@ export function planUndoAuto(input: AutoUndoInput): AutoUndoPlan {
       if (input.assignment === DraftAutoAssignmentState.UNDONE) return same(input.todos);
       if (input.assignment !== DraftAutoAssignmentState.APPLIED) return same(input.todos, 0, false, false, "conflict");
       let keptTodoCount = 0;
-      let changed = true;
       const todos = input.todos.map((todo) => {
+        if (todo.dealFollowsDraft === false) return todo;
         if (todo.autoState === 4) {
           keptTodoCount += 1;
           return todo;
@@ -172,7 +182,7 @@ export function planUndoAuto(input: AutoUndoInput): AutoUndoPlan {
         keptTodoCount += 1;
         return { ...todo, autoState: 3 as StoredTodoAutoState };
       });
-      return { ...same(todos, keptTodoCount, changed), assignment: DraftAutoAssignmentState.UNDONE };
+      return { ...same(todos, keptTodoCount, true), assignment: DraftAutoAssignmentState.UNDONE };
     }
     case DraftAutoUndoScope.TODO: {
       const index = input.todos.findIndex((todo) => todo.todoId === input.todoId);
@@ -185,7 +195,7 @@ export function planUndoAuto(input: AutoUndoInput): AutoUndoPlan {
       next[index] = {
         ...target,
         state: TodoState.SUGGESTED,
-        autoState: (target.autoState === 4 ? 0 : 2) as StoredTodoAutoState,
+        autoState: 2 as StoredTodoAutoState,
         ...(target.autoState === 4 ? { dealId: null } : {}),
         revision: target.revision + 1,
       };
@@ -234,16 +244,20 @@ export function createTodoAutoPlan(
   draftDealId: string | null,
   validDeals: readonly { readonly dealId: string }[],
   todos: readonly PlanTodoInput[],
+  modelDealId: string | null = draftDealId,
 ): readonly PlannedTodo[] {
   const dismissed = dismissedTodosByDeal(sql, null);
   const byDeal = new Map<string, readonly string[]>();
   for (const [dealId, list] of dismissed) byDeal.set(dealId, list.map((item) => item.text));
-  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos);
+  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos, modelDealId);
 }
 
 function loadAutoTodos(sql: SqlExecutor, draftId: string): AutoTodoSnapshot[] {
   return sql
-    .exec("SELECT todo_id, text, state, revision, snoozed_until, auto_state, deal_id, deal_follows_draft FROM todo WHERE draft_id = ? ORDER BY rowid", draftId)
+    .exec(
+      "SELECT todo_id, text, state, revision, snoozed_until, auto_state, deal_id, deal_follows_draft, auto_base_revision FROM todo WHERE draft_id = ? ORDER BY rowid",
+      draftId,
+    )
     .toArray()
     .map((row) => ({
       todoId: maybeText(row, "todo_id") ?? "",
@@ -254,6 +268,7 @@ function loadAutoTodos(sql: SqlExecutor, draftId: string): AutoTodoSnapshot[] {
       autoState: num(row, "auto_state") as StoredTodoAutoState,
       dealId: maybeText(row, "deal_id"),
       dealFollowsDraft: num(row, "deal_follows_draft") !== 0,
+      autoBaseRevision: num(row, "auto_base_revision"),
     }));
 }
 
@@ -329,6 +344,7 @@ export function todoAutoStateMessage(row: unknown): TodoAutoState {
     revision: num(row, "revision"),
     snoozedUntil: maybeText(row, "snoozed_until"),
     autoState: stored,
+    autoBaseRevision: num(row, "auto_base_revision"),
   };
   if (stored === 4) return untouchedAutoTodo(snapshot) ? TodoAutoState.ANSWERED : TodoAutoState.MODIFIED;
   return untouchedAutoTodo(snapshot) ? TodoAutoState.APPLIED : TodoAutoState.MODIFIED;
@@ -384,7 +400,7 @@ export function assignDraftTodoDealResult(host: AssignTodoDealHost): string {
     return host.saveReceipt(assignResultJson(host.staleReceipt(revision), host.draft()));
   }
   const todoRow = host.sql
-    .exec("SELECT todo_id, state FROM todo WHERE todo_id = ? AND draft_id = ?", host.request.todoId, host.draftId)
+    .exec("SELECT todo_id, state, revision FROM todo WHERE todo_id = ? AND draft_id = ?", host.request.todoId, host.draftId)
     .toArray()[0];
   if (todoRow === undefined) throw ApiError.notFound("找不到這張待辦");
   const dealRow = host.sql.exec("SELECT deal_id, brand_id FROM deal WHERE deal_id = ?", host.request.dealId).toArray()[0];
@@ -398,10 +414,11 @@ export function assignDraftTodoDealResult(host: AssignTodoDealHost): string {
   const nextRevision = revision + 1;
   host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
   host.sql.exec(
-    "UPDATE todo SET state = ?, auto_state = ?, deal_id = ?, deal_follows_draft = 0 WHERE todo_id = ?",
+    "UPDATE todo SET state = ?, auto_state = ?, deal_id = ?, deal_follows_draft = 0, auto_base_revision = ? WHERE todo_id = ?",
     TodoState.ADDED,
     4,
     host.request.dealId,
+    num(todoRow, "revision"),
     host.request.todoId,
   );
   return host.saveReceipt(assignResultJson(host.appliedReceipt(nextRevision), host.draft()));
