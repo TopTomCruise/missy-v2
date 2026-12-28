@@ -25,6 +25,7 @@ export type RouteName =
   | "logout_all"
   | "push_device_register"
   | "push_device_revoke"
+  | "push_device_revoke_credential"
   | "segment_put"
   | "call_judgement"
   | "calendar_event_judgements"

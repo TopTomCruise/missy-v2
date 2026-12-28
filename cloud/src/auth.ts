@@ -183,7 +183,7 @@ export async function signSessionToken(
   return `${TOKEN_VERSION}.${body}.${base64UrlEncode(new Uint8Array(signature))}`;
 }
 
-export async function verifySessionToken(secret: string, token: string, nowSeconds: number): Promise<VerifiedSession> {
+async function verifiedClaims(secret: string, token: string): Promise<{ readonly session: VerifiedSession; readonly expiresAtSeconds: number }> {
   assertSigningSecret(secret);
   const parts = token.split(".");
   if (parts.length !== 3 || parts[0] !== TOKEN_VERSION) throw ApiError.unauthorized("session token 格式不正確");
@@ -193,7 +193,6 @@ export async function verifySessionToken(secret: string, token: string, nowSecon
   const key = await hmacKey(secret);
   const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`${TOKEN_VERSION}.${body}`)));
   if (!constantTimeEqual(signature, expected)) throw ApiError.unauthorized("session token 簽章不符");
-
   const payloadBytes = base64UrlDecode(body);
   if (!payloadBytes) throw ApiError.unauthorized("session token 內容格式不正確");
   let claims: unknown;
@@ -206,7 +205,7 @@ export async function verifySessionToken(secret: string, token: string, nowSecon
   const record = claims as Record<string, unknown>;
   const workspaceId = WorkspaceId.parse(record["wid"]);
   if (!workspaceId) throw ApiError.unauthorized("session token 少了有效的 workspace");
-  if (typeof record["exp"] !== "number" || record["exp"] <= nowSeconds) throw ApiError.unauthorized("session token 已過期");
+  if (typeof record["exp"] !== "number") throw ApiError.unauthorized("session token 已過期");
   const deviceId = record["did"] === undefined ? null : DeviceId.parse(record["did"]);
   if (record["did"] !== undefined && !deviceId) throw ApiError.unauthorized("session token 的裝置 id 格式不正確");
   // 舊版簽出的 token 沒有世代欄位：一律視為 0（升級不會把所有登入一起登出）。
@@ -214,7 +213,19 @@ export async function verifySessionToken(secret: string, token: string, nowSecon
   if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0) {
     throw ApiError.unauthorized("session token 的登入世代格式不正確");
   }
-  return VerifiedSession.fromClaims(workspaceId, deviceId, record["exp"], generation);
+  return { session: VerifiedSession.fromClaims(workspaceId, deviceId, record["exp"], generation), expiresAtSeconds: record["exp"] };
+}
+
+export async function verifySessionToken(secret: string, token: string, nowSeconds: number): Promise<VerifiedSession> {
+  const { session, expiresAtSeconds } = await verifiedClaims(secret, token);
+  if (expiresAtSeconds <= nowSeconds) throw ApiError.unauthorized("session token 已過期");
+  return session;
+}
+
+/** 簽章與 claim 都有效但時間已過期：只用來讓舊裝置的推播註銷仍可完成，仍回 401。 */
+export async function verifyExpiredSessionToken(secret: string, token: string, nowSeconds: number): Promise<VerifiedSession | null> {
+  const { session, expiresAtSeconds } = await verifiedClaims(secret, token);
+  return expiresAtSeconds <= nowSeconds ? session : null;
 }
 
 /** 先把 `Bearer` 標頭拆出來，空值一律視為未登入。 */

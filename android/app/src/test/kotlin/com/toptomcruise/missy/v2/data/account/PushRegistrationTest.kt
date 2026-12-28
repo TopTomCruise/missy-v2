@@ -170,7 +170,7 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         app.signedOut()
         app.accounts.awaitPushLeave()
         assertTrue("離線登出至少要嘗試過註銷", jiaCloud.pushUnregisterCalls >= 1)
-        assertEquals(setOf("ws_jia"), session.pendingRevocations.keys)
+        assertTrue("離線登出要留下能力憑證待重試", session.pendingRevokeCredentials.containsKey("ws_jia"))
         assertEquals(NetworkType.CONNECTED, PushRevokeScheduler.request().workSpec.constraints.requiredNetworkType)
 
         // 回到有網路後重開 App（不用登入下一個帳號）：待辦的註銷會自己重送並清掉。
@@ -180,7 +180,7 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         restarted.awaitAccount(null)
         restarted.accounts.awaitPushLeave()
         assertTrue("重開後要再送一次註銷", jiaCloud.pushUnregisterCalls > beforeRestart)
-        assertTrue("重試成功後不該再留待註銷", session.pendingRevocations.isEmpty())
+        assertTrue("重試成功後不該再留待註銷", session.pendingRevokeCredentials.isEmpty())
     }
 
     @Test
@@ -198,5 +198,22 @@ class PushRegistrationTest : AccountSwitchTestBase() {
         val after = queuedProcessing("rec_jia_doorbell")
         assertTrue("REPLACE 會收掉舊的退避工作，不讓新工作排在它後面", after.none { it.id == before.id && it.state == androidx.work.WorkInfo.State.ENQUEUED })
         assertEquals(1, after.count { it.id != before.id && it.state == androidx.work.WorkInfo.State.ENQUEUED })
+    }
+
+    @Test
+    fun `登入過期標記下登出仍用能力憑證註銷，不靠 session`() = runBlocking {
+        val app = launchApp()
+        app.onPushToken("fcm_token_expired_0123456789")
+        app.signIn("ws_jia")
+        app.accounts.awaitPushRegistration()
+        val jiaCloud = cloud("ws_jia").reference.fallback
+        // 模擬登入已過期：能力憑證註銷不需要 session。
+        session.markedExpired = true
+        app.signedOut()
+        app.accounts.awaitPushLeave()
+        assertEquals(1, jiaCloud.pushUnregisterCalls)
+        assertTrue(jiaCloud.pushRevokedCredentials.isNotEmpty())
+        assertTrue(session.pendingRevokeCredentials.isEmpty())
+        assertTrue(session.pendingRevocations.isEmpty())
     }
 }

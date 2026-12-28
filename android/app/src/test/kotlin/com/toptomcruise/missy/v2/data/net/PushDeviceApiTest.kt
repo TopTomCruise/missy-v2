@@ -56,4 +56,16 @@ class PushDeviceApiTest {
         assertEquals("/v1/push/devices", revoke.path)
         assertEquals("Bearer session_token", revoke.getHeader("authorization"))
     }
+
+    @Test
+    fun `憑證註銷不需要 session，帶能力憑證送 POST revoke`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.revokePushDeviceByCredential("prv_ws_test.${"a".repeat(64)}")
+        val revoke = server.takeRequest()
+        assertEquals("POST", revoke.method)
+        assertEquals("/v1/push/devices/revoke", revoke.path)
+        assertEquals(null, revoke.getHeader("authorization"))
+        val body = revoke.body.readUtf8()
+        assertTrue(body.contains("\"revokeToken\":\"prv_ws_test.${"a".repeat(64)}\""), body)
+    }
 }

@@ -28,6 +28,7 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private RegisterPushDeviceResponse() {
+    revokeToken_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -70,6 +71,55 @@ private static final long serialVersionUID = 0L;
     return device_ == null ? com.toptomcruise.missy.v2.PushDeviceRegistration.getDefaultInstance() : device_;
   }
 
+  public static final int REVOKE_TOKEN_FIELD_NUMBER = 2;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object revokeToken_ = "";
+  /**
+   * <pre>
+   * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+   * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+   * </pre>
+   *
+   * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+   * @return The revokeToken.
+   */
+  @java.lang.Override
+  public java.lang.String getRevokeToken() {
+    java.lang.Object ref = revokeToken_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      revokeToken_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+   * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+   * </pre>
+   *
+   * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+   * @return The bytes for revokeToken.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRevokeTokenBytes() {
+    java.lang.Object ref = revokeToken_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      revokeToken_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -87,6 +137,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       output.writeMessage(1, getDevice());
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokeToken_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 2, revokeToken_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -99,6 +152,9 @@ private static final long serialVersionUID = 0L;
     if (((bitField0_ & 0x00000001) != 0)) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(1, getDevice());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(revokeToken_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(2, revokeToken_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -120,6 +176,8 @@ private static final long serialVersionUID = 0L;
       if (!getDevice()
           .equals(other.getDevice())) return false;
     }
+    if (!getRevokeToken()
+        .equals(other.getRevokeToken())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -135,6 +193,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + DEVICE_FIELD_NUMBER;
       hash = (53 * hash) + getDevice().hashCode();
     }
+    hash = (37 * hash) + REVOKE_TOKEN_FIELD_NUMBER;
+    hash = (53 * hash) + getRevokeToken().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -277,6 +337,7 @@ private static final long serialVersionUID = 0L;
         deviceBuilder_.dispose();
         deviceBuilder_ = null;
       }
+      revokeToken_ = "";
       return this;
     }
 
@@ -317,6 +378,9 @@ private static final long serialVersionUID = 0L;
             : deviceBuilder_.build();
         to_bitField0_ |= 0x00000001;
       }
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.revokeToken_ = revokeToken_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -334,6 +398,11 @@ private static final long serialVersionUID = 0L;
       if (other == com.toptomcruise.missy.v2.RegisterPushDeviceResponse.getDefaultInstance()) return this;
       if (other.hasDevice()) {
         mergeDevice(other.getDevice());
+      }
+      if (!other.getRevokeToken().isEmpty()) {
+        revokeToken_ = other.revokeToken_;
+        bitField0_ |= 0x00000002;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -368,6 +437,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 10
+            case 18: {
+              revokeToken_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000002;
+              break;
+            } // case 18
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -504,6 +578,103 @@ private static final long serialVersionUID = 0L;
         device_ = null;
       }
       return deviceBuilder_;
+    }
+
+    private java.lang.Object revokeToken_ = "";
+    /**
+     * <pre>
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * </pre>
+     *
+     * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+     * @return The revokeToken.
+     */
+    public java.lang.String getRevokeToken() {
+      java.lang.Object ref = revokeToken_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        revokeToken_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * </pre>
+     *
+     * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+     * @return The bytes for revokeToken.
+     */
+    public com.google.protobuf.ByteString
+        getRevokeTokenBytes() {
+      java.lang.Object ref = revokeToken_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        revokeToken_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * </pre>
+     *
+     * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+     * @param value The revokeToken to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRevokeToken(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      revokeToken_ = value;
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * </pre>
+     *
+     * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRevokeToken() {
+      revokeToken_ = getDefaultInstance().getRevokeToken();
+      bitField0_ = (bitField0_ & ~0x00000002);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * </pre>
+     *
+     * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+     * @param value The bytes for revokeToken to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRevokeTokenBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      revokeToken_ = value;
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.RegisterPushDeviceResponse)

@@ -38,11 +38,12 @@ async function upload(app: TestApp, token: string, recordingId = RECORDING) {
 }
 
 async function register(app: TestApp, token: string, pushToken: string) {
-  const result = await call<{ device: { workspaceId: string; deviceId: string } }>(app, "PUT", "/v1/push/devices", {
+  const result = await call<{ device: { workspaceId: string; deviceId: string }; revokeToken: string }>(app, "PUT", "/v1/push/devices", {
     token,
     json: { token: pushToken },
   });
   expect(result.status).toBe(200);
+  expect(result.body.revokeToken).toMatch(/^prv_ws[A-Za-z0-9_-]+\.[0-9a-f]{64}$/);
   return result;
 }
 
@@ -350,5 +351,53 @@ describe("草稿完成後 FCM 無內容門鈴（票 #487）", () => {
     expect(push.calls.map((item) => item.token)).toEqual(["fake_invalid"]);
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
     expect(await directory.ownedPushTokens({ workspaceId: WorkspaceId.trust(workspace), tokens: ["fake_old", "fake_invalid"] })).toEqual([]);
+  });
+
+  it("審查回歸：過期登入 DELETE 仍 401，但只註銷該次登記，不再推給已登出的舊裝置", async () => {
+    const w = uniqueWorkspace("ws_expired");
+    const old = await tokenFor(w, "device_old", 30 * 86400);
+    const other = await tokenFor(w, "device_other", 32 * 86400);
+    let now = Date.now();
+    const providers = createFakeProviders();
+    const app = makeApp({ providers, now: () => now });
+    await register(app, old, "fake_logged_out");
+    await register(app, other, "fake_active");
+    now += 31 * 86400000;
+    expect((await call(app, "DELETE", "/v1/push/devices", { token: old })).status).toBe(401);
+    await upload(app, other);
+    await runWorkspaceAlarm(w);
+    expect(providers.push.calls.map((c) => c.token)).toEqual(["fake_active"]);
+  });
+
+  it("審查回歸：舊 session 晚到的 DELETE 不刪同帳號新登記的權杖；舊撤銷憑證也失效", async () => {
+    const w = uniqueWorkspace("ws_relogin");
+    const old = await tokenFor(w, "device_same", 3600);
+    const current = await tokenFor(w, "device_same", 7200);
+    const { app, push } = pushApp();
+    const first = await register(app, old, "fake_same");
+    await register(app, current, "fake_same");
+    expect((await call(app, "DELETE", "/v1/push/devices", { token: old })).status).toBe(204);
+    expect((await call(app, "POST", "/v1/push/devices/revoke", { json: { revokeToken: first.body.revokeToken } })).status).toBe(204);
+    await upload(app, current);
+    await runWorkspaceAlarm(w);
+    expect(push.calls.map((c) => c.token)).toEqual(["fake_same"]);
+  });
+
+  it("能力的撤銷憑證不需要 session：登入過期後仍可註銷自己的登記，且不影響其他裝置", async () => {
+    const w = uniqueWorkspace("ws_cred");
+    const old = await tokenFor(w, "device_old", 30 * 86400);
+    const other = await tokenFor(w, "device_other", 32 * 86400);
+    let now = Date.now();
+    const providers = createFakeProviders();
+    const app = makeApp({ providers, now: () => now });
+    const registered = await register(app, old, "fake_logged_out");
+    await register(app, other, "fake_active");
+    now += 31 * 86400000;
+    expect((await call(app, "POST", "/v1/push/devices/revoke", { json: { revokeToken: registered.body.revokeToken } })).status).toBe(204);
+    // 無效或過期的憑證格式回 204 但沒有作用。
+    expect((await call(app, "POST", "/v1/push/devices/revoke", { json: { revokeToken: "not-a-token" } })).status).toBe(204);
+    await upload(app, other);
+    await runWorkspaceAlarm(w);
+    expect(providers.push.calls.map((c) => c.token)).toEqual(["fake_active"]);
   });
 });

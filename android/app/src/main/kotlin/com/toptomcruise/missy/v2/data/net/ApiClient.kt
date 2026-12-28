@@ -38,6 +38,7 @@ import com.toptomcruise.missy.v2.RewriteLetterRequest
 import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
 import com.toptomcruise.missy.v2.RegisterPushDeviceRequest
 import com.toptomcruise.missy.v2.RegisterPushDeviceResponse
+import com.toptomcruise.missy.v2.RevokePushDeviceRequest
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.Suggestion
@@ -197,6 +198,12 @@ class ApiClient(
 
     override suspend fun unregisterPushDevice(): Unit = withContext(Dispatchers.IO) {
         execute(request("/v1/push/devices").delete())
+        Unit
+    }
+
+    override suspend fun revokePushDeviceByCredential(revokeToken: String): Unit = withContext(Dispatchers.IO) {
+        val body = ProtoJson.write(RevokePushDeviceRequest.newBuilder().setRevokeToken(revokeToken).build())
+        execute(unauthenticated("/v1/push/devices/revoke").post(body.toRequestBody(jsonMedia)), noRedirectHttp)
         Unit
     }
 

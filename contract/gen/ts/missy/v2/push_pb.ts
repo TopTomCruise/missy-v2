@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/push.proto.
  */
 export const file_missy_v2_push: GenFile = /*@__PURE__*/
-  fileDesc("ChNtaXNzeS92Mi9wdXNoLnByb3RvEghtaXNzeS52MiIqChlSZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0Eg0KBXRva2VuGAEgASgJIkEKFlB1c2hEZXZpY2VSZWdpc3RyYXRpb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEhEKCWRldmljZV9pZBgCIAEoCSJOChpSZWdpc3RlclB1c2hEZXZpY2VSZXNwb25zZRIwCgZkZXZpY2UYASABKAsyIC5taXNzeS52Mi5QdXNoRGV2aWNlUmVnaXN0cmF0aW9uIikKDFB1c2hEb29yYmVsbBINCgVldmVudBgBIAEoCRIKCgJpZBgCIAEoCUJtCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQglQdXNoUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
+  fileDesc("ChNtaXNzeS92Mi9wdXNoLnByb3RvEghtaXNzeS52MiIqChlSZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0Eg0KBXRva2VuGAEgASgJIkEKFlB1c2hEZXZpY2VSZWdpc3RyYXRpb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEhEKCWRldmljZV9pZBgCIAEoCSJkChpSZWdpc3RlclB1c2hEZXZpY2VSZXNwb25zZRIwCgZkZXZpY2UYASABKAsyIC5taXNzeS52Mi5QdXNoRGV2aWNlUmVnaXN0cmF0aW9uEhQKDHJldm9rZV90b2tlbhgCIAEoCSIvChdSZXZva2VQdXNoRGV2aWNlUmVxdWVzdBIUCgxyZXZva2VfdG9rZW4YASABKAkiKQoMUHVzaERvb3JiZWxsEg0KBWV2ZW50GAEgASgJEgoKAmlkGAIgASgJQm0KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCVB1c2hQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
 
 /**
  * 裝置推播權杖登記（票 #487）。一個 workspace（帳號）在一台裝置只留最新一個 FCM 權杖；
@@ -62,6 +62,14 @@ export type RegisterPushDeviceResponse = Message<"missy.v2.RegisterPushDeviceRes
    * @generated from field: missy.v2.PushDeviceRegistration device = 1;
    */
   device?: PushDeviceRegistration | undefined;
+
+  /**
+   * 只用來註銷這一次登記的高熵能力憑證（格式 prv_<workspace_id>.<hex>）；
+   * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+   *
+   * @generated from field: string revoke_token = 2;
+   */
+  revokeToken: string;
 };
 
 /**
@@ -70,6 +78,25 @@ export type RegisterPushDeviceResponse = Message<"missy.v2.RegisterPushDeviceRes
  */
 export const RegisterPushDeviceResponseSchema: GenMessage<RegisterPushDeviceResponse> = /*@__PURE__*/
   messageDesc(file_missy_v2_push, 2);
+
+/**
+ * 持本次登記的註銷憑證撤銷（不需要 session，登入過期後仍能註銷自己的權杖）。
+ *
+ * @generated from message missy.v2.RevokePushDeviceRequest
+ */
+export type RevokePushDeviceRequest = Message<"missy.v2.RevokePushDeviceRequest"> & {
+  /**
+   * @generated from field: string revoke_token = 1;
+   */
+  revokeToken: string;
+};
+
+/**
+ * Describes the message missy.v2.RevokePushDeviceRequest.
+ * Use `create(RevokePushDeviceRequestSchema)` to create a new message.
+ */
+export const RevokePushDeviceRequestSchema: GenMessage<RevokePushDeviceRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_push, 3);
 
 /**
  * 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號
@@ -95,5 +122,5 @@ export type PushDoorbell = Message<"missy.v2.PushDoorbell"> & {
  * Use `create(PushDoorbellSchema)` to create a new message.
  */
 export const PushDoorbellSchema: GenMessage<PushDoorbell> = /*@__PURE__*/
-  messageDesc(file_missy_v2_push, 3);
+  messageDesc(file_missy_v2_push, 4);
 

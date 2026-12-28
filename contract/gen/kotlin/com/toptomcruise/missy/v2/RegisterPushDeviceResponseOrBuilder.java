@@ -24,4 +24,26 @@ public interface RegisterPushDeviceResponseOrBuilder extends
    * <code>.missy.v2.PushDeviceRegistration device = 1 [json_name = "device"];</code>
    */
   com.toptomcruise.missy.v2.PushDeviceRegistrationOrBuilder getDeviceOrBuilder();
+
+  /**
+   * <pre>
+   * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+   * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+   * </pre>
+   *
+   * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+   * @return The revokeToken.
+   */
+  java.lang.String getRevokeToken();
+  /**
+   * <pre>
+   * 只用來註銷這一次登記的高熵能力憑證（格式 prv_&lt;workspace_id&gt;.&lt;hex&gt;）；
+   * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+   * </pre>
+   *
+   * <code>string revoke_token = 2 [json_name = "revokeToken"];</code>
+   * @return The bytes for revokeToken.
+   */
+  com.google.protobuf.ByteString
+      getRevokeTokenBytes();
 }

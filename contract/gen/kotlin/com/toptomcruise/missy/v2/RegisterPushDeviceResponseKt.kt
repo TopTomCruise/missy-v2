@@ -54,6 +54,33 @@ public object RegisterPushDeviceResponseKt {
 
     public val RegisterPushDeviceResponseKt.Dsl.deviceOrNull: com.toptomcruise.missy.v2.PushDeviceRegistration?
       get() = _builder.deviceOrNull
+
+    /**
+     * ```
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_<workspace_id>.<hex>）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * ```
+     *
+     * `string revoke_token = 2 [json_name = "revokeToken"];`
+     */
+    public var revokeToken: kotlin.String
+      @kotlin.jvm.JvmName("getRevokeToken")
+        get() = _builder.revokeToken
+      @kotlin.jvm.JvmName("setRevokeToken")
+        set(value) {
+        _builder.revokeToken = value
+      }
+    /**
+     * ```
+     * 只用來註銷這一次登記的高熵能力憑證（格式 prv_<workspace_id>.<hex>）；
+     * 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
+     * ```
+     *
+     * `string revoke_token = 2 [json_name = "revokeToken"];`
+     */
+    public fun clearRevokeToken() {
+      _builder.clearRevokeToken()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

@@ -59,6 +59,11 @@ const PUBLIC_ROUTES: readonly { readonly method: string; readonly path: string; 
     path: "/v1/auth/google",
     why: "Google 登入端點：以 Google ID token 證明身分，拿到 Missy session 之前本來就沒有 session。",
   },
+  {
+    method: "POST",
+    path: "/v1/push/devices/revoke",
+    why: "推播登記時發的一次性能力憑證：只能撤銷該次登記，不讀業務資料；登入過期時也要能註銷自己的推播權杖。",
+  },
 ];
 
 /** 路由參數的具體值：格式合法，讓「不是 401」只可能來自這條路由自己。 */

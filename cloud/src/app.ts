@@ -104,7 +104,7 @@ import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
-import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
+import { registerPushDeviceRoute, revokeExpiredPushSession, revokePushDeviceByCredentialRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
 
 type AppEnv = {
@@ -191,7 +191,7 @@ const DEV_WORKSPACE_PREFIX = "ws_dev_";
  * 不扣配額、不外呼）。`test/auth-first.test.ts` 用同一份清單做排除，而且每一條都要寫下理由；
  * 兩邊一起改，才可能讓一條新路徑變成免驗登入。
  */
-export const PUBLIC_PATHS: readonly string[] = ["/v1/dev/session", "/v1/auth/google"];
+export const PUBLIC_PATHS: readonly string[] = ["/v1/dev/session", "/v1/auth/google", "/v1/push/devices/revoke"];
 
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -374,7 +374,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }
     const token = requireBearerToken(c.req.header("authorization") ?? null);
     const nowSeconds = Math.floor(deps.now() / 1000);
-    const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds);
+    let verified: Awaited<ReturnType<typeof verifySessionToken>>;
+    try { verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds); } catch (error) {
+      if (path === "/v1/push/devices" && c.req.method === "DELETE") await revokeExpiredPushSession({ secret: c.env.DEV_TOKEN_SECRET, authorization: c.req.header("authorization"), nowSeconds, stubFor: (workspaceId) => workspaceObject(c, workspaceId) });
+      throw error;
+    }
     const ctx = contextFrom(verified);
     c.set("ctx", ctx);
     if (deps.providers !== undefined) setProviderOverride(ctx.workspaceId, deps.providers);
@@ -552,9 +556,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await durableObject(c).revokeAllSessions(workspace(c));
     return new Response(null, { status: 204 });
   });
-
-  registerRoute(app, { method: "PUT", path: "/v1/push/devices", name: "push_device_register" }, (c) => registerPushDeviceRoute(c, durableObject(c), workspace(c)));
-  registerRoute(app, { method: "DELETE", path: "/v1/push/devices", name: "push_device_revoke" }, (c) => revokePushDeviceRoute(durableObject(c), workspace(c)));
+  registerRoute(app, { method: "PUT", path: "/v1/push/devices", name: "push_device_register" }, (c) => registerPushDeviceRoute(c, durableObject(c), workspace(c), c.req.header("authorization")));
+  registerRoute(app, { method: "DELETE", path: "/v1/push/devices", name: "push_device_revoke" }, (c) => revokePushDeviceRoute(durableObject(c), workspace(c), c.req.header("authorization")));
+  registerRoute(app, { method: "POST", path: "/v1/push/devices/revoke", name: "push_device_revoke_credential" }, (c) => revokePushDeviceByCredentialRoute(c, (workspaceId) => workspaceObject(c, workspaceId)));
 
   // ---------------------------------------------------------------- 連接 Gmail
 
@@ -713,7 +717,6 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await stub.clearGmailConnection(ctx);
     return jsonResponse(gmailStatusJson(null), 200);
   });
-
   // ---------------------------------------------------------------- 分段上傳轉逐字稿
 
   registerRoute(app, { method: "PUT", path: "/v1/recordings/:recordingId/segments/:index", name: "segment_put" }, async (c) => {
