@@ -600,11 +600,11 @@
             "deal_id": "deal_qinghe_member"
           },
           {
-            "contains": "高雄店面",
+            "contains": "店面清單",
             "deal_id": "deal_qinghe_kaohsiung"
           },
           {
-            "contains": "會議時間",
+            "contains": "確認會員",
             "deal_id": null
           }
         ],
