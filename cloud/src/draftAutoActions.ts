@@ -5,9 +5,16 @@
  */
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 
-import { DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema, type UndoDraftAutoActions } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
-export { UndoDraftAutoActionsSchema };
-import { DraftAutoAssignmentState, DraftSchema } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import {
+  AssignDraftTodoDealResultSchema,
+  DraftAutoUndoScope,
+  UndoDraftAutoActionsResultSchema,
+  UndoDraftAutoActionsSchema,
+  type AssignDraftTodoDeal,
+  type UndoDraftAutoActions,
+} from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
+export { UndoDraftAutoActionsSchema, AssignDraftTodoDealSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
+import { DraftAutoAssignmentState, DraftSchema, type Draft } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import type { Receipt } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import type { MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { TodoAutoState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
@@ -16,8 +23,8 @@ import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
-/** 資料庫裡存的待辦自動狀態：0 不是、1 自動加入、2 已復原或依規則不加、3 全部復原時留下。 */
-export type StoredTodoAutoState = 0 | 1 | 2 | 3;
+/** 資料庫裡存的待辦自動狀態：0 不是、1 自動加入、2 已復原或依規則不加、3 復原時留下、4 使用者回答後加入。 */
+export type StoredTodoAutoState = 0 | 1 | 2 | 3 | 4;
 export type StoredAssignmentAutoState = 0 | 1 | 2 | 3;
 
 export interface AutoTodoSnapshot {
@@ -51,7 +58,7 @@ const stateOf = (raw: number): TodoState => raw as TodoState;
 
 /** 使用者還沒動過的自動待辦：剛加入（revision 1、ADDED、沒有稍後時間）。 */
 export function untouchedAutoTodo(todo: AutoTodoSnapshot): boolean {
-  return todo.autoState === 1 && todo.state === TodoState.ADDED && todo.revision === 1 && todo.snoozedUntil === null;
+  return (todo.autoState === 1 || todo.autoState === 4) && todo.state === TodoState.ADDED && todo.revision === 1 && todo.snoozedUntil === null;
 }
 
 /** 使用者說過「以後別推這類」的文字比對：去掉空白與標點、NFKC、忽略大小寫；互相包含算同一類。 */
@@ -144,21 +151,44 @@ export function planUndoAuto(input: AutoUndoInput): AutoUndoPlan {
   });
   switch (input.scope) {
     case DraftAutoUndoScope.ASSIGNMENT: {
-      if (input.assignment === DraftAutoAssignmentState.APPLIED) {
-        return { ...same(input.todos, 0, true), assignment: DraftAutoAssignmentState.UNDONE };
-      }
       if (input.assignment === DraftAutoAssignmentState.UNDONE) return same(input.todos);
-      return same(input.todos, 0, false, false, "conflict");
+      if (input.assignment !== DraftAutoAssignmentState.APPLIED) return same(input.todos, 0, false, false, "conflict");
+      let keptTodoCount = 0;
+      let changed = true;
+      const todos = input.todos.map((todo) => {
+        if (todo.autoState === 4) {
+          keptTodoCount += 1;
+          return todo;
+        }
+        if (todo.autoState !== 1) return todo;
+        if (untouchedAutoTodo(todo)) {
+          return {
+            ...todo,
+            state: TodoState.SUGGESTED,
+            autoState: 2 as StoredTodoAutoState,
+            revision: todo.revision + 1,
+          };
+        }
+        keptTodoCount += 1;
+        return { ...todo, autoState: 3 as StoredTodoAutoState };
+      });
+      return { ...same(todos, keptTodoCount, changed), assignment: DraftAutoAssignmentState.UNDONE };
     }
     case DraftAutoUndoScope.TODO: {
       const index = input.todos.findIndex((todo) => todo.todoId === input.todoId);
       if (index < 0) return same(input.todos, 0, false, false, "not_found");
       const target = input.todos[index]!;
       if (target.autoState === 2 || target.autoState === 3) return same(input.todos);
-      if (target.autoState !== 1) return same(input.todos, 0, false, false, "conflict");
+      if (target.autoState !== 1 && target.autoState !== 4) return same(input.todos, 0, false, false, "conflict");
       if (!untouchedAutoTodo(target)) return same(input.todos, 0, false, false, "conflict");
       const next = [...input.todos];
-      next[index] = { ...target, state: TodoState.SUGGESTED, autoState: 2, revision: target.revision + 1 };
+      next[index] = {
+        ...target,
+        state: TodoState.SUGGESTED,
+        autoState: (target.autoState === 4 ? 0 : 2) as StoredTodoAutoState,
+        ...(target.autoState === 4 ? { dealId: null } : {}),
+        revision: target.revision + 1,
+      };
       return same(next, 0, true);
     }
     case DraftAutoUndoScope.ALL: {
@@ -170,10 +200,20 @@ export function planUndoAuto(input: AutoUndoInput): AutoUndoPlan {
       }
       let keptTodoCount = 0;
       const todos = input.todos.map((todo) => {
+        if (todo.autoState === 4) {
+          changed = true;
+          keptTodoCount += 1;
+          return { ...todo, autoState: 3 as StoredTodoAutoState };
+        }
         if (todo.autoState !== 1) return todo;
         changed = true;
         if (untouchedAutoTodo(todo)) {
-          return { ...todo, state: TodoState.SUGGESTED, autoState: 2 as StoredTodoAutoState, revision: todo.revision + 1 };
+          return {
+            ...todo,
+            state: TodoState.SUGGESTED,
+            autoState: 2 as StoredTodoAutoState,
+            revision: todo.revision + 1,
+          };
         }
         keptTodoCount += 1;
         return { ...todo, autoState: 3 as StoredTodoAutoState };
@@ -257,11 +297,19 @@ export function undoDraftAutoActions(sql: SqlExecutor, draftId: string, scope: D
   for (let index = 0; index < current.length; index += 1) {
     const before = current[index]!;
     const after = plan.todos[index]!;
-    if (before.state === after.state && before.autoState === after.autoState && before.revision === after.revision) continue;
+    if (
+      before.state === after.state &&
+      before.autoState === after.autoState &&
+      before.revision === after.revision &&
+      (before.dealId ?? null) === (after.dealId ?? null)
+    ) {
+      continue;
+    }
     sql.exec(
-      "UPDATE todo SET state = ?, auto_state = ?, revision = ? WHERE todo_id = ?",
+      "UPDATE todo SET state = ?, auto_state = ?, deal_id = ?, revision = ? WHERE todo_id = ?",
       after.state,
       after.autoState,
+      after.dealId ?? null,
       after.revision,
       after.todoId,
     );
@@ -273,7 +321,7 @@ export function todoAutoStateMessage(row: unknown): TodoAutoState {
   const stored = num(row, "auto_state") as StoredTodoAutoState;
   if (stored === 2) return TodoAutoState.UNDONE;
   if (stored === 3) return TodoAutoState.KEPT;
-  if (stored !== 1) return TodoAutoState.UNSPECIFIED;
+  if (stored !== 1 && stored !== 4) return TodoAutoState.UNSPECIFIED;
   const snapshot: AutoTodoSnapshot = {
     todoId: maybeText(row, "todo_id") ?? "",
     text: maybeText(row, "text") ?? "",
@@ -282,6 +330,7 @@ export function todoAutoStateMessage(row: unknown): TodoAutoState {
     snoozedUntil: maybeText(row, "snoozed_until"),
     autoState: stored,
   };
+  if (stored === 4) return untouchedAutoTodo(snapshot) ? TodoAutoState.ANSWERED : TodoAutoState.MODIFIED;
   return untouchedAutoTodo(snapshot) ? TodoAutoState.APPLIED : TodoAutoState.MODIFIED;
 }
 
@@ -308,6 +357,54 @@ function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: numb
     keptTodoCount,
   });
   return JSON.stringify(toJson(UndoDraftAutoActionsResultSchema, result));
+}
+
+export interface AssignTodoDealHost {
+  readonly sql: SqlExecutor;
+  readonly draftId: string;
+  readonly mutation: MutationRef;
+  readonly request: AssignDraftTodoDeal;
+  readonly appliedReceipt: (revision: number) => Receipt;
+  readonly staleReceipt: (revision: number) => Receipt;
+  readonly draft: () => Draft;
+  readonly saveReceipt: (json: string) => string;
+}
+
+function assignResultJson(receipt: Receipt, draft: Draft): string {
+  const result = create(AssignDraftTodoDealResultSchema, { receipt, draft });
+  return JSON.stringify(toJson(AssignDraftTodoDealResultSchema, result));
+}
+
+/** 使用者回答某件分不出商機的待辦：歸到選定的商機並直接加入；可用單項復原反轉。 */
+export function assignDraftTodoDealResult(host: AssignTodoDealHost): string {
+  const draftRow = host.sql.exec("SELECT revision, brand_id FROM draft WHERE draft_id = ?", host.draftId).toArray()[0];
+  if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
+  const revision = num(draftRow, "revision");
+  if (host.mutation.baseRevision !== BigInt(revision)) {
+    return host.saveReceipt(assignResultJson(host.staleReceipt(revision), host.draft()));
+  }
+  const todoRow = host.sql
+    .exec("SELECT todo_id, state FROM todo WHERE todo_id = ? AND draft_id = ?", host.request.todoId, host.draftId)
+    .toArray()[0];
+  if (todoRow === undefined) throw ApiError.notFound("找不到這張待辦");
+  const dealRow = host.sql.exec("SELECT deal_id, brand_id FROM deal WHERE deal_id = ?", host.request.dealId).toArray()[0];
+  if (dealRow === undefined) throw ApiError.notFound("找不到這個商機");
+  if (maybeText(dealRow, "brand_id") !== maybeText(draftRow, "brand_id")) {
+    throw ApiError.badRequest("這個商機不屬於這份草稿的品牌");
+  }
+  if (num(todoRow, "state") !== TodoState.SUGGESTED) {
+    return host.saveReceipt(assignResultJson(host.staleReceipt(revision), host.draft()));
+  }
+  const nextRevision = revision + 1;
+  host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
+  host.sql.exec(
+    "UPDATE todo SET state = ?, auto_state = ?, deal_id = ?, deal_follows_draft = 0 WHERE todo_id = ?",
+    TodoState.ADDED,
+    4,
+    host.request.dealId,
+    host.request.todoId,
+  );
+  return host.saveReceipt(assignResultJson(host.appliedReceipt(nextRevision), host.draft()));
 }
 
 /** WorkspaceDO 的復原端點主體：版本鎖、交易內寫入與回執都在這裡收斂成同一份。 */

@@ -36,6 +36,16 @@ public final class DraftAutoProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_UndoDraftAutoActionsResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_AssignDraftTodoDeal_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_AssignDraftTodoDeal_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_AssignDraftTodoDealResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_AssignDraftTodoDealResult_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -54,14 +64,20 @@ public final class DraftAutoProto {
       "\n\032UndoDraftAutoActionsResult\022+\n\007receipt\030" +
       "\001 \001(\0132\021.missy.v2.ReceiptR\007receipt\022%\n\005dra" +
       "ft\030\002 \001(\0132\017.missy.v2.DraftR\005draft\022&\n\017kept" +
-      "_todo_count\030\003 \001(\005R\rkeptTodoCount*\240\001\n\022Dra" +
-      "ftAutoUndoScope\022%\n!DRAFT_AUTO_UNDO_SCOPE" +
-      "_UNSPECIFIED\020\000\022$\n DRAFT_AUTO_UNDO_SCOPE_" +
-      "ASSIGNMENT\020\001\022\036\n\032DRAFT_AUTO_UNDO_SCOPE_TO" +
-      "DO\020\002\022\035\n\031DRAFT_AUTO_UNDO_SCOPE_ALL\020\003Bl\n\031c" +
-      "om.toptomcruise.missy.v2B\016DraftAutoProto" +
-      "P\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V" +
-      "2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "_todo_count\030\003 \001(\005R\rkeptTodoCount\"z\n\023Assi" +
+      "gnDraftTodoDeal\0221\n\010mutation\030\001 \001(\0132\025.miss" +
+      "y.v2.MutationRefR\010mutation\022\027\n\007todo_id\030\002 " +
+      "\001(\tR\006todoId\022\027\n\007deal_id\030\003 \001(\tR\006dealId\"o\n\031" +
+      "AssignDraftTodoDealResult\022+\n\007receipt\030\001 \001" +
+      "(\0132\021.missy.v2.ReceiptR\007receipt\022%\n\005draft\030" +
+      "\002 \001(\0132\017.missy.v2.DraftR\005draft*\240\001\n\022DraftA" +
+      "utoUndoScope\022%\n!DRAFT_AUTO_UNDO_SCOPE_UN" +
+      "SPECIFIED\020\000\022$\n DRAFT_AUTO_UNDO_SCOPE_ASS" +
+      "IGNMENT\020\001\022\036\n\032DRAFT_AUTO_UNDO_SCOPE_TODO\020" +
+      "\002\022\035\n\031DRAFT_AUTO_UNDO_SCOPE_ALL\020\003Bl\n\031com." +
+      "toptomcruise.missy.v2B\016DraftAutoProtoP\001\242" +
+      "\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\G" +
+      "PBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -81,6 +97,18 @@ public final class DraftAutoProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoDraftAutoActionsResult_descriptor,
         new java.lang.String[] { "Receipt", "Draft", "KeptTodoCount", });
+    internal_static_missy_v2_AssignDraftTodoDeal_descriptor =
+      getDescriptor().getMessageTypes().get(2);
+    internal_static_missy_v2_AssignDraftTodoDeal_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_AssignDraftTodoDeal_descriptor,
+        new java.lang.String[] { "Mutation", "TodoId", "DealId", });
+    internal_static_missy_v2_AssignDraftTodoDealResult_descriptor =
+      getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_AssignDraftTodoDealResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_AssignDraftTodoDealResult_descriptor,
+        new java.lang.String[] { "Receipt", "Draft", });
     descriptor.resolveAllFeaturesImmutable();
     com.toptomcruise.missy.v2.DraftProto.getDescriptor();
     com.toptomcruise.missy.v2.MutationProto.getDescriptor();

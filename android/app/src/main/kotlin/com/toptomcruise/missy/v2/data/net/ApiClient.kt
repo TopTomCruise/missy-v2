@@ -17,6 +17,7 @@ import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.TodoMutationResult
 import com.toptomcruise.missy.v2.UndoCreateDealNoteResult
 import com.toptomcruise.missy.v2.UndoCreateTodoResult
+import com.toptomcruise.missy.v2.AssignDraftTodoDealResult
 import com.toptomcruise.missy.v2.UndoDraftAutoActionsResult
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
@@ -512,6 +513,9 @@ class ApiClient(
 
     override suspend fun undoDraftAutoActions(draftId: String, bodyJson: String): UndoDraftAutoActionsResult =
         postNewer("/v1/drafts/$draftId/auto-actions/undo", bodyJson, "這個版本的雲端還不能復原", UndoDraftAutoActionsResult.newBuilder()).build()
+
+    override suspend fun assignDraftTodoDeal(draftId: String, bodyJson: String): AssignDraftTodoDealResult =
+        postNewer("/v1/drafts/$draftId/auto-actions/assign", bodyJson, "這個版本的雲端還不能加入待辦", AssignDraftTodoDealResult.newBuilder()).build()
 
     override suspend fun workspaceDeals(): WorkspaceDeals = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/deals").get())

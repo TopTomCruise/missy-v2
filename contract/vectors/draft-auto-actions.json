@@ -130,7 +130,8 @@
     "undo_scope_all": 3,
     "legacy_ignores_new_fields": true,
     "old_app_keeps_assignment_status": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
-    "old_app_todo_state": "TODO_STATE_ADDED"
+    "old_app_todo_state": "TODO_STATE_ADDED",
+    "todo_answered": 5
   },
   "multi_deal_draft": {
     "workspaceId": "ws_qinghe",
@@ -209,5 +210,57 @@
         "quickReplies": []
       }
     ]
+  },
+  "assign_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_auto_answer_1",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "todo_id": "todo_qinghe_20261211_1",
+    "deal_id": "deal_qinghe_web"
+  },
+  "assign_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_auto_answer_1",
+        "entityId": "draft_qinghe_20261211",
+        "baseRevision": "1"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "2",
+      "appliedAt": "2026-12-11T06:00:00Z"
+    },
+    "draft": {
+      "workspaceId": "ws_qinghe",
+      "draftId": "draft_qinghe_20261211",
+      "recordingId": "rec_qinghe_20261211",
+      "revision": "2",
+      "brandId": "brand_qinghe",
+      "brandDisplayName": "晴禾選品",
+      "brandAssignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+      "brandAssignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+      "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_UNASSIGNED",
+      "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED",
+      "autoAssignmentState": "DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED",
+      "todos": [
+        {
+          "workspaceId": "ws_qinghe",
+          "todoId": "todo_qinghe_20261211_1",
+          "draftId": "draft_qinghe_20261211",
+          "text": "寄官網改版報價",
+          "state": "TODO_STATE_ADDED",
+          "autoState": "TODO_AUTO_STATE_ANSWERED",
+          "dealId": "deal_qinghe_web",
+          "dealShortName": "品牌官網改版",
+          "revision": "1",
+          "acceptsInput": false,
+          "quickReplies": []
+        }
+      ]
+    }
   }
 }

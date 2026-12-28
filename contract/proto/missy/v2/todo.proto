@@ -53,6 +53,7 @@ enum TodoAutoState {
   TODO_AUTO_STATE_MODIFIED = 2; // Missy 自動加入，使用者改過；全部復原時留下
   TODO_AUTO_STATE_UNDONE = 3; // 已復原或依規則不加，維持待決
   TODO_AUTO_STATE_KEPT = 4; // 全部復原後留下（使用者動過）
+  TODO_AUTO_STATE_ANSWERED = 5; // 使用者在草稿回答「這件是哪個商機」後加入；可單項復原
 }
 
 message TodoCard {

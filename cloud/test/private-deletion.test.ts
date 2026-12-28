@@ -649,6 +649,43 @@ describe("一般草稿刪除：只刪草稿與未確認內容，保留已處理�
     expect(facts[0]?.source).toBeUndefined();
   });
 
+  it("刪草稿清掉回答商機的回執與內容，不再從舊回執或商機頁看到", async () => {
+    const ws = uniqueWorkspace();
+    const token = await tokenFor(ws);
+    const deal = await newDeal(token, ws);
+    const base = privatePlan(deal.dealId);
+    const plan: DraftPlan = { ...base, todos: [{ ...base.todos[0]!, text: `${SECRET}分不出商機`, dealId: "" }] };
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+    const draft = await createDraft(app, token, "rec_answer_cleanup");
+    const unresolved = draft.todos[0]!;
+    const answered = await call<{ receipt: ReceiptJson; draft: DraftJson }>(
+      app,
+      "POST",
+      `/v1/drafts/${draft.draftId}/auto-actions/assign`,
+      {
+        token,
+        json: {
+          mutation: mutation(ws, draft.draftId, "cm_answer_cleanup", draft.revision),
+          todo_id: unresolved.todoId,
+          deal_id: deal.dealId,
+        },
+      },
+    );
+    expect(answered.status).toBe(200);
+    expect(answered.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(answered.body.draft.todos[0]?.state).toBe("TODO_STATE_ADDED");
+
+    expect((await deletePrivate(token, ws, "rec_answer_cleanup", "privdel_answer_cleanup")).status).toBe(200);
+    expect(await draftStatus(token, draft.draftId)).toBe(404);
+    expect((await snapshotOf(token, deal.dealId)).todos ?? []).toEqual([]);
+    expect(await storageContains(ws, SECRET)).toBe(false);
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(ws));
+    const remaining = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql.exec("SELECT COUNT(*) AS n FROM receipt WHERE client_mutation_id = ?", "cm_answer_cleanup").one(),
+    );
+    expect(remaining).toEqual({ n: 0 });
+  });
+
   it("刪草稿刪掉未確認的客戶希望、草稿摘要、待查與信稿", async () => {
     const ws = uniqueWorkspace();
     const token = await tokenFor(ws);

@@ -39,7 +39,7 @@ import {
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftAutoAssignmentState, DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
 import { TodoAutoState } from "../gen/ts/missy/v2/todo_pb.js";
-import { DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../gen/ts/missy/v2/draft_auto_pb.js";
+import { AssignDraftTodoDealResultSchema, AssignDraftTodoDealSchema, DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealSchema,
   DraftAssignmentSource,
@@ -1166,6 +1166,7 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   assert.equal(TodoAutoState.MODIFIED, expect["todo_modified"]);
   assert.equal(TodoAutoState.UNDONE, expect["todo_undone"]);
   assert.equal(TodoAutoState.KEPT, expect["todo_kept"]);
+  assert.equal(TodoAutoState.ANSWERED, expect["todo_answered"]);
 
   // 舊版 App 的 ProtoJson ignoringUnknownFields：不認得的新欄位忽略，舊欄位照常讀到。
   const legacy = fromJson(DraftSchema, vector.legacy_draft);
@@ -1216,4 +1217,13 @@ test("會後草稿自動歸案與加入待辦：新欄位 additive，舊版仍�
   assert.equal(brandOnly.brandDisplayName, "晴禾選品");
   assert.equal(brandOnly.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
   assert.equal(brandOnly.assignmentStatus, DraftAssignmentStatus.UNASSIGNED);
+
+  const assignRequest = fromJson(AssignDraftTodoDealSchema, vector.assign_request);
+  assert.equal(assignRequest.todoId, "todo_qinghe_20261211_1");
+  assert.equal(assignRequest.dealId, "deal_qinghe_web");
+  const assignResult = fromJson(AssignDraftTodoDealResultSchema, vector.assign_result);
+  assert.equal(assignResult.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(assignResult.draft?.todos[0]?.autoState, TodoAutoState.ANSWERED);
+  assert.equal(assignResult.draft?.todos[0]?.dealId, "deal_qinghe_web");
+  assert.equal(assignResult.draft?.todos[0]?.dealShortName, "品牌官網改版");
 });

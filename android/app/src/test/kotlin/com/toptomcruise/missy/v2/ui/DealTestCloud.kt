@@ -3,6 +3,8 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.AssignDraftTodoDeal
+import com.toptomcruise.missy.v2.AssignDraftTodoDealResult
 import com.toptomcruise.missy.v2.DraftAutoAssignmentState
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.TodoAutoState
@@ -116,6 +118,11 @@ class DealFakeCloud(
     val undoAutoCalls = mutableListOf<UndoAutoCall>()
     private val undoAutoReceipts = mutableMapOf<String, UndoDraftAutoActionsResult>()
     var dropNextUndoAutoResponse = false
+    data class AssignTodoDealCall(val draftId: String, val clientMutationId: String, val baseRevision: Long, val todoId: String, val dealId: String, val bodyJson: String)
+    val assignTodoDealCalls = mutableListOf<AssignTodoDealCall>()
+    private val assignTodoDealReceipts = mutableMapOf<String, AssignDraftTodoDealResult>()
+    var dropNextAssignTodoDealResponse = false
+    var assignTodoDealGate: CompletableDeferred<Unit>? = null
     val brandAssignCalls = mutableListOf<BrandAssignCall>()
     val appliedBrandAssignments = mutableListOf<String>()
     /** 接下來這幾次改選品牌要先拋的錯（重試、被拒、放棄）；用完就回到正常行為。 */
@@ -797,7 +804,16 @@ class DealFakeCloud(
         }
         val todos = mutableListOf<TodoCard>()
         todos += dealTodos[dealId].orEmpty()
-        for (id in draftIds) todos += serverDrafts[id]!!.todosList
+        for (draft in serverDrafts.values) {
+            todos += draft.todosList.filter { todo ->
+                val undoneSuggestion = todo.state == TodoState.TODO_STATE_SUGGESTED &&
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_UNDONE
+                !undoneSuggestion && (todo.dealId == dealId ||
+                    (todo.dealId.isBlank() && draft.dealId == dealId &&
+                        todo.autoState == TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED &&
+                        draft.autoAssignmentState == DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED))
+            }
+        }
         return DealSnapshot.newBuilder()
             .setWorkspaceId(deal.workspaceId)
             .setDeal(deal)
@@ -876,26 +892,66 @@ class DealFakeCloud(
         var changed = false
         var kept = 0
         var conflict = false
+        fun untouched(todo: TodoCard): Boolean =
+            (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) &&
+                todo.state == TodoState.TODO_STATE_ADDED && todo.revision == 1L && !todo.hasSnoozedUntil()
         val todos = draft.todosList.map { todo ->
             var next = todo
             when (body.scope) {
                 DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_TODO -> if (todo.todoId == body.todoId) {
                     when {
-                        todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED && todo.state == TodoState.TODO_STATE_ADDED && todo.revision == 1L && !todo.hasSnoozedUntil() -> {
-                            next = todo.toBuilder().setState(TodoState.TODO_STATE_SUGGESTED).setAutoState(TodoAutoState.TODO_AUTO_STATE_UNDONE).setRevision(todo.revision + 1).build()
+                        (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) && untouched(todo) -> {
+                            next = todo.toBuilder()
+                                .setState(TodoState.TODO_STATE_SUGGESTED)
+                                .setAutoState(
+                                    if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED
+                                    else TodoAutoState.TODO_AUTO_STATE_UNDONE,
+                                )
+                                .apply { if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED) setDealId("").setDealShortName("") }
+                                .setRevision(todo.revision + 1).build()
                             changed = true
                         }
                         todo.autoState == TodoAutoState.TODO_AUTO_STATE_UNDONE || todo.autoState == TodoAutoState.TODO_AUTO_STATE_KEPT -> Unit
                         else -> conflict = true
                     }
                 }
-                DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL -> if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_MODIFIED) {
-                    changed = true
-                    if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED && todo.state == TodoState.TODO_STATE_ADDED && todo.revision == 1L && !todo.hasSnoozedUntil()) {
-                        next = todo.toBuilder().setState(TodoState.TODO_STATE_SUGGESTED).setAutoState(TodoAutoState.TODO_AUTO_STATE_UNDONE).setRevision(todo.revision + 1).build()
-                    } else {
+                DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT -> when {
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED -> kept += 1
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_MODIFIED -> {
+                        changed = true
                         kept += 1
                         next = todo.toBuilder().setAutoState(TodoAutoState.TODO_AUTO_STATE_KEPT).build()
+                    }
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED -> {
+                        changed = true
+                        if (untouched(todo)) {
+                            next = todo.toBuilder()
+                                .setState(TodoState.TODO_STATE_SUGGESTED)
+                                .setAutoState(TodoAutoState.TODO_AUTO_STATE_UNDONE)
+                                .setRevision(todo.revision + 1).build()
+                        } else {
+                            kept += 1
+                            next = todo.toBuilder().setAutoState(TodoAutoState.TODO_AUTO_STATE_KEPT).build()
+                        }
+                    }
+                }
+                DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL -> when {
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_ANSWERED -> {
+                        changed = true
+                        kept += 1
+                        next = todo.toBuilder().setAutoState(TodoAutoState.TODO_AUTO_STATE_KEPT).build()
+                    }
+                    todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED || todo.autoState == TodoAutoState.TODO_AUTO_STATE_MODIFIED -> {
+                        changed = true
+                        if (todo.autoState == TodoAutoState.TODO_AUTO_STATE_APPLIED && untouched(todo)) {
+                            next = todo.toBuilder()
+                                .setState(TodoState.TODO_STATE_SUGGESTED)
+                                .setAutoState(TodoAutoState.TODO_AUTO_STATE_UNDONE)
+                                .setRevision(todo.revision + 1).build()
+                        } else {
+                            kept += 1
+                            next = todo.toBuilder().setAutoState(TodoAutoState.TODO_AUTO_STATE_KEPT).build()
+                        }
                     }
                 }
                 else -> Unit
@@ -929,6 +985,57 @@ class DealFakeCloud(
         undoAutoReceipts[clientId] = result
         if (dropNextUndoAutoResponse) {
             dropNextUndoAutoResponse = false
+            throw ApiException.network(IOException("response lost"))
+        }
+        return result
+    }
+
+    override suspend fun assignDraftTodoDeal(draftId: String, bodyJson: String): AssignDraftTodoDealResult {
+        val body = AssignDraftTodoDeal.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        val baseRevision = body.mutation.baseRevision
+        assignTodoDealCalls += AssignTodoDealCall(draftId, clientId, baseRevision, body.todoId, body.dealId, bodyJson)
+        if (offline) throw ApiException.network(IOException("offline"))
+        assignTodoDealReceipts[clientId]?.let { cached ->
+            if (dropNextAssignTodoDealResponse) {
+                dropNextAssignTodoDealResponse = false
+                throw ApiException.network(IOException("response lost"))
+            }
+            return cached
+        }
+        val draft = serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
+        if (baseRevision != draft.revision) {
+            val receipt = buildReceipt(clientId, draftId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, draft.revision, baseRevision, "revision")
+            val result = AssignDraftTodoDealResult.newBuilder().setReceipt(receipt).setDraft(draft).build()
+            assignTodoDealReceipts[clientId] = result
+            return result
+        }
+        val index = draft.todosList.indexOfFirst { it.todoId == body.todoId }
+        if (index < 0) throw ApiException("not_found", 404, "找不到這張待辦")
+        val deal = serverDeals[body.dealId] ?: throw ApiException("not_found", 404, "找不到這個商機")
+        if (deal.brandId != draft.brandId) throw ApiException("bad_request", 400, "這個商機不屬於這份草稿的品牌")
+        val todo = draft.todosList[index]
+        if (todo.state != TodoState.TODO_STATE_SUGGESTED) {
+            val receipt = buildReceipt(clientId, draftId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, draft.revision, baseRevision, "state")
+            val result = AssignDraftTodoDealResult.newBuilder().setReceipt(receipt).setDraft(draft).build()
+            assignTodoDealReceipts[clientId] = result
+            return result
+        }
+        val nextRevision = draft.revision + 1
+        val answered = todo.toBuilder()
+            .setState(TodoState.TODO_STATE_ADDED)
+            .setAutoState(TodoAutoState.TODO_AUTO_STATE_ANSWERED)
+            .setDealId(deal.dealId)
+            .setDealShortName(deal.shortName)
+            .build()
+        val updated = draft.toBuilder().setTodos(index, answered).setRevision(nextRevision).build()
+        serverDrafts[draftId] = updated
+        val receipt = buildReceipt(clientId, draftId, ReceiptStatus.RECEIPT_STATUS_APPLIED, nextRevision, baseRevision)
+        val result = AssignDraftTodoDealResult.newBuilder().setReceipt(receipt).setDraft(updated).build()
+        assignTodoDealReceipts[clientId] = result
+        assignTodoDealGate?.await()
+        if (dropNextAssignTodoDealResponse) {
+            dropNextAssignTodoDealResponse = false
             throw ApiException.network(IOException("response lost"))
         }
         return result

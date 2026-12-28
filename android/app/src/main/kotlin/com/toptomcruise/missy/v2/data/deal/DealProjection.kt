@@ -374,10 +374,15 @@ object DealProjection {
         val localTodos = LinkedHashMap<String, DealTodoUi>()
         for ((draftId, draft) in drafts) {
             for (todo in vault.todos(draftId)) {
-                val unresolved = draft.autoAssignmentState != com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED &&
-                    todo.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_SUGGESTED &&
-                    todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED
-                val belongs = if (todo.dealId.isNotBlank()) todo.dealId == dealId else draft.dealId == dealId && !unresolved
+                val undoneSuggestion = todo.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_SUGGESTED &&
+                    todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNDONE
+                val belongs = if (todo.dealId.isNotBlank()) {
+                    todo.dealId == dealId && !undoneSuggestion
+                } else {
+                    draft.dealId == dealId &&
+                        todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED &&
+                        draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNSPECIFIED
+                }
                 if (!belongs) continue
                 localTodoCards[todo.todoId] = todo
                 // 跟草稿頁、首頁共用同一個稍後喚回規則；被更新狀況收掉的那張留成收據。

@@ -383,6 +383,7 @@ class T1AllActionsTest {
         override fun undoDraftAssignment(draftId: String) = record("undoDraftAssignment:$draftId")
         override fun undoDraftTodo(draftId: String, todoId: String) = record("undoDraftTodo:$draftId:$todoId")
         override fun undoDraftAutoAll(draftId: String) = record("undoDraftAutoAll:$draftId")
+        override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = record("assignDraftTodoDeal:$draftId:$todoId:$dealId")
         override fun createDealForDraft(draftId: String, shortName: String) = record("createDealForDraft")
         override fun snoozeDeal(draftId: String) = record("snoozeDeal")
         override fun restoreDeal(draftId: String) = record("restoreDeal")

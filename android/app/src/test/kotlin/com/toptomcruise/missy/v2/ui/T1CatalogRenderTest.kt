@@ -652,9 +652,14 @@ class T1CatalogRenderTest {
     @Test
     fun s5() {
         render(T1StateId.S5)
+        assertTrue(compose.onAllNodes(markerMatcher("Missy 直接歸到這裡")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(markerMatcher("4 件已加入")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(markerMatcher("1 件待確認")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(markerMatcher("這幾件是哪個商機？")).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("draft-auto-expand").performTouchInput { click() }
+        compose.waitForIdle()
         assertTrue(compose.onAllNodes(markerMatcher("歸到 五店擴點")).fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodes(markerMatcher("歸到 品牌官網改版")).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodes(markerMatcher("這幾件是哪個商機？")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.AssignDraftTodoDeal
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.MutationRef
@@ -72,5 +73,58 @@ suspend fun MissyRepository.undoDraftAutoAction(
         )
     } catch (_: Exception) {
         DraftAutoUndoOutcome.Failed("沒有復原，再試一次")
+    }
+}
+
+/** 使用者回答「這件是哪個商機」：連網送出，成功才寫回雲端回來的完整草稿；失敗不動本機。 */
+suspend fun MissyRepository.assignDraftTodoDeal(
+    draftId: String,
+    todoId: String,
+    dealId: String,
+    clientMutationId: String,
+): DraftAutoUndoOutcome {
+    if (!connectivity.isOnlineNow()) return DraftAutoUndoOutcome.Failed("沒有網路，連上後才能加入")
+    val api = cloudApi ?: return DraftAutoUndoOutcome.Failed("這個版本的雲端還不能加入待辦")
+    val current = runCatching { vault.draft(draftId) }.getOrNull()
+        ?: return DraftAutoUndoOutcome.Failed("這份草稿暫時打不開")
+    val body = AssignDraftTodoDeal.newBuilder()
+        .setMutation(
+            MutationRef.newBuilder()
+                .setWorkspaceId(current.workspaceId.ifBlank { workspaceId })
+                .setClientMutationId(clientMutationId)
+                .setEntityId(draftId)
+                .setBaseRevision(current.revision)
+                .build(),
+        )
+        .setTodoId(todoId)
+        .setDealId(dealId)
+        .build()
+    return try {
+        val result = api.assignDraftTodoDeal(draftId, ProtoJson.write(body))
+        val returned = result.draft
+        when (result.receipt.status) {
+            ReceiptStatus.RECEIPT_STATUS_APPLIED -> {
+                if (result.hasDraft() && returned.draftId.isNotBlank() && returned.revision >= current.revision) {
+                    vault.transaction { vault.saveDraft(returned) }
+                }
+                DraftAutoUndoOutcome.Applied(returned, 0)
+            }
+            ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
+                if (result.hasDraft() && returned.draftId.isNotBlank() && returned.revision >= current.revision) {
+                    vault.transaction { vault.saveDraft(returned) }
+                }
+                DraftAutoUndoOutcome.Conflict(returned.takeIf { result.hasDraft() && it.draftId.isNotBlank() })
+            }
+            else -> DraftAutoUndoOutcome.Failed("沒有加入，再試一次")
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: ApiException) {
+        DraftAutoUndoOutcome.Failed(
+            if (error.code == ApiException.CODE_NETWORK) "沒有網路，連上後才能加入"
+            else error.message?.takeIf { it.isNotBlank() } ?: "沒有加入，再試一次",
+        )
+    } catch (_: Exception) {
+        DraftAutoUndoOutcome.Failed("沒有加入，再試一次")
     }
 }

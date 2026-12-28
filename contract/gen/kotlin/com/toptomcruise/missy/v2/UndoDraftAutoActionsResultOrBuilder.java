@@ -54,7 +54,7 @@ public interface UndoDraftAutoActionsResultOrBuilder extends
 
   /**
    * <pre>
-   * ALL 時因使用者改過而留下的自動待辦件數
+   * 因使用者改過而留下的自動待辦件數
    * </pre>
    *
    * <code>int32 kept_todo_count = 3 [json_name = "keptTodoCount"];</code>

@@ -30,6 +30,7 @@ interface SimTodo {
   readonly revision: number;
   readonly snoozedUntil: string | null;
   readonly autoState: number;
+  readonly dealId: string | null;
 }
 
 interface SimState {
@@ -54,11 +55,11 @@ function refCreate(guess: boolean, dismissed: readonly string[], texts: readonly
   return {
     assignment: guess ? 1 : 0,
     todos: texts.map((text, index) => {
-      if (!guess) return { todoId: `t${index}`, text, state: SUGGESTED, revision: 1, snoozedUntil: null, autoState: 0 };
+      if (!guess) return { todoId: `t${index}`, text, state: SUGGESTED, revision: 1, snoozedUntil: null, autoState: 0, dealId: null };
       if (refMatches(text, dismissed)) {
-        return { todoId: `t${index}`, text, state: SUGGESTED, revision: 1, snoozedUntil: null, autoState: 2 };
+        return { todoId: `t${index}`, text, state: SUGGESTED, revision: 1, snoozedUntil: null, autoState: 2, dealId: "deal_a" };
       }
-      return { todoId: `t${index}`, text, state: ADDED, revision: 1, snoozedUntil: null, autoState: 1 };
+      return { todoId: `t${index}`, text, state: ADDED, revision: 1, snoozedUntil: null, autoState: 1, dealId: "deal_a" };
     }),
   };
 }
@@ -75,7 +76,7 @@ function refAssign(state: SimState, dismissed: readonly string[]): SimState {
 }
 
 function untouched(todo: SimTodo): boolean {
-  return todo.autoState === 1 && todo.state === ADDED && todo.revision === 1 && todo.snoozedUntil === null;
+  return (todo.autoState === 1 || todo.autoState === 4) && todo.state === ADDED && todo.revision === 1 && todo.snoozedUntil === null;
 }
 
 interface UndoOutcome {
@@ -89,18 +90,31 @@ interface UndoOutcome {
 function refUndo(state: SimState, scope: number, todoId: string): UndoOutcome {
   const noop = (problem = "none", applied = true): UndoOutcome => ({ applied, problem, kept: 0, changed: false, state });
   if (scope === 1) {
-    if (state.assignment === 1) return { applied: true, problem: "none", kept: 0, changed: true, state: { ...state, assignment: 2 } };
     if (state.assignment === 2) return noop();
-    return noop("conflict", false);
+    if (state.assignment !== 1) return noop("conflict", false);
+    let kept = 0;
+    const todos = state.todos.map((todo) => {
+      if (todo.autoState === 4) {
+        kept += 1;
+        return todo;
+      }
+      if (todo.autoState !== 1) return todo;
+      if (untouched(todo)) return { ...todo, state: SUGGESTED, autoState: 2, revision: todo.revision + 1 };
+      kept += 1;
+      return { ...todo, autoState: 3 };
+    });
+    return { applied: true, problem: "none", kept, changed: true, state: { ...state, assignment: 2, todos } };
   }
   if (scope === 2) {
     const index = state.todos.findIndex((todo) => todo.todoId === todoId);
     if (index < 0) return noop("not_found", false);
     const target = state.todos[index]!;
     if (target.autoState === 2 || target.autoState === 3) return noop();
-    if (target.autoState !== 1 || !untouched(target)) return noop("conflict", false);
+    if ((target.autoState !== 1 && target.autoState !== 4) || !untouched(target)) return noop("conflict", false);
     const todos = state.todos.map((todo, at) =>
-      at === index ? { ...todo, state: SUGGESTED, autoState: 2, revision: todo.revision + 1 } : todo,
+      at === index
+        ? { ...todo, state: SUGGESTED, autoState: target.autoState === 4 ? 0 : 2, ...(target.autoState === 4 ? { dealId: null } : {}), revision: todo.revision + 1 }
+        : todo,
     );
     return { applied: true, problem: "none", kept: 0, changed: true, state: { ...state, todos } };
   }
@@ -109,6 +123,11 @@ function refUndo(state: SimState, scope: number, todoId: string): UndoOutcome {
   let changed = state.assignment === 1;
   let kept = 0;
   const todos = state.todos.map((todo) => {
+    if (todo.autoState === 4) {
+      changed = true;
+      kept += 1;
+      return { ...todo, autoState: 3 };
+    }
     if (todo.autoState !== 1) return todo;
     changed = true;
     if (untouched(todo)) return { ...todo, state: SUGGESTED, autoState: 2, revision: todo.revision + 1 };
@@ -128,6 +147,7 @@ function summarize(state: SimState): string {
       revision: todo.revision,
       snoozedUntil: todo.snoozedUntil,
       autoState: todo.autoState,
+      dealId: todo.dealId,
     })),
   });
 }
@@ -206,6 +226,7 @@ function runProduction(history: History): Trace {
       revision: 1,
       snoozedUntil: null,
       autoState: item.autoState,
+      dealId: item.dealId ?? null,
     })),
   };
   const receipts = new Map<number, string>();
@@ -237,6 +258,7 @@ function runProduction(history: History): Trace {
         revision: item.revision,
         snoozedUntil: item.snoozedUntil,
         autoState: item.autoState,
+        dealId: item.dealId ?? null,
       })),
     };
     const encoded = JSON.stringify(normalizeOutcome(result));

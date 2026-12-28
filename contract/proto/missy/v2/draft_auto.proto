@@ -24,5 +24,19 @@ message UndoDraftAutoActions {
 message UndoDraftAutoActionsResult {
   Receipt receipt = 1;
   Draft draft = 2; // 復原後（或衝突時最新）的完整草稿
-  int32 kept_todo_count = 3; // ALL 時因使用者改過而留下的自動待辦件數
+  int32 kept_todo_count = 3; // 因使用者改過而留下的自動待辦件數
+}
+
+// POST /v1/drafts/:draftId/auto-actions/assign
+// 使用者在草稿回答某件分不出商機的待辦要歸哪個商機，並直接加入。
+// entity_id 是 draft_id；base_revision 是 Draft.revision。同一個 client_mutation_id 重送回同一份結果。
+message AssignDraftTodoDeal {
+  MutationRef mutation = 1;
+  string todo_id = 2;
+  string deal_id = 3;
+}
+
+message AssignDraftTodoDealResult {
+  Receipt receipt = 1;
+  Draft draft = 2; // 歸入後（或衝突時最新）的完整草稿
 }

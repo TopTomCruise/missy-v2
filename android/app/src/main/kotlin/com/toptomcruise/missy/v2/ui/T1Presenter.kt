@@ -440,7 +440,8 @@ class T1Presenter(
         dealNames.reset()
         dealStages.reset()
         dealCloses.reset()
-        dealProgressEdits.reset(); draftAutoActions.reset()
+        dealProgressEdits.reset()
+        draftAutoActions.reset()
         notes.reset()
         brandNotes.reset()
         openedDealId = null
@@ -780,6 +781,7 @@ class T1Presenter(
         calendarState = data.calendar.value
         syncCalendarPage()
     }
+
     private fun callHelperView(): CallHelperView = CallHelperProjection.view(
         reading = callHelperReading,
         checking = callHelperChecking,
@@ -2837,6 +2839,7 @@ class T1Presenter(
     override fun undoDraftAssignment(draftId: String) = draftAutoActions.undoAssignment(draftId)
     override fun undoDraftTodo(draftId: String, todoId: String) = draftAutoActions.undoTodo(draftId, todoId)
     override fun undoDraftAutoAll(draftId: String) = draftAutoActions.undoAll(draftId)
+    override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
@@ -4243,7 +4246,16 @@ class T1Presenter(
             ),
             framework = FrameworkView(d.framework.name, facets),
             pending = pending,
-            todos = ui.todos.map { toTodo(it, ui.todoActions[it.todoId] ?: TodoActionAvailability.None) },
+            todos = run {
+                val autoAssigned = ui.deal?.autoAssigned == true
+                val hasAutoTodos = ui.todos.any { it.autoState != com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED }
+                ui.todos.map { todo ->
+                    val view = toTodoView(todo, ui.todoActions[todo.todoId] ?: TodoActionAvailability.None)
+                    if ((autoAssigned || hasAutoTodos) && todo.state == TodoState.TODO_STATE_SUGGESTED &&
+                        todo.autoState == com.toptomcruise.missy.v2.TodoAutoState.TODO_AUTO_STATE_UNSPECIFIED && todo.dealId.isBlank()
+                    ) view.copy(unresolvedAuto = true) else view
+                }
+            },
             letters = letters,
             suggestions = ui.suggestions.filter { it.state.name == "SUGGESTION_STATE_PENDING" }.map {
                 SuggestionView(
@@ -4483,36 +4495,6 @@ class T1Presenter(
         meetingTitle = ui.meetingTitle,
     )
 
-    private fun toTodo(
-        todo: com.toptomcruise.missy.v2.TodoCard,
-        actions: TodoActionAvailability,
-    ): TodoView {
-        val due = todo.due
-        val dueLabel = when {
-            due.dueDate.isNotEmpty() -> formatDueDate(due.dueDate)
-            due.hasDueAt() && due.dueAt.seconds > 0 -> T1Format.date(due.dueAt.seconds * 1000)
-            else -> "期限待確認"
-        }
-        return TodoView(
-            id = todo.todoId,
-            text = todo.text,
-            dueLabel = dueLabel,
-            dueState = due.state,
-            dueSource = due.source,
-            timecode = todo.sourceRef.takeIf { it.startMs > 0 }?.let { T1Format.timecode(it.startMs) },
-            quote = todo.sourceRef.excerpt,
-            state = todo.state,
-            autoState = todo.autoState,
-            dealLabel = todo.dealShortName,
-            snoozedUntil = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 else null,
-            acceptsInput = todo.acceptsInput,
-            quickReplies = todo.quickRepliesList,
-            sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
-            revision = todo.revision,
-            actions = actions,
-        )
-    }
-
     /**
      * 單件待辦頁的顯示規則：期限只認資料層給的日期；被拒絕的完成不能顯示成已完成，
      * 讓使用者看得到「沒有送出」與重送。
@@ -4588,7 +4570,4 @@ class T1Presenter(
         actions = ui.letterActions[letter.letterId] ?: LetterActionAvailability.None,
     )
 
-    private fun formatDueDate(date: String): String = runCatching {
-        T1Format.date(LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE))
-    }.getOrDefault(date)
 }

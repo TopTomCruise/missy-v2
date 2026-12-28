@@ -57,6 +57,7 @@ export type RouteName =
   | "deal_update_apply"
   | "draft_assign"
   | "draft_auto_undo"
+  | "draft_todo_assign"
   | "brief_get"
   | "brief_action"
   | "watches_list"

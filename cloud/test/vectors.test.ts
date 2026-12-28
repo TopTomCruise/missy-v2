@@ -11,7 +11,7 @@ import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js
 import { TodoActionKind, TodoAutoState, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { DraftAutoAssignmentState, DraftSchema } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { DraftAssignmentStatus } from "../../contract/gen/ts/missy/v2/deal_pb.js";
-import { DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
+import { AssignDraftTodoDealResultSchema, AssignDraftTodoDealSchema, DraftAutoUndoScope, UndoDraftAutoActionsResultSchema, UndoDraftAutoActionsSchema } from "../../contract/gen/ts/missy/v2/draft_auto_pb.js";
 import {
   DealUpdateApplyResultSchema,
   DealUpdateItemSchema,
@@ -1175,6 +1175,7 @@ it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原�
   expect(parsedDraft.todos[1]?.autoState).toBe(TodoAutoState.MODIFIED);
   expect(expectation["applied_auto_assignment"]).toBe(DraftAutoAssignmentState.APPLIED);
   expect(expectation["undo_scope_all"]).toBe(DraftAutoUndoScope.ALL);
+  expect(expectation["todo_answered"]).toBe(TodoAutoState.ANSWERED);
   const request = fromJson(UndoDraftAutoActionsSchema, data.undo_request as JsonValue);
   expect(request.scope).toBe(DraftAutoUndoScope.ALL);
 
@@ -1249,4 +1250,11 @@ it("draft-auto-actions-and-undo：直接歸案與加入待辦後，全部復原�
   expect(brandOnly.brandAssignmentStatus).toBe(DraftAssignmentStatus.SUGGESTED);
   expect(brandOnly.assignmentStatus).toBe(DraftAssignmentStatus.UNASSIGNED);
   expect(brandOnly.todos[0]?.state).toBe(TodoState.SUGGESTED);
+  const assignRequest = fromJson(AssignDraftTodoDealSchema, data.assign_request as JsonValue);
+  expect(assignRequest.todoId).toBe("todo_qinghe_20261211_1");
+  expect(assignRequest.dealId).toBe("deal_qinghe_web");
+  const assignResult = fromJson(AssignDraftTodoDealResultSchema, data.assign_result as JsonValue);
+  expect(assignResult.receipt?.status).toBe(ReceiptStatus.APPLIED);
+  expect(assignResult.draft?.todos[0]?.autoState).toBe(TodoAutoState.ANSWERED);
+  expect(assignResult.draft?.todos[0]?.dealShortName).toBe("品牌官網改版");
 });

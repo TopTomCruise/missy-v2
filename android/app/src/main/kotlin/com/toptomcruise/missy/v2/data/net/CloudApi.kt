@@ -17,6 +17,7 @@ import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.TodoMutationResult
 import com.toptomcruise.missy.v2.UndoCreateDealNoteResult
 import com.toptomcruise.missy.v2.UndoCreateTodoResult
+import com.toptomcruise.missy.v2.AssignDraftTodoDealResult
 import com.toptomcruise.missy.v2.UndoDraftAutoActionsResult
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
@@ -200,6 +201,10 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
     /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦；舊雲端回 unsupported。 */
     suspend fun undoDraftAutoActions(draftId: String, bodyJson: String): UndoDraftAutoActionsResult =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能復原")
+
+    /** 票 #508：回答分不出商機的待辦要歸哪個商機並直接加入。 */
+    suspend fun assignDraftTodoDeal(draftId: String, bodyJson: String): AssignDraftTodoDealResult =
+        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能加入待辦")
 
     /** `POST /v1/brands/:brandId/deals`：品牌頁手動新增商機；同一個 client_mutation_id 重送拿回同一案。 */
     suspend fun createDeal(brandId: String, bodyJson: String): DealMutationResult =

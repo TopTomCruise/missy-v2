@@ -27,6 +27,7 @@ export const PARSE_BUDGET = {
   "src/receiptEntity.ts": 1, // 自己寫的回執
   "src/watches.ts": 1, // 資料庫欄位（合併前上一版追蹤內容，給復原只退回那一步用）
   "src/workspace-do.ts": 32,
+  "src/workspaceTodos.ts": 3, // 待辦 JSON 欄位與自己寫的回執（從 workspace-do 搬出）
 };
 
 // 每條路由把 DO 回的 JSON 原樣轉出去的固定寫法，不算（解析的是自己寫出去的東西）。

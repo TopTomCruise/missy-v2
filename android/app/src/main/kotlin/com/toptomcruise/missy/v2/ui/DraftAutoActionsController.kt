@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.data.state.DraftAutoUndoOutcome
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.assignDraftTodoDeal
 import com.toptomcruise.missy.v2.data.state.draftAutoRevision
 import com.toptomcruise.missy.v2.data.state.undoDraftAutoAction
 import java.util.UUID
@@ -51,6 +52,38 @@ internal class DraftAutoActionsController(
         "沒有復原：後面已經改過",
     )
 
+    fun answerTodo(draftId: String, todoId: String, dealId: String) {
+        val data = repository() ?: return
+        if (busy) return
+        if (!online()) {
+            notify("沒有網路，連上後才能加入")
+            return
+        }
+        val base = data.draftAutoRevision(draftId) ?: run {
+            notify("這份草稿暫時打不開")
+            return
+        }
+        val key = "$draftId|answer|$todoId|$dealId|$base"
+        val mutationId = mutationIds.getOrPut(key) { "draft_auto_" + UUID.randomUUID().toString().replace("-", "") }
+        busy = true
+        rebuild()
+        launchBound launch@{
+            val result = data.assignDraftTodoDeal(draftId, todoId, dealId, mutationId)
+            if (repository() !== data) return@launch
+            busy = false
+            if (result !is DraftAutoUndoOutcome.Failed) mutationIds.remove(key)
+            rebuild()
+            when (result) {
+                is DraftAutoUndoOutcome.Applied -> {
+                    val label = result.draft.todosList.firstOrNull { it.todoId == todoId }?.dealShortName.orEmpty()
+                    notify(if (label.isBlank()) "已歸到並加入待辦" else "已歸到〈$label〉並加入待辦")
+                }
+                is DraftAutoUndoOutcome.Conflict -> notify("沒有加入：這件待辦剛在別處改過")
+                is DraftAutoUndoOutcome.Failed -> notify(result.message)
+            }
+        }
+    }
+
     private fun run(
         draftId: String,
         scope: DraftAutoUndoScope,
@@ -80,10 +113,11 @@ internal class DraftAutoActionsController(
             rebuild()
             when (result) {
                 is DraftAutoUndoOutcome.Applied -> notify(
-                    if (scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL && result.keptTodoCount > 0) {
-                        "已全部復原，留下 ${result.keptTodoCount} 件你改過的待辦"
-                    } else {
-                        doneMessage
+                    when {
+                        result.keptTodoCount <= 0 -> doneMessage
+                        scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT ->
+                            "已復原歸屬，留下 ${result.keptTodoCount} 件你改過的待辦"
+                        else -> "已全部復原，留下 ${result.keptTodoCount} 件你改過的待辦"
                     },
                 )
                 is DraftAutoUndoOutcome.Conflict -> notify(conflictMessage)

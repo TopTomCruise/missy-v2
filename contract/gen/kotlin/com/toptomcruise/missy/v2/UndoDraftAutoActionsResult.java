@@ -112,7 +112,7 @@ private static final long serialVersionUID = 0L;
   private int keptTodoCount_ = 0;
   /**
    * <pre>
-   * ALL 時因使用者改過而留下的自動待辦件數
+   * 因使用者改過而留下的自動待辦件數
    * </pre>
    *
    * <code>int32 kept_todo_count = 3 [json_name = "keptTodoCount"];</code>
@@ -780,7 +780,7 @@ private static final long serialVersionUID = 0L;
     private int keptTodoCount_ ;
     /**
      * <pre>
-     * ALL 時因使用者改過而留下的自動待辦件數
+     * 因使用者改過而留下的自動待辦件數
      * </pre>
      *
      * <code>int32 kept_todo_count = 3 [json_name = "keptTodoCount"];</code>
@@ -792,7 +792,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * ALL 時因使用者改過而留下的自動待辦件數
+     * 因使用者改過而留下的自動待辦件數
      * </pre>
      *
      * <code>int32 kept_todo_count = 3 [json_name = "keptTodoCount"];</code>
@@ -808,7 +808,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * ALL 時因使用者改過而留下的自動待辦件數
+     * 因使用者改過而留下的自動待辦件數
      * </pre>
      *
      * <code>int32 kept_todo_count = 3 [json_name = "keptTodoCount"];</code>

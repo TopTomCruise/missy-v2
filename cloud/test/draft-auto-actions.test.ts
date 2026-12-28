@@ -34,6 +34,7 @@ const TODO_APPLIED = "TODO_AUTO_STATE_APPLIED";
 const TODO_MODIFIED = "TODO_AUTO_STATE_MODIFIED";
 const TODO_UNDONE = "TODO_AUTO_STATE_UNDONE";
 const TODO_KEPT = "TODO_AUTO_STATE_KEPT";
+const TODO_ANSWERED = "TODO_AUTO_STATE_ANSWERED";
 
 const todo = (text: string, dueDate = "2026-12-14"): PlanTodo => ({ text, dueDate });
 
@@ -124,6 +125,30 @@ async function undoAuto(
       },
       scope: `DRAFT_AUTO_UNDO_SCOPE_${scope}`,
       ...(options.todoId === undefined ? {} : { todo_id: options.todoId }),
+    },
+  });
+}
+
+async function assignTodoDeal(
+  app: App,
+  context: Context,
+  draftId: string,
+  baseRevision: string,
+  todoId: string,
+  dealId: string,
+  clientMutationId: string,
+) {
+  return call<{ receipt: ReceiptJson; draft: DraftJson }>(app, "POST", `/v1/drafts/${draftId}/auto-actions/assign`, {
+    token: context.token,
+    json: {
+      mutation: {
+        workspace_id: context.workspace,
+        client_mutation_id: clientMutationId,
+        entity_id: draftId,
+        base_revision: baseRevision,
+      },
+      todo_id: todoId,
+      deal_id: dealId,
     },
   });
 }
@@ -282,40 +307,171 @@ describe("會後草稿自動歸案與加入待辦", () => {
     expect(undoAssignment.body.receipt.status).toBe(APPLIED);
     expect(undoAssignment.body.draft.autoAssignmentState).toBe(AUTO_UNDONE);
     expect(undoAssignment.body.draft.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
-    expect(undoAssignment.body.draft.todos.every((item) => item.state === "TODO_STATE_ADDED" && item.autoState === TODO_APPLIED)).toBe(true);
-
-    const undoOne = await undoAuto(app, context, created.draftId, undoAssignment.body.draft.revision, "TODO", {
-      todoId: first.todoId,
-      clientMutationId: "cm_auto_undo_todo_1",
-    });
-    expect(undoOne.body.receipt.status).toBe(APPLIED);
-    expect(undoOne.body.draft.todos.find((item) => item.todoId === first.todoId)).toMatchObject({ state: "TODO_STATE_SUGGESTED", autoState: TODO_UNDONE, revision: "2" });
-    expect(undoOne.body.draft.todos.find((item) => item.todoId === second.todoId)).toMatchObject({ state: "TODO_STATE_ADDED", autoState: TODO_APPLIED });
+    expect(undoAssignment.body.draft.todos.every((item) => item.state === "TODO_STATE_SUGGESTED" && item.autoState === TODO_UNDONE)).toBe(true);
+    expect(undoAssignment.body.draft.todos.every((item) => item.dealId === context.dealA.dealId)).toBe(true);
+    expect((await snapshot(app, context.token, context.dealA.dealId)).todos ?? []).toEqual([]);
 
     // 重送同一場草稿不會把復原過的再做回去。
     const recreated = await draft(context, app, "rec_auto_undo_item");
     expect(recreated.autoAssignmentState).toBe(AUTO_UNDONE);
     expect(recreated.todos.find((item) => item.todoId === first.todoId)?.state).toBe("TODO_STATE_SUGGESTED");
 
-    // 換手機：另一台登入同一個帳號，讀到同一個復原狀態，也能復原剩下那一件。
+    // 換手機：另一台登入同一個帳號，讀到同一個復原狀態。
     const otherPhoneToken = await tokenFor(context.workspace, "device_second_phone");
     const onOtherPhone = await call<DraftJson>(app, "GET", `/v1/drafts/${created.draftId}`, { token: otherPhoneToken });
     expect(onOtherPhone.body.autoAssignmentState).toBe(AUTO_UNDONE);
-    const undoSecond = await call<UndoResultJson>(app, "POST", `/v1/drafts/${created.draftId}/auto-actions/undo`, {
+
+    // 另一場：先逐項復原一件，再用另一台手機復原剩下那一件；兩件都不會留在商機頁。
+    const secondDraft = await draft(context, app, "rec_auto_undo_todo_item");
+    const [left, right] = secondDraft.todos as [TodoJson, TodoJson];
+    const undoLeft = await undoAuto(app, context, secondDraft.draftId, secondDraft.revision, "TODO", {
+      todoId: left.todoId,
+      clientMutationId: "cm_auto_undo_todo_1",
+    });
+    expect(undoLeft.body.receipt.status).toBe(APPLIED);
+    expect(undoLeft.body.draft.todos.find((item) => item.todoId === left.todoId)).toMatchObject({ state: "TODO_STATE_SUGGESTED", autoState: TODO_UNDONE, revision: "2" });
+    expect(undoLeft.body.draft.todos.find((item) => item.todoId === left.todoId)?.dealId).toBe(context.dealA.dealId);
+    expect(undoLeft.body.draft.todos.find((item) => item.todoId === right.todoId)).toMatchObject({ state: "TODO_STATE_ADDED", autoState: TODO_APPLIED });
+    expect((await snapshot(app, context.token, context.dealA.dealId)).todos?.map((item) => item.todoId)).toEqual([right.todoId]);
+    const undoRight = await call<UndoResultJson>(app, "POST", `/v1/drafts/${secondDraft.draftId}/auto-actions/undo`, {
       token: otherPhoneToken,
       json: {
         mutation: {
           workspace_id: context.workspace,
           client_mutation_id: "cm_auto_undo_todo_2",
-          entity_id: created.draftId,
-          base_revision: undoOne.body.draft.revision,
+          entity_id: secondDraft.draftId,
+          base_revision: undoLeft.body.draft.revision,
         },
         scope: "DRAFT_AUTO_UNDO_SCOPE_TODO",
-        todo_id: second.todoId,
+        todo_id: right.todoId,
       },
     });
-    expect(undoSecond.body.receipt.status).toBe(APPLIED);
-    expect(undoSecond.body.draft.todos.every((item) => item.state === "TODO_STATE_SUGGESTED" && item.autoState === TODO_UNDONE)).toBe(true);
+    expect(undoRight.body.receipt.status).toBe(APPLIED);
+    expect(undoRight.body.draft.todos.every((item) => item.state === "TODO_STATE_SUGGESTED" && item.autoState === TODO_UNDONE)).toBe(true);
+    expect((await snapshot(app, context.token, context.dealA.dealId)).todos ?? []).toEqual([]);
+  });
+
+  it("只按歸屬復原：沒動過的 Missy 待辦從商機頁消失，使用者改過的留下並說明", async () => {
+    const context = await setup();
+    const app = appWithPlan(planFor(context.dealA.dealId));
+    const created = await draft(context, app, "rec_auto_undo_assignment_page");
+    const [edited, untouched] = created.todos as [TodoJson, TodoJson];
+    await todoAction(app, context, edited.todoId, { kind: "TODO_ACTION_KIND_UPDATE_TEXT", text: "我改過的待辦" });
+
+    const undone = await undoAuto(app, context, created.draftId, created.revision, "ASSIGNMENT", { clientMutationId: "cm_auto_undo_assign_keep" });
+    expect(undone.status).toBe(200);
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.keptTodoCount).toBe(1);
+    expect(undone.body.draft.autoAssignmentState).toBe(AUTO_UNDONE);
+    expect(undone.body.draft.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(undone.body.draft.todos.find((item) => item.todoId === untouched.todoId)).toMatchObject({
+      state: "TODO_STATE_SUGGESTED",
+      autoState: TODO_UNDONE,
+    });
+    expect(undone.body.draft.todos.find((item) => item.todoId === untouched.todoId)?.dealId).toBe(context.dealA.dealId);
+    expect(undone.body.draft.todos.find((item) => item.todoId === edited.todoId)).toMatchObject({
+      state: "TODO_STATE_ADDED",
+      autoState: TODO_KEPT,
+      text: "我改過的待辦",
+      dealId: context.dealA.dealId,
+    });
+
+    const inDeal = await snapshot(app, context.token, context.dealA.dealId);
+    expect(inDeal.todos?.map((item) => item.todoId)).toEqual([edited.todoId]);
+    expect(inDeal.todos?.[0]?.text).toBe("我改過的待辦");
+  });
+
+  it("分不出商機的待辦可以直接回答歸到選定商機並加入；可復原，重送回同一份結果", async () => {
+    const context = await setup();
+    const plan = planFor(context.dealA.dealId, [
+      { ...todo("五店的待辦"), dealId: context.dealA.dealId },
+      { ...todo("分不出來的待辦"), dealId: "" },
+    ]);
+    const app = appWithPlan(plan);
+    const created = await draft(context, app, "rec_auto_answer_todo");
+    const [autoTodo, unresolved] = created.todos as [TodoJson, TodoJson];
+    expect(unresolved.state).toBe("TODO_STATE_SUGGESTED");
+    expect(unresolved.dealId ?? "").toBe("");
+
+    const answered = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, context.dealB.dealId, "cm_auto_answer_1");
+    expect(answered.status).toBe(200);
+    expect(answered.body.receipt.status).toBe(APPLIED);
+    expect(answered.body.receipt.revision).toBe("2");
+    expect(answered.body.draft.todos.find((item) => item.todoId === unresolved.todoId)).toMatchObject({
+      state: "TODO_STATE_ADDED",
+      autoState: TODO_ANSWERED,
+      dealId: context.dealB.dealId,
+      dealShortName: "品牌官網改版",
+    });
+    expect((await snapshot(app, context.token, context.dealA.dealId)).todos?.map((item) => item.todoId)).toEqual([autoTodo.todoId]);
+    expect((await snapshot(app, context.token, context.dealB.dealId)).todos?.map((item) => item.todoId)).toEqual([unresolved.todoId]);
+
+    const replay = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, context.dealB.dealId, "cm_auto_answer_1");
+    expect(replay.body).toEqual(answered.body);
+    expect((await snapshot(app, context.token, context.dealB.dealId)).todos?.map((item) => item.todoId)).toEqual([unresolved.todoId]);
+
+    const stale = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, context.dealA.dealId, "cm_auto_answer_stale");
+    expect(stale.body.receipt.status).toBe(CONFLICT);
+    expect(stale.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.dealId).toBe(context.dealB.dealId);
+
+    const undone = await undoAuto(app, context, created.draftId, answered.body.draft.revision, "TODO", {
+      todoId: unresolved.todoId,
+      clientMutationId: "cm_auto_answer_undo",
+    });
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)).toMatchObject({
+      state: "TODO_STATE_SUGGESTED",
+    });
+    expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.dealId ?? "").toBe("");
+    expect(undone.body.draft.todos.find((item) => item.todoId === unresolved.todoId)?.autoState ?? "TODO_AUTO_STATE_UNSPECIFIED").toBe("TODO_AUTO_STATE_UNSPECIFIED");
+    expect((await snapshot(app, context.token, context.dealB.dealId)).todos ?? []).toEqual([]);
+
+    // 復原後再重送舊的回答編號：回同一份舊結果，但雲端狀態不再被做回去。
+    const replayOld = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, context.dealB.dealId, "cm_auto_answer_1");
+    expect(replayOld.body).toEqual(answered.body);
+    const afterReplay = await readDraft(app, context.token, created.draftId);
+    expect(afterReplay.todos.find((item) => item.todoId === unresolved.todoId)?.state).toBe("TODO_STATE_SUGGESTED");
+    expect((await snapshot(app, context.token, context.dealB.dealId)).todos ?? []).toEqual([]);
+  });
+
+  it("回答待辦商機：別的工作區碰不到，也不能歸到別的品牌的商機", async () => {
+    const context = await setup();
+    const plan = planFor(context.dealA.dealId, [{ ...todo("分不出來的待辦"), dealId: "" }]);
+    const app = appWithPlan(plan);
+    const created = await draft(context, app, "rec_auto_answer_guard");
+    const unresolved = created.todos[0]!;
+
+    const otherWorkspace = uniqueWorkspace("ws_other");
+    const otherToken = await tokenFor(otherWorkspace);
+    const foreign = await call<{ error?: { code: string } }>(app, "POST", `/v1/drafts/${created.draftId}/auto-actions/assign`, {
+      token: otherToken,
+      json: {
+        mutation: { workspace_id: otherWorkspace, client_mutation_id: "cm_auto_answer_foreign", entity_id: created.draftId, base_revision: created.revision },
+        todo_id: unresolved.todoId,
+        deal_id: context.dealB.dealId,
+      },
+    });
+    expect(foreign.status).toBe(404);
+    const spoofed = await call<{ error?: { code: string } }>(app, "POST", `/v1/drafts/${created.draftId}/auto-actions/assign`, {
+      token: otherToken,
+      json: {
+        mutation: { workspace_id: context.workspace, client_mutation_id: "cm_auto_answer_spoof", entity_id: created.draftId, base_revision: created.revision },
+        todo_id: unresolved.todoId,
+        deal_id: context.dealB.dealId,
+      },
+    });
+    expect(spoofed.status).toBe(403);
+    expect(spoofed.body.error?.code).toBe("workspace_mismatch");
+
+    const fixture = makeApp();
+    const otherBrandDeal = await createDeal(fixture, context.token, context.workspace, "cm_auto_answer_other_brand_deal", "別品牌商機", "brand_other");
+    const wrongBrand = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, otherBrandDeal.dealId, "cm_auto_answer_other_brand");
+    expect(wrongBrand.status).toBe(400);
+    const missingDeal = await assignTodoDeal(app, context, created.draftId, created.revision, unresolved.todoId, "deal_missing", "cm_auto_answer_missing_deal");
+    expect(missingDeal.status).toBe(404);
+    const stored = await readDraft(app, context.token, created.draftId);
+    expect(stored.todos[0]?.state).toBe("TODO_STATE_SUGGESTED");
+    expect(stored.todos[0]?.dealId ?? "").toBe("");
   });
 
   it("使用者說過以後別推這類的待辦不加；之後選好商機也不補加", async () => {

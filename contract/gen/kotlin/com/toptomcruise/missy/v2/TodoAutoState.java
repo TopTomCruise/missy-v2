@@ -51,6 +51,14 @@ public enum TodoAutoState
    * <code>TODO_AUTO_STATE_KEPT = 4;</code>
    */
   TODO_AUTO_STATE_KEPT(4),
+  /**
+   * <pre>
+   * 使用者在草稿回答「這件是哪個商機」後加入；可單項復原
+   * </pre>
+   *
+   * <code>TODO_AUTO_STATE_ANSWERED = 5;</code>
+   */
+  TODO_AUTO_STATE_ANSWERED(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -99,6 +107,14 @@ public enum TodoAutoState
    * <code>TODO_AUTO_STATE_KEPT = 4;</code>
    */
   public static final int TODO_AUTO_STATE_KEPT_VALUE = 4;
+  /**
+   * <pre>
+   * 使用者在草稿回答「這件是哪個商機」後加入；可單項復原
+   * </pre>
+   *
+   * <code>TODO_AUTO_STATE_ANSWERED = 5;</code>
+   */
+  public static final int TODO_AUTO_STATE_ANSWERED_VALUE = 5;
 
 
   public final int getNumber() {
@@ -130,6 +146,7 @@ public enum TodoAutoState
       case 2: return TODO_AUTO_STATE_MODIFIED;
       case 3: return TODO_AUTO_STATE_UNDONE;
       case 4: return TODO_AUTO_STATE_KEPT;
+      case 5: return TODO_AUTO_STATE_ANSWERED;
       default: return null;
     }
   }
