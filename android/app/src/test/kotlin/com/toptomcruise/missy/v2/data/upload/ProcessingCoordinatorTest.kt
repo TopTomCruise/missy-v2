@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.upload
 
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Recording_segment
@@ -294,7 +295,24 @@ class ProcessingCoordinatorTest {
         vault.appendTranscriptLine("rec_test", 0, 1, "講者 1", 600_000, 601_200, "第二段有轉到")
         api.uploadResponse = { failed() }
         repeat(3) { coordinator.process("rec_test") }
-        coordinator.skipSegment("rec_test", 0)
+        api.skipResponse = { _, index ->
+            TranscriptionJob.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setRecordingId("rec_test")
+                .addSegments(
+                    recordingSegment {
+                        workspaceId = "ws_test"
+                        recordingId = "rec_test"
+                        this.index = index
+                        startMs = 0
+                        endMs = 600_000
+                        localDigest = "sha256:abc"
+                        state = SegmentState.SEGMENT_STATE_SKIPPED
+                    },
+                )
+                .build()
+        }
+        assertEquals(SegmentActionOutcome.Accepted, coordinator.skipSegment("rec_test", 0))
         assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
         assertEquals("0:600000", vault.missingRanges("rec_test"))
         assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_test", 0)!!.state)

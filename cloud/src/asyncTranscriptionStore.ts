@@ -198,6 +198,9 @@ export function assertLegacyUploadAllowed(sql: SqlExecutor, recordingId: string,
   if (existing !== undefined && num(existing, "state") === SegmentState.UPLOADED) {
     throw ApiError.conflict("這一段已經在背景轉錄，不用再送一次");
   }
+  if (existing !== undefined && num(existing, "state") === SegmentState.SKIPPED) {
+    throw ApiError.conflict("這一段已經略過，不會再轉一次");
+  }
 }
 
 function jobState(sql: SqlExecutor, row: Row, segments: readonly Row[], nowIso: string): JobState {
@@ -605,6 +608,10 @@ export function recordLegacySegment(
     if (existingState === SegmentState.TRANSCRIBED && input.state === SegmentState.FAILED) {
       return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
     }
+    // 略過是使用者的決定：同步轉寫晚回來也不能把已略過的段改回有內容。
+    if (existingState === SegmentState.SKIPPED) {
+      return segmentJson(input.workspaceId, input.recordingId, input.index, existing);
+    }
   }
   const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
   sql.exec(
@@ -656,6 +663,78 @@ export function expireTranscriptIfDue(sql: SqlExecutor, recordingId: string, now
  * 手機按「再試一次」時，雲端只重開一次額度／草稿失敗的任務；私人刪除、已撤銷（在 DO authorize 擋）、
  * 已過期或已有草稿都不重開，重複呼叫第二次也因 job_failure 已清或 draft_id 已寫而不再動作。
  */
+export interface SkipSegmentResult {
+  readonly json: string;
+  readonly refund: { readonly day: string; readonly reservedMs: number } | null;
+  readonly discard: {
+    readonly transcriptionId: string;
+    readonly fileId: string;
+    readonly index: number;
+    readonly startMs: number;
+    readonly endMs: number;
+  } | null;
+}
+
+/**
+ * 票 #503：使用者明確略過某一段。狀態與晚到結果的守門都在這一格裡完成：
+ * 刪掉待拉回的正文與進行中的輪詢，記下 SKIPPED；還在轉的上游與未結算的預留一併交回去退還／清理。
+ * 重送已略過的同一段是冪等成功；整場已結束或草稿已產出則拒絕，不能倒回去改已整理好的內容。
+ */
+export function skipTranscriptionSegment(
+  sql: SqlExecutor,
+  workspaceId: WorkspaceId,
+  recordingId: RecordingId,
+  index: number,
+  nowIso: string,
+): SkipSegmentResult {
+  const job = jobRow(sql, recordingId);
+  const segment = segmentRow(sql, recordingId, index);
+  if (job === undefined || segment === undefined) throw ApiError.notFound("找不到這段錄音");
+  if (num(segment, "state") === SegmentState.SKIPPED) {
+    return { json: getTranscriptionJson(sql, workspaceId, recordingId, nowIso), refund: null, discard: null };
+  }
+  if (transcriptionTransition(sql, recordingId, "skip", nowIso) !== "allow") {
+    throw ApiError.conflict("這場錄音的轉寫已結束，不能再略過段落");
+  }
+  const active = sql
+    .exec("SELECT * FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index)
+    .toArray()[0] as Row | undefined;
+  let refund: SkipSegmentResult["refund"] = null;
+  let discard: SkipSegmentResult["discard"] = null;
+  if (active !== undefined) {
+    const day = maybeText(active, "quota_day") ?? "";
+    const reservedMs = num(active, "reserved_ms");
+    if (num(active, "settled") === 0 && day.length > 0 && reservedMs > 0) refund = { day, reservedMs };
+    const transcriptionId = maybeText(active, "transcription_id");
+    const fileId = maybeText(active, "file_id");
+    if (transcriptionId !== null && fileId !== null) {
+      discard = {
+        transcriptionId,
+        fileId,
+        index,
+        startMs: num(segment, "start_ms"),
+        endMs: num(segment, "end_ms"),
+      };
+    }
+  }
+  sql.exec("DELETE FROM pending_transcript WHERE recording_id = ? AND idx = ?", recordingId, index);
+  sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index);
+  sql.exec(
+    "UPDATE segment SET state = ?, failure = NULL, transcribed_at = NULL WHERE recording_id = ? AND idx = ?",
+    SegmentState.SKIPPED,
+    recordingId,
+    index,
+  );
+  const nextDraftAt = Math.max(Date.parse(nowIso) + initialPollDelayMs(), num(job, "next_draft_at"));
+  sql.exec(
+    "UPDATE transcription_job SET next_draft_at = ?, updated_at = ? WHERE recording_id = ?",
+    nextDraftAt,
+    nowIso,
+    recordingId,
+  );
+  return { json: getTranscriptionJson(sql, workspaceId, recordingId, nowIso), refund, discard };
+}
+
 export function prepareDraftRetry(sql: SqlExecutor, recordingId: string, nowIso: string): boolean {
   const job = jobRow(sql, recordingId);
   if (job === undefined) return false;

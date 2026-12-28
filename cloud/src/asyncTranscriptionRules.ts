@@ -50,7 +50,7 @@ export function transcriptionJobState(input: {
   return "ACTIVE";
 }
 
-export type AsyncJobAction = "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete" | "retry";
+export type AsyncJobAction = "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete" | "retry" | "skip";
 export type AsyncJobDecision = "allow" | "noop" | "block";
 
 export interface AsyncJobGuardInput {
@@ -80,6 +80,10 @@ export function transcriptionActionDecision(input: AsyncJobGuardInput, action: A
   if (action === "retry") {
     const retryable = !input.deleted && !input.expired && input.jobFailure === 4 && input.draftId.length === 0;
     return retryable ? "allow" : "block";
+  }
+  if (action === "skip") {
+    const skippable = !input.deleted && !input.expired && input.jobFailure === 0 && input.draftId.length === 0;
+    return skippable ? "allow" : "block";
   }
   if (transcriptionClosed(input)) {
     if (action === "pull") return "noop";

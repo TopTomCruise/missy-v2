@@ -98,10 +98,14 @@ function upload(app: TestApp, token: string, index: number, digest: Digest, kind
 const confirm = (app: TestApp, token: string, draftId: string) =>
   call(app, "POST", `${PATH}/transcription/confirm`, { token, json: { draftId, segmentIndices: [] } });
 
-const status = (app: TestApp, token: string) => call<{ state: string; segmentsDone?: number }>(app, "GET", `${PATH}/transcription`, { token });
+const status = (app: TestApp, token: string) =>
+  call<{ state: string; segmentsDone?: number; segments?: { index?: number; state: string }[] }>(app, "GET", `${PATH}/transcription`, { token });
 
 const retryPull = (app: TestApp, token: string) =>
   call<{ state: string; transcripts?: unknown[] }>(app, "GET", `${PATH}/transcription/pull`, { token, headers: { "x-retry-transcription": "1" } });
+
+const skipSegment = (app: TestApp, token: string, index: number) =>
+  call<{ state?: string }>(app, "POST", `${PATH}/segments/${index}/skip`, { token });
 
 /** 只把期限往前撥，不碰任何狀態欄位：等同時間真的走過 24 小時、清理 alarm 還沒跑。 */
 async function passDeadline(workspace: string): Promise<void> {
@@ -188,6 +192,7 @@ type Action =
   | { readonly kind: "upload"; readonly index: 0 | 1; readonly digest: Digest; readonly submitOk: boolean }
   | { readonly kind: "legacy"; readonly index: 0 | 1; readonly digest: Digest }
   | { readonly kind: "alarm"; readonly poll: Upstream["poll"]; readonly draftOk: boolean }
+  | { readonly kind: "skip"; readonly index: 0 | 1 }
   | { readonly kind: "pull" | "retry" | "confirm" | "deadline" | "delete" };
 
 const index = fc.constantFrom<0 | 1>(0, 1);
@@ -204,6 +209,7 @@ const actionArb: fc.Arbitrary<Action> = fc.oneof(
     }),
   },
   { weight: 4, arbitrary: fc.record({ kind: fc.constantFrom("pull" as const, "retry" as const, "confirm" as const, "confirm" as const) }) },
+  { weight: 3, arbitrary: fc.record({ kind: fc.constant("skip" as const), index }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constantFrom("deadline" as const, "deadline" as const, "delete" as const) }) },
 );
 
@@ -219,7 +225,7 @@ const historyArb: fc.Arbitrary<readonly Action[]> = fc
 
 interface ModelSegment {
   readonly digest: Digest;
-  readonly stage: "flying" | "done" | "failed";
+  readonly stage: "flying" | "done" | "failed" | "skipped";
   readonly polls: number;
   /** 雲端手上有沒有這段的暫存正文；舊版同步上傳的正文只回給手機。 */
   readonly held: boolean;
@@ -239,6 +245,9 @@ class Reference {
   jobFailure: "none" | "empty" | "draft" = "none";
   draftFailures = 0;
   clock: "unset" | "running" | "past" = "unset";
+  polls = 0;
+  transcribes = 0;
+  drafts = 0;
 
   constructor(private readonly reservedMs: number) {}
 
@@ -249,7 +258,10 @@ class Reference {
   get state(): string {
     if (this.expired) return "EXPIRED";
     if (this.jobFailure !== "none" || [...this.segments.values()].some((segment) => segment.stage === "failed")) return "FAILED";
-    if (this.drafted) return this.confirmed ? "COMPLETED" : "WAITING_PULL";
+    if (this.drafted) {
+      if (!this.confirmed) return "WAITING_PULL";
+      return [...this.segments.values()].some((segment) => segment.stage === "skipped") ? "PARTIAL" : "COMPLETED";
+    }
     return "ACTIVE";
   }
 
@@ -263,6 +275,8 @@ class Reference {
       case "alarm":
         this.alarm(action.poll, action.draftOk);
         return null;
+      case "skip":
+        return this.skip(action.index);
       case "pull":
         return this.segments.size === 0 ? 404 : 200;
       case "retry":
@@ -310,10 +324,21 @@ class Reference {
 
   private legacy(at: number, digest: Digest): number {
     const known = this.segments.get(at);
-    if (known !== undefined && (known.digest !== digest || known.stage === "flying")) return 409;
+    if (known !== undefined && (known.digest !== digest || known.stage === "flying" || known.stage === "skipped")) return 409;
     if (this.closed || this.drafted) return 409;
     this.segments.set(at, { digest, stage: "done", polls: 0, held: known?.held ?? false });
+    this.transcribes += 1;
     this.audio += LEGACY_MS;
+    return 200;
+  }
+
+  private skip(at: number): number {
+    const known = this.segments.get(at);
+    if (known === undefined) return 404;
+    if (known.stage === "skipped") return 200;
+    if (this.closed || this.drafted) return 409;
+    if (known.stage === "flying") this.audio -= this.reservedMs;
+    this.segments.set(at, { ...known, stage: "skipped", held: false });
     return 200;
   }
 
@@ -321,6 +346,7 @@ class Reference {
     if (this.closed) return;
     for (const [at, segment] of this.segments) {
       if (segment.stage !== "flying") continue;
+      this.polls += 1;
       if (poll === "pending") {
         const polls = segment.polls + 1;
         this.segments.set(at, { ...segment, polls, stage: polls >= 5 ? "failed" : "flying" });
@@ -335,11 +361,12 @@ class Reference {
 
   private draft(draftOk: boolean): void {
     const both = [this.segments.get(0), this.segments.get(1)];
-    if (this.drafted || !this.hasContext || !both.every((segment) => segment?.stage === "done")) return;
+    if (this.drafted || !this.hasContext || !both.every((segment) => segment?.stage === "done" || segment?.stage === "skipped")) return;
     if (!both.some((segment) => segment?.held)) {
       this.jobFailure = "empty";
       return;
     }
+    this.drafts += 1;
     if (draftOk) {
       this.drafted = true;
       this.tokens += DRAFT_TOKENS;
@@ -385,8 +412,9 @@ async function replayIn(live: Awaited<ReturnType<typeof session>>, actions: read
         upstream.draftOk = action.draftOk;
         await runWorkspaceAlarm(workspace);
         return null;
+      case "skip":
+        return (await skipSegment(app, token, action.index)).status;
       case "pull":
-        return (await pullTranscription(app, token, RECORDING)).status;
       case "retry":
         upstream.draftOk = true;
         return (await retryPull(app, token)).status;
@@ -408,26 +436,68 @@ async function replayIn(live: Awaited<ReturnType<typeof session>>, actions: read
   for (const [step, action] of actions.entries()) {
     const wasDeleted = model.deleted;
     const expected = model.apply(action);
-    const actual = await perform(action);
+    let pulled: Awaited<ReturnType<typeof pullTranscription>> | null = null;
+    let actual: number | null;
+    if (action.kind === "pull") {
+      pulled = await pullTranscription(app, token, RECORDING);
+      actual = pulled.status;
+    } else {
+      actual = await perform(action);
+    }
     const at = `第 ${step + 1} 步 ${JSON.stringify(action)}`;
     // 私人刪除會連任務列一起拿掉（回 404），刪除後只要求：不再送上游、不再扣額度、不吐正文。
     if (!wasDeleted) expect(actual, at).toBe(expected);
-    expect({ ...(await usage()), submits: upstream.submits }, at).toEqual({ audio: model.audio, tokens: model.tokens, submits: model.submits });
+    expect(
+      {
+        ...(await usage()),
+        submits: upstream.submits,
+        polls: upstream.polls,
+        transcribes: upstream.transcribes,
+        drafts: upstream.drafts,
+      },
+      at,
+    ).toEqual({
+      audio: model.audio,
+      tokens: model.tokens,
+      submits: model.submits,
+      polls: model.polls,
+      transcribes: model.transcribes,
+      drafts: model.drafts,
+    });
 
     if (model.segments.size === 0) continue;
-    const pulled = await pullTranscription(app, token, RECORDING);
-    if (model.closed) expect(pulled.body.transcripts, at).toHaveLength(0);
     if (model.deleted) continue;
+    // 只讀 GET 狀態：不先呼叫 pull 把到期寫進資料庫，才擋得住「確認」漏檢到期。
+    const current = await status(app, token);
     seen.add(model.state);
-    expect((await status(app, token)).body.state, at).toBe(`TRANSCRIPTION_JOB_STATE_${model.state}`);
-    expect(pulled.body.state, at).toBe(`TRANSCRIPTION_JOB_STATE_${model.state}`);
-    if (model.state === "WAITING_PULL") {
-      expect(pulled.body.transcripts, at).toHaveLength([...model.segments.values()].filter((segment) => segment.held).length);
+    expect(current.body.state, at).toBe(`TRANSCRIPTION_JOB_STATE_${model.state}`);
+    const expectedSegments = [...model.segments.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([index, segment]) => [
+        index,
+        segment.stage === "flying"
+          ? "SEGMENT_STATE_UPLOADED"
+          : segment.stage === "done"
+            ? "SEGMENT_STATE_TRANSCRIBED"
+            : segment.stage === "failed"
+              ? "SEGMENT_STATE_FAILED"
+              : "SEGMENT_STATE_SKIPPED",
+      ]);
+    expect(
+      (current.body.segments ?? []).map((segment) => [segment.index ?? 0, segment.state]),
+      at,
+    ).toEqual(expectedSegments);
+    if (pulled !== null) {
+      if (model.closed) expect(pulled.body.transcripts, at).toHaveLength(0);
+      expect(pulled.body.state, at).toBe(`TRANSCRIPTION_JOB_STATE_${model.state}`);
+      if (model.state === "WAITING_PULL") {
+        expect(pulled.body.transcripts, at).toHaveLength([...model.segments.values()].filter((segment) => segment.held).length);
+      }
     }
   }
 }
 
-describe("任意順序的上傳、輪詢、拉回、確認、到期與刪除（票 #486）", () => {
+describe("任意順序的上傳、輪詢、拉回、略過、確認、到期與刪除（票 #486／#503）", () => {
   it("狀態、額度與送上游次數每一步都符合契約", async () => {
     await resetGlobalUsage();
     const probe = await session();
@@ -441,6 +511,6 @@ describe("任意順序的上傳、輪詢、拉回、確認、到期與刪除（�
       { numRuns: 25, seed: 486 },
     );
     // 產生器真的走到每一種狀態，不是只在開頭打轉。
-    expect([...seen].sort()).toEqual(["ACTIVE", "COMPLETED", "EXPIRED", "FAILED", "WAITING_PULL"]);
+    expect([...seen].sort()).toEqual(["ACTIVE", "COMPLETED", "EXPIRED", "FAILED", "PARTIAL", "WAITING_PULL"]);
   }, 120_000);
 });

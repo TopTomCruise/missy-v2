@@ -158,13 +158,9 @@ import { actOnOpportunity, forgetDealOpportunities, importOpportunityListJson, n
 import { actOnBrief, briefDay, ensureBriefScheduled, nextBriefRunMs, readBrief, syncFollowUpBriefItems } from "./morningBrief";
 import {
   CONTACT_STATE_ACTIVE,
-  MAX_CONTACT_BRANDS,
-  MAX_CONTACT_NAME_CHARS,
-  MAX_CONTACT_TITLE_CHARS,
   decideContactCreate,
   normalizeContactInput,
   type ContactCandidate,
-  type ContactInputProblem,
   type ContactWriteInput,
 } from "./contacts";
 import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
@@ -173,9 +169,7 @@ import { jsonArray, maybeNum, maybeText, num, text } from "./rows";
 import { writeContactDelete, writeContactUpdate, type ContactRow, type ContactWritePort } from "./contactWrites";
 import { refitRecipients } from "./letterRecipients";
 import {
-  MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
-  normalizeBrandDisplayName,
   resolveBrandAssignment,
   resolveModelBrandGuess,
   type BrandAssignmentProblem,
@@ -224,8 +218,6 @@ import { DeletePrivateDraftSchema } from "../../contract/gen/ts/missy/v2/draft_r
 import type { GmailConnectionRecord } from "./gmail";
 import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
-  MAX_DEAL_SHORT_NAME_CHARS,
-  normalizeDealShortName,
   resolveAssignment,
   resolveModelGuess,
   suggestedShortName,
@@ -273,7 +265,7 @@ import {
 } from "./providers/soniox-cleanup";
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 import { createProviders } from "./providers/index";
-import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
+import { cleanupLedger, nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
 import { pushDeviceToken, registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
 import {
   assertLegacyUploadAllowed,
@@ -287,8 +279,11 @@ import {
   pullTranscriptionJson,
   recordLegacySegment,
   releaseSegmentClaim,
+  skipTranscriptionSegment,
   type ClaimSegmentResult,
 } from "./asyncTranscriptionStore";
+import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { brandDisplayName, brandNameErrorReason, contactInputErrorReason, contactStateFromDb, dealShortName, shortNameErrorReason } from "./workspaceInputs";
 
 type Row = Record<string, unknown>;
 
@@ -310,53 +305,6 @@ interface BrandRow {
   revision: number;
   createdAt: string;
   updatedAt: string;
-}
-
-function contactStateFromDb(value: number): ContactState {
-  switch (value) {
-    case ContactState.ACTIVE:
-      return ContactState.ACTIVE;
-    case ContactState.DELETED:
-      return ContactState.DELETED;
-    default:
-      throw new Error(`SQLite contact.state 不是契約列舉：${value}`);
-  }
-}
-
-const CONTACT_INPUT_REASON: Record<ContactInputProblem, string> = {
-  name_or_email_required: "姓名或 Email 至少填一項",
-  name_too_long: `姓名最多 ${MAX_CONTACT_NAME_CHARS} 字`,
-  name_control_chars: "姓名不可含換行或其他控制字元",
-  title_too_long: `職稱最多 ${MAX_CONTACT_TITLE_CHARS} 字`,
-  title_control_chars: "職稱不可含換行或其他控制字元",
-  email_invalid: "Email 格式不正確",
-  brand_count: `品牌需 1–${MAX_CONTACT_BRANDS} 個`,
-};
-
-/** 品牌顯示名稱不合法就 400；是哪一種問題由 brands.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
-const BRAND_NAME_REASON: Record<Exclude<BrandAssignmentProblem, "unknown_brand">, string> = {
-  empty: "品牌名稱不可空白",
-  too_long: `品牌名稱最多 ${MAX_BRAND_DISPLAY_NAME_CHARS} 字`,
-  control_chars: "品牌名稱不可含換行或其他控制字元",
-};
-
-function brandDisplayName(raw: string): string {
-  const name = normalizeBrandDisplayName(raw);
-  if (!name.ok) throw ApiError.badRequest(BRAND_NAME_REASON[name.problem]);
-  return name.value;
-}
-
-/** 短名稱不合法就 400；是哪一種問題由 deals.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
-const SHORT_NAME_REASON: Record<Exclude<AssignmentProblem, "unknown_deal" | "other_brand" | "new_deal_brand_mismatch">, string> = {
-  empty: "商機的短名稱不可空白",
-  too_long: `商機的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`,
-  control_chars: "商機的短名稱不可含換行或其他控制字元",
-};
-
-function dealShortName(raw: string): string {
-  const name = normalizeDealShortName(raw);
-  if (!name.ok) throw ApiError.badRequest(SHORT_NAME_REASON[name.problem]);
-  return name.value;
 }
 
 /** 待刪登記後先等 30 分鐘（10 分鐘音訊＋10 分鐘輪詢＋上傳緩衝）讓請求自己刪；中止才由 alarm 接手。 */
@@ -861,6 +809,32 @@ export class WorkspaceDO extends DurableObject<Env> {
     const json = confirmTranscriptionJson(this.sql(), recordingId, request, new Date().toISOString());
     await this.scheduleEarliestAlarm();
     return json;
+  }
+
+  /** 票 #503：使用者明確略過背景轉錄失敗的那一段；狀態與晚到結果的守門在 asyncTranscriptionStore。 */
+  async skipTranscriptionSegment(ctx: WorkspaceContext, recordingId: string, index: number): Promise<string> {
+    this.authorize(ctx);
+    const parsed = RecordingId.parse(recordingId);
+    if (!parsed) throw ApiError.badRequest("recording_id 格式不正確");
+    const nowMs = Date.now();
+    const outcome = this.ctx.storage.transactionSync(() =>
+      skipTranscriptionSegment(this.sql(), this.#workspaceId, parsed, index, new Date(nowMs).toISOString()),
+    );
+    if (outcome.refund !== null) {
+      const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+      await directory.settle({ day: outcome.refund.day, audioMsDelta: -outcome.refund.reservedMs });
+    }
+    if (outcome.discard !== null) {
+      const providers = createProviders(this.env, undefined, this.#workspaceId);
+      await providers.stt.discard({
+        workspaceId: this.#workspaceId,
+        traceId: mintTraceId(),
+        ...outcome.discard,
+        cleanup: cleanupLedger(this.sql()),
+      });
+    }
+    await this.scheduleEarliestAlarm();
+    return outcome.json;
   }
   // ---------------------------------------------------------------- 上游刪除待辦
 
@@ -2886,7 +2860,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 正規化四個雲端欄位並確認品牌都是這個帳號的。 */
   private contactInput(input: ContactWriteInput): ContactWriteInput {
     const normalized = normalizeContactInput(input);
-    if (!normalized.ok) throw ApiError.badRequest(CONTACT_INPUT_REASON[normalized.problem]);
+    if (!normalized.ok) throw ApiError.badRequest(contactInputErrorReason(normalized.problem));
     for (const rawBrandId of normalized.value.brandIds) {
       const brandId = BrandId.parse(rawBrandId);
       if (brandId === null || this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
@@ -3203,7 +3177,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case "unknown_brand":
         return ApiError.notFound("找不到這個品牌");
       default:
-        return ApiError.badRequest(BRAND_NAME_REASON[problem]);
+        return ApiError.badRequest(brandNameErrorReason(problem));
     }
   }
 
@@ -3766,7 +3740,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case "new_deal_brand_mismatch":
         return ApiError.badRequest("新商機必須是這份草稿的品牌");
       default:
-        return ApiError.badRequest(SHORT_NAME_REASON[problem]);
+        return ApiError.badRequest(shortNameErrorReason(problem));
     }
   }
   // ---------------------------------------------------------------- 內部：回執

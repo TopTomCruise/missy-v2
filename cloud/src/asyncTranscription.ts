@@ -141,7 +141,7 @@ async function settleTokens(deps: AsyncRunDeps, day: string, reservedTokens: num
   await directory.settle({ day, audioMsDelta: 0, tokensDelta: delta });
 }
 
-function cleanupLedger(sql: SqlExecutor): {
+export function cleanupLedger(sql: SqlExecutor): {
   track(resource: "transcription" | "file", externalId: string): Promise<void>;
   clear(resource: "transcription" | "file", externalId: string): Promise<void>;
 } {
@@ -226,7 +226,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       continue;
     }
     const segment = segmentRow(sql, recordingId, index);
-    if (segment === undefined) {
+    if (segment === undefined || num(segment, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }
@@ -241,6 +241,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       cleanup: ledger,
     });
     const pollsMade = num(row, "polls") + 1;
+    const afterPoll = segmentRow(sql, recordingId, index);
+    if (afterPoll === undefined || num(afterPoll, "state") === SegmentState.SKIPPED) {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
       if (polled.kind !== "completed") {
         await deps.providers.stt.discard({
@@ -274,7 +279,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           cleanup: ledger,
         });
         await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), null);
-        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
           deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
           continue;
         }
@@ -370,7 +375,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     const failure = polled.kind === "failed" ? polled.failure : TranscriptionFailure.UPSTREAM_UNAVAILABLE;
     const audioMs = polled.kind === "failed" ? polled.audioMs : null;
     await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
-    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }

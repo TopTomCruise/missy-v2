@@ -106,6 +106,7 @@ import { whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
 import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
+import { skipSegmentJson } from "./segmentSkipRoute";
 
 type AppEnv = {
   Bindings: Env;
@@ -820,6 +821,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse({ segment: JSON.parse(segment), text: "", segments: [] }, 202);
   });
 
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/segments/:index/skip", name: "segment_skip" }, async (c) =>
+    jsonResponse(JSON.parse(await skipSegmentJson(c, workspace(c), durableObject(c))), 200));
   registerRoute(app, { method: "GET", path: "/v1/recordings/:recordingId/transcription/pull", name: "transcription_pull" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));

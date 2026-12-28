@@ -1258,9 +1258,19 @@ class FakeCloudApi : CloudApi {
         return uploadResponse(call)
     }
 
+    var transcriptionResponse: (String) -> TranscriptionJob = { TranscriptionJob.getDefaultInstance() }
+    var skipResponse: ((String, Int) -> TranscriptionJob)? = null
+    var skipFailure: ApiException? = null
+    val skipCalls = mutableListOf<Pair<String, Int>>()
     override suspend fun transcription(recordingId: String): TranscriptionJob {
         failIfExpired()
-        return TranscriptionJob.getDefaultInstance()
+        return transcriptionResponse(recordingId)
+    }
+    override suspend fun skipSegment(recordingId: String, index: Int): TranscriptionJob {
+        failIfExpired()
+        skipCalls += recordingId to index
+        skipFailure?.let { throw it }
+        return skipResponse?.invoke(recordingId, index) ?: TranscriptionJob.getDefaultInstance()
     }
 
     // ---------------------------------------------------------------- 票 #486 非同步轉錄拉回
