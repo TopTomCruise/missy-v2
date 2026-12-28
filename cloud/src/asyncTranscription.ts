@@ -7,6 +7,8 @@ import { DEFAULT_LLM_TOKENS_PER_DAY, positiveInt } from "./env";
 import { BrandId, DealId, RecordingId, brandIdFor, mintTraceId, type WorkspaceId } from "./ids";
 import type { SqlExecutor } from "./migrations";
 import type { Providers } from "./providers/index";
+import type { PushClient } from "./providers/fcm";
+import { sendDraftDoorbell } from "./push";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
@@ -15,6 +17,7 @@ import type { ContactCandidate } from "./contacts";
 import { maybeNum, maybeText, num, text } from "./rows";
 import { expireTranscriptIfDue, parseDraftContext, parseSegments, segmentRow, transcriptionTransition } from "./asyncTranscriptionStore";
 import {
+  ASYNC_DRAFT_CLAIM_PREFIX,
   INITIAL_POLL_DELAY_MS,
   MAX_DRAFT_ATTEMPTS,
   MAX_SEGMENT_POLL_ATTEMPTS,
@@ -50,13 +53,12 @@ export {
 } from "./asyncTranscriptionStore";
 
 const SUBMITTING_STALE_MS = 2 * 60_000;
-const DRAFT_CLAIM_PREFIX = "async_draft:";
 const DRAFT_CLAIM_STALE_MS = 5 * 60_000;
 const DRAFT_CLAIM_RETRY_MS = 60_000;
 
 /** 與 alarm 共用的製稿互斥領取：mutation_claim 的單次原子寫入決定唯一贏家。 */
 function acquireDraftClaim(sql: SqlExecutor, recordingId: string, nowMs: number): string | null {
-  const key = `${DRAFT_CLAIM_PREFIX}${recordingId}`;
+  const key = `${ASYNC_DRAFT_CLAIM_PREFIX}${recordingId}`;
   const token = new Date(nowMs).toISOString();
   const staleBefore = new Date(nowMs - DRAFT_CLAIM_STALE_MS).toISOString();
   const cursor = sql.exec(
@@ -75,7 +77,7 @@ function acquireDraftClaim(sql: SqlExecutor, recordingId: string, nowMs: number)
 function releaseDraftClaim(sql: SqlExecutor, recordingId: string, token: string): void {
   sql.exec(
     "DELETE FROM mutation_claim WHERE claim_key = ? AND operation = 'async_draft' AND claimed_at = ? AND result_json IS NULL",
-    `${DRAFT_CLAIM_PREFIX}${recordingId}`,
+    `${ASYNC_DRAFT_CLAIM_PREFIX}${recordingId}`,
     token,
   );
 }
@@ -94,6 +96,10 @@ export interface AsyncRunDeps {
   readonly dealCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<PlanDeal[]>;
   readonly contactCandidates: (ctx: WorkspaceContext, brandId: string | null) => Promise<ContactCandidate[]>;
   readonly createDraft: (ctx: WorkspaceContext, input: DraftIngest) => Promise<DraftIngestResult>;
+  /** 票 #487：草稿完成後的無內容門鈴；undefined 或未設定憑據時不送。 */
+  readonly push?: PushClient;
+  readonly ownedPushTokens?: (tokens: readonly string[]) => Promise<readonly string[]>;
+  readonly releaseOwnedPushTokens?: (tokens: readonly string[]) => Promise<void>;
 }
 
 async function settleAudio(deps: AsyncRunDeps, day: string, reservedMs: number, actualMs: number | null): Promise<void> {
@@ -135,7 +141,7 @@ async function settleTokens(deps: AsyncRunDeps, day: string, reservedTokens: num
   await directory.settle({ day, audioMsDelta: 0, tokensDelta: delta });
 }
 
-function cleanupLedger(sql: SqlExecutor): {
+export function cleanupLedger(sql: SqlExecutor): {
   track(resource: "transcription" | "file", externalId: string): Promise<void>;
   clear(resource: "transcription" | "file", externalId: string): Promise<void>;
 } {
@@ -220,7 +226,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       continue;
     }
     const segment = segmentRow(sql, recordingId, index);
-    if (segment === undefined) {
+    if (segment === undefined || num(segment, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }
@@ -235,6 +241,11 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       cleanup: ledger,
     });
     const pollsMade = num(row, "polls") + 1;
+    const afterPoll = segmentRow(sql, recordingId, index);
+    if (afterPoll === undefined || num(afterPoll, "state") === SegmentState.SKIPPED) {
+      deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
+      continue;
+    }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
       if (polled.kind !== "completed") {
         await deps.providers.stt.discard({
@@ -268,7 +279,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           cleanup: ledger,
         });
         await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), null);
-        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+        if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
           deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
           continue;
         }
@@ -364,7 +375,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     const failure = polled.kind === "failed" ? polled.failure : TranscriptionFailure.UPSTREAM_UNAVAILABLE;
     const audioMs = polled.kind === "failed" ? polled.audioMs : null;
     await settleAudioOnce(deps, recordingId, index, text(row, "quota_day"), num(row, "reserved_ms"), audioMs);
-    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") {
+    if (transcriptionTransition(sql, recordingId, "alarm") !== "allow" || num(segmentRow(sql, recordingId, index) ?? {}, "state") === SegmentState.SKIPPED) {
       deps.transaction(() => sql.exec("DELETE FROM async_transcription_job WHERE recording_id = ? AND idx = ?", recordingId, index));
       continue;
     }
@@ -589,6 +600,23 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
         );
       });
+      const pushDue = deps.transaction(() => {
+        const row = sql.exec("SELECT push_sent_at FROM transcription_job WHERE recording_id = ?", recordingId).toArray()[0] as Row | undefined;
+        if (row === undefined || maybeText(row, "push_sent_at") !== null) return false;
+        sql.exec("UPDATE transcription_job SET push_sent_at = ? WHERE recording_id = ?", nowIso, recordingId);
+        return true;
+      });
+      if (pushDue) {
+        await sendDraftDoorbell({
+          sql,
+          workspaceId: deps.workspaceId,
+          traceId: mintTraceId(),
+          recordingId,
+          ...(deps.push === undefined ? {} : { push: deps.push }),
+          ...(deps.ownedPushTokens === undefined ? {} : { ownedTokens: deps.ownedPushTokens }),
+          ...(deps.releaseOwnedPushTokens === undefined ? {} : { releaseOwnedTokens: deps.releaseOwnedPushTokens }),
+        });
+      }
     } catch {
       // 私人刪除或寫入衝突：不再重試，留下明確失敗狀態；已是終態則不再改狀態。
       if (transcriptionTransition(sql, recordingId, "alarm") === "allow") {

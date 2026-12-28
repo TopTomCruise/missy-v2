@@ -4,7 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentActionOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.data.upload.ProcessingWorker
 import com.toptomcruise.missy.v2.data.upload.processingWork
@@ -191,11 +193,13 @@ class AccountWorkTest : AccountSwitchTestBase() {
         val jiaCloud = cloud("ws_jia")
         val seg1Started = java.util.concurrent.CountDownLatch(1)
         val releaseSeg1 = java.util.concurrent.CountDownLatch(1)
+        var retryOffline = true
         jiaCloud.reference.fallback.uploadResponse = { call ->
             if (call.index == 1) {
                 seg1Started.countDown()
                 assertTrue("第 1 段的上傳沒有開始", releaseSeg1.await(10, java.util.concurrent.TimeUnit.SECONDS))
             }
+            if (call.index == 0 && retryOffline) throw ApiException.network(java.io.IOException("重試時斷網"))
             transcribed("ws_jia", call.recordingId, call.index, call.startMs, call.endMs, call.digest)
         }
         jiaCloud.reference.fallback.draft = jiaCloud.reference.serverDraft().toBuilder().setRecordingId(recId).build()
@@ -205,16 +209,18 @@ class AccountWorkTest : AccountSwitchTestBase() {
         val firstRound = async(kotlinx.coroutines.Dispatchers.IO) { processingWork(app.accounts, "ws_jia", recId) }
         assertTrue("第 1 段的上傳沒有開始", seg1Started.await(10, java.util.concurrent.TimeUnit.SECONDS))
 
-        // 使用者就在這時候按了第 0 段的「重試這一段」：它變回待傳，但這一輪的清單裡沒有它。
-        jia.repository.retrySegment(recId, 0)
+        // 使用者就在這時候按了第 0 段的重試，但剛好斷網：本機仍停在失敗，不能拿缺段的逐字稿產生草稿。
+        assertEquals(SegmentActionOutcome.Offline, jia.repository.retrySegment(recId, 0))
         releaseSeg1.countDown()
-        // 這一輪就到這裡：排那一次重試的人已經排了新的工作，這一輪不能回 failure 把它連累掉。
         assertEquals(ListenableWorker.Result.success(), firstRound.await())
 
         assertNull("第 0 段還沒傳完，不能先產生草稿", jia.vault.draftForRecording(recId))
         assertTrue("雲端一次草稿都不能被叫：${jiaCloud.drafts}", jiaCloud.drafts.isEmpty())
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, jia.vault.segment(recId, 0)!!.state)
 
-        // 使用者剛按的重試那一個（這裡直接跑一次）：第 0 段傳完才產生草稿。
+        // 連網再按一次：第 0 段傳完才產生草稿。
+        retryOffline = false
+        assertEquals(SegmentActionOutcome.Accepted, jia.repository.retrySegment(recId, 0))
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", recId))
         assertNotNull("第 0 段傳完才產生草稿", jia.vault.draftForRecording(recId))
         assertEquals("草稿只產生一次", 1, jiaCloud.drafts.size)

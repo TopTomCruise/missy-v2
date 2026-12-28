@@ -13,9 +13,14 @@ import com.toptomcruise.missy.v2.MainActivity
  * 權限被拒就不發，草稿仍在首頁卡（不影響主流程）。
  */
 class DraftNotifier(private val context: Context) {
-    fun notifyDraftReady(draftId: String, recordingId: String) {
+    private val notified = mutableSetOf<String>()
+
+    @Synchronized
+    fun notifyDraftReady(draftId: String, recordingId: String, workspaceId: String = "") {
         if (draftId.isBlank()) return
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        // 同一場草稿只通知一次：重複的 FCM 門鈴、重跑的工作或重貼都不能再響一次；不同帳號分開算。
+        if (!notified.add("$workspaceId:$draftId")) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "會後草稿", NotificationManager.IMPORTANCE_DEFAULT).apply {

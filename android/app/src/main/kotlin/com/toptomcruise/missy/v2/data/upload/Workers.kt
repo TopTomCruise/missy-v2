@@ -41,6 +41,11 @@ object ProcessingScheduler {
         enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.KEEP)
     }
 
+    /** 票 #487：收到 FCM 門鈴時立刻拉回；取代同名排著或退避中的舊工作，不能排在它後面多等 30 秒。 */
+    fun enqueueDoorbell(context: Context, workspaceId: String, recordingId: String) {
+        enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.REPLACE)
+    }
+
     private fun enqueue(
         context: Context,
         workspaceId: String,
@@ -117,6 +122,15 @@ internal suspend fun processingWork(
             // 還有段落沒傳完或網路錯：有限次數內重試，超過就明確停成失敗，不讓 WorkManager 退避到 5 小時。
             ProcessOutcome.Retry -> {
                 if (runAttemptCount + 1 >= ProcessingCoordinator.MAX_WORKER_ATTEMPTS) {
+                    account.processing.failRetriesExhausted(recordingId)
+                    ListenableWorker.Result.success()
+                } else {
+                    ListenableWorker.Result.retry()
+                }
+            }
+            // 票 #487：雲端還在背景處理，不是失敗；不重開 App 也要繼續查，直到拿到草稿或上限。
+            ProcessOutcome.Pending -> {
+                if (runAttemptCount + 1 >= ProcessingCoordinator.MAX_PENDING_ATTEMPTS) {
                     account.processing.failRetriesExhausted(recordingId)
                     ListenableWorker.Result.success()
                 } else {

@@ -34,6 +34,7 @@ interface JobHistory {
   readonly segmentStates: readonly number[];
   readonly draftId: string;
   readonly confirmed: boolean;
+  readonly drafting: boolean;
 }
 
 const jobArb: fc.Arbitrary<JobHistory> = fc.record({
@@ -42,6 +43,7 @@ const jobArb: fc.Arbitrary<JobHistory> = fc.record({
   segmentStates: fc.array(fc.constantFrom(1, 2, 3, 4, 5), { maxLength: 12 }),
   draftId: fc.constantFrom("", "", "draft_abc"),
   confirmed: fc.boolean(),
+  drafting: fc.boolean(),
 });
 
 function referenceJobState(history: JobHistory): AsyncJobStateName {
@@ -185,7 +187,7 @@ oracleProperty<RetryHistory, number>({
   },
 });
 
-type LifecycleAction = Extract<AsyncJobAction, "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete">;
+type LifecycleAction = Extract<AsyncJobAction, "pull" | "confirm" | "alarm" | "expire" | "logout" | "resend" | "delete" | "skip">;
 type LifecycleStateName = AsyncJobStateName | "DELETED";
 
 interface LifecycleHistory {
@@ -211,7 +213,7 @@ const lifecycleHistoryArb: fc.Arbitrary<LifecycleHistory> = fc.record({
   initial: jobArb,
   deleted: fc.boolean(),
   actions: fc.array(
-    fc.constantFrom<LifecycleAction>("pull", "confirm", "alarm", "expire", "logout", "resend", "delete"),
+    fc.constantFrom<LifecycleAction>("pull", "confirm", "alarm", "expire", "logout", "resend", "delete", "skip"),
     { minLength: 1, maxLength: 8 },
   ),
 });
@@ -249,6 +251,12 @@ function referenceLifecycleStep(
   if (action === "confirm") {
     if (state !== "WAITING_PULL") return { decision: "block", next: current, deleted, settlement: 0 };
     return { decision: "allow", next: { ...current, confirmed: true }, deleted, settlement: 0 };
+  }
+  if (action === "skip") {
+    if (current.draftId.length > 0 || current.drafting) return { decision: "block", next: current, deleted, settlement: 0 };
+    const at = current.segmentStates.findIndex((segment) => segment !== 5);
+    const segmentStates = at < 0 ? current.segmentStates : current.segmentStates.map((segment, index) => (index === at ? 5 : segment));
+    return { decision: "allow", next: { ...current, segmentStates }, deleted, settlement: 0 };
   }
   if (action === "resend") {
     const segmentStates = current.segmentStates.map((segment) => (segment === 4 ? 3 : segment));
@@ -306,6 +314,12 @@ function runLifecycleProduction(history: LifecycleHistory): LifecycleExpectation
         }
       } else if (action === "resend" && beforeState === "FAILED") {
         current = { ...current, segmentStates: current.segmentStates.map((segment) => (segment === 4 ? 3 : segment)) };
+      } else if (action === "skip") {
+        const at = current.segmentStates.findIndex((segment) => segment !== 5);
+        current = {
+          ...current,
+          segmentStates: at < 0 ? current.segmentStates : current.segmentStates.map((segment, index) => (index === at ? 5 : segment)),
+        };
       }
     }
     steps.push({ action, decision, state: referenceLifecycleState(current, deleted), settlements });
@@ -314,8 +328,8 @@ function runLifecycleProduction(history: LifecycleHistory): LifecycleExpectation
 }
 
 const LIFECYCLE_LAW =
-  "For every 任意初始狀態與任意順序的拉回、確認、排程、到期、登出、重送、刪除：已確認／已完成／已過期／整場失敗／已刪除終態不被其他入口改變，也不能再結算額度；刪除是唯一可進 DELETED 的入口且之後吸收所有動作；其中一段失敗不算整場結束，其他段落照常輪詢與到期，失敗段可重送恢復；額度最多結算一次。";
-const LIFECYCLE_AUTHORITY = "票 #486 狀態機「狀態只能往前走、終態不可復活」與配額結算至多一次。";
+  "For every 任意初始狀態與任意順序的拉回、確認、排程、到期、登出、重送、刪除、略過：已確認／已完成／已過期／整場失敗／已刪除終態不被其他入口改變，也不能再結算額度；刪除是唯一可進 DELETED 的入口且之後吸收所有動作；其中一段失敗不算整場結束，其他段落照常輪詢與到期，失敗段可重送恢復；額度最多結算一次。";
+const LIFECYCLE_AUTHORITY = "票 #486 狀態機「狀態只能往前走、終態不可復活」與配額結算至多一次；票 #503 草稿完成後不能再略過。";
 const LIFECYCLE_LIMITS = "只驗共用的轉換決策函式與記憶體參考模型；實際 SQLite／HTTP 入口與額度帳本由 cloud/test/transcription-lifecycle.test.ts 的隨機序列驗。";
 
 oracleProperty<LifecycleHistory, LifecycleExpectation>({

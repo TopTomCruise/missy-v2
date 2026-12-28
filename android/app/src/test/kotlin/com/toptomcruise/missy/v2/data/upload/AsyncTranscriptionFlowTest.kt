@@ -3,7 +3,9 @@ package com.toptomcruise.missy.v2.data.upload
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.TranscriptionFailure
+import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.TranscriptionJobState
+import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Recording_segment
@@ -130,7 +132,7 @@ class AsyncTranscriptionFlowTest {
         api.uploadResponse = { call -> accepted(call.index, call.startMs) }
 
         val first = coordinator.process("rec_async")
-        assertEquals(ProcessOutcome.NothingToDo, first)
+        assertEquals(ProcessOutcome.Pending, first)
         assertEquals(2, api.uploads.size)
         assertEquals(
             listOf(ProcessingCoordinator.PHASE_UPLOADED, ProcessingCoordinator.PHASE_UPLOADED),
@@ -178,7 +180,7 @@ class AsyncTranscriptionFlowTest {
         assertEquals(1, vault.segment("rec_async", 1)!!.attempts)
         assertEquals(listOf(0, 1), api.uploads.map { it.index })
 
-        assertEquals(ProcessOutcome.NothingToDo, coordinator.process("rec_async"))
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
         assertEquals(listOf(0, 1, 1), api.uploads.map { it.index }, "已受理的第 0 段不能重送")
         assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 1)!!.state)
     }
@@ -214,6 +216,49 @@ class AsyncTranscriptionFlowTest {
         // 已拿到草稿後再跑一次不重打雲端。
         assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
         assertEquals(listOf(false, true), api.pullRetries)
+    }
+
+    @Test
+    fun `第一次拉回雲端還在轉錄回 Pending 背景會再查，稍後就緒同一次工作拉回並只通知一次`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        var pulls = 0
+        api.pullResponse = {
+            pulls += 1
+            if (pulls == 1) {
+                transcriptionPullResponse { state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_ACTIVE }
+            } else {
+                readyPull()
+            }
+        }
+        var notified = 0
+        coordinator = ProcessingCoordinator(
+            vault,
+            api,
+            SegmentUploader(api, { emptyList() }),
+            clock,
+            timezone = { "Asia/Taipei" },
+            onDraftReady = { notified += 1 },
+        )
+
+        val first = coordinator.process("rec_async")
+        assertEquals(ProcessOutcome.Pending, first)
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADING, vault.processing("rec_async")!!.phase)
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 0)!!.state)
+        assertNull(vault.draftForRecording("rec_async"))
+        assertTrue(api.confirmCalls.isEmpty())
+
+        // 模擬背景工作稍後再跑一次（不重開 App、也沒收到推播）：這次雲端好了就拉回、確認、通知一次。
+        val second = coordinator.process("rec_async")
+        assertTrue(second is ProcessOutcome.Ready, "第二次拉回要拿到草稿：$second")
+        assertEquals(1, notified)
+        assertEquals(1, api.confirmCalls.size)
+        assertEquals("draft_async", vault.draftForRecording("rec_async")!!.draft_id)
+        assertEquals(2, vault.transcriptLines("rec_async").size)
+
+        // 再跑或重複門鈴：不再拉、不再確認、不再通知。
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(1, notified)
+        assertEquals(1, api.confirmCalls.size)
     }
 
     @Test
@@ -321,5 +366,252 @@ class AsyncTranscriptionFlowTest {
         assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
         assertEquals(ProcessingCoordinator.PHASE_READY, vault.processing("rec_async")!!.phase)
         assertEquals(2, vault.transcriptLines("rec_async").size)
+    }
+
+    private fun addThirdSegment() {
+        val file = File(tempDir(), "2.wav").apply { writeBytes(ByteArray(16)) }
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_async",
+                idx = 2,
+                start_ms = 1_200_000,
+                end_ms = 1_800_000,
+                file_path = file.absolutePath,
+                local_digest = "sha256:rec_async:2",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+    }
+
+    private fun failedJob(failedIndex: Int, count: Int): TranscriptionJob =
+        TranscriptionJob.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setRecordingId("rec_async")
+            .setState(TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED)
+            .setFailure(TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE)
+            .apply {
+                for (index in 0 until count) {
+                    addSegments(
+                        recordingSegment {
+                            workspaceId = "ws_test"
+                            recordingId = "rec_async"
+                            this.index = index
+                            startMs = index * 600_000L
+                            endMs = index * 600_000L + 600_000L
+                            localDigest = "sha256:rec_async:$index"
+                            state = if (index == failedIndex) {
+                                SegmentState.SEGMENT_STATE_FAILED
+                            } else {
+                                SegmentState.SEGMENT_STATE_TRANSCRIBED
+                            }
+                            if (index == failedIndex) failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+                        },
+                    )
+                }
+            }
+            .build()
+
+    private fun readyPullFor(indices: List<Int>): TranscriptionPullResponse =
+        transcriptionPullResponse {
+            state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_WAITING_PULL
+            draftId = "draft_async"
+            for (index in indices) {
+                transcripts.add(
+                    pendingTranscript {
+                        this.index = index
+                        text = "第 ${index + 1} 段原話"
+                        segments.add(
+                            transcriptSegment {
+                                speakerLabel = "講者 ${index + 1}"
+                                startMs = index * 600_000L
+                                endMs = index * 600_000L + 1_000L
+                                text = "第 ${index + 1} 段原話"
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
+    private fun skipJob(skippedIndex: Int, count: Int): TranscriptionJob =
+        failedJob(skippedIndex, count).toBuilder().apply {
+            for (i in 0 until segmentsCount) {
+                if (segmentsList[i].index == skippedIndex) {
+                    setSegments(
+                        i,
+                        segmentsList[i].toBuilder()
+                            .setState(SegmentState.SEGMENT_STATE_SKIPPED)
+                            .clearFailure()
+                            .build(),
+                    )
+                }
+            }
+        }.build()
+
+    @Test
+    fun `背景失敗指出是哪一段，按重試只補那一份聲音，三段齊全才整理`() = runBlocking {
+        addThirdSegment()
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
+        assertEquals(listOf(0, 1, 2), api.uploads.map { it.index })
+
+        api.pullResponse = {
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+            }
+        }
+        api.transcriptionResponse = { failedJob(1, 3) }
+        val failed = coordinator.process("rec_async")
+        assertEquals(ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.SEGMENT_FAILED), failed)
+        assertEquals(
+            listOf(ProcessingCoordinator.PHASE_TRANSCRIBED, ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.PHASE_TRANSCRIBED),
+            vault.segments("rec_async").map { it.state },
+        )
+        assertEquals(listOf(1), vault.segments("rec_async").filter { it.state == ProcessingCoordinator.PHASE_FAILED }.map { it.idx.toInt() })
+
+        val outcome = coordinator.retrySegment("rec_async", 1)
+        assertEquals(SegmentActionOutcome.Accepted, outcome)
+        assertEquals(listOf(0, 1, 2, 1), api.uploads.map { it.index }, "只重送失敗的第 1 段，其他段不重傳")
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 1)!!.state)
+
+        api.pullResponse = { readyPullFor(listOf(0, 1, 2)) }
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(listOf("第 1 段原話", "第 2 段原話", "第 3 段原話"), vault.transcriptLines("rec_async").sortedBy { it.segment_index }.map { it.text })
+        assertEquals(listOf(0, 1, 2), api.confirmCalls.single().segmentIndices)
+    }
+
+    @Test
+    fun `背景失敗後按略過，雲端跳過後只拉其餘段並留下缺口`() = runBlocking {
+        addThirdSegment()
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
+        api.pullResponse = {
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+            }
+        }
+        api.transcriptionResponse = { failedJob(1, 3) }
+        assertEquals(ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.SEGMENT_FAILED), coordinator.process("rec_async"))
+
+        api.skipResponse = { _, index -> skipJob(index, 3) }
+        assertEquals(SegmentActionOutcome.Accepted, coordinator.skipSegment("rec_async", 1))
+        assertEquals(listOf("rec_async" to 1), api.skipCalls)
+        assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_async", 1)!!.state)
+
+        api.pullResponse = { readyPullFor(listOf(0, 2)) }
+        assertTrue(coordinator.process("rec_async") is ProcessOutcome.Ready)
+        assertEquals(listOf("第 1 段原話", "第 3 段原話"), vault.transcriptLines("rec_async").sortedBy { it.segment_index }.map { it.text })
+        assertEquals("600000:1200000", vault.missingRanges("rec_async"))
+        assertEquals(listOf(0, 2), api.confirmCalls.single().segmentIndices)
+        assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_async", 1)!!.state)
+    }
+
+    @Test
+    fun `全部段落都略過時明確停在沒有內容，不顯示成已完成也不重送`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
+        api.pullResponse = {
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT
+            }
+        }
+        api.transcriptionResponse = {
+            TranscriptionJob.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setRecordingId("rec_async")
+                .setState(TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED)
+                .setFailure(TranscriptionFailure.TRANSCRIPTION_FAILURE_EMPTY_TRANSCRIPT)
+                .addSegments(
+                    recordingSegment {
+                        workspaceId = "ws_test"
+                        recordingId = "rec_async"
+                        index = 0
+                        startMs = 0
+                        endMs = 600_000
+                        localDigest = "sha256:rec_async:0"
+                        state = SegmentState.SEGMENT_STATE_SKIPPED
+                    },
+                )
+                .addSegments(
+                    recordingSegment {
+                        workspaceId = "ws_test"
+                        recordingId = "rec_async"
+                        index = 1
+                        startMs = 600_000
+                        endMs = 1_200_000
+                        localDigest = "sha256:rec_async:1"
+                        state = SegmentState.SEGMENT_STATE_SKIPPED
+                    },
+                )
+                .build()
+        }
+        assertEquals(
+            ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT),
+            coordinator.process("rec_async"),
+        )
+        assertEquals(
+            listOf(ProcessingCoordinator.PHASE_SKIPPED, ProcessingCoordinator.PHASE_SKIPPED),
+            vault.segments("rec_async").map { it.state },
+        )
+        assertNull(vault.draftForRecording("rec_async"))
+        assertEquals(2, api.uploads.size)
+    }
+
+    @Test
+    fun `略過送出時斷網照實說並保留原卡片，連網再按一次才生效`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
+        api.pullResponse = {
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+            }
+        }
+        api.transcriptionResponse = { failedJob(1, 2) }
+        assertEquals(ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.SEGMENT_FAILED), coordinator.process("rec_async"))
+
+        api.skipFailure = ApiException.network(IOException("送略過時斷網"))
+        assertEquals(SegmentActionOutcome.Offline, coordinator.skipSegment("rec_async", 1))
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, vault.segment("rec_async", 1)!!.state)
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, vault.processing("rec_async")!!.phase)
+        assertNull(vault.draftForRecording("rec_async"))
+
+        api.skipFailure = null
+        api.skipResponse = { _, index -> skipJob(index, 2) }
+        assertEquals(SegmentActionOutcome.Accepted, coordinator.skipSegment("rec_async", 1))
+        assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_async", 1)!!.state)
+        assertEquals(2, api.skipCalls.size)
+    }
+
+    @Test
+    fun `重試送出時斷網照實說並保留失敗，連網再按一次才送出`() = runBlocking {
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(ProcessOutcome.Pending, coordinator.process("rec_async"))
+        api.pullResponse = {
+            transcriptionPullResponse {
+                state = TranscriptionJobState.TRANSCRIPTION_JOB_STATE_FAILED
+                failure = TranscriptionFailure.TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE
+            }
+        }
+        api.transcriptionResponse = { failedJob(1, 2) }
+        assertEquals(ProcessOutcome.Failed(ProcessingCoordinator.PHASE_FAILED, ProcessingCoordinator.SEGMENT_FAILED), coordinator.process("rec_async"))
+
+        api.uploadResponse = { throw ApiException.network(IOException("送重試時斷網")) }
+        assertEquals(SegmentActionOutcome.Offline, coordinator.retrySegment("rec_async", 1))
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, vault.segment("rec_async", 1)!!.state)
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, vault.processing("rec_async")!!.phase)
+        assertNull(vault.draftForRecording("rec_async"))
+
+        api.uploadResponse = { call -> accepted(call.index, call.startMs) }
+        assertEquals(SegmentActionOutcome.Accepted, coordinator.retrySegment("rec_async", 1))
+        assertEquals(ProcessingCoordinator.PHASE_UPLOADED, vault.segment("rec_async", 1)!!.state)
+        assertEquals(listOf(0, 1, 1, 1), api.uploads.map { it.index })
     }
 }

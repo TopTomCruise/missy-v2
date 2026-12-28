@@ -62,7 +62,31 @@ class SessionStore internal constructor(
 
     override fun clear() {
         val device = deviceId()
-        prefs.edit().clear().putString(KEY_DEVICE, device).commit()
+        val pending = prefs.all.entries.filter { it.key.startsWith(PENDING_PUSH_REVOKE_PREFIX) }
+        val edit = prefs.edit().clear().putString(KEY_DEVICE, device)
+        for (entry in pending) {
+            val value = entry.value
+            if (value is String && value.isNotBlank()) edit.putString(entry.key, value)
+        }
+        edit.commit()
+    }
+
+    override fun pendingPushRevocations(): Map<String, String> = prefs.all.entries
+        .filter { it.key.startsWith(PENDING_PUSH_REVOKE_PREFIX) }
+        .mapNotNull { entry ->
+            val token = entry.value as? String
+            if (token == null || token.isBlank()) null else entry.key.removePrefix(PENDING_PUSH_REVOKE_PREFIX) to token
+        }
+        .toMap()
+
+    override fun savePendingPushRevocation(workspaceId: String, token: String) {
+        if (workspaceId.isBlank() || token.isBlank()) return
+        prefs.edit().putString(PENDING_PUSH_REVOKE_PREFIX + workspaceId, token).commit()
+    }
+
+    override fun clearPendingPushRevocation(workspaceId: String, token: String) {
+        val key = PENDING_PUSH_REVOKE_PREFIX + workspaceId
+        if (prefs.getString(key, null) == token) prefs.edit().remove(key).commit()
     }
 
     private fun migrate(session: SessionPair) = save(session)
@@ -87,5 +111,6 @@ class SessionStore internal constructor(
         const val LEGACY_WORKSPACE = "workspace_id"
         /** workspace 只用 `ws_` 開頭的安全字元；token 是英數與符號，不會有換行。 */
         const val SEPARATOR = '\n'
+        const val PENDING_PUSH_REVOKE_PREFIX = "push_revoke:"
     }
 }

@@ -104,7 +104,10 @@ import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
+import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
+import { finishSegmentSubmission } from "./segmentSubmission";
+import { skipSegmentJson } from "./segmentSkipRoute";
 
 type AppEnv = {
   Bindings: Env;
@@ -552,6 +555,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return new Response(null, { status: 204 });
   });
 
+  registerRoute(app, { method: "PUT", path: "/v1/push/devices", name: "push_device_register" }, (c) => registerPushDeviceRoute(c, durableObject(c), workspace(c)));
+  registerRoute(app, { method: "DELETE", path: "/v1/push/devices", name: "push_device_revoke" }, (c) => revokePushDeviceRoute(durableObject(c), workspace(c)));
+
   // ---------------------------------------------------------------- 連接 Gmail
 
   /**
@@ -791,31 +797,16 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       await settleAudioQuota(c, reservedDay, reservedMs, 0).catch(() => undefined);
       throw error;
     }
-    if (!submitted.ok) {
-      const segment = await stub.completeSegmentSubmission(ctx, {
-        recordingId,
-        index,
-        outcome: { ok: false, failure: submitted.failure },
-      });
-      // 失敗不退款會讓額度帳本留下保守預留；這裡已確認沒有逐字稿，照實結算成 0。
-      await settleAudioQuota(c, reservedDay, reservedMs, 0);
-      return jsonResponse({ segment: JSON.parse(segment), text: "", segments: [] }, 202);
-    }
-    const segment = await stub.completeSegmentSubmission(ctx, {
-      recordingId,
-      index,
-      outcome: {
-        ok: true,
-        transcriptionId: submitted.transcriptionId,
-        fileId: submitted.fileId,
-        quotaDay: reservedDay,
-        reservedMs,
-      },
+    const result = await finishSegmentSubmission({
+      stub, ctx, providers, traceId: c.get("traceId"), recordingId, index, startMs, endMs, submitted,
+      reservedDay, reservedMs, cleanup, settleAudioQuota: (day, reserved, actual) => settleAudioQuota(c, day, reserved, actual),
     });
     // 非同步受理：正文與講者分段等手機稍後拉回；這裡只回 202 與狀態。
-    return jsonResponse({ segment: JSON.parse(segment), text: "", segments: [] }, 202);
+    return jsonResponse(result.body, result.status);
   });
 
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/segments/:index/skip", name: "segment_skip" }, async (c) =>
+    jsonResponse(JSON.parse(await skipSegmentJson(c, workspace(c), durableObject(c))), 200));
   registerRoute(app, { method: "GET", path: "/v1/recordings/:recordingId/transcription/pull", name: "transcription_pull" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));

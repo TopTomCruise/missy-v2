@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -28,7 +29,11 @@ import com.toptomcruise.missy.v2.data.state.refreshBriefSince
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.push.PushDoorbell
+import com.toptomcruise.missy.v2.data.push.PushRevokeScheduler
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import android.util.Log
 import java.util.concurrent.atomic.AtomicLong
@@ -245,6 +250,12 @@ class AccountEnvironment(
     val meetingPrepNotices: ((Vault, MissyRepository) -> MeetingPrepNoticeCoordinator)? = null,
     /** 票 #339：判成私人要略過還是只標記。 */
     val callSkipMode: CallSkipMode = CallSkipMode.CURRENT,
+    /** 票 #487：這台裝置目前的 FCM 權杖；沒有設定 Firebase 時是 null。 */
+    val pushToken: () -> String? = { null },
+    /** 票 #487：離線登出時待重試的權杖註銷（存在既有加密 session 儲存）。 */
+    val pendingPushRevocations: () -> Map<String, String> = { emptyMap() },
+    val savePendingPushRevocation: (String, String) -> Unit = { _, _ -> },
+    val clearPendingPushRevocation: (String, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -268,6 +279,11 @@ class Accounts(
     private var seenLoginEpoch = 0L
     private var seenWorkspaceId: String? = null
 
+    private var lastPushRegistration: Pair<String, String>? = null
+    private var inFlightPush: Pair<String, String>? = null
+    private var pushJob: Job? = null
+    private var pushLeaveJob: Job? = null
+
     val auth = AuthRepository(
         api = authApi,
         session = env.session,
@@ -277,6 +293,8 @@ class Accounts(
             val api = synchronized(this) { groups[workspaceId]?.api } ?: error("目前沒有這個帳號")
             api.logoutAll()
         },
+        onSessionLeaving = ::leavePushSession,
+        onSessionRevoked = { workspaceId -> clearPushRegistration(workspaceId) },
     )
 
     init {
@@ -312,6 +330,7 @@ class Accounts(
     fun resync() = syncSession(startup = false)
 
     private fun syncSession(startup: Boolean) {
+        retryPendingPushRevocations()
         val state = auth.state.value
         val wanted = state.workspaceId?.takeIf { state.signedIn }
         val same = _current.value?.workspaceId == wanted
@@ -337,6 +356,7 @@ class Accounts(
         if (next != null) {
             // 換組一定重排：登入序號沒變卻換了帳號是不可能的事，遇到也寧可再排一次。
             resumeWork(next, reason ?: SyncWake.AccountSwitched)
+            registerPushTokenForCurrent()
             next.requestReminderReschedule()
             // 票 #181：App 重開或剛登回來，叫助手把還沒交接完的段再送一次（它自己會保留到收到 ACK）。
             HandoffResend.requestPending(env.context)
@@ -387,6 +407,101 @@ class Accounts(
 
     fun requestReminderReschedule() {
         _current.value?.requestReminderReschedule()
+    }
+
+    /** 票 #487：目前帳號有推播權杖就登記（同一帳號＋同一權杖不重送；失敗留著下次再試）。 */
+    @Synchronized
+    fun registerPushTokenForCurrent() {
+        val current = _current.value ?: return
+        val token = env.pushToken()?.takeIf { it.isNotBlank() } ?: return
+        val pair = current.workspaceId to token
+        if (lastPushRegistration == pair || inFlightPush == pair) return
+        inFlightPush = pair
+        val workspaceId = current.workspaceId
+        val api = current.api
+        pushJob = env.scope.launch(Dispatchers.IO) {
+            try {
+                runCatching { api.registerPushDevice(token) }.onSuccess {
+                    synchronized(this@Accounts) {
+                        if (_current.value?.workspaceId == workspaceId && env.pushToken() == token) lastPushRegistration = pair
+                    }
+                }
+            } finally {
+                synchronized(this@Accounts) {
+                    if (inFlightPush == pair) inFlightPush = null
+                }
+            }
+        }
+    }
+
+    /** 票 #487：登出／換帳號前立刻註銷舊帳號在這台裝置的權杖；失敗留待有網路時重試，不擋切換。 */
+    private fun leavePushSession(old: SessionPair) {
+        clearPushRegistration(old.workspaceId)
+        if (env.pushToken().isNullOrBlank()) return
+        env.savePendingPushRevocation(old.workspaceId, old.token)
+        val apiFactory = env.api
+        val scope = env.scope
+        val context = env.context
+        pushLeaveJob = scope.launch(Dispatchers.IO) {
+            if (revokeOne(apiFactory, old.workspaceId, old.token)) {
+                env.clearPendingPushRevocation(old.workspaceId, old.token)
+            }
+        }
+        PushRevokeScheduler.enqueue(context)
+    }
+
+    /** 送出一次註銷；成功或 401（登入已撤銷、雲端已清）都算完成，其餘錯誤留待重試。 */
+    private suspend fun revokeOne(apiFactory: (String, TokenProvider, SessionWatch) -> CloudApi, workspaceId: String, token: String): Boolean {
+        val result = runCatching {
+            apiFactory(workspaceId, { token }, SessionWatch { _, _, _ -> }).unregisterPushDevice()
+        }
+        val failure = result.exceptionOrNull() as? ApiException
+        return result.isSuccess || failure?.isUnauthorized == true
+    }
+
+    /** 票 #487：重試所有離線時沒送達的權杖註銷；App 重開、換帳號或背景工作有網路時都會叫。 */
+    @Synchronized
+    fun retryPendingPushRevocations() {
+        if (env.pendingPushRevocations().isEmpty() || pushLeaveJob?.isActive == true) return
+        pushLeaveJob = env.scope.launch(Dispatchers.IO) { revokePendingPushRevocations() }
+    }
+
+    suspend fun revokePendingPushRevocations() {
+        val apiFactory = env.api
+        for ((workspaceId, token) in env.pendingPushRevocations()) {
+            if (revokeOne(apiFactory, workspaceId, token)) {
+                env.clearPendingPushRevocation(workspaceId, token)
+            }
+        }
+    }
+
+    fun hasPendingPushRevocations(): Boolean = env.pendingPushRevocations().isNotEmpty()
+
+    @Synchronized
+    private fun clearPushRegistration(workspaceId: String) {
+        if (lastPushRegistration?.first == workspaceId) lastPushRegistration = null
+        if (inFlightPush?.first == workspaceId) inFlightPush = null
+    }
+
+    /** 票 #487：FCM 門鈴以工作區限定不透明編號對回目前帳號的場次；別的帳號或認不得的編號直接丟掉。 */
+    @Synchronized
+    fun handleDoorbell(signal: PushDoorbell): Boolean {
+        if (signal.event != PushDoorbell.EVENT_DRAFT_READY) return false
+        val current = _current.value ?: return false
+        val recordingId = current.vault.allSessions()
+            .firstOrNull { PushDoorbell.opaqueId(current.workspaceId, it.recording_id) == signal.opaqueId }
+            ?.recording_id ?: return false
+        ProcessingScheduler.enqueueDoorbell(env.context, current.workspaceId, recordingId)
+        return true
+    }
+
+    /** 測試用：等背景的權杖登記／註銷真的做完。 */
+    internal suspend fun awaitPushRegistration() {
+        pushJob?.join()
+    }
+
+    internal suspend fun awaitPushLeave() {
+        pushLeaveJob?.join()
     }
 
     private fun group(workspaceId: String): AccountData = groups.getOrPut(workspaceId) {

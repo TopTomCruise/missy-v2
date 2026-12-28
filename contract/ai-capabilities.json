@@ -107,9 +107,10 @@
     {
       "action": "recording.skipSegment",
       "ai": "human-only",
-      "reason": "跳過未轉寫的音訊段由使用者決定，只在本機標記。",
+      "reason": "跳過未轉寫的音訊段由使用者決定；手機送雲端標成 SKIPPED，AI 不自動略過。",
       "sources": [
-        "android:T1Actions.skipSegment"
+        "android:T1Actions.skipSegment",
+        "cloud:POST /v1/recordings/:recordingId/segments/:index/skip"
       ]
     },
     {
@@ -855,6 +856,24 @@
       "reason": "4 秒復原共用入口由使用者按；AI 不代按。",
       "sources": [
         "android:T1Actions.undo"
+      ]
+    },
+    {
+      "action": "push.registerDevice",
+      "ai": "human-only",
+      "reason": "推播權杖只由這台手機的登入與 FCM 輪替登記；AI 不代為註冊或改綁裝置。",
+      "noPhoneEntry": "由 App 登入後與 FCM 權杖更新時自動登記，沒有手動按鈕。",
+      "sources": [
+        "cloud:PUT /v1/push/devices"
+      ]
+    },
+    {
+      "action": "push.revokeDevice",
+      "ai": "human-only",
+      "reason": "登出、換帳號或撤銷登入時由手機與雲端立即註銷舊權杖；AI 不代為撤銷。",
+      "noPhoneEntry": "登出與換帳號時自動註銷，沒有手動按鈕。",
+      "sources": [
+        "cloud:DELETE /v1/push/devices"
       ]
     }
   ]

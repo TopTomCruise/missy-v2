@@ -90,6 +90,7 @@ abstract class AccountSwitchTestBase {
     protected class TestSession(var saved: SessionPair? = null) : SessionAccess {
         /** 過期只是記號，跟真的 [com.toptomcruise.missy.v2.data.auth.SessionStore] 一樣配著登入換。 */
         var markedExpired = false
+        val pendingRevocations = mutableMapOf<String, String>()
 
         override fun session(): SessionPair? = saved
         override fun deviceId(): String = "device_test"
@@ -108,6 +109,13 @@ abstract class AccountSwitchTestBase {
         }
 
         override fun expired(): Boolean = markedExpired
+        override fun pendingPushRevocations(): Map<String, String> = pendingRevocations.toMap()
+        override fun savePendingPushRevocation(workspaceId: String, token: String) {
+            pendingRevocations[workspaceId] = token
+        }
+        override fun clearPendingPushRevocation(workspaceId: String, token: String) {
+            if (pendingRevocations[workspaceId] == token) pendingRevocations.remove(workspaceId)
+        }
     }
 
     /** 雲端收到的每一筆請求都留下「哪一個帳號的連線、帶誰的 token」。 */

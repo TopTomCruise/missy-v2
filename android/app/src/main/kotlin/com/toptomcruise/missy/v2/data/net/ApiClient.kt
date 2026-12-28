@@ -36,6 +36,8 @@ import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.RewriteLetterRequest
 import com.toptomcruise.missy.v2.ConfirmTranscriptionResponse
+import com.toptomcruise.missy.v2.RegisterPushDeviceRequest
+import com.toptomcruise.missy.v2.RegisterPushDeviceResponse
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TranscriptionPullResponse
 import com.toptomcruise.missy.v2.Suggestion
@@ -169,6 +171,14 @@ class ApiClient(
         TranscriptionPullResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
+    override suspend fun skipSegment(recordingId: String, index: Int): TranscriptionJob = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/recordings/$recordingId/segments/$index/skip")
+                .post(ByteArray(0).toRequestBody(null)),
+        )
+        TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
     override suspend fun confirmTranscription(
         recordingId: String,
         draftId: String,
@@ -185,6 +195,17 @@ class ApiClient(
                 .post(body.toString().toRequestBody(jsonMedia)),
         )
         ConfirmTranscriptionResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse = withContext(Dispatchers.IO) {
+        val body = ProtoJson.write(RegisterPushDeviceRequest.newBuilder().setToken(token).build())
+        val response = execute(request("/v1/push/devices").put(body.toRequestBody(jsonMedia)))
+        RegisterPushDeviceResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun unregisterPushDevice(): Unit = withContext(Dispatchers.IO) {
+        execute(request("/v1/push/devices").delete())
+        Unit
     }
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
