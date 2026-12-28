@@ -363,9 +363,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("errorClass", apiError.errorClass);
     return jsonResponse(errorBody(apiError), apiError.status);
   });
+
   /** 以 workspace id 拿 DO 殼；登入端點還沒驗完就有 id，其他路徑一律走已驗簽的 ctx。 */
   const workspaceObject = (c: Context<AppEnv>, workspaceId: WorkspaceId) =>
     c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(workspaceObjectName(workspaceId)));
+
   /** 驗簽後才建 `WorkspaceContext`：路由拿不到裸 workspaceId。 */
   const authenticate = async (c: Context<AppEnv>, next: () => Promise<void>): Promise<void> => {
     const path = new URL(c.req.url).pathname;
@@ -407,6 +409,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     workspaceObject(c, workspaceId).sessionGenerationForLogin(preSessionContextFrom(workspaceId));
   const directoryObject = (c: Context<AppEnv>) =>
     c.env.DIRECTORY.get(c.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+
   /** 全域每日上限（不是每 workspace）：跨租戶累計，超過回現有 429 信封。回傳預留日桶收據。 */
   const spendQuota = async (c: Context<AppEnv>, spend: { audioMs: number; tokens: number }): Promise<string> => {
     const result = await directoryObject(c).spend({
@@ -419,6 +422,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!result.ok) throw ApiError.quota(result.details);
     return result.day;
   };
+
   /** 上游回報實際音訊長度後結算：多退少補，但不因事後補扣而把已完成的轉寫丟掉。 */
   const settleAudioQuota = async (
     c: Context<AppEnv>,
@@ -430,6 +434,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 結算綁預留當時的日桶；跨午夜也不把退款／補扣記到新的一天。
     await directoryObject(c).settle({ day: reservedDay, audioMsDelta: actualMs - reservedMs });
   };
+
   /** LLM 上游有回報 usage 才結算；失敗或沒回報就保留原本的保守預留。 */
   const settleTokenQuota = async (
     c: Context<AppEnv>,
@@ -440,6 +445,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (actualTokens === null || actualTokens === reservedTokens) return;
     await directoryObject(c).settle({ day: reservedDay, audioMsDelta: 0, tokensDelta: actualTokens - reservedTokens });
   };
+
   /**
    * 這次沒有寫入成功時把預扣的額度結算掉：沒有結果就不收整筆（票 #164）。
    *
@@ -1590,13 +1596,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
-
-  /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦；只反轉 Missy 做的。 */
-  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => {
-    const raw = await checkedBody(c, UndoDraftAutoActionsSchema);
-    const result = await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), raw);
-    return jsonResponse(JSON.parse(result), 200);
-  });
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));
 
   // ---------------------------------------------------------------- 變更（版本鎖＋冪等）
 
