@@ -91,8 +91,6 @@ abstract class AccountSwitchTestBase {
         /** 過期只是記號，跟真的 [com.toptomcruise.missy.v2.data.auth.SessionStore] 一樣配著登入換。 */
         var markedExpired = false
         val pendingRevocations = mutableMapOf<String, String>()
-        val activeRevokeCredentials = mutableMapOf<String, String>()
-        val pendingRevokeCredentials = mutableMapOf<String, String>()
 
         override fun session(): SessionPair? = saved
         override fun deviceId(): String = "device_test"
@@ -117,20 +115,6 @@ abstract class AccountSwitchTestBase {
         }
         override fun clearPendingPushRevocation(workspaceId: String, token: String) {
             if (pendingRevocations[workspaceId] == token) pendingRevocations.remove(workspaceId)
-        }
-        override fun pushRevokeCredentials(): Map<String, String> = activeRevokeCredentials.toMap()
-        override fun savePushRevokeCredential(workspaceId: String, credential: String) {
-            activeRevokeCredentials[workspaceId] = credential
-        }
-        override fun clearPushRevokeCredential(workspaceId: String, credential: String) {
-            if (activeRevokeCredentials[workspaceId] == credential) activeRevokeCredentials.remove(workspaceId)
-        }
-        override fun pendingPushRevokeCredentials(): Map<String, String> = pendingRevokeCredentials.toMap()
-        override fun savePendingPushRevokeCredential(workspaceId: String, credential: String) {
-            pendingRevokeCredentials[workspaceId] = credential
-        }
-        override fun clearPendingPushRevokeCredential(workspaceId: String, credential: String) {
-            if (pendingRevokeCredentials[workspaceId] == credential) pendingRevokeCredentials.remove(workspaceId)
         }
     }
 

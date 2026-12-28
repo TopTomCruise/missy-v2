@@ -62,9 +62,7 @@ class SessionStore internal constructor(
 
     override fun clear() {
         val device = deviceId()
-        val pending = prefs.all.entries.filter {
-            it.key.startsWith(PENDING_PUSH_REVOKE_PREFIX) || it.key.startsWith(PUSH_REVOKE_CRED_PREFIX) || it.key.startsWith(PENDING_PUSH_CRED_PREFIX)
-        }
+        val pending = prefs.all.entries.filter { it.key.startsWith(PENDING_PUSH_REVOKE_PREFIX) }
         val edit = prefs.edit().clear().putString(KEY_DEVICE, device)
         for (entry in pending) {
             val value = entry.value
@@ -73,15 +71,13 @@ class SessionStore internal constructor(
         edit.commit()
     }
 
-    private fun prefixed(prefix: String): Map<String, String> = prefs.all.entries
-        .filter { it.key.startsWith(prefix) }
+    override fun pendingPushRevocations(): Map<String, String> = prefs.all.entries
+        .filter { it.key.startsWith(PENDING_PUSH_REVOKE_PREFIX) }
         .mapNotNull { entry ->
             val token = entry.value as? String
-            if (token == null || token.isBlank()) null else entry.key.removePrefix(prefix) to token
+            if (token == null || token.isBlank()) null else entry.key.removePrefix(PENDING_PUSH_REVOKE_PREFIX) to token
         }
         .toMap()
-
-    override fun pendingPushRevocations(): Map<String, String> = prefixed(PENDING_PUSH_REVOKE_PREFIX)
 
     override fun savePendingPushRevocation(workspaceId: String, token: String) {
         if (workspaceId.isBlank() || token.isBlank()) return
@@ -91,30 +87,6 @@ class SessionStore internal constructor(
     override fun clearPendingPushRevocation(workspaceId: String, token: String) {
         val key = PENDING_PUSH_REVOKE_PREFIX + workspaceId
         if (prefs.getString(key, null) == token) prefs.edit().remove(key).commit()
-    }
-
-    override fun pushRevokeCredentials(): Map<String, String> = prefixed(PUSH_REVOKE_CRED_PREFIX)
-
-    override fun savePushRevokeCredential(workspaceId: String, credential: String) {
-        if (workspaceId.isBlank() || credential.isBlank()) return
-        prefs.edit().putString(PUSH_REVOKE_CRED_PREFIX + workspaceId, credential).commit()
-    }
-
-    override fun clearPushRevokeCredential(workspaceId: String, credential: String) {
-        val key = PUSH_REVOKE_CRED_PREFIX + workspaceId
-        if (prefs.getString(key, null) == credential) prefs.edit().remove(key).commit()
-    }
-
-    override fun pendingPushRevokeCredentials(): Map<String, String> = prefixed(PENDING_PUSH_CRED_PREFIX)
-
-    override fun savePendingPushRevokeCredential(workspaceId: String, credential: String) {
-        if (workspaceId.isBlank() || credential.isBlank()) return
-        prefs.edit().putString(PENDING_PUSH_CRED_PREFIX + workspaceId, credential).commit()
-    }
-
-    override fun clearPendingPushRevokeCredential(workspaceId: String, credential: String) {
-        val key = PENDING_PUSH_CRED_PREFIX + workspaceId
-        if (prefs.getString(key, null) == credential) prefs.edit().remove(key).commit()
     }
 
     private fun migrate(session: SessionPair) = save(session)
@@ -140,7 +112,5 @@ class SessionStore internal constructor(
         /** workspace 只用 `ws_` 開頭的安全字元；token 是英數與符號，不會有換行。 */
         const val SEPARATOR = '\n'
         const val PENDING_PUSH_REVOKE_PREFIX = "push_revoke:"
-        const val PUSH_REVOKE_CRED_PREFIX = "push_revoke_cred:"
-        const val PENDING_PUSH_CRED_PREFIX = "push_revoke_pending_cred:"
     }
 }

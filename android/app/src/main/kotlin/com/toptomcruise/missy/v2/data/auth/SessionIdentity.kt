@@ -34,17 +34,9 @@ interface SessionAccess : SessionSource {
     fun expired(): Boolean = false
 
     /** 票 #487：離線登出／換帳號時還沒送達的推播權杖註銷（workspaceId → 舊 session token）；重開 App 後重試。 */
-    /** 舊版 fallback：還沒有能力憑證時，離線登出待重試的 session token 註銷。 */
     fun pendingPushRevocations(): Map<String, String> = emptyMap()
     fun savePendingPushRevocation(workspaceId: String, token: String) = Unit
     fun clearPendingPushRevocation(workspaceId: String, token: String) = Unit
-    /** 票 #487：目前帳號登記時拿到的能力憑證（只存加密檔）。 */
-    fun pushRevokeCredentials(): Map<String, String> = emptyMap()
-    fun savePushRevokeCredential(workspaceId: String, credential: String) = Unit
-    fun clearPushRevokeCredential(workspaceId: String, credential: String) = Unit
-    fun pendingPushRevokeCredentials(): Map<String, String> = emptyMap()
-    fun savePendingPushRevokeCredential(workspaceId: String, credential: String) = Unit
-    fun clearPendingPushRevokeCredential(workspaceId: String, credential: String) = Unit
 }
 
 /** `x-missy-session`：同一個帳號、重新算 30 天的新登入。 */

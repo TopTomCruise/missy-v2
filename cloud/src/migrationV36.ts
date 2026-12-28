@@ -7,8 +7,6 @@ export const V36: readonly MigrationStep[] = [
      workspace_id TEXT NOT NULL,
      device_id TEXT NOT NULL,
      token TEXT NOT NULL,
-     session_token_hash TEXT NOT NULL DEFAULT '',
-     revoke_token_hash TEXT NOT NULL DEFAULT '',
      updated_at TEXT NOT NULL,
      PRIMARY KEY (workspace_id, device_id)
    )`,

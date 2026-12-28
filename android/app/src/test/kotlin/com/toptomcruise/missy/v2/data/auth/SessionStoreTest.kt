@@ -100,21 +100,13 @@ class SessionStoreTest {
     fun 離線登出待重試的推播註銷會跨clear保留且可清除() {
         store.save(SessionPair("token_jia", "ws_jia"))
         store.savePendingPushRevocation("ws_jia", "token_jia")
-        store.savePushRevokeCredential("ws_jia", "prv_ws_jia.cred")
-        store.savePendingPushRevokeCredential("ws_jia", "prv_ws_jia.pending")
         store.clear()
 
         assertEquals(mapOf("ws_jia" to "token_jia"), store.pendingPushRevocations())
-        assertEquals(mapOf("ws_jia" to "prv_ws_jia.pending"), store.pendingPushRevokeCredentials())
-        assertEquals(mapOf("ws_jia" to "prv_ws_jia.cred"), store.pushRevokeCredentials())
         store.clearPendingPushRevocation("ws_jia", "token_other")
         assertEquals(mapOf("ws_jia" to "token_jia"), store.pendingPushRevocations())
         store.clearPendingPushRevocation("ws_jia", "token_jia")
-        store.clearPendingPushRevokeCredential("ws_jia", "prv_ws_jia.pending")
-        store.clearPushRevokeCredential("ws_jia", "prv_ws_jia.cred")
         assertTrue(store.pendingPushRevocations().isEmpty())
-        assertTrue(store.pendingPushRevokeCredentials().isEmpty())
-        assertTrue(store.pushRevokeCredentials().isEmpty())
     }
 
     @Test

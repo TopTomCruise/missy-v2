@@ -42,11 +42,6 @@ public final class PushProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_RegisterPushDeviceResponse_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
-    internal_static_missy_v2_RevokePushDeviceRequest_descriptor;
-  static final 
-    com.google.protobuf.GeneratedMessage.FieldAccessorTable
-      internal_static_missy_v2_RevokePushDeviceRequest_fieldAccessorTable;
-  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_PushDoorbell_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -64,16 +59,13 @@ public final class PushProto {
       "terPushDeviceRequest\022\024\n\005token\030\001 \001(\tR\005tok" +
       "en\"X\n\026PushDeviceRegistration\022!\n\014workspac" +
       "e_id\030\001 \001(\tR\013workspaceId\022\033\n\tdevice_id\030\002 \001" +
-      "(\tR\010deviceId\"y\n\032RegisterPushDeviceRespon" +
+      "(\tR\010deviceId\"V\n\032RegisterPushDeviceRespon" +
       "se\0228\n\006device\030\001 \001(\0132 .missy.v2.PushDevice" +
-      "RegistrationR\006device\022!\n\014revoke_token\030\002 \001" +
-      "(\tR\013revokeToken\"<\n\027RevokePushDeviceReque" +
-      "st\022!\n\014revoke_token\030\001 \001(\tR\013revokeToken\"4\n" +
-      "\014PushDoorbell\022\024\n\005event\030\001 \001(\tR\005event\022\016\n\002i" +
-      "d\030\002 \001(\tR\002idBg\n\031com.toptomcruise.missy.v2" +
-      "B\tPushProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V" +
-      "2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006pr" +
-      "oto3"
+      "RegistrationR\006device\"4\n\014PushDoorbell\022\024\n\005" +
+      "event\030\001 \001(\tR\005event\022\016\n\002id\030\002 \001(\tR\002idBg\n\031co" +
+      "m.toptomcruise.missy.v2B\tPushProtoP\001\242\002\003M" +
+      "XX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBM" +
+      "etadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -96,15 +88,9 @@ public final class PushProto {
     internal_static_missy_v2_RegisterPushDeviceResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_RegisterPushDeviceResponse_descriptor,
-        new java.lang.String[] { "Device", "RevokeToken", });
-    internal_static_missy_v2_RevokePushDeviceRequest_descriptor =
-      getDescriptor().getMessageTypes().get(3);
-    internal_static_missy_v2_RevokePushDeviceRequest_fieldAccessorTable = new
-      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
-        internal_static_missy_v2_RevokePushDeviceRequest_descriptor,
-        new java.lang.String[] { "RevokeToken", });
+        new java.lang.String[] { "Device", });
     internal_static_missy_v2_PushDoorbell_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_PushDoorbell_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_PushDoorbell_descriptor,

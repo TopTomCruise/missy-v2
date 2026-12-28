@@ -123,12 +123,6 @@ class AppContainer(
             pendingPushRevocations = { session.pendingPushRevocations() },
             savePendingPushRevocation = { workspaceId, token -> session.savePendingPushRevocation(workspaceId, token) },
             clearPendingPushRevocation = { workspaceId, token -> session.clearPendingPushRevocation(workspaceId, token) },
-            pushRevokeCredentials = { session.pushRevokeCredentials() },
-            savePushRevokeCredential = { workspaceId, credential -> session.savePushRevokeCredential(workspaceId, credential) },
-            clearPushRevokeCredential = { workspaceId, credential -> session.clearPushRevokeCredential(workspaceId, credential) },
-            pendingPushRevokeCredentials = { session.pendingPushRevokeCredentials() },
-            savePendingPushRevokeCredential = { workspaceId, credential -> session.savePendingPushRevokeCredential(workspaceId, credential) },
-            clearPendingPushRevokeCredential = { workspaceId, credential -> session.clearPendingPushRevokeCredential(workspaceId, credential) },
             reminders = { vault, repository ->
                 val prepSettings = com.toptomcruise.missy.v2.data.prep.MeetingPrepSettingsStore(vault)
                 DueReminderCoordinator(

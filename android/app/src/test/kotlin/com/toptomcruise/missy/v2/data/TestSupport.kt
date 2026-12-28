@@ -1299,32 +1299,21 @@ class FakeCloudApi : CloudApi {
     var pushRegisterFailure: ApiException? = null
     var pushUnregisterFailure: ApiException? = null
 
-    val pushRevokedCredentials = mutableListOf<String>()
-
     override suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse {
         failIfExpired()
         pushRegisterCalls += token
         pushRegisterFailure?.let { throw it }
-        val suffix = pushRegisterCalls.size.toString().padStart(64, '0')
         return RegisterPushDeviceResponse.newBuilder()
             .setDevice(com.toptomcruise.missy.v2.pushDeviceRegistration {
                 workspaceId = "ws_test"
                 deviceId = "device_test"
             })
-            .setRevokeToken("prv_ws_test.$suffix")
             .build()
     }
 
     override suspend fun unregisterPushDevice() {
         failIfExpired()
         pushUnregisterCalls += 1
-        pushUnregisterFailure?.let { throw it }
-    }
-
-    override suspend fun revokePushDeviceByCredential(revokeToken: String) {
-        // 能力憑證不需要 session，登入過期也要能註銷。
-        pushUnregisterCalls += 1
-        pushRevokedCredentials += revokeToken
         pushUnregisterFailure?.let { throw it }
     }
 

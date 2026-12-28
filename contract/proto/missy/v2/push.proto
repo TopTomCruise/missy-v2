@@ -15,14 +15,6 @@ message PushDeviceRegistration {
 
 message RegisterPushDeviceResponse {
   PushDeviceRegistration device = 1;
-  // 只用來註銷這一次登記的高熵能力憑證（格式 prv_<workspace_id>.<hex>）；
-  // 重新登記就換新、舊憑證立刻失效，不會刪到同帳號後來的新登記。
-  string revoke_token = 2;
-}
-
-// 持本次登記的註銷憑證撤銷（不需要 session，登入過期後仍能註銷自己的權杖）。
-message RevokePushDeviceRequest {
-  string revoke_token = 1;
 }
 
 // 零個資 FCM 門鈴 data：只有事件類型（固定 "draft_ready"）與工作區限定的不透明編號

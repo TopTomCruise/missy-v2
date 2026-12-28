@@ -256,13 +256,6 @@ class AccountEnvironment(
     val pendingPushRevocations: () -> Map<String, String> = { emptyMap() },
     val savePendingPushRevocation: (String, String) -> Unit = { _, _ -> },
     val clearPendingPushRevocation: (String, String) -> Unit = { _, _ -> },
-    /** 票 #487：登記時拿到的能力撤銷憑證（加密儲存）。 */
-    val pushRevokeCredentials: () -> Map<String, String> = { emptyMap() },
-    val savePushRevokeCredential: (String, String) -> Unit = { _, _ -> },
-    val clearPushRevokeCredential: (String, String) -> Unit = { _, _ -> },
-    val pendingPushRevokeCredentials: () -> Map<String, String> = { emptyMap() },
-    val savePendingPushRevokeCredential: (String, String) -> Unit = { _, _ -> },
-    val clearPendingPushRevokeCredential: (String, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -301,7 +294,7 @@ class Accounts(
             api.logoutAll()
         },
         onSessionLeaving = ::leavePushSession,
-        onSessionRevoked = { workspaceId -> clearPushAfterLogoutAll(workspaceId) },
+        onSessionRevoked = { workspaceId -> clearPushRegistration(workspaceId) },
     )
 
     init {
@@ -428,8 +421,7 @@ class Accounts(
         val api = current.api
         pushJob = env.scope.launch(Dispatchers.IO) {
             try {
-                runCatching { api.registerPushDevice(token) }.onSuccess { response ->
-                    if (response.revokeToken.isNotBlank()) env.savePushRevokeCredential(workspaceId, response.revokeToken)
+                runCatching { api.registerPushDevice(token) }.onSuccess {
                     synchronized(this@Accounts) {
                         if (_current.value?.workspaceId == workspaceId && env.pushToken() == token) lastPushRegistration = pair
                     }
@@ -442,31 +434,23 @@ class Accounts(
         }
     }
 
-    /** 票 #487：登出／換帳號前立刻註銷舊帳號在這台裝置的權杖；優先用登記的能力憑證（過期登入也能用），失敗留待重試。 */
+    /** 票 #487：登出／換帳號前立刻註銷舊帳號在這台裝置的權杖；失敗留待有網路時重試，不擋切換。 */
     private fun leavePushSession(old: SessionPair) {
         clearPushRegistration(old.workspaceId)
         if (env.pushToken().isNullOrBlank()) return
-        val credential = env.pushRevokeCredentials()[old.workspaceId]
-        if (credential != null) {
-            env.savePendingPushRevokeCredential(old.workspaceId, credential)
-            env.clearPushRevokeCredential(old.workspaceId, credential)
-        } else {
-            env.savePendingPushRevocation(old.workspaceId, old.token)
-        }
+        env.savePendingPushRevocation(old.workspaceId, old.token)
         val apiFactory = env.api
         val scope = env.scope
         val context = env.context
         pushLeaveJob = scope.launch(Dispatchers.IO) {
-            if (credential != null) {
-                if (revokeCredential(apiFactory, old.workspaceId, credential)) env.clearPendingPushRevokeCredential(old.workspaceId, credential)
-            } else if (revokeOne(apiFactory, old.workspaceId, old.token)) {
+            if (revokeOne(apiFactory, old.workspaceId, old.token)) {
                 env.clearPendingPushRevocation(old.workspaceId, old.token)
             }
         }
         PushRevokeScheduler.enqueue(context)
     }
 
-    /** 送出一次 session 註銷；成功或 401（雲端已替過期登入撤銷）都算完成，其餘錯誤留待重試。 */
+    /** 送出一次註銷；成功或 401（登入已撤銷、雲端已清）都算完成，其餘錯誤留待重試。 */
     private suspend fun revokeOne(apiFactory: (String, TokenProvider, SessionWatch) -> CloudApi, workspaceId: String, token: String): Boolean {
         val result = runCatching {
             apiFactory(workspaceId, { token }, SessionWatch { _, _, _ -> }).unregisterPushDevice()
@@ -475,46 +459,28 @@ class Accounts(
         return result.isSuccess || failure?.isUnauthorized == true
     }
 
-    /** 送出一次能力憑證註銷；不需要 session。 */
-    private suspend fun revokeCredential(apiFactory: (String, TokenProvider, SessionWatch) -> CloudApi, workspaceId: String, credential: String): Boolean {
-        val result = runCatching {
-            apiFactory(workspaceId, { null }, SessionWatch { _, _, _ -> }).revokePushDeviceByCredential(credential)
-        }
-        val failure = result.exceptionOrNull() as? ApiException
-        return result.isSuccess || failure?.isUnauthorized == true || failure?.status == 404
-    }
-
     /** 票 #487：重試所有離線時沒送達的權杖註銷；App 重開、換帳號或背景工作有網路時都會叫。 */
     @Synchronized
     fun retryPendingPushRevocations() {
-        if (!hasPendingPushRevocations() || pushLeaveJob?.isActive == true) return
+        if (env.pendingPushRevocations().isEmpty() || pushLeaveJob?.isActive == true) return
         pushLeaveJob = env.scope.launch(Dispatchers.IO) { revokePendingPushRevocations() }
     }
 
     suspend fun revokePendingPushRevocations() {
         val apiFactory = env.api
-        for ((workspaceId, credential) in env.pendingPushRevokeCredentials()) {
-            if (revokeCredential(apiFactory, workspaceId, credential)) env.clearPendingPushRevokeCredential(workspaceId, credential)
-        }
         for ((workspaceId, token) in env.pendingPushRevocations()) {
-            if (revokeOne(apiFactory, workspaceId, token)) env.clearPendingPushRevocation(workspaceId, token)
+            if (revokeOne(apiFactory, workspaceId, token)) {
+                env.clearPendingPushRevocation(workspaceId, token)
+            }
         }
     }
 
-    fun hasPendingPushRevocations(): Boolean =
-        env.pendingPushRevokeCredentials().isNotEmpty() || env.pendingPushRevocations().isNotEmpty()
+    fun hasPendingPushRevocations(): Boolean = env.pendingPushRevocations().isNotEmpty()
 
     @Synchronized
     private fun clearPushRegistration(workspaceId: String) {
         if (lastPushRegistration?.first == workspaceId) lastPushRegistration = null
         if (inFlightPush?.first == workspaceId) inFlightPush = null
-    }
-
-    private fun clearPushAfterLogoutAll(workspaceId: String) {
-        clearPushRegistration(workspaceId)
-        env.pushRevokeCredentials()[workspaceId]?.let { env.clearPushRevokeCredential(workspaceId, it) }
-        env.pendingPushRevokeCredentials()[workspaceId]?.let { env.clearPendingPushRevokeCredential(workspaceId, it) }
-        env.pendingPushRevocations()[workspaceId]?.let { env.clearPendingPushRevocation(workspaceId, it) }
     }
 
     /** 票 #487：FCM 門鈴以工作區限定不透明編號對回目前帳號的場次；別的帳號或認不得的編號直接丟掉。 */

@@ -258,11 +258,7 @@ interface CloudApi : DealPlanningApi, MorningBriefApi, WaitingMailApi, PendingMa
     suspend fun registerPushDevice(token: String): RegisterPushDeviceResponse =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能登記推播裝置")
 
-    /** 票 #487：登出／換帳號時立刻註銷這台裝置的推播權杖（用 session；過期時改用能力憑證）。 */
+    /** 票 #487：登出／換帳號時立刻註銷這台裝置的推播權杖。 */
     suspend fun unregisterPushDevice(): Unit =
         throw ApiException("unsupported_action", 400, "這個版本的雲端還不能註銷推播裝置")
-
-    /** 票 #487：用登記時拿到的能力憑證註銷那一次登記；不需要 session，登入過期也能用。 */
-    suspend fun revokePushDeviceByCredential(revokeToken: String): Unit =
-        throw ApiException("unsupported_action", 400, "這個版本的雲端還不能憑證註銷推播裝置")
 }

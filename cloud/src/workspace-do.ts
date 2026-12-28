@@ -274,7 +274,7 @@ import {
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 import { createProviders } from "./providers/index";
 import { nextAsyncAlarmMs, runAsyncTranscription } from "./asyncTranscription";
-import { hashPushSecret, mintPushRevokeToken, parsePushRevokeToken, pushDeviceToken, registerPushDevice, revokeAllPushDevices, revokePushDevice, revokePushDeviceByCredential } from "./pushStore";
+import { pushDeviceToken, registerPushDevice, revokeAllPushDevices, revokePushDevice } from "./pushStore";
 import {
   assertLegacyUploadAllowed,
   claimSegmentUpload,
@@ -781,14 +781,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     return next;
   }
 
-  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，回傳本次登記的撤銷憑證。 */
-  async registerPushDevice(ctx: WorkspaceContext, token: string, sessionTokenHash: string): Promise<string> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); const previous = pushDeviceToken(this.sql(), this.#workspaceId, deviceId); const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); const revokeToken = mintPushRevokeToken(this.#workspaceId); const revokeTokenHash = await hashPushSecret(revokeToken); await directory.claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, sessionTokenHash, revokeTokenHash, nowIso })); if (previous !== null && previous !== token) await directory.releasePushTokens({ workspaceId: this.#workspaceId, tokens: [previous] }); return revokeToken; }
+  /** 票 #487：登記／輪替 FCM 權杖；同一裝置只留最新一個，舊權杖同步釋放全域歸屬。 */
+  async registerPushDevice(ctx: WorkspaceContext, token: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) throw ApiError.badRequest("缺少裝置 id"); const nowIso = new Date().toISOString(); const previous = pushDeviceToken(this.sql(), this.#workspaceId, deviceId); const directory = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); await directory.claimPushToken({ token, workspaceId: this.#workspaceId, deviceId, nowIso }); this.ctx.storage.transactionSync(() => registerPushDevice(this.sql(), { workspaceId: this.#workspaceId, deviceId, token, nowIso })); if (previous !== null && previous !== token) await directory.releasePushTokens({ workspaceId: this.#workspaceId, tokens: [previous] }); }
 
-  /** 票 #487：註銷簽發這個 session token 的那次登記；舊 session 晚到不刪同帳號新登記。 */
-  async revokePushDevice(ctx: WorkspaceContext, sessionTokenHash: string): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; const removed = this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId, sessionTokenHash)); if (removed !== null) await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushTokens({ workspaceId: this.#workspaceId, tokens: [removed.token] }); }
-
-  /** 票 #487：能力憑證註銷（不需 session；只認本次登記的 hash，重新登記後舊憑證失效）。 */
-  async revokePushDeviceByCredential(revokeToken: string): Promise<boolean> { const parsed = parsePushRevokeToken(revokeToken); if (parsed === null || parsed.workspaceId !== this.#workspaceId) return false; const revokeTokenHash = await hashPushSecret(revokeToken); const removed = this.ctx.storage.transactionSync(() => revokePushDeviceByCredential(this.sql(), this.#workspaceId, revokeTokenHash)); if (removed === null) return false; await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushTokens({ workspaceId: this.#workspaceId, tokens: [removed.token] }); return true; }
+  /** 票 #487：登出／換帳號立刻註銷這台裝置在這個 workspace 的權杖。 */
+  async revokePushDevice(ctx: WorkspaceContext): Promise<void> { this.authorize(ctx); const deviceId = ctx.deviceId; if (deviceId === null) return; this.ctx.storage.transactionSync(() => revokePushDevice(this.sql(), this.#workspaceId, deviceId)); await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).releasePushDevice({ workspaceId: this.#workspaceId, deviceId }); }
 
   /**
    * 發登入前讀目前的世代（兩個登入端點用）。登入還沒有 session，這裡只讀一個整數、
@@ -4615,6 +4612,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const letterRows = this.sql().exec("SELECT letter_id FROM letter WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
     const evidenceRows = this.sql().exec("SELECT * FROM evidence WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
     const factRows = this.sql().exec("SELECT * FROM brand_fact WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+
     const summary = create(SummarySchema, {
       workspaceId: this.#workspaceId,
       conclusion: text(summaryRow, "conclusion"),
@@ -4647,6 +4645,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const brand = this.loadBrand(brandId);
     const suggestedBrandName = maybeText(row, "suggested_brand_name");
     const terminologySuggestions = parseStoredTerminologySuggestions(maybeText(row, "terminology_suggestions_json"));
+
     return JSON.stringify(
       toJson(
         DraftSchema,
@@ -4687,6 +4686,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     );
   }
 }
+
 /** 整封內文：段落之間空一行。跟 `applyBodyEdit` 互逆，手機端 `LetterBody` 用同一條規則。 */
 export function letterBodyText(paragraphs: readonly LetterParagraph[]): string {
   return paragraphs
