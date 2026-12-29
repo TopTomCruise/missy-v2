@@ -74,6 +74,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -238,7 +239,7 @@ internal fun DealProgressSection(
             label = "推進",
             expanded = expanded,
             tag = "progress-section-toggle",
-            count = if (autoCount > 0) "Missy 記了 $autoCount 項" else null,
+            count = if (autoCount > 0) "Missy 記了 ${numberWithUnit(autoCount, "項")}" else null,
             onToggle = onToggle,
         )
         MissyFoldContainer(expanded = expanded) {

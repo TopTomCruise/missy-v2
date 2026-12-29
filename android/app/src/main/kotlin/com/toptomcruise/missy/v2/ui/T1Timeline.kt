@@ -123,7 +123,7 @@ internal fun DealTimelineSection(deal: DealSummaryView, actions: T1Actions) {
                 }
             }
             MoreRow(
-                label = if (expanded) "收起較早的往來" else "看更多往來（還有 $hiddenItemCount 筆）",
+                label = if (expanded) "收起較早的往來" else "看更多往來（還有 ${numberWithUnit(hiddenItemCount, "筆")}）",
                 expanded = expanded,
                 tag = "timeline-toggle",
             ) { expanded = !expanded }

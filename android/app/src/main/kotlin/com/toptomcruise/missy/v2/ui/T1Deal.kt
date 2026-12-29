@@ -81,6 +81,7 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.missySharedBounds
 import com.toptomcruise.missy.v2.designsystem.missySharedElement
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import kotlinx.coroutines.delay
 
 /** 可點選列：水平拖曳超過 touch slop 就取消點擊，避免滑動被當成選案／確認。 */
@@ -1102,9 +1103,10 @@ private fun DealFactsSection(deal: DealSummaryView, actions: T1Actions) {
         if (folded.isNotEmpty()) {
             // 收起來的裡面還有等他確認的，要寫出來，免得漏掉。
             val waiting = folded.count { it.state == DealFactStateUi.CUSTOMER_HOPE && it.asksNow }
-            val rest = if (waiting > 0) "還有 ${folded.size} 件，$waiting 件等你確認" else "還有 ${folded.size} 件"
+            val count = numberWithUnit(folded.size, "件")
+            val rest = if (waiting > 0) "還有 $count，${numberWithUnit(waiting, "件")}等你確認" else "還有 $count"
             MoreRow(
-                label = if (expanded) "收起其餘 ${folded.size} 件" else rest,
+                label = if (expanded) "收起其餘 $count" else rest,
                 expanded = expanded,
                 tag = "facts-toggle",
             ) { expanded = !expanded }
