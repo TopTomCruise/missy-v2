@@ -309,6 +309,21 @@ private static final long serialVersionUID = 0L;
     return acceptsPoints_;
   }
 
+  public static final int ACCEPTS_PROFILE_FIELD_NUMBER = 7;
+  private boolean acceptsProfile_ = false;
+  /**
+   * <pre>
+   * 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+   * </pre>
+   *
+   * <code>bool accepts_profile = 7 [json_name = "acceptsProfile"];</code>
+   * @return The acceptsProfile.
+   */
+  @java.lang.Override
+  public boolean getAcceptsProfile() {
+    return acceptsProfile_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -341,6 +356,9 @@ private static final long serialVersionUID = 0L;
     if (acceptsPoints_ != false) {
       output.writeBool(6, acceptsPoints_);
     }
+    if (acceptsProfile_ != false) {
+      output.writeBool(7, acceptsProfile_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -372,6 +390,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(6, acceptsPoints_);
     }
+    if (acceptsProfile_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(7, acceptsProfile_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -402,6 +424,8 @@ private static final long serialVersionUID = 0L;
     }
     if (getAcceptsPoints()
         != other.getAcceptsPoints()) return false;
+    if (getAcceptsProfile()
+        != other.getAcceptsProfile()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -432,6 +456,9 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + ACCEPTS_POINTS_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAcceptsPoints());
+    hash = (37 * hash) + ACCEPTS_PROFILE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAcceptsProfile());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -593,6 +620,7 @@ private static final long serialVersionUID = 0L;
         pickedBuilder_ = null;
       }
       acceptsPoints_ = false;
+      acceptsProfile_ = false;
       return this;
     }
 
@@ -663,6 +691,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.acceptsPoints_ = acceptsPoints_;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.acceptsProfile_ = acceptsProfile_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -747,6 +778,9 @@ private static final long serialVersionUID = 0L;
       if (other.getAcceptsPoints() != false) {
         setAcceptsPoints(other.getAcceptsPoints());
       }
+      if (other.getAcceptsProfile() != false) {
+        setAcceptsProfile(other.getAcceptsProfile());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -821,6 +855,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 48
+            case 56: {
+              acceptsProfile_ = input.readBool();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 56
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1823,6 +1862,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearAcceptsPoints() {
       bitField0_ = (bitField0_ & ~0x00000020);
       acceptsPoints_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean acceptsProfile_ ;
+    /**
+     * <pre>
+     * 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+     * </pre>
+     *
+     * <code>bool accepts_profile = 7 [json_name = "acceptsProfile"];</code>
+     * @return The acceptsProfile.
+     */
+    @java.lang.Override
+    public boolean getAcceptsProfile() {
+      return acceptsProfile_;
+    }
+    /**
+     * <pre>
+     * 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+     * </pre>
+     *
+     * <code>bool accepts_profile = 7 [json_name = "acceptsProfile"];</code>
+     * @param value The acceptsProfile to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAcceptsProfile(boolean value) {
+
+      acceptsProfile_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+     * </pre>
+     *
+     * <code>bool accepts_profile = 7 [json_name = "acceptsProfile"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAcceptsProfile() {
+      bitField0_ = (bitField0_ & ~0x00000040);
+      acceptsProfile_ = false;
       onChanged();
       return this;
     }

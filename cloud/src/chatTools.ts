@@ -129,6 +129,7 @@ export const FINISH_TOOL: ChatToolSpec = {
         description: "用 read_history 查到的回答寫在這裡，一句一個，最多 6 句；沒有就空陣列",
       },
       transcript: { type: "boolean", description: "他要逐字稿原話（原話怎麼說、他講了哪些字）時給 true" },
+      unkept: { type: "boolean", description: "他要你以後照著做的語氣、稱呼、習慣、喜好、禁忌（你沒地方存）時給 true，否則 false" },
       progress: {
         type: "boolean",
         description: "他問某一家或某個商機的進度／現在狀況時給 true（points 最多 3 句：階段、上次談定什麼、下一步或卡在哪）；問特定細節或追問給 false",

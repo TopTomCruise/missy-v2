@@ -268,6 +268,54 @@ public object ChatActionKt {
     public fun hasTodoChangeDue(): kotlin.Boolean {
       return _builder.hasTodoChangeDue()
     }
+
+    /**
+     * `.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];`
+     */
+    public var profileShow: com.toptomcruise.missy.v2.ChatProfileShow
+      @kotlin.jvm.JvmName("getProfileShow")
+        get() = _builder.profileShow
+      @kotlin.jvm.JvmName("setProfileShow")
+        set(value) {
+        _builder.profileShow = value
+      }
+    /**
+     * `.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];`
+     */
+    public fun clearProfileShow() {
+      _builder.clearProfileShow()
+    }
+    /**
+     * `.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];`
+     * @return Whether the profileShow field is set.
+     */
+    public fun hasProfileShow(): kotlin.Boolean {
+      return _builder.hasProfileShow()
+    }
+
+    /**
+     * `.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];`
+     */
+    public var profileUpdate: com.toptomcruise.missy.v2.ChatProfileUpdate
+      @kotlin.jvm.JvmName("getProfileUpdate")
+        get() = _builder.profileUpdate
+      @kotlin.jvm.JvmName("setProfileUpdate")
+        set(value) {
+        _builder.profileUpdate = value
+      }
+    /**
+     * `.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];`
+     */
+    public fun clearProfileUpdate() {
+      _builder.clearProfileUpdate()
+    }
+    /**
+     * `.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];`
+     * @return Whether the profileUpdate field is set.
+     */
+    public fun hasProfileUpdate(): kotlin.Boolean {
+      return _builder.hasProfileUpdate()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -307,4 +355,10 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.watchCreateOrNull: com.
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoChangeDueOrNull: com.toptomcruise.missy.v2.ChatTodoChangeDue?
   get() = if (hasTodoChangeDue()) getTodoChangeDue() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.profileShowOrNull: com.toptomcruise.missy.v2.ChatProfileShow?
+  get() = if (hasProfileShow()) getProfileShow() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.profileUpdateOrNull: com.toptomcruise.missy.v2.ChatProfileUpdate?
+  get() = if (hasProfileUpdate()) getProfileUpdate() else null
 

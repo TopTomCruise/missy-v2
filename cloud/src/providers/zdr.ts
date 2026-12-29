@@ -9,7 +9,7 @@
  * - `owner-accepted-risk`：沒有零留存保證，由 Tom 於 2026-12-11 明確接受風險（ARCHITECTURE 4 的例外）。
  * 兩級都能建 client；差別只在 `/healthz` 與日誌要說清楚是哪一種，不是執行期分支。
  */
-export type ProviderKind = "stt" | "llm" | "call_judgement";
+export type ProviderKind = "stt" | "llm" | "call_judgement" | "profile_audio";
 
 export type ProviderTrust = "zdr" | "owner-accepted-risk";
 
@@ -61,6 +61,15 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
     model: "gemini-decision-2",
     region: "global",
     // Tom 2026-12-20 接受：只准付費層金鑰；付費層不拿資料改善產品，但 Google 短期保留供濫用稽核。
+    trust: "owner-accepted-risk",
+  },
+  {
+    kind: "profile_audio",
+    endpoint: "https://generativelanguage.googleapis.com",
+    model: "gemini-helium",
+    region: "global",
+    // Tom 2026-12-29 同意（票 #495）：只用於自我介紹錄音，條件同上一筆（付費層金鑰、不改善產品、短期濫用稽核留存）。
+    // 不代表其他錄音可以走這裡；請求一律 store=false。
     trust: "owner-accepted-risk",
   },
 ];

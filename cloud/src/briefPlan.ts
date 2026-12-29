@@ -3,6 +3,7 @@
  * 哪幾家、先後、理由、下一步由模型決定；日期、天數、存在與否由程式算好、對完才收。
  */
 import type { BriefFollowUp } from "./mailFollowUp";
+import { profileSection, type ProfileFields } from "./userProfile";
 export const MAX_BRIEF_ITEMS = 3;
 /** 一次最多給模型看幾個商機；超過照「有逾期、很久沒往來」優先。 */
 export const MAX_BRIEF_CANDIDATES = 30;
@@ -114,8 +115,9 @@ export function candidateBlock(candidate: BriefCandidate): string {
   return lines.join("\n");
 }
 
-export function buildBriefUserMessage(today: string, candidates: readonly BriefCandidate[]): string {
-  return [`今天是 ${today}。`, ...candidates.map(candidateBlock)].join("\n\n");
+export function buildBriefUserMessage(today: string, candidates: readonly BriefCandidate[], profile?: ProfileFields): string {
+  const me = profileSection(profile);
+  return [`今天是 ${today}。`, ...(me === "" ? [] : [me]), ...candidates.map(candidateBlock)].join("\n\n");
 }
 
 /** 模型回的 JSON 只取得出欄位的那幾筆；整份形狀不對回 null（交給上游重打）。 */

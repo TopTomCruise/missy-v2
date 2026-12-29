@@ -193,6 +193,8 @@ object RetentionCleanup {
         vault.clearExpiredLocalCallMatchPending(nowMs)
         // 和 Missy 的對話跟逐字稿同一個 30 天（票 #374）。
         vault.deleteExpiredChatEntries(nowMs)
+        // 沒送成功的自我介紹錄音和其他原音同一個保留期（票 #495）。
+        com.toptomcruise.missy.v2.data.profile.ProfileCloud.clearExpired(filesDir, nowMs, Retention.AUDIO_MS)
         vault.putSetting(KEY_LAST_CLEANUP, nowMs.toString())
     }
 
