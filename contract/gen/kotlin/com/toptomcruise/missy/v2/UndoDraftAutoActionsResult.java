@@ -28,6 +28,7 @@ private static final long serialVersionUID = 0L;
     super(builder);
   }
   private UndoDraftAutoActionsResult() {
+    autoActions_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -123,6 +124,196 @@ private static final long serialVersionUID = 0L;
     return keptTodoCount_;
   }
 
+  public static final int DEAL_FIELD_NUMBER = 4;
+  private com.toptomcruise.missy.v2.Deal deal_;
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   * @return Whether the deal field is set.
+   */
+  @java.lang.Override
+  public boolean hasDeal() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   * @return The deal.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.Deal getDeal() {
+    return deal_ == null ? com.toptomcruise.missy.v2.Deal.getDefaultInstance() : deal_;
+  }
+  /**
+   * <pre>
+   * 復原後的商機（沒有商機時省略）
+   * </pre>
+   *
+   * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealOrBuilder getDealOrBuilder() {
+    return deal_ == null ? com.toptomcruise.missy.v2.Deal.getDefaultInstance() : deal_;
+  }
+
+  public static final int PROGRESS_FIELD_NUMBER = 5;
+  private com.toptomcruise.missy.v2.DealProgress progress_;
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   * @return Whether the progress field is set.
+   */
+  @java.lang.Override
+  public boolean hasProgress() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   * @return The progress.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgress getProgress() {
+    return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+  }
+  /**
+   * <pre>
+   * 復原後的推進清單
+   * </pre>
+   *
+   * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder() {
+    return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+  }
+
+  public static final int EXPECTED_CLOSE_FIELD_NUMBER = 6;
+  private com.toptomcruise.missy.v2.ExpectedClose expectedClose_;
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return Whether the expectedClose field is set.
+   */
+  @java.lang.Override
+  public boolean hasExpectedClose() {
+    return ((bitField0_ & 0x00000010) != 0);
+  }
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   * @return The expectedClose.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedClose getExpectedClose() {
+    return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+  }
+  /**
+   * <pre>
+   * 復原後的預期成交日
+   * </pre>
+   *
+   * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder() {
+    return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+  }
+
+  public static final int AUTO_ACTIONS_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> autoActions_;
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> getAutoActionsList() {
+    return autoActions_;
+  }
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList() {
+    return autoActions_;
+  }
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public int getAutoActionsCount() {
+    return autoActions_.size();
+  }
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index) {
+    return autoActions_.get(index);
+  }
+  /**
+   * <pre>
+   * 這份草稿的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index) {
+    return autoActions_.get(index);
+  }
+
+  public static final int KEPT_COUNT_FIELD_NUMBER = 8;
+  private int keptCount_ = 0;
+  /**
+   * <pre>
+   * 全部復原時因使用者改過而留下的總件數（含待辦）
+   * </pre>
+   *
+   * <code>int32 kept_count = 8 [json_name = "keptCount"];</code>
+   * @return The keptCount.
+   */
+  @java.lang.Override
+  public int getKeptCount() {
+    return keptCount_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -146,6 +337,21 @@ private static final long serialVersionUID = 0L;
     if (keptTodoCount_ != 0) {
       output.writeInt32(3, keptTodoCount_);
     }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeMessage(4, getDeal());
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      output.writeMessage(5, getProgress());
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      output.writeMessage(6, getExpectedClose());
+    }
+    for (int i = 0; i < autoActions_.size(); i++) {
+      output.writeMessage(7, autoActions_.get(i));
+    }
+    if (keptCount_ != 0) {
+      output.writeInt32(8, keptCount_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -166,6 +372,26 @@ private static final long serialVersionUID = 0L;
     if (keptTodoCount_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(3, keptTodoCount_);
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(4, getDeal());
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, getProgress());
+    }
+    if (((bitField0_ & 0x00000010) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, getExpectedClose());
+    }
+    for (int i = 0; i < autoActions_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, autoActions_.get(i));
+    }
+    if (keptCount_ != 0) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt32Size(8, keptCount_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -194,6 +420,25 @@ private static final long serialVersionUID = 0L;
     }
     if (getKeptTodoCount()
         != other.getKeptTodoCount()) return false;
+    if (hasDeal() != other.hasDeal()) return false;
+    if (hasDeal()) {
+      if (!getDeal()
+          .equals(other.getDeal())) return false;
+    }
+    if (hasProgress() != other.hasProgress()) return false;
+    if (hasProgress()) {
+      if (!getProgress()
+          .equals(other.getProgress())) return false;
+    }
+    if (hasExpectedClose() != other.hasExpectedClose()) return false;
+    if (hasExpectedClose()) {
+      if (!getExpectedClose()
+          .equals(other.getExpectedClose())) return false;
+    }
+    if (!getAutoActionsList()
+        .equals(other.getAutoActionsList())) return false;
+    if (getKeptCount()
+        != other.getKeptCount()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -215,6 +460,24 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + KEPT_TODO_COUNT_FIELD_NUMBER;
     hash = (53 * hash) + getKeptTodoCount();
+    if (hasDeal()) {
+      hash = (37 * hash) + DEAL_FIELD_NUMBER;
+      hash = (53 * hash) + getDeal().hashCode();
+    }
+    if (hasProgress()) {
+      hash = (37 * hash) + PROGRESS_FIELD_NUMBER;
+      hash = (53 * hash) + getProgress().hashCode();
+    }
+    if (hasExpectedClose()) {
+      hash = (37 * hash) + EXPECTED_CLOSE_FIELD_NUMBER;
+      hash = (53 * hash) + getExpectedClose().hashCode();
+    }
+    if (getAutoActionsCount() > 0) {
+      hash = (37 * hash) + AUTO_ACTIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getAutoActionsList().hashCode();
+    }
+    hash = (37 * hash) + KEPT_COUNT_FIELD_NUMBER;
+    hash = (53 * hash) + getKeptCount();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -347,6 +610,10 @@ private static final long serialVersionUID = 0L;
               .alwaysUseFieldBuilders) {
         internalGetReceiptFieldBuilder();
         internalGetDraftFieldBuilder();
+        internalGetDealFieldBuilder();
+        internalGetProgressFieldBuilder();
+        internalGetExpectedCloseFieldBuilder();
+        internalGetAutoActionsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -364,6 +631,29 @@ private static final long serialVersionUID = 0L;
         draftBuilder_ = null;
       }
       keptTodoCount_ = 0;
+      deal_ = null;
+      if (dealBuilder_ != null) {
+        dealBuilder_.dispose();
+        dealBuilder_ = null;
+      }
+      progress_ = null;
+      if (progressBuilder_ != null) {
+        progressBuilder_.dispose();
+        progressBuilder_ = null;
+      }
+      expectedClose_ = null;
+      if (expectedCloseBuilder_ != null) {
+        expectedCloseBuilder_.dispose();
+        expectedCloseBuilder_ = null;
+      }
+      if (autoActionsBuilder_ == null) {
+        autoActions_ = java.util.Collections.emptyList();
+      } else {
+        autoActions_ = null;
+        autoActionsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000040);
+      keptCount_ = 0;
       return this;
     }
 
@@ -390,9 +680,22 @@ private static final long serialVersionUID = 0L;
     @java.lang.Override
     public com.toptomcruise.missy.v2.UndoDraftAutoActionsResult buildPartial() {
       com.toptomcruise.missy.v2.UndoDraftAutoActionsResult result = new com.toptomcruise.missy.v2.UndoDraftAutoActionsResult(this);
+      buildPartialRepeatedFields(result);
       if (bitField0_ != 0) { buildPartial0(result); }
       onBuilt();
       return result;
+    }
+
+    private void buildPartialRepeatedFields(com.toptomcruise.missy.v2.UndoDraftAutoActionsResult result) {
+      if (autoActionsBuilder_ == null) {
+        if (((bitField0_ & 0x00000040) != 0)) {
+          autoActions_ = java.util.Collections.unmodifiableList(autoActions_);
+          bitField0_ = (bitField0_ & ~0x00000040);
+        }
+        result.autoActions_ = autoActions_;
+      } else {
+        result.autoActions_ = autoActionsBuilder_.build();
+      }
     }
 
     private void buildPartial0(com.toptomcruise.missy.v2.UndoDraftAutoActionsResult result) {
@@ -412,6 +715,27 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000004) != 0)) {
         result.keptTodoCount_ = keptTodoCount_;
+      }
+      if (((from_bitField0_ & 0x00000008) != 0)) {
+        result.deal_ = dealBuilder_ == null
+            ? deal_
+            : dealBuilder_.build();
+        to_bitField0_ |= 0x00000004;
+      }
+      if (((from_bitField0_ & 0x00000010) != 0)) {
+        result.progress_ = progressBuilder_ == null
+            ? progress_
+            : progressBuilder_.build();
+        to_bitField0_ |= 0x00000008;
+      }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.expectedClose_ = expectedCloseBuilder_ == null
+            ? expectedClose_
+            : expectedCloseBuilder_.build();
+        to_bitField0_ |= 0x00000010;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.keptCount_ = keptCount_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -436,6 +760,44 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getKeptTodoCount() != 0) {
         setKeptTodoCount(other.getKeptTodoCount());
+      }
+      if (other.hasDeal()) {
+        mergeDeal(other.getDeal());
+      }
+      if (other.hasProgress()) {
+        mergeProgress(other.getProgress());
+      }
+      if (other.hasExpectedClose()) {
+        mergeExpectedClose(other.getExpectedClose());
+      }
+      if (autoActionsBuilder_ == null) {
+        if (!other.autoActions_.isEmpty()) {
+          if (autoActions_.isEmpty()) {
+            autoActions_ = other.autoActions_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+          } else {
+            ensureAutoActionsIsMutable();
+            autoActions_.addAll(other.autoActions_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.autoActions_.isEmpty()) {
+          if (autoActionsBuilder_.isEmpty()) {
+            autoActionsBuilder_.dispose();
+            autoActionsBuilder_ = null;
+            autoActions_ = other.autoActions_;
+            bitField0_ = (bitField0_ & ~0x00000040);
+            autoActionsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetAutoActionsFieldBuilder() : null;
+          } else {
+            autoActionsBuilder_.addAllMessages(other.autoActions_);
+          }
+        }
+      }
+      if (other.getKeptCount() != 0) {
+        setKeptCount(other.getKeptCount());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -482,6 +844,45 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000004;
               break;
             } // case 24
+            case 34: {
+              input.readMessage(
+                  internalGetDealFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000008;
+              break;
+            } // case 34
+            case 42: {
+              input.readMessage(
+                  internalGetProgressFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000010;
+              break;
+            } // case 42
+            case 50: {
+              input.readMessage(
+                  internalGetExpectedCloseFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 50
+            case 58: {
+              com.toptomcruise.missy.v2.DraftAutoAction m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DraftAutoAction.parser(),
+                      extensionRegistry);
+              if (autoActionsBuilder_ == null) {
+                ensureAutoActionsIsMutable();
+                autoActions_.add(m);
+              } else {
+                autoActionsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 58
+            case 64: {
+              keptCount_ = input.readInt32();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -817,6 +1218,833 @@ private static final long serialVersionUID = 0L;
     public Builder clearKeptTodoCount() {
       bitField0_ = (bitField0_ & ~0x00000004);
       keptTodoCount_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private com.toptomcruise.missy.v2.Deal deal_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.Deal, com.toptomcruise.missy.v2.Deal.Builder, com.toptomcruise.missy.v2.DealOrBuilder> dealBuilder_;
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     * @return Whether the deal field is set.
+     */
+    public boolean hasDeal() {
+      return ((bitField0_ & 0x00000008) != 0);
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     * @return The deal.
+     */
+    public com.toptomcruise.missy.v2.Deal getDeal() {
+      if (dealBuilder_ == null) {
+        return deal_ == null ? com.toptomcruise.missy.v2.Deal.getDefaultInstance() : deal_;
+      } else {
+        return dealBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public Builder setDeal(com.toptomcruise.missy.v2.Deal value) {
+      if (dealBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        deal_ = value;
+      } else {
+        dealBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public Builder setDeal(
+        com.toptomcruise.missy.v2.Deal.Builder builderForValue) {
+      if (dealBuilder_ == null) {
+        deal_ = builderForValue.build();
+      } else {
+        dealBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public Builder mergeDeal(com.toptomcruise.missy.v2.Deal value) {
+      if (dealBuilder_ == null) {
+        if (((bitField0_ & 0x00000008) != 0) &&
+          deal_ != null &&
+          deal_ != com.toptomcruise.missy.v2.Deal.getDefaultInstance()) {
+          getDealBuilder().mergeFrom(value);
+        } else {
+          deal_ = value;
+        }
+      } else {
+        dealBuilder_.mergeFrom(value);
+      }
+      if (deal_ != null) {
+        bitField0_ |= 0x00000008;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public Builder clearDeal() {
+      bitField0_ = (bitField0_ & ~0x00000008);
+      deal_ = null;
+      if (dealBuilder_ != null) {
+        dealBuilder_.dispose();
+        dealBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public com.toptomcruise.missy.v2.Deal.Builder getDealBuilder() {
+      bitField0_ |= 0x00000008;
+      onChanged();
+      return internalGetDealFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealOrBuilder getDealOrBuilder() {
+      if (dealBuilder_ != null) {
+        return dealBuilder_.getMessageOrBuilder();
+      } else {
+        return deal_ == null ?
+            com.toptomcruise.missy.v2.Deal.getDefaultInstance() : deal_;
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的商機（沒有商機時省略）
+     * </pre>
+     *
+     * <code>.missy.v2.Deal deal = 4 [json_name = "deal"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.Deal, com.toptomcruise.missy.v2.Deal.Builder, com.toptomcruise.missy.v2.DealOrBuilder> 
+        internalGetDealFieldBuilder() {
+      if (dealBuilder_ == null) {
+        dealBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.Deal, com.toptomcruise.missy.v2.Deal.Builder, com.toptomcruise.missy.v2.DealOrBuilder>(
+                getDeal(),
+                getParentForChildren(),
+                isClean());
+        deal_ = null;
+      }
+      return dealBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.DealProgress progress_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder> progressBuilder_;
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     * @return Whether the progress field is set.
+     */
+    public boolean hasProgress() {
+      return ((bitField0_ & 0x00000010) != 0);
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     * @return The progress.
+     */
+    public com.toptomcruise.missy.v2.DealProgress getProgress() {
+      if (progressBuilder_ == null) {
+        return progress_ == null ? com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+      } else {
+        return progressBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public Builder setProgress(com.toptomcruise.missy.v2.DealProgress value) {
+      if (progressBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        progress_ = value;
+      } else {
+        progressBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public Builder setProgress(
+        com.toptomcruise.missy.v2.DealProgress.Builder builderForValue) {
+      if (progressBuilder_ == null) {
+        progress_ = builderForValue.build();
+      } else {
+        progressBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public Builder mergeProgress(com.toptomcruise.missy.v2.DealProgress value) {
+      if (progressBuilder_ == null) {
+        if (((bitField0_ & 0x00000010) != 0) &&
+          progress_ != null &&
+          progress_ != com.toptomcruise.missy.v2.DealProgress.getDefaultInstance()) {
+          getProgressBuilder().mergeFrom(value);
+        } else {
+          progress_ = value;
+        }
+      } else {
+        progressBuilder_.mergeFrom(value);
+      }
+      if (progress_ != null) {
+        bitField0_ |= 0x00000010;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public Builder clearProgress() {
+      bitField0_ = (bitField0_ & ~0x00000010);
+      progress_ = null;
+      if (progressBuilder_ != null) {
+        progressBuilder_.dispose();
+        progressBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgress.Builder getProgressBuilder() {
+      bitField0_ |= 0x00000010;
+      onChanged();
+      return internalGetProgressFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealProgressOrBuilder getProgressOrBuilder() {
+      if (progressBuilder_ != null) {
+        return progressBuilder_.getMessageOrBuilder();
+      } else {
+        return progress_ == null ?
+            com.toptomcruise.missy.v2.DealProgress.getDefaultInstance() : progress_;
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的推進清單
+     * </pre>
+     *
+     * <code>.missy.v2.DealProgress progress = 5 [json_name = "progress"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder> 
+        internalGetProgressFieldBuilder() {
+      if (progressBuilder_ == null) {
+        progressBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealProgress, com.toptomcruise.missy.v2.DealProgress.Builder, com.toptomcruise.missy.v2.DealProgressOrBuilder>(
+                getProgress(),
+                getParentForChildren(),
+                isClean());
+        progress_ = null;
+      }
+      return progressBuilder_;
+    }
+
+    private com.toptomcruise.missy.v2.ExpectedClose expectedClose_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder> expectedCloseBuilder_;
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     * @return Whether the expectedClose field is set.
+     */
+    public boolean hasExpectedClose() {
+      return ((bitField0_ & 0x00000020) != 0);
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     * @return The expectedClose.
+     */
+    public com.toptomcruise.missy.v2.ExpectedClose getExpectedClose() {
+      if (expectedCloseBuilder_ == null) {
+        return expectedClose_ == null ? com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+      } else {
+        return expectedCloseBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder setExpectedClose(com.toptomcruise.missy.v2.ExpectedClose value) {
+      if (expectedCloseBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        expectedClose_ = value;
+      } else {
+        expectedCloseBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder setExpectedClose(
+        com.toptomcruise.missy.v2.ExpectedClose.Builder builderForValue) {
+      if (expectedCloseBuilder_ == null) {
+        expectedClose_ = builderForValue.build();
+      } else {
+        expectedCloseBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder mergeExpectedClose(com.toptomcruise.missy.v2.ExpectedClose value) {
+      if (expectedCloseBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0) &&
+          expectedClose_ != null &&
+          expectedClose_ != com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance()) {
+          getExpectedCloseBuilder().mergeFrom(value);
+        } else {
+          expectedClose_ = value;
+        }
+      } else {
+        expectedCloseBuilder_.mergeFrom(value);
+      }
+      if (expectedClose_ != null) {
+        bitField0_ |= 0x00000020;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public Builder clearExpectedClose() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      expectedClose_ = null;
+      if (expectedCloseBuilder_ != null) {
+        expectedCloseBuilder_.dispose();
+        expectedCloseBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedClose.Builder getExpectedCloseBuilder() {
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return internalGetExpectedCloseFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    public com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder() {
+      if (expectedCloseBuilder_ != null) {
+        return expectedCloseBuilder_.getMessageOrBuilder();
+      } else {
+        return expectedClose_ == null ?
+            com.toptomcruise.missy.v2.ExpectedClose.getDefaultInstance() : expectedClose_;
+      }
+    }
+    /**
+     * <pre>
+     * 復原後的預期成交日
+     * </pre>
+     *
+     * <code>.missy.v2.ExpectedClose expected_close = 6 [json_name = "expectedClose"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder> 
+        internalGetExpectedCloseFieldBuilder() {
+      if (expectedCloseBuilder_ == null) {
+        expectedCloseBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ExpectedClose, com.toptomcruise.missy.v2.ExpectedClose.Builder, com.toptomcruise.missy.v2.ExpectedCloseOrBuilder>(
+                getExpectedClose(),
+                getParentForChildren(),
+                isClean());
+        expectedClose_ = null;
+      }
+      return expectedCloseBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> autoActions_ =
+      java.util.Collections.emptyList();
+    private void ensureAutoActionsIsMutable() {
+      if (!((bitField0_ & 0x00000040) != 0)) {
+        autoActions_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DraftAutoAction>(autoActions_);
+        bitField0_ |= 0x00000040;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> autoActionsBuilder_;
+
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> getAutoActionsList() {
+      if (autoActionsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(autoActions_);
+      } else {
+        return autoActionsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public int getAutoActionsCount() {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.size();
+      } else {
+        return autoActionsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index) {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.get(index);
+      } else {
+        return autoActionsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder setAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.set(index, value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder setAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.add(value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction value) {
+      if (autoActionsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureAutoActionsIsMutable();
+        autoActions_.add(index, value);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.add(builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder addAutoActions(
+        int index, com.toptomcruise.missy.v2.DraftAutoAction.Builder builderForValue) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        autoActionsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder addAllAutoActions(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DraftAutoAction> values) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, autoActions_);
+        onChanged();
+      } else {
+        autoActionsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder clearAutoActions() {
+      if (autoActionsBuilder_ == null) {
+        autoActions_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000040);
+        onChanged();
+      } else {
+        autoActionsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public Builder removeAutoActions(int index) {
+      if (autoActionsBuilder_ == null) {
+        ensureAutoActionsIsMutable();
+        autoActions_.remove(index);
+        onChanged();
+      } else {
+        autoActionsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder getAutoActionsBuilder(
+        int index) {
+      return internalGetAutoActionsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+        int index) {
+      if (autoActionsBuilder_ == null) {
+        return autoActions_.get(index);  } else {
+        return autoActionsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+         getAutoActionsOrBuilderList() {
+      if (autoActionsBuilder_ != null) {
+        return autoActionsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(autoActions_);
+      }
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder addAutoActionsBuilder() {
+      return internalGetAutoActionsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DraftAutoAction.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftAutoAction.Builder addAutoActionsBuilder(
+        int index) {
+      return internalGetAutoActionsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DraftAutoAction.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 這份草稿的自動項目狀態
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftAutoAction auto_actions = 7 [json_name = "autoActions"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftAutoAction.Builder> 
+         getAutoActionsBuilderList() {
+      return internalGetAutoActionsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+        internalGetAutoActionsFieldBuilder() {
+      if (autoActionsBuilder_ == null) {
+        autoActionsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DraftAutoAction, com.toptomcruise.missy.v2.DraftAutoAction.Builder, com.toptomcruise.missy.v2.DraftAutoActionOrBuilder>(
+                autoActions_,
+                ((bitField0_ & 0x00000040) != 0),
+                getParentForChildren(),
+                isClean());
+        autoActions_ = null;
+      }
+      return autoActionsBuilder_;
+    }
+
+    private int keptCount_ ;
+    /**
+     * <pre>
+     * 全部復原時因使用者改過而留下的總件數（含待辦）
+     * </pre>
+     *
+     * <code>int32 kept_count = 8 [json_name = "keptCount"];</code>
+     * @return The keptCount.
+     */
+    @java.lang.Override
+    public int getKeptCount() {
+      return keptCount_;
+    }
+    /**
+     * <pre>
+     * 全部復原時因使用者改過而留下的總件數（含待辦）
+     * </pre>
+     *
+     * <code>int32 kept_count = 8 [json_name = "keptCount"];</code>
+     * @param value The keptCount to set.
+     * @return This builder for chaining.
+     */
+    public Builder setKeptCount(int value) {
+
+      keptCount_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 全部復原時因使用者改過而留下的總件數（含待辦）
+     * </pre>
+     *
+     * <code>int32 kept_count = 8 [json_name = "keptCount"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearKeptCount() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      keptCount_ = 0;
       onChanged();
       return this;
     }

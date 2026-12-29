@@ -36,6 +36,7 @@ private static final long serialVersionUID = 0L;
     itemId_ = "";
     quote_ = "";
     state_ = 0;
+    autoState_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -271,6 +272,32 @@ private static final long serialVersionUID = 0L;
     return result == null ? com.toptomcruise.missy.v2.DealProgressCandidateState.UNRECOGNIZED : result;
   }
 
+  public static final int AUTO_STATE_FIELD_NUMBER = 7;
+  private int autoState_ = 0;
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記的狀態
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+   * @return The enum numeric value on the wire for autoState.
+   */
+  @java.lang.Override public int getAutoStateValue() {
+    return autoState_;
+  }
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記的狀態
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+   * @return The autoState.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAutoState getAutoState() {
+    com.toptomcruise.missy.v2.DraftAutoState result = com.toptomcruise.missy.v2.DraftAutoState.forNumber(autoState_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAutoState.UNRECOGNIZED : result;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -303,6 +330,9 @@ private static final long serialVersionUID = 0L;
     if (state_ != com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_UNSPECIFIED.getNumber()) {
       output.writeEnum(6, state_);
     }
+    if (autoState_ != com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(7, autoState_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -332,6 +362,10 @@ private static final long serialVersionUID = 0L;
     if (state_ != com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_UNSPECIFIED.getNumber()) {
       size += com.google.protobuf.CodedOutputStream
         .computeEnumSize(6, state_);
+    }
+    if (autoState_ != com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(7, autoState_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -365,6 +399,7 @@ private static final long serialVersionUID = 0L;
           .equals(other.getOccurredAt())) return false;
     }
     if (state_ != other.state_) return false;
+    if (autoState_ != other.autoState_) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -392,6 +427,8 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + STATE_FIELD_NUMBER;
     hash = (53 * hash) + state_;
+    hash = (37 * hash) + AUTO_STATE_FIELD_NUMBER;
+    hash = (53 * hash) + autoState_;
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -548,6 +585,7 @@ private static final long serialVersionUID = 0L;
         occurredAtBuilder_ = null;
       }
       state_ = 0;
+      autoState_ = 0;
       return this;
     }
 
@@ -606,6 +644,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.state_ = state_;
       }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.autoState_ = autoState_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -644,6 +685,9 @@ private static final long serialVersionUID = 0L;
       }
       if (other.state_ != 0) {
         setStateValue(other.getStateValue());
+      }
+      if (other.autoState_ != 0) {
+        setAutoStateValue(other.getAutoStateValue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -705,6 +749,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 48
+            case 56: {
+              autoState_ = input.readEnum();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 56
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1319,6 +1368,77 @@ private static final long serialVersionUID = 0L;
     public Builder clearState() {
       bitField0_ = (bitField0_ & ~0x00000020);
       state_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private int autoState_ = 0;
+    /**
+     * <pre>
+     * 票 #509：Missy 直接記的狀態
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+     * @return The enum numeric value on the wire for autoState.
+     */
+    @java.lang.Override public int getAutoStateValue() {
+      return autoState_;
+    }
+    /**
+     * <pre>
+     * 票 #509：Missy 直接記的狀態
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+     * @param value The enum numeric value on the wire for autoState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoStateValue(int value) {
+      autoState_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：Missy 直接記的狀態
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+     * @return The autoState.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAutoState getAutoState() {
+      com.toptomcruise.missy.v2.DraftAutoState result = com.toptomcruise.missy.v2.DraftAutoState.forNumber(autoState_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAutoState.UNRECOGNIZED : result;
+    }
+    /**
+     * <pre>
+     * 票 #509：Missy 直接記的狀態
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+     * @param value The autoState to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAutoState(com.toptomcruise.missy.v2.DraftAutoState value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000040;
+      autoState_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #509：Missy 直接記的狀態
+     * </pre>
+     *
+     * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAutoState() {
+      bitField0_ = (bitField0_ & ~0x00000040);
+      autoState_ = 0;
       onChanged();
       return this;
     }

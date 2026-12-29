@@ -4,6 +4,7 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 import "missy/v2/mutation.proto";
+import "missy/v2/auto_state.proto";
 
 // 推進清單（票 #413）。項目是固定清單，見 contract/deal-progress-catalog.json。
 // 雲端只存你勾的與填的；會議與 MEDDIC 那幾項由手機從同一份商機快照算，不另存。
@@ -65,6 +66,7 @@ message DealProgressCandidate {
   string quote = 4; // 空＝原文已刪
   google.protobuf.Timestamp occurred_at = 5; // 那一場什麼時候
   DealProgressCandidateState state = 6;
+  DraftAutoState auto_state = 7; // 票 #509：Missy 直接記的狀態
 }
 
 message DealProgress {

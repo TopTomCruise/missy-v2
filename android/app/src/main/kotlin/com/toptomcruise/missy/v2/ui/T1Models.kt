@@ -211,6 +211,8 @@ enum class T1StateId(val group: String, val label: String) {
     S35("S", "商機・預期成交日"),
     S36("S", "商機・成交日建議"),
     S37("S", "商機・推進"),
+    S38("S", "商機・Missy 記了很多項"),
+    S39("S", "商機・有一項等他決定"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
@@ -576,6 +578,8 @@ data class DealSummaryView(
     val expectedClose: com.toptomcruise.missy.v2.ExpectedClose? = null,
     /** 票 #413：推進清單。 */
     val progress: com.toptomcruise.missy.v2.data.state.DealProgressUi? = null,
+    /** 票 #509：Missy 直接記到這一案的推進、階段與預期成交日。 */
+    val autoActions: List<com.toptomcruise.missy.v2.DraftAutoAction> = emptyList(),
     /** 票 #396：往來脊與套用過的更新狀況。 */
     val timeline: List<com.toptomcruise.missy.v2.data.timeline.SpineEntry> = emptyList(),
     val appliedUpdates: List<com.toptomcruise.missy.v2.DealUpdateSuggestion> = emptyList(),
@@ -837,6 +841,8 @@ data class DraftView(
     val autoBusy: Boolean = false,
     /** 這場建議勾的推進項目。 */
     val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
+    /** 票 #509：Missy 直接記到商機的推進、階段與預期成交日。 */
+    val autoActions: List<com.toptomcruise.missy.v2.DraftAutoAction> = emptyList(),
     val callLabel: CallLabelView? = null,
     val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */

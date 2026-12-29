@@ -75,7 +75,7 @@ class ExpectedCloseWrites(private val vault: Vault, private val api: CloudApi, p
         if (!result.hasExpectedClose() || !applied && status != ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
             return CloseWriteResult.Failed(failed)
         }
-        vault.saveExpectedClose(dealId, result.expectedClose)
+        vault.saveExpectedClose(dealId, result.expectedClose, result.autoActionsList)
         return if (applied) CloseWriteResult.Saved(result.expectedClose) else CloseWriteResult.Conflict(result.expectedClose)
     }
 

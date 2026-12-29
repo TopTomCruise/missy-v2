@@ -108,6 +108,31 @@ public object UndoDraftAutoActionsKt {
     public fun clearTodoId() {
       _builder.clearTodoId()
     }
+
+    /**
+     * ```
+     * 推進項目用
+     * ```
+     *
+     * `string item_id = 4 [json_name = "itemId"];`
+     */
+    public var itemId: kotlin.String
+      @kotlin.jvm.JvmName("getItemId")
+        get() = _builder.itemId
+      @kotlin.jvm.JvmName("setItemId")
+        set(value) {
+        _builder.itemId = value
+      }
+    /**
+     * ```
+     * 推進項目用
+     * ```
+     *
+     * `string item_id = 4 [json_name = "itemId"];`
+     */
+    public fun clearItemId() {
+      _builder.clearItemId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
