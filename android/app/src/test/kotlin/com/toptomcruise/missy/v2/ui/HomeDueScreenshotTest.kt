@@ -9,11 +9,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -24,9 +25,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /**
- * 首頁「今天到期」六個狀態的截圖：412dp 寬、字級 100% 與 130%。
+ * 首頁「到期」四個驗收狀態的截圖：412dp 寬、字級 100% 與 130%。
+ * 同品牌兩個商機、很長的品牌、還沒歸品牌、逾期很多件而今天被收進還有 N 件。
  * 只當畫面自查用；行為另有 HomeDueScreenTest 與 HomeDueJourneyTest。
  */
 @RunWith(AndroidJUnit4::class)
@@ -52,44 +55,73 @@ class HomeDueScreenshotTest {
             }
         }
         val out = File("build/reports/home-due").apply { mkdirs() }
+        val overdueTexts = listOf(
+            "回覆總部上週的匯入問題",
+            "確認 POS 欄位對照表",
+            "安排首週遠端協助",
+            "寄出品牌官網改版報價",
+            "整理五店擴點時程",
+            "確認教育訓練名單",
+            "補齊商品主檔範例",
+        )
+        val overdue = overdueTexts.mapIndexed { index, text ->
+            val day = LocalDate.of(2026, 12, 7 + index)
+            val (brand, deal) = if (index % 2 == 0) "晴禾選品" to "五店擴點" else "山霧美業" to "品牌官網改版"
+            due("o$index", text, T1Format.date(day), today = false, brandName = brand, dealName = deal)
+        }
         val states = listOf(
-            Triple("01-today-3", HomeView(dueTodos = listOf(
-                due("a", "整理 POS 欄位對照表"),
-                due("b", "確認 91APP 訂單匯出格式"),
-                due("c", "安排首週遠端協助"),
-            )), null),
-            Triple("02-notification-off", HomeView(
-                notificationDenied = true,
-                dueTodos = listOf(
-                    due("a", "整理 POS 欄位對照表"),
-                    due("b", "確認 91APP 訂單匯出格式"),
-                    due("c", "安排首週遠端協助"),
+            Triple(
+                "01-same-brand-two-deals",
+                HomeView(
+                    dueTodos = listOf(
+                        due("a", "整理 POS 欄位對照表", brandName = "晴禾選品", dealName = "五店擴點"),
+                        due("b", "確認品牌官網改版報價", brandName = "晴禾選品", dealName = "品牌官網改版"),
+                    ),
                 ),
-            ), null),
-            Triple("03-today-and-overdue", HomeView(dueTodos = listOf(
-                due("a", "整理 POS 欄位對照表"),
-                due("b", "確認 91APP 訂單匯出格式"),
-                due("old", "回覆總部上週的匯入問題", "12月12日（六）", today = false),
-            )), null),
-            Triple("04-more-than-five", HomeView(
-                dueTodos = (1..7).map { due("t$it", "第 $it 件今天到期的待辦") },
-            ), "還有"),
-            Triple("05-recording-and-drafts", HomeView(
-                recording = RecordingView(
-                    recordingId = "rec_live",
-                    elapsedLabel = "12:40",
-                    startedLabel = "16:30 開始",
-                    autoStopLabel = "17:40 自動停止",
-                    segmentsSaved = 2,
-                    levels = listOf(0.2f, 0.6f),
+                null,
+            ),
+            Triple(
+                "02-long-brand",
+                HomeView(
+                    dueTodos = listOf(
+                        due(
+                            "long",
+                            "整理 POS 欄位對照表與首週導入排程",
+                            brandName = "山霧美業國際股份有限公司台北旗艦門市與南部加盟事業處",
+                            dealName = "五店擴點與南部加盟導入",
+                        ),
+                        due(
+                            "normal",
+                            "寄出週年慶提案",
+                            "昨天到期",
+                            today = false,
+                            brandName = "晴禾選品",
+                            dealName = "品牌官網改版",
+                        ),
+                    ),
                 ),
-                drafts = listOf(draft("draft_a", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。")),
-                dueTodos = listOf(due("a", "整理 POS 欄位對照表"), due("b", "確認 91APP 訂單匯出格式")),
-            ), null),
-            Triple("06-not-sent", HomeView(dueTodos = listOf(
-                due("a", "整理 POS 欄位對照表", notSent = true),
-                due("b", "確認 91APP 訂單匯出格式"),
-            )), null),
+                null,
+            ),
+            Triple(
+                "03-unassigned-brand",
+                HomeView(
+                    dueTodos = listOf(
+                        due("u1", "整理 POS 欄位對照表"),
+                        due("u2", "回覆總部上週的匯入問題", "昨天到期", today = false),
+                    ),
+                ),
+                null,
+            ),
+            Triple(
+                "04-overdue-today-folded",
+                HomeView(
+                    dueTodos = overdue + listOf(
+                        due("t1", "確認週會簡報", brandName = "晴禾選品", dealName = "五店擴點"),
+                        due("t2", "回覆門市合約問題", brandName = "山霧美業", dealName = "週年慶"),
+                    ),
+                ),
+                "還有 4 件",
+            ),
         )
         for ((name, view, scrollTo) in states) {
             generation.intValue++
@@ -98,10 +130,8 @@ class HomeDueScreenshotTest {
                 scale.floatValue = fontScale
                 compose.waitForIdle()
                 if (scrollTo != null) {
-                    repeat(3) {
-                        compose.onRoot().performTouchInput { swipeUp() }
-                        compose.waitForIdle()
-                    }
+                    compose.onNode(textContains(scrollTo)).performScrollTo()
+                    compose.waitForIdle()
                 }
                 compose.waitForIdle()
                 capture(out, "$name-${(fontScale * 100).toInt()}")
@@ -110,22 +140,30 @@ class HomeDueScreenshotTest {
         println("Home due screenshots: ${out.absolutePath}")
     }
 
-    private fun due(id: String, text: String, label: String = "今天", today: Boolean = true, notSent: Boolean = false) =
-        HomeDueView(todoId = id, text = text, dateLabel = label, today = today, notSent = notSent)
-
-    private fun draft(id: String, conclusion: String) = DraftCardView(
-        draftId = id,
-        recordingId = "rec_$id",
-        brand = null,
-        brandMonogram = "會",
-        startedLabel = "今天 09:30",
-        conclusion = conclusion,
-        pendingOpen = 2,
-        pendingAnswered = 0,
-        todoOpen = 3,
-        letterCount = 1,
-        handled = false,
+    private fun due(
+        id: String,
+        text: String,
+        label: String = "今天",
+        today: Boolean = true,
+        notSent: Boolean = false,
+        brandName: String = "",
+        dealName: String = "",
+    ) = HomeDueView(
+        todoId = id,
+        text = text,
+        dateLabel = label,
+        today = today,
+        notSent = notSent,
+        brandName = brandName,
+        dealName = dealName,
     )
+
+    private fun textContains(needle: String): SemanticsMatcher =
+        SemanticsMatcher("文字包含 $needle") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                it.text.replace('\u00A0', ' ').replace("\u2060", "").contains(needle)
+            }
+        }
 
     private fun capture(out: File, name: String) {
         compose.waitForIdle()

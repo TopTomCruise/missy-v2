@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 首頁「今天到期」區：今天的在前、只有過期時改叫「還沒處理」、超過五件收合、
+ * 首頁「今天到期」區：逾期最久的在前、今天在最後、只有過期時改叫「還沒處理」、超過五件收合、
  * 通知沒開的小卡只在清單有東西且首頁讀完時出現；錄音入口永遠在最上面。
  * 這一組只給畫面固定資料，資料層另有 HomeDueListTest 與 HomeDueJourneyTest。
  */
@@ -41,7 +41,17 @@ class HomeDueScreenTest {
         label: String = "今天",
         today: Boolean = true,
         notSent: Boolean = false,
-    ) = HomeDueView(todoId = id, text = text, dateLabel = label, today = today, notSent = notSent)
+        brandName: String = "",
+        dealName: String = "",
+    ) = HomeDueView(
+        todoId = id,
+        text = text,
+        dateLabel = label,
+        today = today,
+        notSent = notSent,
+        brandName = brandName,
+        dealName = dealName,
+    )
 
     private fun render(home: HomeView) {
         compose.setContent {
@@ -68,6 +78,51 @@ class HomeDueScreenTest {
         val second = compose.onNodeWithTag("home-due:b").fetchSemanticsNode().boundsInRoot.top
         val third = compose.onNodeWithTag("home-due:c").fetchSemanticsNode().boundsInRoot.top
         assertTrue("列要照資料層的順序排：$first／$second／$third", first < second && second < third)
+    }
+
+    @Test
+    fun 還沒歸品牌的待辦照實顯示還沒歸不拿會冒充() {
+        render(HomeView(dueTodos = listOf(due("a", "整理 POS 欄位對照表"))))
+
+        compose.onNode(textContains("還沒歸品牌")).assertExists()
+        compose.onAllNodes(textEquals("會")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 很長的品牌名稱不擠掉待辦文字與日期() {
+        val title = "整理 POS 欄位對照表與首週導入排程"
+        render(
+            HomeView(
+                dueTodos = listOf(
+                    due("short", title, label = "今天", brandName = "晴禾選品", dealName = "五店擴點"),
+                    due(
+                        "long",
+                        title,
+                        label = "昨天到期",
+                        today = false,
+                        brandName = "山霧美業國際股份有限公司台北旗艦門市與南部加盟事業處",
+                        dealName = "品牌官網改版",
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNode(textEquals("晴禾選品"), useUnmergedTree = true).assertExists()
+        compose.onNode(textEquals("五店擴點"), useUnmergedTree = true).assertExists()
+        compose.onNode(textContains("山霧美業國際"), useUnmergedTree = true).assertExists()
+        compose.onNode(textEquals("品牌官網改版"), useUnmergedTree = true).assertExists()
+
+        val titles = compose.onAllNodes(textEquals(title), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("兩列都要看得到待辦文字", 2, titles.size)
+        val shortWidth = titles[0].boundsInRoot.width
+        val longWidth = titles[1].boundsInRoot.width
+        assertTrue("很長的品牌不擠掉待辦文字：$shortWidth／$longWidth", kotlin.math.abs(shortWidth - longWidth) <= 1f)
+
+        val dates = compose.onAllNodes(textEquals("今天"), useUnmergedTree = true).fetchSemanticsNodes() +
+            compose.onAllNodes(textEquals("昨天到期"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("兩列的日期都看得到", 2, dates.size)
+        val dateLefts = dates.map { it.boundsInRoot.left }
+        assertTrue("很長的品牌不擠掉日期：$dateLefts", kotlin.math.abs(dateLefts.max() - dateLefts.min()) <= 1f)
     }
 
     @Test
@@ -124,6 +179,29 @@ class HomeDueScreenTest {
         compose.onNode(textContains("還有 2 件") and hasClickAction()).performScrollTo().performClick()
         compose.onNode(hasTestTag("home-due:t6")).performScrollTo().assertExists()
         compose.onNode(hasTestTag("home-due:t7")).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun 逾期很多件今天被收進還有N件時不用展開也看得出今天幾件() {
+        render(
+            HomeView(
+                dueTodos = listOf(
+                    due("o1", "逾期第一件", "12月9日（三）", today = false),
+                    due("o2", "逾期第二件", "12月10日（四）", today = false),
+                    due("o3", "逾期第三件", "12月11日（五）", today = false),
+                    due("o4", "逾期第四件", "12月12日（六）", today = false),
+                    due("o5", "逾期第五件", "12月13日（日）", today = false),
+                    due("t1", "今天第一件"),
+                    due("t2", "今天第二件"),
+                ),
+            ),
+        )
+
+        compose.onNode(hasTestTag("home-due:o5")).assertExists()
+        compose.onAllNodes(hasTestTag("home-due:t1")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("home-due:t2")).assertCountEquals(0)
+        compose.onNode(textContains("還有 2 件") and hasClickAction()).assertExists()
+        compose.onNode(textContains("今天 2 件")).assertExists()
     }
 
     @Test

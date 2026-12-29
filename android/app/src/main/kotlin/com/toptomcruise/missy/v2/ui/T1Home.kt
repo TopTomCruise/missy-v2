@@ -176,8 +176,10 @@ fun HomeScreen(
                     }
                     val rest = home.dueTodos.drop(DUE_HOME_LIMIT)
                     if (rest.isNotEmpty()) {
+                        val restToday = rest.count { it.today }
                         GroupRow(
                             title = "還有 ${numberWithUnit(rest.size, "件")}",
+                            meta = restToday.takeIf { it > 0 }?.let { "今天 ${numberWithUnit(it, "件")}" },
                             open = dueOpen,
                             onClick = { dueOpen = !dueOpen },
                         )
@@ -573,14 +575,15 @@ private fun ReceiptRow(draft: DraftCardView, actions: T1Actions) {
     }
 }
 
-/** 一件一列：品牌字標、待辦文字、日期標籤、列尾 `›`；整列開到那一件。 */
+/** 一件一列：品牌字標、品牌與商機、待辦文字、日期標籤、列尾 `›`；整列開到那一件。 */
 @Composable
 private fun HomeDueRow(due: HomeDueView, actions: T1Actions) {
     DueListRow(
         title = due.text,
         onClick = { actions.openTodoById(due.todoId) },
         modifier = Modifier.testTag("home-due:${due.todoId}"),
-        monogram = "會",
+        brandName = due.brandName,
+        dealName = due.dealName,
         dateLabel = due.dateLabel,
         notSent = due.notSent,
     )

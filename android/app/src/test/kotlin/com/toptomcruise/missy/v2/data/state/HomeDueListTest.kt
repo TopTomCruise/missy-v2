@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
@@ -133,7 +134,7 @@ class HomeDueListTest {
     }
 
     @Test
-    fun `今天的在前過期的由近到遠其他狀態不列`() = runBlocking {
+    fun `逾期最久的在前今天的在後其他狀態不列`() = runBlocking {
         seedDraft(
             "draft_mix",
             todo("todo_old", "draft_mix", "三天前到期", dueDate = "2026-12-11"),
@@ -150,10 +151,84 @@ class HomeDueListTest {
         val home = withTimeout(10_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
 
         assertEquals(
-            "今天最前面，過期由近到遠；沒加入、完成、移除、未來與沒有期限的都不列",
-            listOf("todo_today", "todo_yesterday", "todo_old"),
+            "逾期最久的在最先，今天在最後；沒加入、完成、移除、未來與沒有期限的都不列",
+            listOf("todo_old", "todo_yesterday", "todo_today"),
             home.dueTodos.map { it.todoId },
         )
+    }
+
+    @Test
+    fun `同品牌兩個商機的待辦各自帶品牌與商機名稱`() = runBlocking {
+        vault.saveDeal(deal("deal_pos", "brand_qinghe", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_web", "brand_qinghe", "晴禾選品", "品牌官網改版"))
+        seedDraft(
+            "draft_same_brand",
+            todo("todo_pos", "draft_same_brand", "整理 POS 欄位對照表", dueDate = "2026-12-14", dealId = "deal_pos"),
+            todo("todo_web", "draft_same_brand", "確認官網改版報價", dueDate = "2026-12-14", dealId = "deal_web"),
+        )
+
+        val home = withTimeout(10_000) { repository.home().first { it.dueTodos.size == 2 } }
+        val rows = home.dueTodos.associateBy { it.todoId }
+
+        assertEquals("晴禾選品", rows.getValue("todo_pos").brandName)
+        assertEquals("五店擴點", rows.getValue("todo_pos").dealName)
+        assertEquals("晴禾選品", rows.getValue("todo_web").brandName)
+        assertEquals("品牌官網改版", rows.getValue("todo_web").dealName)
+    }
+
+    @Test
+    fun `兩個不同品牌的待辦各自顯示自己的品牌`() = runBlocking {
+        vault.saveDeal(deal("deal_pos", "brand_qinghe", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_anniv", "brand_shanwu", "山霧美業", "週年慶"))
+        seedDraft(
+            "draft_two_brands",
+            todo("todo_qinghe", "draft_two_brands", "整理 POS 欄位對照表", dueDate = "2026-12-14", dealId = "deal_pos"),
+            todo("todo_shanwu", "draft_two_brands", "寄出週年慶提案", dueDate = "2026-12-14", dealId = "deal_anniv"),
+        )
+
+        val home = withTimeout(10_000) { repository.home().first { it.dueTodos.size == 2 } }
+        val rows = home.dueTodos.associateBy { it.todoId }
+
+        assertEquals("晴禾選品", rows.getValue("todo_qinghe").brandName)
+        assertEquals("五店擴點", rows.getValue("todo_qinghe").dealName)
+        assertEquals("山霧美業", rows.getValue("todo_shanwu").brandName)
+        assertEquals("週年慶", rows.getValue("todo_shanwu").dealName)
+    }
+
+    @Test
+    fun `品牌商機改名與待辦改歸別處首頁跟著變`() = runBlocking {
+        vault.saveDeal(deal("deal_a", "brand_a", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_b", "brand_b", "山霧美業", "週年慶"))
+        seedDraft(
+            "draft_move",
+            todo("todo_move", "draft_move", "整理 POS 欄位對照表", dueDate = "2026-12-14", dealId = "deal_a"),
+        )
+        val before = withTimeout(10_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
+        assertEquals("晴禾選品", before.dueTodos.single().brandName)
+        assertEquals("五店擴點", before.dueTodos.single().dealName)
+
+        vault.applyBrandRenameLocally("brand_a", "晴禾生活選品")
+        val renamedBrand = withTimeout(10_000) {
+            repository.home().first { it.dueTodos.singleOrNull()?.brandName == "晴禾生活選品" }
+        }
+        assertEquals("晴禾生活選品", renamedBrand.dueTodos.single().brandName)
+        assertEquals("五店擴點", renamedBrand.dueTodos.single().dealName)
+
+        val currentDeal = requireNotNull(vault.deal("deal_a"))
+        vault.saveDeal(currentDeal.toBuilder().setShortName("五店擴點第二期").setRevision(2).build())
+        val renamedDeal = withTimeout(10_000) {
+            repository.home().first { it.dueTodos.singleOrNull()?.dealName == "五店擴點第二期" }
+        }
+        assertEquals("晴禾生活選品", renamedDeal.dueTodos.single().brandName)
+        assertEquals("五店擴點第二期", renamedDeal.dueTodos.single().dealName)
+
+        val currentTodo = requireNotNull(vault.todo("todo_move"))
+        vault.saveTodo(currentTodo.toBuilder().setDealId("deal_b").setDealShortName("週年慶").build())
+        val moved = withTimeout(10_000) {
+            repository.home().first { it.dueTodos.singleOrNull()?.brandName == "山霧美業" }
+        }
+        assertEquals("山霧美業", moved.dueTodos.single().brandName)
+        assertEquals("週年慶", moved.dueTodos.single().dealName)
     }
 
     @Test
@@ -274,8 +349,8 @@ class HomeDueListTest {
         val home = withTimeout(10_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
 
         assertEquals(
-            "壞掉那一筆跳過，其他照常列出",
-            listOf("todo_good_a", "todo_good_b"),
+            "壞掉那一筆跳過，其他照常列出（逾期最久的在前）",
+            listOf("todo_good_b", "todo_good_a"),
             home.dueTodos.map { it.todoId },
         )
     }
@@ -296,8 +371,8 @@ class HomeDueListTest {
 
         val after = withTimeout(10_000) { repository.home().first { it.dueTodos.size == 2 } }
         assertEquals(
-            "新的一天在最前，昨天到期退到後面",
-            listOf("todo_tomorrow", "todo_today"),
+            "昨天到期變逾期在前，新的一天在最後",
+            listOf("todo_today", "todo_tomorrow"),
             after.dueTodos.map { it.todoId },
         )
         assertEquals("2026-12-15", after.todayIso)
@@ -623,6 +698,16 @@ class HomeDueListTest {
         )
     }
 
+    private fun deal(dealId: String, brandId: String, brandName: String, shortName: String): Deal =
+        Deal.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandName)
+            .setShortName(shortName)
+            .setRevision(1)
+            .build()
+
     private fun todo(
         todoId: String,
         draftId: String,
@@ -632,12 +717,16 @@ class HomeDueListTest {
         snoozedUntilMs: Long? = null,
         dueAtMs: Long? = null,
         workspaceId: String = "ws_test",
+        dealId: String = "",
+        dealShortName: String = "",
     ): TodoCard = todoCard {
         this.workspaceId = workspaceId
         this.todoId = todoId
         this.draftId = draftId
         this.text = text
         this.state = state
+        this.dealId = dealId
+        this.dealShortName = dealShortName
         revision = 1
         if (snoozedUntilMs != null) snoozedUntil = timestampFromEpochMillis(snoozedUntilMs)
         due = todoDue {
