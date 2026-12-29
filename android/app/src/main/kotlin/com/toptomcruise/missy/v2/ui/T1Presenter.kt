@@ -14,7 +14,6 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
-import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -47,9 +46,7 @@ import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.CalendarSettingsUi
-import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
-import com.toptomcruise.missy.v2.data.state.DraftDealUi
 import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
@@ -4302,7 +4299,7 @@ class T1Presenter(
             todoSync = ui.todoSync.mapValues { toSync(it.value) },
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
-            deal = ui.deal?.let(::toDraftDeal),
+            deal = ui.deal?.let { draftDealView(it, retries, ::toDealSummary, ::canRetryRejected) },
             autoActionsEnabled = d.autoActionsEnabled,
             autoBusy = draftAutoActions.busy,
             progress = ui.progress,
@@ -4378,71 +4375,6 @@ class T1Presenter(
         laterUntilMs = fact.laterUntilMs,
         actions = fact.actions,
         sync = fact.sync?.let(::toSync),
-    )
-
-    private fun toDealChoice(choice: DealChoiceUi): DealChoiceView = DealChoiceView(
-        dealId = choice.dealId,
-        brandId = choice.brandId,
-        shortName = choice.shortName,
-        factCount = choice.factCount,
-        todoCount = choice.todoCount,
-    )
-
-    private fun toDraftDeal(deal: DraftDealUi): DraftDealView = DraftDealView(
-        brandId = deal.brandId,
-        brandDisplayName = deal.brandDisplayName,
-        dealId = deal.dealId,
-        shortName = deal.shortName,
-        autoAssigned = deal.autoAssigned,
-        status = when (deal.status) {
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED -> DealAssignmentStateUi.UNASSIGNED
-            else -> DealAssignmentStateUi.UNSPECIFIED
-        },
-        suggestedShortName = deal.suggestedShortName,
-        choices = deal.choices.map(::toDealChoice),
-        allChoices = deal.allChoices.map(::toDealChoice),
-        snoozedLabel = deal.snoozedLabel,
-        previousDeal = deal.previousDeal?.let(::toDealSummary),
-        brandGroups = deal.brandGroups.map { group ->
-            BrandDealGroupView(
-                brandId = group.brandId,
-                brandDisplayName = group.brandDisplayName,
-                deals = group.deals.map { option -> DealOptionView(option.dealId, option.shortName) },
-            )
-        },
-        // 送出中一行字、被拒一顆重試（跟待辦的連網送出同一個三態）；放棄只有跨品牌這一條有。
-        crossBrand = when {
-            deal.crossBrandSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
-            deal.crossBrandRetryId != null -> MutationSyncView(
-                state = MutationSyncStateUi.REJECTED,
-                clientMutationId = deal.crossBrandRetryId,
-                rejection = deal.crossBrandRejection?.let(::toRejection),
-                retrying = deal.crossBrandRetryId in retries,
-                onlineAction = true,
-                retryEnabled = canRetryRejected(deal.crossBrandRetryId),
-            )
-            else -> null
-        },
-        // 確認、改選、開新案（票 #111）：同一個三態；重試與放棄都走資料層那一個答案。
-        actions = deal.assignmentActions,
-        assignment = when {
-            deal.assignmentSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
-            deal.assignmentRetryId != null -> MutationSyncView(
-                state = MutationSyncStateUi.REJECTED,
-                clientMutationId = deal.assignmentRetryId,
-                rejection = deal.assignmentRejection?.let(::toRejection),
-                retrying = deal.assignmentRetryId in retries,
-                onlineAction = true,
-                retryEnabled = canRetryRejected(deal.assignmentRetryId),
-            )
-            else -> null
-        },
-        newDealName = deal.newDealName,
-        newBrandName = deal.newBrandName,
-        newBrandError = deal.newBrandError,
-        crossBrandError = deal.crossBrandError,
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
