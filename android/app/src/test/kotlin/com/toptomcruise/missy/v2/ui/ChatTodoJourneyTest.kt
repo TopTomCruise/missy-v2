@@ -149,7 +149,7 @@ class ChatTodoJourneyTest {
         assertSays("加好了。")
         assertSays("商機：週年慶")
         compose.onNodeWithTag("todo-row:$todoId").assertExists()
-        compose.onNodeWithTag("todo-action:REMOVE:$todoId").assertExists()
+        compose.awaitCardAction("todo-action-swipe:$todoId", "移除", available = true)
         assertSays("12月24日")
         assertEquals(deal, vault.todo(todoId)?.dealId)
         assertEquals(1, api.serverDeals.size)

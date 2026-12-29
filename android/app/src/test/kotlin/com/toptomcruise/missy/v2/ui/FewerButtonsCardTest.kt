@@ -52,6 +52,8 @@ class FewerButtonsCardTest {
         override fun openPagerById(draftId: String) { calls += "pager:$draftId" }
         override fun snoozeDraft(draftId: String) { calls += "snoozeDraft:$draftId" }
         override fun askDeleteDraft(draftId: String) { calls += "askDeleteDraft:$draftId" }
+        override fun openDraftDealPicker(draftId: String) { calls += "openDealPicker:$draftId" }
+        override fun openDueEditForTodo(todoId: String) { calls += "dueEdit:$todoId" }
         override fun todo(
             todoId: String,
             kind: TodoActionKind,
@@ -98,7 +100,7 @@ class FewerButtonsCardTest {
             .getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
     @Test
-    fun 草稿卡有看得見刪除_逐項處理_點卡看全文_左滑稍後() {
+    fun 草稿卡逐項處理_點卡看全文_左滑稍後_刪除與改歸商機在長按選單() {
         val ui = catalogUi(T1StateId.D1)
         val draft = ui.home.drafts.first()
         show(ui.copy(home = ui.home.copy(drafts = listOf(draft))))
@@ -107,14 +109,19 @@ class FewerButtonsCardTest {
         assertEquals("⋯ 拿掉", 0, described("草稿卡更多動作"))
         assertEquals("展開箭頭拿掉", 0, count("draft-expand-arrow"))
         assertEquals("看全文列拿掉", 0, buttons("看全文"))
-        assertEquals("刪除入口要看得見", 1, count("draft-card-delete:${draft.draftId}"))
+        assertEquals("卡上刪除鈕收進長按選單", 0, count("draft-card-delete:${draft.draftId}"))
         assertEquals("逐項處理保留", 1, compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().count { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.startsWith("逐項處理") }
         })
 
-        compose.onNodeWithTag("draft-card-delete:${draft.draftId}").performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("刪除")
         assertEquals(listOf("askDeleteDraft:${draft.draftId}"), actions.calls)
+
+        actions.calls.clear()
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("改歸到別的商機")
+        assertEquals(listOf("openDealPicker:${draft.draftId}"), actions.calls)
 
         actions.calls.clear()
         compose.onNodeWithTag("draft-card:${draft.draftId}").performScrollTo().performClick()
@@ -127,7 +134,7 @@ class FewerButtonsCardTest {
     }
 
     @Test
-    fun 建議待辦卡只剩移除_點文字就看得到原話_滑動加入與稍後() {
+    fun 建議待辦卡移除收進長按選單_點文字就看得到原話_滑動加入與稍後() {
         val ui = catalogUi(T1StateId.D5)
         val draft = requireNotNull(ui.draft)
         val todo = draft.todos.first()
@@ -138,8 +145,10 @@ class FewerButtonsCardTest {
         assertEquals("「加入待辦」按鈕拿掉", 0, count("todo-action:ADD:$id:card"))
         assertEquals("展開箭頭拿掉", 0, count("todo-quote-toggle:$id"))
         assertEquals("⋯ 拿掉", 0, described("更多動作"))
+        assertEquals("卡上移除鈕收進長按選單", 0, count("todo-action:REMOVE:$id:card"))
 
-        compose.onNodeWithTag("todo-action:REMOVE:$id:card").performScrollTo().performClick()
+        compose.longPressCard("todo-action-swipe:$id")
+        compose.clickCardMenuItem("移除")
         compose.onNodeWithTag("todo-action-swipe:$id").performScrollTo().swipe(right = true)
         compose.onNodeWithTag("todo-action-swipe:$id").swipe(right = false)
         assertEquals(listOf("todo:REMOVE:$id", "todo:ADD:$id", "todo:SNOOZE:$id"), actions.calls)
@@ -157,21 +166,23 @@ class FewerButtonsCardTest {
     }
 
     @Test
-    fun 已加入的待辦只剩移除_滑動完成與稍後() {
+    fun 已加入的待辦移除收進長按選單_滑動完成與稍後() {
         val ui = catalogUi(T1StateId.S23)
         val id = requireNotNull(ui.dealPage).todos.first().todoId
         show(ui)
 
         assertEquals("左側方框拿掉", 0, count("todo-action:COMPLETE:$id:check"))
         assertEquals("「稍後」按鈕拿掉", 0, count("todo-action:SNOOZE:$id"))
-        compose.onNodeWithTag("todo-action:REMOVE:$id").performScrollTo().performClick()
+        assertEquals("卡上移除鈕收進長按選單", 0, count("todo-action:REMOVE:$id"))
+        compose.longPressCard("todo-action-swipe:$id")
+        compose.clickCardMenuItem("移除")
         compose.onNodeWithTag("todo-action-swipe:$id").performScrollTo().swipe(right = true)
         compose.onNodeWithTag("todo-action-swipe:$id").swipe(right = false)
         assertEquals(listOf("todo:REMOVE:$id", "todo:COMPLETE:$id", "todo:SNOOZE:$id"), actions.calls)
     }
 
     @Test
-    fun 到期待辦只剩移除_點日期改期限_左滑稍後() {
+    fun 到期待辦移除收進右上角三個點與長按選單_點日期改期限_左滑稍後() {
         val ui = catalogUi(T1StateId.N3)
         val due = requireNotNull(ui.due)
         show(ui)
@@ -181,9 +192,11 @@ class FewerButtonsCardTest {
         assertEquals("「稍後」按鈕拿掉", 0, count("todo-action:SNOOZE:due"))
         assertEquals("「完成」按鈕拿掉", 0, count("todo-action:COMPLETE:due"))
         assertEquals("展開箭頭拿掉", 0, count("todo-quote-toggle:$id"))
+        assertEquals("卡上移除鈕收進選單", 0, count("todo-action:REMOVE:due"))
 
         compose.onNodeWithTag("due-change").performScrollTo().performClick()
-        compose.onNodeWithTag("todo-action:REMOVE:due").performScrollTo().performClick()
+        compose.openTopBarMenu()
+        compose.clickCardMenuItem("移除")
         compose.onNodeWithTag("due-swipe").performScrollTo().swipe(right = true)
         compose.onNodeWithTag("due-swipe").swipe(right = false)
         assertEquals(listOf("dueEdit", "todo:REMOVE:$id", "todo:COMPLETE:$id", "todo:SNOOZE:$id"), actions.calls)

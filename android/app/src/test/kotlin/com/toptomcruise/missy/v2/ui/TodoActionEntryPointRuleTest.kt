@@ -189,15 +189,21 @@ class TodoActionEntryPointRuleTest {
         val availability = repository.todoActions(todoId)
         assertEquals("$label：畫面顯示的可用性要跟資料層同一個答案", availability, todo!!.actions)
 
-        assertEntries(label, availability)
+        // 票 #536：移除與改期限收進長按選單；有 `todo-action:` 入口（例如快選回覆）時照舊逐一核對。
+        val entries = compose.onAllNodes(tagPrefix(PREFIX)).fetchSemanticsNodes()
+        if (entries.isNotEmpty()) assertEntries(label, availability)
 
-        // 手勢與 TalkBack 自訂動作是同一個入口：掛在 todo-action-swipe: 節點上。
+        // 手勢與長按選單的 TalkBack 自訂動作掛在 todo-action-swipe: 節點上。
         val surfaces = compose.onAllNodes(tagPrefix(SWIPE_PREFIX)).fetchSemanticsNodes()
         assertEquals("$label：右滑／左滑入口要只有一個", 1, surfaces.size)
         val actions = surfaces.single().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
-        for (kind in listOf(TodoActionKind.TODO_ACTION_KIND_ADD, TodoActionKind.TODO_ACTION_KIND_SNOOZE)) {
+        for (kind in listOf(
+            TodoActionKind.TODO_ACTION_KIND_ADD,
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+            TodoActionKind.TODO_ACTION_KIND_REMOVE,
+        )) {
             assertEquals(
-                "$label：手勢入口 ${kind.name} 的可按與資料層要同一個答案（自訂動作=${actions}）",
+                "$label：手勢或選單入口 ${kind.name} 的可按與資料層要同一個答案（自訂動作=${actions}）",
                 availability.allows(kind),
                 kindLabel(kind) in actions,
             )
@@ -238,6 +244,7 @@ class TodoActionEntryPointRuleTest {
     private fun kindLabel(kind: TodoActionKind): String = when (kind) {
         TodoActionKind.TODO_ACTION_KIND_ADD -> "加入待辦"
         TodoActionKind.TODO_ACTION_KIND_SNOOZE -> "稍後"
+        TodoActionKind.TODO_ACTION_KIND_REMOVE -> "移除"
         else -> error("沒有這個手勢入口：$kind")
     }
 

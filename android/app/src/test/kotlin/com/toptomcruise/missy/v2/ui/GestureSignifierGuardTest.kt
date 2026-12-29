@@ -145,8 +145,8 @@ class GestureSignifierGuardTest {
         const val LEFT_LABEL = "稍後"
         val RIGHT_LABELS = setOf("確認歸入", "改成已確認", "確認無誤", "加入待辦", "完成")
 
-        /** 不是滑動、只給 TalkBack 的同卡動作。 */
-        val EXTRA_ACTIONS = setOf("補答", "改期限")
+        /** 不是滑動、只給 TalkBack 或收進長按選單的同卡動作（票 #536）。 */
+        val EXTRA_ACTIONS = setOf("補答", "改期限", "移除", "刪除", "改歸到別的商機")
         val PAGE_ACTIONS = setOf("上一件", "下一件")
     }
 }
