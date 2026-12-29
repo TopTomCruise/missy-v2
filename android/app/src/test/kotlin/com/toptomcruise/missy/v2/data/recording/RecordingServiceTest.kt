@@ -116,6 +116,8 @@ class RecordingServiceTest {
     fun `不按停止等到自動停止時間，場次正常結束並排處理`() {
         val vault = newContainer(seedCalendar = false).account!!.vault
         val recordingId = "rec_auto_stop"
+        // 先放一段 65.1 秒的既有音訊，確認超過 65 秒的自動停止仍照常排處理。
+        seedSessionWithSegment(vault, recordingId, 0L, 65_100L)
         val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 300L, armedAuto = false)
         ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
             override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
@@ -139,6 +141,186 @@ class RecordingServiceTest {
         } finally {
             controller.destroy()
         }
+    }
+
+    @Test
+    fun `從通知列停止65秒以內_直接不留不排處理並發出復原提示`() {
+        val c = newContainer(seedCalendar = false)
+        val vault = vaultOf(c)
+        val recordingId = "rec_short_notify_stop"
+        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = false)
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                Thread.sleep(20)
+                return size
+            }
+        })
+        val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
+        val service = controller.get()
+        try {
+            service.onStartCommand(intent, 0, 1)
+            await(4_000) { RecordingRuntime.live.value != null && RecorderState.capturing }
+            Thread.sleep(150)
+            // 模擬通知列的停止按鈕（App 不在前景也能收到 ACTION_STOP）。
+            service.onStartCommand(Intent(app, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, 2)
+            await(4_000) { !RecorderState.capturing && RecordingRuntime.shortDiscarded.value?.recordingId == recordingId }
+            val event = RecordingRuntime.shortDiscarded.value!!
+            assertEquals("ws_a", event.workspaceId)
+            assertTrue("短錄音已寫刪除記號", vault.isRecordingDraftDeleted(recordingId))
+            val work = WorkManager.getInstance(app).getWorkInfosForUniqueWork(ProcessingScheduler.workName(recordingId)).get(5, TimeUnit.SECONDS)
+            assertTrue("短錄音不可排進 WorkManager", work.isEmpty())
+            val files = vault.segments(recordingId).map { File(it.file_path) }
+            assertTrue("4 秒內原音留著好復原", files.isNotEmpty() && files.all { it.isFile })
+            clock.now += 4_001L
+            vault.expirePrivateDeletions(clock.now)
+            assertTrue("4 秒後原音清掉", files.none { it.exists() })
+            assertNull(vault.session(recordingId))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `中斷後接著錄看全部段落加總_總長65秒以內丟掉_超過65秒留著`() {
+        val c = newContainer(seedCalendar = false)
+        val vault = vaultOf(c)
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                Thread.sleep(20)
+                return size
+            }
+        })
+
+        // 40s + ~0.2s <= 65s -> 丟掉
+        val shortResumed = "rec_resumed_short"
+        seedSessionWithSegment(vault, shortResumed, 0L, 40_000L)
+        val shortIntent = startIntent(shortResumed, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = false)
+        val shortCtrl = Robolectric.buildService(RecordingService::class.java, shortIntent).create()
+        try {
+            shortCtrl.get().onStartCommand(shortIntent, 0, 1)
+            await(4_000) { RecorderState.capturing && RecordingRuntime.live.value != null }
+            Thread.sleep(150)
+            shortCtrl.get().onStartCommand(Intent(app, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, 2)
+            await(4_000) { !RecorderState.capturing && vault.isRecordingDraftDeleted(shortResumed) }
+            val work = WorkManager.getInstance(app).getWorkInfosForUniqueWork(ProcessingScheduler.workName(shortResumed)).get(5, TimeUnit.SECONDS)
+            assertTrue("加總未滿 65 秒不可排處理", work.isEmpty())
+        } finally {
+            shortCtrl.destroy()
+        }
+
+        // 64.9s + ~0.2s > 65s -> 留著並排處理（只看最新一段會誤判成短錄音）
+        val longResumed = "rec_resumed_long"
+        seedSessionWithSegment(vault, longResumed, 0L, 64_950L)
+        val longIntent = startIntent(longResumed, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = false)
+        val longCtrl = Robolectric.buildService(RecordingService::class.java, longIntent).create()
+        try {
+            longCtrl.get().onStartCommand(longIntent, 0, 1)
+            await(4_000) { RecorderState.capturing && RecordingRuntime.live.value != null }
+            Thread.sleep(200)
+            longCtrl.get().onStartCommand(Intent(app, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, 2)
+            await(4_000) { !RecorderState.capturing && vault.session(longResumed)?.ended_at != null }
+            assertFalse("加總超過 65 秒不可刪", vault.isRecordingDraftDeleted(longResumed))
+            val workName = ProcessingScheduler.workName(longResumed)
+            await(4_000) { WorkManager.getInstance(app).getWorkInfosForUniqueWork(workName).get(5, TimeUnit.SECONDS).isNotEmpty() }
+        } finally {
+            longCtrl.destroy()
+        }
+    }
+
+    @Test
+    fun `錄音被系統中斷不刪也不建刪除記號`() {
+        val c = newContainer(seedCalendar = false)
+        val vault = vaultOf(c)
+        val recordingId = "rec_interrupted_keep"
+        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = false)
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                Thread.sleep(20)
+                return size
+            }
+        })
+        val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
+        try {
+            controller.get().onStartCommand(intent, 0, 1)
+            await(4_000) { RecorderState.capturing && RecordingRuntime.live.value != null }
+            Thread.sleep(150)
+            controller.destroy()
+            await(4_000) { !RecorderState.capturing && vault.session(recordingId)?.interrupted_at != null }
+            val session = vault.session(recordingId)!!
+            assertNull("中斷場次 ended_at 應為 null", session.ended_at)
+            assertNotNull("中斷場次 interrupted_at 不可為 null", session.interrupted_at)
+            assertFalse("中斷場次不可寫刪除記號", vault.isRecordingDraftDeleted(recordingId))
+            assertNull("不可發短錄音提示", RecordingRuntime.shortDiscarded.value)
+            val work = WorkManager.getInstance(app).getWorkInfosForUniqueWork(ProcessingScheduler.workName(recordingId)).get(5, TimeUnit.SECONDS)
+            assertTrue("中斷場次不可排處理", work.isEmpty())
+        } finally {
+            runCatching { controller.destroy() }
+        }
+    }
+
+    @Test
+    fun `長度讀不到不算短_照常結束並排處理`() {
+        val c = newContainer(seedCalendar = false)
+        val vault = vaultOf(c)
+        val recordingId = "rec_unreadable_len"
+        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = false)
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                Thread.sleep(10)
+                return 0
+            }
+        })
+        val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
+        try {
+            controller.get().onStartCommand(intent, 0, 1)
+            await(4_000) { RecorderState.capturing && vault.session(recordingId) != null }
+            controller.get().onStartCommand(Intent(app, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, 2)
+            await(4_000) { !RecorderState.capturing && vault.session(recordingId)?.ended_at != null }
+            assertFalse("讀不到長度不可刪", vault.isRecordingDraftDeleted(recordingId))
+            assertNull("讀不到長度不可發短錄音提示", RecordingRuntime.shortDiscarded.value)
+            val workName = ProcessingScheduler.workName(recordingId)
+            await(4_000) { WorkManager.getInstance(app).getWorkInfosForUniqueWork(workName).get(5, TimeUnit.SECONDS).isNotEmpty() }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun seedSessionWithSegment(vault: Vault, recordingId: String, startMs: Long, endMs: Long) {
+        val file = File(SegmentRecorder.directoryFor(app.filesDir, recordingId), "00000.wav")
+        file.parentFile?.mkdirs()
+        file.writeBytes(ByteArray(44))
+        vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = recordingId,
+                workspace_id = "ws_a",
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = clock.nowMs() - 120_000L,
+                ended_at = null,
+                duration_ms = endMs - startMs,
+                segment_count = 1L,
+                consent_version = 0L,
+                audio_expires_at = clock.nowMs() + 86_400_000L,
+                transcript_expires_at = clock.nowMs() + 86_400_000L,
+                interrupted_at = clock.nowMs() - 30_000L,
+            ),
+        )
+        vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = recordingId,
+                idx = 0L,
+                start_ms = startMs,
+                end_ms = endMs,
+                file_path = file.absolutePath,
+                local_digest = "sha256:$recordingId",
+                state = RecordingService.SEGMENT_LOCAL,
+                attempts = 0L,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0L,
+            ),
+        )
     }
 
     @Test

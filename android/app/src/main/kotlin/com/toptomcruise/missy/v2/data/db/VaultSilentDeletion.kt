@@ -1,10 +1,28 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.data.judgement.SHORT_CALL_MAX_MS
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import java.io.File
 
 /** 票 #535：沒聽到說話的錄音刪除記號；沒有草稿可存快照，4 秒內只留記號、到期才清原音與本機列。 */
 internal const val SILENT_RECORDING_DELETE_MARKER_PREFIX = "silent:"
+/** 票 #547：65 秒以內停止的錄音刪除記號；共用同一套 4 秒復原與清理。 */
+internal const val SHORT_RECORDING_DELETE_MARKER_PREFIX = "short:"
+
+/** 各段實際錄到音訊的總毫秒數；沒有段落或任何一段長度讀不到就回 0（不算短）。 */
+internal fun recordedDurationMs(segments: List<Recording_segment>): Long {
+    if (segments.isEmpty()) return 0L
+    var total = 0L
+    for (segment in segments) {
+        val length = segment.end_ms - segment.start_ms
+        if (length <= 0L) return 0L
+        total += length
+    }
+    return total
+}
+
+/** 與通話共用門檻 [SHORT_CALL_MAX_MS]；0 代表長度讀不到，不算短。 */
+internal fun isShortRecordingDuration(durationMs: Long): Boolean = durationMs in 1..SHORT_CALL_MAX_MS
 
 internal data class SilentRecordingDeletion(
     val recordingId: String,
@@ -49,18 +67,67 @@ internal class VaultSilentDeletions(
         }
     }
 
-    fun restore(token: String, nowMs: Long): Boolean {
-        val entry = synchronized(lock) { entries.remove(token) } ?: return false
+    /**
+     * 票 #547：停止時實際長度在 [SHORT_CALL_MAX_MS] 以內（含）的錄音，在同一個資料庫交易內
+     * 完成場次結束與本機刪除記號（標記不送雲端）；中途被殺掉重開仍會清掉、不會上傳。
+     */
+    fun beginShort(
+        recordingId: String,
+        endedAtMs: Long,
+        token: String,
+        expiresAtMs: Long,
+    ): Boolean {
+        expire(endedAtMs)
+        synchronized(lock) {
+            val markerDraftId = SHORT_RECORDING_DELETE_MARKER_PREFIX + recordingId
+            val inserted = q.transactionWithResult {
+                val session = q.selectRecordingSession(recordingId).executeAsOneOrNull() ?: return@transactionWithResult false
+                if (session.ended_at != null) return@transactionWithResult false
+                if (q.selectDraftForRecording(recordingId).executeAsOneOrNull() != null) return@transactionWithResult false
+                if (q.selectProcessingState(recordingId).executeAsOneOrNull() != null) return@transactionWithResult false
+                if (q.selectDeletedDraftByRecordingId(recordingId).executeAsOneOrNull() != null) {
+                    return@transactionWithResult false
+                }
+                val segments = q.selectRecordingSegments(recordingId).executeAsList()
+                val actualMs = recordedDurationMs(segments)
+                if (!isShortRecordingDuration(actualMs)) return@transactionWithResult false
+                q.finishRecordingSession(
+                    ended_at = endedAtMs,
+                    duration_ms = actualMs,
+                    segment_count = segments.size.toLong(),
+                    interrupted_at = null,
+                    recording_id = recordingId,
+                )
+                q.insertDeletedDraft(markerDraftId, recordingId, endedAtMs, recordingId, DELETION_KIND_SHORT)
+                q.setDeletedDraftCloudState(CLOUD_DELETION_CONFIRMED, markerDraftId, endedAtMs)
+                true
+            }
+            if (!inserted) return false
+            entries[token] = SilentRecordingDeletion(recordingId, markerDraftId, endedAtMs, expiresAtMs)
+            return true
+        }
+    }
+
+    fun restore(token: String, nowMs: Long): Boolean =
+        restoreRecordingId(token, nowMs, SILENT_RECORDING_DELETE_MARKER_PREFIX) != null
+
+    fun restoreRecordingId(token: String, nowMs: Long, expectedPrefix: String? = null): String? {
+        val entry = synchronized(lock) {
+            val candidate = entries[token] ?: return null
+            if (expectedPrefix != null && !candidate.markerDraftId.startsWith(expectedPrefix)) return null
+            entries.remove(token)
+        } ?: return null
         if (nowMs > entry.expiresAtMs) {
             finalize(entry)
-            return false
+            return null
         }
-        return q.transactionWithResult {
+        val restored = q.transactionWithResult {
             val marker = q.selectDeletedDraft(entry.markerDraftId).executeAsOneOrNull()
             if (marker == null || marker.deleted_at != entry.deletedAtMs) return@transactionWithResult false
             q.deleteDeletedDraft(entry.markerDraftId)
             true
         }
+        return if (restored) entry.recordingId else null
     }
 
     fun forceExpire(token: String): Boolean {
@@ -88,7 +155,10 @@ internal class VaultSilentDeletions(
     /** App 重開：上一個 process 留下、還沒清完的記號照樣收尾；進行中的 4 秒復原窗不動。 */
     fun finalizeOrphans() {
         val markers = q.selectAllDeletedDrafts().executeAsList()
-            .filter { it.deletion_kind == DELETION_KIND_SILENT && it.identifiers.isNotBlank() }
+            .filter {
+                (it.deletion_kind == DELETION_KIND_SILENT || it.deletion_kind == DELETION_KIND_SHORT) &&
+                    it.identifiers.isNotBlank()
+            }
         val due = synchronized(lock) {
             val active = entries.values.mapTo(HashSet()) { it.markerDraftId }
             markers.filter { it.draft_id !in active }.map {
@@ -146,3 +216,16 @@ fun Vault.forceExpireSilentRecordingDeletion(token: String): Boolean =
     silentDeletions.forceExpire(token)
 
 fun Vault.finalizeOrphanSilentRecordings() = silentDeletions.finalizeOrphans()
+
+fun Vault.beginShortRecordingDeletion(
+    recordingId: String,
+    endedAtMs: Long,
+    token: String,
+    expiresAtMs: Long,
+): Boolean = silentDeletions.beginShort(recordingId, endedAtMs, token, expiresAtMs)
+
+fun Vault.restoreShortRecordingDeletion(token: String, nowMs: Long): String? =
+    silentDeletions.restoreRecordingId(token, nowMs, SHORT_RECORDING_DELETE_MARKER_PREFIX)
+
+fun Vault.isShortRecordingDeleted(recordingId: String): Boolean =
+    q.selectDeletedDraftByRecordingId(recordingId).executeAsOneOrNull()?.deletion_kind == DELETION_KIND_SHORT
