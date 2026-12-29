@@ -1,11 +1,13 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { createApp } from "../src/app";
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, TraceId, WorkspaceId } from "../src/ids";
 import { createFollowUpJudge, createMailJudge } from "../src/mailJudgeRun";
-import { createProviders } from "../src/providers/index";
+import { createConfiguredLlmClient, createProviders } from "../src/providers/index";
 import { llmSpecOf, resolveLlmProvider, whitelistedSpecs } from "../src/providers/zdr";
 import { finish, toolReply } from "./chat-model";
 import { checkCodeOf, fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
@@ -20,15 +22,19 @@ const OPENKODO_MODEL = "deepseek-v4.1-flash-1214";
 const COMMANDCODE_KEY = "test-commandcode-key-not-real";
 const OPENKODO_KEY = "test-openkodo-key-not-real";
 
-function sseReply(request: RecordedRequest, content: string): FakeReply {
-  const value = JSON.parse(content) as Record<string, unknown>;
+function sseRawReply(content: string): FakeReply {
   return {
     sse: [
-      `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify({ ...value, ack: checkCodeOf(request) }) } }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
       `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } })}\n\n`,
       "data: [DONE]\n\n",
     ],
   };
+}
+
+function sseReply(request: RecordedRequest, content: string): FakeReply {
+  const value = JSON.parse(content) as Record<string, unknown>;
+  return sseRawReply(JSON.stringify({ ...value, ack: checkCodeOf(request) }));
 }
 
 function planJson(): string {
@@ -382,5 +388,220 @@ describe("對話、草稿、讀信、早報都走同一個切換（票 #560）",
       active: false,
     });
     expect(JSON.stringify(health.body)).not.toContain(OPENKODO_KEY);
+  });
+});
+
+describe("Command Code 不送 response_format 且讀得懂外包文字（票 #560）", () => {
+  const rewriteInput = () => ({
+    workspaceId: WORKSPACE,
+    letterId: "letter_cc_1",
+    field: "subject",
+    paragraphIndex: 0,
+    originalText: "原本的主旨",
+    ask: RewriteAsk.SHORTER,
+  });
+
+  const todoInput = () => ({
+    workspaceId: WORKSPACE,
+    todoId: "todo_cc_1",
+    todoText: "寄出報價單",
+    currentDue: "",
+    repliedAt: new Date("2026-12-11T06:00:00.000Z"),
+    timezone: "Asia/Taipei",
+    replyText: "12月18日",
+  });
+
+  const mailInput = () => ({
+    senderEmail: "a@b.example",
+    senderName: "Amy",
+    subject: "問候",
+    body: "你好",
+    brands: [],
+    contactBrandCount: 0,
+    mailDate: "2026-12-29",
+    mailId: "m_cc_1",
+    followUpContext: "",
+  });
+
+  const briefInput = () => ({
+    workspaceId: WORKSPACE,
+    today: "2026-12-29",
+    candidates: [],
+  });
+
+  const followUpInput = () => ({
+    workspaceId: WORKSPACE,
+    today: "2026-12-29",
+    brandId: "brand_1",
+    dealId: "deal_1",
+    sources: [],
+  });
+
+  const commandCodeEnv = () => ({
+    ...env,
+    LLM_PROVIDER: "commandcode",
+    COMMANDCODE_API_KEY: COMMANDCODE_KEY,
+    OPENKODO_API_KEY: OPENKODO_KEY,
+  });
+
+  const openKodoEnv = () => ({
+    ...env,
+    LLM_PROVIDER: "openkodo",
+    COMMANDCODE_API_KEY: COMMANDCODE_KEY,
+    OPENKODO_API_KEY: OPENKODO_KEY,
+  });
+
+  const smartReply = (request: RecordedRequest): FakeReply => {
+    const body = JSON.parse(request.body ?? "{}") as { messages?: { content?: string }[] };
+    const system = body.messages?.[0]?.content ?? "";
+    if (system.includes("信稿改寫器")) return sseReply(request, '{"proposedText":"短一點"}');
+    if (system.includes("待辦期限解析器")) return sseReply(request, '{"due":"2026-12-18"}');
+    if (system.includes("跟進狀態判斷器")) {
+      return sseReply(request, JSON.stringify({ decision: "keep", dueDate: "", nextStep: "", basis: "", sources: [] }));
+    }
+    if (system.includes("信件判斷") || system.includes("isCustomer")) {
+      return sseReply(request, JSON.stringify({ isCustomer: false, brandId: null, waitingForReply: false, summary: "" }));
+    }
+    if (system.includes("今天先追")) return sseReply(request, JSON.stringify({ items: [] }));
+    return sseReply(request, planJson());
+  };
+
+  it("commandcode 的草稿、改寫信稿、待辦期限、讀信、跟進判斷、早報都不送 response_format", async () => {
+    const upstream = fakeUpstream(smartReply);
+    const providers = createProviders(commandCodeEnv(), upstream.fetch);
+    const llm = createConfiguredLlmClient(commandCodeEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    expect((await providers.llm.draft(draftInput(TraceId.trust("trace_no_rf_draft")))).ok).toBe(true);
+    expect((await providers.llm.rewrite(rewriteInput())).ok).toBe(true);
+    expect((await providers.llm.todoReply(todoInput())).ok).toBe(true);
+    expect((await llm.judgeMail(mailInput())).ok).toBe(true);
+    expect((await llm.judgeFollowUp(followUpInput())).ok).toBe(true);
+    expect((await llm.morningBrief(briefInput())).ok).toBe(true);
+
+    expect(upstream.requests.length).toBe(7);
+    for (const req of upstream.requests) {
+      expect(req.url).toBe(COMMANDCODE_URL);
+      expect(req.headers["x-cmd-zdr"]).toBe("1");
+      const body = JSON.parse(req.body ?? "{}") as Record<string, unknown>;
+      expect(body).not.toHaveProperty("response_format");
+    }
+  });
+
+  it("openkodo 的草稿、改寫信稿、待辦期限、讀信、跟進判斷、早報仍照送 response_format: json_object", async () => {
+    const upstream = fakeUpstream(smartReply);
+    const providers = createProviders(openKodoEnv(), upstream.fetch);
+    const llm = createConfiguredLlmClient(openKodoEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    expect((await providers.llm.draft(draftInput(TraceId.trust("trace_ok_rf_draft")))).ok).toBe(true);
+    expect((await providers.llm.rewrite(rewriteInput())).ok).toBe(true);
+    expect((await providers.llm.todoReply(todoInput())).ok).toBe(true);
+    expect((await llm.judgeMail(mailInput())).ok).toBe(true);
+    expect((await llm.judgeFollowUp(followUpInput())).ok).toBe(true);
+    expect((await llm.morningBrief(briefInput())).ok).toBe(true);
+
+    expect(upstream.requests.length).toBe(7);
+    for (const req of upstream.requests) {
+      expect(req.url).toBe(OPENKODO_URL);
+      expect(req.headers["x-cmd-zdr"]).toBeUndefined();
+      const body = JSON.parse(req.body ?? "{}") as Record<string, unknown>;
+      expect(body["response_format"]).toEqual({ type: "json_object" });
+    }
+  });
+
+  it.each([
+    ["包 ```json 程式碼框", (json: string) => `\`\`\`json\n${json}\n\`\`\``],
+    ["包無語言標記 ``` 框", (json: string) => `\`\`\`\n${json}\n\`\`\``],
+    ["前後有說明文字＋程式碼框", (json: string) => `好的，整理如下：\n\`\`\`json\n${json}\n\`\`\`\n以上供參考。`],
+    ["前後有說明文字、沒有程式碼框", (json: string) => `這是結果：${json}\n如有需要再跟我說。`],
+    ["說明文字含無關大括號＋程式碼框", (json: string) => `請見 {說明}：\n\`\`\`json\n${json}\n\`\`\`\n完成。`],
+  ])("commandcode 回應 %s：讀得出來且移除 ack", async (_label, wrap) => {
+    const upstream = fakeUpstream((request) => {
+      const json = JSON.stringify({ proposedText: "短一點", ack: checkCodeOf(request) });
+      return sseRawReply(wrap(json));
+    });
+    const llm = createConfiguredLlmClient(commandCodeEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    const result = await llm.rewrite(rewriteInput());
+
+    expect(upstream.requests).toHaveLength(1);
+    expect(result).toEqual({
+      ok: true,
+      value: { proposedText: "短一點" },
+      usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
+    });
+  });
+
+  it("commandcode JSON 字串值裡有 ``` 和 }，外層也包了程式碼框與文字：仍完整讀出", async () => {
+    const textWithFence = "請貼上：\n```txt\n{hello}\n```\n謝謝。";
+    const upstream = fakeUpstream((request) => {
+      const json = JSON.stringify({ proposedText: textWithFence, ack: checkCodeOf(request) });
+      return sseRawReply(`結果如下：\n\`\`\`json\n${json}\n\`\`\`\n結束。`);
+    });
+    const llm = createConfiguredLlmClient(commandCodeEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    const result = await llm.rewrite(rewriteInput());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.proposedText).toBe(textWithFence);
+  });
+
+  it.each([
+    ["核對碼不對", (code: string) => `\`\`\`json\n${JSON.stringify({ proposedText: "短一點", ack: `wrong_${code}` })}\n\`\`\``],
+    ["缺核對碼", () => `好的：\n\`\`\`json\n${JSON.stringify({ proposedText: "短一點" })}\n\`\`\`\n`],
+    ["核對碼被抄進內容", (code: string) => `結果：${JSON.stringify({ proposedText: `含 ${code}`, ack: code })}。`],
+    ["缺少必要欄位（形狀檢查）", (code: string) => `\`\`\`json\n${JSON.stringify({ ack: code })}\n\`\`\``],
+    ["JSON 被截斷未閉合", (code: string) => `\`\`\`json\n{"proposedText":"半句","ack":"${code}"`],
+    ["同時含兩個合法 JSON 物件", (code: string) => `範例 {"proposedText":"假"} 正式 ${JSON.stringify({ proposedText: "真", ack: code })}`],
+  ])("commandcode 外包回應但 %s：照樣不收", async (_label, makeContent) => {
+    const upstream = fakeUpstream((request) => sseRawReply(makeContent(checkCodeOf(request))));
+    const llm = createConfiguredLlmClient(commandCodeEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    const result = await llm.rewrite(rewriteInput());
+
+    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE });
+    expect(upstream.requests).toHaveLength(3);
+  });
+
+  it("commandcode 草稿、待辦期限、讀信、早報包了 ``` 或前後有字也都能收下", async () => {
+    const upstream = fakeUpstream((request) => {
+      const body = JSON.parse(request.body ?? "{}") as { messages?: { content?: string }[] };
+      const system = body.messages?.[0]?.content ?? "";
+      const code = checkCodeOf(request);
+      if (system.includes("待辦期限解析器")) {
+        return sseRawReply(`答案如下：\n\`\`\`json\n${JSON.stringify({ due: "2026-12-18", ack: code })}\n\`\`\``);
+      }
+      if (system.includes("信件判斷") || system.includes("isCustomer")) {
+        return sseRawReply(`結果：${JSON.stringify({ isCustomer: false, brandId: null, waitingForReply: false, summary: "", ack: code })} 結束`);
+      }
+      if (system.includes("今天先追")) {
+        return sseRawReply(`\`\`\`\n${JSON.stringify({ items: [], ack: code })}\n\`\`\``);
+      }
+      return sseRawReply(`整理完畢：\n\`\`\`json\n${JSON.stringify({ ...JSON.parse(planJson()), ack: code })}\n\`\`\``);
+    });
+    const providers = createProviders(commandCodeEnv(), upstream.fetch);
+    const llm = createConfiguredLlmClient(commandCodeEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    const draft = await providers.llm.draft(draftInput(TraceId.trust("trace_wrap_draft")));
+    const todo = await providers.llm.todoReply(todoInput());
+    const mail = await llm.judgeMail(mailInput());
+    const brief = await llm.morningBrief(briefInput());
+
+    expect(draft.ok).toBe(true);
+    expect(todo).toMatchObject({ ok: true, value: { dueDate: "2026-12-18" } });
+    expect(mail.ok).toBe(true);
+    expect(brief.ok).toBe(true);
+  });
+
+  it("openkodo 不改解析行為：外包 ``` 的回應仍不收", async () => {
+    const upstream = fakeUpstream((request) =>
+      sseRawReply(`\`\`\`json\n${JSON.stringify({ proposedText: "短一點", ack: checkCodeOf(request) })}\n\`\`\``),
+    );
+    const llm = createConfiguredLlmClient(openKodoEnv(), { fetch: upstream.fetch, retryDelayMs: 1 });
+
+    const result = await llm.rewrite(rewriteInput());
+
+    expect(result.ok).toBe(false);
+    expect(upstream.requests).toHaveLength(3);
   });
 });
