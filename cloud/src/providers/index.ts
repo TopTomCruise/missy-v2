@@ -9,9 +9,17 @@ import {
   type FakeCallJudgementOptions,
 } from "./callJudgement";
 import { createFakeLlmClient, type FakeLlmOptions } from "./llm";
-import { createOpenkodoLlmClient } from "./openkodo";
+import { createOpenkodoLlmClient, type OpenkodoOptions } from "./openkodo";
 import { createFakeSttClient, createSonioxSttClient, type FakeSttOptions } from "./stt";
-import { ZdrEndpoint, whitelistedSpecs, type ProviderKind } from "./zdr";
+import {
+  ZdrEndpoint,
+  llmApiKeyName,
+  llmSpecOf,
+  resolveLlmProvider,
+  whitelistedSpecs,
+  type LlmProviderName,
+  type ProviderKind,
+} from "./zdr";
 import { createFakePushClient, createFcmPushClient, type FakePushClient, type PushClient } from "./fcm";
 
 export interface Providers {
@@ -57,6 +65,30 @@ function requiredKey(value: string | undefined, name: string): string {
   return value;
 }
 
+export function configuredLlmProvider(env: Env): LlmProviderName {
+  try {
+    return resolveLlmProvider(env.LLM_PROVIDER);
+  } catch (error) {
+    throw new ApiError("internal", `伺服器設定錯誤：${error instanceof Error ? error.message : "LLM_PROVIDER 設定無效"}`, {
+      status: 500,
+    });
+  }
+}
+
+export function llmApiKeyFor(env: Env, provider: LlmProviderName): string | undefined {
+  return provider === "commandcode" ? env.COMMANDCODE_API_KEY : env.OPENKODO_API_KEY;
+}
+
+export function createConfiguredLlmClient(
+  env: Env,
+  options: Omit<OpenkodoOptions, "apiKey"> = {},
+): ReturnType<typeof createOpenkodoLlmClient> {
+  const provider = configuredLlmProvider(env);
+  const keyName = llmApiKeyName(provider);
+  const apiKey = requiredKey(llmApiKeyFor(env, provider), keyName);
+  return createOpenkodoLlmClient(ZdrEndpoint.approve(llmSpecOf(provider)), { ...options, apiKey });
+}
+
 /**
  * 正式供應商：只從 `ZdrEndpoint`（已驗證 endpoint × model × region）建 client。
  * 白名單有 `trust` 分級，但建構路徑完全相同：`owner-accepted-risk` 不是執行期分支，
@@ -72,10 +104,7 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch, workspaceId?
       apiKey: requiredKey(env.SONIOX_API_KEY, "SONIOX_API_KEY"),
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
-    llm: createOpenkodoLlmClient(endpointOf("llm"), {
-      apiKey: requiredKey(env.OPENKODO_API_KEY, "OPENKODO_API_KEY"),
-      ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
-    }),
+    llm: createConfiguredLlmClient(env, fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     // 沒設定 GEMINI_API_KEY 不會讓其他供應商建立失敗；只有通話判斷端點回明確的未設定錯誤。
     judgement: createGeminiCallJudgementClient(endpointOf("call_judgement"), {
       apiKey: env.GEMINI_API_KEY ?? "",

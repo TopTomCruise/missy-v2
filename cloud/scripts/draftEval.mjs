@@ -20,6 +20,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
+import { evalApiKey, evalCommandCodeSessionId, resolveEvalProvider } from "./evalBudget.mjs";
+
 const server = await createServer({
   root: fileURLToPath(new URL("..", import.meta.url)),
   configFile: false,
@@ -35,7 +37,7 @@ const {
   estimateDraftTokens,
   materializeDraftPlanWithDiagnostics,
 } = await server.ssrLoadModule("/src/draftProtocol.ts");
-const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
+const { llmSpecOf } = await server.ssrLoadModule("/src/providers/zdr.ts");
 
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
@@ -205,7 +207,7 @@ function usageOf(value) {
 }
 
 /** 一次串流；和 production 相同的事件格式與雙逾時，但評測只需要內容與用量。 */
-async function streamOnce(endpoint, apiKey, system, user) {
+async function streamOnce(spec, provider, apiKey, system, user) {
   const controller = new AbortController();
   let idleTimer;
   let totalTimer;
@@ -216,11 +218,18 @@ async function streamOnce(endpoint, apiKey, system, user) {
   armIdle();
   totalTimer = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
   try {
-    const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    const headers = {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+      ...(provider === "commandcode"
+        ? { "x-cmd-zdr": "1", "CommandCode-Session-Id": await evalCommandCodeSessionId(user.slice(0, 128)) }
+        : {}),
+    };
+    const response = await fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers,
       body: JSON.stringify({
-        model: "deepseek-v4.1-flash-1214",
+        model: spec.model,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -229,16 +238,16 @@ async function streamOnce(endpoint, apiKey, system, user) {
         temperature: 0,
         reasoning_effort: "high",
         stream: true,
-        stream_options: { include_usage: true },
+        ...(provider === "openkodo" ? { stream_options: { include_usage: true } } : {}),
       }),
       redirect: "manual",
       signal: controller.signal,
     });
     const creditsHeader = response.headers.get(CREDITS_HEADER);
     const creditsRemaining = creditsHeader !== null && /^\d+$/.test(creditsHeader.trim()) ? creditsHeader.trim() : null;
-    if (response.status === 429) {
+    if (response.status === 429 || response.status === 402) {
       await response.body?.cancel();
-      return { ok: false, failure: "rate_limited_429", status: 429, creditsRemaining };
+      return { ok: false, failure: response.status === 402 ? "quota_exhausted_402" : "rate_limited_429", status: response.status, creditsRemaining };
     }
     if (response.status === 400 || response.status === 422) {
       await response.body?.cancel();
@@ -309,13 +318,14 @@ async function streamOnce(endpoint, apiKey, system, user) {
   }
 }
 
-async function probeCredits(endpoint, apiKey) {
-  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+async function probeCredits(spec, provider, apiKey) {
+  if (provider === "commandcode") return { ok: true, status: 200, creditsRemaining: null, failure: null };
+  const response = await fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
     redirect: "manual",
     body: JSON.stringify({
-      model: "deepseek-v4.1-flash-1214",
+      model: spec.model,
       messages: [{ role: "user", content: "只回 OK" }],
       max_tokens: 1,
       temperature: 0,
@@ -331,7 +341,7 @@ async function probeCredits(endpoint, apiKey) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const file = args.find((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--source");
+  const file = args.find((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--source" && args[index - 1] !== "--provider");
   const show = args.includes("--show");
   const dropFacts = args.includes("--no-facts");
   const sourceIndex = args.indexOf("--source");
@@ -340,15 +350,18 @@ async function main() {
     usage();
     process.exit(2);
   }
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.length === 0) {
-    process.stderr.write("缺少 OPENKODO_API_KEY（只從環境變數讀）\n");
+  let provider;
+  let apiKey;
+  try {
+    provider = resolveEvalProvider(args, process.env);
+    apiKey = evalApiKey(provider, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
-  const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-  if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
+  const spec = llmSpecOf(provider);
   if (args.includes("--probe")) {
-    const probe = await probeCredits(spec.endpoint, apiKey);
+    const probe = await probeCredits(spec, provider, apiKey);
     process.stdout.write(`${JSON.stringify(probe)}\n`);
     if (!probe.ok) process.exitCode = 1;
     return;
@@ -375,8 +388,8 @@ async function main() {
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    last = await streamOnce(spec.endpoint, apiKey, draftSystemPrompt(source), user);
-    if (!last.ok && (last.failure === "input_rejected" || last.failure === "rate_limited_429")) break;
+    last = await streamOnce(spec, provider, apiKey, draftSystemPrompt(source), user);
+    if (!last.ok && (last.failure === "input_rejected" || last.failure === "rate_limited_429" || last.failure === "quota_exhausted_402")) break;
     if (last.ok) break;
   }
   const elapsedMs = Math.round(performance.now() - started);
