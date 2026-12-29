@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // 檢查腳本：design/chat-files-527/index.html（票 #527）
-// 1) STATES 完整度、禁用工程字詞、真實公司名禁用、每頁最多 1 顆實心主要按鈕
-// 2) 412×915 與 360×740 × 100% 與 130% 字級：零橫向溢出、零裁切、零拆詞、標點不落行首、斷句不改動任何字
-// 3) 兩條完整點擊路徑：直接問（含看原頁）、記成公司資料（含修改與復原）
-// 4) 產出截圖到 design/chat-files-527/screenshots/（--shots 或預設全拍關鍵張）
+// 1) STATES 完整度、禁用工程字詞、手機畫面禁用票號／示範用字、真實公司名禁用、每頁最多 1 顆實心主要按鈕
+// 2) 412×915 與 360×740 × 100% 與 130% 字級：零橫向溢出、零文字裁切（含輸入框文字與提示）、零拆詞（含檔名）、標點不落行首、斷句不改動任何字
+// 3) 同畫面不得重複相同句子或未送出檔案／重複提示
+// 4) 兩條完整點擊路徑：直接問（含整理重點與看原頁）、記成公司資料（含修改與復原）
+// 5) 產出截圖到 design/chat-files-527/screenshots/
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -27,14 +28,17 @@ const REQUIRED_STATES = [
 ];
 
 const JARGON_DENY = ['模型', '頁轉圖片', '逐頁轉圖', 'PDF 轉圖', 'OCR', 'LLM', 'API', 'token', '供應商', '並行上限', 'WAITING_USER', 'TODO_STATE'];
+const INTERNAL_UI_DENY = ['虛構範例', '走名片規則', '測只讀到一半', '看讀完結果', '示意稿', '測試用', '模擬讀完', '模擬恢復'];
+const TICKET_RE = /#\d{2,}/;
 const REAL_COMPANY_DENY = ['台積電', '鴻海', 'Google', 'Apple', 'Microsoft', '微軟', '王品', '鼎泰豐', '星巴克', '麥當勞', '大樹藥局', '全家'];
 
 const TRACKED_TERMS = new RegExp(
   [
-    '記成公司資料', '只看這次', '看不太清楚', '繼續讀剩下的', '先不讀了',
+    '記成公司資料', '只看這次', '看不太清楚', '繼續讀剩下的', '先不讀了', '整理重點',
     '換一份檔案', '改用拍照', '移掉這份', '再送一次', '再試一次', '再存一次',
     '只留這支手機', '這支手機', '一天後', '不會留在', '確認無誤', '取消排隊',
     '晴禾餐飲', '晴和餐飲', '林志明', '禾日選物', '周明哲', '周店長', '森川照明',
+    '型錄報價', '年度經銷', '合約草案', '保密報價單', '掃描附件', '大型產品畫冊', '翻拍報價單', '清晰價目表',
     'SL-240', 'SL-510', 'NT\\$ 128,000',
     '1,450 元', '2,800 元', '50 盞', '85 折', '82 折', '14 天', '3 年', '7 個工作天',
     '50 MB', '58 MB', '12 頁', '40 頁', '18 頁', '第 3 頁', '第 6 頁', '第 7 頁', '第 14 頁', '第 18 頁', '第 19 頁',
@@ -69,7 +73,7 @@ function measureFn() {
   if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('頁面橫向溢出');
   if (screen.scrollWidth > screen.clientWidth + 4) errors.push(`畫面橫向溢出(${screen.scrollWidth}>${screen.clientWidth})`);
 
-  // 只看目前最上層可見區（有開 bottom sheet 或錄音頁就量那個；否則量主畫面）
+  // 只看目前最上層可見區
   const activeLayer = screen.querySelector('.rec-screen') || screen.querySelector('.sheet') || screen;
   const mainBtns = [...activeLayer.querySelectorAll('.pill.main')].filter(b => {
     const r = b.getBoundingClientRect();
@@ -85,11 +89,45 @@ function measureFn() {
     }
   }
 
-  // 文字量測（排除 .fname 檔案名與 svg）
+  // 輸入框值與 placeholder 裁切檢查
+  for (const field of screen.querySelectorAll('textarea, input[type="text"]')) {
+    if (field.closest('[hidden]')) continue;
+    const r = field.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const cs = getComputedStyle(field);
+    if (field.value) {
+      if (field.scrollWidth > field.clientWidth + 2) {
+        errors.push(`輸入框文字橫向裁切：「${field.value.slice(0, 16)}」(${field.scrollWidth}>${field.clientWidth})`);
+      }
+      if (field.scrollHeight > field.clientHeight + 2) {
+        errors.push(`輸入框文字直向裁切：「${field.value.slice(0, 16)}」(${field.scrollHeight}>${field.clientHeight})`);
+      }
+    } else if (field.getAttribute('placeholder')) {
+      const ph = field.getAttribute('placeholder');
+      // 用隱藏探針實際量測 placeholder 是否會被切掉
+      const probe = document.createElement('span');
+      probe.textContent = ph;
+      probe.style.position = 'fixed';
+      probe.style.visibility = 'hidden';
+      probe.style.whiteSpace = 'nowrap';
+      probe.style.font = cs.font;
+      probe.style.letterSpacing = cs.letterSpacing;
+      document.body.appendChild(probe);
+      const phW = probe.getBoundingClientRect().width;
+      probe.remove();
+      const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const innerW = field.clientWidth - padH;
+      if (phW > innerW + 2) {
+        errors.push(`輸入框提示文字被截斷：「${ph}」(${Math.round(phW)}>${Math.round(innerW)})`);
+      }
+    }
+  }
+
+  // 文字量測（包含 .fname 檔名，排除 svg / sr-only / sbar / rec-timer）
   const ownerOf = el => {
     let cur = el;
     while (cur && cur.parentElement) {
-      if (cur.matches && cur.matches('.w,.nw,.cl')) { cur = cur.parentElement; continue; }
+      if (cur.matches && cur.matches('.w,.nw,.cl,.fname-seg')) { cur = cur.parentElement; continue; }
       const cs = getComputedStyle(cur);
       if (!['inline', 'contents'].includes(cs.display)) return cur;
       cur = cur.parentElement;
@@ -104,7 +142,7 @@ function measureFn() {
     if (!val || !val.trim()) continue;
     const parent = node.parentElement;
     if (!parent) continue;
-    if (parent.closest('svg, .sr-only, .sbar, .rec-timer, .fname')) continue;
+    if (parent.closest('svg, .sr-only, .sbar, .rec-timer')) continue;
     const cs = getComputedStyle(parent);
     if (cs.visibility === 'hidden' || cs.display === 'none') continue;
     const owner = ownerOf(parent);
@@ -119,7 +157,7 @@ function measureFn() {
       const r = rects[0];
       if (r.width === 0 && r.height === 0) continue;
       let data = ownerMap.get(owner);
-      if (!data) { data = { chars: [] }; ownerMap.set(owner, data); }
+      if (!data) { data = { chars: [], isFname: !!parent.closest('.fname') }; ownerMap.set(owner, data); }
       data.chars.push({ ch, top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height });
     }
   }
@@ -154,11 +192,11 @@ function measureFn() {
       return r.chars.map(c => c.ch).join('');
     }).filter(Boolean);
     if (lines.length > 1) {
-      items.push({ cls: String(owner.className || owner.tagName).slice(0, 32), lines });
+      items.push({ cls: String(owner.className || owner.tagName).slice(0, 32), lines, isFname: data.isFname });
     }
   }
 
-  for (const el of screen.querySelectorAll('.w, .nw')) {
+  for (const el of screen.querySelectorAll('.w, .nw, .fname-seg')) {
     if (el.closest('[hidden]')) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
@@ -170,7 +208,40 @@ function measureFn() {
     }
   }
 
-  return { errors, items };
+  // 同畫面重複句子／重複檔名／重複提示檢查
+  const duplicates = [];
+  const normLine = s => String(s || '').replace(/\s+/g, '').replace(/[，。；：、,.!！?？「」]/g, '');
+  // 1) 重複 .rh 提示（排除已修改標籤本身）
+  const rhList = [...screen.querySelectorAll('.item-row .rh')].map(el => el.textContent.trim()).filter(t => t && t.includes('點這列可以改'));
+  if (rhList.length > 1) duplicates.push(`重複列提示：「${rhList[0]}」出現 ${rhList.length} 次`);
+
+  // 2) 重複可見檔名（對話泡泡 vs 輸入列）
+  const bubbleFnames = [...screen.querySelectorAll('.msg-me .fname')].map(el => el.textContent.trim());
+  const trayFnames = [...screen.querySelectorAll('.attach-tray .fname')].map(el => el.textContent.trim());
+  for (const fn of trayFnames) {
+    if (bubbleFnames.includes(fn)) duplicates.push(`同一檔名重複出現在對話與輸入列：「${fn}」`);
+  }
+
+  // 3) 重複訊息文字（對話泡泡 vs 輸入框已打字）
+  const bubbleMsgs = [...screen.querySelectorAll('.msg-me')].map(el => {
+    const c = el.cloneNode(true);
+    c.querySelectorAll('.bubble-file').forEach(x => x.remove());
+    return normLine(c.textContent);
+  }).filter(t => t.length >= 4);
+  for (const field of screen.querySelectorAll('#chatInput')) {
+    const v = normLine(field.value);
+    if (v.length >= 4 && bubbleMsgs.includes(v)) {
+      duplicates.push(`同一句話重複出現在對話與輸入框：「${field.value}」`);
+    }
+  }
+
+  // 4) 重複「沒有網路」提示
+  const offlineNotes = [...screen.querySelectorAll('.msg-me-status, .ai-text, .composer-note')].filter(el => el.textContent.includes('沒網路') || el.textContent.includes('沒有網路'));
+  if (offlineNotes.length > 1) {
+    duplicates.push(`離線提示重複出現 ${offlineNotes.length} 次`);
+  }
+
+  return { errors, items, duplicates };
 }
 
 function lineIssues(item) {
@@ -223,7 +294,6 @@ function lineIssues(item) {
       await page.evaluate(({ id, k }) => window.__MOCK__.setView(id, k), { id: sid, k: vp.k });
       await page.waitForTimeout(30);
 
-      // 文案禁止字與字元一致
       if (vp.tag === '412-100') {
         const textCheck = await page.evaluate(({ id, k }) => {
           const live = document.querySelector('#screen').textContent;
@@ -238,6 +308,11 @@ function lineIssues(item) {
         for (const bad of JARGON_DENY) {
           if (textCheck.live.includes(bad)) fail('技術字禁令', sid, `出現「${bad}」`);
         }
+        for (const bad of INTERNAL_UI_DENY) {
+          if (textCheck.live.includes(bad)) fail('內部示範字禁令', sid, `出現「${bad}」`);
+        }
+        const ticketMatch = textCheck.live.match(TICKET_RE);
+        if (ticketMatch) fail('票號禁令', sid, `手機畫面出現票號「${ticketMatch[0]}」`);
         for (const co of REAL_COMPANY_DENY) {
           if (textCheck.live.includes(co)) fail('虛構資料禁令', sid, `出現真實公司「${co}」`);
         }
@@ -245,16 +320,17 @@ function lineIssues(item) {
 
       const res = await page.evaluate(measureFn);
       checked++;
-      for (const err of res.errors) fail('版面與按鈕', `${vp.tag} ${sid}`, err);
+      for (const err of res.errors) fail('版面與裁切', `${vp.tag} ${sid}`, err);
+      for (const dup of res.duplicates) fail('重複文字', `${vp.tag} ${sid}`, dup);
       for (const item of res.items) {
         const iss = lineIssues(item);
-        if (iss.length) fail('斷句', `${vp.tag} ${sid}`, `${item.cls}：${iss.slice(0, 3).join('；')}（${item.lines.join('｜')}）`);
+        if (iss.length) fail(item.isFname ? '檔名拆詞' : '斷句', `${vp.tag} ${sid}`, `${item.cls}：${iss.slice(0, 3).join('；')}（${item.lines.join('｜')}）`);
       }
 
       if (vp.tag === '412-100' && KEY_SHOTS.includes(sid)) {
         await page.screenshot({ path: path.join(shotDir, `412-100-${sid}.png`) });
       }
-      if (vp.tag === '360-130' && ['Ask_intent', 'Reading', 'Ask_answer', 'Saved_card', 'Blurry', 'Partial', 'Encrypted'].includes(sid)) {
+      if (vp.tag === '360-130' && ['Attached', 'Offline', 'Ask_intent', 'Reading', 'Ask_answer', 'Saved_card', 'Blurry', 'Partial', 'Encrypted'].includes(sid)) {
         await page.screenshot({ path: path.join(shotDir, `360-130-${sid}.png`) });
       }
     }
@@ -273,7 +349,7 @@ function lineIssues(item) {
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(shotDir, 'mobile-360-tools.png') });
 
-  // 4) 端對端點擊旅程：直接問 & 記成公司資料
+  // 4) 端對端點擊旅程：整理重點（自動讀完）& 記成公司資料
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Idle`, { waitUntil: 'domcontentloaded' });
   await page.click('[data-act="openPicker"]');
@@ -281,13 +357,14 @@ function lineIssues(item) {
   await page.click('[data-act="pickFile"][data-id="catalog"]');
   await page.click('[data-act="quickAsk"]');
   let txt = await page.textContent('#screen');
-  if (!txt.includes('正在讀檔案') || !txt.includes('下午有 2 場')) fail('旅程一：直接問', 'Reading', '沒有看到讀檔中不擋對話');
-  await page.click('[data-act="finishReading"]');
+  if (!txt.includes('正在讀檔案') || !txt.includes('下午有 2 場')) fail('旅程一：整理重點', 'Reading', '沒有看到讀檔中不擋對話');
+  // 透過工具跳到讀完結果（App 內不放「看讀完結果」按鈕）
+  await page.evaluate(() => window.__MOCK__.setView('Ask_answer', 1));
   txt = await page.textContent('#screen');
-  if (!txt.includes('第 3 頁') || !txt.includes('一天後會清掉')) fail('旅程一：直接問', 'Ask_answer', '缺少頁碼或一天後清除提醒');
+  if (!txt.includes('第 3 頁') || !txt.includes('一天後會清掉')) fail('旅程一：整理重點', 'Ask_answer', '缺少頁碼或一天後清除提醒');
   await page.click('[data-act="openSource"][data-id="p3"]');
   txt = await page.textContent('#screen');
-  if (!txt.includes('來源：第 3 頁')) fail('旅程一：直接問', 'Source_page', '點頁碼沒有打開原頁預覽');
+  if (!txt.includes('來源：第 3 頁')) fail('旅程一：整理重點', 'Source_page', '點頁碼沒有打開原頁預覽');
 
   await page.goto(`${baseUrl}?shot=1&rm=1&s=Idle`, { waitUntil: 'domcontentloaded' });
   await page.click('[data-act="openPicker"]');
@@ -311,15 +388,22 @@ function lineIssues(item) {
   txt = await page.textContent('#screen');
   if (!txt.includes('已記成公司資料')) fail('旅程二：記成公司資料', 'redoSave', '再存一次沒有恢復');
 
+  // 5) 模糊翻拍不可前後矛盾（不能說「幫我記下」又說「不會留」）
+  await page.evaluate(() => window.__MOCK__.setView('Blurry', 1));
+  txt = await page.textContent('#screen');
+  if (txt.includes('幫我記下') && txt.includes('不會留在公司資料裡')) {
+    fail('文案矛盾', 'Blurry', '使用者說「幫我記下」但底下卻寫「不會留在公司資料裡」');
+  }
+
   await browser.close();
 
   if (failures.length) {
     console.log(`✗ 檢查失敗：${failures.length} 項（量測 ${checked} 個畫面）`);
-    for (const f of failures.slice(0, 40)) {
+    for (const f of failures.slice(0, 60)) {
       console.log(`  - [${f.cat}] ${f.label}：${f.msg}`);
     }
-    if (failures.length > 40) console.log(`  ...另有 ${failures.length - 40} 項`);
+    if (failures.length > 60) console.log(`  ...另有 ${failures.length - 60} 項`);
     process.exit(1);
   }
-  console.log(`✓ 檢查通過：${stateIds.length} 個狀態 × 4 組視口／字級（共 ${checked} 畫面）、兩條端對端旅程、零工程字、零拆詞、斷句零改字。`);
+  console.log(`✓ 檢查通過：${stateIds.length} 個狀態 × 4 組視口／字級（共 ${checked} 畫面）、兩條端對端旅程、零票號／示範字、零裁切（含輸入框與提示）、零拆詞（含檔名）、零重複文字、斷句零改字。`);
 })();

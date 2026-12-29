@@ -212,9 +212,12 @@ svg.i.xs { width: 14px; height: 14px; }
 .qchip { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 600; cursor: pointer; }
 .qchip:active { background: var(--sunken); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; width: 100%; min-width: 0; }
+.fname-seg { white-space: nowrap; }
+.composer-field { position: relative; flex: 1 1 0; min-width: 0; display: grid; align-items: center; }
+.composer-field textarea { grid-area: 1 / 1; width: 100%; min-width: 0; border: 0; background: transparent; resize: none; padding: 8px 0; font-size: calc(16px * var(--k)); line-height: 1.4; max-height: 160px; color: var(--ink); outline: none; overflow-y: auto; }
+.composer-ph { grid-area: 1 / 1; padding: 8px 0; font-size: calc(16px * var(--k)); line-height: 1.4; color: var(--mut); pointer-events: none; overflow-wrap: anywhere; }
+.composer-field.has-val .composer-ph { display: none; }
 .composer-input-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; background: var(--raised); border: 1.5px solid var(--border-ui); border-radius: 24px; padding: 4px 4px 4px 12px; min-height: 48px; overflow: hidden; }
-.composer-input-wrap textarea { flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent; resize: none; padding: 8px 0; font-size: calc(16px * var(--k)); line-height: 1.4; max-height: 108px; color: var(--ink); outline: none; }
-.composer-input-wrap textarea::placeholder { color: var(--mut); }
 .composer-input-wrap:focus-within { border-color: var(--ink); }
 .send-circle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--border-strong); color: var(--inv); display: grid; place-items: center; flex: none; cursor: default; transition: transform 140ms var(--ease-enter), background 140ms ease; }
 .send-circle.ready { background: var(--ink); cursor: pointer; }
@@ -337,6 +340,8 @@ body.shot .rec-top { padding-top: 28px; min-height: 84px; }
     <button type="button" class="mbtn" id="btnReset">從頭開始</button>
     <button type="button" class="mbtn" id="btnJumpAsk">走一遍：直接問</button>
     <button type="button" class="mbtn" id="btnJumpSave">走一遍：記成公司資料</button>
+    <button type="button" class="mbtn" id="btnSimDone">模擬讀完</button>
+    <button type="button" class="mbtn" id="btnSimOnline">模擬恢復網路</button>
   </div>
 
   <main class="layout">
@@ -389,6 +394,8 @@ body.shot .rec-top { padding-top: 28px; min-height: 84px; }
     <div class="mobile-state-grid" id="mobileStateNav"></div>
   </div>
   <div class="mobile-tools-group">
+    <button type="button" class="mbtn" id="mobileBtnSimDone">模擬讀完</button>
+    <button type="button" class="mbtn" id="mobileBtnSimOnline">模擬恢復網路</button>
     <button type="button" class="mbtn" id="mobileBtnReset">從頭開始</button>
   </div>
 </section>
@@ -520,26 +527,26 @@ const INITIAL_BLURRY_ITEMS = [
    狀態清單（STATES）—— 每個狀態都能從工具跳轉，也給 same-result-buttons.cjs 逐頁掃描
    ========================================================================== */
 const STATES = [
-  { id: 'Idle', g: 'a', name: '空白對話', enter: '打開 Missy 對話框', shows: '輸入列左邊有與名片照片（#376）共用的「＋」入口鈕、輸入框、錄音鈕與送出鈕。', acts: '按「＋」選檔或拍照／按麥克風錄音' },
-  { id: 'Picker', g: 'a', name: '共用選取面板', enter: '按輸入列「＋」', shows: '底部面板提供拍照、選照片、選檔案，標明跟名片照片共用入口。', acts: '拍照／選照片／選檔案／關閉' },
+  { id: 'Idle', g: 'a', name: '空白對話', enter: '打開 Missy 對話框', shows: '輸入列左邊有與名片照片共用的「＋」入口鈕、輸入框、錄音鈕與送出鈕。', acts: '按「＋」選檔或拍照／按麥克風錄音' },
+  { id: 'Picker', g: 'a', name: '共用選取面板', enter: '按輸入列「＋」', shows: '底部面板提供拍照、選照片、選檔案，跟名片照片共用入口。', acts: '拍照／選照片／選檔案／關閉' },
   { id: 'Picker_files', g: 'a', name: '選檔案', enter: '面板按「選檔案」', shows: '列出五份虛構 PDF：一般型錄、40 頁合約、加密、損壞、58 MB。', acts: '選任一份進入對應狀態／返回／關閉' },
-  { id: 'Picker_photos', g: 'a', name: '選照片', enter: '面板按「選照片」', shows: '列出模糊翻拍、清晰價目表與名片照片（#376）。', acts: '選任一張進入對應狀態／返回／關閉' },
-  { id: 'Attached', g: 'a', name: '已放檔案', enter: '選好檔案或拍完照', shows: '檔案卡放在輸入列上方，可打字、錄音，或不打字直接送；下方有 2 顆快捷句。', acts: '直接送／點快捷句／錄音／移除檔案' },
+  { id: 'Picker_photos', g: 'a', name: '選照片', enter: '面板按「選照片」', shows: '列出模糊翻拍、清晰價目表與名片照片。', acts: '選任一張進入對應狀態／返回／關閉' },
+  { id: 'Attached', g: 'a', name: '已放檔案', enter: '選好檔案或拍完照', shows: '檔案卡放在輸入列上方，可打字、錄音，或不打字直接送；下方有 2 顆快捷句（「整理重點」「記成公司資料」）。', acts: '直接送／點快捷句／錄音／移除檔案' },
   { id: 'Recording', g: 'a', name: '帶檔錄音中', enter: '按輸入列麥克風', shows: '局部微暗錄音畫面，顯示夾帶的檔案、計時、提示語與停止鈕。', acts: '說完了→送出／取消回輸入列' },
   { id: 'Ask_intent', g: 'b', name: '看不出用途', enter: '沒打字直接送出', shows: 'Missy 問這份要怎麼用，直接給「記成公司資料」「只看這次」兩顆選項。', acts: '記成公司資料／只看這次' },
-  { id: 'Reading', g: 'b', name: '正在讀（不擋對話）', enter: '送出檔案後讀取中', shows: '進度卡顯示第 4 / 12 頁，底下已經接著問了別的事且輸入列照常可用。', acts: '先看讀完結果／繼續打字／選檔' },
-  { id: 'Ask_answer', g: 'b', name: '直接問回答（含頁碼）', enter: '點「只看這次」或讀完回答', shows: '每個重點附可點的「第 3 頁」「第 7 頁」；首次出現一次「一天後會清掉」。', acts: '點頁碼看原頁／繼續問／改記成公司資料' },
+  { id: 'Reading', g: 'b', name: '正在讀（不擋對話）', enter: '送出檔案後讀取中', shows: '進度卡顯示第 4 / 12 頁，底下已經接著問了別的事且輸入列照常可用；讀完會自動往下走（可用外殼「模擬讀完」直接跳）。', acts: '繼續打字／選檔／外殼「模擬讀完」' },
+  { id: 'Ask_answer', g: 'b', name: '整理重點回答（含頁碼）', enter: '點「整理重點」、「只看這次」或讀完', shows: '每個重點附可點的「第 3 頁」「第 7 頁」；首次出現一次「一天後會清掉」。', acts: '點頁碼看原頁／繼續問／改記成公司資料' },
   { id: 'Source_page', g: 'b', name: '原頁預覽', enter: '點回答裡的「第 N 頁」', shows: '底部面板顯示該頁摘要與藍底標出的原文句子。', acts: '關閉回對話' },
-  { id: 'Saved_card', g: 'c', name: '記成公司資料卡', enter: '說記成公司資料，或點該選項', shows: '直接存好不先問，列出 3 則記下的內容，可點改、可復原；首次說一次只清原始檔。', acts: '點任一列修改／復原' },
+  { id: 'Saved_card', g: 'c', name: '記成公司資料卡', enter: '說記成公司資料，或點該選項', shows: '直接存好不先問，列出 3 則記下的內容，可點改、可復原；只在底下寫一次「點任一列可修改」與只清原始檔提示。', acts: '點任一列修改／復原' },
   { id: 'Edit_item', g: 'c', name: '修改記下的資料', enter: '點公司資料卡任一列', shows: '底部面板編輯那一則內容，改完直接反映回卡片。', acts: '存好／關閉' },
   { id: 'Saved_undone', g: 'c', name: '已復原', enter: '按卡片「復原」', shows: '顯示已復原、沒有記進公司資料，留「再存一次」可救回。', acts: '再存一次' },
-  { id: 'Blurry', g: 'c', name: '看不清楚標記', enter: '傳模糊翻拍照片', shows: '看不清楚的公司名、人名、數字用黃框「待確認」標出，不當成確定。', acts: '點任一標記列修改確認' },
+  { id: 'Blurry', g: 'c', name: '看不清楚標記', enter: '翻拍照片問哪家與多少錢', shows: '看不清楚的公司名、人名、數字用黃框「待確認」標出，不當成確定。', acts: '點任一標記列修改確認' },
   { id: 'Blurry_edit', g: 'c', name: '確認模糊欄位', enter: '點黃框欄位', shows: '底部面板說明哪裡模糊，可改字或直接確認無誤。', acts: '確認無誤／關閉' },
   { id: 'Card_376', g: 'c', name: '名片照片（#376）', enter: '共用入口選名片照片', shows: '讀出聯絡人並建議品牌，標明名片原圖只留這支手機。', acts: '對／換品牌／復原' },
   { id: 'Partial', g: 'd', name: '只讀到第幾頁', enter: '40 頁合約讀到第 18 頁', shows: '說清楚只讀到第 18 / 40 頁，先整理讀到的部分並附頁碼。', acts: '繼續讀剩下的／先不讀了／點頁碼' },
-  { id: 'Queued', g: 'd', name: '排隊中', enter: '同時太多人傳檔案', shows: '說明正在排隊，輪到就開始讀，不讓對話失敗，可繼續聊或取消。', acts: '取消排隊／看讀完結果' },
-  { id: 'Offline', g: 'd', name: '沒網路', enter: '離線時送出', shows: '檔案與剛打的字都留著，照實說沒網路，連上後再送。', acts: '再試一次／移掉檔案' },
-  { id: 'Send_failed', g: 'd', name: '沒送到', enter: '檔案沒送到雲端讀取', shows: '明講檔案沒送到、不會當成文件沒寫，保留檔案與問題。', acts: '再送一次／移掉檔案' },
+  { id: 'Queued', g: 'd', name: '排隊中', enter: '同時太多人傳檔案', shows: '說明正在排隊，輪到就開始讀，不讓對話失敗，可繼續聊或取消。', acts: '取消排隊／外殼「模擬讀完」' },
+  { id: 'Offline', g: 'd', name: '沒網路', enter: '離線時還沒送出', shows: '還沒送出的檔案與字只留在輸入列，說一次「沒有網路，連上後再送」，不重複出泡泡與按鈕。', acts: '外殼「模擬恢復網路」／拿掉檔案' },
+  { id: 'Send_failed', g: 'd', name: '沒送到', enter: '檔案沒送到讀取', shows: '明講檔案沒送到、不會當成文件沒寫，保留檔案與問題。', acts: '再送一次／移掉這份' },
   { id: 'Encrypted', g: 'd', name: '有密碼', enter: '選到加密 PDF', shows: '說清楚 PDF 有密碼打不開，建議換檔或改用拍照。', acts: '換一份檔案／改用拍照／移掉這份' },
   { id: 'Corrupted', g: 'd', name: '檔案壞了', enter: '選到損壞 PDF', shows: '說清楚檔案壞掉打不開，提供重選或改用拍照。', acts: '換一份檔案／改用拍照／移掉這份' },
   { id: 'Too_large', g: 'd', name: '超過 50MB', enter: '選到 58 MB 檔案', shows: '明講檔案 58 MB 超過 50 MB 上限，建議壓小或分開傳。', acts: '換一份檔案／移掉這份' }
@@ -593,6 +600,14 @@ function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function fmtFname(name) {
+  const parts = String(name ?? '').split('_');
+  return parts.map((p, i) => {
+    const seg = i < parts.length - 1 ? `${p}_` : p;
+    return `<span class="fname-seg">${esc(seg)}</span>`;
+  }).join('<wbr>');
+}
+
 function fileThumbHtml(file) {
   if (!file) return `<div class="file-thumb pdf-tag">${ICONS.file}</div>`;
   if (file.kind === 'photo') {
@@ -631,10 +646,25 @@ const APP = {
   partialStopped: false,
   readingFile: null,
   readingPage: 4,
+  askMode: 'summary',
   snack: null,
   k: 1,
   rm: false
 };
+
+let autoReadTimer = null;
+function clearAutoRead() {
+  if (autoReadTimer) { clearTimeout(autoReadTimer); autoReadTimer = null; }
+}
+function scheduleAutoRead() {
+  clearAutoRead();
+  if (document.body.classList.contains('shot')) return;
+  if (APP.state === 'Reading') {
+    autoReadTimer = setTimeout(() => {
+      if (APP.state === 'Reading') { APP.state = 'Ask_answer'; render(); }
+    }, 2600);
+  }
+}
 
 let snackTimer = null;
 function showSnack(text, undoFn = null) {
@@ -644,6 +674,7 @@ function showSnack(text, undoFn = null) {
 }
 
 function resetApp(target = 'Idle') {
+  clearAutoRead();
   APP.state = target;
   APP.attached = null;
   APP.draft = '';
@@ -660,6 +691,7 @@ function resetApp(target = 'Idle') {
   APP.partialStopped = false;
   APP.readingFile = null;
   APP.readingPage = 4;
+  APP.askMode = 'summary';
   APP.snack = null;
 }
 
@@ -745,7 +777,8 @@ const BREAK_TERMS = [
   '記成公司資料', '只看這次', '看不太清楚', '繼續讀剩下的', '先不讀了',
   '換一份檔案', '改用拍照', '移掉這份', '再送一次', '再試一次', '再存一次',
   '只留這支手機', '這支手機', '一天後', '不會留在', '確認無誤', '取消排隊',
-  '晴禾餐飲', '晴和餐飲', '林志明', '禾日選物', '周明哲', '周店長', '森川照明',
+  '晴禾餐飲', '晴和餐飲', '林志明', '禾日選物', '周明哲', '周店長', '森川照明', '整理重點',
+  '型錄報價', '年度經銷', '合約草案', '保密報價單', '掃描附件', '大型產品畫冊', '翻拍報價單', '清晰價目表',
   'SL-240 崁燈', 'SL-510 軌道燈', 'NT$ 128,000', 'SL-240', 'SL-510',
   '1,450 元', '2,800 元', '50 盞', '85 折', '82 折', '14 天', '3 年', '7 個工作天',
   '50 MB', '58 MB', '12 頁', '40 頁', '18 頁', '第 3 頁', '第 6 頁', '第 7 頁', '第 14 頁', '第 18 頁', '第 19 頁',
@@ -881,7 +914,7 @@ function userBubble(text, file = null, status = '', statusIsErr = false) {
       <div class="bubble-file">
         ${fileThumbHtml(file)}
         <div class="meta">
-          <div class="fname">${esc(file.name)}</div>
+          <div class="fname">${fmtFname(file.name)}</div>
           <div class="fsub">${esc(fileSubText(file))}</div>
         </div>
       </div>
@@ -911,7 +944,7 @@ function renderSavedCardBody() {
           <div class="card-head-ico">${ICONS.undo}</div>
           <div class="grow">
             <div class="card-title">已取消儲存</div>
-            <div class="card-sub">來自 2027_森川照明_型錄報價.pdf</div>
+            <div class="card-sub">來自 <span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
           </div>
         </div>
         <hr class="card-div">
@@ -926,7 +959,7 @@ function renderSavedCardBody() {
       <span class="rk">${esc(item.label)}</span>
       <span class="rv">
         <span class="rt">${esc(item.value)}</span>
-        <span class="rh">${item.edited ? '已修改・' : ''}點這列可以改</span>
+        ${item.edited ? `<span class="rh">已修改</span>` : ''}
       </span>
       ${ICONS.chev}
     </button>
@@ -941,7 +974,7 @@ function renderSavedCardBody() {
             <div class="card-title">已記成公司資料</div>
             <span class="chip chip-done">${APP.savedItems.length} 則</span>
           </div>
-          <div class="card-sub"><span class="fname">2027_森川照明_型錄報價.pdf</span></div>
+          <div class="card-sub"><span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
         </div>
       </div>
       <hr class="card-div">
@@ -960,7 +993,7 @@ function renderChatMessages() {
   const s = APP.state;
   const parts = [];
 
-  if (s === 'Idle' || s === 'Picker' || s === 'Picker_files' || s === 'Picker_photos' || s === 'Attached' || s === 'Recording') {
+  if (s === 'Idle' || s === 'Picker' || s === 'Picker_files' || s === 'Picker_photos' || s === 'Attached' || s === 'Recording' || s === 'Offline') {
     parts.push(aiWrap(`<p class="ai-text">想讓 Missy 做什麼，直接說，或傳檔案給我。</p>`));
     return parts.join('');
   }
@@ -981,7 +1014,8 @@ function renderChatMessages() {
     const rf = APP.readingFile || FILES.catalog;
     const total = rf.pages || 12;
     const isContract = rf.id === 'contract';
-    parts.push(userBubble(isContract ? '繼續幫我讀剩下的合約' : '這份 SL-510 軌道燈年約最低幾折？', rf));
+    const userPrompt = isContract ? '繼續幫我讀剩下的合約' : '整理重點';
+    parts.push(userBubble(userPrompt, rf));
     parts.push(aiWrap(`
       <div class="card">
         <div class="card-head">
@@ -991,7 +1025,7 @@ function renderChatMessages() {
               <div class="card-title">正在讀檔案</div>
               <span class="chip chip-sunk tnum">第 ${APP.readingPage} / ${total} 頁</span>
             </div>
-            <div class="card-sub"><span class="fname">${esc(rf.name)}</span></div>
+            <div class="card-sub"><span class="fname">${fmtFname(rf.name)}</span></div>
           </div>
         </div>
         <div class="card-body">
@@ -999,10 +1033,6 @@ function renderChatMessages() {
             <div class="prog-fill" style="width:${Math.round((APP.readingPage / total) * 100)}%"></div>
           </div>
           <p class="ai-meta">讀完馬上回你，現在可以先聊別的事。</p>
-        </div>
-        <hr class="card-div">
-        <div class="card-foot">
-          <button type="button" class="pill sm" data-act="finishReading">看讀完結果</button>
         </div>
       </div>
     `));
@@ -1012,18 +1042,18 @@ function renderChatMessages() {
   }
 
   if (s === 'Ask_answer' || s === 'Source_page') {
-    parts.push(userBubble('這份 SL-510 軌道燈年約最低幾折？保固多久？', FILES.catalog));
+    parts.push(userBubble('整理重點', FILES.catalog));
     parts.push(aiWrap(`
-      <p class="ai-text">幫你整理在下面，點頁碼可以看原文。</p>
+      <p class="ai-text">幫你整理好重點了，點頁碼可以看原文。</p>
       <div class="card">
         <div class="point-item">
-          <div class="point-text">SL-510 軌道燈單價 2,800 元；年約滿 50 盞享 85 折。</div>
+          <div class="point-text">SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，年約滿 50 盞享 85 折。</div>
           <div class="chip-row">
             <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
           </div>
         </div>
         <div class="point-item">
-          <div class="point-text">全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
+          <div class="point-text">常備款交期 14 天，全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
           <div class="chip-row">
             <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p7">第 7 頁</button>
           </div>
@@ -1046,7 +1076,7 @@ function renderChatMessages() {
   }
 
   if (s === 'Blurry' || s === 'Blurry_edit') {
-    parts.push(userBubble('幫我記下這張報價單的客戶和金額', FILES.blurry));
+    parts.push(userBubble('這張報價單是哪家、多少錢？', FILES.blurry));
     const pendingCount = APP.blurryItems.filter(x => !x.confirmed).length;
     const rows = APP.blurryItems.map(item => `
       <button type="button" class="item-row${item.confirmed ? '' : ' flagged'}" data-act="openEditBlurry" data-id="${item.id}">
@@ -1172,7 +1202,7 @@ function renderChatMessages() {
   }
 
   if (s === 'Queued') {
-    parts.push(userBubble('這份 SL-240 交期幾天？', FILES.catalog));
+    parts.push(userBubble('整理重點', FILES.catalog));
     parts.push(aiWrap(`
       <p class="ai-text">現在排在前面的人比較多，這份正在排隊，輪到就開始讀。你一樣可以先聊別的事。</p>
       <div class="card">
@@ -1183,28 +1213,15 @@ function renderChatMessages() {
               <div class="card-title">排隊中</div>
               <span class="chip chip-wait">等待中</span>
             </div>
-            <div class="card-sub"><span class="fname">2027_森川照明_型錄報價.pdf</span></div>
+            <div class="card-sub"><span class="fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span></div>
           </div>
         </div>
         <hr class="card-div">
         <div class="card-body" style="padding-top:12px">
           <div class="btn-row">
             <button type="button" class="pill sm" data-act="cancelQueue">取消排隊</button>
-            <button type="button" class="pill sm" data-act="finishReading">看讀完結果</button>
           </div>
         </div>
-      </div>
-    `));
-    return parts.join('');
-  }
-
-  if (s === 'Offline') {
-    parts.push(userBubble('SL-510 軌道燈年約最低幾折？', FILES.catalog, `${ICONS.wifiOff}<span>沒網路，還沒送出</span>`, true));
-    parts.push(aiWrap(`
-      <p class="ai-text">現在沒網路，檔案和剛打的字都幫你留著。連上後再按一次送出。</p>
-      <div class="btn-row">
-        <button type="button" class="pill main" data-act="retryOffline">再試一次</button>
-        <button type="button" class="pill" data-act="clearToIdle">移掉這份</button>
       </div>
     `));
     return parts.join('');
@@ -1273,19 +1290,19 @@ function renderComposer() {
     <div class="attach-tray">
       ${fileThumbHtml(APP.attached)}
       <div class="grow">
-        <div class="fname">${esc(APP.attached.name)}</div>
+        <div class="fname">${fmtFname(APP.attached.name)}</div>
         <div class="fsub">${esc(fileSubText(APP.attached))}</div>
       </div>
       <button type="button" class="ib" data-act="removeAttach" aria-label="拿掉檔案">${ICONS.closeSm}</button>
     </div>
     ${APP.state === 'Attached' ? `<div class="quick-prompts">
-      <button type="button" class="qchip" data-act="quickAsk">幫我查內容</button>
+      <button type="button" class="qchip" data-act="quickAsk">整理重點</button>
       <button type="button" class="qchip" data-act="quickSave">記成公司資料</button>
     </div>` : ''}
   ` : '';
 
   const note = isOffline
-    ? `<div class="composer-note warn">沒有網路，檔案和字都留著，連上後再送</div>`
+    ? `<div class="composer-note warn">沒有網路，連上後再送</div>`
     : (APP.state === 'Reading' ? `<div class="composer-note">正在讀檔案，你一樣可以繼續問別的事</div>` : '');
 
   return `<div class="composer">
@@ -1294,7 +1311,10 @@ function renderComposer() {
     <div class="composer-row">
       <button type="button" class="attach-btn" data-act="openPicker" aria-label="加入照片或檔案">${ICONS.plus}</button>
       <div class="composer-input-wrap">
-        <textarea id="chatInput" rows="1" placeholder="${placeholder}" aria-label="跟 Missy 說">${esc(APP.draft)}</textarea>
+        <div class="composer-field${APP.draft ? ' has-val' : ''}" id="composerField">
+          <div class="composer-ph" aria-hidden="true">${placeholder}</div>
+          <textarea id="chatInput" rows="1" aria-label="跟 Missy 說">${esc(APP.draft)}</textarea>
+        </div>
         <button type="button" class="ib" data-act="openRec" aria-label="用說的" style="width:40px;height:40px">${ICONS.mic}</button>
       </div>
       <button type="button" class="send-circle${canSend ? ' ready' : ''}" data-act="send" aria-label="送出" ${canSend ? '' : 'disabled'}>${ICONS.send}</button>
@@ -1314,7 +1334,7 @@ function renderSheet() {
           <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
         </div>
         <div class="sheet-body">
-          <p class="sheet-note">跟拍名片（#376）共用同一個入口。PDF 或圖片都可以，單檔 50 MB 以下。</p>
+          <p class="sheet-note">跟拍名片共用同一個入口。PDF 或圖片都可以，單檔 50 MB 以下。</p>
           <button type="button" class="action-row" data-act="takePhoto">
             <span class="a-ico">${ICONS.camera}</span>
             <span class="grow">
@@ -1350,14 +1370,14 @@ function renderSheet() {
         <div class="sheet-handle"><span></span></div>
         <div class="sheet-head with-back">
           <button type="button" class="ib" data-act="backToPicker" aria-label="返回">${ICONS.back}</button>
-          <h3>選檔案（虛構範例）</h3>
+          <h3>選檔案</h3>
           <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
         </div>
         <div class="sheet-body">
           <button type="button" class="action-row" data-act="pickFile" data-id="catalog">
             <span class="a-ico">${ICONS.file}</span>
             <span class="grow">
-              <span class="a-title fname">2027_森川照明_型錄報價.pdf</span>
+              <span class="a-title fname">${fmtFname('2027_森川照明_型錄報價.pdf')}</span>
               <span class="a-sub">12 頁・3.4 MB</span>
             </span>
             ${ICONS.chev}
@@ -1365,15 +1385,15 @@ function renderSheet() {
           <button type="button" class="action-row" data-act="pickFile" data-id="contract">
             <span class="a-ico">${ICONS.file}</span>
             <span class="grow">
-              <span class="a-title fname">年度經銷合約草案.pdf</span>
-              <span class="a-sub">40 頁・8.2 MB（測只讀到一半）</span>
+              <span class="a-title fname">${fmtFname('年度經銷合約草案.pdf')}</span>
+              <span class="a-sub">40 頁・8.2 MB</span>
             </span>
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="encrypted">
             <span class="a-ico warn">${ICONS.lock}</span>
             <span class="grow">
-              <span class="a-title fname">保密報價單_加密.pdf</span>
+              <span class="a-title fname">${fmtFname('保密報價單_加密.pdf')}</span>
               <span class="a-sub warn">1.2 MB・有密碼</span>
             </span>
             ${ICONS.chev}
@@ -1381,7 +1401,7 @@ function renderSheet() {
           <button type="button" class="action-row" data-act="pickFile" data-id="corrupted">
             <span class="a-ico warn">${ICONS.warn}</span>
             <span class="grow">
-              <span class="a-title fname">掃描附件_損壞.pdf</span>
+              <span class="a-title fname">${fmtFname('掃描附件_損壞.pdf')}</span>
               <span class="a-sub warn">0.6 MB・壞掉的檔案</span>
             </span>
             ${ICONS.chev}
@@ -1389,7 +1409,7 @@ function renderSheet() {
           <button type="button" class="action-row" data-act="pickFile" data-id="tooLarge">
             <span class="a-ico warn">${ICONS.warn}</span>
             <span class="grow">
-              <span class="a-title fname">大型產品畫冊.pdf</span>
+              <span class="a-title fname">${fmtFname('大型產品畫冊.pdf')}</span>
               <span class="a-sub warn">58 MB・超過 50 MB</span>
             </span>
             ${ICONS.chev}
@@ -1405,14 +1425,14 @@ function renderSheet() {
         <div class="sheet-handle"><span></span></div>
         <div class="sheet-head with-back">
           <button type="button" class="ib" data-act="backToPicker" aria-label="返回">${ICONS.back}</button>
-          <h3>選照片（虛構範例）</h3>
+          <h3>選照片</h3>
           <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
         </div>
         <div class="sheet-body">
           <button type="button" class="action-row" data-act="pickFile" data-id="clearPhoto">
             <span class="a-ico">${ICONS.image}</span>
             <span class="grow">
-              <span class="a-title fname">清晰價目表.png</span>
+              <span class="a-title fname">${fmtFname('清晰價目表.png')}</span>
               <span class="a-sub">1.8 MB・清楚的圖片</span>
             </span>
             ${ICONS.chev}
@@ -1420,16 +1440,16 @@ function renderSheet() {
           <button type="button" class="action-row" data-act="pickFile" data-id="blurry">
             <span class="a-ico warn">${ICONS.warn}</span>
             <span class="grow">
-              <span class="a-title fname">翻拍報價單.jpg</span>
-              <span class="a-sub warn">2.1 MB・有點糊（會標出來）</span>
+              <span class="a-title fname">${fmtFname('翻拍報價單.jpg')}</span>
+              <span class="a-sub warn">2.1 MB・有點糊</span>
             </span>
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="card376">
             <span class="a-ico">${ICONS.card}</span>
             <span class="grow">
-              <span class="a-title fname">周店長名片.jpg</span>
-              <span class="a-sub">1.4 MB・走名片規則（#376）</span>
+              <span class="a-title fname">${fmtFname('周店長名片.jpg')}</span>
+              <span class="a-sub">1.4 MB・名片</span>
             </span>
             ${ICONS.chev}
           </button>
@@ -1448,7 +1468,7 @@ function renderSheet() {
           <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
         </div>
         <div class="sheet-body">
-          <p class="sheet-note"><span class="fname">${esc(src.file)}</span></p>
+          <p class="sheet-note"><span class="fname">${fmtFname(src.file)}</span></p>
           <div class="page-preview">
             <div class="page-preview-head">
               <span>${esc(src.heading)}</span>
@@ -1538,7 +1558,7 @@ function renderRecordingOverlay() {
       <div class="rec-status"><span class="rec-dot" aria-hidden="true"></span>正在聽你說</div>
     </div>
     <div class="rec-body">
-      ${APP.attached ? `<div class="rec-file-pill">${ICONS.file}<span>${esc(APP.attached.name)}</span></div>` : ''}
+      ${APP.attached ? `<div class="rec-file-pill">${ICONS.file}<span class="fname">${fmtFname(APP.attached.name)}</span></div>` : ''}
       <div class="rec-wave" aria-hidden="true">${bars.map(h => `<span style="height:${h}px"></span>`).join('')}</div>
       <div class="rec-timer tnum">00:06</div>
       <p class="rec-hint">直接說想問什麼，或說「記成公司資料」。</p>
@@ -1581,6 +1601,13 @@ function buildScreenHtml() {
   `;
 }
 
+function syncComposerHeight() {
+  const input = document.getElementById('chatInput');
+  if (!input) return;
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(Math.max(input.scrollHeight, 36), 160)}px`;
+}
+
 function render() {
   document.documentElement.style.setProperty('--k', String(APP.k));
   document.body.classList.toggle('rm', APP.rm);
@@ -1589,6 +1616,8 @@ function render() {
   screen.innerHTML = buildScreenHtml();
 
   enhanceText(screen);
+  syncComposerHeight();
+  scheduleAutoRead();
 
   const list = document.getElementById('chatList');
   if (list) list.scrollTop = list.scrollHeight;
@@ -1597,6 +1626,9 @@ function render() {
   if (input) {
     input.addEventListener('input', () => {
       APP.draft = input.value;
+      const fieldWrap = document.getElementById('composerField');
+      if (fieldWrap) fieldWrap.classList.toggle('has-val', !!APP.draft);
+      syncComposerHeight();
       const sendBtn = screen.querySelector('[data-act="send"]');
       const isOffline = APP.state === 'Offline';
       const ready = !isOffline && (!!APP.attached || APP.draft.trim().length > 0);
@@ -1680,7 +1712,7 @@ document.addEventListener('click', e => {
 
   if (act === 'closeChat') {
     resetApp('Idle');
-    showSnack('已收起對話（示意稿重置回空白對話）');
+    showSnack('已收起對話');
     render();
     return;
   }
@@ -1744,11 +1776,12 @@ document.addEventListener('click', e => {
     return;
   }
   if (act === 'quickAsk') {
-    APP.draft = '這份 SL-510 軌道燈年約最低幾折？保固多久？';
+    APP.draft = '';
     APP.attached = null;
+    APP.askMode = 'summary';
     APP.state = 'Reading';
-    APP.readingFile = null;
-  APP.readingPage = 4;
+    APP.readingFile = FILES.catalog;
+    APP.readingPage = 4;
     render();
     return;
   }
@@ -1947,6 +1980,18 @@ document.getElementById('chkRm').addEventListener('change', e => {
 document.getElementById('btnReset').addEventListener('click', () => applyState('Idle'));
 document.getElementById('btnJumpAsk').addEventListener('click', () => applyState('Reading'));
 document.getElementById('btnJumpSave').addEventListener('click', () => applyState('Saved_card'));
+document.getElementById('btnSimDone').addEventListener('click', () => {
+  clearAutoRead();
+  APP.attached = null;
+  APP.state = 'Ask_answer';
+  render();
+});
+document.getElementById('btnSimOnline').addEventListener('click', () => {
+  if (APP.state === 'Offline') {
+    APP.state = 'Attached';
+    render();
+  }
+});
 
 const mBtn = document.getElementById('mobileToolsBtn');
 const mScrim = document.getElementById('mobileToolsScrim');
@@ -1965,6 +2010,20 @@ mBtn.addEventListener('click', openMobileTools);
 mScrim.addEventListener('click', closeMobileTools);
 document.getElementById('mobileToolsClose').addEventListener('click', closeMobileTools);
 document.getElementById('mobileBtnReset').addEventListener('click', () => { applyState('Idle'); closeMobileTools(); });
+document.getElementById('mobileBtnSimDone').addEventListener('click', () => {
+  clearAutoRead();
+  APP.attached = null;
+  APP.state = 'Ask_answer';
+  closeMobileTools();
+  render();
+});
+document.getElementById('mobileBtnSimOnline').addEventListener('click', () => {
+  if (APP.state === 'Offline') {
+    APP.state = 'Attached';
+    closeMobileTools();
+    render();
+  }
+});
 
 /* URL 參數啟動（?shot=1&rm=1&s=<stateId>&k=<1|1.3>） */
 const params = new URLSearchParams(location.search);
