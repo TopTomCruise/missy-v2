@@ -4,8 +4,9 @@
  * 另評待辦歸屬（走正式的 planCreateTodos）與相近選項對不對。
  * - 正式 prompt 路徑：draftSystemPrompt() + buildDraftUserMessage()，不複製 prompt。
  * - 正式決策路徑：materializeDraftPlanWithDiagnostics() + planAutoEntityCreation()。
- * - 金鑰只從環境變數 OPENKODO_API_KEY 讀；不印出、不寫檔、不放命令列參數。
- * - 一次只送一個請求、遇 429 立刻停、用掉四分之一額度立刻停。
+ * - 供應商由 `--provider`／`LLM_PROVIDER` 決定（預設 commandcode）；金鑰只從對應的環境變數讀，
+ *   不印出、不寫檔、不放命令列參數。
+ * - 一次只送一個請求、不重試；遇 429／402（OpenKodo 另含用掉四分之一額度）立刻停，沒跑的寫「未測」。
  * - `--only id1,id2` 只跑指定題目（改到哪些就跑哪些）。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -13,45 +14,12 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evalApiKey, evalCommandCodeSessionId, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_PATH = resolve(CLOUD_ROOT, "scripts/fixtures/brand-deal-auto-eval.json");
-const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
-
-function makeBudgetFetch() {
-  let initialMicros = null;
-  let lastMicros = null;
-  let stopReason = null;
-  const observe = (response) => {
-    const header = response.headers.get(CREDITS_HEADER);
-    if (header !== null && /^\d+$/.test(header.trim())) {
-      const value = BigInt(header.trim());
-      if (initialMicros === null) initialMicros = value;
-      lastMicros = value;
-      if (initialMicros > 0n && initialMicros - lastMicros >= initialMicros / 4n) {
-        stopReason = "credit_quarter_limit";
-      }
-    }
-    if (response.status === 429) stopReason = "rate_limited_429";
-  };
-  const wrapped = async (url, init) => {
-    if (stopReason !== null) throw new Error(`budget stopped: ${stopReason}`);
-    const res = await fetch(url, init);
-    observe(res);
-    return res;
-  };
-  return {
-    fetch: wrapped,
-    observe,
-    status: () => ({
-      initialMicros: initialMicros === null ? null : String(initialMicros),
-      lastMicros: lastMicros === null ? null : String(lastMicros),
-      spentMicros: initialMicros !== null && lastMicros !== null ? String(initialMicros - lastMicros) : null,
-      stopReason,
-    }),
-  };
-}
 
 async function probeCredits(endpoint, apiKey, model, budget) {
   if (budget.status().stopReason !== null) return;
@@ -88,7 +56,7 @@ function usageOf(value) {
   };
 }
 
-async function streamOnce(endpoint, apiKey, model, system, user, fetchImpl) {
+async function streamOnce(endpoint, provider, apiKey, model, system, user, fetchImpl) {
   const controller = new AbortController();
   let idleTimer;
   const armIdle = () => {
@@ -100,7 +68,14 @@ async function streamOnce(endpoint, apiKey, model, system, user, fetchImpl) {
   try {
     const response = await fetchImpl(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+        // 和正式路徑一樣：Command Code 每個請求都要求零留存。
+        ...(provider === "commandcode"
+          ? { "x-cmd-zdr": "1", "CommandCode-Session-Id": await evalCommandCodeSessionId(user.slice(0, 128)) }
+          : {}),
+      },
       body: JSON.stringify({
         model,
         messages: [
@@ -111,14 +86,14 @@ async function streamOnce(endpoint, apiKey, model, system, user, fetchImpl) {
         temperature: 0,
         reasoning_effort: "high",
         stream: true,
-        stream_options: { include_usage: true },
+        ...(provider === "openkodo" ? { stream_options: { include_usage: true } } : {}),
       }),
       redirect: "manual",
       signal: controller.signal,
     });
-    if (response.status === 429) {
+    if (response.status === 429 || response.status === 402) {
       await response.body?.cancel();
-      return { ok: false, failure: "rate_limited_429", status: 429 };
+      return { ok: false, failure: response.status === 402 ? "quota_exhausted_402" : "rate_limited_429", status: response.status };
     }
     if (!response.ok || response.body === null) {
       await response.body?.cancel();
@@ -339,9 +314,13 @@ async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
   const probeOnly = argv.includes("--probe");
   const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
+  let provider;
+  let apiKey;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
@@ -363,11 +342,10 @@ async function main(argv) {
     } = await server.ssrLoadModule("/src/draftProtocol.ts");
     const { planAutoEntityCreation } = await server.ssrLoadModule("/src/entityAutoFacts.ts");
     const { planCreateTodos } = await server.ssrLoadModule("/src/draftAutoActions.ts");
-    const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
-    const budget = makeBudgetFetch();
-    await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+    const { llmSpecOf } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const budget = makeStopOnLimitFetch({ provider });
+    if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
     if (probeOnly) {
       process.stdout.write(`${JSON.stringify({ probe: true, credits: budget.status() })}\n`);
       return;
@@ -379,7 +357,7 @@ async function main(argv) {
 
     for (const item of fixture.cases) {
       if (budget.status().stopReason !== null) break;
-      await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+      if (provider === "openkodo") await probeCredits(spec.endpoint, apiKey, spec.model, budget);
       if (budget.status().stopReason !== null) break;
       const brands = item.brands ?? fixture.brands ?? [];
       const deals = item.deals ?? fixture.deals ?? [];
@@ -402,28 +380,29 @@ async function main(argv) {
         [],
       );
       const started = performance.now();
-      const response = await streamOnce(spec.endpoint, apiKey.trim(), spec.model, system, user, budget.fetch);
+      const response = await streamOnce(spec.endpoint, provider, apiKey, spec.model, system, user, budget.fetch);
       const elapsedMs = Math.round(performance.now() - started);
       totalTokens += response.usage?.total_tokens ?? 0;
       if (!response.ok) {
         results.push({ id: item.id, category: item.category, failed: response.failure, elapsed_ms: elapsedMs });
-        if (response.failure === "rate_limited_429" || budget.status().stopReason !== null) break;
+        if (budget.status().stopReason !== null) break;
         continue;
       }
       let parsed;
       try {
         parsed = JSON.parse(response.content);
       } catch {
-        results.push({ id: item.id, category: item.category, failed: "invalid_json", elapsed_ms: elapsedMs });
+        results.push({ id: item.id, category: item.category, failed: "invalid_json", raw_content: response.content, elapsed_ms: elapsedMs });
         continue;
       }
       const materialized = materializeDraftPlanWithDiagnostics(parsed, lines, "Asia/Taipei", []);
       if (materialized.plan === null) {
-        results.push({ id: item.id, category: item.category, failed: "no_usable_content", elapsed_ms: elapsedMs });
+        results.push({ id: item.id, category: item.category, failed: "no_usable_content", raw_content: response.content, elapsed_ms: elapsedMs });
         continue;
       }
       results.push({
         ...scoreCase(item, materialized.plan, brands, deals, planAutoEntityCreation, planCreateTodos),
+        raw_content: response.content,
         // 模型原始回的歸屬欄位：分數不對時看得出是模型沒填，還是雲端沒收。
         model_fields: {
           brandId: parsed.brandId,
@@ -440,6 +419,7 @@ async function main(argv) {
     }
 
     const credit = budget.status();
+    const unrun = markUnrunCases(fixture.cases, results).filter((item) => item.status === "未測");
     const duplicateCreates = results.reduce((s, r) => s + (r.duplicateCreate ?? 0), 0);
     const wrongNames = results.reduce((s, r) => s + (r.wrongName ?? 0), 0);
     const missedCreates = results.reduce((s, r) => s + (r.missedCreate ?? 0), 0);
@@ -449,7 +429,9 @@ async function main(argv) {
     const failedCount = results.filter((r) => r.failed !== undefined).length;
     const summary = {
       generated_at: new Date().toISOString(),
+      provider,
       model: spec.model,
+      unrun: unrun.map((item) => item.id),
       total_cases: fixture.cases.length,
       completed: results.filter((r) => r.failed === undefined).length,
       failed: failedCount,
@@ -464,7 +446,7 @@ async function main(argv) {
       results,
     };
     const md = [
-      `# 票 #510 新客戶／新案子自動建立 真模型評測（${summary.generated_at}，${spec.model}）`,
+      `# 票 #510 新客戶／新案子自動建立 真模型評測（${summary.generated_at}，${provider} / ${spec.model}）`,
       "",
       `- 題數：${summary.completed}/${summary.total_cases}（失敗 ${failedCount}）`,
       `- 重複建立：${duplicateCreates}（目標 0）`,
@@ -472,7 +454,7 @@ async function main(argv) {
       `- 漏建（另列）：${missedCreates}`,
       `- 待辦漏歸：${missedTodos}（目標 0）；待辦錯歸：${wrongTodos}`,
       `- 相近選項不對：${badOptions}`,
-      `- OpenKodo credits：initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
+      `- 供應商：${provider}；停止原因=${credit.stopReason ?? "none"}${credit.spentMicros === null ? "" : `；花費 ${credit.spentMicros} micros`}`,
       "",
       "| 題號 | 類別 | 重複 | 錯名 | 漏建 | 漏歸 | 錯歸 | 選項錯 | 備註 |",
       "|---|---|---:|---:|---:|---:|---:|---:|---|",
@@ -481,6 +463,7 @@ async function main(argv) {
           ? `| ${r.id} | ${r.category} | - | - | - | - | - | - | 失敗：${r.failed} |`
           : `| ${r.id} | ${r.category} | ${r.duplicateCreate} | ${r.wrongName} | ${r.missedCreate} | ${r.missedTodo} | ${r.wrongTodo} | ${r.badOptions} | ${(r.notes ?? []).join("；") || "ok"} |`,
       ),
+      ...unrun.map((item) => `| ${item.id} | - | - | - | - | - | - | - | 未測 |`),
       "",
       "```json",
       JSON.stringify(summary, null, 2),
