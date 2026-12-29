@@ -483,7 +483,16 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
 .deal-sec .fact-row:first-child { padding-top: 0; }
 .deal-sec .fact-row:last-child { padding-bottom: 0; }
 .brand-row .chip-demo { flex: none; }
-body.rm .q-option, body.rm .summary-line { transition: none !important; }
+/* 範例公司（示意用） */
+.preset-box { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px; display: grid; gap: 8px; margin-bottom: 12px; }
+.preset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.preset-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px; border: 1.5px solid var(--border-strong); border-radius: 14px; background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 600; text-align: center; cursor: pointer; position: relative; transition: transform 160ms var(--ease-enter), border-color 160ms; }
+.preset-btn::after { content: ""; position: absolute; inset: -2px; }
+.preset-btn:active { transform: scale(0.97); }
+.preset-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
+
+body.rm .q-option, body.rm .summary-line, body.rm .preset-btn { transition: none !important; }
 /* 真客戶例句、任意輸入、問一家 */
 .example-list { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; margin-top: 12px; }
 .example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -561,10 +570,10 @@ body.rm .example-line:active { transform: none !important; }
   .example-line:active { transform: none !important; }
 }
 
-body.rm .q-option:active, body.rm .summary-line:active { transform: none !important; }
+body.rm .q-option:active, body.rm .summary-line:active, body.rm .preset-btn:active { transform: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-option, .summary-line { transition: none !important; }
-  .q-option:active, .summary-line:active { transform: none !important; }
+  .q-option, .summary-line, .preset-btn { transition: none !important; }
+  .q-option:active, .summary-line:active, .preset-btn:active { transform: none !important; }
 }
 
 </style>
@@ -573,7 +582,7 @@ body.rm .q-option:active, body.rm .summary-line:active { transform: none !import
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 第一次使用 — 互動示意稿（票 #498）</h1>
-    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力／鼎廚餐飲設備；網域只到 example；示範假客戶由你填的公司／賣什麼／最常追哪類客戶的字組出來，不用真實公司名，全部跳過才用通用晨光商行）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2／票 #458 商機頁元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。新流程三段：<b>一頁填完</b>（公司、賣什麼、最常追哪類客戶、公司資料同頁；客戶選項由填的賣什麼組出來；可說可打、可一次講完或先跳過，讀網址／讀檔原地顯示）→ <b>做完直接進首頁</b>（一行摘要可點開改）→ <b>首頁開始 4 步示範</b>（示範假客戶用填的字組出來 → 加入待辦 → 品牌 → 沿用 App 的商機頁（階段進度條／往來時間軸／可收合 MEDDIC 六格）→ 點中間 Missy 說第一個真客戶；例句先寫好、標「實際由模型判斷」；每張示範卡只留一個「示範」，結束示範或真客戶進來後假資料全部消失）。窄螢幕（≤980px）直接滿版 App（100dvh），人物／字級／重來收在右上狀態列「工具」小按鈕（68×48），說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
+    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力、鼎廚餐飲設備、小滿開店、康禾生技；示範客戶全部虛構，網域只到 example）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2／票 #458 商機頁元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。新流程三段：<b>一頁填完</b>（公司、賣什麼、最常追哪類客戶、公司資料同頁；上方四組「示意用」範例公司可一點填好：網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備，每組有自己的客戶選項、示範、例句與錄音示範；自己填別的內容時不出選項，示範用中性通順內容並註明「正式版會照你填的內容產生」，填的字只留在首頁記住的那一行）→ <b>做完直接進首頁</b>（一行摘要可點開改）→ <b>首頁開始 4 步示範</b>（加入待辦 → 品牌 → 沿用 App 的商機頁（階段進度條／往來時間軸／可收合 MEDDIC 六格）→ 點中間 Missy 說第一個真客戶；例句先寫好、標「實際由模型判斷」；每張示範卡只留一個「示範」，結束示範或真客戶進來後假資料全部消失）。窄螢幕（≤980px）直接滿版 App（100dvh），人物／字級／重來收在右上狀態列「工具」小按鈕（68×48），說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -831,34 +840,28 @@ function cleanProfile(pr) {
     target: String(pr && pr.target || '').trim()
   };
 }
-function extractGivenTarget(sells) {
-  const m = String(sells || '').trim().match(/(?:賣給|提供給|服務於|服務|給)\s*([^，。；,;]+)/);
-  return m ? m[1].trim() : '';
+function sameText(a, b) {
+  return String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
-function stripSellLead(sells) {
-  return String(sells || '').trim().replace(/^(?:我們|我)?(?:專賣|販售|銷售|代理|批發|提供|賣|租|做|製作|設計|維修|安裝|經營)\s*/, '').trim();
+function scenarioBase(profile) {
+  const pr = cleanProfile(profile || {});
+  return SCENARIOS.find(sc => sameText(pr.company, sc.profile.company) && sameText(pr.sells, sc.profile.sells)) || null;
 }
-function productFromSells(sells) {
-  const s = String(sells || '').trim();
-  if (!s) return '';
-  const idx = s.search(/(?:賣給|提供給|服務|給)/);
-  let prod = idx > 0 ? s.slice(0, idx) : s;
-  prod = prod.replace(/^(?:我們|我)?(?:專賣|販售|銷售|代理|批發|提供|賣|租|做|製作|設計|維修|安裝|經營)\s*/, '').replace(/[，。；,;]$/, '').trim();
-  return prod;
+function findScenario(profile) {
+  const pr = cleanProfile(profile || {});
+  if (!hasProfile(pr)) return null;
+  const base = scenarioBase(pr);
+  if (!base) return null;
+  const allowed = [base.profile.target, ...base.targetOptions];
+  return allowed.some(t => sameText(pr.target, t)) ? base : null;
 }
 function deriveTargetOptions(profile) {
-  const sells = String(profile && profile.sells || '').trim();
-  if (!sells) return [];
-  const given = extractGivenTarget(sells);
-  if (given) {
-    const base = given.replace(/[，。；,;].*$/, '').trim();
-    if (!base) return [];
-    const shopLike = base.length <= 4 && !/[A-Za-z0-9 ]/.test(base) && /(?:局|店|院|所|校|廠|公司|門市|餐飲)$/.test(base);
-    return [...new Set(shopLike ? [base, `連鎖${base}`, `區域${base}`] : [base, `大型${base}`, `小型${base}`])].slice(0, 3);
-  }
-  const base = stripSellLead(sells).replace(/[，。；,;].*$/, '').trim();
+  const base = scenarioBase(profile);
   if (!base) return [];
-  return [...new Set([`用${base}的客戶`, `買${base}的客戶`, `需要${base}的客戶`])].slice(0, 3);
+  const pr = cleanProfile(profile || {});
+  const allowed = [base.profile.target, ...base.targetOptions];
+  if (pr.target && !allowed.some(t => sameText(pr.target, t))) return [];
+  return base.targetOptions.slice();
 }
 function targetPhrase(target) {
   const t = String(target || '');
@@ -982,16 +985,200 @@ function makeRealCard(pid, text, typed) {
   });
 }
 
+/* ==========================================================================
+   四組寫好的範例公司（示意用；客戶名全部虛構）
+   ========================================================================== */
+const GENERIC_EXAMPLES = [
+  {
+    id: 'gen-1', text: '昨天跟禾日商行的周經理聊，他要先看樣品，下週二回覆',
+    card: { customer: '禾日商行', mono: '禾', monoCls: 'b2', contact: '周經理', nextFull: '他要先看樣品，下週二回覆', todo: '打給禾日商行的周經理', reminder: false, when: '' }
+  },
+  {
+    id: 'gen-2', text: '我在追青禾工作室，他們想先看報價，下週三回覆，明早 9:00 提醒我打給李小姐',
+    card: { customer: '青禾工作室', mono: '青', monoCls: 'b3', contact: '李小姐', nextFull: '他們想先看報價，下週三回覆', todo: '打給青禾工作室的李小姐', reminder: true, when: '明早 9:00' }
+  }
+];
+const SCENARIOS = [
+  {
+    id: 'shop', label: '網路商店軟體',
+    profile: { company: '小滿開店', sells: '幫品牌開網路商店和會員 App', target: '服飾品牌' },
+    targetOptions: ['服飾品牌', '生活選物品牌', '美妝品牌'],
+    demo: {
+      customer: '禾漾服飾', mono: '禾', monoCls: 'b1', contact: '陳雅婷',
+      nextStep: '開試用後台給禾漾服飾，約下週線上看', stage: '提案／報價', stageIndex: 1, closeDate: '下個月底',
+      todo: '開好試用後台，跟陳雅婷說一聲',
+      timeline: [
+        { date: '剛剛', title: '第一次通話：聊官網不能下單、客服都在回訊息', meta: '禾漾服飾想先把網路商店開起來' },
+        { date: '下週', title: '線上看試用後台', meta: '先確認會員 App 第二階段怎麼接' }
+      ],
+      meddic: {
+        M: { state: 'evidence', note: '想先把網路商店開起來' },
+        E: { state: 'evidence', note: '陳雅婷推，預算要問老闆' },
+        D1: { state: 'evidence', note: '好上手，要能接門市庫存' },
+        D2: { state: 'gap', note: '' },
+        I: { state: 'evidence', note: '官網不能下單，客服都在回訊息' },
+        C: { state: 'gap', note: '' }
+      },
+      concerns: ['員工不用重新學一套，網路商店要好上手', '會員 App 之後再接，先看到試用成果'],
+      contacts: '陳雅婷 · 行銷主管'
+    },
+    examples: [
+      {
+        id: 'shop-1', text: '昨天跟日光選物的林小姐聊，她想先看開店試用後台，下週二回覆',
+        card: { customer: '日光選物', mono: '日', monoCls: 'b3', contact: '林小姐', nextFull: '她想先看開店試用後台，下週二回覆', todo: '打給日光選物的林小姐', reminder: false, when: '' }
+      },
+      {
+        id: 'shop-2', text: '我在追慢慢生活，他們想在下週五前看會員 App 的報價，明早 9:00 提醒我打給王經理',
+        card: { customer: '慢慢生活', mono: '慢', monoCls: 'b2', contact: '王經理', nextFull: '他們想在下週五前看會員 App 的報價', todo: '打給慢慢生活的王經理', reminder: true, when: '明早 9:00' }
+      }
+    ]
+  },
+  {
+    id: 'gpu', label: 'GPU 租賃',
+    profile: { company: '霽雲算力', sells: '租 GPU 伺服器', target: 'AI 新創團隊' },
+    targetOptions: ['AI 新創團隊', '大學實驗室', '遊戲公司'],
+    demo: {
+      customer: '山嵐 AI', mono: '山', monoCls: 'b2', contact: '林經理',
+      nextStep: '下週二測 8 張 H100 測試機，先給測試方案', stage: '提案／報價', stageIndex: 1, closeDate: '下個月',
+      todo: '準備 8 張 H100 測試機的測試方案給林經理',
+      timeline: [
+        { date: '剛剛', title: '第一次通話：聊訓練排隊太久，想先測 8 張 H100', meta: '山嵐 AI 下週二要測' },
+        { date: '下週', title: '送測試方案，確認測試機規格', meta: '先問林經理測試機用量' }
+      ],
+      meddic: {
+        M: { state: 'evidence', note: '下週二測 8 張 H100 測試機' },
+        E: { state: 'evidence', note: '林經理推，預算要過技術長' },
+        D1: { state: 'gap', note: '' },
+        D2: { state: 'gap', note: '' },
+        I: { state: 'evidence', note: '訓練排隊太久，新模型一直延' },
+        C: { state: 'confirmed', note: '林經理支持先測 8 張' }
+      },
+      concerns: ['訓練排隊太久，新模型一直延', 'GPU 測試機要先看到實際跑分，再談月租'],
+      contacts: '林經理 · 技術窗口'
+    },
+    examples: [
+      {
+        id: 'gpu-1', text: '昨天跟青杉智能的吳總談，下週一前要給 4 張 H100 測試機報價，明早 8:30 提醒我打給吳總',
+        card: { customer: '青杉智能', mono: '青', monoCls: 'b3', contact: '吳總', nextFull: '下週一前要給 4 張 H100 測試機報價', todo: '打給青杉智能的吳總', reminder: true, when: '明早 8:30' }
+      },
+      {
+        id: 'gpu-2', text: '剛跟光點遊戲的李經理聊完，他們想先租 2 張 A100 跑測試，下週三回覆',
+        card: { customer: '光點遊戲', mono: '光', monoCls: 'b1', contact: '李經理', nextFull: '他們想先租 2 張 A100 跑測試，下週三回覆', todo: '打給光點遊戲的李經理', reminder: false, when: '' }
+      }
+    ]
+  },
+  {
+    id: 'supp', label: '保健食品賣藥局',
+    profile: { company: '康禾生技', sells: '賣保健食品給藥局', target: '連鎖藥局' },
+    targetOptions: ['連鎖藥局', '社區藥局', '診所'],
+    demo: {
+      customer: '晨禾連鎖藥局', mono: '晨', monoCls: 'b2', contact: '張藥師',
+      nextStep: '送保健食品試吃組給晨禾連鎖藥局，約下週談陳列', stage: '提案／報價', stageIndex: 1, closeDate: '這個月底',
+      todo: '準備試吃組和進貨價給張藥師',
+      timeline: [
+        { date: '剛剛', title: '第一次通話：聊藥局想找好賣的保健食品', meta: '晨禾連鎖藥局想先看試吃組' },
+        { date: '下週', title: '帶試吃組去門市，談陳列位置', meta: '先給張藥師進貨價' }
+      ],
+      meddic: {
+        M: { state: 'evidence', note: '想先看試吃組好不好賣' },
+        E: { state: 'evidence', note: '張藥師可以推薦，進貨要問採購' },
+        D1: { state: 'evidence', note: '毛利要夠，包裝要能放櫃檯' },
+        D2: { state: 'gap', note: '' },
+        I: { state: 'evidence', note: '架上只有老牌子，缺新產品' },
+        C: { state: 'gap', note: '' }
+      },
+      concerns: ['員工要願意推，所以試吃組要先準備好', '進貨價和陳列位置要先講清楚'],
+      contacts: '張藥師 · 採購窗口'
+    },
+    examples: [
+      {
+        id: 'supp-1', text: '昨天跟綠穗藥局的陳採購談，他要先看樣品，下週二回覆',
+        card: { customer: '綠穗藥局', mono: '綠', monoCls: 'b3', contact: '陳採購', nextFull: '他要先看樣品，下週二回覆', todo: '打給綠穗藥局的陳採購', reminder: false, when: '' }
+      },
+      {
+        id: 'supp-2', text: '我在追好鄰藥局，他們想在下週三前看保健食品的進貨價，明早 10:00 提醒我打給林店長',
+        card: { customer: '好鄰藥局', mono: '好', monoCls: 'b1', contact: '林店長', nextFull: '他們想在下週三前看保健食品的進貨價', todo: '打給好鄰藥局的林店長', reminder: true, when: '明早 10:00' }
+      }
+    ]
+  },
+  {
+    id: 'food', label: '餐飲設備',
+    profile: { company: '鼎廚餐飲設備', sells: '賣商用廚房設備', target: '連鎖餐飲' },
+    targetOptions: ['連鎖餐飲', '中央廚房', '獨立餐廳'],
+    demo: {
+      customer: '晴禾餐飲', mono: '晴', monoCls: 'b1', contact: '陳店長',
+      nextStep: '下週三送烤箱試用機，開幕前完成安裝', stage: '提案／報價', stageIndex: 1, closeDate: '下個月',
+      todo: '安排烤箱試用機，先跟陳店長確認開幕日',
+      timeline: [
+        { date: '剛剛', title: '第一次通話：聊新門市要用的烤箱和排煙', meta: '晴禾餐飲下個月要開幕' },
+        { date: '下週', title: '送烤箱試用機到門市試機', meta: '先確認開幕日和安裝時間' }
+      ],
+      meddic: {
+        M: { state: 'evidence', note: '開幕前要完成試機' },
+        E: { state: 'evidence', note: '陳店長推，預算要問總部' },
+        D1: { state: 'evidence', note: '火力要穩，排煙不能影響樓下鄰居' },
+        D2: { state: 'gap', note: '' },
+        I: { state: 'evidence', note: '舊烤箱升溫慢，尖峰時段會塞車' },
+        C: { state: 'confirmed', note: '陳店長支持先試用烤箱' }
+      },
+      concerns: ['開幕前一定要裝好，不能拖到試營運', '排煙和安裝要一次到位，不想再改廚房'],
+      contacts: '陳店長 · 門市窗口'
+    },
+    examples: [
+      {
+        id: 'food-1', text: '昨天跟大熊火鍋的張經理談，他要先看烤箱試用機，下週三回覆',
+        card: { customer: '大熊火鍋', mono: '大', monoCls: 'b3', contact: '張經理', nextFull: '他要先看烤箱試用機，下週三回覆', todo: '打給大熊火鍋的張經理', reminder: false, when: '' }
+      },
+      {
+        id: 'food-2', text: '我在追米滿餐飲，他們想在下週四前看商用廚房的報價，明早 8:30 提醒我打給陳店長',
+        card: { customer: '米滿餐飲', mono: '米', monoCls: 'b2', contact: '陳店長', nextFull: '他們想在下週四前看商用廚房的報價', todo: '打給米滿餐飲的陳店長', reminder: true, when: '明早 8:30' }
+      }
+    ]
+  }
+];
+const SCENARIO_BY_ID = Object.fromEntries(SCENARIOS.map(sc => [sc.id, sc]));
+function cardFromExample(ex, source, quote) {
+  const c = ex.card || {};
+  const contact = c.contact || '';
+  return {
+    key: 'self', customer: c.customer, mono: c.mono || c.customer.charAt(0), monoCls: c.monoCls || 'b3',
+    contact, nextShort: c.nextFull, nextFull: c.nextFull,
+    todo: c.todo || (contact ? `打給${c.customer}的${contact}` : `打給${c.customer}`),
+    when: c.reminder ? (c.when || '') : '', reminder: !!c.reminder,
+    quote: quote || '', source: source || 'typed'
+  };
+}
+function examplesForProfile(profile) {
+  const sc = findScenario(profile);
+  return sc ? sc.examples : GENERIC_EXAMPLES;
+}
+function captureExampleCards(profile) {
+  return examplesForProfile(profile).map(ex => ({ id: ex.id, text: ex.text, card: cardFromExample(ex, 'typed', ex.text) }));
+}
+function recordingExampleFor(profile) {
+  return examplesForProfile(profile)[0];
+}
+function recordingCardFor(profile) {
+  const ex = recordingExampleFor(profile);
+  return cardFromExample(ex, 'record', '');
+}
+function cardForRealText(pid, text, typed, profile) {
+  const normText = s => String(s || '').replace(/[。.!！\s]+$/g, '').replace(/\s+/g, '');
+  const hit = examplesForProfile(profile || S.profile).find(ex => normText(ex.text) === normText(text));
+  if (hit) return cardFromExample(hit, typed ? 'typed' : 'record', typed ? hit.text : '');
+  return makeRealCard(pid, text, typed);
+}
+
 /* ---------- 假客戶（示範用；不用真實公司名） ---------- */
-function makeGenericDemo() {
+function makeGenericDemo(neutralNote) {
   return {
     active: true, isDemo: true, counted: false, notify: false, email: false,
-    step: 1, paused: false, todoAdded: false, generic: true,
+    step: 1, paused: false, todoAdded: false, generic: true, neutralNote: !!neutralNote, scenarioId: null,
     customer: '晨光商行', mono: '晨', monoCls: 'b3', contact: '王老闆',
     nextStep: '約時間介紹產品', stage: '潛在', stageIndex: 0, closeDate: '下個月',
     todo: '打電話給王老闆',
     timeline: [
-      { date: '剛剛', title: '建立客戶：晨光商行', meta: '' },
+      { date: '剛剛', title: '第一次通話：了解目前需求', meta: '' },
       { date: '下週', title: '約時間介紹產品', meta: '' }
     ],
     meddic: {
@@ -1000,59 +1187,22 @@ function makeGenericDemo() {
       D1: { state: 'gap', note: '' }, D2: { state: 'gap', note: '' },
       I: { state: 'gap', note: '' }, C: { state: 'gap', note: '' }
     },
-    concerns: ['先了解目前需求'],
-    contacts: '王老闆 · 窗口',
-    product: '', target: '', primaryCustomer: '晨光商行'
+    concerns: ['先了解目前需求', '安排時間介紹產品'],
+    contacts: '王老闆 · 窗口'
   };
 }
 function makeDemo(pid, generic, profile) {
   const pr = cleanProfile(profile || {});
-  if (generic || !hasProfile(pr)) return makeGenericDemo();
-  const product = productFromSells(pr.sells);
-  const given = extractGivenTarget(pr.sells);
-  const targetWord = pr.target || given || '';
-  let customer = '';
-  if (targetWord) customer = targetWord;
-  else if (product) customer = `買${product}的客戶`;
-  else if (pr.company) customer = `${pr.company}的客戶`;
-  if (!customer) customer = '客戶';
-  if (pr.company && customer === pr.company) customer = `${pr.company}的客戶`;
-  const contact = targetWord ? `${targetWord}窗口` : '客戶窗口';
-  const nextStep = product && targetWord ? `準備${product}資料給${targetWord}`
-    : product ? `準備${product}資料給${customer}`
-    : targetWord ? `準備資料給${targetWord}`
-    : `準備資料給${customer}`;
-  const todo = product ? `整理${product}資料給${customer}` : `聯絡${customer}`;
-  return {
-    active: true, isDemo: true, counted: false, notify: false, email: false,
-    step: 1, paused: false, todoAdded: false, generic: false,
-    customer, mono: customer.charAt(0), monoCls: 'b1', contact,
-    nextStep, stage: '潛在', stageIndex: 0, closeDate: '下個月', todo,
-    timeline: [
-      { date: '剛剛', title: `建立客戶：${customer}`, meta: '依你填的資料' },
-      { date: '下週', title: nextStep, meta: product || '' }
-    ],
-    meddic: {
-      M: { state: 'evidence', note: product ? `${product}內容` : `${customer}需求` },
-      E: { state: 'evidence', note: contact },
-      D1: { state: 'gap', note: '' }, D2: { state: 'gap', note: '' },
-      I: { state: 'gap', note: '' }, C: { state: 'gap', note: '' }
-    },
-    concerns: [
-      product ? `${product}的內容與時程` : `${customer}的需求`,
-      `${customer}在意的安排`
-    ],
-    contacts: contact,
-    product, target: targetWord, primaryCustomer: customer
-  };
-}
-function captureExamples(pid) {
-  const p = PEOPLE[pid] || PEOPLE.gpu;
-  return [
-    { id: 'ex-repro', text: '昨天跟大樹藥局的陳採購談，他要先看樣品，下週二回覆' },
-    { id: 'ex-self', text: p.self.sentence },
-    { id: 'ex-other', text: '剛剛跟禾豐食品的張經理聊完，他說先看報價，下週三回覆' }
-  ];
+  if (generic || !hasProfile(pr)) return makeGenericDemo(false);
+  const sc = findScenario(pr);
+  if (sc) {
+    const d = JSON.parse(JSON.stringify(sc.demo));
+    return Object.assign(d, {
+      active: true, isDemo: true, counted: false, notify: false, email: false,
+      step: 1, paused: false, todoAdded: false, generic: false, neutralNote: false, scenarioId: sc.id
+    });
+  }
+  return makeGenericDemo(true);
 }
 
 function preset(id, personaId) {
@@ -1131,7 +1281,7 @@ function preset(id, personaId) {
    ========================================================================== */
 const GROUPS = { a: '一、一頁填完', b: '二、首頁示範', c: '三、真客戶與品牌', d: '其他' };
 const STATES = [
-  { id: 'Q', g: 'a', name: '一頁問卷', enter: '第一次打開', shows: '公司、賣什麼、最常追哪類客戶、公司資料（網址／檔案）全在同一頁；每題可打字或用說的，填了賣什麼才出現從那幾個字組成的客戶選項；上方可按「一次用說的講完」，底部「開始使用」與「先跳過」', acts: '填寫／選選項／單題錄音／一次錄音講完／讀網址／傳檔案／開始使用→首頁示範；先跳過→通用假客戶示範' },
+  { id: 'Q', g: 'a', name: '一頁問卷', enter: '第一次打開', shows: '上方四組「示意用」範例公司（網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備）可一點填好；公司、賣什麼、最常追哪類客戶、公司資料（網址／檔案）全在同一頁；每題可打字或用說的，選了範例才有那組的客戶選項，自己填別的內容不出選項；上方可按「一次用說的講完」，底部「開始使用」與「先跳過」', acts: '填寫／選選項／單題錄音／一次錄音講完／讀網址／傳檔案／開始使用→首頁示範；先跳過→通用假客戶示範' },
   { id: 'Q_partial', g: 'a', name: '只聽懂一部分', enter: '一次錄音只聽懂部分欄位', shows: '同一頁問卷上方標明「只聽懂一部分」與聽到什麼，其他欄位可直接補或開始使用', acts: '補欄位／開始使用／先跳過' },
   { id: 'Q_url_reading', g: 'a', name: '讀網址中（原地）', enter: '在問卷貼網址按讀網址', shows: '公司資料欄原地顯示官網正在讀、靜態骨架；想先填別的或直接開始都可以', acts: '可繼續填、改網址、換傳檔案、直接開始使用' },
   { id: 'Q_url_slow', g: 'a', name: '讀網址很慢（原地）', enter: '讀超過幾秒', shows: '原地顯示「官網讀得比較慢，可以先開始」與不等了；其他欄位照常填', acts: '不等了／改傳檔案／直接開始使用' },
@@ -1289,12 +1439,23 @@ function qStatusHtml() {
 }
 function targetOptionsInnerHtml() {
   const opts = deriveTargetOptions(S.profile);
-  if (!opts.length) return `<span class="inline-hint">先填賣什麼，這裡會出現可按的客戶類型。</span>`;
-  return opts.map(o => `<button type="button" class="q-option ${S.profile.target === o ? 'on' : ''}" data-act="pickTarget" data-val="${esc(o)}" aria-pressed="${S.profile.target === o}">${S.profile.target === o ? I.checkSmall : ''}${esc(o)}</button>`).join('');
+  if (!opts.length) return `<span class="inline-hint">直接打字或按麥克風說</span>`;
+  return opts.map(o => `<button type="button" class="q-option ${sameText(S.profile.target, o) ? 'on' : ''}" data-act="pickTarget" data-val="${esc(o)}" aria-pressed="${sameText(S.profile.target, o)}">${sameText(S.profile.target, o) ? I.checkSmall : ''}${esc(o)}</button>`).join('');
 }
 function refreshQOptions() {
   const wrap = $('qOptions');
   if (wrap) wrap.innerHTML = targetOptionsInnerHtml();
+}
+function activeScenarioForUi(profile) {
+  return findScenario(profile) || (deriveTargetOptions(profile).length ? scenarioBase(profile) : null);
+}
+function refreshPresetState() {
+  const activeSc = activeScenarioForUi(S.profile);
+  document.querySelectorAll('.preset-btn').forEach(b => {
+    const on = !!activeSc && b.dataset.id === activeSc.id;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 function renderQ() {
   const partial = S.qPartial || S.id === 'Q_partial';
@@ -1306,6 +1467,12 @@ function renderQ() {
       <div class="missy-wrap">${missySvg(64, 'IDLE')}</div>
       <p class="onboard-q">先填一下你的公司資料。每一題都能用說的或打字，沒填也能開始。</p>
     </div>
+    ${(() => { const activeSc = activeScenarioForUi(S.profile); return `<div class="preset-box">
+      <div class="preset-head"><span class="t-lbl">範例公司</span><span class="chip chip-sunk">示意用</span></div>
+      <div class="preset-grid">
+        ${SCENARIOS.map(sc => `<button type="button" class="preset-btn ${activeSc && activeSc.id === sc.id ? 'on' : ''}" data-act="pickPreset" data-id="${esc(sc.id)}" aria-pressed="${activeSc && activeSc.id === sc.id}">${esc(sc.label)}</button>`).join('')}
+      </div>
+    </div>`; })()}
     ${partial ? `<div class="alert-block partial-note" role="status"><span>${I.alert}</span><div class="grow"><div class="t-row">只聽懂一部分</div><div class="t-meta">聽到公司，其他還沒聽清楚。可以補上，或直接開始使用。</div></div></div>` : ''}
     <button class="pill full q-record-all" type="button" data-act="recordAll">${I.mic} 一次用說的講完</button>
     <div class="q-card">
@@ -1430,6 +1597,7 @@ function homeDemoCardHtml(demo) {
   return `<div class="home-card">
     <div class="dcard demo-card" data-demo="1">
       <div class="chip-row"><span class="chip chip-demo">示範</span></div>
+      ${demo.neutralNote ? `<div class="t-micro">正式版會照你填的內容產生</div>` : ''}
       <div class="card-head">
         <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
         <div class="grow">
@@ -1701,6 +1869,7 @@ function renderDeal() {
       <span class="mono m40 ${monoCls}" aria-hidden="true">${esc(mono)}</span>
       <div class="grow"><span class="deal-short">${esc(customer)}</span></div>
     </div>
+    ${isDemo && demo.neutralNote ? `<div class="t-micro">正式版會照你填的內容產生</div>` : ''}
   </section>`;
   const stageBlock = `<section class="deal-sec-block">
     <div class="t-lbl">階段與預期成交日</div>
@@ -1777,7 +1946,7 @@ function captureComposerHtml() {
   </div>`;
 }
 function renderCapture() {
-  const examples = captureExamples(S.persona);
+  const examples = captureExampleCards(S.profile);
   const note = S.captureNote && S.captureQuote
     ? `<div class="note-block capture-arbitrary"><div class="t-lbl">你打的</div><div class="note-text">「${esc(S.captureQuote)}」</div></div>
       <div class="alert-block"><span>${I.alert}</span><div class="grow"><div class="t-row">示意稿不會真的讀懂這句話。</div><div class="t-meta">原句幫你留著；請點上面的例句看結果，實際由模型判斷。</div></div></div>`
@@ -1922,11 +2091,17 @@ function syncProfileFromDom() {
   if (t) S.profile.target = t.value.trim();
   if (u) S.urlInput = u.value.trim();
 }
+function sampleProfileForFill() {
+  const sc = findScenario(S.profile);
+  if (sc) return sc.profile;
+  const fallback = SCENARIO_BY_ID[S.persona === 'food' ? 'food' : 'gpu'];
+  return fallback.profile;
+}
 function fillProfileFromPersona(fields) {
-  const p = P();
-  if (fields.includes('all') || fields.includes('company')) S.profile.company = p.company;
-  if (fields.includes('all') || fields.includes('sells')) S.profile.sells = p.sells;
-  if (fields.includes('all') || fields.includes('target')) S.profile.target = p.target;
+  const sample = sampleProfileForFill();
+  if (fields.includes('all') || fields.includes('company')) S.profile.company = sample.company;
+  if (fields.includes('all') || fields.includes('sells')) S.profile.sells = sample.sells;
+  if (fields.includes('all') || fields.includes('target')) S.profile.target = sample.target;
 }
 function startDemoWith(skip) {
   const p = P();
@@ -2047,11 +2222,11 @@ const ACT = {
     if (!text) return;
     S.captureInput = text;
     const normText = s => String(s || '').replace(/[。.!！\s]+$/g, '').replace(/\s+/g, '');
-    const examples = captureExamples(S.persona);
+    const examples = captureExampleCards(S.profile);
     const hit = examples.find(ex => normText(ex.text) === normText(text));
     if (hit) {
       S.captureText = hit.text; S.captureTyped = true; S.captureNote = false; S.captureQuote = '';
-      finishRealWithCard(makeRealCard(S.persona, hit.text, true));
+      finishRealWithCard({ ...hit.card });
       return;
     }
     S.captureNote = true; S.captureQuote = text; S.captureText = text; S.captureTyped = true;
@@ -2060,9 +2235,16 @@ const ACT = {
     timers.push(setTimeout(() => { const inp = $('captureInput'); if (inp) inp.focus(); }, 0));
   },
   useExample: (t) => {
-    const ex = captureExamples(S.persona).find(x => x.id === t.dataset.id);
+    const ex = captureExampleCards(S.profile).find(x => x.id === t.dataset.id);
     if (!ex) return;
-    finishRealWithCard(makeRealCard(S.persona, ex.text, true));
+    finishRealWithCard({ ...ex.card });
+  },
+  pickPreset: (t) => {
+    const sc = SCENARIO_BY_ID[t.dataset.id];
+    if (!sc) return;
+    S.profile = { ...sc.profile };
+    S.qPartial = false;
+    render();
   },
   recordCapture: () => { requestMic('Capture'); },
   openAsk: () => { S.askInput = ''; S.askReturn = S.id || 'Capture'; go('Capture_ask'); },
@@ -2274,10 +2456,10 @@ function processQRecording() {
     go('Q', { snack: { msg: '填好了', undo: null, ms: 2000 } });
     return;
   }
-  const p = P();
-  if (!S.profile.company) S.profile.company = p.company;
-  if (!S.profile.sells) S.profile.sells = p.sells;
-  if (!S.profile.target) S.profile.target = p.target;
+  if (!hasProfile(S.profile)) {
+    const sc = SCENARIO_BY_ID[S.persona === 'food' ? 'food' : 'gpu'];
+    S.profile = { ...sc.profile };
+  }
   S.recPhase = 'recording';
   startDemoWith(false);
 }
@@ -2295,7 +2477,7 @@ function afterRender() {
       timers.push(setTimeout(() => {
         if (S.id !== id || S.recPhase !== 'processing') return;
         if (id === 'Q_recording') processQRecording();
-        else finishRealWithCard(makeRealCard(P().id, P().self.sentence, false));
+        else finishRealWithCard(recordingCardFor(S.profile));
       }, 1200));
     }
   }
@@ -2387,7 +2569,7 @@ const REUSED = [
   ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token、12 階字級、八階間距、圓角、四處陰影、<code>PrimaryPillButton</code>、<code>MissySnackbar</code>、靜態骨架、<code>noOrphan</code>、<code>MissyMotion</code> 曲線與減少動態。']
 ];
 const NEW_PARTS = [
-  ['這輪重點（票 #498 回饋修正）', '① 示範完全用問卷填的字組出來：三種沒準備過的行業（生技保健／物流倉儲／室內設計）與只填一部分都成立，不出現別行業的字，也不必猜行業；客戶選項由「賣什麼」的字組出來，還沒填賣什麼不顯示人物行業選項。② 真客戶：Capture 給 3 句可點例句、結果先寫好並標「實際由模型判斷」；自己打別的內容原句留著、說明示意稿不會真的讀懂、不產生待補客戶；另畫只問一句「是哪一家？」。③ 商機頁改用票 #458／#543 的階段進度條、往來時間軸、可收合 MEDDIC 六格（指標／決策者／決策標準／決策流程／痛點／支持者）；新真客戶空區塊收成一行。④ 小地方：拿掉真客戶卡上的使用者公司、底部導覽改實色、公司資料說明改人話、示範卡只留一個「示範」標示。'],
+  ['這輪重點（票 #498 示範品質）', '① 問卷上方四組「示意用」範例公司可一點填好：網路商店軟體（小滿開店）／GPU 租賃（霽雲算力）／保健食品賣藥局（康禾生技）／餐飲設備（鼎廚餐飲設備）；每組有自己的客戶類型選項、示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事、聯絡人、真客戶例句與錄音示範，客戶名全部虛構。② 自己填的內容不屬於四組時：不硬拼句子，首頁那行照原字記住，示範用中性通順的「晨光商行／約時間介紹產品／先了解目前需求」，示範卡小字註明「正式版會照你填的內容產生」，且不出客戶類型選項，直接打字或按麥克風說。③ 自填的字只出現在首頁摘要行與問卷欄位，不被拼進示範、例句、錄音結果或其他句子。④ 中文與英文、數字之間統一加一個空格（例如「會員 App」「8 張 H100」「明早 9:00」）。'],
   ['示範資料的界線', '有填資料時示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事與聯絡人全部由填寫的字（公司／賣什麼／最常追哪類客戶）加上通用動詞組成，不再用 GPU／餐飲固定模板；全部跳過沒有填資料才用通用假客戶晨光商行。物件固定 <code>isDemo:true, counted:false, notify:false, email:false</code>。每張示範卡只有一個「示範」chip 與 <code>data-demo="1"</code>；品牌示範列不顯示家數；示範頁沒有任何開啟通知／寄信字樣；按「結束示範」或真客戶進來即把 <code>S.demo</code> 設為 null，首頁與品牌回到空狀態或真客戶，不留任何假客戶、待辦與「示範」字。檢查 <code>check-mock.mjs</code> 先紅後綠（27 情境）。'],
   ['慢、失敗、只聽懂一部分、中途離開再回來', '產生示範很慢：首頁原地顯示「示範客戶還在生成…」＋骨架＋先用通用示範／先不用示範（2.6 秒自動完成）。生成失敗：首頁顯示「示範客戶生成失敗」＋再試一次／先用通用示範／先不用示範。錄音只聽懂一部分：同一頁問卷上方標「只聽懂一部分」與聽到什麼，其他欄位照填。示範到一半離開再回來：示範中開設定再返回，回首頁顯示「你回來了。示範還停在第 2 步」＋繼續示範／結束示範。'],
   ['拿掉的畫面與元件', '拿掉「聽懂＋例子＋換你」（O1_ok）、第二題 Q2、O4/O4_mic_perm/O4_denied_mic/O4_unclear/O4_offline/O4_recording、O5/O5_time/O5_notif_perm、舊 O7_home/O7_detail/O7_denied_home、Home_skip、NextMorning／NextMorning_done、Profile；相關截圖已刪除。拿掉首頁與 Capture 的建議句小膠囊與「用打字的」小膠囊；示範頁不顯示家數。'],
@@ -2395,8 +2577,8 @@ const NEW_PARTS = [
   ['錄音、權限與手機滿版', '按麥克風才跳 <code>Mic_perm</code>（系統視窗），拒絕有 <code>Mic_denied</code> 可打字或去設定；通知只在真客戶流程由首頁「通知沒開」卡按去開啟才問（<code>Notif_perm</code>），示範完全不碰通知。寬度 ≤980px 直接滿版 App（100dvh）；人物、字級、減少動態、重來收在右上狀態列「工具」小按鈕（68×48，不再蓋卡片）；截圖模式還原 28px 狀態列並隱藏工具鈕。']
 ];
 const PRINCIPLES = [
-  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、聯絡人、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 示範客戶不是真生成模型，是把問卷填的公司／賣什麼／最常追哪類客戶的字加上通用動詞組出來；自己打例句以外的真客戶內容時示意稿不會真的讀懂，會保留原句並說明，不產生待補客戶；例句結果是預先寫好的。③ 沒改 App 程式、contract 與正式畫面，只改 design/onboarding-498/，商機頁元件沿用 industry-deal-458／progress-ask-543 示意稿。④ 未上 Android 模擬器；412×915、360×740、100%／130% 以無頭 Chromium 實際點擊與量測。⑤ 減少動態用 CSS media query＋外殼開關模擬。⑥ 問卷與首頁狀態只存在同一次開啟的狀態，重新整理網址會回預設。'],
-  ['① 一頁填完、零思考', 'Q 把四個問題並排在同一頁（公司／賣什麼／最常追哪類客戶／公司資料），每題右側 48dp 麥克風可單題說，上方一個「一次用說的講完」，底部固定「開始使用」與「先跳過」；客戶類別有可按選項；網址／檔案狀態原地顯示，不換頁、不擋開始。'],
+  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、聯絡人、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 示範不是真生成模型：四組範例公司是寫好的內容（客戶名全部虛構）；自己填的內容不屬於這四組時，示範固定用中性通順的通用客戶與「約時間介紹產品」，不硬拼自填字，只在首頁那行記住原始填寫內容，示範卡註明「正式版會照你填的內容產生」。③ 自己打例句以外的真客戶內容時示意稿不會真的讀懂，會保留原句並說明，不產生待補客戶；例句結果是預先寫好的。④ 沒改 App 程式、contract 與正式畫面，只改 design/onboarding-498/，商機頁元件沿用 industry-deal-458／progress-ask-543 示意稿。⑤ 未上 Android 模擬器；412×915、360×740、100%／130% 以無頭 Chromium 實際點擊與量測。⑥ 減少動態用 CSS media query＋外殼開關模擬；問卷與首頁狀態只存在同一次開啟，重新整理網址會回預設。'],
+  ['① 一頁填完、零思考', 'Q 上方四組「示意用」範例公司可一點填好，下面把四個問題並排在同一頁（公司／賣什麼／最常追哪類客戶／公司資料）；每題右側 48dp 麥克風可單題說，上方一個「一次用說的講完」，底部固定「開始使用」與「先跳過」；只有四組範例有可按客戶類型選項，自填內容不出選項、直接打字或按麥克風說；網址／檔案狀態原地顯示。'],
   ['② 做完直接進首頁、少做決定', '一次錄音講完或按開始使用直接到首頁示範 1/4，不再有聽懂＋例子＋換你與追問；首頁一行摘要可點開改公司／賣什麼／追的客戶，避免同音字誤記。'],
   ['③ 快速成功一次、需要時才示範', '首頁直接 4 步可用真的畫面按：Home_demo1 加入待辦 → Home_demo2 點品牌 → Brands_demo 點假客戶 → Deal_demo 商機頁 → 點中間 Missy 說第一個真客戶；每步一句話，教練列與各頁都能按「結束示範」。'],
   ['④ 假資料界線與高容錯', '每張示範卡標「示範」、不算數量、不跳通知、不寄信；按結束示範或說出真客戶後 S.demo 清空，首頁與品牌不留假客戶／待辦／示範字。慢／失敗可先用通用示範或不用；只聽懂一部分原地標示可補；示範中途離開設定再回來有繼續／結束；拒絕麥克風可打字。'],
@@ -2442,7 +2624,7 @@ function paintShell() {
       return `<button class="compare-col ${pid === S.persona ? 'on' : ''}" data-persona="${pid}" aria-pressed="${pid === S.persona}">
         <h4>${esc(p.name)} · ${esc(p.role)}</h4>
         <div><span class="k">一頁問卷（可填／可跳過）</span><span class="v">公司 ${esc(p.company)}・${esc(p.sells)}・最常追 ${esc(p.target)}；公司資料 ${esc(p.site)}</span></div>
-        <div><span class="k">示範假客戶（用填的字組出來、標示範）</span><span class="v">換成自填「康禾生技／賣保健食品給藥局／連鎖藥局」時：示範客戶「連鎖藥局」、準備保健食品資料給連鎖藥局；此人物填自己的資料時：${esc(demo.customer)}（${esc(demo.contact)}）・${esc(demo.nextStep)}</span></div>
+        <div><span class="k">四組範例公司（示意用）</span><span class="v">小滿開店（網路商店軟體）／霽雲算力（GPU 租賃）／康禾生技（保健食品賣藥局）／鼎廚餐飲設備（餐飲設備）；此人物對應：${esc(demo.customer)}（${esc(demo.contact)}）・${esc(demo.nextStep)}；自填別的內容時用中性示範並註明「正式版會照你填的內容產生」</span></div>
         <div><span class="k">全部跳過通用示範</span><span class="v">晨光商行（王老闆）・約時間介紹產品</span></div>
         <div><span class="k">真客戶錄音原句</span><span class="v">${esc(p.self.sentence)}</span></div>
         <div><span class="k">真客戶卡（只引用原句）</span><span class="v">${esc(card.customer)}・${esc(card.nextFull)}・${card.reminder ? `提醒 ${esc(card.when)}` : '沒有提醒時間'}・${esc(card.todo)}</span></div>
@@ -2608,9 +2790,10 @@ function simulateNewFlow(pid, opts = {}) {
   S.demo = makeDemo(pid, demoGeneric, prof);
   S.id = 'Capture'; S.captureInput = ''; S.captureNote = false;
   out.captureHtml = renderState();
-  out.exampleCards = captureExamples(pid).map(ex => ({
-    id: ex.id, text: ex.text, card: { ...makeRealCard(pid, ex.text, true) }
-  }));
+  out.scenarioId = (findScenario(prof) || {}).id || null;
+  out.exampleCards = captureExampleCards(prof);
+  out.recordingFromText = recordingExampleFor(prof).text;
+  out.recordingCard = recordingCardFor(prof);
   S.id = 'Capture_recording'; S.recPhase = 'recording'; S.recOrigin = 'Capture'; S.recScope = 'real';
   out.recordingHtml = renderState();
   S.id = 'Capture_ask'; S.askInput = '';
@@ -2633,7 +2816,7 @@ function simulateNewFlow(pid, opts = {}) {
   const typed = !!opts.typed;
   S.id = 'Capture_recording'; S.recPhase = 'processing';
   S.demo = null; S.demoPending = null;
-  const card = makeRealCard(pid, text, typed);
+  const card = cardForRealText(pid, text, typed, prof);
   S.selfCard = card; S.notif = 'granted'; S.profile = { ...prof };
   S.id = 'Home_real'; out.realHomeHtml = renderState();
   S.id = 'Brands'; out.realBrandsHtml = renderState();
@@ -2645,7 +2828,7 @@ function simulateNewFlow(pid, opts = {}) {
   S = prev;
   return out;
 }
-globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, simulateNewFlow, featuresFor, makeRealCard };
+globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, SCENARIOS, simulateNewFlow, featuresFor, makeRealCard };
 
 /* ==========================================================================
    事件與啟動
@@ -2683,7 +2866,8 @@ screenEl.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset && el.dataset.qfield) {
     S.profile[el.dataset.qfield] = el.value;
-    if (el.dataset.qfield === 'sells') refreshQOptions();
+    refreshQOptions();
+    refreshPresetState();
     return;
   }
   if (el.dataset && el.dataset.editfield) { if (!S.editDraft) S.editDraft = { ...S.profile }; S.editDraft[el.dataset.editfield] = el.value; return; }
