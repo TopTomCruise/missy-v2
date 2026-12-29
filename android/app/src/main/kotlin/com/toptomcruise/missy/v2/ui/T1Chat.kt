@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ import com.toptomcruise.missy.v2.designsystem.LocalMissySheetBottomInset
 import com.toptomcruise.missy.v2.designsystem.LocalMissySheetTopInset
 import com.toptomcruise.missy.v2.designsystem.MissyChatContainer
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -75,6 +77,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.chatKeyboardPadding
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.noOrphan
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
 
 /*
@@ -274,7 +277,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
     } else {
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
-            if (item.points.isNotEmpty()) ChatPoints(item.points, actions)
+            if (item.points.isNotEmpty()) ChatPoints(item.id, item.points, actions)
             ChatCards(item, canAct, online, actions)
             if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
@@ -308,20 +311,38 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     }
 }
 
-/** 票 #421：重點一句一句列，下面是它的出處；按了打開原本那一筆。 */
+/** 票 #421、#540：重點一句一句列，出處收成一顆「看出處」；點開才列、同一筆只列一次，按了打開原本那一筆。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatPoints(points: List<ChatPointView>, actions: T1Actions) {
-    BrandCard {
+private fun ChatPoints(entryId: String, points: List<ChatPointView>, actions: T1Actions) {
+    val sources = remember(points) { uniqueChatSources(points) }
+    var expanded by rememberSaveable(entryId) { mutableStateOf(false) }
+    BrandCard(modifier = Modifier.testTag("chat-points:$entryId")) {
         points.forEachIndexed { index, point ->
             if (index > 0) HorizontalDivider(color = MissyColors.borderSubtle)
+            Text(
+                noOrphan(point.text),
+                style = MissyType.body,
+                color = MissyColors.textPrimary,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+            )
+        }
+    }
+    if (sources.isNotEmpty()) {
+        SmallPillButton(
+            text = if (expanded) "收起出處" else "看出處（${numberWithUnit(sources.size, "筆")}）",
+            onClick = { expanded = !expanded },
+            modifier = Modifier
+                .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
+                .testTag("chat-sources-toggle:$entryId"),
+        )
+        MissyFoldContainer(expanded = expanded) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
             ) {
-                Text(noOrphan(point.text), style = MissyType.body, color = MissyColors.textPrimary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    point.sources.forEach { source ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                    sources.forEach { source ->
                         SmallPillButton(
                             source.label,
                             onClick = { actions.openChatSource(source.id) },
@@ -330,7 +351,7 @@ private fun ChatPoints(points: List<ChatPointView>, actions: T1Actions) {
                         )
                     }
                 }
-                point.sources.forEach { source -> source.note?.let { Meta("${source.label}：$it") } }
+                sources.forEach { source -> source.note?.let { Meta("${source.label}：$it") } }
             }
         }
     }

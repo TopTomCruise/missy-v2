@@ -77,7 +77,20 @@ private val MeddicFacets = listOf(
     MeddicFacet("C", "C", "支持者", "內部支持者"),
 )
 
+private val MEDDIC_ENGLISH_KEYS = mapOf(
+    "metrics" to "M",
+    "economic_buyer" to "E",
+    "decision_criteria" to "D1",
+    "decision_process" to "D2",
+    "pain" to "I",
+    "champion" to "C",
+)
+
 private fun facetOf(key: String): MeddicFacet = MeddicFacets.first { it.key == key }
+
+/** 單一來源：把 MEDDIC 代號（V2 短碼或英文 key）轉成畫面上的欄位名稱。 */
+internal fun meddicFacetName(key: String): String? =
+    (MEDDIC_ENGLISH_KEYS[key] ?: key).let { normalized -> MeddicFacets.firstOrNull { it.key == normalized }?.name }
 
 internal fun MeddicState.label(): String = when (this) {
     MeddicState.GAP -> "缺口"

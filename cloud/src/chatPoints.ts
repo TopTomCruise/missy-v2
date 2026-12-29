@@ -9,6 +9,8 @@ import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
 
 export const MAX_CHAT_POINTS = 6;
+/** 問進度（票 #540）：三句內答完。 */
+export const MAX_PROGRESS_POINTS = 3;
 const MAX_POINT_SOURCES = 4;
 const MAX_POINT_CHARS = 200;
 
@@ -28,7 +30,7 @@ export const HISTORY_KIND_LABELS: Readonly<Record<ChatHistoryKind, string>> = {
   update: "更新狀況",
   fact: "案情",
   pending: "待查",
-  meddic: "小蛇卡",
+  meddic: "MEDDIC",
   todo: "待辦",
   deal: "商機",
 };
@@ -73,6 +75,7 @@ export function sourcedPoints(
   live: ReadonlyMap<string, ChatHistoryEntry>,
   context: ChatContext,
   actions: readonly ChatPlannedAction[],
+  maxPoints = MAX_CHAT_POINTS,
 ): ChatAnswerPoint[] {
   const names = context.brands.map((brand) => brand.displayName);
   const seen = new Set<string>();
@@ -91,12 +94,13 @@ export function sourcedPoints(
       seen.add(text);
       return [{ text, sources }];
     })
-    .slice(0, MAX_CHAT_POINTS);
+    .slice(0, maxPoints);
 }
 
-/** 舊手機：出處寫成「12月18日 往來紀錄」。 */
+/** 舊手機：出處寫成「12月18日 往來紀錄」；MEDDIC 優先用欄位名稱。 */
 export function sourceLabel(source: ChatHistoryEntry): string {
   const [, month, day] = source.date.split("-").map(Number);
   const date = month === undefined || day === undefined ? "" : `${month}月${day}日 `;
-  return `${date}${HISTORY_KIND_LABELS[source.kind]}`;
+  const kind = source.kind === "meddic" && source.facetLabel ? source.facetLabel : HISTORY_KIND_LABELS[source.kind];
+  return `${date}${kind}`;
 }
