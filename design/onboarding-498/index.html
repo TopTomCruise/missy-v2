@@ -440,13 +440,63 @@ body.shot .page-head, body.shot .ctrl, body.shot .side, body.shot .flow-rail, bo
 body.shot .layout { display: block; height: 100%; }
 body.shot .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
 body.shot .sbar { height: 28px; padding: 0 24px; }
+
+/* ==========================================================================
+   新流程（票 #498 重排）：一頁問卷、首頁示範、真客戶
+   ========================================================================== */
+.q-hero { padding: 16px 8px 8px; gap: 8px; }
+.q-hero .onboard-q { font-size: calc(18px * var(--k)); line-height: 1.44; }
+.q-record-all { margin-bottom: 12px; }
+.q-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 16px; margin-bottom: 16px; }
+.q-field { display: grid; gap: 8px; }
+.q-field + .q-field { border-top: 1px solid var(--border-subtle); padding-top: 16px; }
+.q-label { display: block; }
+.q-row { display: flex; align-items: center; gap: 8px; }
+.q-row .input-box { flex: 1; min-width: 0; }
+.q-mic { background: var(--sunken); width: 48px; height: 48px; border-radius: 24px; }
+.q-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.q-option { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; border-radius: 16px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; color: var(--ink); cursor: pointer; position: relative; transition: transform 160ms var(--ease-enter), border-color 160ms, background-color 160ms; }
+.q-option::after { content: ""; position: absolute; inset: -2px; }
+.q-option:active { transform: scale(0.97); }
+.q-option.on { border-color: var(--ink); background: var(--raised); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
+.q-option.on svg.i { color: var(--ink); }
+.q-url-btn { flex: none; }
+.inline-status { display: flex; gap: 12px; align-items: flex-start; background: var(--canvas); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px; }
+.inline-status .ico-circle { width: 32px; height: 32px; background: var(--raised); }
+.inline-status .row-btns { margin-top: 8px; }
+.partial-note { margin-bottom: 12px; }
+.summary-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; background: var(--raised-glass); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; cursor: pointer; text-align: left; color: var(--ink); position: relative; transition: transform 160ms var(--ease-enter); }
+.summary-line:active { transform: scale(0.985); }
+.summary-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
+.summary-line .t-body { flex: 1; min-width: 0; }
+.coach { background: var(--raised); border: 1.5px solid var(--border-strong); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; margin-bottom: 12px; }
+.coach-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chip-demo { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.55); }
+.demo-card { border: 1.5px solid rgba(115,86,0,0.55); }
+.demo-note { background: var(--hl-tint); border: 1px solid rgba(115,86,0,0.45); border-radius: 16px; padding: 12px 16px; display: grid; gap: 8px; margin-bottom: 12px; }
+.home-empty-hint { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; justify-items: center; gap: 8px; text-align: center; margin-bottom: 12px; }
+.home-empty-hint .missy-wrap { justify-self: center; }
+.deal-head { margin-bottom: 12px; }
+.deal-sec { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 8px; margin-bottom: 12px; }
+.deal-sec h2 { margin: 0; }
+.deal-kv { display: grid; gap: 8px; }
+.deal-sec .fact-row:first-child { padding-top: 0; }
+.deal-sec .fact-row:last-child { padding-bottom: 0; }
+.brand-row .chip-demo { flex: none; }
+body.rm .q-option, body.rm .summary-line { transition: none !important; }
+body.rm .q-option:active, body.rm .summary-line:active { transform: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .q-option, .summary-line { transition: none !important; }
+  .q-option:active, .summary-line:active { transform: none !important; }
+}
+
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 第一次使用 — 互動示意稿（票 #498）</h1>
-    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力／鼎廚餐飲設備、山嵐 AI／晴禾餐飲／青杉智能／大熊火鍋，網域只到 example）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2 元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。第一次使用主線：第一次開啟 → 錄音（收音／整理同頁）→ 聽懂＋例子＋換你 → 換你錄音（收音／整理同頁）→ 成果＋約定 → 首頁，不含系統權限視窗共 6 個畫面；窄螢幕（≤980px）直接滿版 App，人物／字級／重來收在右側「工具」小按鈕，說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
+    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力／鼎廚餐飲設備；示範假客戶：山嵐 AI／晴禾餐飲／晨光商行，皆非真實公司；網域只到 example）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2 元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。新流程只有三段：<b>一頁填完</b>（公司、賣什麼、最常追哪類客戶、公司資料同頁，可說可打，可一次講完或先跳過，讀網址／讀檔原地顯示不擋）→ <b>做完直接進首頁</b>（一行摘要可點開改）→ <b>首頁開始 4 步示範</b>（示範假客戶在下一步加入待辦 → 品牌 → 商機頁 → 點中間 Missy 說第一個真客戶；每張示範卡標「示範」，結束示範或真客戶進來後假資料全部消失；全跳過也有通用假客戶）。窄螢幕（≤980px）直接滿版 App（100dvh），人物／字級／重來收在右上狀態列「工具」小按鈕（68×48），說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -520,6 +570,7 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
   <p class="inline-hint">示意稿工具，不屬於 App 畫面；人物、字級與重來都在這裡。</p>
 </section>
 <script>
+
 /* ==========================================================================
    helpers
    ========================================================================== */
@@ -663,41 +714,65 @@ const PEOPLE = {
 const P = () => PEOPLE[S.persona];
 const DEFAULT_TIME = '明早 8:30';
 
+
+/* ==========================================================================
+   新流程（票 #498）：一頁填完 → 首頁示範 → 真客戶
+   ========================================================================== */
+function hasProfile(pr) {
+  return !!(pr && (String(pr.company || '').trim() || String(pr.sells || '').trim() || String(pr.target || '').trim()));
+}
+function profileOfPersona(p) {
+  return { company: p.company, sells: p.sells, target: p.target };
+}
+function targetPhrase(target) {
+  const t = String(target || '');
+  if (!t) return '';
+  return '最常追' + (/^[A-Za-z0-9]/.test(t) ? ' ' : '') + t;
+}
+function summaryText() {
+  const pr = S.profile || {};
+  const parts = [];
+  if (pr.company && pr.company.trim()) parts.push(`你在${pr.company.trim()}`);
+  if (pr.sells && pr.sells.trim()) parts.push(pr.sells.trim());
+  if (pr.target && pr.target.trim()) parts.push(targetPhrase(pr.target.trim()));
+  if (!parts.length) return '還沒填公司資料，點一下可以補。';
+  return `Missy 記住：${parts.join('，')}。`;
+}
+
 /* ==========================================================================
    狀態
    ========================================================================== */
 function fresh(personaId) {
   return {
-    id: 'O1', persona: personaId || (params.get('persona') === 'food' ? 'food' : 'gpu'),
+    id: 'Q', persona: personaId || (params.get('persona') === 'food' ? 'food' : 'gpu'),
     k: params.get('k') === '1.3' ? 1.3 : 1,
     rm: params.get('rm') === '1',
     mic: 'unknown', notif: 'unknown',
-    q1mode: 'full', q2target: null, q1Input: '', urlInput: '', pickedFile: '', fileFail: 'big',
-    selfTyped: false, selfInput: '', selfQuote: '', selfHasTime: null, inlineProcessing: false,
-    selfCard: null, lastDeleted: null,
-    reminderTime: DEFAULT_TIME, reminderSkipped: false,
-    featureDone: {}, featureArtifacts: [], featureDismissed: false, lastFeature: null,
-    companyPromptDismissed: false,
-    profileDone: false, profileRead: null, bgRead: null, bgType: null,
-    returnTo: 'O1_ok', settingsReturn: 'O7_home', profileReturn: 'O7_home',
-    detailKey: null, returnFromDetail: 'O7_home',
-    landing: false, banner: true,
-    recPhase: 'recording', recTarget: 'q1', recReturn: 'O1',
-    focusSelfInput: false,
-    snack: null
+    profile: { company: '', sells: '', target: '' },
+    qPartial: false, qFocus: null, qSkip: false,
+    urlInput: '', urlStatus: null,
+    pickedFile: '', fileStatus: null, fileFail: 'big',
+    recPhase: 'recording', recOrigin: 'Q', recScope: 'all', recField: 'company',
+    demo: null, demoPending: null,
+    selfCard: null, typed: false, captureInput: '', captureText: '', captureTyped: false,
+    captureReturn: 'Home_empty', inlineProcessing: false,
+    editDraft: null, editReturn: 'Home_empty',
+    settingsReturn: 'Home_empty', micReturn: 'Q', micSheet: false,
+    featureDone: {}, featureArtifacts: [], featureDismissed: false,
+    snack: null, landing: false
   };
 }
 let S = fresh();
 let screenEl = null;
 let timers = [];
-let snackTimer = null, recTick = null, landTimer = null;
+let snackTimer = null, recTick = null;
 function clearTimers() {
   timers.forEach(clearTimeout); timers = [];
   if (recTick) { clearInterval(recTick); recTick = null; }
-  if (landTimer) { clearTimeout(landTimer); landTimer = null; }
 }
 function snackOn(msg, undo, ms = 4000) { S.snack = { msg, undo: undo || null, ms }; }
 function escapeRe(v) { return String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
 function understandSelf(text, personaId) {
   const p = PEOPLE[personaId] || PEOPLE.gpu;
   const raw = String(text || '');
@@ -750,15 +825,69 @@ function makeSelfCardFor(info, personaId, opts = {}) {
     key: 'self', customer, mono, monoCls: p.self.monoCls,
     contact: info.contact || '',
     nextShort: info.nextFull, nextFull: info.nextFull, todo: info.todo,
-    when: opts.when != null ? opts.when : (info.hasTime ? info.time : (opts.suggestedTime || DEFAULT_TIME)),
+    when: opts.when != null ? opts.when : (info.hasTime ? info.time : ''),
     reminder: opts.reminder !== undefined ? !!opts.reminder : !!info.hasTime,
     quote: opts.quote || '', source: opts.source || 'record'
   };
 }
-function makeSelfCard(opts = {}) {
-  const p = P();
-  const info = opts.info || understandSelf(opts.text || p.self.sentence, p.id);
-  return makeSelfCardFor(info, p.id, opts);
+function makeRealCard(pid, text, typed) {
+  const info = understandSelf(text, pid);
+  return makeSelfCardFor(info, pid, {
+    reminder: info.hasTime,
+    quote: typed ? text : '',
+    source: typed ? 'typed' : 'record',
+    when: info.hasTime ? info.time : ''
+  });
+}
+
+/* ---------- 假客戶（示範用；不用真實公司名） ---------- */
+const DEMO_TEMPLATES = {
+  gpu: {
+    customer: '山嵐 AI', mono: '山', monoCls: 'b1', contact: '林經理',
+    nextStep: '回覆 8 張 H100 測試機報價', stage: '提案', closeDate: '下個月',
+    todo: '準備 8 張 H100 測試機報價給林經理',
+    timeline: ['第一次通話：確認測試機需求', '下週：回覆測試機報價'],
+    meddic: { metrics: '8 張 H100 測試機', buyer: '林經理', criteria: '待補', process: '待補', pain: '待補', champion: '待補', competition: '待補' },
+    concerns: ['測試機數量與交期', '預算待確認'],
+    contacts: '林經理 · 主要聯絡人'
+  },
+  food: {
+    customer: '晴禾餐飲', mono: '晴', monoCls: 'b2', contact: '陳店長',
+    nextStep: '送烤箱試用機並確認安裝時間', stage: '提案', closeDate: '下個月',
+    todo: '安排烤箱試用機給陳店長',
+    timeline: ['第一次通話：確認烤箱與排煙需求', '下週：送試用機'],
+    meddic: { metrics: '烤箱試用機', buyer: '陳店長', criteria: '待補', process: '待補', pain: '待補', champion: '待補', competition: '待補' },
+    concerns: ['開幕前安裝', '排煙需求'],
+    contacts: '陳店長 · 主要聯絡人'
+  },
+  generic: {
+    customer: '晨光商行', mono: '晨', monoCls: 'b3', contact: '王老闆',
+    nextStep: '約時間介紹產品', stage: '初步接觸', closeDate: '下個月',
+    todo: '打電話給王老闆',
+    timeline: ['第一次通話：了解目前需求', '下一步：約時間介紹'],
+    meddic: { metrics: '待補', buyer: '王老闆', criteria: '待補', process: '待補', pain: '待補', champion: '待補', competition: '待補' },
+    concerns: ['待補'],
+    contacts: '王老闆 · 主要聯絡人'
+  }
+};
+function demoKind(pid, generic, profile) {
+  if (generic || !hasProfile(profile)) return 'generic';
+  const txt = `${profile.company} ${profile.sells} ${profile.target}`;
+  if (/餐飲|烤箱|廚房|設備|排煙/.test(txt) || (pid === 'food' && !/GPU|伺服器|算力|AI/.test(txt))) return 'food';
+  if (/GPU|伺服器|算力|AI|新創|實驗室/.test(txt) || pid === 'gpu') return 'gpu';
+  return 'generic';
+}
+function makeDemo(pid, generic, profile) {
+  const kind = demoKind(pid, generic, profile);
+  const t = DEMO_TEMPLATES[kind];
+  return {
+    active: true, isDemo: true, counted: false, notify: false, email: false,
+    kind, step: 1, paused: false, todoAdded: false,
+    customer: t.customer, mono: t.mono, monoCls: t.monoCls, contact: t.contact,
+    nextStep: t.nextStep, stage: t.stage, closeDate: t.closeDate, todo: t.todo,
+    timeline: t.timeline.slice(), meddic: { ...t.meddic }, concerns: t.concerns.slice(),
+    contacts: t.contacts
+  };
 }
 
 function preset(id, personaId) {
@@ -766,88 +895,63 @@ function preset(id, personaId) {
   const n = fresh(p.id);
   n.id = id;
   const parsed = understandSelf(p.self.sentence, p.id);
-  n.reminderTime = parsed.hasTime ? parsed.time : DEFAULT_TIME;
-  const selfCard = (opts = {}) => makeSelfCardFor(parsed, p.id, { ...opts });
+  const realCard = (opts = {}) => makeSelfCardFor(parsed, p.id, { reminder: parsed.hasTime, when: parsed.hasTime ? parsed.time : '', quote: '', source: 'record', ...opts });
   switch (id) {
-    case 'O1':
+    case 'Q':
       break;
-    case 'O1_text':
-      n.q1Input = ''; break;
-    case 'O1_url':
-    case 'O1_url_reading':
-    case 'O1_url_slow':
-    case 'O1_url_fail':
-      n.urlInput = p.siteUrl; break;
-    case 'O1_file':
-    case 'O1_file_reading':
-    case 'O1_file_fail':
-      n.pickedFile = p.files[0].name; n.fileFail = 'big'; break;
-    case 'O1_mic_perm':
-      n.mic = 'unknown'; break;
-    case 'O1_denied_mic':
-      n.mic = 'denied'; break;
-    case 'O1_recording':
-      n.mic = 'granted'; n.recPhase = 'recording'; n.recTarget = 'q1'; break;
-    case 'O1_unclear':
+    case 'Q_partial':
+      n.profile = { company: p.company, sells: '', target: '' };
+      n.qPartial = true; break;
+    case 'Q_url_reading':
+    case 'Q_url_slow':
+    case 'Q_url_fail':
+      n.profile = profileOfPersona(p); n.urlInput = p.siteUrl;
+      n.urlStatus = id === 'Q_url_reading' ? 'reading' : id === 'Q_url_slow' ? 'slow' : 'failed';
       break;
-    case 'O1_ok':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; break;
-    case 'Q2':
-      n.q1mode = 'short'; n.mic = 'granted'; n.q2target = ''; break;
-    case 'O4':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; break;
-    case 'O4_mic_perm':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'unknown'; n.recReturn = 'O1_ok'; break;
-    case 'O4_denied_mic':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'denied'; n.recReturn = 'O1_ok'; break;
-    case 'O4_recording':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
-      n.recPhase = 'recording'; n.recTarget = 'self'; n.recReturn = 'O1_ok';
-      n.selfHasTime = parsed.hasTime; break;
-    case 'O4_unclear':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.recReturn = 'O1_ok'; n.selfHasTime = parsed.hasTime; break;
-    case 'O4_offline':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
-      n.selfTyped = true; n.selfInput = p.self.chip; n.selfQuote = p.self.chip;
-      n.selfHasTime = understandSelf(p.self.chip, p.id).hasTime; break;
-    case 'O5':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
-      n.notif = parsed.hasTime ? 'granted' : 'unknown';
-      n.selfCard = selfCard({ reminder: parsed.hasTime, quote: '' });
-      n.snack = { msg: `已記下${n.selfCard.customer}${parsed.hasTime ? '與提醒' : ''}`, undo: 'undoSelf', ms: 4000 };
-      break;
-    case 'O5_time':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'granted';
-      n.selfCard = selfCard({ reminder: parsed.hasTime, quote: '' });
-      break;
-    case 'O5_notif_perm':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'unknown';
-      n.selfCard = selfCard({ reminder: true, quote: '' });
-      n.snack = { msg: `已記下${n.selfCard.customer}與提醒`, undo: 'undoSelf', ms: 4000 };
-      break;
-    case 'O7_home':
-    case 'O7_detail':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'granted';
-      n.selfCard = selfCard({ reminder: true, quote: '' });
-      if (id === 'O7_detail') { n.detailKey = 'self'; n.returnFromDetail = 'O7_home'; }
-      break;
-    case 'O7_denied_home':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'denied';
-      n.selfCard = selfCard({ reminder: true, quote: '' }); break;
-    case 'Home_skip':
-      n.profileDone = false; n.notif = 'unknown'; break;
-    case 'NextMorning':
-    case 'NextMorning_done':
-      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'granted';
-      n.selfCard = selfCard({ reminder: true, quote: '' });
-      n.companyPromptDismissed = true; break;
+    case 'Q_file':
+      n.profile = profileOfPersona(p); break;
+    case 'Q_file_reading':
+      n.profile = profileOfPersona(p); n.pickedFile = p.files[0].name; n.fileStatus = 'reading'; break;
+    case 'Q_file_fail':
+      n.profile = profileOfPersona(p); n.pickedFile = p.files[0].name; n.fileStatus = 'failed'; n.fileFail = 'big'; break;
+    case 'Q_recording':
+      n.profile = profileOfPersona(p); n.mic = 'granted'; n.recOrigin = 'Q'; n.recScope = 'all'; break;
+    case 'Mic_perm':
+      n.mic = 'unknown'; n.micSheet = true; n.micReturn = 'Q'; break;
+    case 'Mic_denied':
+      n.mic = 'denied'; n.micReturn = 'Q'; break;
+    case 'Home_demo1':
+    case 'Home_demo2':
+      n.profile = profileOfPersona(p); n.demo = makeDemo(p.id, false, n.profile); n.demo.step = id === 'Home_demo1' ? 1 : 2;
+      n.demo.todoAdded = id === 'Home_demo2'; break;
+    case 'Demo_slow':
+      n.profile = profileOfPersona(p); n.demoPending = 'slow'; break;
+    case 'Demo_fail':
+      n.profile = profileOfPersona(p); n.demoPending = 'fail'; break;
+    case 'Demo_resume':
+      n.profile = profileOfPersona(p); n.demo = makeDemo(p.id, false, n.profile); n.demo.step = 2; n.demo.paused = true; n.demo.todoAdded = true; break;
+    case 'Brands_demo':
+      n.profile = profileOfPersona(p); n.demo = makeDemo(p.id, false, n.profile); n.demo.step = 3; break;
+    case 'Deal_demo':
+      n.profile = profileOfPersona(p); n.demo = makeDemo(p.id, false, n.profile); n.demo.step = 4; break;
+    case 'Home_empty':
+      n.profile = profileOfPersona(p); break;
+    case 'Home_real':
+      n.profile = profileOfPersona(p); n.selfCard = realCard(); n.notif = 'unknown'; break;
+    case 'Home_edit':
+      n.profile = profileOfPersona(p); n.editDraft = profileOfPersona(p); n.editReturn = 'Home_empty'; break;
+    case 'Capture':
+      n.profile = profileOfPersona(p); n.captureReturn = 'Home_empty'; break;
+    case 'Capture_recording':
+      n.profile = profileOfPersona(p); n.mic = 'granted'; n.recOrigin = 'Capture'; n.recScope = 'real'; break;
+    case 'Notif_perm':
+      n.profile = profileOfPersona(p); n.selfCard = realCard(); n.notif = 'unknown'; break;
     case 'Brands':
-      n.profileDone = true; n.q2target = p.target; n.notif = 'granted';
-      n.selfCard = selfCard({ reminder: true, quote: '' }); break;
-    case 'Profile':
-      n.profileDone = true; n.q2target = p.target; n.profileReturn = 'O7_home'; break;
+      n.profile = profileOfPersona(p); n.selfCard = realCard(); n.notif = 'granted'; break;
+    case 'Deal_real':
+      n.profile = profileOfPersona(p); n.selfCard = realCard(); n.notif = 'granted'; break;
     case 'Settings':
-      n.profileDone = true; n.q2target = p.target; n.settingsReturn = 'O7_home'; break;
+      n.profile = profileOfPersona(p); n.settingsReturn = 'Home_empty'; n.mic = 'granted'; n.notif = 'granted'; break;
     case 'Startup':
     case 'Startup_failed':
       break;
@@ -856,50 +960,44 @@ function preset(id, personaId) {
 }
 
 /* ==========================================================================
-   狀態清單（右側導覽與表格的單一來源）
+   狀態清單
    ========================================================================== */
-const GROUPS = { a: '第一次開啟', b: '換你試、成果與約定', c: '首頁與隔天', d: '其他' };
+const GROUPS = { a: '一、一頁填完', b: '二、首頁示範', c: '三、真客戶與品牌', d: '其他' };
 const STATES = [
-  { id: 'Startup', g: 'a', name: '開啟中', enter: '第一次打開 App', shows: 'Missy 與「正在打開 Missy…」，沿用 MissyStartupContent', acts: '自動進第一題' },
-  { id: 'Startup_failed', g: 'a', name: '開啟失敗', enter: '載入失敗', shows: '「打不開。檢查網路後再試一次。」＋底部再試一次', acts: '再試一次→開啟中' },
-  { id: 'O1', g: 'a', name: '第一次開啟（Q1）', enter: '第一次打開', shows: 'Missy 問「你在哪家公司、賣什麼？」；底部固定主鈕：按一下用說的（紅）、打字、貼網址、傳檔案、先跳過', acts: '按錄音才要麥克風；四種輸入都能跳過' },
-  { id: 'O1_text', g: 'a', name: 'Q1・打字', enter: '按「打字」', shows: '輸入框＋底部送出；提示可一起說公司、賣什麼、追哪類客戶', acts: '送出→Q1 錄音整理流程（不經錄音直接聽懂）；可先跳過' },
-  { id: 'O1_url', g: 'a', name: 'Q1・貼網址', enter: '按「貼網址」', shows: '網址欄（預填虛構官網）＋底部讀官網', acts: '讀官網→讀取中；可改傳公司簡介' },
-  { id: 'O1_url_reading', g: 'a', name: '讀網址中', enter: '送出官網', shows: '官網來源列、靜態骨架、先開始；不擋其他功能', acts: '先開始→O1_ok（背景讀）；1.6 秒後轉很慢' },
-  { id: 'O1_url_slow', g: 'a', name: '讀網址很慢', enter: '讀超過幾秒', shows: '「官網讀得比較慢」＋先開始／不等了／改傳／先跳過', acts: '先開始→O1_ok（背景讀 chip）；不等了→O1_ok' },
-  { id: 'O1_url_fail', g: 'a', name: '網址讀不到', enter: '官網抓取失敗', shows: '沿用 CompanyProfileScreens：官網讀不到。可以改給公司簡介，或稍後再試。', acts: '再試一次／傳公司簡介／先跳過' },
-  { id: 'O1_file', g: 'a', name: '傳檔案（選檔）', enter: '按「傳檔案」', shows: '底部面板：PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下；六個虛構檔案', acts: '選檔→讀檔中' },
-  { id: 'O1_file_reading', g: 'a', name: '讀檔中', enter: '選了檔案', shows: '檔案來源列、正在讀、靜態骨架、先開始', acts: '讀完→O1_ok 補齊公司資料；先開始→背景讀' },
-  { id: 'O1_file_fail', g: 'a', name: '檔案失敗', enter: '選到超過 50MB／有密碼／壞掉的檔案', shows: '三種原因：超過 50MB、有密碼、檔案壞掉；失敗只說這三種', acts: '外殼切換三種原因；重選檔案／改貼官網／先跳過' },
-  { id: 'O1_mic_perm', g: 'a', name: '麥克風權限', enter: '在 Q1 按錄音', shows: '底部面板「要用麥克風／要錄你說話，需要麥克風。」（系統權限視窗，不計入畫面）', acts: '開啟→O1_recording／O1_recording；先不要→O1_denied_mic' },
-  { id: 'O1_denied_mic', g: 'a', name: '拒絕麥克風', enter: '權限面板按先不要', shows: '「麥克風沒開。用打字的也可以。」底部打字＋去系統設定', acts: '打字／去系統設定；不重複跳系統視窗' },
-  { id: 'O1_recording', g: 'a', name: 'Q1 錄音（收音／整理同頁）', enter: 'Q1 允許麥克風', shows: '深色錄音畫面：波形、計時、可以說什麼的提示、收音中揭露；不逐字顯示。按說完了同頁轉「正在聽懂…」波形收成卡片動效', acts: '說完了→同頁整理→O1_ok（只講公司→Q2）；取消回 O1' },
-  { id: 'O1_unclear', g: 'a', name: 'Q1 聽不清楚', enter: '收音聽不清楚', shows: '「我沒聽清楚。再說一次，或改用打字的。」不列虛構人物公司；底部再說一次／打字', acts: '再說一次→錄音；打字→O1_text' },
-  { id: 'O1_ok', g: 'a', name: '聽懂＋例子＋換你（合併頁）', enter: 'Q1 整理完成', shows: 'Missy 理解的內容＋只示範的例子卡（不存首頁、不設提醒）＋一個可按建議句（chip）＋中性 placeholder 輸入框＋底部錄音主鈕；412×915 100% 不用捲', acts: '按建議句填入／打字送出／按錄音→O4_mic_perm 或 O4_recording；例子不會存成資料' },
-  { id: 'Q2', g: 'a', name: '第二題（只講公司）', enter: 'Q1 只講公司（外殼可切）', shows: '「你最常追哪類客戶？」三個人物專屬可按選項＋底部先跳過', acts: '選→O1_ok；先跳過→O1_ok（追的客戶顯示還沒填）' },
-  { id: 'O4', g: 'b', name: '記一件事（跳過後直接說）', enter: '全部跳過的首頁按錄音或打字', shows: '不問公司資料，直接說客戶與下一步；Missy 一句＋一個可按建議句（chip）＋底部輸入與錄音主鈕', acts: '打字送出→同頁整理→O5；按錄音→O4_mic_perm 或 O4_recording' },
-  { id: 'O4_mic_perm', g: 'b', name: '麥克風權限（換你）', enter: '尚未允許麥克風時按錄音', shows: '底部面板「要用麥克風」（系統權限視窗）；底下是可開始的頁面', acts: '開啟→O4_recording；先不要→O4_denied_mic' },
-  { id: 'O4_denied_mic', g: 'b', name: '拒絕麥克風（換你）', enter: '換你錄音時拒絕麥克風', shows: '「麥克風沒開。用打字的也可以。」底部打字＋去系統設定', acts: '打字→O1_ok／O4 聚焦輸入框；去系統設定' },
-  { id: 'O4_recording', g: 'b', name: '換你錄音（收音／整理同頁）', enter: 'O1_ok 或 O4 按錄音且已允許', shows: '深色錄音畫面：波形、計時、可以說什麼的提示；不逐字顯示。按說完了同頁轉「正在記下…」波形收成卡片動效', acts: '說完了→同頁整理→O5（有時間直接設提醒→必要時通知權限）；取消回上一頁' },
-  { id: 'O4_unclear', g: 'b', name: '聽不清楚（換你）', enter: '收音沒聽懂', shows: '「我沒聽懂。再說一次，或改用打字的。」不列虛構客戶；底部再說一次／打字', acts: '再說一次→錄音；打字→O1_ok／O4 聚焦輸入框' },
-  { id: 'O4_offline', g: 'b', name: '沒網路', enter: '送出時斷網', shows: '打字輸入的原句保留（錄音不留逐字稿）；如實說現在沒網路還沒記下；底部再試一次／先跳過', acts: '再試一次→O5；先跳過→首頁' },
-  { id: 'O5', g: 'b', name: '成果＋約定（合併頁）', enter: '換你說的整理完成', shows: '人物成果卡＋（有說時間）Missy 一句「記好了。…會提醒你。」與卡片提醒列（不重複綠色約好、不問要不要提醒）；沒說時間（怡君）才顯示標明 Missy 建議的明早 8:30 與好／改時間／不用提醒；打字原句可留、錄音不顯示逐字稿', acts: '好，提醒我／改時間／不用提醒／回首頁；4 秒復原；通知沒開如實顯示' },
-  { id: 'O5_time', g: 'b', name: '改提醒時間', enter: '按改時間', shows: '底部面板三個時間選項，變更後約定句子同步', acts: '選時間→回 O5；關閉→不變' },
-  { id: 'O5_notif_perm', g: 'b', name: '通知權限（設提醒）', enter: '設提醒且尚未問過通知（系統權限視窗）', shows: '底部面板「開啟通知／明早 8:30 才叫得到你。」底下是 O5 成果＋約定', acts: '開啟／先不要→回 O5；不再重複問' },
-  { id: 'O7_home', g: 'c', name: '首頁（成果留著）', enter: '成果頁按回首頁', shows: '天空、下一步、一句約定、只有使用者自己的成果卡、首頁三句還沒做過的介紹（寫信稿／準備下次見面要問什麼／記下剛談完內容錄音，都接著自己的客戶）、幫你做的、公司資料只提醒一次', acts: '信稿／見面問題→加成果＋4 秒復原；錄音→進 O4_recording；做過或收掉不再出現；點卡看全文；刪除可復原' },
-  { id: 'O7_denied_home', g: 'c', name: '首頁（通知沒開）', enter: '拒絕通知後回首頁', shows: '沿用 T1Home NotificationOffCard：「通知沒開／今天到期的事還是會出現在首頁」＋成果與首頁介紹仍在', acts: '去開啟通知→設定；其他同首頁' },
-  { id: 'O7_detail', g: 'c', name: '卡片全文', enter: '點首頁卡片或逐項處理', shows: '底部面板顯示客戶、下一步、提醒；打字輸入才顯示「你打的」原句，錄音不顯示逐字稿', acts: '刪除→首頁 4 秒復原；知道了→關閉' },
-  { id: 'Home_skip', g: 'c', name: '全部跳過的首頁', enter: 'Q1 按先跳過', shows: '不是空白首頁：現在錄一場（錄音主鈕＋打字）、今天的草稿一句現況、一次溫和提醒（有空再說你在賣什麼）', acts: '錄音或打字→O4 直接記客戶與下一步；好啊→Q1；先不用→不再問' },
-  { id: 'NextMorning', g: 'c', name: '隔天早上 8:30', enter: '隔天早上（預覽）', shows: '系統通知預覽＋首頁「8:30 了。打給…」＋今天要做卡片＋底部打完了／晚點再打', acts: '打完了→完成收據可復原；點通知收起' },
-  { id: 'NextMorning_done', g: 'c', name: '打完了', enter: '按打完了', shows: 'done.tint 完成收據（沿用 ReceiptRow）＋4 秒復原＋底部回首頁', acts: '復原→隔天早上；回首頁' },
-  { id: 'Brands', g: 'c', name: '品牌', enter: '底部導覽按品牌', shows: '剛剛記的客戶列在品牌清單；空時一句現況＋真能做的動作', acts: '點客戶→卡片全文；記下第一個客戶→Q1 或 O1_ok' },
-  { id: 'Profile', g: 'd', name: '認識你的公司', enter: '首頁按現在補或設定進入', shows: '沿用 CompanyProfileScreens：官網／公司簡介來源列＋欄位卡（產品、方案、案例、官網等），缺的寫「還沒補」', acts: '讀官網／傳檔案→讀取狀態（不擋）；返回' },
-  { id: 'Settings', g: 'd', name: '設定', enter: '首頁右上設定／去開啟通知或麥克風', shows: '麥克風、通知狀態與開啟按鈕；公司資料入口寫明缺什麼', acts: '開啟權限→狀態更新；看公司資料→Profile；返回' }
+  { id: 'Q', g: 'a', name: '一頁問卷', enter: '第一次打開', shows: '公司、賣什麼、最常追哪類客戶、公司資料（網址／檔案）全在同一頁；每題可打字或用說的，客戶類別另有可按選項；上方可按「一次用說的講完」，底部「開始使用」與「先跳過」', acts: '填寫／選選項／單題錄音／一次錄音講完／讀網址／傳檔案／開始使用→首頁示範；先跳過→通用假客戶示範' },
+  { id: 'Q_partial', g: 'a', name: '只聽懂一部分', enter: '一次錄音只聽懂部分欄位', shows: '同一頁問卷上方標明「只聽懂一部分」與聽到什麼，其他欄位可直接補或開始使用', acts: '補欄位／開始使用／先跳過' },
+  { id: 'Q_url_reading', g: 'a', name: '讀網址中（原地）', enter: '在問卷貼網址按讀網址', shows: '公司資料欄原地顯示官網正在讀、靜態骨架；其他題與底部按鈕照常可用', acts: '可繼續填、改網址、換傳檔案、直接開始使用' },
+  { id: 'Q_url_slow', g: 'a', name: '讀網址很慢（原地）', enter: '讀超過幾秒', shows: '原地顯示「官網讀得比較慢，可以先開始」與不等了；不擋任何欄位', acts: '不等了／改傳檔案／直接開始使用' },
+  { id: 'Q_url_fail', g: 'a', name: '網址讀不到（原地）', enter: '官網讀取失敗', shows: '原地顯示「官網讀不到。可以改傳檔案，或稍後再試」與再試一次', acts: '再試一次／改傳檔案／直接開始使用' },
+  { id: 'Q_file', g: 'a', name: '傳檔案（選檔面板）', enter: '在問卷按傳檔案', shows: '底部面板列六種虛構檔案（PDF、圖檔、CSV、XLSX、Word、PPTX，50MB 以下）', acts: '選檔→原地讀檔；關閉回問卷' },
+  { id: 'Q_file_reading', g: 'a', name: '讀檔中（原地）', enter: '選了檔案', shows: '公司資料欄原地顯示檔案正在讀與靜態骨架；其他題與底部按鈕照常可用', acts: '可繼續填、直接開始使用；模擬可切讀好／失敗' },
+  { id: 'Q_file_fail', g: 'a', name: '檔案失敗（原地）', enter: '超過 50MB／有密碼／壞掉', shows: '原地顯示失敗原因（三種）與重選檔案、改貼網址', acts: '重選檔案／改貼網址／照常開始使用' },
+  { id: 'Q_recording', g: 'a', name: '一次用說的講完（收音／整理同頁）', enter: '問卷按一次用說的講完或單題麥克風', shows: '深色錄音畫面：波形、計時、可以說什麼的提示、收音中揭露；不顯示逐字稿。按說完了同頁轉「正在聽懂…」', acts: '說完了→全部→直接進首頁示範；單題→填回該欄回問卷；取消回問卷；第一次按麥克風才問權限' },
+  { id: 'Mic_perm', g: 'a', name: '麥克風權限', enter: '第一次按麥克風', shows: '底部面板「要用麥克風／要錄你說話，需要麥克風。」（系統權限視窗）', acts: '開啟→開始錄音；先不要→Mic_denied' },
+  { id: 'Mic_denied', g: 'a', name: '拒絕麥克風', enter: '權限面板按先不要', shows: '「麥克風沒開。打字也可以。」底部打字與去系統設定；不重複跳視窗', acts: '打字→回原畫面輸入；去系統設定' },
+  { id: 'Home_demo1', g: 'b', name: '首頁示範 1/4', enter: '問卷按開始使用或說完了', shows: '一行摘要（點開可改）＋示範教練 1/4＋標「示範」的假客戶卡（下一步與加入待辦）；底部導覽中央 Missy', acts: '按加入待辦→2/4；隨時可按結束示範→假資料全部清空；點摘要可改' },
+  { id: 'Home_demo2', g: 'b', name: '首頁示範 2/4', enter: '按加入待辦', shows: '假客戶卡多一行待辦（仍標示範）＋教練 2/4 指向下方品牌', acts: '點品牌→3/4；結束示範；點摘要可改' },
+  { id: 'Brands_demo', g: 'b', name: '品牌示範 3/4', enter: 'Home_demo2 點品牌', shows: '品牌清單只有標「示範」的假客戶列，不顯示家數、不算數量＋教練 3/4', acts: '點假客戶列→4/4；結束示範；底部導覽' },
+  { id: 'Deal_demo', g: 'b', name: '商機示範 4/4', enter: '點假客戶列', shows: '假商機頁標「示範」，七段依序：名稱、階段與預期成交日、待辦、往來、MEDDIC、客戶在意的事、聯絡人＋教練 4/4 指出點中間 Missy 說真客戶', acts: '點中間 Missy→Capture；結束示範；返回品牌' },
+  { id: 'Demo_slow', g: 'b', name: '產生示範很慢', enter: '開始使用後生成較慢', shows: '首頁上方顯示「示範客戶還在生成…」骨架與先用通用示範／先不用示範；摘要仍在', acts: '先用通用示範→Home_demo1（通用假客戶）；先不用示範→Home_empty；可等自動完成' },
+  { id: 'Demo_fail', g: 'b', name: '產生示範失敗', enter: '假客戶生成失敗', shows: '首頁顯示「示範客戶生成失敗」與再試一次／先用通用示範／先不用示範；不跳通知也不寄信', acts: '再試一次→Home_demo1；先用通用示範；先不用示範→Home_empty' },
+  { id: 'Demo_resume', g: 'b', name: '示範到一半離開再回來', enter: '示範中開設定再返回', shows: '首頁顯示「你回來了。示範還停在第 2 步」＋繼續示範／結束示範，假客戶卡仍標示範', acts: '繼續示範→回原本步驟（Home_demo2）；結束示範→清空假資料回 Home_empty' },
+  { id: 'Home_empty', g: 'b', name: '首頁（結束示範後）', enter: '按結束示範且還沒有真客戶', shows: '摘要仍在（沒填就寫還沒填，點開可改）；沒有假客戶、沒有任何「示範」字；一句提示點中間 Missy 說話，沒有用打字的膠囊', acts: '點中間 Missy→Capture 說第一個真客戶；點摘要可改；品牌顯示空狀態' },
+  { id: 'Home_edit', g: 'b', name: '改 Missy 記住的', enter: '點首頁摘要那一行', shows: '底部面板「Missy 記住的」：公司、賣什麼、最常追哪類客戶三個欄位（同音不同字可改）＋儲存', acts: '改欄位→儲存回首頁並更新摘要；先不改／關閉不改' },
+  { id: 'Home_real', g: 'c', name: '首頁（第一個真客戶）', enter: '在 Capture 說／打出真客戶', shows: '示範與假資料全部消失（首頁與品牌都沒有示範）；摘要一行仍可點開改；真客戶卡只寫原句說過的人名、日期、時間、數量；有提醒但通知未開顯示通知沒開卡', acts: '點卡看商機頁；點摘要改；點中間 Missy 再記；通知沒開可去開啟' },
+  { id: 'Brands', g: 'c', name: '品牌（真客戶或空）', enter: '底部導覽按品牌', shows: '有真客戶時只列真客戶（不顯示假資料、不算示範）；沒有客戶時顯示「還沒有品牌。」與記下第一個客戶', acts: '點真客戶→商機頁；空時點按鈕→Capture' },
+  { id: 'Deal_real', g: 'c', name: '商機頁（真客戶）', enter: '品牌點真客戶或首頁卡片', shows: '七段依序：名稱、階段與預期成交日、待辦、往來、MEDDIC、客戶在意的事、聯絡人；沒說的一律待補，沒有推進清單與假資料', acts: '返回；點中間 Missy 再說一位真客戶；底部導覽' },
+  { id: 'Capture', g: 'c', name: '跟 Missy 說真客戶', enter: '點底部中央 Missy', shows: '只有輸入框與按一下用說的（麥克風主鈕）；拿掉建議句小膠囊與用打字的小膠囊；不顯示任何示範資料', acts: '錄音→Capture_recording（不顯示逐字稿）；打字送出→整理後直接回首頁；返回原畫面' },
+  { id: 'Capture_recording', g: 'c', name: '真客戶錄音（收音／整理同頁）', enter: 'Capture 按麥克風且已允許', shows: '深色錄音畫面：波形、計時、可以說什麼的提示；不顯示逐字稿；整理中也不顯示逐字稿', acts: '說完了→整理完直接回首頁並清空全部示範；取消回 Capture' },
+  { id: 'Notif_perm', g: 'c', name: '通知權限（真客戶提醒）', enter: '真客戶有提醒且通知未開，按去開啟通知', shows: '底部面板「開啟通知／提醒時間才叫得到你。」；只有真客戶流程會出現，示範不會跳通知', acts: '開啟通知／先不要→回首頁真實客戶' },
+  { id: 'Settings', g: 'd', name: '設定', enter: '首頁右上設定', shows: '麥克風、通知狀態與開啟；公司資料入口（連到改摘要面板）；示範進行中返回時會回到「示範到一半離開再回來」', acts: '開啟權限／看公司資料／返回' },
+  { id: 'Startup', g: 'd', name: '開啟中（沿用）', enter: '第一次打開前', shows: 'Missy 與「正在打開 Missy…」＋靜態骨架（沿用）', acts: '自動進問卷' },
+  { id: 'Startup_failed', g: 'd', name: '開啟失敗（沿用）', enter: '載入失敗', shows: '「打不開。檢查網路後再試一次。」＋再試一次（沿用）', acts: '再試一次→開啟中' }
 ];
 const STATE = id => STATES.find(s => s.id === id) || STATES[0];
 
 /* ==========================================================================
-   共用畫面小元件（沿用 V0 MissyChat／V2 T1Home）
+   共用畫面小元件
    ========================================================================== */
 const sbar = (dark) => `<div class="sbar${dark ? ' dark' : ''}"><span class="tnum">9:41</span><span>82%</span></div>`;
 const statusChipHtml = () => `<button class="status-chip" data-act="toast" data-msg="待錄：有通話就會自動錄音（示意）" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>`;
@@ -933,53 +1031,6 @@ function bottomNav(active) {
     <button class="bnav-tab ${active === 'brands' ? 'on' : ''}" data-act="navBrands"><span class="np">${I.brands}</span><span>品牌</span></button>
   </nav>`;
 }
-function cardHtml(card, o = {}) {
-  const p = P();
-  return `<div class="card result-card ${o.cls || ''}">
-    <div class="card-head">
-      <span class="mono m40 ${card.monoCls}">${card.mono}</span>
-      <div class="grow">
-        <div class="t-meta">${esc(p.company)} · 客戶</div>
-        <div class="t-card">${esc(card.customer)}</div>
-      </div>
-    </div>
-    <div>
-      <div class="fact-row"><span class="fact-k t-lbl">下一步</span><span class="fact-v t-body">${no(card.nextFull)}</span></div>
-      ${card.reminder ? `<div class="fact-row"><span class="fact-k t-lbl">提醒</span><span class="fact-v t-body">${no(card.when + ' ' + card.todo)}</span></div>` : ''}
-    </div>
-    ${o.quote && card.quote ? `<div class="note-block"><div class="t-lbl">${esc(o.quoteLabel || '你打的')}</div><div class="note-text">「${esc(card.quote)}」</div></div>` : ''}
-    ${o.below || ''}
-  </div>`;
-}
-function bgChipHtml() {
-  const p = P();
-  const kind = S.bgType === 'file' ? '檔案' : '官網';
-  if (S.bgRead === 'done') {
-    return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-done">${I.checkSmall}${kind}讀好了：${esc(p.company)}</span><button class="pill sm" data-act="openProfile">看公司資料</button></div></div>`;
-  }
-  if (S.bgRead === 'failed') {
-    return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-hl">${kind}讀不到，先不擋你</span><button class="pill sm" data-act="bgRetry">再讀一次</button></div></div>`;
-  }
-  return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-sunk">${I.doc}${kind}還在讀，不擋你</span></div></div>`;
-}
-function exampleCardHtml() {
-  const p = P(); const ex = p.example;
-  return `<div class="card example-card">
-    <div class="card-head">
-      <span class="mono m40 ${ex.monoCls}">${ex.mono}</span>
-      <div class="grow"><div class="chip-row"><span class="chip chip-sunk">例子・只示範</span></div><div class="t-card">${esc(ex.customer)}</div></div>
-    </div>
-    <div>
-      <div class="fact-row"><span class="fact-k t-lbl">下一步</span><span class="fact-v t-body">${no(ex.nextFull)}</span></div>
-      <div class="fact-row"><span class="fact-k t-lbl">會提醒</span><span class="fact-v t-body">${no(`${DEFAULT_TIME} 提醒你${ex.reminderText}`)}</span></div>
-    </div>
-    <div class="t-meta">只示範：不會存進首頁、不設提醒。</div>
-  </div>`;
-}
-
-/* ==========================================================================
-   錄音／權限小元件
-   ========================================================================== */
 function micPermSheet() {
   return `<div class="sheet-scrim"></div>
   <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="要用麥克風">
@@ -995,12 +1046,12 @@ function micPermSheet() {
   </section>`;
 }
 function notifPermSheet(time) {
-  return `<div class="sheet-scrim"></div>
+  return `<div class="sheet-scrim" data-act="notifDeny"></div>
   <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="開啟通知">
     <div class="sheet-handle"></div>
     <div class="sheet-body" style="padding-top:20px">
       <div class="perm-icon">${I.bell}</div>
-      <div><h4 class="t-card" style="margin:0 0 4px">開啟通知</h4><p class="t-body" style="margin:0">${no(time)} 才叫得到你。</p></div>
+      <div><h4 class="t-card" style="margin:0 0 4px">開啟通知</h4><p class="t-body" style="margin:0">${no(time || '')} 才叫得到你。</p></div>
       <div class="sheet-acts">
         <button class="pill ink lg full" data-act="notifAllow">開啟通知</button>
         <button class="pill lg full" data-act="notifDeny">先不要</button>
@@ -1008,30 +1059,121 @@ function notifPermSheet(time) {
     </div>
   </section>`;
 }
-function composerHtml() {
+function fileSheetHtml() {
   const p = P();
-  if (S.inlineProcessing) {
-    return `<div class="composer"><div class="inline-processing"><div class="missy-think">${missySvg(40, 'THINK')}</div><div><div class="t-row">正在記下…</div><div class="t-meta">把剛剛${S.selfTyped ? '打的' : '說的'}收成一張卡</div></div></div></div>`;
-  }
-  const val = S.selfInput || '';
-  const ready = !!val.trim();
-  return `<div class="composer ${ready ? 'has-text' : ''}" id="composer">
-    <div class="sugg-row"><button class="sugg-pill" data-act="fillSelf">${I.bulb}${esc(p.self.chip)}</button></div>
-    <div class="comp-row">
-      <input id="selfInput" class="comp-input" type="text" placeholder="想怎麼說都可以" value="${esc(val)}" autocomplete="off" aria-label="跟 Missy 說">
-      <button class="send-circle ${ready ? 'ready' : ''}" id="selfSend" data-act="sendSelf" aria-label="送出" ${ready ? '' : 'disabled'}>${I.send}</button>
+  return `<div class="sheet-scrim" data-act="closeFileSheet"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="傳公司資料">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>傳公司資料</h4><button class="ib" data-act="closeFileSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <p class="inline-hint" style="margin:0">PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下。</p>
+      <div>
+        ${p.files.map(f => `<button class="file-row" data-act="pickFile" data-file="${esc(f.name)}"><span class="doc-ico">${I.doc}</span><span class="grow"><span class="t-row">${esc(f.name)}</span><span class="t-meta">${esc(f.type)} · ${esc(f.size)}</span></span>${I.right}</button>`).join('')}
+      </div>
     </div>
-    <button class="pill rec lg full" data-act="recordSelf">${I.mic} 按一下，用說的</button>
+  </section>`;
+}
+function fileFailCopy() {
+  const k = S.fileFail || 'big';
+  if (k === 'password') return { title: '這個檔案有密碼', msg: '請解除密碼後再傳，或改貼網址。' };
+  if (k === 'broken') return { title: '這個檔案壞掉了', msg: '請換一份檔案再傳，或改貼網址。' };
+  return { title: '這個檔案超過 50MB', msg: '請改傳 50MB 以下的檔案，或改貼網址。' };
+}
+
+/* ==========================================================================
+   一、一頁填完
+   ========================================================================== */
+function qFieldHtml(label, id, key, placeholder, field) {
+  const val = S.profile[key] || '';
+  return `<div class="q-field">
+    <label class="q-label t-lbl" for="${id}">${esc(label)}</label>
+    <div class="q-row">
+      <input id="${id}" class="input-box" type="text" placeholder="${esc(placeholder)}" value="${esc(val)}" autocomplete="off" aria-label="${esc(label)}" data-qfield="${key}">
+      <button class="ib q-mic" type="button" data-act="recordField" data-field="${field}" aria-label="${esc(label)}用說的">${I.mic}</button>
+    </div>
   </div>`;
 }
-function renderRecording(target) {
+function qStatusHtml() {
+  let out = '';
+  if (S.urlStatus) {
+    if (S.urlStatus === 'reading') {
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">正在讀官網…</div><div class="t-meta">${esc(S.urlInput || P().site)}，先填其他題就好。</div><div class="skel-list"><span class="skel" style="width:78%"></span><span class="skel" style="width:54%"></span></div></div></div>`;
+    } else if (S.urlStatus === 'slow') {
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">官網讀得比較慢，可以先開始。</div><div class="t-meta">${esc(S.urlInput || P().site)}</div><div class="row-btns"><button class="pill sm" data-act="ignoreUrl">不等了</button></div></div></div>`;
+    } else if (S.urlStatus === 'failed') {
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.alert}</div><div class="grow"><div class="t-row">官網讀不到。可以改傳檔案，或稍後再試。</div><div class="t-meta">${esc(S.urlInput || P().site)}</div><div class="row-btns"><button class="pill sm" data-act="retryUrl">再試一次</button></div></div></div>`;
+    } else if (S.urlStatus === 'done') {
+      out += `<div class="chip-row"><span class="chip chip-done">${I.checkSmall}官網讀好了</span></div>`;
+    }
+  }
+  if (S.pickedFile && S.fileStatus) {
+    const name = S.pickedFile;
+    if (S.fileStatus === 'reading') {
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.doc}</div><div class="grow"><div class="t-row">正在讀 ${esc(name)}…</div><div class="t-meta">讀好會放進公司資料，不用等。</div><div class="skel-list"><span class="skel" style="width:70%"></span><span class="skel" style="width:46%"></span></div></div></div>`;
+    } else if (S.fileStatus === 'done') {
+      out += `<div class="chip-row"><span class="chip chip-done">${I.checkSmall}讀好了：${esc(name)}</span></div>`;
+    } else if (S.fileStatus === 'failed') {
+      const fail = fileFailCopy();
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.alert}</div><div class="grow"><div class="t-row">${esc(fail.title)}</div><div class="t-meta">${esc(fail.msg)}</div><div class="row-btns"><button class="pill sm" data-act="retryFile">重選檔案</button><button class="pill sm" data-act="focusUrl">改貼網址</button></div></div></div>`;
+    }
+  }
+  return out;
+}
+function renderQ() {
   const p = P();
-  const isQ1 = target === 'q1';
+  const partial = S.qPartial || S.id === 'Q_partial';
+  return `${sbar()}
+  <div class="sky-bg"></div>
+  ${topbar({ title: 'Missy', sub: true })}
+  <div class="pscr">
+    <div class="onboard-hero q-hero">
+      <div class="missy-wrap">${missySvg(64, 'IDLE')}</div>
+      <p class="onboard-q">先填一下你的公司資料。每一題都能用說的或打字，沒填也能開始。</p>
+    </div>
+    ${partial ? `<div class="alert-block partial-note" role="status"><span>${I.alert}</span><div class="grow"><div class="t-row">只聽懂一部分</div><div class="t-meta">聽到公司，其他還沒聽清楚。可以補上，或直接開始使用。</div></div></div>` : ''}
+    <button class="pill full q-record-all" type="button" data-act="recordAll">${I.mic} 一次用說的講完</button>
+    <div class="q-card">
+      ${qFieldHtml('公司', 'qCompany', 'company', '你在哪家公司', 'company')}
+      ${qFieldHtml('賣什麼', 'qSells', 'sells', '賣什麼、提供什麼服務', 'sells')}
+      <div class="q-field">
+        <label class="q-label t-lbl" for="qTarget">最常追哪類客戶</label>
+        <div class="q-row">
+          <input id="qTarget" class="input-box" type="text" placeholder="哪一類客戶" value="${esc(S.profile.target || '')}" autocomplete="off" aria-label="最常追哪類客戶" data-qfield="target">
+          <button class="ib q-mic" type="button" data-act="recordField" data-field="target" aria-label="最常追哪類客戶用說的">${I.mic}</button>
+        </div>
+        <div class="q-options">
+          ${p.q2Options.map(o => `<button type="button" class="q-option ${S.profile.target === o ? 'on' : ''}" data-act="pickTarget" data-val="${esc(o)}" aria-pressed="${S.profile.target === o}">${S.profile.target === o ? I.checkSmall : ''}${esc(o)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="q-field">
+        <div class="q-label t-lbl">公司資料</div>
+        <p class="inline-hint">貼網址或傳檔案，讀取時不擋其他題，也不擋開始使用。</p>
+        <div class="q-row">
+          <input id="qUrl" class="input-box" type="url" inputmode="url" placeholder="https://…" value="${esc(S.urlInput || '')}" autocomplete="off" aria-label="公司網址">
+          <button class="pill q-url-btn" type="button" data-act="readUrl">讀網址</button>
+        </div>
+        <button class="pill full" type="button" data-act="openFile">${I.upload} 傳檔案</button>
+        ${qStatusHtml()}
+      </div>
+    </div>
+  </div>
+  <div class="bottom-actions">
+    <button class="pill ink lg full" type="button" data-act="startUsing">開始使用</button>
+    <button class="pill lg full" type="button" data-act="skipAll">先跳過</button>
+  </div>
+  ${snackHtml(true)}
+  ${S.id === 'Q_file' ? fileSheetHtml() : ''}`;
+}
+function renderRecording(target) {
   const processing = S.recPhase === 'processing';
+  const hint = target === 'qall'
+    ? '可以說：公司、賣什麼、最常追哪類客戶。'
+    : target === 'qfield'
+      ? (S.recField === 'company' ? '可以說：你在哪家公司。' : S.recField === 'sells' ? '可以說：你在賣什麼。' : '可以說：你最常追哪類客戶。')
+      : '可以說：客戶、下一步、要提醒的時間。';
   if (!processing) {
     const heights = [22, 34, 48, 28, 56, 38, 60, 30, 44, 58, 32, 50, 26, 40, 54, 36, 24, 46];
     const bars = heights.map((h, i) => `<span style="height:${h}px;animation-delay:${(i * 70) % 500}ms"></span>`).join('');
-    const hint = isQ1 ? '可以說：你在哪家公司、賣什麼、追哪類客戶。' : '可以說：客戶、下一步、要提醒的時間。';
     return `<div class="rec-screen">
       ${sbar(true)}
       <div class="rec-top">
@@ -1051,12 +1193,7 @@ function renderRecording(target) {
       </div>
     </div>`;
   }
-  const title = isQ1 ? '正在聽懂…' : '正在記下…';
-  const procInfo = isQ1 ? null : understandSelf(p.self.sentence, p.id);
-  const cardTitle = isQ1 ? p.company : procInfo.customer;
-  const cardSub = isQ1 ? p.sells : procInfo.nextFull;
-  const cardMono = isQ1 ? p.mono : (procInfo.customer !== '待補' ? procInfo.customer.charAt(0) : '待');
-  const cardCls = isQ1 ? p.monoCls : p.self.monoCls;
+  const title = target === 'real' ? '正在記下…' : '正在聽懂…';
   return `<div class="rec-screen">
     ${sbar(true)}
     <div class="rec-top">
@@ -1067,322 +1204,92 @@ function renderRecording(target) {
     <div class="rec-body">
       <div class="morph-preview" aria-hidden="true">
         <div class="morph-wave">${[14, 26, 38, 20, 44, 30, 18, 34, 24].map(h => `<i style="height:${h}px"></i>`).join('')}</div>
-        <div class="morph-card"><span class="mono m28 ${cardCls}">${cardMono}</span><div class="grow"><div class="t-row">${esc(cardTitle)}</div><div class="t-meta">${esc(cardSub)}</div></div></div>
       </div>
       <div class="rec-proc-title">${title}</div>
-      <div class="rec-hint">${isQ1 ? '把剛剛說的收進公司資料' : '把剛剛說的收成一張卡片'}</div>
+      <div class="rec-hint">${target === 'real' ? '把剛剛說的收成一張卡片' : '把剛剛說的收進公司資料'}</div>
     </div>
   </div>`;
 }
-
-/* ==========================================================================
-   第一次開啟
-   ========================================================================== */
-function renderO1() {
-  return `${sbar()}
-  <div class="sky-bg"></div>
-  <div class="pscr">
-    <div class="onboard-hero">
-      <div class="missy-wrap">${missySvg(96, 'IDLE')}</div>
-      <h2 class="t-entity">嗨，我是 Missy。</h2>
-      <p class="onboard-q">先說你在哪家公司、賣什麼。</p>
-    </div>
-  </div>
-  <div class="bottom-actions">
-    <button class="pill rec lg full" data-act="recordQ1">${I.mic} 按一下，用說的</button>
-    <div class="mode-grid">
-      <button class="pill" data-act="openTextQ1">打字</button>
-      <button class="pill" data-act="openUrlQ1">貼網址</button>
-      <button class="pill" data-act="openFileQ1">傳檔案</button>
-    </div>
-    <button class="pill full" data-act="skipAll">先跳過</button>
-  </div>${snackHtml(true)}`;
-}
-function renderO1Text() {
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'go', to: 'O1' }, skip: true })}
-  <div class="pscr">
-    ${missyRow('你在哪家公司、賣什麼？')}
-    <p class="inline-hint mb8">可以一起說公司、賣什麼、追哪類客戶。</p>
-    <input id="q1Input" class="input-box" type="text" placeholder="想怎麼說都可以" value="${esc(S.q1Input)}" autocomplete="off" aria-label="你在哪家公司、賣什麼">
-  </div>
-  <div class="bottom-actions">
-    <button class="pill ink lg full" id="q1Send" data-act="submitQ1Text" ${S.q1Input.trim() ? '' : 'disabled'}>送出</button>
-    <button class="pill lg full" data-act="recordQ1">${I.mic} 用說的</button>
-  </div>${snackHtml(true)}`;
-}
-function renderO1Url() {
-  const p = P();
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'o1Back' }, skip: true })}
-  <div class="pscr">
-    ${missyRow('貼公司官網，我去讀。')}
-    <input id="urlInput" class="input-box" type="url" inputmode="url" placeholder="https://…" value="${esc(S.urlInput || p.siteUrl)}" autocomplete="off" aria-label="公司官網">
-  </div>
-  <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="readWebsite">讀官網</button>
-    <button class="pill lg full" data-act="openFileFromUrl">傳公司簡介</button>
-  </div>${snackHtml(true)}`;
-}
-function sourceRow({ icon, title, sub, status }) {
-  return `<div class="source-card">
-    <div class="ico-circle">${icon}</div>
-    <div class="grow"><div class="t-row">${esc(title)}</div><div class="t-meta">${esc(sub)}</div>${status ? `<div class="t-meta">${esc(status)}</div>` : ''}</div>
-  </div>`;
-}
-function renderReading(kind, phase) {
-  const p = P();
-  const isWeb = kind === 'website';
-  const title = isWeb ? '官網' : '公司簡介';
-  const sub = isWeb ? p.site : (S.pickedFile || p.files[0].name);
-  const sentence = phase === 'slow'
-    ? (isWeb ? '官網讀得比較慢。' : '這份簡介讀得比較慢。')
-    : (isWeb ? '正在讀官網。' : '正在讀這份簡介。');
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'goFromRead', label: '返回' }, skip: true })}
-  <div class="pscr">
-    ${missyRow(sentence)}
-    ${sourceRow({ icon: isWeb ? I.link : I.doc, title, sub, status: phase === 'slow' ? '還在讀…' : '正在讀…' })}
-    <div class="card flat" style="padding:14px"><div class="skel-list"><span class="skel" style="width:88%"></span><span class="skel" style="width:64%"></span><span class="skel" style="width:74%"></span></div></div>
-    ${phase === 'slow' ? '<p class="inline-hint mb8">讀好會放進公司資料，不用等。</p>' : ''}
-  </div>
-  <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="continueBg">先開始</button>
-    ${phase === 'slow' ? `<button class="pill lg full" data-act="ignoreBg">不等了</button>` : ''}
-    <button class="pill lg full" data-act="${isWeb ? 'openFileFromUrl' : 'openUrlFromFile'}">${isWeb ? '改傳公司簡介' : '改貼官網'}</button>
-  </div>${snackHtml(true)}`;
-}
-function fileFailCopy() {
-  const k = S.fileFail || 'big';
-  if (k === 'password') return { title: '這個檔案有密碼', msg: '請解除密碼後再傳，或改貼官網。' };
-  if (k === 'broken') return { title: '這個檔案壞掉了', msg: '請換一份檔案再傳，或改貼官網。' };
-  return { title: '這個檔案超過 50MB', msg: '請改傳 50MB 以下的檔案，或改貼官網。' };
-}
-function renderReadFail(kind) {
-  const p = P();
-  const isWeb = kind === 'website';
-  const fail = fileFailCopy();
-  const msg = isWeb ? '官網讀不到。可以改給公司簡介，或稍後再試。' : fail.msg;
-  const title = isWeb ? '官網讀不到' : fail.title;
-  const sub = isWeb ? p.site : (S.pickedFile || p.files[0].name);
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'goFromFail', label: '返回' }, skip: true })}
-  <div class="pscr">
-    ${missyRow(isWeb ? msg : `${fail.title}。${fail.msg}`)}
-    <div class="alert-block"><span>${I.alert}</span><div class="grow"><div class="t-row">${esc(title)}</div><div class="t-meta">${esc(sub)}</div></div></div>
-  </div>
-  <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="${isWeb ? 'retryWebsite' : 'openFileFromUrl'}">${isWeb ? '再試一次' : '重選檔案'}</button>
-    <button class="pill lg full" data-act="${isWeb ? 'openFileFromFail' : 'openUrlFromFail'}">${isWeb ? '傳公司簡介' : '改貼官網'}</button>
-  </div>${snackHtml(true)}`;
-}
-function renderFileSheet() {
-  const p = P();
-  return `${renderO1()}
-  <div class="sheet-scrim" data-act="go" data-to="O1"></div>
-  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="傳公司資料">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><h4>傳公司資料</h4><button class="ib" data-act="go" data-to="O1" aria-label="關閉">${I.close}</button></div>
-    <div class="sheet-body">
-      <p class="inline-hint" style="margin:0">PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下。</p>
-      <div>
-        ${p.files.map(f => `<button class="file-row" data-act="pickFile" data-file="${esc(f.name)}"><span class="doc-ico">${I.doc}</span><span class="grow"><span class="t-row">${esc(f.name)}</span><span class="t-meta">${esc(f.type)} · ${esc(f.size)}</span></span>${I.right}</button>`).join('')}
-      </div>
-    </div>
-  </section>`;
-}
-function renderMicDenied(target) {
-  const granted = S.mic === 'granted';
-  const isQ1 = target === 'q1';
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'back', label: '返回' }, skip: true })}
+function renderMicDenied() {
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'micDenyTyped', label: '返回' } })}
   <div class="pscr">
     <div class="helper-box">
-      <div class="ico-circle" style="width:56px;height:56px">${granted ? I.mic : I.micOff}</div>
-      <h2 class="t-entity">${granted ? '麥克風開好了' : '麥克風沒開'}</h2>
-      <p class="t-body" style="margin:0">${granted ? '按一下就可以開始說。' : '用打字的也可以。'}</p>
+      <div class="ico-circle" style="width:56px;height:56px">${I.micOff}</div>
+      <h2 class="t-entity">麥克風沒開</h2>
+      <p class="t-body" style="margin:0">打字也可以。</p>
     </div>
   </div>
   <div class="bottom-actions">
-    ${granted ? `<button class="pill rec lg full" data-act="${isQ1 ? 'recordQ1' : 'recordSelf'}">${I.mic} 按一下，用說的</button>` : ''}
-    <button class="pill ${granted ? '' : 'ink'} lg full" data-act="${isQ1 ? 'openTextQ1' : 'openTextSelf'}">打字</button>
-    ${granted ? '' : `<button class="pill lg full" data-act="openSettingsMic" data-return="${S.id}">去系統設定</button>`}
-  </div>${snackHtml(true)}`;
-}
-function renderO1Unclear() {
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr">
-    ${missyRow('我沒聽清楚。再說一次，或改用打字的。')}
-  </div>
-  <div class="bottom-actions">
-    <button class="pill rec lg full" data-act="retryRecordQ1">${I.mic} 再說一次</button>
-    <button class="pill lg full" data-act="openTextQ1">打字</button>
-  </div>${snackHtml(true)}`;
-}
-function renderQ2() {
-  const p = P();
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr">
-    ${missyRow('你最常追哪類客戶？')}
-    <div class="mt8">
-      ${p.q2Options.map(o => `<button class="opt-row" data-act="chooseQ2" data-val="${esc(o)}"><span class="grow">${esc(o)}</span>${I.right}</button>`).join('')}
-    </div>
-  </div>
-  <div class="bottom-actions">
-    <button class="pill lg full" data-act="skipQ2">先跳過</button>
-  </div>${snackHtml(true)}`;
-}
-function renderO1Ok() {
-  const p = P();
-  const target = S.q2target || p.target;
-  const targetPhrase = '追' + (/^[A-Za-z0-9]/.test(target) ? ' ' : '') + target;
-  const src = S.profileRead === 'website'
-    ? `來源：官網 ${p.site}`
-    : S.profileRead === 'file'
-      ? `來源：${p.files[0].name}`
-      : '';
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr chat-scroll">
-    ${S.bgRead ? bgChipHtml() : ''}
-    ${missyRow(`你在${p.company}，${p.sells}，${targetPhrase}。`)}
-    <div class="card" style="padding:12px 16px;gap:8px">
-      <div class="chip-row"><span class="chip chip-done">${I.checkSmall}聽懂了，從剛剛的話記下來</span>${src ? `<span class="t-meta">${esc(src)}</span>` : ''}</div>
-      <div class="fact-row"><span class="fact-k t-lbl">賣的</span><span class="fact-v t-body">${esc(p.sells)}</span></div>
-      <div class="fact-row"><span class="fact-k t-lbl">追的客戶</span><span class="fact-v t-body">${esc(target)}</span></div>
-    </div>
-    ${exampleCardHtml()}
-  </div>${composerHtml()}${snackHtml(true)}`;
-}
-function renderO4() {
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr chat-scroll">
-    ${missyRow('說一個你在追的客戶和下一步。')}
-  </div>${composerHtml()}${snackHtml(true)}`;
-}
-function renderO4Unclear() {
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr">
-    ${missyRow('我沒聽懂。再說一次，或改用打字的。')}
-  </div>
-  <div class="bottom-actions">
-    <button class="pill rec lg full" data-act="retryRecordSelf">${I.mic} 再說一次</button>
-    <button class="pill lg full" data-act="openTextSelf">打字</button>
-  </div>${snackHtml(true)}`;
-}
-function renderO4Offline() {
-  const p = P();
-  const typed = S.selfTyped && S.selfInput;
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
-  <div class="pscr chat-scroll">
-    ${typed ? `<div class="note-block"><div class="t-lbl">你打的</div><div class="note-text">「${esc(S.selfInput)}」</div></div>` : ''}
-    <div class="alert-block"><span>${I.alert}</span><div class="grow"><div class="t-row">現在沒網路，還沒記下。</div><div class="t-meta">剛剛${typed ? '打的' : '說的'}還留著。</div></div></div>
-  </div>
-  <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="retryOffline">再試一次</button>
-    <button class="pill lg full" data-act="skipToHome">先跳過</button>
+    <button class="pill ink lg full" data-act="micDenyTyped">打字</button>
+    <button class="pill lg full" data-act="openSettingsMic">去系統設定</button>
   </div>${snackHtml(true)}`;
 }
 
 /* ==========================================================================
-   成果＋約定（合併頁）
+   二、首頁示範 / 三、真客戶
    ========================================================================== */
-function renderO5() {
-  const p = P();
-  const card = S.selfCard || makeSelfCard({ reminder: false });
-  const hasRem = !!card.reminder;
-  const typed = card.source === 'typed' && card.quote;
-  let reminderBlock = '';
-  if (hasRem) {
-    if (S.notif === 'denied') {
-      reminderBlock = `<div class="alert-block"><span>${I.bellOff}</span><div class="grow"><div class="t-row">通知沒開</div><div class="t-meta">首頁還是看得到。</div><div class="row-btns mt8"><button class="pill sm" data-act="openSettingsNotif">去開啟通知</button></div></div></div>`;
-    }
-  } else if (!S.reminderSkipped) {
-    reminderBlock = `<div class="suggest-block">
-        <div class="suggest-lab">${I.bulb} Missy 建議</div>
-        <div class="suggest-text">${no(`${S.reminderTime} 提醒你${card.todo}。`)}</div>
+function summaryLineHtml() {
+  const demoActive = !!(S.demo && S.demo.active);
+  return `<button class="summary-line" type="button" data-act="openEdit" aria-label="改 Missy 記住的">
+    <span class="dot"></span>
+    <span class="t-body">${no(summaryText())}</span>
+    ${I.edit}
+  </button>`;
+}
+function coachHtml(step, sentence) {
+  return `<div class="coach" role="status">
+    <div class="coach-top"><span class="chip chip-demo">示範 ${step}/4</span><button class="pill sm" type="button" data-act="endDemo">結束示範</button></div>
+    <div class="t-body">${no(sentence)}</div>
+  </div>`;
+}
+function resumeCoachHtml(step) {
+  return `<div class="coach" role="status">
+    <div class="coach-top"><span class="chip chip-demo">示範 ${step}/4</span><button class="pill sm" type="button" data-act="endDemo">結束示範</button></div>
+    <div class="t-body">你回來了。示範還停在第 ${step} 步，要繼續嗎？</div>
+    <div class="row-btns">
+      <button class="pill sm ink" type="button" data-act="resumeDemo">繼續示範</button>
+    </div>
+  </div>`;
+}
+function homeDemoCardHtml(demo) {
+  const added = S.id === 'Home_demo2' || demo.todoAdded;
+  return `<div class="home-card">
+    <div class="dcard demo-card" data-demo="1">
+      <div class="chip-row"><span class="chip chip-demo">示範</span><span class="t-meta">假客戶，不算進數量</span></div>
+      <div class="card-head">
+        <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
+        <div class="grow">
+          <div class="t-meta">示範客戶</div>
+          <div class="t-card">${esc(demo.customer)}</div>
+        </div>
       </div>
-      <p class="inline-hint">你沒說幾點，先幫你放${esc(S.reminderTime)}。</p>`;
-  } else {
-    reminderBlock = `<div class="suggest-block"><div class="suggest-text">沒有設提醒。卡片還是留在首頁。</div></div>`;
-  }
-  const missyLine = hasRem
-    ? `記好了。${card.when} 會提醒你。`
-    : (S.reminderSkipped ? '好，不提醒。' : '記好了。');
-  const actions = hasRem
-    ? `<button class="pill ink lg full" data-act="goHomeLanding">回首頁</button>
-       <button class="pill lg full" data-act="openTime">改時間</button>`
-    : (!S.reminderSkipped
-      ? `<button class="pill ink lg full" data-act="setReminder">好，提醒我</button>
-         <div class="row-btns"><button class="pill" data-act="openTime">改時間</button><button class="pill" data-act="skipReminder">不用提醒</button></div>`
-      : `<button class="pill ink lg full" data-act="goHomeLanding">回首頁</button>
-         <button class="pill lg full" data-act="backToReminder">還是提醒我</button>`);
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'goHomeLanding', label: '回首頁' } })}
-  <div class="pscr chat-scroll">
-    ${typed ? tomSaid(card.quote) : ''}
-    ${missyRow(missyLine)}
-    ${cardHtml(card, { quote: false })}
-    ${reminderBlock}
-  </div>
-  <div class="bottom-actions">${actions}</div>${snackHtml(true)}`;
-}
-function timeSheet() {
-  const options = ['明早 8:30', '明早 9:00', '下週一 9:00'];
-  return `<div class="sheet-scrim" data-act="closeTime"></div>
-  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="什麼時候提醒你">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><h4>什麼時候提醒你？</h4><button class="ib" data-act="closeTime" aria-label="關閉">${I.close}</button></div>
-    <div class="sheet-body">
-      ${options.map(o => `<button class="opt-row ${o === S.reminderTime ? 'on' : ''}" data-act="chooseTime" data-val="${esc(o)}"><span class="grow">${esc(o)}</span>${o === S.reminderTime ? `<span class="chip chip-sunk">${I.checkSmall}現在</span>` : I.right}</button>`).join('')}
-    </div>
-  </section>`;
-}
-function renderO4MicPerm() {
-  const base = S.recReturn === 'O1_ok' ? renderO1Ok() : S.recReturn === 'O4' ? renderO4() : renderHome();
-  return base + micPermSheet();
-}
-function renderO5NotifPerm() {
-  return renderO5() + notifPermSheet(S.reminderTime);
-}
-
-/* ==========================================================================
-   首頁、品牌、卡片全文、隔天早上、公司資料、設定
-   ========================================================================== */
-function detailSheet(card) {
-  return `<div class="sheet-scrim" data-act="closeDetail"></div>
-  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(card.customer)}">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><h4>${esc(card.customer)}</h4><button class="ib" data-act="closeDetail" aria-label="關閉">${I.close}</button></div>
-    <div class="sheet-body">
-      ${cardHtml(card, { quote: card.source === 'typed', quoteLabel: '你打的' })}
+      <div class="t-body">${no(demo.nextStep)}</div>
+      ${added ? `<div class="fact-row"><span class="fact-k t-lbl">待辦</span><span class="fact-v t-body">${esc(demo.todo)}</span></div>` : ''}
       <div class="row-btns">
-        <button class="pill" data-act="deleteSelf">刪除</button>
-        <button class="pill ink" data-act="closeDetail">知道了</button>
+        ${added
+          ? `<span class="chip chip-done">${I.checkSmall}已加入待辦</span>`
+          : `<button class="pill ink sm" type="button" data-act="demoAddTodo">加入待辦</button>`}
       </div>
     </div>
-  </section>`;
-}
-function homeOneLiner() {
-  const c = S.selfCard;
-  return c && c.reminder ? `${c.when} 提醒你${c.todo}。` : null;
+  </div>`;
 }
 function homeCardHtml(card) {
-  const p = P();
+  const pr = S.profile || {};
   const landing = S.landing ? ' landing' : '';
   return `<div class="home-card${landing}" data-card="self">
     <div class="dcard">
-      <button class="card-tap" data-act="openCard" data-key="self" aria-label="看${esc(card.customer)}的內容">
-        <div class="card-head">
-          <span class="mono m40 ${card.monoCls}">${card.mono}</span>
-          <div class="grow">
-            <div class="t-meta">${esc(p.company)} · 剛剛記的</div>
-            <div class="t-card">${esc(card.customer)}</div>
-          </div>
-          ${I.right}
+      <div class="card-head">
+        <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+        <div class="grow">
+          <div class="t-meta">${pr.company ? `${esc(pr.company)} · ` : ''}剛剛記的</div>
+          <div class="t-card">${esc(card.customer)}</div>
         </div>
-        <div class="t-body">${no(card.nextFull)}</div>
-        <div class="chip-row">
-          <span class="chip chip-sunk">待辦 1</span>
-          ${card.reminder ? `<span class="chip chip-done">${I.clock}${esc(card.when)} 提醒</span>` : ''}
-        </div>
-      </button>
-      <div class="acts-row">
-        <button class="pill sm" data-act="openCard" data-key="self">逐項處理（1 項）</button>
-        <button class="pill sm" data-act="deleteSelf">刪除</button>
+        <button class="ib" data-act="openRealDeal" aria-label="看商機頁">${I.right}</button>
+      </div>
+      <div class="t-body">${no(card.nextFull)}</div>
+      <div class="chip-row">
+        <span class="chip chip-sunk">待辦</span>
+        ${card.reminder && card.when ? `<span class="chip chip-done">${I.clock}${esc(card.when)} 提醒</span>` : ''}
       </div>
     </div>
   </div>`;
@@ -1409,166 +1316,231 @@ function artifactSectionHtml() {
       <div class="t-body">${esc(a.body)}</div>
     </div>`).join('')}`;
 }
+function demoPendingHtml(kind) {
+  if (kind === 'slow') {
+    return `<div class="demo-note" role="status">
+      <div class="chip-row"><span class="chip chip-demo">示範</span><span class="t-meta">示範客戶還在生成…</span></div>
+      <div class="skel-list"><span class="skel" style="width:72%"></span><span class="skel" style="width:48%"></span></div>
+      <div class="row-btns">
+        <button class="pill sm ink" type="button" data-act="useGenericDemo">先用通用示範</button>
+        <button class="pill sm" type="button" data-act="endDemo">先不用示範</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="demo-note" role="status">
+    <div class="chip-row"><span class="chip chip-demo">示範</span><span class="t-row">示範客戶生成失敗</span></div>
+    <p class="inline-hint" style="margin:0">沒生成也可以先用通用示範，或直接開始記真客戶。</p>
+    <div class="row-btns">
+      <button class="pill sm ink" type="button" data-act="retryDemo">再試一次</button>
+      <button class="pill sm" type="button" data-act="useGenericDemo">先用通用示範</button>
+      <button class="pill sm" type="button" data-act="endDemo">先不用示範</button>
+    </div>
+  </div>`;
+}
+function editSheetHtml() {
+  const d = S.editDraft || { ...S.profile };
+  const hasReal = !!(S.selfCard && !(S.demo && S.demo.active));
+  return `<div class="sheet-scrim" data-act="closeEdit"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="Missy 記住的">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>Missy 記住的</h4><button class="ib" data-act="closeEdit" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <p class="inline-hint" style="margin:0">名字或公司可能同音不同字，直接改。改完按儲存。</p>
+      <div class="q-field">
+        <label class="q-label t-lbl" for="editCompany">公司</label>
+        <input id="editCompany" class="input-box" type="text" value="${esc(d.company || '')}" autocomplete="off" data-editfield="company">
+      </div>
+      <div class="q-field">
+        <label class="q-label t-lbl" for="editSells">賣什麼</label>
+        <input id="editSells" class="input-box" type="text" value="${esc(d.sells || '')}" autocomplete="off" data-editfield="sells">
+      </div>
+      <div class="q-field">
+        <label class="q-label t-lbl" for="editTarget">最常追哪類客戶</label>
+        <input id="editTarget" class="input-box" type="text" value="${esc(d.target || '')}" autocomplete="off" data-editfield="target">
+      </div>
+      ${hasReal ? `<div class="q-field">
+        <label class="q-label t-lbl" for="editCustomer">真客戶名稱</label>
+        <input id="editCustomer" class="input-box" type="text" value="${esc(d.customer || '')}" autocomplete="off" data-editfield="customer">
+      </div>
+      <div class="q-field">
+        <label class="q-label t-lbl" for="editContact">聯絡人</label>
+        <input id="editContact" class="input-box" type="text" value="${esc(d.contact || '')}" autocomplete="off" data-editfield="contact">
+      </div>` : ''}
+      <div class="sheet-acts">
+        <button class="pill ink lg full" type="button" data-act="saveEdit">儲存</button>
+        <button class="pill lg full" type="button" data-act="closeEdit">先不改</button>
+      </div>
+    </div>
+  </section>`;
+}
 function renderHome() {
   const p = P();
-  const card = S.selfCard;
-  const line = homeOneLiner();
-  const notifOff = S.notif === 'denied'
-    ? `<div class="card" style="padding:16px"><div class="t-row">通知沒開</div><div class="t-meta mb8">今天到期的事還是會出現在首頁。</div><button class="pill sm" data-act="openSettingsNotif">去開啟通知</button></div>`
+  const demo = S.demo && S.demo.active ? S.demo : null;
+  const pending = S.demoPending;
+  const notifOff = (S.selfCard && S.selfCard.reminder && S.notif !== 'granted' && !demo)
+    ? `<div class="card" style="padding:16px"><div class="t-row">通知沒開</div><div class="t-meta mb8">首頁還是看得到提醒。</div><button class="pill sm" data-act="openNotifPerm">去開啟通知</button></div>`
     : '';
-  const recordEntry = !card
-    ? `<div class="rec-card">
-        <div class="rec-head">
-          <div class="ico-circle" style="width:56px;height:56px;background:var(--canvas)">${missySvg(42, 'IDLE')}</div>
-          <div class="grow"><div class="t-row">想記什麼，直接說。</div></div>
-        </div>
-        <button class="pill rec lg full" data-act="homeRecord">${I.mic} 按一下，用說的</button>
-        <div class="row-btns"><button class="pill" data-act="homeRecordText">用打字的</button></div>
-      </div>`
-    : `<button class="tap-row manual-rec" data-act="homeRecord"><span class="row-body"><span class="t-row">現在錄一場</span></span>${I.right}</button>`;
-  const cardsSection = card
-    ? `<div class="section-label"><div class="grow"><h2 class="t-sec">剛剛記的</h2></div></div>${homeCardHtml(card)}`
-    : `<div class="section-label"><div class="grow"><h2 class="t-sec">今天的草稿</h2></div></div><p class="inline-hint">還沒有。剛剛說的會留在這裡。</p>`;
-  let gentle = '';
-  if (!S.companyPromptDismissed && !S.profileRead) {
-    gentle = S.profileDone
-      ? `<div class="gentle-card">
-          <div><div class="t-row">公司資料還缺${esc(p.profileMissing)}</div><div class="t-meta">要現在補嗎？</div></div>
-          <div class="row-btns">
-            <button class="pill sm ink" data-act="openProfile">現在補</button>
-            <button class="pill sm" data-act="dismissPrompt">晚點再說</button>
-          </div>
-        </div>`
-      : `<div class="gentle-card">
-          <div class="t-row">有空再跟我說你在賣什麼</div>
-          <div class="row-btns">
-            <button class="pill sm" data-act="openQ1Again">好啊</button>
-            <button class="pill sm" data-act="dismissPrompt">先不用</button>
-          </div>
-        </div>`;
+  let body = '';
+  if (pending) {
+    body = demoPendingHtml(pending);
+  } else if (demo) {
+    const step = S.id === 'Home_demo2' ? 2 : S.id === 'Home_demo1' ? 1 : S.id === 'Demo_resume' ? (demo.step || 2) : (demo.step || 1);
+    if (S.id === 'Demo_resume') {
+      body = resumeCoachHtml(step) + homeDemoCardHtml(demo);
+    } else if (step === 1) {
+      body = coachHtml(1, '這是示範客戶。按「加入待辦」看下一步怎麼記。') + homeDemoCardHtml(demo);
+    } else {
+      body = coachHtml(2, '待辦記好了。點下面的「品牌」看客戶頁。') + homeDemoCardHtml(demo);
+    }
+  } else if (S.selfCard) {
+    body = `<div class="section-label"><div class="grow"><h2 class="t-sec">剛剛記的</h2></div></div>
+      ${homeCardHtml(S.selfCard)}
+      ${artifactSectionHtml()}
+      ${featureSectionHtml()}`;
+  } else {
+    body = `<div class="home-empty-hint">
+      <div class="missy-wrap">${missySvg(64, 'IDLE')}</div>
+      <div class="t-body">點下面中間的 Missy，跟我說一個客戶。</div>
+    </div>`;
   }
-  const sheet = S.id === 'O7_detail' && S.detailKey && card ? detailSheet(card) : '';
+  const sheet = S.id === 'Home_edit'
+    ? editSheetHtml()
+    : S.id === 'Notif_perm'
+      ? notifPermSheet(S.selfCard && S.selfCard.when ? S.selfCard.when : '')
+      : '';
   return `<div class="sky-bg"></div>
-  ${card ? `<div class="ghost-word" aria-hidden="true">1</div>` : ''}
   ${sbar()}
   ${topbar({ title: '下一步', sub: false, settings: true, statusChip: true })}
   <div class="pscr with-nav">
-    ${line ? `<div class="one-liner"><span class="dot"></span><span class="t-body">${no(line)}</span></div>` : ''}
+    ${summaryLineHtml()}
     ${notifOff}
-    ${recordEntry}
-    ${cardsSection}
-    ${artifactSectionHtml()}
-    ${featureSectionHtml()}
-    ${gentle}
+    ${body}
   </div>
   ${bottomNav('home')}
   ${snackHtml()}
   ${sheet}`;
 }
 function renderBrands() {
+  const demo = S.demo && S.demo.active ? S.demo : null;
   const card = S.selfCard;
+  let body = '';
+  if (demo) {
+    body = `${coachHtml(3, '品牌裡有這個示範客戶。點進去看。')}
+      <div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2></div></div>
+      <button class="brand-row" type="button" data-act="openDemoDeal" data-demo="1">
+        <span class="chip chip-demo">示範</span>
+        <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
+        <span class="grow"><span class="t-row">${esc(demo.customer)}</span><span class="t-meta">下一步：${esc(demo.nextStep)}</span></span>
+        ${I.right}
+      </button>`;
+  } else if (card) {
+    body = `<div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2></div></div>
+      <button class="brand-row" type="button" data-act="openRealDeal">
+        <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+        <span class="grow"><span class="t-row">${esc(card.customer)}</span><span class="t-meta">下一步：${esc(card.nextFull)}</span></span>
+        ${I.right}
+      </button>`;
+  } else {
+    body = `<div class="helper-box"><h2 class="t-entity">還沒有品牌。</h2><button class="pill ink lg" type="button" data-act="navMissy">記下第一個客戶</button></div>`;
+  }
   return `<div class="sky-bg"></div>
-  ${card ? `<div class="ghost-word" aria-hidden="true">1</div>` : ''}
   ${sbar()}
   ${topbar({ title: '品牌', sub: false, settings: true, statusChip: true })}
-  <div class="pscr with-nav">
-    ${card
-      ? `<div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2><span class="t-meta">1 家</span></div></div>
-         <button class="brand-row" data-act="openBrandCard">
-           <span class="mono m40 ${card.monoCls}">${card.mono}</span>
-           <span class="grow"><span class="t-row">${esc(card.customer)}</span><span class="t-meta">下一步：${esc(card.nextFull)}</span></span>
-           ${I.right}
-         </button>`
-      : `<div class="helper-box"><h2 class="t-entity">還沒有品牌。</h2><button class="pill ink lg" data-act="brandStart">記下第一個客戶</button></div>`}
-  </div>
+  <div class="pscr with-nav">${body}</div>
   ${bottomNav('brands')}
-  ${snackHtml()}
-  ${S.detailKey && card ? detailSheet(card) : ''}`;
-}
-function renderNextMorning(done) {
-  const p = P();
-  const card = S.selfCard || makeSelfCard({ reminder: true });
-  const timeStr = (card.when || S.reminderTime).replace('明早 ', '');
-  const banner = !done && S.banner
-    ? `<div class="notif-banner rise" data-act="dismissBanner" role="status" aria-label="Missy 通知">
-        <div class="notif-ico">${missySvg(28, 'IDLE')}</div>
-        <div class="grow">
-          <div class="notif-top"><span class="t-lbl" style="color:var(--ink)">Missy</span><span class="t-meta">${esc(timeStr)}</span></div>
-          <div class="t-row">${esc(card.todo)}</div>
-          <div class="t-meta">${esc(card.nextShort)}</div>
-        </div>
-      </div>`
-    : '';
-  const main = done
-    ? `<div class="done-strip"><span>${I.checkCircle}</span><div class="grow"><div class="t-row">已打給${esc(card.todo.replace(/^打給/, ''))}</div><div class="t-meta">${esc(card.nextShort)} 還在待辦</div></div></div>`
-    : '';
-  const actions = done
-    ? `<button class="pill ink lg full" data-act="goHome">回首頁</button>`
-    : `<button class="pill ink lg full" data-act="doneTask">打完了</button><button class="pill lg full" data-act="snoozeTask">晚點再打</button>`;
-  return `<div class="sky-bg"></div>
-  ${S.selfCard ? '<div class="ghost-word" aria-hidden="true">1</div>' : ''}
-  ${sbar()}
-  ${banner}
-  ${topbar({ title: '下一步', sub: false, settings: true, statusChip: true })}
-  <div class="pscr with-nav next-morning">
-    <div class="one-liner"><span class="dot"></span><span class="t-body">${no(`${timeStr} 了。${card.todo}。`)}</span></div>
-    <div class="section-label"><div class="grow"><h2 class="t-sec">今天要做</h2></div></div>
-    ${cardHtml(Object.assign({}, card, { when: timeStr }), { quote: false })}
-    ${main}
-    <div class="next-actions">${actions}</div>
-  </div>
-  ${bottomNav('home')}
   ${snackHtml()}`;
 }
-function fieldRow(label, value, basis) {
-  return `<div class="field-row">
-    <div class="t-lbl">${esc(label)}</div>
-    <div class="val${value ? '' : ' unknown'}">${value ? esc(value) : '還沒補'}</div>
-    ${basis ? `<div class="chip-row"><span class="chip chip-sunk">${esc(basis)}</span></div>` : ''}
+function dealSection(title, inner) {
+  return `<section class="deal-sec"><h2 class="t-sec">${esc(title)}</h2>${inner}</section>`;
+}
+function dealDemoHtml(demo) {
+  const timeline = demo.timeline.map(x => `<div class="fact-row"><span class="fact-v t-body">${esc(x)}</span></div>`).join('');
+  const meddicRows = [
+    ['Metrics', demo.meddic.metrics], ['經濟買家', demo.meddic.buyer], ['決策標準', demo.meddic.criteria],
+    ['決策流程', demo.meddic.process], ['痛點', demo.meddic.pain], ['內部支持者', demo.meddic.champion], ['競爭', demo.meddic.competition]
+  ].map(([k, v]) => `<div class="fact-row"><span class="fact-k t-lbl">${esc(k)}</span><span class="fact-v t-body">${esc(v)}</span></div>`).join('');
+  const concerns = demo.concerns.map(x => `<div class="fact-row"><span class="fact-v t-body">${esc(x)}</span></div>`).join('');
+  return `<div class="deal-demo" data-demo="1">
+    <div class="chip-row" style="margin-bottom:8px"><span class="chip chip-demo">示範</span><span class="t-meta">假資料，不算進數量、不跳通知</span></div>
+    ${coachHtml(4, '商機頁是這樣。點中間的 Missy 說一個真客戶。')}
+    <section class="card deal-head">
+      <div class="card-head">
+        <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
+        <div class="grow"><div class="t-meta">示範客戶</div><div class="t-card">${esc(demo.customer)}</div></div>
+      </div>
+      <div class="t-body">${esc(demo.nextStep)}</div>
+    </section>
+    ${dealSection('名稱', `<div class="t-card">${esc(demo.customer)}</div>`)}
+    ${dealSection('階段與預期成交日', `<div class="t-body">${esc(demo.stage)} · ${esc(demo.closeDate)}</div>`)}
+    ${dealSection('待辦', `<div class="t-body">${esc(demo.todo)}</div>`)}
+    ${dealSection('往來', timeline)}
+    ${dealSection('MEDDIC', `<div class="deal-kv">${meddicRows}</div>`)}
+    ${dealSection('客戶在意的事', concerns)}
+    ${dealSection('聯絡人', `<div class="t-body">${esc(demo.contacts)}</div>`)}
   </div>`;
 }
-function renderProfile() {
-  const p = P();
-  const read = S.profileRead;
-  const srcLabel = read === 'website' ? '來源：官網' : read === 'file' ? '來源：公司簡介' : null;
-  const webMeta = read === 'website' ? '已讀取' : (S.bgRead === 'reading' && S.bgType === 'website') ? '正在讀…' : (S.bgRead === 'failed' && S.bgType === 'website') ? '讀不到' : '還沒讀';
-  const fileMeta = read === 'file' ? `${p.files[0].name} · 已讀取` : (S.bgRead === 'reading' && S.bgType === 'file') ? '正在讀…' : (S.bgRead === 'failed' && S.bgType === 'file') ? '讀不到' : '還沒加';
-  const target = S.q2target || p.target;
-  return `${sbar()}${topbar({ title: '認識你的公司', sub: true, back: { act: 'closeProfile', label: '返回' } })}
-  <div class="pscr">
-    <div class="source-card">
-      <div class="ico-circle">${I.link}</div>
-      <div class="grow"><div class="t-row">官網</div><div class="t-meta">${esc(p.site)} · ${webMeta}</div></div>
-      <button class="pill sm" data-act="readWebsiteFromProfile">${read === 'website' ? '重讀' : '讀官網'}</button>
+function dealRealHtml(card) {
+  const timeline = card.nextFull && card.nextFull !== '待補'
+    ? `<div class="fact-row"><span class="fact-v t-body">剛剛記下：${no(card.nextFull)}</span></div>`
+    : `<div class="t-body">待補</div>`;
+  const meddicRows = ['Metrics', '經濟買家', '決策標準', '決策流程', '痛點', '內部支持者', '競爭']
+    .map(k => `<div class="fact-row"><span class="fact-k t-lbl">${esc(k)}</span><span class="fact-v t-body">待補</span></div>`).join('');
+  return `<div class="deal-real">
+    <section class="card deal-head">
+      <div class="card-head">
+        <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+        <div class="grow"><div class="t-meta">客戶</div><div class="t-card">${esc(card.customer)}</div></div>
+      </div>
+      <div class="t-body">${no(card.nextFull)}</div>
+    </section>
+    ${dealSection('名稱', `<div class="t-card">${esc(card.customer)}</div>`)}
+    ${dealSection('階段與預期成交日', `<div class="t-body">待補</div>`)}
+    ${dealSection('待辦', `<div class="t-body">${no(card.todo || '待補')}</div>`)}
+    ${dealSection('往來', timeline)}
+    ${dealSection('MEDDIC', `<div class="deal-kv">${meddicRows}</div>`)}
+    ${dealSection('客戶在意的事', `<div class="t-body">待補</div>`)}
+    ${dealSection('聯絡人', `<div class="t-body">${esc(card.contact || '待補')}</div>`)}
+  </div>`;
+}
+function renderDeal() {
+  const demo = S.demo && S.demo.active ? S.demo : null;
+  const isDemo = S.id === 'Deal_demo' && demo;
+  const card = S.selfCard;
+  const content = isDemo ? dealDemoHtml(demo) : card ? dealRealHtml(card) : '';
+  return `<div class="sky-bg"></div>
+  ${sbar()}
+  ${topbar({ title: '商機', sub: true, back: { act: 'backToBrands', label: '返回' } })}
+  <div class="pscr with-nav">${content}</div>
+  ${bottomNav('brands')}
+  ${snackHtml()}`;
+}
+function captureComposerHtml() {
+  if (S.inlineProcessing) {
+    return `<div class="composer"><div class="inline-processing"><div class="missy-think">${missySvg(40, 'THINK')}</div><div><div class="t-row">正在記下…</div><div class="t-meta">把剛剛${S.captureTyped ? '打的' : '說的'}收成一張卡</div></div></div></div>`;
+  }
+  const val = S.captureInput || '';
+  const ready = !!val.trim();
+  return `<div class="composer ${ready ? 'has-text' : ''}" id="composer">
+    <div class="comp-row">
+      <input id="captureInput" class="comp-input" type="text" placeholder="想怎麼說都可以" value="${esc(val)}" autocomplete="off" aria-label="跟 Missy 說">
+      <button class="send-circle ${ready ? 'ready' : ''}" id="captureSend" data-act="sendCapture" aria-label="送出" ${ready ? '' : 'disabled'}>${I.send}</button>
     </div>
-    <div class="source-card">
-      <div class="ico-circle">${I.doc}</div>
-      <div class="grow"><div class="t-row">公司簡介</div><div class="t-meta">${fileMeta}</div></div>
-      <button class="pill sm" data-act="openFileFromProfile">傳檔案</button>
-    </div>
-    <div class="section-label"><div class="grow"><h2 class="t-sec">整體方向</h2></div></div>
-    <div class="field-card">
-      ${fieldRow('公司名稱', p.company, '你說的')}
-      ${fieldRow('公司簡介', read ? p.profileExtra.desc : null, read ? srcLabel : null)}
-    </div>
-    <div class="section-label"><div class="grow"><h2 class="t-sec">功能</h2></div></div>
-    <div class="field-card">${fieldRow('產品／服務', p.sells, '你說的')}</div>
-    <div class="section-label"><div class="grow"><h2 class="t-sec">適合的產業（ICP）</h2></div></div>
-    <div class="field-card">${fieldRow('追的客戶', target, '你說的')}</div>
-    <div class="section-label"><div class="grow"><h2 class="t-sec">案例與官網</h2></div></div>
-    <div class="field-card">
-      ${fieldRow('客戶案例', read ? p.profileExtra.cases : null, read ? srcLabel : null)}
-      ${fieldRow('官網', read === 'website' ? p.site : null, read === 'website' ? '來源：官網' : null)}
-    </div>
-  </div>${snackHtml(true)}`;
+    <button class="pill rec lg full" type="button" data-act="recordCapture">${I.mic} 按一下，用說的</button>
+  </div>`;
+}
+function renderCapture() {
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'cancelCapture', label: '返回' } })}
+  <div class="pscr chat-scroll">
+    ${missyRow('說一個你在追的客戶，和接下來要做什麼。')}
+  </div>
+  ${captureComposerHtml()}
+  ${snackHtml(true)}`;
 }
 function renderSettings() {
   const p = P();
   const micTxt = S.mic === 'granted' ? '已開啟' : S.mic === 'denied' ? '沒開' : '還沒問';
   const notifTxt = S.notif === 'granted' ? '已開啟' : S.notif === 'denied' ? '沒開' : '還沒問';
-  const profileMeta = S.profileRead
-    ? `已補${S.profileRead === 'website' ? '官網' : '公司簡介'}資料`
-    : `還缺${p.profileMissing}`;
+  const prSummary = hasProfile(S.profile) ? summaryText() : '還沒填公司資料';
   return `${sbar()}${topbar({ title: '設定', sub: true, back: { act: 'closeSettings', label: '返回' } })}
   <div class="pscr">
     <div class="card setting-card">
@@ -1582,9 +1554,9 @@ function renderSettings() {
         <div class="grow"><div class="t-row">通知</div><div class="t-meta">${notifTxt}</div></div>
         ${S.notif === 'granted' ? `<span class="chip chip-done">已開啟</span>` : `<button class="pill sm" data-act="grantNotif">開啟</button>`}
       </div>
-      <button class="setting-row" data-act="openProfileFromSettings">
+      <button class="setting-row" data-act="openEditFromSettings">
         <span class="setting-ico">${I.brands}</span>
-        <div class="grow"><div class="t-row">公司資料</div><div class="t-meta">${esc(p.company)} · ${profileMeta}</div></div>
+        <div class="grow"><div class="t-row">公司資料</div><div class="t-meta">${esc(prSummary)}</div></div>
         ${I.right}
       </button>
     </div>
@@ -1608,40 +1580,38 @@ function renderState() {
   switch (S.id) {
     case 'Startup': return renderStartup(false);
     case 'Startup_failed': return renderStartup(true);
-    case 'O1': return renderO1();
-    case 'O1_text': return renderO1Text();
-    case 'O1_url': return renderO1Url();
-    case 'O1_url_reading': return renderReading('website', 'reading');
-    case 'O1_url_slow': return renderReading('website', 'slow');
-    case 'O1_url_fail': return renderReadFail('website');
-    case 'O1_file': return renderFileSheet();
-    case 'O1_file_reading': return renderReading('file', 'reading');
-    case 'O1_file_fail': return renderReadFail('file');
-    case 'O1_mic_perm': return renderO1() + micPermSheet();
-    case 'O1_denied_mic': return renderMicDenied('q1');
-    case 'O1_recording': return renderRecording(S.recTarget || 'q1');
-    case 'O1_unclear': return renderO1Unclear();
-    case 'O1_ok': return renderO1Ok();
-    case 'Q2': return renderQ2();
-    case 'O4': return renderO4();
-    case 'O4_mic_perm': return renderO4MicPerm();
-    case 'O4_denied_mic': return renderMicDenied('self');
-    case 'O4_recording': return renderRecording('self');
-    case 'O4_unclear': return renderO4Unclear();
-    case 'O4_offline': return renderO4Offline();
-    case 'O5': return renderO5();
-    case 'O5_time': return renderO5() + timeSheet();
-    case 'O5_notif_perm': return renderO5NotifPerm();
-    case 'O7_home': return renderHome();
-    case 'O7_denied_home': return renderHome();
-    case 'O7_detail': return renderHome();
-    case 'Home_skip': return renderHome();
-    case 'NextMorning': return renderNextMorning(false);
-    case 'NextMorning_done': return renderNextMorning(true);
-    case 'Brands': return renderBrands();
-    case 'Profile': return renderProfile();
+    case 'Q':
+    case 'Q_partial':
+    case 'Q_url_reading':
+    case 'Q_url_slow':
+    case 'Q_url_fail':
+    case 'Q_file':
+    case 'Q_file_reading':
+    case 'Q_file_fail':
+      return renderQ() + (S.micSheet ? micPermSheet() : '');
+    case 'Mic_perm': return renderQ() + micPermSheet();
+    case 'Mic_denied': return renderMicDenied();
+    case 'Q_recording': return renderRecording(S.recScope === 'field' ? 'qfield' : 'qall');
+    case 'Capture_recording': return renderRecording('real');
+    case 'Capture': return renderCapture() + (S.micSheet ? micPermSheet() : '');
+    case 'Home_demo1':
+    case 'Home_demo2':
+    case 'Demo_slow':
+    case 'Demo_fail':
+    case 'Demo_resume':
+    case 'Home_empty':
+    case 'Home_real':
+    case 'Home_edit':
+    case 'Notif_perm':
+      return renderHome();
+    case 'Brands_demo':
+    case 'Brands':
+      return renderBrands();
+    case 'Deal_demo':
+    case 'Deal_real':
+      return renderDeal();
     case 'Settings': return renderSettings();
-    default: return renderO1();
+    default: return renderQ();
   }
 }
 
@@ -1653,7 +1623,8 @@ function go(id, patch) {
   if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'landing')) S.landing = false;
   if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'snack')) S.snack = null;
   if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'inlineProcessing')) S.inlineProcessing = false;
-  if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'focusSelfInput')) S.focusSelfInput = false;
+  if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'micSheet')) S.micSheet = false;
+  if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'qFocus')) S.qFocus = null;
   S.id = id;
   render();
 }
@@ -1661,7 +1632,6 @@ function jump(id) {
   const pid = S.persona, k = S.k, rm = S.rm;
   S = preset(id, pid);
   S.k = k; S.rm = rm;
-  if (id === 'O7_home') S.landing = false;
   render();
 }
 function switchPersona(pid) {
@@ -1671,307 +1641,263 @@ function switchPersona(pid) {
   S.k = k; S.rm = rm;
   render();
 }
-function requestQ1Record() {
-  if (S.mic === 'granted') { S.recPhase = 'recording'; S.recTarget = 'q1'; go('O1_recording'); return; }
-  if (S.mic === 'denied') { go('O1_denied_mic'); return; }
-  go('O1_mic_perm');
+function syncProfileFromDom() {
+  const c = $('qCompany'), se = $('qSells'), t = $('qTarget'), u = $('qUrl');
+  if (c) S.profile.company = c.value.trim();
+  if (se) S.profile.sells = se.value.trim();
+  if (t) S.profile.target = t.value.trim();
+  if (u) S.urlInput = u.value.trim();
 }
-function requestSelfRecord(fromState) {
-  S.recReturn = fromState || (S.id === 'O1_ok' ? 'O1_ok' : S.id === 'O4' ? 'O4' : S.id === 'O7_home' || S.id === 'O7_denied_home' ? 'O7_home' : 'Home_skip');
-  if (S.mic === 'granted') { S.recPhase = 'recording'; S.recTarget = 'self'; go('O4_recording'); return; }
-  if (S.mic === 'denied') { go('O4_denied_mic'); return; }
-  go('O4_mic_perm');
-}
-function applyReminder() {
-  if (S.selfCard) { S.selfCard.reminder = true; S.selfCard.when = S.reminderTime; }
-  S.reminderSkipped = false;
-}
-function finishSelf() {
+function fillProfileFromPersona(fields) {
   const p = P();
-  const typed = S.selfTyped;
-  const text = typed ? (S.selfInput || S.selfQuote || '').trim() : p.self.sentence;
-  const info = understandSelf(text || p.self.sentence, p.id);
-  const hasTime = info.hasTime;
-  S.selfHasTime = hasTime;
-  S.reminderTime = hasTime ? info.time : DEFAULT_TIME;
+  if (fields.includes('all') || fields.includes('company')) S.profile.company = p.company;
+  if (fields.includes('all') || fields.includes('sells')) S.profile.sells = p.sells;
+  if (fields.includes('all') || fields.includes('target')) S.profile.target = p.target;
+}
+function startDemoWith(skip) {
+  const p = P();
+  if (skip) {
+    S.profile = { company: '', sells: '', target: '' };
+    S.qSkip = true;
+  }
+  const generic = skip || !hasProfile(S.profile);
+  S.demo = makeDemo(p.id, generic, S.profile);
+  S.demoPending = null;
+  S.selfCard = null;
+  S.featureDone = {}; S.featureArtifacts = []; S.featureDismissed = false;
+  go('Home_demo1');
+}
+function finishReal(text, typed) {
+  const p = P();
+  const card = makeRealCard(p.id, text, typed);
+  S.selfCard = card;
+  S.demo = null;
+  S.demoPending = null;
+  S.typed = !!typed;
+  S.captureInput = '';
+  S.captureText = '';
   S.inlineProcessing = false;
-  S.reminderSkipped = false;
-  S.selfCard = makeSelfCardFor(info, p.id, {
-    reminder: hasTime, quote: typed ? text : '', source: typed ? 'typed' : 'record',
-    when: hasTime ? info.time : DEFAULT_TIME
-  });
-  const snack = { msg: `已記下${info.customer}${hasTime ? '與提醒' : ''}`, undo: 'undoSelf', ms: 4000 };
-  if (hasTime && S.notif === 'unknown') go('O5_notif_perm', { snack });
-  else go('O5', { snack });
+  go('Home_real');
 }
-function completeFileRead() {
-  S.profileRead = 'file'; S.profileDone = true; S.q2target = S.q2target || P().target;
-  S.bgRead = null; S.bgType = null; S.companyPromptDismissed = true;
-  if (S.returnTo === 'Profile') {
-    S.returnTo = 'O1_ok';
-    go('Profile', { snack: { msg: '公司資料補好了', undo: null, ms: 2500 } });
+function requestMic(origin) {
+  if (S.mic === 'granted') {
+    if (origin === 'Capture') { S.recPhase = 'recording'; S.recOrigin = 'Capture'; S.recScope = 'real'; go('Capture_recording'); }
+    else { S.recPhase = 'recording'; S.recOrigin = 'Q'; go('Q_recording'); }
     return;
   }
-  go('O1_ok');
-}
-function completeBgRead(kind) {
-  const k = kind || S.bgType || 'website';
-  S.profileRead = k; S.profileDone = true; S.q2target = S.q2target || P().target;
-  S.bgRead = 'done'; S.bgType = k; S.companyPromptDismissed = true;
-  if (S.id === 'Profile' || S.returnTo === 'Profile') {
-    S.returnTo = 'O1_ok';
-    if (S.id === 'Profile') { S.snack = { msg: '公司資料補好了', undo: null, ms: 2500 }; render(); }
-    else go('Profile', { snack: { msg: '公司資料補好了', undo: null, ms: 2500 } });
+  if (S.mic === 'denied') {
+    S.micReturn = origin;
+    go('Mic_denied');
     return;
   }
-  if (S.id === 'O1_ok') { S.snack = { msg: '公司資料補好了', undo: null, ms: 2500 }; render(); return; }
-  go('O1_ok');
+  S.micReturn = origin;
+  S.micSheet = true;
+  render();
 }
-function failBgRead() {
-  const k = S.bgType || 'website';
-  S.bgRead = 'failed';
-  if (S.id === 'Profile' || S.returnTo === 'Profile') {
-    if (S.id === 'Profile') { render(); return; }
-    S.returnTo = 'O1_ok'; go('Profile'); return;
-  }
-  if (S.id === 'O1_ok') { render(); return; }
-  go(k === 'file' ? 'O1_file_fail' : 'O1_url_fail');
-}
-function setSelfInput(value, focus) {
-  S.selfInput = value;
-  const el = $('selfInput');
-  if (el) {
-    el.value = value;
-    updateSelfComposer();
-    if (focus) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+function returnAfterMicDeny() {
+  if (S.micReturn === 'Capture') {
+    S.captureReturn = S.captureReturn || 'Home_empty';
+    go('Capture', { qFocus: null });
+    timers.push(setTimeout(() => { const el = $('captureInput'); if (el) el.focus(); }, 0));
+  } else {
+    go('Q', { qFocus: S.lastMicField || 'company' });
   }
 }
-function updateSelfComposer() {
-  const el = $('selfInput'), wrap = $('composer'), btn = $('selfSend');
-  if (!el || !wrap || !btn) return;
-  const ready = !!el.value.trim();
-  wrap.classList.toggle('has-text', ready);
-  btn.classList.toggle('ready', ready);
-  if (ready) btn.removeAttribute('disabled'); else btn.setAttribute('disabled', '');
-}
-function updateQ1Send() {
-  const el = $('q1Input'), btn = $('q1Send');
-  if (el && btn) { if (el.value.trim()) btn.removeAttribute('disabled'); else btn.setAttribute('disabled', ''); }
-}
+let lastMicField = 'company';
 
 const ACT = {
   toast: (t) => { snackOn(t.dataset.msg || '', null, 2000); render(); },
-  go: (t) => { go(t.dataset.to || 'O1'); },
-  back: () => {
-    if (S.id === 'O4_denied_mic') go(S.recReturn || 'O1_ok');
-    else go('O1');
+  go: (t) => { go(t.dataset.to || 'Q'); },
+  back: () => { go('Q'); },
+  pickTarget: (t) => { S.profile.target = t.dataset.val || ''; render(); },
+  readUrl: () => {
+    syncProfileFromDom();
+    if (!S.urlInput) { S.urlInput = P().siteUrl; }
+    S.urlStatus = 'reading';
+    go('Q_url_reading');
   },
-  recordQ1: () => requestQ1Record(),
-  openTextQ1: () => go('O1_text'),
-  openUrlQ1: () => { S.returnTo = 'O1_ok'; S.urlInput = P().siteUrl; go('O1_url'); },
-  openFileQ1: () => { S.returnTo = 'O1_ok'; go('O1_file'); },
-  skipAll: () => {
-    S.selfCard = null; S.profileDone = false; S.q2target = null; S.q1mode = 'full';
-    S.selfTyped = false; S.selfInput = ''; S.selfQuote = ''; S.companyPromptDismissed = false;
-    S.bgRead = null; S.bgType = null; S.detailKey = null; S.snack = null; S.landing = false;
-    S.inlineProcessing = false; S.featureDone = {}; S.featureArtifacts = []; S.featureDismissed = false;
-    S.id = 'Home_skip'; render();
+  ignoreUrl: () => { S.urlStatus = null; S.urlInput = ''; go('Q'); },
+  retryUrl: () => { S.urlStatus = 'reading'; go('Q_url_reading'); },
+  focusUrl: () => { const el = $('qUrl'); if (el) el.focus(); },
+  openFile: () => { syncProfileFromDom(); S.id = 'Q_file'; render(); },
+  closeFileSheet: () => { go('Q'); },
+  pickFile: (t) => {
+    S.pickedFile = t.dataset.file || P().files[0].name;
+    S.fileStatus = 'reading';
+    S.urlStatus = null;
+    go('Q_file_reading');
   },
-  skipToHome: () => {
-    S.snack = null; S.landing = false; S.detailKey = null; S.inlineProcessing = false;
-    S.id = 'Home_skip'; render();
+  retryFile: () => { S.fileStatus = 'reading'; go('Q_file_reading'); },
+  recordAll: () => {
+    syncProfileFromDom();
+    S.lastMicField = null;
+    requestMic('Q');
+  },
+  recordField: (t) => {
+    syncProfileFromDom();
+    S.recScope = 'field';
+    S.recField = t.dataset.field || 'company';
+    lastMicField = S.recField;
+    requestMic('Q');
   },
   micAllow: () => {
-    S.mic = 'granted';
-    if (S.id === 'O1_mic_perm') { S.recPhase = 'recording'; S.recTarget = 'q1'; go('O1_recording'); }
-    else { S.recPhase = 'recording'; S.recTarget = 'self'; go('O4_recording'); }
+    S.mic = 'granted'; S.micSheet = false;
+    if (S.micReturn === 'Capture' || S.id === 'Capture') {
+      S.recPhase = 'recording'; S.recOrigin = 'Capture'; S.recScope = 'real'; go('Capture_recording');
+      return;
+    }
+    S.recPhase = 'recording'; S.recOrigin = 'Q';
+    if (S.recScope !== 'field') S.recScope = 'all';
+    go('Q_recording');
   },
   micDeny: () => {
-    S.mic = 'denied';
-    go(S.id === 'O1_mic_perm' ? 'O1_denied_mic' : 'O4_denied_mic');
+    S.mic = 'denied'; S.micSheet = false;
+    go('Mic_denied');
   },
-  openTextSelf: () => {
-    const target = S.recReturn === 'O1_ok' ? 'O1_ok' : 'O4';
-    go(target, { focusSelfInput: true });
-  },
-  submitQ1Text: () => {
-    const el = $('q1Input');
-    const text = (el ? el.value : S.q1Input || '').trim();
-    if (!text) return;
-    S.q1Input = text;
-    if (S.q1mode === 'short') { S.profileDone = true; go('Q2'); }
-    else { S.profileDone = true; S.q2target = S.q2target || P().target; go('O1_ok'); }
-  },
-  readWebsite: () => {
-    const el = $('urlInput');
-    if (el && el.value.trim()) S.urlInput = el.value.trim();
-    go('O1_url_reading');
-  },
-  openFileFromUrl: () => { S.returnTo = S.returnTo || 'O1_ok'; go('O1_file'); },
-  openUrlFromFile: () => { S.urlInput = P().siteUrl; go('O1_url'); },
-  pickFile: (t) => { S.pickedFile = t.dataset.file || P().files[0].name; go('O1_file_reading'); },
-  continueBg: () => {
-    const kind = (S.id === 'O1_file_reading' || S.id === 'O1_file_fail') ? 'file' : 'website';
-    S.bgType = kind; S.bgRead = 'reading';
-    if (S.returnTo === 'Profile') go('Profile'); else go('O1_ok');
-  },
-  ignoreBg: () => {
-    S.bgRead = null; S.bgType = null;
-    if (S.returnTo === 'Profile') go('Profile'); else go('O1_ok');
-  },
-  goFromRead: () => {
-    const wasFile = S.id === 'O1_file_reading';
-    if (S.returnTo === 'Profile') { S.returnTo = 'O1_ok'; go('Profile'); }
-    else go(wasFile ? 'O1_file' : 'O1_url');
-  },
-  goFromFail: () => {
-    if (S.returnTo === 'Profile') { S.returnTo = 'O1_ok'; go('Profile'); }
-    else go(S.id === 'O1_file_fail' ? 'O1_file' : 'O1_url');
-  },
-  o1Back: () => {
-    if (S.returnTo === 'Profile') { S.returnTo = 'O1_ok'; go('Profile'); }
-    else go('O1');
-  },
-  retryWebsite: () => go('O1_url_reading'),
-  retryFile: () => go('O1_file_reading'),
-  openFileFromFail: () => go('O1_file'),
-  openUrlFromFail: () => { S.urlInput = P().siteUrl; go('O1_url'); },
-  bgRetry: () => go(S.bgType === 'file' ? 'O1_file_reading' : 'O1_url_reading'),
+  micDenyTyped: () => { returnAfterMicDeny(); },
   cancelRecord: () => {
-    S.recPhase = 'recording';
-    if (S.id === 'O4_recording') go(S.recReturn && S.recReturn !== 'O7_home' ? S.recReturn : (S.recReturn === 'O7_home' ? 'O7_home' : 'O1_ok'));
-    else go('O1');
+    if (S.recOrigin === 'Capture') go('Capture');
+    else go('Q');
   },
   stopRecord: () => {
     S.recPhase = 'processing';
     render();
   },
-  retryRecordQ1: () => requestQ1Record(),
-  retryRecordSelf: () => requestSelfRecord('O1_ok'),
-  chooseQ2: (t) => { S.q2target = t.dataset.val; S.profileDone = true; go('O1_ok'); },
-  skipQ2: () => { S.q2target = '還沒填'; S.profileDone = true; go('O1_ok'); },
-  fillSelf: () => { setSelfInput(P().self.chip, true); },
-  sendSelf: () => {
-    const el = $('selfInput');
-    const text = (el ? el.value : S.selfInput || '').trim();
+  sendCapture: () => {
+    const el = $('captureInput');
+    const text = (el ? el.value : S.captureInput || '').trim();
     if (!text) return;
-    S.selfTyped = true; S.selfInput = text; S.selfQuote = text;
+    S.captureInput = text; S.captureText = text; S.captureTyped = true;
     S.inlineProcessing = true;
     render();
   },
-  recordSelf: () => requestSelfRecord(),
-  retryOffline: () => { finishSelf(); },
-  openTime: () => go('O5_time'),
-  closeTime: () => go('O5'),
-  chooseTime: (t) => {
-    S.reminderTime = t.dataset.val || DEFAULT_TIME;
-    if (S.selfCard) S.selfCard.when = S.reminderTime;
-    go('O5');
+  recordCapture: () => { requestMic('Capture'); },
+  startUsing: () => {
+    syncProfileFromDom();
+    if (S.qSkip) S.qSkip = false;
+    startDemoWith(false);
   },
-  setReminder: () => {
-    applyReminder();
-    const snack = { msg: '已設好提醒', undo: 'undoReminder', ms: 4000 };
-    if (S.notif === 'unknown') go('O5_notif_perm', { snack });
-    else go('O5', { snack });
+  skipAll: () => {
+    syncProfileFromDom();
+    startDemoWith(true);
   },
-  undoReminder: () => {
-    if (S.selfCard) { S.selfCard.reminder = false; }
-    S.reminderSkipped = false; S.snack = null;
-    go('O5');
+  openEdit: () => {
+    const sc = S.selfCard && !(S.demo && S.demo.active);
+    S.editDraft = { ...S.profile, customer: sc ? S.selfCard.customer : '', contact: sc ? (S.selfCard.contact || '') : '' };
+    S.editReturn = S.id;
+    go('Home_edit');
   },
-  skipReminder: () => {
-    if (S.selfCard) S.selfCard.reminder = false;
-    S.reminderSkipped = true; S.snack = null;
-    go('O5');
+  openEditFromSettings: () => {
+    S.editDraft = { ...S.profile };
+    S.editReturn = 'Settings';
+    go('Home_edit');
   },
-  backToReminder: () => { S.reminderSkipped = false; go('O5'); },
-  notifAllow: () => {
-    S.notif = 'granted';
-    const snack = S.snack || { msg: '已設好提醒', undo: 'undoReminder', ms: 4000 };
-    go('O5', { snack });
+  saveEdit: () => {
+    const c = $('editCompany'), se = $('editSells'), t = $('editTarget');
+    const ec = $('editCustomer'), en = $('editContact');
+    const d = S.editDraft || { ...S.profile };
+    if (c) d.company = c.value.trim();
+    if (se) d.sells = se.value.trim();
+    if (t) d.target = t.value.trim();
+    if (ec) d.customer = ec.value.trim();
+    if (en) d.contact = en.value.trim();
+    S.profile = { ...S.profile, company: d.company || '', sells: d.sells || '', target: d.target || '' };
+    if (S.selfCard && !(S.demo && S.demo.active)) {
+      if (d.customer) { S.selfCard.customer = d.customer; S.selfCard.mono = d.customer.charAt(0); }
+      if (en) S.selfCard.contact = d.contact || '';
+      const cust = S.selfCard.customer || '待補';
+      S.selfCard.todo = S.selfCard.contact ? `打給${cust !== '待補' ? cust + '的' : ''}${S.selfCard.contact}` : (cust !== '待補' ? `打給${cust}` : '待補');
+    }
+    S.editDraft = null;
+    const ret = S.editReturn || 'Home_empty';
+    go(ret);
   },
-  notifDeny: () => {
-    S.notif = 'denied';
-    const snack = S.snack || { msg: '已設好提醒', undo: 'undoReminder', ms: 4000 };
-    go('O5', { snack });
+  closeEdit: () => {
+    const ret = S.editReturn || 'Home_empty';
+    S.editDraft = null;
+    go(ret);
   },
-  goHomeLanding: () => { S.snack = null; S.landing = true; S.id = 'O7_home'; render(); },
-  goHome: () => { S.snack = null; S.landing = true; S.id = 'O7_home'; render(); },
-  undoSelf: () => {
-    S.selfCard = null;
-    S.snack = null; S.inlineProcessing = false;
-    if (S.id === 'O5' || S.id === 'O5_notif_perm' || S.id === 'O5_time') {
-      const keep = S.selfTyped ? S.selfInput : '';
-      if (S.selfTyped) { go('O1_ok', { selfInput: keep, selfTyped: true, focusSelfInput: true }); }
-      else go('O1_ok');
-    } else render();
+  demoAddTodo: () => {
+    if (!S.demo) return;
+    S.demo.todoAdded = true;
+    S.demo.step = 2;
+    go('Home_demo2');
   },
-  openCard: () => { S.detailKey = 'self'; S.returnFromDetail = S.id === 'Brands' ? 'Brands' : 'O7_home'; go('O7_detail'); },
-  closeDetail: () => {
-    if (S.id === 'Brands') { S.detailKey = null; render(); return; }
-    const ret = S.returnFromDetail || 'O7_home';
-    S.detailKey = null;
-    go(ret === 'Brands' ? 'Brands' : 'O7_home');
+  endDemo: () => {
+    S.demo = null; S.demoPending = null;
+    S.snack = null;
+    if (S.selfCard) go('Home_real');
+    else go('Home_empty');
   },
-  deleteSelf: () => {
-    if (!S.selfCard) return;
-    S.lastDeleted = S.selfCard;
-    S.selfCard = null; S.detailKey = null;
-    const snack = { msg: '已刪除', undo: 'undoDeleteSelf', ms: 4000 };
-    if (S.id === 'O7_detail' || S.id === 'Brands') go('O7_home', { snack });
-    else { S.snack = snack; render(); }
+  useGenericDemo: () => {
+    const p = P();
+    S.demo = makeDemo(p.id, true, {});
+    S.demoPending = null;
+    go('Home_demo1');
   },
-  undoDeleteSelf: () => {
-    if (S.lastDeleted) { S.selfCard = S.lastDeleted; S.lastDeleted = null; }
-    S.snack = null; render();
+  retryDemo: () => {
+    const p = P();
+    S.demo = makeDemo(p.id, !hasProfile(S.profile), S.profile);
+    S.demoPending = null;
+    go('Home_demo1');
   },
-  dismissPrompt: () => {
-    S.companyPromptDismissed = true;
-    S.snack = { msg: '好，之後不再問', undo: null, ms: 2500 };
-    render();
-  },
-  openProfile: () => { S.companyPromptDismissed = true; S.profileReturn = S.id === 'O7_detail' ? 'O7_home' : S.id; go('Profile'); },
-  openQ1Again: () => go('O1'),
-  homeRecord: () => requestSelfRecord(S.id === 'O7_home' || S.id === 'O7_denied_home' ? 'O7_home' : 'Home_skip'),
-  homeRecordText: () => {
-    if (S.profileDone) go('O1_ok', { focusSelfInput: true });
-    else go('O4', { focusSelfInput: true });
+  resumeDemo: () => {
+    if (!S.demo) { go('Home_demo1'); return; }
+    S.demo.paused = false;
+    const step = S.demo.step || 2;
+    go(step === 1 ? 'Home_demo1' : step === 2 ? 'Home_demo2' : step === 3 ? 'Brands_demo' : 'Deal_demo');
   },
   navHome: () => {
-    S.detailKey = null;
-    if (S.selfCard) go('O7_home'); else go('Home_skip');
+    if (S.demo && S.demo.active) {
+      go((S.demo.step || 1) >= 2 ? 'Home_demo2' : 'Home_demo1');
+    } else if (S.selfCard) go('Home_real');
+    else go('Home_empty');
   },
-  navBrands: () => { S.detailKey = null; go('Brands'); },
+  navBrands: () => {
+    if (S.demo && S.demo.active) { S.demo.step = 3; go('Brands_demo'); }
+    else go('Brands');
+  },
   navMissy: () => {
-    if (S.profileDone) go('O1_ok', { focusSelfInput: true });
-    else go('O1');
+    S.captureInput = ''; S.captureReturn = S.id;
+    if (S.demo && S.demo.active) {
+      const step = S.demo.step || 1;
+      S.demoReturn = step === 4 ? 'Deal_demo' : step === 3 ? 'Brands_demo' : step === 2 ? 'Home_demo2' : 'Home_demo1';
+    } else {
+      S.demoReturn = S.selfCard ? 'Home_real' : (S.id === 'Brands' || S.id === 'Brands_demo' ? 'Brands' : 'Home_empty');
+    }
+    go('Capture');
   },
-  openBrandCard: () => { S.detailKey = 'self'; render(); },
-  brandStart: () => go(S.profileDone ? 'O1_ok' : 'O1'),
-  openProfileFromSettings: () => { S.companyPromptDismissed = true; S.profileReturn = 'Settings'; go('Profile'); },
-  readWebsiteFromProfile: () => { S.returnTo = 'Profile'; S.urlInput = P().siteUrl; go('O1_url_reading'); },
-  openFileFromProfile: () => { S.returnTo = 'Profile'; go('O1_file'); },
-  closeProfile: () => {
-    const ret = S.profileReturn || 'O7_home';
-    if (ret === 'Settings') go('Settings'); else go(ret);
+  cancelCapture: () => {
+    if (S.demo && S.demo.active) go(S.demoReturn || 'Home_demo1');
+    else go(S.id === 'Capture' && S.captureReturn ? S.captureReturn : (S.selfCard ? 'Home_real' : 'Home_empty'));
   },
-  dismissBanner: () => { S.banner = false; render(); },
-  doneTask: () => {
-    S.banner = false;
-    go('NextMorning_done', { snack: { msg: '已完成', undo: 'undoDone', ms: 4000 } });
+  openDemoDeal: () => { if (S.demo) S.demo.step = 4; go('Deal_demo'); },
+  openRealDeal: () => { if (S.selfCard) go('Deal_real'); },
+  openCard: () => { if (S.selfCard) go('Deal_real'); },
+  backToBrands: () => {
+    if (S.demo && S.demo.active) go('Brands_demo');
+    else go('Brands');
   },
-  snoozeTask: () => { S.snack = { msg: '好，晚點再提醒你', undo: null, ms: 2500 }; render(); },
-  undoDone: () => { S.snack = null; go('NextMorning', { banner: true }); },
-  openSettings: () => { S.settingsReturn = S.id === 'O7_detail' ? 'O7_home' : S.id; go('Settings'); },
-  openSettingsNotif: () => { S.settingsReturn = S.id === 'O5_notif_perm' ? 'O5' : S.id; go('Settings'); },
-  openSettingsMic: (t) => { S.settingsReturn = t.dataset.return || S.id; go('Settings'); },
+  openSettings: () => {
+    S.settingsReturn = S.id;
+    if (S.demo && S.demo.active && !['Settings', 'Demo_resume'].includes(S.id)) {
+      S.settingsReturn = 'Demo_resume';
+    }
+    go('Settings');
+  },
   closeSettings: () => {
-    const ret = S.settingsReturn || 'O7_home';
-    if (ret === 'O5_notif_perm') go('O5');
-    else go(ret);
+    if (S.settingsReturn === 'Demo_resume' && S.demo && S.demo.active) {
+      go('Demo_resume');
+      return;
+    }
+    go(S.settingsReturn || (S.selfCard ? 'Home_real' : 'Home_empty'));
   },
+  openSettingsMic: () => { S.settingsReturn = S.micReturn === 'Capture' ? 'Capture' : 'Q'; go('Settings'); },
   grantMic: () => { S.mic = 'granted'; S.snack = { msg: '已開啟麥克風', undo: null, ms: 2500 }; render(); },
   grantNotif: () => { S.notif = 'granted'; S.snack = { msg: '已開啟通知', undo: null, ms: 2500 }; render(); },
+  openNotifPerm: () => { go('Notif_perm'); },
+  notifAllow: () => { S.notif = 'granted'; go(S.selfCard ? 'Home_real' : 'Home_empty'); },
+  notifDeny: () => { S.notif = 'denied'; go(S.selfCard ? 'Home_real' : 'Home_empty'); },
   retryStartup: () => go('Startup'),
   doFeature: (t) => {
     const p = P();
@@ -1982,7 +1908,8 @@ const ACT = {
     if (f.action === 'record') {
       S.featureDone[id] = true;
       S.snack = null;
-      requestSelfRecord('O7_home');
+      S.captureReturn = 'Home_real';
+      go('Capture');
       return;
     }
     S.featureDone[id] = true;
@@ -2026,38 +1953,63 @@ function startRecTimer() {
     cur.textContent = '00:' + String(sec).padStart(2, '0');
   }, 1000);
 }
+function processQRecording() {
+  if (S.id !== 'Q_recording' || S.recPhase !== 'processing') return;
+  if (S.recScope === 'field') {
+    fillProfileFromPersona([S.recField || 'company']);
+    S.recPhase = 'recording';
+    go('Q', { snack: { msg: '填好了', undo: null, ms: 2000 } });
+    return;
+  }
+  const p = P();
+  if (!S.profile.company) S.profile.company = p.company;
+  if (!S.profile.sells) S.profile.sells = p.sells;
+  if (!S.profile.target) S.profile.target = p.target;
+  S.recPhase = 'recording';
+  startDemoWith(false);
+}
 function afterRender() {
   const id = S.id;
-  if (id === 'O1_text' || S.focusSelfInput) {
-    const el = id === 'O1_text' ? $('q1Input') : $('selfInput');
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-    S.focusSelfInput = false;
+  if (S.qFocus) {
+    const map = { company: 'qCompany', sells: 'qSells', target: 'qTarget' };
+    const el = $(map[S.qFocus] || 'qCompany');
+    if (el) el.focus();
+    S.qFocus = null;
   }
-  if (id === 'O1_ok' || id === 'O4') updateSelfComposer();
-  if (id === 'O1_recording' || id === 'O4_recording') {
+  if (S.id === 'Q_recording' || S.id === 'Capture_recording') {
     if (S.recPhase === 'recording') startRecTimer();
     else if (!SHOT) {
       timers.push(setTimeout(() => {
         if (S.id !== id || S.recPhase !== 'processing') return;
-        if (id === 'O1_recording') {
-          if (S.q1mode === 'short') go('Q2');
-          else { S.profileDone = true; S.q2target = S.q2target || P().target; go('O1_ok'); }
-        } else finishSelf();
-      }, 1400));
+        if (id === 'Q_recording') processQRecording();
+        else finishReal(P().self.sentence, false);
+      }, 1200));
     }
   }
-  if (id === 'O1_ok' || id === 'O4') {
-    if (S.inlineProcessing && !SHOT) {
-      timers.push(setTimeout(() => {
-        if (S.id !== id || !S.inlineProcessing) return;
-        finishSelf();
-      }, 1000));
-    }
+  if (id === 'Capture' && S.inlineProcessing && !SHOT) {
+    timers.push(setTimeout(() => {
+      if (S.id !== 'Capture' || !S.inlineProcessing) return;
+      finishReal(S.captureText || S.captureInput, true);
+    }, 800));
   }
   if (!SHOT) {
-    if (id === 'Startup') timers.push(setTimeout(() => { if (S.id === 'Startup') go('O1'); }, 900));
-    if (id === 'O1_url_reading') timers.push(setTimeout(() => { if (S.id === 'O1_url_reading') go('O1_url_slow'); }, 1600));
-    if (id === 'O1_file_reading') timers.push(setTimeout(() => { if (S.id === 'O1_file_reading') completeFileRead(); }, 1300));
+    if (id === 'Startup') timers.push(setTimeout(() => { if (S.id === 'Startup') go('Q'); }, 700));
+    if (id === 'Q_url_reading') timers.push(setTimeout(() => {
+      if (S.id === 'Q_url_reading') { S.urlStatus = 'slow'; go('Q_url_slow'); }
+    }, 1800));
+    if (id === 'Q_url_slow') timers.push(setTimeout(() => {
+      if (S.id === 'Q_url_slow') { S.urlStatus = 'done'; S.id = 'Q'; S.snack = { msg: '公司資料讀好了', undo: null, ms: 2500 }; render(); }
+    }, 2600));
+    if (id === 'Q_file_reading') timers.push(setTimeout(() => {
+      if (S.id === 'Q_file_reading') { S.fileStatus = 'done'; S.id = 'Q'; S.snack = { msg: '公司資料讀好了', undo: null, ms: 2500 }; render(); }
+    }, 1500));
+    if (id === 'Demo_slow') timers.push(setTimeout(() => {
+      if (S.id === 'Demo_slow' && S.demoPending === 'slow') {
+        S.demo = makeDemo(S.persona, !hasProfile(S.profile), S.profile);
+        S.demoPending = null;
+        go('Home_demo1');
+      }
+    }, 2600));
   }
   const snackEl = screenEl.querySelector('.snack-wrap');
   if (snackEl) {
@@ -2073,12 +2025,14 @@ function afterRender() {
       if (el) el.remove();
     }, ms);
   }
-  if (S.landing) {
-    landTimer = setTimeout(() => {
-      S.landing = false;
-      document.querySelectorAll('#screen .home-card.landing').forEach(el => el.classList.remove('landing'));
-    }, 1600);
-  }
+}
+function updateCaptureSend() {
+  const el = $('captureInput'), wrap = $('composer'), btn = $('captureSend');
+  if (!el || !wrap || !btn) return;
+  const ready = !!el.value.trim();
+  wrap.classList.toggle('has-text', ready);
+  btn.classList.toggle('ready', ready);
+  if (ready) btn.removeAttribute('disabled'); else btn.setAttribute('disabled', '');
 }
 function render() {
   clearTimers();
@@ -2101,53 +2055,38 @@ function render() {
 /* ==========================================================================
    外殼（手機外控制、狀態導覽、自查）
    ========================================================================== */
-const STAGES = ['Q1', '聽懂＋例子＋換你', '換你錄音', '成果＋約定', '首頁'];
+const STAGES = ['一頁填完', '首頁示範', '真客戶'];
 const STAGE_OF = (id) => {
-  if (id.startsWith('O1') || id === 'Q2' || id === 'Startup' || id === 'Startup_failed') return 0;
-  if (id === 'O4' || id === 'O4_mic_perm' || id === 'O4_denied_mic' || id === 'O4_unclear' || id === 'O4_offline') return 2;
-  if (id === 'O4_recording') return 2;
-  if (id.startsWith('O5')) return 3;
-  if (STATE(id).g === 'c') return 4;
-  return -1;
+  if (['Q', 'Q_partial', 'Q_url_reading', 'Q_url_slow', 'Q_url_fail', 'Q_file', 'Q_file_reading', 'Q_file_fail', 'Q_recording', 'Mic_perm', 'Mic_denied', 'Startup', 'Startup_failed'].includes(id)) return 0;
+  if (['Home_demo1', 'Home_demo2', 'Brands_demo', 'Deal_demo', 'Demo_slow', 'Demo_fail', 'Demo_resume', 'Home_empty', 'Home_edit', 'Settings'].includes(id)) return 1;
+  return 2;
 };
 const REUSED = [
-  ['V0 <b>MissyChat.kt</b>', '<code>MissyReveal</code> 面板展開感、<code>TomSaid</code> 墨色使用者泡泡（只留給打字輸入原句）、<code>MissySaid</code> 28dp 頭像圈、<code>MissySentence</code>、<code>SuggestionPill</code>（只填文字不搶焦點）、<code>MissyComposer</code>＋<code>SendCircle</code> 48dp、<code>ChatLoadingSkeleton</code>（靜態骨架）。用在 O1/O1_ok/O4/O5 與錄音／讀取中的骨架。'],
-  ['V0 <b>MissyChatCards.kt</b>', '<code>ChatCard</code>（20 圓角、1dp 邊框、16 內距）、<code>DecisionCard</code>（16 圓角「等你決定」）、<code>AgentFollowUpPlanCard</code> 的提醒約定型態（時間＋動作）。用在 O1_ok 理解卡與例子卡、O5 成果卡與約定、首頁卡片全文面板。'],
-  ['V0 <b>CompanyProfileScreens.kt</b>', '<code>CompanySourceCard</code>（官網／公司簡介來源、狀態、問題訊息）、<code>CompanyFieldCard</code>（值＋來源 chip／還沒補）、<code>companyReadProblemText</code> 的「官網讀不到」文案、欄位區塊（整體方向／功能／適合的產業（ICP）／案例與官網）。用在讀網址、讀檔、O1_ok、Profile。'],
-  ['V0 <b>MissyStartupContent.kt</b>', '開啟中與開啟失敗的 canvas 置中狀態；V2 補上靜態骨架與底部「再試一次」。用在 Startup／Startup_failed。'],
-  ['V2 <b>T1Home.kt</b>', '380dp 天空天色、176sp 5% 背景大字、TopBar「下一步」＋48dp 待錄 chip＋設定圖示、<code>OneLiner</code>（Missy 小紫點）、<code>RecordingSlot／ManualRecordRow</code>「現在錄一場」、<code>HomeSection</code>、<code>HomeDraftCard</code>（40 字標、晶片、逐項處理／刪除；已拿掉落位黑框）、<code>ReceiptRow</code>（done.tint 收據）、<code>NotificationOffCard</code>（通知沒開／去開啟通知）、下方導覽列與中央 Missy 入口（唯一 Missy 陰影）。用在首頁、通知沒開首頁、Home_skip、NextMorning、Brands。'],
-  ['V2 <b>T1Chat.kt</b>', '<code>MISSY_IDLE_LINE</code> 的語氣、對話選項列（56dp 整列）、建議膠囊、送出鈕、底部輸入區。用在 Q2 選項列、O1_ok／O4 建議膠囊與 composer、O1_unclear／O4_unclear 底部再試按鈕。'],
-  ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token（canvas／raised／sunken／ink／mut／done／record／missy／品牌三組）、12 階字級、八階間距、圓角、四處陰影、<code>SmallPillButton</code>／<code>PrimaryPillButton</code>、<code>MissySnackbar</code> 4 秒復原、<code>MissySkeletonCard</code> 靜態骨架（無 shimmer）、<code>noOrphan</code> 末三字綁定、<code>MissyMotion</code> 曲線與減少動態。']
+  ['V0 <b>MissyChat.kt</b>', '<code>MissyReveal</code>、<code>TomSaid</code> 墨色使用者泡泡（只留給打字輸入原句）、<code>MissySaid</code> 28dp 頭像圈、<code>MissySentence</code>、<code>MissyComposer</code>＋<code>SendCircle</code> 48dp、<code>ChatLoadingSkeleton</code>（靜態骨架）。用在 Capture／一頁問卷讀取中。'],
+  ['V0 <b>MissyChatCards.kt</b>', '<code>ChatCard</code>（20 圓角、1dp 邊框、16 內距）、<code>DecisionCard</code> 的提醒約定型態。用在首頁卡、示範卡與商機頁。'],
+  ['V0 <b>CompanyProfileScreens.kt</b>', '<code>CompanySourceCard</code>（官網／公司簡介來源、狀態、問題訊息）、<code>CompanyFieldCard</code>、<code>companyReadProblemText</code> 的「官網讀不到」文案。用在問卷的公司資料原地狀態。'],
+  ['V0 <b>MissyStartupContent.kt</b>', '開啟中與開啟失敗（沿用，放在「其他」狀態）。'],
+  ['V2 <b>T1Home.kt</b>', '天空天色、TopBar「下一步」＋48dp 待錄 chip＋設定圖示、OneLiner 改成可點開修改的一行摘要、HomeDraftCard（拿掉家數與編造的「待辦 1」）、ManualRecordRow、NotificationOffCard（通知沒開）、下方導覽列與中央 Missy 入口（唯一 Missy 陰影）。用在 Home_*／Brands。'],
+  ['V2 <b>T1Chat.kt</b>', '對話選項列（56dp 整列）與建議膠囊的樣式來源；新流程把建議句小膠囊與「用打字的小膠囊」拿掉，Capture 只留輸入框與錄音主鈕。'],
+  ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token、12 階字級、八階間距、圓角、四處陰影、<code>PrimaryPillButton</code>、<code>MissySnackbar</code>、靜態骨架、<code>noOrphan</code>、<code>MissyMotion</code> 曲線與減少動態。']
 ];
 const NEW_PARTS = [
-  ['這輪 DESIGN.md 自查修正', '① 先跳過鈕右側留白 16（topbar-right pill 12＋topbar 4）；② 聽懂卡拿掉重複的「你說的」並在「追 AI 新創團隊」補中英文空格；③ 工具鈕移到手機右上狀態列（即時模式 sbar 48px、工具 68×48），不再覆蓋卡片；④ 字級與間距改回合規格：title.entity 26/34、onboard 問句與處理中標題 23/30、錄音計時改 display.timer 84/88、卡片／輸入框／面板間距只留 4・8・12・16・20・24・28・32；⑤ 主鈕語義：再說一次改 record 紅、一頁仍只有一個實心主鈕；⑥ 動效：卡片落位 420→380ms、列／卡片補 160ms 按壓回饋、減少動態下全部停用位移並只留 150ms 淡入、notif-banner 拿掉不合規定的陰影。'],
-  ['第一次使用主線只有 6 個畫面（不含系統權限視窗）', 'O1 第一次開啟 → O1_recording（收音／整理同頁）→ O1_ok（聽懂＋例子＋換你合併頁）→ O4_recording（收音／整理同頁）→ O5（成果＋約定合併頁）→ O7_home。所有主要按鈕固定在底部拇指區（.bottom-actions／composer／sheet-acts）。'],
-  ['Missy 不寫沒說過的事（這輪修正）', '新增 understandSelf：成果的客戶、下一步、提醒時間、打給誰都從實際送出的那句解析（建議句 chip 現在填的就是 chip 文字）；怡君錄音沒名字→待辦／提醒只寫「打給大熊火鍋」；阿翔按 chip（沒有吳總）→成果不出現吳總；阿翔錄音（有吳總）→才出現吳總。首頁三句與「幫你做的」改成 featuresFor 由成果卡欄位產生，只用原句的人名／日期／時間／數量加「待補」，不再有「吳總會到場」「月租與用量分開報」等固定文案。例子卡也與例子句一致。檢查：`node design/onboarding-498/check-mock.mjs`（修正前 247 項違規、修正後 8 情境全綠）。'],
-  ['手機直接打開就是 App（這輪修正）', '寬度 ≤980px 時隱藏說明、外殼控制列與狀態清單，App 佔滿整個視窗（100dvh，瀏覽器高度變小仍追蹤）；人物、字級、減少動態、重來收進右上角狀態列內的「工具」小按鈕（68×48，不再蓋卡片文字）與底部面板。底部主鈕與面板用 flex 貼底＋safe-area padding，412×915、360×740 與縮矮高度都點得到；桌面寬度才顯示說明與狀態清單。'],
-  ['O1_ok 減噪（這輪修正）', '拿掉例子卡的「可以這樣說」、Missy 建議塊與輸入框的提示 placeholder；只留例子卡、一個可按的建議句（chip）與中性輸入框；412×915、100% 字級不用捲就看完。'],
-  ['O5 去重複（這輪修正）', '有說時間的成果頁拿掉綠色「約好了」strip，只留 Missy 一句「記好了。明早 8:30 會提醒你。」與卡片提醒列；沒說時間才另出 Missy 建議並標明是建議。'],
-  ['聽不清楚不列假人物（這輪修正）', 'O1_unclear／O4_unclear 不再列兩個虛構公司或虛構客戶讓人選；只給「再說一次」或「打字」。'],
-  ['例子只示範，不變真資料', 'O1_ok 的例子卡標「例子・只示範」，不存首頁、不設提醒、不問通知；首頁只留使用者自己在 O5 做出的成果卡（S.selfCard 單一來源）。'],
-  ['有說時間就直接設好、沒說才建議', '提醒時間只從含「提醒」的句子解析：阿翔錄音／chip 有「明早 8:30 提醒我」→ 直接設好，O5 不再問「要提醒你嗎？」；怡君沒說時間→O5 才顯示標明「Missy 建議」的明早 8:30 與好／改時間／不用提醒；通知權限只在設提醒時問。'],
-  ['錄音不吃逐字稿', 'O1_recording／O4_recording 只有波形、計時（00:00 起跳）、可以說什麼的提示與收音中揭露；處理中也不顯示逐字稿；只有打字輸入（source=typed）才在 O5／O7_detail 顯示「你打的」原句。'],
-  ['懂我更明顯', '兩人的第一題、例子句與例子卡（GPU：下週二測 8 張 H100 測試機／問林經理用量；餐飲：下週三送烤箱試用機／開幕前安裝訓練／問陳店長開幕日）、可按建議句、依原句解析的成果下一步與待辦都不同且只引用原句內容；首頁三句是新功能的同一組動作（寫信稿／準備下次見面要問什麼／記下剛談完內容錄音），但文案、客戶與成果都跟著各自人物與原句走。'],
-  ['首頁三句可按的功能介紹', 'O7_home 的「Missy 可以幫你做」改成三件不同、還沒做過的事，都接著使用者剛說的客戶：寫信稿、準備下次見面要問什麼、記下剛談完的內容（錄音）。前兩句按了在「幫你做的」加成果並可 4 秒復原，第三句直接進 O4_recording；內容只用原句與「待補」。做過那句消失，全部做完或按「收掉」整段就不再出現（S.featureDone／S.featureDismissed 跨頁保留）。檢查 `check-mock.mjs` 已加「不能推薦已經做好的事」規則（修正前先紅 46 項、修正後全綠）。'],
-  ['檔案與失敗原因', 'O1_file 寫明 PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下並列六種虛構檔案；O1_file_fail 只有三種原因：超過 50MB、有密碼、檔案壞掉，外殼可切三種。'],
-  ['公司資料缺什麼就說什麼', '首頁只提醒一次「公司資料還缺公司簡介、案例、官網」；按現在補或晚點再說後不再出現；Profile 欄位為公司名稱／公司簡介／產品／追的客戶／客戶案例／官網，缺的寫「還沒補」，讀官網或傳簡介後補齊。'],
-  ['邊界狀態與權限', 'O1_mic_perm／O4_mic_perm（按錄音才問）、O1_denied_mic／O4_denied_mic、O5_notif_perm（設提醒才問，系統視窗不計入 6 畫面）、O4_offline 保留打字原句可重試、O1_unclear／O4_unclear 只給再說一次／打字、O1_url_reading／O1_url_slow／O1_url_fail／O1_file_reading／O1_file_fail 不擋流程、全部跳過 Home_skip 直接可用。']
+  ['這輪重點（票 #498 流程重排）', '① 一頁問卷：公司、賣什麼、最常追哪類客戶、公司資料同頁；每題可打字或單題麥克風，客戶類別另有可按選項；上方「一次用說的講完」，底部「開始使用」＋「先跳過」；網址／檔案原地顯示讀取狀態、不擋其他題與開始。② 做完直接回首頁：拿掉「聽懂＋例子＋換你」整頁與追問；首頁一行摘要可點開改同音字。③ 首頁直接開始 4 步示範（下一步加入待辦 → 品牌列 → 商機頁 → 點中間 Missy），每步一句話、隨時可結束；示範每張卡標「示範」，不跳通知、不寄信、不算數量；結束示範或說出第一個真客戶後假資料全部消失；全跳過也有通用假客戶示範。④ 真客戶仍然只引用原句，商機頁七段依新順序且沒有推進清單。'],
+  ['示範資料的界線', '示範用假客戶：GPU 山嵐 AI、餐飲 晴禾餐飲、全部跳過通用晨光商行（皆虛構、避開真實公司名）；物件固定 <code>isDemo:true, counted:false, notify:false, email:false</code>。每張示範卡有 <code>data-demo="1"</code> 與「示範」chip；品牌示範列不顯示家數；示範頁沒有任何開啟通知／寄信字樣；按「結束示範」或真客戶進來即把 <code>S.demo</code> 設為 null，首頁與品牌回到空狀態或真客戶，不留任何假客戶、待辦與「示範」字。檢查 <code>check-mock.mjs</code> 守這些規則，先紅（未實作 simulateNewFlow）後綠。'],
+  ['慢、失敗、只聽懂一部分、中途離開再回來', '產生示範很慢：首頁原地顯示「示範客戶還在生成…」＋骨架＋先用通用示範／先不用示範（2.6 秒自動完成）。生成失敗：首頁顯示「示範客戶生成失敗」＋再試一次／先用通用示範／先不用示範。錄音只聽懂一部分：同一頁問卷上方標「只聽懂一部分」與聽到什麼，其他欄位照填。示範到一半離開再回來：示範中開設定再返回，回首頁顯示「你回來了。示範還停在第 2 步」＋繼續示範／結束示範。'],
+  ['拿掉的畫面與元件', '拿掉「聽懂＋例子＋換你」（O1_ok）、第二題 Q2、O4/O4_mic_perm/O4_denied_mic/O4_unclear/O4_offline/O4_recording、O5/O5_time/O5_notif_perm、舊 O7_home/O7_detail/O7_denied_home、Home_skip、NextMorning／NextMorning_done、Profile；相關截圖已刪除。拿掉首頁與 Capture 的建議句小膠囊與「用打字的」小膠囊；示範頁不顯示家數。'],
+  ['真客戶不編造', '真客戶卡、首頁摘要（未填時）、品牌、商機頁與 Capture 畫面全部只出自人物設定＋實際原句：客戶、聯絡人、下一步、待辦、提醒時間都從原句解析；階段、預期成交日、往來、MEDDIC、客戶在意的事缺的一律「待補」；沒有說時間就不出現預設「明早 8:30」；錄音畫面與整理中不顯示逐字稿。'],
+  ['錄音、權限與手機滿版', '按麥克風才跳 <code>Mic_perm</code>（系統視窗），拒絕有 <code>Mic_denied</code> 可打字或去設定；通知只在真客戶流程由首頁「通知沒開」卡按去開啟才問（<code>Notif_perm</code>），示範完全不碰通知。寬度 ≤980px 直接滿版 App（100dvh）；人物、字級、減少動態、重來收在右上狀態列「工具」小按鈕（68×48，不再蓋卡片）；截圖模式還原 28px 狀態列並隱藏工具鈕。']
 ];
 const PRINCIPLES = [
-  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 只做兩種相反人物（GPU 伺服器租賃／連鎖餐飲設備）的虛構資料。③ 沒改 App 程式、contract 與任何正式畫面，只新增 design/onboarding-498/。④ 未上 Android 模擬器；412×915、360×740 與縮矮高度以無頭 Chromium 實際點擊與量測。⑤ 減少動態用 CSS media query＋外殼開關模擬。⑥ 首頁三句介紹的「做過／收掉不再出現」只存在同一次開啟的狀態（重新整理網址會回預設）。'],
-  ['① 懂我', '外殼切換人物或對照：O1_ok 的理解卡、例子卡（GPU 測試機／H100 用量；餐飲烤箱試用機／開幕前訓練／開幕日）、可按建議句，O5 與 O7_home 依實際原句解析的下一步、待辦與三句可按介紹都不同且只引用說過的事；Q2 選項也依人物不同。'],
-  ['② 少做決定', 'O1 一題同時收公司／賣什麼／追哪類客戶，話裡有就不用問第二題（外殼可切只講公司看 Q2，最多 2 題）；錄音為主，也能打字、貼網址、傳檔案，全部可跳過。說到時間（阿翔）直接設好提醒不再問「要提醒你嗎？」；沒說時間（怡君）才在 O5 給標明建議的一鍵提醒。'],
-  ['③ 快速成功一次', 'O1 看例子（只示範不存）→ 同一頁 O1_ok 有例子卡與一個可按建議句 → O4_recording 自己做完（收音／整理同頁）→ O5 成果＋約定合併頁 → O7_home 看到自己的成果。'],
-  ['④ 需要時才要權限', '開啟 App 不問；O1 按錄音才出現 O1_mic_perm，O1_ok／首頁按錄音且尚未允許才出現 O4_mic_perm；設提醒（O5 自動或按好）才出現 O5_notif_perm。拒絕有 O1_denied_mic／O4_denied_mic 與 O5 的通知沒開提示，都給替代且不再跳窗；Settings 可事後補開。'],
-  ['⑤ 第二次的理由', 'O5 有說時間直接顯示 Missy 一句「記好了。明早 8:30 會提醒你。」＋卡片提醒列（沒有重複的綠色約好），O7_home 一句話與卡片都留著；NextMorning 顯示通知與今天要做，按「打完了」進 NextMorning_done 收據並可 4 秒復原。'],
-  ['⑥ 功能介紹可按、沒有教學頁', 'O1_ok 例子只示範不存；首頁「Missy 可以幫你做」三句由使用者自己的客戶與成果欄位產生，按了真的加成果並可 4 秒復原，做過或收掉就不再出現；Profile 的讀官網／傳檔案真的補欄位。全程沒有功能輪播或教學頁。'],
-  ['DESIGN §0 零思考／零焦慮／高容錯', '零思考：每頁一個主角與底部主鈕（Q1 錄音、O1_ok 錄音／送出、O5 提醒或回首頁）、可按建議句用認的不用背、Q1 合併問題、O1_ok 412×915 100% 不捲、手機直接滿版 App。零焦慮：錄音中計時＋提示＋收音揭露（不轉逐字稿）、整理中波形收成卡片、讀網址很慢可先開始、沒網路保留原句可重試、權限面板寫原因、成果與首頁介紹 4 秒復原。高容錯：每步可跳過、聽不清楚只給再說一次／打字、讀取失敗可改方法、拒絕權限有替代、公司提醒拒絕後不再問、刪除與完成可復原。'],
-  ['DESIGN §1 北極星與三條硬規則', '一個主角與清楚下一步：每狀態單一實心主鈕在底部拇指區或面板動作列；三種聲音：使用者原句只留給打字輸入（墨色泡泡／note-block）、Missy 建議用 sunken＋燈泡「Missy 建議」、事實用深墨紫；動作入口只有膠囊、整列（≥56dp＋›）與 48dp 圖示；顏色只表達語義（record 紅只在收音／錄音主鈕、done 綠只在完成、missy 紫只在 Missy 圖形）；收音中與「只會用來整理這件事」揭露保留；沒有工程詞或 ISO 日期。'],
-  ['DESIGN §5 元件與流程', '先示意稿不動 contract；沿用 V0／V2 元件（見上）；底部面板 24 圓角、36×4 把手、48dp 關閉、scrim；Snackbar 深墨紫 4 秒復原（位置避開底部主鈕區）；骨架用靜態 raised／sunken 無 shimmer；首頁沿用天空、背景大字、OneLiner、ManualRecordRow、HomeDraftCard、NotificationOffCard、ReceiptRow、下方導覽＋中央 Missy；影子只留在首頁卡片、Sheet 與 Missy 入口；落位黑框已拿掉；窄螢幕工具面板只屬於示意稿外殼。'],
-  ['DESIGN §6 文字、動效與 Anti-Slop', 'Missy 每句 ≤2 句、每句 ≤30 字，台灣口語、無驚嘆號與行銷詞、無半形問號；按鈕是動詞；末字用 noOrphan／.nw 綁定。動效只動 transform／opacity：一般互動 ≤280ms、panel 420ms、首次說明動效 900–1100ms、減少動態全部降 ≤150ms 淡入且波形／Missy 靜止；沒有 transition: all、沒有 scale(0)、沒有錄音紅點閃爍。禁慣性設計：無其他漸層、無彩色左邊條、無方塊牆、無圓餅雷達、無 Inter／Geist、無永久深色。412×915／360×740、100%／130% 實際跑過狀態無橫向溢出。']
+  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、聯絡人、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 假客戶生成用兩人物行業（GPU／餐飲）＋通用三組虛構模板，依問卷內容選行業；不是真的生成模型。③ 沒改 App 程式、contract 與正式畫面，只改 design/onboarding-498/。④ 未上 Android 模擬器；412×915、360×740、100%／130% 以無頭 Chromium 實際點擊與量測。⑤ 減少動態用 CSS media query＋外殼開關模擬。⑥ 問卷與首頁狀態只存在同一次開啟的狀態，重新整理網址會回預設。'],
+  ['① 一頁填完、零思考', 'Q 把四個問題並排在同一頁（公司／賣什麼／最常追哪類客戶／公司資料），每題右側 48dp 麥克風可單題說，上方一個「一次用說的講完」，底部固定「開始使用」與「先跳過」；客戶類別有可按選項；網址／檔案狀態原地顯示，不換頁、不擋開始。'],
+  ['② 做完直接進首頁、少做決定', '一次錄音講完或按開始使用直接到首頁示範 1/4，不再有聽懂＋例子＋換你與追問；首頁一行摘要可點開改公司／賣什麼／追的客戶，避免同音字誤記。'],
+  ['③ 快速成功一次、需要時才示範', '首頁直接 4 步可用真的畫面按：Home_demo1 加入待辦 → Home_demo2 點品牌 → Brands_demo 點假客戶 → Deal_demo 商機頁 → 點中間 Missy 說第一個真客戶；每步一句話，教練列與各頁都能按「結束示範」。'],
+  ['④ 假資料界線與高容錯', '每張示範卡標「示範」、不算數量、不跳通知、不寄信；按結束示範或說出真客戶後 S.demo 清空，首頁與品牌不留假客戶／待辦／示範字。慢／失敗可先用通用示範或不用；只聽懂一部分原地標示可補；示範中途離開設定再回來有繼續／結束；拒絕麥克風可打字。'],
+  ['⑤ 真客戶不能編造事實', '真客戶沿用 understandSelf 只抓原句中的客戶、聯絡人、下一步、時間；階段／預期成交日／往來（除剛剛記下）／MEDDIC／客戶在意的事寫「待補」；首頁卡片待辦不顯示數量、不顯示沒說過的預設時間。'],
+  ['⑥ 品牌商機頁新順序', 'Deal_demo／Deal_real 七段依序：名稱 → 階段與預期成交日 → 待辦 → 往來 → MEDDIC → 客戶在意的事 → 聯絡人；沒有推進清單；示範頁資料標示範，真客戶頁缺欄寫待補。'],
+  ['DESIGN §0／§1／§5／§6', '零思考：問卷像表單、示範用真畫面不是教學圖；零焦慮：讀取中原地狀態、骨架無 shimmer、錄音計時與收音揭露（不顯示逐字稿）、失敗可重試；高容錯：全部可跳過、可結束示範、可改摘要、可復原權限。一頁一個實心主鈕（問卷開始使用、首頁示範加入待辦、商機無、Capture 錄音）；48dp 觸控目標（麥克風、選項、膠囊、列、中央 Missy）；動效只動 transform／opacity，減少動態降為 150ms 淡入且波形／Missy 靜止；間距只留 4／8／12／16／20／24／32，字級用 DESIGN 12 階。']
 ];
 
 function paintShell() {
@@ -2173,7 +2112,8 @@ function paintShell() {
         <dt>何時進入</dt><dd>${st.enter}</dd>
         <dt>畫面顯示</dt><dd>${st.shows}</dd>
         <dt>可操作</dt><dd>${st.acts}</dd>
-        <dt>Q1 示範</dt><dd>${S.q1mode === 'short' ? '只講公司 → 會出現第二題 Q2' : '完整（公司＋賣什麼＋追誰）→ 跳過第二題'}</dd>
+        <dt>目前摘要</dt><dd>${esc(summaryText())}</dd>
+        <dt>示範</dt><dd>${S.demo && S.demo.active ? `進行中：${esc(S.demo.customer)}（isDemo=${S.demo.isDemo}, counted=${S.demo.counted}, notify=${S.demo.notify}, email=${S.demo.email}）` : '未啟用'}</dd>
       </dl>`;
   }
   const cmp = $('personaCompare');
@@ -2181,67 +2121,53 @@ function paintShell() {
     cmp.innerHTML = ['gpu', 'food'].map(pid => {
       const p = PEOPLE[pid];
       const rec = understandSelf(p.self.sentence, pid);
-      const chip = understandSelf(p.self.chip, pid);
-      const recCard = makeSelfCardFor(rec, pid, { reminder: rec.hasTime, when: rec.hasTime ? rec.time : DEFAULT_TIME });
-      const feats = featuresFor(recCard, p);
+      const card = makeSelfCardFor(rec, pid, { reminder: rec.hasTime, when: rec.hasTime ? rec.time : '' });
+      const demo = DEMO_TEMPLATES[pid === 'food' ? 'food' : 'gpu'];
       return `<button class="compare-col ${pid === S.persona ? 'on' : ''}" data-persona="${pid}" aria-pressed="${pid === S.persona}">
         <h4>${esc(p.name)} · ${esc(p.role)}</h4>
-        <div><span class="k">第一題</span><span class="v">${esc(p.q1Full)}</span></div>
-        <div><span class="k">例子句與下一步</span><span class="v">${esc(p.example.sentence)}（${esc(p.example.nextFull)}）</span></div>
-        <div><span class="k">可按建議句</span><span class="v">${esc(p.self.chip)}（${chip.hasTime ? `直接設好 ${esc(chip.time)}` : `沒時間，Missy 建議 ${esc(DEFAULT_TIME)}`}；${esc(chip.todo)}）</span></div>
-        <div><span class="k">錄音成果與約定</span><span class="v">${esc(rec.customer)}・${esc(rec.nextFull)}・${rec.hasTime ? `直接設好 ${esc(rec.time)} 提醒` : `沒說時間，Missy 建議 ${esc(DEFAULT_TIME)} 提醒`}・${esc(rec.todo)}</span></div>
-        <div><span class="k">首頁三句可按</span><span class="v">${feats.map(f => '「' + esc(f.phrase) + '」').join('、')}</span></div>
+        <div><span class="k">一頁問卷（可填／可跳過）</span><span class="v">公司 ${esc(p.company)}・${esc(p.sells)}・最常追 ${esc(p.target)}；公司資料 ${esc(p.site)}</span></div>
+        <div><span class="k">示範假客戶（標示範、不算數量）</span><span class="v">${esc(demo.customer)}（${esc(demo.contact)}）・${esc(demo.nextStep)}・階段 ${esc(demo.stage)}／${esc(demo.closeDate)}</span></div>
+        <div><span class="k">全部跳過通用示範</span><span class="v">晨光商行（王老闆）・約時間介紹產品</span></div>
+        <div><span class="k">真客戶錄音原句</span><span class="v">${esc(p.self.sentence)}</span></div>
+        <div><span class="k">真客戶卡（只引用原句）</span><span class="v">${esc(card.customer)}・${esc(card.nextFull)}・${card.reminder ? `提醒 ${esc(card.when)}` : '沒有提醒時間'}・${esc(card.todo)}</span></div>
+        <div><span class="k">真客戶商機頁</span><span class="v">七段依序、缺的欄位待補（階段／預期成交日／往來／MEDDIC／客戶在意的事）</span></div>
       </button>`;
     }).join('');
   }
   const sim = $('simRow');
   if (sim) {
     const items = [];
-    items.push(['從頭開始', () => jump('O1')]);
-    items.push(['全部跳過', () => jump('Home_skip')]);
-    items.push(['第一題完整（聽懂＋例子）', () => {
-      S.q1mode = 'full'; S.mic = 'granted'; S.profileDone = false; S.returnTo = 'O1_ok';
-      S.recPhase = 'processing'; S.recTarget = 'q1'; S.id = 'O1_recording'; render();
-    }]);
-    items.push(['第一題只講公司→Q2', () => {
-      S.q1mode = 'short'; S.mic = 'granted'; S.profileDone = false; S.returnTo = 'O1_ok';
-      S.recPhase = 'processing'; S.recTarget = 'q1'; S.id = 'O1_recording'; render();
-    }]);
-    if (S.id.startsWith('O1') || S.id === 'Q2') items.push(['聽不清楚', () => go('O1_unclear')]);
-    if (S.id === 'O1_recording') {
+    items.push(['從頭開始（問卷）', () => jump('Q')]);
+    items.push(['全部跳過→通用示範', () => { S = preset('Q', S.persona); S.k = 1; S.rm = S.rm; ACT.skipAll(); }]);
+    items.push(['只聽懂一部分', () => jump('Q_partial')]);
+    items.push(['產生示範很慢', () => jump('Demo_slow')]);
+    items.push(['產生示範失敗', () => jump('Demo_fail')]);
+    items.push(['示範中途離開再回來', () => { S = preset('Home_demo2', S.persona); go('Settings'); S.settingsReturn = 'Demo_resume'; go('Demo_resume'); }]);
+    items.push(['結束示範', () => { if (S.demo) ACT.endDemo(); else jump('Home_empty'); }]);
+    if (S.id === 'Q_recording') {
       items.push(['整理中（同頁）', () => { S.recPhase = 'processing'; render(); }]);
       items.push(['回到錄音中', () => { S.recPhase = 'recording'; render(); }]);
+      items.push(['只聽懂一部分', () => { S.recPhase = 'recording'; S.qPartial = true; S.profile = { company: P().company, sells: '', target: '' }; go('Q_partial'); }]);
     }
-    if (S.id === 'O4_recording') {
-      items.push(['整理中（同頁）', () => { S.recPhase = 'processing'; render(); }]);
-      items.push(['聽不清楚（換你）', () => go('O4_unclear')]);
-    }
-    if (S.id.startsWith('O4') || S.id.startsWith('O5')) items.push(['模擬沒網路', () => { if (S.selfTyped || S.id === 'O4_offline') { S.selfInput = S.selfInput || P().self.chip; S.selfTyped = true; } go('O4_offline'); }]);
-    if (S.id.startsWith('O1_url') || S.id.startsWith('O1_file')) items.push(['讀很慢', () => go(S.id.startsWith('O1_file') ? 'O1_file_reading' : 'O1_url_slow')]);
-    if (S.id === 'O1_url_reading' || S.id === 'O1_url_slow') {
-      items.push(['官網讀好了', () => completeBgRead('website')]);
-      items.push(['官網讀失敗', () => go('O1_url_fail')]);
-    }
-    if (S.id === 'O1_file_reading') {
-      items.push(['檔案讀好了', () => completeFileRead()]);
-      items.push(['檔案讀失敗', () => go('O1_file_fail')]);
-    }
-    if (S.id === 'O1_file_fail') {
+    if (S.id === 'Q_file_fail') {
       items.push(['超過 50MB', () => { S.fileFail = 'big'; render(); }]);
       items.push(['有密碼', () => { S.fileFail = 'password'; render(); }]);
       items.push(['檔案壞掉', () => { S.fileFail = 'broken'; render(); }]);
     }
-    if (S.id === 'O1_ok' && S.bgRead) {
-      items.push(['背景讀好了', () => completeBgRead(S.bgType || 'website')]);
-      items.push(['背景讀失敗', () => failBgRead()]);
+    if (S.id === 'Q_file_reading') {
+      items.push(['檔案讀好了', () => { S.fileStatus = 'done'; S.id = 'Q'; render(); }]);
+      items.push(['檔案讀失敗', () => { S.fileStatus = 'failed'; S.fileFail = 'big'; go('Q_file_fail'); }]);
     }
-    if (S.id === 'Profile' && (S.bgRead === 'reading' || S.returnTo === 'Profile')) {
-      items.push(['背景讀好了', () => completeBgRead(S.bgType || 'website')]);
-      items.push(['背景讀失敗', () => failBgRead()]);
+    if (S.id === 'Q_url_reading' || S.id === 'Q_url_slow') {
+      items.push(['網址讀好了', () => { S.urlStatus = 'done'; go('Q'); }]);
+      items.push(['網址讀失敗', () => { S.urlStatus = 'failed'; go('Q_url_fail'); }]);
     }
-    if (S.id === 'O5' || S.id === 'O5_time') {
-      items.push(['通知已開', () => { S.notif = 'granted'; render(); }]);
+    if (S.id === 'Home_real' || S.id === 'Brands' || S.id === 'Deal_real') {
       items.push(['通知沒開', () => { S.notif = 'denied'; render(); }]);
+      items.push(['通知已開', () => { S.notif = 'granted'; render(); }]);
+    }
+    if (S.id === 'Capture' || S.id === 'Capture_recording') {
+      items.push(['麥克風權限', () => { S.mic = 'unknown'; S.id = 'Capture'; S.micSheet = true; render(); }]);
     }
     sim.innerHTML = items.map((x, i) => `<button class="mbtn" data-sim="${i}">${esc(x[0])}</button>`).join('');
     sim.onclick = (e) => {
@@ -2260,7 +2186,6 @@ function paintShell() {
     nav.innerHTML = Object.entries(GROUPS).map(([g, name]) => `<div class="grp">${esc(name)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}" class="${s.id === S.id ? 'on' : ''}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
     nav.onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) jump(b.dataset.s); };
   }
-  // 狀態數動態顯示在 stateNav 的 summary（避免手動同步）
   const stateDetails = nav ? nav.closest('details') : null;
   if (stateDetails) {
     const s = stateDetails.querySelector('summary');
@@ -2275,7 +2200,7 @@ function buildStaticPanels() {
   const reuse = $('reusePanel');
   if (reuse) {
     reuse.innerHTML = `<h3 style="margin-top:0">沿用（V0／V2 已有）</h3><ul class="list">${REUSED.map(([a, b]) => `<li><b>${a}</b>：${b}</li>`).join('')}</ul>
-      <h3>新畫與這輪修正（V0 沒有第一次使用引導）</h3><ul class="list">${NEW_PARTS.map(([a, b]) => `<li><b>${esc(a)}</b>：${b}</li>`).join('')}</ul>`;
+      <h3>新畫與這輪修正</h3><ul class="list">${NEW_PARTS.map(([a, b]) => `<li><b>${esc(a)}</b>：${b}</li>`).join('')}</ul>`;
   }
   const pp = $('principlePanel');
   if (pp) {
@@ -2287,15 +2212,6 @@ function buildStaticPanels() {
 /* ==========================================================================
    可重跑檢查用的純模擬入口（不碰 DOM；Node 檢查腳本用）
    ========================================================================== */
-function buildScenarioCard(pid, text, typed) {
-  const info = understandSelf(text, pid);
-  return makeSelfCardFor(info, pid, {
-    reminder: info.hasTime,
-    quote: typed ? text : '',
-    source: typed ? 'typed' : 'record',
-    when: info.hasTime ? info.time : DEFAULT_TIME
-  });
-}
 function featuresFor(card, p) {
   const customer = card.customer || '待補';
   const next = card.nextFull && card.nextFull !== '待補' ? card.nextFull : '';
@@ -2320,50 +2236,71 @@ function featuresFor(card, p) {
     }
   ];
 }
-function renderScenario(pid, text, typed) {
-  const p = PEOPLE[pid];
+function simulateNewFlow(pid, opts = {}) {
+  const p = PEOPLE[pid] || PEOPLE.gpu;
   const prev = S;
+  const out = {};
+  const skip = !!opts.skip;
+  const prof = skip ? { company: '', sells: '', target: '' } : profileOfPersona(p);
+
   S = fresh(pid);
-  const info = understandSelf(text, pid);
-  const card = buildScenarioCard(pid, text, typed);
-  S.profileDone = true; S.q2target = p.target; S.mic = 'granted'; S.notif = 'granted';
-  S.selfTyped = !!typed; S.selfInput = text; S.selfQuote = typed ? text : '';
-  S.reminderTime = info.hasTime ? info.time : DEFAULT_TIME;
-  S.selfCard = card;
-  S.snack = null;
-  const out = { persona: pid, text, typed: !!typed, features: featuresFor(card, p).map(f => ({ ...f })) };
-  if (!card.reminder) {
-    S.notif = 'unknown'; S.id = 'O5';
-    out.o5SuggestionHtml = renderState();
-    const accepted = Object.assign({}, card, { reminder: true, when: S.reminderTime });
-    S.selfCard = accepted; S.notif = 'granted';
-    out.acceptedSuggestion = true;
-    S.id = 'O5'; out.o5Html = renderState();
-  } else {
-    out.acceptedSuggestion = false;
-    S.id = 'O5'; out.o5Html = renderState();
-  }
-  const activeCard = S.selfCard;
-  out.card = { ...activeCard };
-  S.id = 'O7_home'; S.snack = null; S.landing = false; S.detailKey = null;
-  S.featureArtifacts = []; S.featureDone = {}; S.featureDismissed = false; S.companyPromptDismissed = true;
-  out.homeHtml = renderState();
-  S.id = 'O7_detail'; S.detailKey = 'self';
-  out.detailHtml = renderState();
-  S.detailKey = null;
-  S.id = 'NextMorning'; S.banner = true;
-  out.nextMorningHtml = renderState();
-  S.id = 'O7_home'; S.banner = true; S.snack = null;
-  const feats = featuresFor(activeCard, p);
-  const artifactFeats = feats.filter(f => (f.action || 'artifact') !== 'record');
-  S.featureArtifacts = artifactFeats.map(f => ({ id: f.id, badge: f.badge, title: f.title, body: f.body }));
-  S.featureDone = Object.fromEntries(feats.map(f => [f.id, true]));
-  out.homeAllFeaturesHtml = renderState();
-  out.artifacts = S.featureArtifacts.map(a => ({ ...a }));
+  S.id = 'Q';
+  if (!skip) S.profile = { ...prof };
+  out.questionnaireHtml = renderState();
+
+  S = fresh(pid);
+  S.id = 'Q_partial'; S.qPartial = true;
+  S.profile = { company: p.company, sells: '', target: '' };
+  out.partialHtml = renderState();
+
+  S = fresh(pid);
+  S.profile = { ...prof };
+  S.demoPending = 'slow'; S.id = 'Demo_slow';
+  out.slowHtml = renderState();
+  S.demoPending = 'fail'; S.id = 'Demo_fail';
+  out.failHtml = renderState();
+
+  // 示範 4 步
+  S = fresh(pid);
+  S.profile = { ...prof };
+  S.demo = makeDemo(pid, skip || !hasProfile(S.profile), S.profile);
+  S.id = 'Home_demo1'; out.demoHome1Html = renderState();
+  S.id = 'Home_demo2'; S.demo.todoAdded = true; S.demo.step = 2; out.demoHome2Html = renderState();
+  S.id = 'Brands_demo'; S.demo.step = 3; out.demoBrandsHtml = renderState();
+  S.id = 'Deal_demo'; S.demo.step = 4; out.demoDealHtml = renderState();
+  const demo = { ...S.demo, timeline: S.demo.timeline.slice(), concerns: S.demo.concerns.slice(), meddic: { ...S.demo.meddic } };
+  out.demo = demo;
+  S.id = 'Demo_resume'; S.demo.step = 2; S.demo.paused = true; out.resumeHtml = renderState();
+  // 結束示範
+  S.demo = null; S.demoPending = null;
+  S.id = 'Home_empty'; S.snack = null; out.afterEndHomeHtml = renderState();
+  out.afterEndDemoActive = !!(S.demo && S.demo.active);
+  S.id = 'Brands'; out.afterEndBrandsHtml = renderState();
+
+  // 真客戶（先有示範，再從 Capture 說真客戶）
+  S = fresh(pid);
+  S.profile = { ...prof };
+  S.demo = makeDemo(pid, skip || !hasProfile(S.profile), S.profile);
+  S.id = 'Capture'; S.captureInput = ''; out.captureHtml = renderState();
+  S.id = 'Capture_recording'; S.recPhase = 'recording'; S.recOrigin = 'Capture'; S.recScope = 'real';
+  out.recordingHtml = renderState();
+  const text = opts.realText || p.self.sentence;
+  const typed = !!opts.typed;
+  S.id = 'Capture_recording'; S.recPhase = 'processing';
+  S.demo = null; S.demoPending = null;
+  const card = makeRealCard(pid, text, typed);
+  S.selfCard = card; S.notif = 'granted';
+  S.profile = { ...prof };
+  S.id = 'Home_real'; out.realHomeHtml = renderState();
+  S.id = 'Brands'; out.realBrandsHtml = renderState();
+  S.id = 'Deal_real'; out.realDealHtml = renderState();
+  out.realCard = { ...card };
+  out.demoActiveAfterReal = !!(S.demo && S.demo.active);
+
   S = prev;
   return out;
 }
-globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, renderScenario, featuresFor, buildScenarioCard };
+globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, simulateNewFlow, featuresFor, makeRealCard };
 
 /* ==========================================================================
    事件與啟動
@@ -2390,7 +2327,7 @@ $('mobileSegK')?.addEventListener('click', (e) => {
   if (b) { S.k = Number(b.dataset.k) === 1.3 ? 1.3 : 1; render(); setMobileToolsOpen(false); }
 });
 $('mobileChkRm')?.addEventListener('change', (e) => { S.rm = e.target.checked; render(); setMobileToolsOpen(false); });
-$('mobileRestart')?.addEventListener('click', () => { jump('O1'); setMobileToolsOpen(false); });
+$('mobileRestart')?.addEventListener('click', () => { jump('Q'); setMobileToolsOpen(false); });
 screenEl.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]');
   if (!t || !screenEl.contains(t)) return;
@@ -2399,18 +2336,18 @@ screenEl.addEventListener('click', (e) => {
 });
 screenEl.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.id === 'q1Input') { S.q1Input = el.value; updateQ1Send(); return; }
-  if (el.id === 'selfInput') { S.selfInput = el.value; updateSelfComposer(); return; }
-  if (el.id === 'urlInput') { S.urlInput = el.value; return; }
+  if (el.dataset && el.dataset.qfield) { S.profile[el.dataset.qfield] = el.value; return; }
+  if (el.dataset && el.dataset.editfield) { if (!S.editDraft) S.editDraft = { ...S.profile }; S.editDraft[el.dataset.editfield] = el.value; return; }
+  if (el.id === 'qUrl') { S.urlInput = el.value; return; }
+  if (el.id === 'captureInput') { S.captureInput = el.value; updateCaptureSend(); return; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (mobileToolsPanel && !mobileToolsPanel.hidden) { setMobileToolsOpen(false); return; }
-  if (S.id === 'O1_file') { go('O1'); return; }
-  if (S.id === 'O5_time') { go('O5'); return; }
-  if (S.id === 'O7_detail') { S.detailKey = null; go('O7_home'); return; }
-  if (S.id === 'O1_mic_perm' || S.id === 'O4_mic_perm') { S.mic = 'denied'; go(S.id === 'O4_mic_perm' ? 'O4_denied_mic' : 'O1_denied_mic'); return; }
-  if (S.id === 'O5_notif_perm') { S.notif = 'denied'; go('O5'); return; }
+  if (S.id === 'Q_file') { go('Q'); return; }
+  if (S.id === 'Home_edit') { ACT.closeEdit(); return; }
+  if (S.id === 'Notif_perm') { ACT.notifDeny(); return; }
+  if (S.micSheet || S.id === 'Mic_perm') { ACT.micDeny(); return; }
 });
 $('personaSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-persona]');
@@ -2421,7 +2358,7 @@ $('segK').addEventListener('click', (e) => {
   if (b) { S.k = Number(b.dataset.k) === 1.3 ? 1.3 : 1; render(); }
 });
 $('chkRm').addEventListener('change', (e) => { S.rm = e.target.checked; render(); });
-$('btnRestart').addEventListener('click', () => jump('O1'));
+$('btnRestart').addEventListener('click', () => jump('Q'));
 $('personaCompare')?.addEventListener('click', (e) => {
   const b = e.target.closest('[data-persona]');
   if (b) switchPersona(b.dataset.persona);
@@ -2431,7 +2368,7 @@ $('personaCompare')?.addEventListener('click', (e) => {
   if (SHOT) document.body.classList.add('shot');
   const startId = params.get('s');
   const pid = params.get('persona') === 'food' ? 'food' : 'gpu';
-  const start = (startId && STATES.some(s => s.id === startId)) ? startId : 'O1';
+  const start = (startId && STATES.some(s => s.id === startId)) ? startId : 'Q';
   S = preset(start, pid);
   if (params.has('k')) S.k = params.get('k') === '1.3' ? 1.3 : 1;
   if (params.has('rm')) S.rm = params.get('rm') === '1';
@@ -2439,6 +2376,7 @@ $('personaCompare')?.addEventListener('click', (e) => {
   render();
 })();
 }
+
 </script>
 </body>
 </html>
