@@ -14,6 +14,7 @@ export const PARSE_BUDGET = {
   "src/dealProgressCandidates.ts": 3, // 資料庫欄位（條件的值）與自己寫的回執
   "src/dealUpdateApply.ts": 1,
   "src/draftAutoActions.ts": 3, // 回執與草稿 JSON（自己寫的回應與 DO 回傳值）
+  "src/dealStageAuto.ts": 1, // 自己寫的復原回執 JSON（清掉到期的階段原句）
   "src/dealUpdateProgress.ts": 3, // 資料庫欄位（已記下的值）與自己剛編碼的值；模型輸出在呼叫端就解析好了
   "src/draftEvidence.ts": 3,
   "src/google.ts": 1,

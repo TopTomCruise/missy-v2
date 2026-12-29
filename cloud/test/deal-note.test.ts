@@ -303,7 +303,7 @@ describe("資料升級（v20）", () => {
       const brand = sql.exec("SELECT * FROM brand").toArray()[0] as Record<string, unknown>;
       expect(deal["notes_revision"]).toBe(0);
       expect(brand["note"]).toBe("");
-      const { notes_revision: _n, ...oldDeal } = deal;
+      const { notes_revision: _n, stage_human: _h, ...oldDeal } = deal;
       const { note: _m, ...oldBrand } = brand;
       expect(JSON.stringify([[oldDeal], [oldBrand]])).toBe(before);
       expect(sql.exec("SELECT COUNT(*) AS n FROM deal_note").toArray()[0]).toEqual({ n: 0 });

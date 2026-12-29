@@ -15,8 +15,12 @@ import kotlinx.coroutines.launch
  */
 
 /** 疊在快照裡面做：只有建議變了也要算「畫面變了」。 */
-internal fun DraftUi.withDealProgress(vault: Vault, nowMs: Long): DraftUi =
-    copy(progress = draftProgressRows(vault, draft.draftId, nowMs))
+internal fun DraftUi.withDealProgress(vault: Vault, nowMs: Long): DraftUi {
+    val snapshot = draft.dealId.takeIf { it.isNotBlank() }?.let { vault.dealSnapshot(it) }
+    val actions = snapshot?.autoActionsList?.filter { it.draftId == draft.draftId }?.takeIf { it.isNotEmpty() }
+        ?: draft.autoActionsList
+    return copy(progress = draftProgressRows(vault, draft.draftId, nowMs), autoActions = actions)
+}
 
 /** 開草稿、或它改歸別的商機時，重抓那一案一次。 */
 internal fun Flow<DraftUi?>.refreshingProgress(

@@ -108,6 +108,7 @@ object DealProjection {
             appliedUpdates = reads.snapshot?.appliedUpdatesList.orEmpty(),
             meddic = meddic,
             progress = progressOf(vault, summary, meddic, reads, Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()),
+            autoActions = reads.snapshot?.autoActionsList.orEmpty(),
         )
     }
 

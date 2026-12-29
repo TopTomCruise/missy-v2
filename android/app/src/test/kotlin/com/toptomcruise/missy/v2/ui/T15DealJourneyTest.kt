@@ -28,6 +28,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAutoAction
+import com.toptomcruise.missy.v2.DraftAutoActionKind
+import com.toptomcruise.missy.v2.DraftAutoState
+import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.FakeCloudApi
@@ -3515,6 +3519,195 @@ class T15DealJourneyTest {
 
     private fun hasClickable(): SemanticsMatcher = SemanticsMatcher("可點") {
         it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null
+    }
+
+    // ---------------------------------------------------------------- 票 #509 會後直接記到商機
+
+    private fun autoProgressAction(
+        draftId: String,
+        itemId: String = "signing_date",
+        date: String = "2027-01-08",
+        quote: String = "講定 1 月 8 日簽約",
+        state: DraftAutoState = DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
+    ): DraftAutoAction = DraftAutoAction.newBuilder()
+        .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS)
+        .setDraftId(draftId)
+        .setItemId(itemId)
+        .setQuote(quote)
+        .setOccurredAt(timestampOf("2026-12-11T06:00:00Z"))
+        .setState(state)
+        .setDealId(dealA)
+        .setTerm(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate(date))
+        .build()
+
+    private fun autoStageAction(
+        draftId: String,
+        stage: DealStage = DealStage.DEAL_STAGE_PROPOSAL,
+        quote: String = "今天已經正式送提案了",
+        state: DraftAutoState = DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
+    ): DraftAutoAction = DraftAutoAction.newBuilder()
+        .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE)
+        .setDraftId(draftId)
+        .setQuote(quote)
+        .setOccurredAt(timestampOf("2026-12-11T06:00:00Z"))
+        .setState(state)
+        .setDealId(dealA)
+        .setStage(stage.number)
+        .build()
+
+    private fun autoCloseAction(
+        draftId: String,
+        date: String = "2027-01-08",
+        quote: String = "一月中簽約",
+        state: DraftAutoState = DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
+    ): DraftAutoAction = DraftAutoAction.newBuilder()
+        .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE)
+        .setDraftId(draftId)
+        .setQuote(quote)
+        .setOccurredAt(timestampOf("2026-12-11T06:00:00Z"))
+        .setState(state)
+        .setDealId(dealA)
+        .setText(date)
+        .build()
+
+    private fun seedDirectDraft(
+        actions: List<DraftAutoAction> = listOf(
+            autoProgressAction("draft_direct"),
+            autoStageAction("draft_direct"),
+            autoCloseAction("draft_direct"),
+        ),
+    ): Draft {
+        val draft = draftLabel(
+            "draft_direct",
+            dealA,
+            "五店擴點",
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+        ).toBuilder()
+            .setAutoActionsEnabled(true)
+            .addAllAutoActions(actions)
+            .build()
+        seedDraft(draft)
+        return draft
+    }
+
+    @Test
+    fun 草稿頁_直接記的推進階段成交日收在同一份摘要_附原話可復原() {
+        seedTwoDeals()
+        seedDirectDraft()
+        show()
+        openDraft("draft_direct")
+
+        waitForTag("draft-auto-summary")
+        assertTrue(normalizedTexts("draft-auto-summary").contains("3 項已記到商機"))
+        clickTag("draft-auto-expand")
+        waitForTag("draft-auto-fields")
+        val details = normalizedTexts("draft-auto-fields")
+        assertTrue(details, details.contains("「講定 1 月 8 日簽約」"))
+        assertTrue(details, details.contains("「今天已經正式送提案了」"))
+        assertTrue(details, details.contains("「一月中簽約」"))
+        assertTrue(details, details.contains("已記到商機"))
+
+        clickScrolled("draft-progress:signing_date:restore")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS &&
+                api.undoAutoCalls.last().itemId == "signing_date" &&
+                presenter.ui.value.draft?.autoActions?.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS }?.state == DraftAutoState.DRAFT_AUTO_STATE_UNDONE
+        }
+        waitForText("已復原這項推進")
+        assertTrue(normalizedTexts("draft-auto-summary").contains("2 項已記到商機"))
+
+        clickScrolled("auto-action-undo:stage")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_STAGE &&
+                presenter.ui.value.draft?.autoActions?.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE }?.state == DraftAutoState.DRAFT_AUTO_STATE_UNDONE
+        }
+        clickScrolled("auto-action-undo:close")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE &&
+                presenter.ui.value.draft?.autoActions?.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE }?.state == DraftAutoState.DRAFT_AUTO_STATE_UNDONE
+        }
+    }
+
+    @Test
+    fun 草稿頁_待確認的階段留目前或按用這次才改_離線不能按() {
+        seedTwoDeals()
+        seedDirectDraft(listOf(autoStageAction("draft_direct", DealStage.DEAL_STAGE_WON, "合約今天簽回來了", DraftAutoState.DRAFT_AUTO_STATE_PENDING)))
+        show()
+        openDraft("draft_direct")
+        waitForTag("draft-auto-summary")
+        assertTrue(normalizedTexts("draft-auto-summary").contains("1 件待確認"))
+        clickTag("draft-auto-expand")
+        waitForTag("auto-action:stage")
+        assertTrue(normalizedTexts("auto-action:stage").contains("先不要"))
+        assertTrue(normalizedTexts("auto-action:stage").contains("確認"))
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        compose.onNodeWithTag("auto-action-use:stage").assertIsNotEnabled()
+        compose.onNodeWithTag("auto-action-keep:stage").assertIsNotEnabled()
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+
+        clickScrolled("auto-action-use:stage")
+        awaitPresenter {
+            api.dealStageCalls.lastOrNull()?.stage == DealStage.DEAL_STAGE_WON &&
+                presenter.ui.value.draft?.autoActions?.firstOrNull { it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE }?.state == DraftAutoState.DRAFT_AUTO_STATE_SUPERSEDED
+        }
+        waitForText("改到「成交」了")
+    }
+
+    @Test
+    fun 商機頁_直接記的推進階段成交日看得到原話_一鍵復原且回到原樣() {
+        seedTwoDeals()
+        seedClose(dealA, "2027-01-08", "一月中簽約")
+        api.serverCloses[dealA] = api.serverCloses[dealA]!!.toBuilder()
+            .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY)
+            .build()
+        api.changeProgress(dealA, "signing_date") {
+            it.setValue(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate("2027-01-08"))
+        }
+        val progress = api.serverProgress.getValue(dealA)
+        api.serverProgress[dealA] = progress.toBuilder().addCandidates(
+            com.toptomcruise.missy.v2.DealProgressCandidate.newBuilder()
+                .setDraftId("draft_direct")
+                .setItemId("signing_date")
+                .setValue(com.toptomcruise.missy.v2.DealTermValue.newBuilder().setDate("2027-01-08"))
+                .setQuote("講定 1 月 8 日簽約")
+                .setOccurredAt(timestampOf("2026-12-11T06:00:00Z"))
+                .setState(com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED)
+                .setAutoState(DraftAutoState.DRAFT_AUTO_STATE_APPLIED)
+                .build(),
+        ).build()
+        seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
+        seedDirectDraft()
+        openDealPage(dealA)
+
+        waitForTag("deal-auto-actions")
+        val block = normalizedTexts("deal-auto-actions")
+        assertTrue(block, block.contains("Missy 直接記到商機"))
+        assertTrue(block, block.contains("「講定 1 月 8 日簽約」"))
+        assertTrue(block, block.contains("「今天已經正式送提案了」"))
+        assertTrue(block, block.contains("「一月中簽約」"))
+        assertTrue(block, block.contains("已記到商機"))
+
+        clickScrolled("auto-action-undo:progress:signing_date")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS &&
+                presenter.ui.value.dealPage?.progress?.entries?.containsKey("signing_date") != true
+        }
+        waitForText("已復原這項推進")
+        assertTrue(normalizedTexts("deal-auto-actions").contains("「今天已經正式送提案了」"))
+
+        clickScrolled("auto-action-undo:stage")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_STAGE &&
+                presenter.ui.value.dealPage?.stage == DealPhase.PROSPECT
+        }
+        clickScrolled("auto-action-undo:close")
+        awaitPresenter {
+            api.undoAutoCalls.lastOrNull()?.scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE &&
+                presenter.ui.value.dealPage?.expectedClose?.date.isNullOrEmpty()
+        }
     }
 
     // ---------------------------------------------------------------- 種資料

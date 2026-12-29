@@ -1,0 +1,38 @@
+package com.toptomcruise.missy.v2.data.db
+
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.UndoDraftAutoActionsResult
+
+/**
+ * 票 #509：復原端點回來的商機、推進、預期成交日與自動項目一次寫進本機快照，
+ * 草稿頁與商機頁馬上看到同一份結果；比手上舊的草稿不回寫。
+ */
+internal fun Vault.applyDraftAutoUndoResult(
+    result: UndoDraftAutoActionsResult,
+    fallbackWorkspaceId: String,
+    minDraftRevision: Long,
+) {
+    transaction {
+        if (result.hasDraft() && result.draft.draftId.isNotBlank() && result.draft.revision >= minDraftRevision) {
+            saveDraft(result.draft)
+        }
+        val dealId = (if (result.hasDeal()) result.deal.dealId else result.draft.dealId).takeIf { it.isNotBlank() } ?: return@transaction
+        val existing = dealSnapshot(dealId)
+        val workspaceId = existing?.workspaceId?.takeIf { it.isNotBlank() }
+            ?: result.deal.workspaceId.takeIf { it.isNotBlank() }
+            ?: result.draft.workspaceId.takeIf { it.isNotBlank() }
+            ?: fallbackWorkspaceId
+        val builder = existing?.toBuilder() ?: DealSnapshot.newBuilder().setWorkspaceId(workspaceId)
+        if (result.hasDeal() && result.deal.dealId.isNotBlank()) {
+            saveDeal(result.deal)
+            builder.setDeal(result.deal)
+        }
+        if (result.hasProgress()) builder.progress = result.progress
+        if (result.hasExpectedClose()) builder.expectedClose = result.expectedClose
+        if (result.autoActionsCount > 0) {
+            builder.clearAutoActions()
+            builder.addAllAutoActions(result.autoActionsList)
+        }
+        if (existing != null || result.hasDeal()) saveDealSnapshot(builder.build())
+    }
+}

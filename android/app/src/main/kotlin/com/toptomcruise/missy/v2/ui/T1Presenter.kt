@@ -705,7 +705,7 @@ class T1Presenter(
             dealStagePanel = dealStages.panelView(),
             expectedClosePanel = dealCloses.panelView(),
             expectedCloseBusy = dealCloses.deciding,
-            dealProgressBusy = dealProgressEdits.busy,
+            dealProgressBusy = dealProgressEdits.busy || draftAutoActions.busy,
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
@@ -2839,6 +2839,10 @@ class T1Presenter(
     override fun undoDraftAssignment(draftId: String) = draftAutoActions.undoAssignment(draftId)
     override fun undoDraftTodo(draftId: String, todoId: String) = draftAutoActions.undoTodo(draftId, todoId)
     override fun undoDraftAutoAll(draftId: String) = draftAutoActions.undoAll(draftId)
+    override fun undoDraftProgress(draftId: String, itemId: String) = draftAutoActions.undoProgress(draftId, itemId)
+    override fun undoDraftStage(draftId: String) = draftAutoActions.undoStage(draftId)
+    override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
+    override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
@@ -4280,6 +4284,7 @@ class T1Presenter(
             autoActionsEnabled = d.autoActionsEnabled,
             autoBusy = draftAutoActions.busy,
             progress = ui.progress,
+            autoActions = ui.autoActions,
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,

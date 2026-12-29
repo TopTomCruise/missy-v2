@@ -161,6 +161,12 @@ interface T1Actions {
     fun undoDraftAssignment(draftId: String) = Unit
     fun undoDraftTodo(draftId: String, todoId: String) = Unit
     fun undoDraftAutoAll(draftId: String) = Unit
+    /** 票 #509：復原這份草稿直接記的推進、階段或預期成交日。 */
+    fun undoDraftProgress(draftId: String, itemId: String) = Unit
+    fun undoDraftStage(draftId: String) = Unit
+    fun undoDraftExpectedClose(draftId: String) = Unit
+    /** 票 #509：待確認的階段按「用這次」才改。 */
+    fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     /** 票 #508：回答分不出商機的待辦要歸哪個商機並直接加入。 */
     fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = Unit
     /** 開「選品牌或案子」：順便補拉這個帳號所有品牌的案子（清單要能挑別的品牌的案子）。 */

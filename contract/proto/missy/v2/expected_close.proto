@@ -4,6 +4,7 @@ package missy.v2;
 
 import "google/protobuf/timestamp.proto";
 import "missy/v2/mutation.proto";
+import "missy/v2/auto_action.proto";
 
 // 預期成交日是誰定的（票 #412）。畫面只在 MISSY 時標「Missy 估」。
 enum ExpectedCloseOrigin {
@@ -59,4 +60,5 @@ message DecideExpectedCloseSuggestion {
 message ExpectedCloseMutationResult {
   Receipt receipt = 1;
   ExpectedClose expected_close = 2;
+  repeated DraftAutoAction auto_actions = 3; // 票 #509：改完後的自動項目狀態
 }

@@ -2,6 +2,7 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
+import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type PlanTodo } from "../src/providers/llm";
 import {
   BRAND_QINGHE,
@@ -74,14 +75,17 @@ async function draft(
   context: Context,
   app: App,
   recordingId: string,
-  options: { requestedDealId?: string; omitBrand?: boolean } = {},
+  options: { requestedDealId?: string; omitBrand?: boolean; startedAt?: string } = {},
 ): Promise<DraftJson> {
   const response = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
     token: context.token,
     json: draftRequestJson(
       "林經理：總部這邊就能簽，下週三再對欄位。",
       options.omitBrand === true ? undefined : BRAND_QINGHE,
-      options.requestedDealId === undefined ? {} : { dealId: options.requestedDealId },
+      {
+        ...(options.requestedDealId === undefined ? {} : { dealId: options.requestedDealId }),
+        ...(options.startedAt === undefined ? {} : { startedAt: options.startedAt }),
+      },
     ),
   });
   expect([200, 201]).toContain(response.status);
@@ -102,8 +106,12 @@ async function snapshot(app: App, token: string, dealId: string): Promise<DealSn
 
 interface UndoResultJson {
   receipt: ReceiptJson;
-  draft: DraftJson;
+  draft: DraftJson & { autoActions?: { kind: string; itemId?: string; state: string; quote?: string; value?: Record<string, unknown> }[] };
   keptTodoCount?: number;
+  keptCount?: number;
+  deal?: { stage?: string; revision?: string; stageHistory?: unknown[] };
+  progress?: { revision?: string; entries?: unknown[]; candidates?: unknown[] };
+  expectedClose?: { date?: string; revision?: string };
 }
 
 async function undoAuto(
@@ -111,20 +119,21 @@ async function undoAuto(
   context: Context,
   draftId: string,
   baseRevision: string,
-  scope: "ASSIGNMENT" | "TODO" | "ALL",
-  options: { todoId?: string; clientMutationId?: string } = {},
+  scope: "ASSIGNMENT" | "TODO" | "PROGRESS" | "STAGE" | "EXPECTED_CLOSE" | "ALL",
+  options: { todoId?: string; itemId?: string; clientMutationId?: string } = {},
 ) {
   return call<UndoResultJson>(app, "POST", `/v1/drafts/${draftId}/auto-actions/undo`, {
     token: context.token,
     json: {
       mutation: {
         workspace_id: context.workspace,
-        client_mutation_id: options.clientMutationId ?? `cm_undo_${scope.toLowerCase()}_${baseRevision}_${options.todoId ?? "all"}`,
+        client_mutation_id: options.clientMutationId ?? `cm_undo_${scope.toLowerCase()}_${baseRevision}_${options.todoId ?? options.itemId ?? "all"}`,
         entity_id: draftId,
         base_revision: baseRevision,
       },
       scope: `DRAFT_AUTO_UNDO_SCOPE_${scope}`,
       ...(options.todoId === undefined ? {} : { todo_id: options.todoId }),
+      ...(options.itemId === undefined ? {} : { item_id: options.itemId }),
     },
   });
 }
@@ -884,4 +893,344 @@ describe("會後草稿自動歸案與加入待辦", () => {
     expect((await snapshot(app, c.token, c.dealA.dealId)).todos ?? []).toEqual([]);
   });
 
+});
+
+
+describe("票 #509：會後直接記階段、推進與成交日，同一份復原", () => {
+  const defaultStage = { stage: DealStage.PROPOSAL, sourceRef: { startMs: 0, endMs: 1000, excerpt: "今天已經正式送提案了" } };
+  const defaultProgress = [
+    {
+      itemId: "signing_date",
+      valueJson: JSON.stringify({ date: "2030-01-15" }),
+      sourceRef: { startMs: 0, endMs: 1000, excerpt: "講定 1 月 15 日簽約" },
+    },
+  ];
+  const defaultClose = { date: "2030-01-15", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月中簽約" } };
+  const directPlan = (
+    dealId: string,
+    overrides: {
+      stage?: NonNullable<DraftPlan["stage"]> | null;
+      progress?: NonNullable<DraftPlan["progress"]> | null;
+      expectedClose?: NonNullable<DraftPlan["expectedClose"]> | null;
+    } = {},
+  ): DraftPlan => {
+    const { stage, progress, expectedClose } = overrides;
+    return {
+      ...FIXED_DRAFT_PLAN,
+      dealId,
+      todos: [],
+      ...(stage === null ? {} : { stage: stage ?? defaultStage }),
+      ...(progress === null ? {} : { progress: progress ?? defaultProgress }),
+      ...(expectedClose === null ? {} : { expectedClose: expectedClose ?? defaultClose }),
+    };
+  };
+  const actionsOf = (draft: DraftJson) => (draft as DraftJson & { autoActions?: { kind: string; state: string; itemId?: string; quote?: string }[] }).autoActions ?? [];
+  const changeStage = async (app: App, context: Context, dealId: string, stage: DealStage, clientId: string) => {
+    const deal = (await snapshot(app, context.token, dealId)).deal as { revision: string };
+    return call<{ receipt: ReceiptJson }>(app, "POST", `/v1/deals/${dealId}/stage`, {
+      token: context.token,
+      json: {
+        mutation: { workspace_id: context.workspace, client_mutation_id: clientId, entity_id: dealId, base_revision: deal.revision },
+        stage,
+      },
+    });
+  };
+
+  it("階段直接記到商機：附原句、可復原、復原後重送與改選都不再做回去", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId, { progress: null, expectedClose: null }));
+    const created = await draft(context, app, "rec_direct_stage");
+    const deal = (await snapshot(app, context.token, context.dealA.dealId)).deal as { stage: string; stageHistory: { fromStage: string; toStage: string }[] };
+    expect(deal.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(deal.stageHistory).toMatchObject([{ fromStage: "DEAL_STAGE_PROSPECT", toStage: "DEAL_STAGE_PROPOSAL", changedAt: expect.any(String) }]);
+    expect(actionsOf(created)).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_APPLIED", quote: "今天已經正式送提案了" },
+    ]);
+
+    const undone = await undoAuto(app, context, created.draftId, created.revision, "STAGE");
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.receipt.revision).toBe("2");
+    expect(undone.body.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(undone.body.deal?.stageHistory ?? []).toEqual([]);
+    expect(actionsOf(undone.body.draft)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_UNDONE" }]);
+    expect((await snapshot(app, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+
+    // 重送同一場、改選商機都不再做回去。
+    const recreated = await draft(context, app, "rec_direct_stage");
+    expect(recreated.draftId).toBe(created.draftId);
+    await assignDraft(app, context, created.draftId, undone.body.draft.revision, context.dealB.dealId, "cm_stage_after_undo_move");
+    expect((await snapshot(app, context.token, context.dealB.dealId)).deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+  });
+
+  it("成交或流失仍然先問：不直接改階段，按確認才改，留目前就維持原樣", async () => {
+    const context = await setup();
+    const wonApp = appWithPlan(directPlan(context.dealA.dealId, {
+      progress: null,
+      expectedClose: null,
+      stage: { stage: DealStage.WON, sourceRef: { startMs: 0, endMs: 1000, excerpt: "合約今天簽回來了" } },
+    }));
+    const won = await draft(context, wonApp, "rec_direct_stage_won");
+    expect((await snapshot(wonApp, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(actionsOf(won)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_PENDING", quote: "合約今天簽回來了" }]);
+
+    const confirmed = await changeStage(wonApp, context, context.dealA.dealId, DealStage.WON, "cm_stage_won_confirm");
+    expect(confirmed.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(wonApp, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_WON");
+    expect(actionsOf(await readDraft(wonApp, context.token, won.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_SUPERSEDED" },
+    ]);
+
+    const lostApp = appWithPlan(directPlan(context.dealB.dealId, {
+      progress: null,
+      expectedClose: null,
+      stage: { stage: DealStage.LOST, sourceRef: { startMs: 0, endMs: 1000, excerpt: "他們說今年不做了" } },
+    }));
+    const lost = await draft(context, lostApp, "rec_direct_stage_lost");
+    expect(actionsOf(lost)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_PENDING" }]);
+    const keep = await undoAuto(lostApp, context, lost.draftId, lost.revision, "STAGE");
+    expect(keep.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(lostApp, context.token, context.dealB.dealId)).deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(actionsOf(keep.body.draft)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_UNDONE" }]);
+  });
+
+  it("你親手改過階段：會議講不同的留成待確認，用這次才改、留目前不動", async () => {
+    const context = await setup();
+    const fixture = makeApp();
+    const moved = await changeStage(fixture, context, context.dealA.dealId, DealStage.PROPOSAL, "cm_stage_human_seed");
+    expect(moved.body.receipt.status).toBe(APPLIED);
+    const app = appWithPlan(directPlan(context.dealA.dealId, {
+      progress: null,
+      expectedClose: null,
+      stage: { stage: DealStage.NEGOTIATION, sourceRef: { startMs: 0, endMs: 1000, excerpt: "今天開始談價格了" } },
+    }));
+    const created = await draft(context, app, "rec_direct_stage_conflict");
+    expect((await snapshot(app, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(actionsOf(created)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_PENDING" }]);
+
+    const kept = await undoAuto(app, context, created.draftId, created.revision, "STAGE");
+    expect(kept.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(app, context.token, context.dealA.dealId)).deal?.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(actionsOf(kept.body.draft)).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_UNDONE" }]);
+  });
+
+  it("兩場會議先後到、順序相反：階段與推進都以較新的會議為準", async () => {
+    const context = await setup();
+    const newerApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: { stage: DealStage.NEGOTIATION, sourceRef: { startMs: 0, endMs: 1000, excerpt: "已經進入議價" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-31" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 31 日簽約" } }],
+      expectedClose: { date: "2030-01-31", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月底簽約" } },
+    }));
+    const olderApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: { stage: DealStage.PROPOSAL, sourceRef: { startMs: 0, endMs: 1000, excerpt: "已經送提案" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-15" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 15 日簽約" } }],
+      expectedClose: { date: "2030-01-15", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月中簽約" } },
+    }));
+    const newer = await draft(context, newerApp, "rec_order_newer", { startedAt: "2026-12-12T06:00:00.000Z" });
+    const older = await draft(context, olderApp, "rec_order_older", { startedAt: "2026-12-11T06:00:00.000Z" });
+    expect(newer.draftId).not.toBe(older.draftId);
+    const snap = await snapshot(olderApp, context.token, context.dealA.dealId);
+    expect(snap.deal?.stage).toBe("DEAL_STAGE_NEGOTIATION");
+    expect(snap.progress?.entries).toMatchObject([{ itemId: "signing_date", value: { date: "2030-01-31" } }]);
+    expect(snap.expectedClose).toMatchObject({ date: "2030-01-31", basis: { draftId: newer.draftId } });
+  });
+
+  it("較新的會議後到：三種欄位都換成較新的值", async () => {
+    const context = await setup();
+    const olderApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: { stage: DealStage.PROPOSAL, sourceRef: { startMs: 0, endMs: 1000, excerpt: "已經送提案" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-15" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 15 日簽約" } }],
+      expectedClose: { date: "2030-01-15", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月中簽約" } },
+    }));
+    const newerApp = appWithPlan(directPlan(context.dealA.dealId, {
+      stage: { stage: DealStage.NEGOTIATION, sourceRef: { startMs: 0, endMs: 1000, excerpt: "已經進入議價" } },
+      progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date: "2030-01-31" }), sourceRef: { startMs: 0, endMs: 1000, excerpt: "1 月 31 日簽約" } }],
+      expectedClose: { date: "2030-01-31", sourceRef: { startMs: 0, endMs: 1000, excerpt: "一月底簽約" } },
+    }));
+    const older = await draft(context, olderApp, "rec_order_older_first", { startedAt: "2026-12-11T06:00:00.000Z" });
+    const newer = await draft(context, newerApp, "rec_order_newer_second", { startedAt: "2026-12-12T06:00:00.000Z" });
+    const snap = await snapshot(newerApp, context.token, context.dealA.dealId);
+    expect(snap.deal?.stage).toBe("DEAL_STAGE_NEGOTIATION");
+    expect(snap.progress?.entries).toMatchObject([{ itemId: "signing_date", value: { date: "2030-01-31" } }]);
+    expect(snap.expectedClose).toMatchObject({ date: "2030-01-31", basis: { draftId: newer.draftId } });
+    expect(actionsOf(await readDraft(newerApp, context.token, older.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_SUPERSEDED" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_SUPERSEDED" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_SUPERSEDED" },
+    ]);
+  });
+
+  it("改歸別的商機：推進、階段、成交日從原商機撤掉、跟著到新商機，兩邊都不留殘值", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_move_all");
+    const beforeA = await snapshot(app, context.token, context.dealA.dealId);
+    expect(beforeA.progress?.entries).toMatchObject([{ itemId: "signing_date", value: { date: "2030-01-15" } }]);
+    expect(beforeA.deal?.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(beforeA.expectedClose).toMatchObject({ date: "2030-01-15", origin: "EXPECTED_CLOSE_ORIGIN_MISSY" });
+
+    await assignDraft(app, context, created.draftId, created.revision, context.dealB.dealId, "cm_direct_move_all");
+    const afterA = await snapshot(app, context.token, context.dealA.dealId);
+    expect(afterA.progress?.entries ?? []).toEqual([]);
+    expect(afterA.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(afterA.deal?.stageHistory ?? []).toEqual([]);
+    expect(afterA.expectedClose?.date ?? "").toBe("");
+    const afterB = await snapshot(app, context.token, context.dealB.dealId);
+    expect(afterB.progress?.entries).toMatchObject([{ itemId: "signing_date", value: { date: "2030-01-15" } }]);
+    expect(afterB.deal?.stage).toBe("DEAL_STAGE_PROPOSAL");
+    expect(afterB.expectedClose).toMatchObject({ date: "2030-01-15", origin: "EXPECTED_CLOSE_ORIGIN_MISSY" });
+    expect(actionsOf(await readDraft(app, context.token, created.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_APPLIED", quote: "講定 1 月 15 日簽約" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_APPLIED", quote: "今天已經正式送提案了" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_APPLIED", quote: "一月中簽約" },
+    ]);
+  });
+
+  it("復原全部：記錯商機的推進、階段、成交日一起撤掉，之後改選也不補做", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_undo_all");
+    const undone = await undoAuto(app, context, created.draftId, created.revision, "ALL");
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.draft.autoAssignmentState).toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE");
+    const after = await snapshot(app, context.token, context.dealA.dealId);
+    expect(after.progress?.entries ?? []).toEqual([]);
+    expect(after.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(after.expectedClose?.date ?? "").toBe("");
+    expect(actionsOf(undone.body.draft)).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_UNDONE" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_UNDONE" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_UNDONE" },
+    ]);
+    // 重送、改選都不再自動做回去。
+    const recreated = await draft(context, app, "rec_direct_undo_all");
+    expect(recreated.draftId).toBe(created.draftId);
+    await assignDraft(app, context, created.draftId, undone.body.draft.revision, context.dealB.dealId, "cm_direct_undo_all_move");
+    const b = await snapshot(app, context.token, context.dealB.dealId);
+    expect(b.progress?.entries ?? []).toEqual([]);
+    expect(b.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(b.expectedClose?.date ?? "").toBe("");
+  });
+
+  it("上線前的舊草稿不自動補做：改選商機仍維持原本的待按與估價", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_legacy");
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(context.workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql;
+      sql.exec("UPDATE draft SET auto_actions_enabled = 0, auto_assignment_state = 0 WHERE draft_id = ?", created.draftId);
+      sql.exec("DELETE FROM deal_progress WHERE deal_id = ?", context.dealA.dealId);
+      sql.exec("UPDATE draft_progress_candidate SET state = 1, auto_state = 0, previous_json = NULL, confirmed_revision = 0 WHERE draft_id = ?", created.draftId);
+      sql.exec("UPDATE draft_close_estimate SET auto_state = 0, auto_revision = 0 WHERE draft_id = ?", created.draftId);
+      sql.exec("DELETE FROM deal_expected_close WHERE deal_id = ?", context.dealA.dealId);
+      sql.exec("UPDATE deal SET stage = 1, stage_human = 0, revision = revision + 1 WHERE deal_id = ?", context.dealA.dealId);
+      sql.exec("DELETE FROM deal_stage_change WHERE deal_id = ?", context.dealA.dealId);
+      sql.exec("UPDATE draft_stage_candidate SET auto_state = 0, previous_stage = 0, auto_revision = 0 WHERE draft_id = ?", created.draftId);
+    });
+    const legacy = await readDraft(app, context.token, created.draftId);
+    expect(legacy.autoActionsEnabled ?? false).toBe(false);
+    expect(actionsOf(legacy)).toEqual([]);
+
+    await assignDraft(app, context, created.draftId, legacy.revision, context.dealB.dealId, "cm_direct_legacy_move");
+    const b = await snapshot(app, context.token, context.dealB.dealId);
+    expect(b.progress?.entries ?? []).toEqual([]);
+    expect(b.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(b.expectedClose?.date).toBe("2030-01-15"); // 舊版 #412 的 Missy 估照舊，但沒有自動記的記號
+    expect(actionsOf(await readDraft(app, context.token, created.draftId))).toEqual([]);
+  });
+
+  it("舊版 App 仍能看、能用原本的端點復原", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_old_app");
+    const before = await snapshot(app, context.token, context.dealA.dealId);
+    expect(before.progress?.candidates).toMatchObject([
+      { itemId: "signing_date", state: "DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED", autoState: "DRAFT_AUTO_STATE_APPLIED" },
+    ]);
+    // 舊版看到 CONFIRMED 的「復原」：走原本的 progress/candidates 端點。
+    const restored = await call<{ receipt: ReceiptJson; progress?: { entries?: unknown[]; candidates?: unknown[] } }>(
+      app,
+      "POST",
+      `/v1/deals/${context.dealA.dealId}/progress/candidates`,
+      {
+        token: context.token,
+        json: {
+          mutation: { workspace_id: context.workspace, client_mutation_id: "cm_old_app_restore", entity_id: context.dealA.dealId, base_revision: "1" },
+          draft_id: created.draftId,
+          item_id: "signing_date",
+          decision: "DEAL_PROGRESS_DECISION_RESTORE",
+        },
+      },
+    );
+    expect(restored.status).toBe(200);
+    expect(restored.body.receipt.status).toBe(APPLIED);
+    expect(restored.body.progress?.entries ?? []).toEqual([]);
+    expect(restored.body.progress?.candidates).toMatchObject([{ state: "DEAL_PROGRESS_CANDIDATE_STATE_PENDING", autoState: "DRAFT_AUTO_STATE_UNDONE" }]);
+    // 舊版改階段、清除成交日也都走原本端點。
+    const stage = await changeStage(app, context, context.dealA.dealId, DealStage.PROSPECT, "cm_old_app_stage");
+    expect(stage.body.receipt.status).toBe(APPLIED);
+    const close = (await snapshot(app, context.token, context.dealA.dealId)).expectedClose as { revision: string };
+    const cleared = await call<{ receipt: ReceiptJson; expectedClose?: { date?: string } }>(
+      app,
+      "POST",
+      `/v1/deals/${context.dealA.dealId}/expected-close`,
+      {
+        token: context.token,
+        json: {
+          mutation: { workspace_id: context.workspace, client_mutation_id: "cm_old_app_clear_close", entity_id: context.dealA.dealId, base_revision: close.revision },
+          date: "",
+        },
+      },
+    );
+    expect(cleared.body.receipt.status).toBe(APPLIED);
+    expect(cleared.body.expectedClose?.date ?? "").toBe("");
+  });
+
+  it("只復原歸屬：直接記到錯商機的推進、階段、成交日也一起撤掉", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_undo_assign_all");
+    const undone = await undoAuto(app, context, created.draftId, created.revision, "ASSIGNMENT");
+    expect(undone.body.receipt.status).toBe(APPLIED);
+    expect(undone.body.draft.autoAssignmentState).toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE");
+    const after = await snapshot(app, context.token, context.dealA.dealId);
+    expect(after.progress?.entries ?? []).toEqual([]);
+    expect(after.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(after.expectedClose?.date ?? "").toBe("");
+    expect(actionsOf(undone.body.draft)).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_UNDONE" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_STAGE", state: "DRAFT_AUTO_STATE_UNDONE" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_UNDONE" },
+    ]);
+  });
+
+  it("標成私人：直接記的推進、階段、成交日一起撤掉，回執裡不留原句", async () => {
+    const context = await setup();
+    const app = appWithPlan(directPlan(context.dealA.dealId));
+    const created = await draft(context, app, "rec_direct_private");
+    const result = await call<ReceiptJson>(app, "POST", `/v1/recordings/rec_direct_private/private-deletion`, {
+      token: context.token,
+      json: { mutation: { workspaceId: context.workspace, clientMutationId: "cm_direct_private", entityId: "rec_direct_private", baseRevision: "0" } },
+    });
+    expect(result.status).toBe(200);
+    const after = await snapshot(app, context.token, context.dealA.dealId);
+    expect(after.progress?.entries ?? []).toEqual([]);
+    expect(after.deal?.stage).toBe("DEAL_STAGE_PROSPECT");
+    expect(after.deal?.stageHistory ?? []).toEqual([]);
+    expect(after.expectedClose?.date ?? "").toBe("");
+    const stored = await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(context.workspace)), (_instance, state) => {
+      const sql = state.storage.sql;
+      return JSON.stringify({
+        draft: sql.exec("SELECT * FROM draft WHERE draft_id = ?", created.draftId).toArray(),
+        progress: sql.exec("SELECT * FROM draft_progress_candidate WHERE draft_id = ?", created.draftId).toArray(),
+        stage: sql.exec("SELECT * FROM draft_stage_candidate WHERE draft_id = ?", created.draftId).toArray(),
+        close: sql.exec("SELECT * FROM draft_close_estimate WHERE draft_id = ?", created.draftId).toArray(),
+        receipts: sql.exec("SELECT receipt_json FROM receipt").toArray(),
+      });
+    });
+    expect(stored).not.toContain("講定 1 月 15 日簽約");
+    expect(stored).not.toContain("今天已經正式送提案了");
+    expect(stored).not.toContain("一月中簽約");
+    expect(stored).not.toContain(created.draftId);
+  });
 });

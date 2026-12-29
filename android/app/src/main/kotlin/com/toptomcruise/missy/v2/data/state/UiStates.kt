@@ -297,6 +297,8 @@ data class DealSummaryUi(
         com.toptomcruise.missy.v2.data.domain.meddicCells(emptyList()),
     /** 票 #413：推進清單；null＝這個商機的快照還沒讀到。 */
     val progress: DealProgressUi? = null,
+    /** 票 #509：Missy 直接記到這一案的推進、階段與預期成交日。 */
+    val autoActions: List<com.toptomcruise.missy.v2.DraftAutoAction> = emptyList(),
 )
 
 /** [entries] 是雲端存的勾與值（項目編號 → 那一項），[done] 再加上會議與小蛇卡算出來的。 */
@@ -475,6 +477,8 @@ data class DraftUi(
     val deal: DraftDealUi? = null,
     /** 這場建議勾的推進項目（票 #413）。 */
     val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
+    /** 票 #509：Missy 直接記到商機的項目（推進、階段、預期成交日）。 */
+    val autoActions: List<com.toptomcruise.missy.v2.DraftAutoAction> = emptyList(),
     val callLabel: CallLabelUi? = null,
     val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */

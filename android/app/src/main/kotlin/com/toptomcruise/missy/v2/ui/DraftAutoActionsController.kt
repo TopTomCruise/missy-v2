@@ -1,10 +1,14 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
+import com.toptomcruise.missy.v2.data.deal.DealPhase
+import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.state.DraftAutoUndoOutcome
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.assignDraftTodoDeal
+import com.toptomcruise.missy.v2.data.state.draftAutoDealId
 import com.toptomcruise.missy.v2.data.state.draftAutoRevision
+import com.toptomcruise.missy.v2.data.state.refreshDealSnapshot
 import com.toptomcruise.missy.v2.data.state.undoDraftAutoAction
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.util.UUID
@@ -53,6 +57,60 @@ internal class DraftAutoActionsController(
         "沒有復原：後面已經改過",
     )
 
+    fun undoProgress(draftId: String, itemId: String) = run(
+        draftId,
+        DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS,
+        "",
+        "已復原這項推進",
+        "沒有復原：這項推進你後來改過",
+        itemId = itemId,
+    )
+
+    fun undoStage(draftId: String) = run(
+        draftId,
+        DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_STAGE,
+        "",
+        "已復原階段",
+        "沒有復原：階段後面已經改過",
+    )
+
+    fun undoExpectedClose(draftId: String) = run(
+        draftId,
+        DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE,
+        "",
+        "已復原預期成交日",
+        "沒有復原：預期成交日後面已經改過",
+    )
+
+    /** 待確認的階段按「用這次」：走原本改階段端點，成功後補拉商機快照讓自動項目變成已由你決定。 */
+    fun applyStage(draftId: String, stage: DealPhase) {
+        val data = repository() ?: return
+        if (busy) return
+        if (!online()) {
+            notify("沒有網路，連上後才能改")
+            return
+        }
+        val dealId = data.draftAutoDealId(draftId) ?: return notify("這份草稿還沒有商機")
+        val base = data.dealRevision(dealId) ?: return notify(DealWriteResult.STAGE_FAILED)
+        val key = "$draftId|stage|$base|${stage.name}"
+        val mutationId = mutationIds.getOrPut(key) { "draft_auto_" + UUID.randomUUID().toString().replace("-", "") }
+        busy = true
+        rebuild()
+        launchBound launch@{
+            val result = data.changeDealStage(dealId, stage, base, mutationId)
+            if (repository() !== data) return@launch
+            busy = false
+            if (result !is DealWriteResult.Failed) mutationIds.remove(key)
+            if (result is DealWriteResult.Saved) runCatching { data.refreshDealSnapshot(dealId) }
+            rebuild()
+            when (result) {
+                is DealWriteResult.Saved -> notify("改到「${stage.label()}」了")
+                is DealWriteResult.Conflict -> notify("剛在別處改過，先顯示最新的")
+                is DealWriteResult.Failed -> notify(result.message)
+            }
+        }
+    }
+
     fun answerTodo(draftId: String, todoId: String, dealId: String) {
         val data = repository() ?: return
         if (busy) return
@@ -91,6 +149,7 @@ internal class DraftAutoActionsController(
         todoId: String,
         doneMessage: String,
         conflictMessage: String,
+        itemId: String = "",
     ) {
         val data = repository() ?: return
         if (busy) return
@@ -102,12 +161,12 @@ internal class DraftAutoActionsController(
             notify("這份草稿暫時打不開")
             return
         }
-        val key = "$draftId|${scope.name}|$todoId|$base"
+        val key = "$draftId|${scope.name}|$todoId|$itemId|$base"
         val mutationId = mutationIds.getOrPut(key) { "draft_auto_" + UUID.randomUUID().toString().replace("-", "") }
         busy = true
         rebuild()
         launchBound launch@{
-            val result = data.undoDraftAutoAction(draftId, scope, todoId, mutationId)
+            val result = data.undoDraftAutoAction(draftId, scope, todoId, mutationId, itemId)
             if (repository() !== data) return@launch
             busy = false
             if (result !is DraftAutoUndoOutcome.Failed) mutationIds.remove(key)
@@ -115,10 +174,12 @@ internal class DraftAutoActionsController(
             when (result) {
                 is DraftAutoUndoOutcome.Applied -> notify(
                     when {
-                        result.keptTodoCount <= 0 -> doneMessage
+                        result.keptCount <= 0 -> doneMessage
                         scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT ->
-                            "已復原歸屬，留下 ${numberWithUnit(result.keptTodoCount, "件")}你改過的待辦"
-                        else -> "已全部復原，留下 ${numberWithUnit(result.keptTodoCount, "件")}你改過的待辦"
+                            "已復原歸屬，留下 ${numberWithUnit(result.keptCount, "件")}你改過的待辦"
+                        result.keptCount == result.keptTodoCount ->
+                            "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的待辦"
+                        else -> "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的"
                     },
                 )
                 is DraftAutoUndoOutcome.Conflict -> notify(conflictMessage)

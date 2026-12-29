@@ -927,6 +927,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     return@Column
                 }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
+                DealAutoActionsSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 T1Text(
                     "最新事實",

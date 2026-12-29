@@ -1208,6 +1208,7 @@ private val catalogStagedDeal = DealSummaryView(
         .setBasis(catalogCloseBasis)
         .build(),
     meddic = catalogMeddic,
+    autoActions = catalogAutoActions,
 )
 
 /** 票 #412：你定過日期、Missy 又估另一天。 */
@@ -1658,6 +1659,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         pending = pending,
         todos = todos,
         autoActionsEnabled = id == T1StateId.S5,
+        autoActions = if (id == T1StateId.S5) catalogAutoActions else emptyList(),
         letters = listOf(email, line),
         suggestions = if (id in setOf(T1StateId.D7R, T1StateId.D10)) listOf(suggestion) else emptyList(),
         transcript = null,

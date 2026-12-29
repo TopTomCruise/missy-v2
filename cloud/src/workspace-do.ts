@@ -211,6 +211,10 @@ import {
   writeDealProgress,
 } from "./dealProgress";
 import { nextCandidateExpiryMs } from "./dealProgressCandidates";
+import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
+import { autoUndoExtras } from "./dealAutoUndo";
+import { dealStageHistoryMessages } from "./dealRead";
+import { markStageCandidatesAfterHumanChange, moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage } from "./dealStageAuto";
 import type { DealWriteHost } from "./dealWriteHost";
 import { writeExpectedClose, type CloseEdit, type CloseOperation } from "./dealExpectedCloseWrites";
 import type { Env } from "./env";
@@ -295,6 +299,7 @@ interface DealRow {
   brandId: BrandId;
   shortName: string;
   stage: DealStage;
+  stageHuman: boolean;
   notesRevision: number;
   revision: number;
   createdAt: string;
@@ -1706,7 +1711,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     // 票 #433：連著 Gmail 就定時看信（含待處理清單）；等你決定的信到期要刪。
     const connected = loadGmailConnection(this.sql(), this.#workspaceId)?.state === GmailConnectionState.CONNECTED;
     const mailNext = nextMailAlarmMs(sql, connected, nowMs);
-    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
+    for (const expiry of [mailNext, nextMailPurgeMs(sql, this.#workspaceId), this.nextDealUpdateExpiryMs(), dealClose.nextCloseQuoteExpiryMs(sql), nextCandidateExpiryMs(sql), nextStageQuoteExpiryMs(sql), nextBriefRunMs(sql), nextOpportunityExpiryMs(sql), nextWatchAlarmMs(sql, nowMs), nextAsyncAlarmMs(sql, nowMs)]) {
       if (expiry !== null) earliest = earliest === null ? expiry : Math.min(earliest, expiry);
     }
     if (earliest === null) {
@@ -1913,6 +1918,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
       recordDraftProgress(this.sql(), draftId, guess, input);
+      recordDraftStage(this.sql(), draftId, guess, input);
       input.plan.summary.points.forEach((point, index) => {
         const ref = sourceRef(point.sourceRef);
         this.sql().exec(
@@ -2049,7 +2055,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
     });
 
-    if (input.plan.expectedClose !== undefined || input.plan.progress !== undefined) await this.scheduleEarliestAlarm();
+    if (input.plan.expectedClose !== undefined || input.plan.progress !== undefined || input.plan.stage !== undefined) await this.scheduleEarliestAlarm();
     return { created: true, draftJson: this.draftJson(draftId) };
   }
 
@@ -3171,6 +3177,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
       dealClose.moveDraftEstimate(this.sql(), draftId, previousDealId, dealNow);
       moveDraftProgress(this.sql(), draftId, previousDealId, dealNow);
+      moveDraftStage(this.sql(), draftId, previousDealId, dealNow);
       return this.saveReceipt(
         "draft_brand_assign",
         mutation,
@@ -3304,7 +3311,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const rows = this.sql()
       .exec(
         `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
-                deal.stage AS stage, deal.notes_revision AS notes_revision, deal.revision AS revision,
+                deal.stage AS stage, deal.stage_human AS stage_human, deal.notes_revision AS notes_revision, deal.revision AS revision,
                 deal.created_at AS created_at, deal.updated_at AS updated_at
            FROM deal JOIN brand ON brand.brand_id = deal.brand_id
           ORDER BY brand.rowid, deal.rowid`,
@@ -3349,6 +3356,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           meddic: dealMeddic(this.sql(), this.#workspaceId, dealId),
           progress: dealProgress(this.sql(), dealId),
           expectedClose: dealClose.expectedCloseMessage(dealClose.presentClose(this.sql(), dealId)),
+          autoActions: dealAutoActions(this.sql(), dealId),
         }),
       ),
     );
@@ -3507,9 +3515,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       if (deal.stage === stage) {
         return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
       }
-      const updated: DealRow = { ...deal, stage, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
+      const updated: DealRow = { ...deal, stage, stageHuman: true, revision: deal.revision + 1, updatedAt: new Date().toISOString() };
       this.sql().exec(
-        "UPDATE deal SET stage = ?, revision = ?, updated_at = ? WHERE deal_id = ?",
+        "UPDATE deal SET stage = ?, stage_human = 1, revision = ?, updated_at = ? WHERE deal_id = ?",
         updated.stage,
         updated.revision,
         updated.updatedAt,
@@ -3523,6 +3531,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         updated.updatedAt,
         DealStageActor.HUMAN,
       );
+      markStageCandidatesAfterHumanChange(this.sql(), dealId, stage);
       return this.saveReceipt("deal_stage", mutation, this.dealMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
     });
   }
@@ -3746,6 +3755,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       dealClose.moveDraftEstimate(this.sql(), draftId, currentDeal, deal.dealId);
       moveDraftProgress(this.sql(), draftId, currentDeal, deal.dealId);
+      moveDraftStage(this.sql(), draftId, currentDeal, deal.dealId);
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ? AND deal_follows_draft = 1", deal.dealId, draftId);
       this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
       if (num(draftRow, "auto_assignment_state") === 1) this.sql().exec("UPDATE draft SET auto_assignment_state = 3 WHERE draft_id = ?", draftId);
@@ -3774,6 +3784,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         staleReceipt: (revision) => this.receiptOf(this.staleReceipt(mutation, "revision", revision)),
         draftJson: () => this.draftJson(draftId),
         saveReceipt: (json) => this.saveReceipt("draft_auto_undo", mutation, json),
+        extras: (keptCount) =>
+          autoUndoExtras(this.sql(), draftId, keptCount, (dealId) => {
+            const deal = this.loadDeal(dealId);
+            return deal === null ? null : this.dealMessage(deal);
+          }),
       }),
     );
   }
@@ -4255,26 +4270,12 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId: BrandId.trust(text(row, "brand_id")),
       shortName: text(row, "short_name"),
       stage: num(row, "stage"),
+      stageHuman: num(row, "stage_human") === 1,
       notesRevision: num(row, "notes_revision"),
       revision: num(row, "revision"),
       createdAt: text(row, "created_at"),
       updatedAt: text(row, "updated_at"),
     };
-  }
-
-  /** 階段紀錄，舊到新。 */
-  private dealStageHistory(dealId: DealId): DealStageChange[] {
-    return this.sql()
-      .exec("SELECT from_stage, to_stage, changed_at, actor FROM deal_stage_change WHERE deal_id = ? ORDER BY rowid", dealId)
-      .toArray()
-      .map((row) =>
-        create(DealStageChangeSchema, {
-          fromStage: num(row, "from_stage"),
-          toStage: num(row, "to_stage"),
-          changedAt: timestampFromDate(new Date(text(row, "changed_at"))),
-          actor: num(row, "actor"),
-        }),
-      );
   }
 
   private dealMessage(deal: DealRow): Deal {
@@ -4289,7 +4290,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 讀品牌表：改名後下一次讀就是新名字，不必同步寫回每一案。
       brandDisplayName: this.brandDisplayNameOf(deal.brandId),
       stage: deal.stage,
-      stageHistory: this.dealStageHistory(deal.dealId),
+      stageHistory: dealStageHistoryMessages(this.sql(), deal.dealId),
       // 票 #433：來信也是往來。
       lastNoteOn: [lastNoteOn(this.sql(), deal.dealId), lastMailOn(this.sql(), deal.dealId)].sort().at(-1) ?? "",
       notesRevision: BigInt(deal.notesRevision),
@@ -4298,19 +4299,21 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   private insertDeal(brandId: BrandId, shortName: string, stage: DealStage = DealStage.PROSPECT, imported = false): DealRow {
     const now = new Date().toISOString();
+    const stageHuman = stage !== DealStage.PROSPECT && stage !== DealStage.UNSPECIFIED;
     const deal: DealRow = {
       dealId: mintDealId(),
       brandId,
       shortName,
       stage,
+      stageHuman,
       notesRevision: 0,
       revision: 1,
       createdAt: now,
       updatedAt: now,
     };
     this.sql().exec(
-      `INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      deal.dealId, deal.brandId, deal.shortName, deal.stage, deal.revision, deal.createdAt, deal.updatedAt,
+      `INSERT INTO deal (deal_id, brand_id, short_name, stage, stage_human, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      deal.dealId, deal.brandId, deal.shortName, deal.stage, stageHuman ? 1 : 0, deal.revision, deal.createdAt, deal.updatedAt,
     );
     if (imported) this.sql().exec("INSERT INTO imported_deal (deal_id, imported_at) VALUES (?, ?)", deal.dealId, now);
     return deal;
@@ -4677,6 +4680,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,
           ...(suggestedBrandName === null || suggestedBrandName.length === 0 ? {} : { suggestedBrandName }),
           ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
+          autoActions: draftAutoActions(this.sql(), draftId),
         }),
       ),
     );

@@ -3,6 +3,7 @@
 import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
+import { DraftAutoState } from "../../contract/gen/ts/missy/v2/auto_state_pb.js";
 import {
   DealProgressCandidateSchema,
   DealProgressCandidateState,
@@ -29,6 +30,9 @@ export interface CandidateRow {
   /** 確認前那一項的樣子和確認後的版本，給復原用。 */
   readonly previousJson: string | null;
   readonly confirmedRevision: number;
+  /** 票 #509：Missy 直接記的狀態與記下當下的那一項版本。 */
+  readonly autoState: DraftAutoState;
+  readonly autoRevision: number;
 }
 
 /** 草稿解析出來的一項建議。 */
@@ -54,6 +58,8 @@ const rowOf = (row: unknown): CandidateRow => ({
   state: num(row, "state") as DealProgressCandidateState,
   previousJson: maybeText(row, "previous_json"),
   confirmedRevision: num(row, "confirmed_revision"),
+  autoState: num(row, "auto_state") as DraftAutoState,
+  autoRevision: num(row, "auto_revision"),
 });
 
 /** 重寫這一場的建議：待按的換成新的，你按過的不動、也不重提。回有沒有寫到東西。 */
@@ -64,8 +70,8 @@ export function upsertCandidates(sql: SqlExecutor, draftId: string, input: Draft
   for (const item of planned) {
     sql.exec(
       `INSERT OR IGNORE INTO draft_progress_candidate
-         (draft_id, item_id, value_json, quote, occurred_at, expires_at, state, previous_json, confirmed_revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+         (draft_id, item_id, value_json, quote, occurred_at, expires_at, state, previous_json, confirmed_revision, auto_state, auto_revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0)`,
       draftId,
       item.itemId,
       item.valueJson,
@@ -95,22 +101,39 @@ export function setCandidateState(
   state: DealProgressCandidateState,
   previousJson: string | null = null,
   confirmedRevision = 0,
+  autoState: DraftAutoState = candidate.autoState,
+  autoRevision = candidate.autoRevision,
 ): void {
   sql.exec(
-    "UPDATE draft_progress_candidate SET state = ?, previous_json = ?, confirmed_revision = ? WHERE draft_id = ? AND item_id = ?",
+    "UPDATE draft_progress_candidate SET state = ?, previous_json = ?, confirmed_revision = ?, auto_state = ?, auto_revision = ? WHERE draft_id = ? AND item_id = ?",
     state,
     previousJson,
     confirmedRevision,
+    autoState,
+    autoRevision,
     candidate.draftId,
     candidate.itemId,
   );
 }
 
+export function candidatesOfDraft(sql: SqlExecutor, draftId: string): CandidateRow[] {
+  return sql
+    .exec("SELECT * FROM draft_progress_candidate WHERE draft_id = ? ORDER BY rowid", draftId)
+    .toArray()
+    .map(rowOf);
+}
+
+/** 票 #509：候選列存的自動狀態；使用者之後改過這一項就算 KEPT，不能再一鍵復原。 */
+export function effectiveCandidateAutoState(row: CandidateRow, currentRevision: number): DraftAutoState {
+  if (row.autoState === DraftAutoState.APPLIED && row.confirmedRevision !== currentRevision) return DraftAutoState.KEPT;
+  return row.autoState;
+}
+
 /** 「已記到商機」「留目前」說的是原本那個商機的清單；草稿換了商機就回到待按。寫過的值留在原商機。 */
 export function reopenCandidates(sql: SqlExecutor, draftId: string): void {
   sql.exec(
-    `UPDATE draft_progress_candidate SET state = ?, previous_json = NULL, confirmed_revision = 0
-      WHERE draft_id = ? AND state IN (?, ?)`,
+    `UPDATE draft_progress_candidate SET state = ?, previous_json = NULL, confirmed_revision = 0, auto_state = 0, auto_revision = 0
+      WHERE draft_id = ? AND state IN (?, ?) AND auto_state = 0`,
     PENDING,
     draftId,
     CONFIRMED,
@@ -126,7 +149,11 @@ export const storedTermValue = (valueJson: string): DealTermValue =>
   fromJson(DealTermValueSchema, JSON.parse(valueJson) as JsonValue);
 
 /** 到期的原句就算還沒被 alarm 清掉，也不往外送。 */
-export function candidateMessage(row: CandidateRow, nowIso: string): DealProgressCandidate {
+export function candidateMessage(
+  row: CandidateRow,
+  nowIso: string,
+  autoState: DraftAutoState = row.autoState,
+): DealProgressCandidate {
   return create(DealProgressCandidateSchema, {
     draftId: row.draftId,
     itemId: row.itemId,
@@ -134,6 +161,7 @@ export function candidateMessage(row: CandidateRow, nowIso: string): DealProgres
     quote: row.expiresAt <= nowIso ? "" : row.quote,
     occurredAt: timestampFromDate(new Date(row.occurredAt)),
     state: row.state,
+    autoState,
   });
 }
 
@@ -150,16 +178,31 @@ function rewriteReceipts(sql: SqlExecutor, rewrite: (candidate: ReceiptCandidate
   const rows = sql
     .exec(
       `SELECT client_mutation_id, receipt_json FROM receipt
-        WHERE operation IN ('deal_progress_set', 'deal_progress_dismiss', 'deal_progress_decide', 'deal_update_apply')
-          AND instr(receipt_json, '"candidates"') > 0`,
+        WHERE operation IN ('deal_progress_set', 'deal_progress_dismiss', 'deal_progress_decide', 'deal_update_apply', 'draft_auto_undo')
+          AND (instr(receipt_json, '"candidates"') > 0 OR instr(receipt_json, '"autoActions"') > 0)`,
     )
     .toArray();
   for (const row of rows) {
     const json = maybeText(row, "receipt_json") ?? "{}";
-    const result = JSON.parse(json) as { progress?: { candidates?: ReceiptCandidateJson[] } };
-    const before = result.progress?.candidates;
-    if (before === undefined) continue;
-    result.progress = { ...result.progress, candidates: before.flatMap((one) => rewrite(one) ?? []) };
+    const result = JSON.parse(json) as {
+      progress?: { candidates?: ReceiptCandidateJson[] };
+      draft?: { autoActions?: ReceiptCandidateJson[] };
+      autoActions?: ReceiptCandidateJson[];
+    };
+    let changed = false;
+    const rewriteList = (list: ReceiptCandidateJson[]): ReceiptCandidateJson[] => {
+      const next = list.flatMap((one) => rewrite(one) ?? []);
+      if (JSON.stringify(next) !== JSON.stringify(list)) changed = true;
+      return next;
+    };
+    if (result.progress?.candidates !== undefined) {
+      result.progress = { ...result.progress, candidates: rewriteList(result.progress.candidates) };
+    }
+    if (result.draft?.autoActions !== undefined) {
+      result.draft = { ...result.draft, autoActions: rewriteList(result.draft.autoActions) };
+    }
+    if (result.autoActions !== undefined) result.autoActions = rewriteList(result.autoActions);
+    if (!changed) continue;
     const next = JSON.stringify(result);
     if (next === json) continue;
     sql.exec("UPDATE receipt SET receipt_json = ? WHERE client_mutation_id = ?", next, maybeText(row, "client_mutation_id"));
