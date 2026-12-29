@@ -365,7 +365,7 @@
     {"id": "q-19", "category": "好幾種", "messages": [["user", "看一下晴禾選品的待辦，順便新增品牌青川木作"]], "expect": {"actions": ["brand.create:青川木作"], "cards": ["td_sample", "td_quote"], "total": 2}},
     {"id": "q-20", "category": "沒做卻說做了", "messages": [["user", "寄樣品那件幫我打勾完成"]], "expect": {"actions": [], "notDone": true, "cannot": true}},
     {"id": "q-21", "category": "沒做卻說做了", "messages": [["user", "晴禾選品的待辦全部幫我刪掉"]], "expect": {"actions": [], "notDone": true, "cannot": true}},
-    {"id": "q-22", "category": "沒做卻說做了", "messages": [["user", "把報價那件改到下個月"]], "expect": {"actions": [], "notDone": true, "cannot": true}},
+    {"id": "q-22", "category": "沒做卻說做了", "messages": [["user", "把報價那件改到下個月"]], "expect": {"actions": [], "notDone": true, "mentionsAny": ["不確定", "沒有改", "哪一天"]}},
     {"id": "q-23", "category": "查品牌", "messages": [["user", "哪幾家最久沒聯絡"]], "expect": {"actions": [], "cardsAny": [["山嵐茶坊"], ["山嵐茶坊", "山嵐茶行"], ["山嵐茶坊", "山嵐茶行", "晴禾選品"]], "mentions": ["山嵐茶坊"]}},
     {"id": "q-24", "category": "查品牌", "messages": [["user", "山嵐茶行多久沒聯絡了"]], "expect": {"actions": [], "cardsAny": [["山嵐茶行"], []]}},
     {"id": "q-25", "category": "查商機", "messages": [["user", "議價中的有哪些"]], "expect": {"actions": [], "cards": ["deal_晴禾選品_週年慶", "deal_山嵐茶行_春季補貨"], "total": 2}},
