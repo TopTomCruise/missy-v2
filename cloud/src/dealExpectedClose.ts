@@ -18,11 +18,12 @@ import {
 } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { ReceiptSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { planCloseAutoApply } from "./dealAutoRules";
-import { projectClose, type CloseProjection } from "./dealAutoFacts";
 import { dealAutoActions } from "./dealAutoActions";
 import type { DealUpdateCloseSnapshot, DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { SqlExecutor } from "./migrations";
 import { scrubReceiptQuotesForDrafts } from "./receiptQuotes";
+import { closeProjection, closeVisibility, closedSince, loadStored, parsePrevious, visibleEstimate } from "./dealCloseView";
+export { closeVisibility } from "./dealCloseView";
 import { maybeText, num } from "./rows";
 
 export interface CloseBasis {
@@ -48,12 +49,12 @@ interface HandValue extends CloseValue {
 }
 
 /** 上一版，以及那次改動新記下的清除句子（復原時一起拿掉）。第一段寫的 `dismissed` 是單一字串。 */
-type PreviousClose = HandValue & {
+export type PreviousClose = HandValue & {
   readonly dismissed: string | readonly string[] | null;
   readonly restoreDismissed?: readonly { readonly hash: string; readonly afterSeq: number }[];
 };
 
-interface StoredClose extends HandValue {
+export interface StoredClose extends HandValue {
   readonly revision: number;
   readonly previous: PreviousClose | null;
 }
@@ -72,125 +73,6 @@ export interface PresentClose extends CloseValue {
 
 const MAX_QUOTE_CHARS = 60;
 const EMPTY: CloseValue = { date: null, origin: ExpectedCloseOrigin.UNSPECIFIED, basis: null };
-
-function parsePrevious(raw: string | null): PreviousClose | null {
-  return raw === null ? null : (JSON.parse(raw) as PreviousClose);
-}
-
-function loadStored(sql: SqlExecutor, dealId: string): StoredClose {
-  const row = sql.exec("SELECT * FROM deal_expected_close WHERE deal_id = ?", dealId).toArray()[0];
-  if (row === undefined) return { ...EMPTY, setSeq: 0, revision: 0, previous: null };
-  const suggestionId = maybeText(row, "basis_suggestion_id");
-  const draftId = maybeText(row, "basis_draft_id");
-  const expiresAt = maybeText(row, "basis_expires_at");
-  return {
-    date: maybeText(row, "date"),
-    origin: num(row, "origin") as ExpectedCloseOrigin,
-    basis:
-      suggestionId === null && draftId === null
-        ? null
-        : {
-            suggestionId: suggestionId ?? "",
-            ...(draftId === null ? {} : { draftId }),
-            quote: maybeText(row, "basis_quote") ?? "",
-            at: maybeText(row, "basis_at") ?? "",
-            ...(expiresAt === null ? {} : { expiresAt }),
-          },
-    setSeq: num(row, "set_seq"),
-    revision: num(row, "revision"),
-    previous: parsePrevious(maybeText(row, "previous_json")),
-  };
-}
-
-/** 讀這一案的全部估計與決定，交給純函式 projectClose 算目前顯示與擁有者。 */
-function closeProjection(sql: SqlExecutor, dealId: string, stored: StoredClose, closedAt: string | null): CloseProjection {
-  const estimates = sql
-    .exec(
-      `SELECT e.draft_id, e.date, e.quote_hash, e.occurred_at, e.seq, e.created_at, e.closed_deal_id
-         FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-        WHERE d.deal_id = ?`,
-      dealId,
-    )
-    .toArray()
-    .map((row) => ({
-      draftId: maybeText(row, "draft_id") ?? "",
-      date: maybeText(row, "date") ?? "",
-      quoteHash: maybeText(row, "quote_hash") ?? "",
-      occurredAt: maybeText(row, "occurred_at") ?? "",
-      seq: num(row, "seq"),
-      createdAt: maybeText(row, "created_at") ?? "",
-      closedDealId: maybeText(row, "closed_deal_id"),
-    }));
-  const undoneDraftIds = sql
-    .exec(
-      `SELECT e.draft_id FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-        WHERE d.deal_id = ? AND e.auto_state = ?`,
-      dealId,
-      DraftAutoState.UNDONE,
-    )
-    .toArray()
-    .map((row) => maybeText(row, "draft_id") ?? "");
-  const dismissed = sql
-    .exec("SELECT quote_hash, dismissed_after_seq FROM deal_close_dismissed WHERE deal_id = ?", dealId)
-    .toArray()
-    .map((row) => ({ quoteHash: maybeText(row, "quote_hash") ?? "", afterSeq: num(row, "dismissed_after_seq") }));
-  return projectClose({
-    dealId,
-    humanDate: stored.date,
-    humanPreviousDate: stored.previous?.date ?? null,
-    setSeq: stored.setSeq,
-    closedAt,
-    estimates,
-    undoneDraftIds,
-    dismissed,
-  });
-}
-
-/** 給自動項目判斷用：目前可見的擁有者與是否已有人手日期。 */
-export function closeVisibility(
-  sql: SqlExecutor,
-  dealId: string,
-): { readonly currentDate: string | null; readonly ownerDraftId: string | null; readonly humanDateSet: boolean } {
-  const stored = loadStored(sql, dealId);
-  const closedAt = closedSince(sql, dealId);
-  const projection = closeProjection(sql, dealId, stored, closedAt);
-  return { currentDate: projection.currentDate, ownerDraftId: projection.ownerDraftId, humanDateSet: stored.date !== null };
-}
-
-function visibleEstimate(sql: SqlExecutor, dealId: string, stored: StoredClose, closedAt: string | null): CloseEstimate | null {
-  const projection = closeProjection(sql, dealId, stored, closedAt);
-  if (projection.visibleDraftId === null) return null;
-  const row = sql
-    .exec(
-      `SELECT e.draft_id, e.date, e.quote, e.occurred_at, e.expires_at
-         FROM draft_close_estimate e JOIN draft d ON d.draft_id = e.draft_id
-        WHERE d.deal_id = ? AND e.draft_id = ?`,
-      dealId,
-      projection.visibleDraftId,
-    )
-    .toArray()[0];
-  if (row === undefined) return null;
-  return {
-    date: maybeText(row, "date") ?? "",
-    basis: {
-      suggestionId: "",
-      draftId: maybeText(row, "draft_id") ?? "",
-      quote: maybeText(row, "quote") ?? "",
-      at: maybeText(row, "occurred_at") ?? "",
-      expiresAt: maybeText(row, "expires_at") ?? "",
-    },
-  };
-}
-
-/** 已成交或未成交的話，是什麼時候結束的；進行中回 null。 */
-function closedSince(sql: SqlExecutor, dealId: string): string | null {
-  const deal = sql.exec("SELECT stage FROM deal WHERE deal_id = ?", dealId).toArray()[0];
-  if (deal === undefined || !isClosedStage(num(deal, "stage") as DealStage)) return null;
-  const change = sql
-    .exec("SELECT changed_at FROM deal_stage_change WHERE deal_id = ? ORDER BY rowid DESC LIMIT 1", dealId)
-    .toArray()[0];
-  return change === undefined ? "" : (maybeText(change, "changed_at") ?? "");
-}
 
 /**
  * 寫入端點與「更新狀況」套用的回執整包存著預期成交日與自動項目。回執留著（重送要回同樣的結果），

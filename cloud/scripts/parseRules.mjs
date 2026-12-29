@@ -10,6 +10,7 @@ export const PARSE_BUDGET = {
   "src/segmentSubmission.ts": 2, // 自己 DO 回傳的分段 JSON（不是請求本文）
   "src/auth.ts": 1,
   "src/dealExpectedClose.ts": 4, // 上一版欄位（資料庫）、自己寫的回執（寫入端點回應與清原句）
+  "src/dealCloseView.ts": 1, // 資料庫欄位（deal_expected_close.previous_json）
   "src/dealProgress.ts": 4, // 資料庫欄位（忽略清單、確認前的樣子）、自己寫的回執
   "src/dealProgressCandidates.ts": 3, // 資料庫欄位（條件的值）與自己寫的回執
   "src/dealUpdateApply.ts": 1,
