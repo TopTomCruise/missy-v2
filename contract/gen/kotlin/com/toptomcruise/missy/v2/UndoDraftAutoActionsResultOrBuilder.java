@@ -196,4 +196,44 @@ public interface UndoDraftAutoActionsResultOrBuilder extends
    * @return The keptCount.
    */
   int getKeptCount();
+
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+   * @return The removedBrandId.
+   */
+  java.lang.String getRemovedBrandId();
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+   * @return The bytes for removedBrandId.
+   */
+  com.google.protobuf.ByteString
+      getRemovedBrandIdBytes();
+
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+   * @return The removedDealId.
+   */
+  java.lang.String getRemovedDealId();
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+   * @return The bytes for removedDealId.
+   */
+  com.google.protobuf.ByteString
+      getRemovedDealIdBytes();
 }

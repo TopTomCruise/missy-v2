@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/auto_action.proto.
  */
 export const file_missy_v2_auto_action: GenFile = /*@__PURE__*/
-  fileDesc("ChptaXNzeS92Mi9hdXRvX2FjdGlvbi5wcm90bxIIbWlzc3kudjIivgIKD0RyYWZ0QXV0b0FjdGlvbhIrCgRraW5kGAEgASgOMh0ubWlzc3kudjIuRHJhZnRBdXRvQWN0aW9uS2luZBIQCghkcmFmdF9pZBgCIAEoCRIPCgdpdGVtX2lkGAMgASgJEg0KBXF1b3RlGAQgASgJEi8KC29jY3VycmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgVzdGF0ZRgGIAEoDjIYLm1pc3N5LnYyLkRyYWZ0QXV0b1N0YXRlEg8KB2RlYWxfaWQYByABKAkSDgoEdGV4dBgIIAEoCUgAEicKBHRlcm0YCSABKAsyFy5taXNzeS52Mi5EZWFsVGVybVZhbHVlSAASDwoFc3RhZ2UYCiABKAVIABIOCgRkb25lGAsgASgISABCBwoFdmFsdWUq9wEKE0RyYWZ0QXV0b0FjdGlvbktpbmQSJgoiRFJBRlRfQVVUT19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEiUKIURSQUZUX0FVVE9fQUNUSU9OX0tJTkRfQVNTSUdOTUVOVBABEh8KG0RSQUZUX0FVVE9fQUNUSU9OX0tJTkRfVE9ETxACEiMKH0RSQUZUX0FVVE9fQUNUSU9OX0tJTkRfUFJPR1JFU1MQAxIgChxEUkFGVF9BVVRPX0FDVElPTl9LSU5EX1NUQUdFEAQSKQolRFJBRlRfQVVUT19BQ1RJT05fS0lORF9FWFBFQ1RFRF9DTE9TRRAFQnMKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCD0F1dG9BY3Rpb25Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_auto_state, file_missy_v2_deal_progress]);
+  fileDesc("ChptaXNzeS92Mi9hdXRvX2FjdGlvbi5wcm90bxIIbWlzc3kudjIivgIKD0RyYWZ0QXV0b0FjdGlvbhIrCgRraW5kGAEgASgOMh0ubWlzc3kudjIuRHJhZnRBdXRvQWN0aW9uS2luZBIQCghkcmFmdF9pZBgCIAEoCRIPCgdpdGVtX2lkGAMgASgJEg0KBXF1b3RlGAQgASgJEi8KC29jY3VycmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgVzdGF0ZRgGIAEoDjIYLm1pc3N5LnYyLkRyYWZ0QXV0b1N0YXRlEg8KB2RlYWxfaWQYByABKAkSDgoEdGV4dBgIIAEoCUgAEicKBHRlcm0YCSABKAsyFy5taXNzeS52Mi5EZWFsVGVybVZhbHVlSAASDwoFc3RhZ2UYCiABKAVIABIOCgRkb25lGAsgASgISABCBwoFdmFsdWUqyAIKE0RyYWZ0QXV0b0FjdGlvbktpbmQSJgoiRFJBRlRfQVVUT19BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEiUKIURSQUZUX0FVVE9fQUNUSU9OX0tJTkRfQVNTSUdOTUVOVBABEh8KG0RSQUZUX0FVVE9fQUNUSU9OX0tJTkRfVE9ETxACEiMKH0RSQUZUX0FVVE9fQUNUSU9OX0tJTkRfUFJPR1JFU1MQAxIgChxEUkFGVF9BVVRPX0FDVElPTl9LSU5EX1NUQUdFEAQSKQolRFJBRlRfQVVUT19BQ1RJT05fS0lORF9FWFBFQ1RFRF9DTE9TRRAFEicKI0RSQUZUX0FVVE9fQUNUSU9OX0tJTkRfQ1JFQVRFX0JSQU5EEAYSJgoiRFJBRlRfQVVUT19BQ1RJT05fS0lORF9DUkVBVEVfREVBTBAHQnMKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCD0F1dG9BY3Rpb25Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_auto_state, file_missy_v2_deal_progress]);
 
 /**
  * @generated from message missy.v2.DraftAutoAction
@@ -33,7 +33,7 @@ export type DraftAutoAction = Message<"missy.v2.DraftAutoAction"> & {
   draftId: string;
 
   /**
-   * 推進項目代號；其他種類留空
+   * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
    *
    * @generated from field: string item_id = 3;
    */
@@ -66,7 +66,7 @@ export type DraftAutoAction = Message<"missy.v2.DraftAutoAction"> & {
    */
   value: {
     /**
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      *
      * @generated from field: string text = 8;
      */
@@ -141,6 +141,20 @@ export enum DraftAutoActionKind {
    * @generated from enum value: DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;
    */
   EXPECTED_CLOSE = 5,
+
+  /**
+   * 票 #510：Missy 直接新建品牌（item_id 為 brand_id，value.text 為目前或初始名稱）
+   *
+   * @generated from enum value: DRAFT_AUTO_ACTION_KIND_CREATE_BRAND = 6;
+   */
+  CREATE_BRAND = 6,
+
+  /**
+   * 票 #510：Missy 直接新建商機（deal_id 為商機 id，item_id 為所屬 brand_id，value.text 為目前或初始名稱）
+   *
+   * @generated from enum value: DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7;
+   */
+  CREATE_DEAL = 7,
 }
 
 /**

@@ -1,14 +1,17 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.DraftAutoUndoScope
+import com.toptomcruise.missy.v2.data.brand.BrandRenameResult
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.DealWriteResult
 import com.toptomcruise.missy.v2.data.state.DraftAutoUndoOutcome
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.assignDraftToBrandOnline
 import com.toptomcruise.missy.v2.data.state.assignDraftTodoDeal
 import com.toptomcruise.missy.v2.data.state.draftAutoDealId
 import com.toptomcruise.missy.v2.data.state.draftAutoRevision
 import com.toptomcruise.missy.v2.data.state.refreshDealSnapshot
+import com.toptomcruise.missy.v2.data.state.refreshDraftAfterRename
 import com.toptomcruise.missy.v2.data.state.undoDraftAutoAction
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.util.UUID
@@ -143,6 +146,97 @@ internal class DraftAutoActionsController(
         }
     }
 
+    /** 票 #510：在草稿頁直接改新建品牌名稱（連網、版本鎖），成功後重抓草稿。 */
+    fun renameBrand(draftId: String, brandId: String, newName: String) {
+        val data = repository() ?: return
+        if (busy) return
+        if (!online()) {
+            notify("沒有網路，連上後才能改名")
+            return
+        }
+        busy = true
+        rebuild()
+        launchBound launch@{
+            val base = data.brandRevision(brandId) ?: run {
+                data.refreshBrandCatalog()
+                data.brandRevision(brandId)
+            }
+            if (repository() !== data) return@launch
+            if (base == null) {
+                busy = false
+                rebuild()
+                notify(BrandRenameResult.UNAVAILABLE)
+                return@launch
+            }
+            val key = "brand_ren|$brandId|$base|$newName"
+            val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
+            val result = data.renameBrand(brandId, newName, base, mutationId)
+            if (repository() !== data) return@launch
+            if (result !is BrandRenameResult.Failed) mutationIds.remove(key)
+            if (result is BrandRenameResult.Renamed) data.refreshDraftAfterRename(draftId)
+            busy = false
+            rebuild()
+            when (result) {
+                BrandRenameResult.Renamed -> notify("品牌已改名為「$newName」")
+                is BrandRenameResult.Conflict -> notify("剛在別處改過，先顯示「${result.latest.displayName}」")
+                is BrandRenameResult.Failed -> notify(result.message)
+            }
+        }
+    }
+
+    /** 票 #510：在草稿頁直接改新建商機名稱（連網、版本鎖），成功後重抓草稿。 */
+    fun renameDeal(draftId: String, dealId: String, newName: String) {
+        val data = repository() ?: return
+        if (busy) return
+        if (!online()) {
+            notify("沒有網路，連上後才能改名")
+            return
+        }
+        busy = true
+        rebuild()
+        launchBound launch@{
+            val base = data.dealRevision(dealId) ?: run {
+                data.refreshDealSnapshot(dealId)
+                data.dealRevision(dealId)
+            }
+            if (repository() !== data) return@launch
+            if (base == null) {
+                busy = false
+                rebuild()
+                notify(DealWriteResult.RENAME_FAILED)
+                return@launch
+            }
+            val key = "deal_ren|$dealId|$base|$newName"
+            val mutationId = mutationIds.getOrPut(key) { "draft_auto_ren_" + UUID.randomUUID().toString().replace("-", "") }
+            val result = data.renameDeal(dealId, newName, base, mutationId)
+            if (repository() !== data) return@launch
+            if (result !is DealWriteResult.Failed) mutationIds.remove(key)
+            if (result is DealWriteResult.Saved) data.refreshDraftAfterRename(draftId)
+            busy = false
+            rebuild()
+            when (result) {
+                is DealWriteResult.Saved -> notify("商機已改名為「$newName」")
+                is DealWriteResult.Conflict -> notify("剛在別處改過，先顯示最新的")
+                is DealWriteResult.Failed -> notify(result.message)
+            }
+        }
+    }
+
+    /** 票 #510：在相近候選卡直接點選既有品牌。 */
+    fun pickSimilarBrand(draftId: String, brandId: String) {
+        val data = repository() ?: return
+        if (!online()) {
+            notify("沒有網路，連上後才能選")
+            return
+        }
+        val id = data.assignDraftToBrandOnline(draftId, brandId)
+        if (id == null) {
+            notify("這個品牌現在不能選")
+            return
+        }
+        notify("已歸到這個品牌")
+    }
+
     private fun run(
         draftId: String,
         scope: DraftAutoUndoScope,
@@ -174,12 +268,14 @@ internal class DraftAutoActionsController(
             when (result) {
                 is DraftAutoUndoOutcome.Applied -> notify(
                     when {
+                        result.keptCount <= 0 && (result.removedBrandId.isNotBlank() || result.removedDealId.isNotBlank()) ->
+                            "已復原並移除空的品牌與商機"
                         result.keptCount <= 0 -> doneMessage
                         scope == DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT ->
-                            "已復原歸屬，留下 ${numberWithUnit(result.keptCount, "件")}你改過的待辦"
+                            "已復原歸屬，留下 ${numberWithUnit(result.keptCount, "件")}你改過的內容"
                         result.keptCount == result.keptTodoCount ->
                             "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的待辦"
-                        else -> "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的"
+                        else -> "已全部復原，留下 ${numberWithUnit(result.keptCount, "件")}你改過的內容"
                     },
                 )
                 is DraftAutoUndoOutcome.Conflict -> notify(conflictMessage)

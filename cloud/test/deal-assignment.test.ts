@@ -83,17 +83,17 @@ describe("歸案", () => {
     expect(inDeal.todos.every((todo) => todo.dealId === deal.dealId)).toBe(true);
   });
 
-  it("第一次見的品牌：草稿停在未歸案，並保留模型給的新案短名稱建議", async () => {
+  it("既有品牌但模型說得出新案短名：直接新建商機並把草稿與待辦歸進去（票 #510）", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = appWithGuess(undefined, "門市導入");
     const draft = await createDraft(app, token, "rec_qinghe_first_time");
 
     const stored = await getDraft(app, token, draft.draftId);
-    expect(stored.dealId ?? "").toBe("");
-    expect(stored.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
-    expect(stored.suggestedDealShortName).toBe("門市導入");
-    expect(stored.todos.every((todo) => (todo.dealId ?? "") === "")).toBe(true);
+    expect(stored.dealId ?? "").not.toBe("");
+    expect(stored.dealShortName).toBe("門市導入");
+    expect(stored.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(stored.todos.every((todo) => todo.dealId === stored.dealId)).toBe(true);
   });
 
   it("模型挑到別的品牌的商機時退回未歸案，資料不會掛到那個案上", async () => {

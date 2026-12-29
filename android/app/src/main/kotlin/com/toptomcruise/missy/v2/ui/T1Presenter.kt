@@ -2853,6 +2853,12 @@ class T1Presenter(
     override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
     override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
+    override fun renameDraftBrand(draftId: String, brandId: String, newName: String) = draftAutoActions.renameBrand(draftId, brandId, newName)
+    override fun renameDraftDeal(draftId: String, dealId: String, newName: String) = draftAutoActions.renameDeal(draftId, dealId, newName)
+    override fun pickSimilarBrand(draftId: String, brandId: String) = draftAutoActions.pickSimilarBrand(draftId, brandId)
+    override fun pickSimilarDeal(draftId: String, brandId: String, dealId: String) =
+        if (brandId.isNotBlank() && brandId != _ui.value.draft?.deal?.brandId) assignDealToBrand(draftId, brandId, dealId)
+        else assignDeal(draftId, dealId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
@@ -4304,6 +4310,8 @@ class T1Presenter(
             autoBusy = draftAutoActions.busy,
             progress = ui.progress,
             autoActions = ui.autoActions,
+            similarBrands = similarCandidateViews(d.similarBrandsList),
+            similarDeals = similarCandidateViews(d.similarDealsList),
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,

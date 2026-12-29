@@ -1,0 +1,264 @@
+{
+  "brands": [
+    { "brandId": "brand_shanlan", "displayName": "山嵐茶業" },
+    { "brandId": "brand_lumi", "displayName": "Lumi Skincare" },
+    { "brandId": "brand_qinghe", "displayName": "晴禾選品" },
+    { "brandId": "brand_bfc", "displayName": "碧福城" }
+  ],
+  "deals": [
+    { "dealId": "deal_shanlan_5", "brandId": "brand_shanlan", "shortName": "五店擴點" },
+    { "dealId": "deal_lumi_q1", "brandId": "brand_lumi", "shortName": "春季新品上市" },
+    { "dealId": "deal_qinghe_pos", "brandId": "brand_qinghe", "shortName": "門市POS導入" }
+  ],
+  "cases": [
+    {
+      "id": "new_bd_01",
+      "category": "new_brand_and_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "您好，我是第一次跟星河咖啡聊。" },
+        { "speaker_label": "B", "text": "對，我們星河咖啡明年想做雙北加盟，想看你們的訂貨系統。" },
+        { "speaker_label": "A", "text": "我週五前先寄雙北加盟方案給您參考。" }
+      ],
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["星河咖啡", "星河"], "expectDealCreate": true, "dealNameContains": ["雙北加盟", "加盟"] }
+    },
+    {
+      "id": "new_bd_02",
+      "category": "new_brand_and_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "謝謝晨光烘焙今天撥空。" },
+        { "speaker_label": "B", "text": "我們晨光烘焙今年想推母親節禮盒預購，需要一頁式活動網站。" },
+        { "speaker_label": "A", "text": "好，我下週二把母親節禮盒的網站報價寄過去。" }
+      ],
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["晨光烘焙", "晨光"], "expectDealCreate": true, "dealNameContains": ["母親節", "禮盒"] }
+    },
+    {
+      "id": "new_bd_03",
+      "category": "new_brand_and_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "第一次認識雲杉戶外，請多指教。" },
+        { "speaker_label": "B", "text": "我們主要是做登山用品，這次想談企業員購案。" },
+        { "speaker_label": "A", "text": "了解，我整理好企業員購的階梯價格再跟您對。" }
+      ],
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["雲杉戶外", "雲杉"], "expectDealCreate": true, "dealNameContains": ["員購", "企業員購"] }
+    },
+    {
+      "id": "new_bd_04",
+      "category": "new_brand_and_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "今天是跟橘子健身第一次開會對吧。" },
+        { "speaker_label": "B", "text": "是，我們想評估高雄新館的會員預約系統。" },
+        { "speaker_label": "A", "text": "好，我會把高雄新館預約系統的導入時程寄給您。" }
+      ],
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["橘子健身", "橘子"], "expectDealCreate": true, "dealNameContains": ["高雄新館", "預約系統", "新館"] }
+    },
+    {
+      "id": "new_bd_05",
+      "category": "new_brand_and_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "很高興認識 BlueHarbor Logistics 的團隊。" },
+        { "speaker_label": "B", "text": "我們這次需要倉儲掃碼設備更新，目前有三座倉庫。" },
+        { "speaker_label": "A", "text": "我明天寄掃碼設備更新的規格書給您。" }
+      ],
+      "expect": { "expectBrandCreate": true, "brandNameContains": ["BlueHarbor"], "expectDealCreate": true, "dealNameContains": ["掃碼", "倉儲"] }
+    },
+    {
+      "id": "new_deal_01",
+      "category": "existing_brand_new_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "山嵐茶業之前五店擴點談完了，今天另外聊一個新的。" },
+        { "speaker_label": "B", "text": "對，我們想做品牌官網改版，跟五店擴點分開算。" },
+        { "speaker_label": "A", "text": "沒問題，我週三前出官網改版報價。" }
+      ],
+      "expect": { "expectBrandExistingId": "brand_shanlan", "expectDealCreate": true, "dealNameContains": ["官網改版", "官網"] }
+    },
+    {
+      "id": "new_deal_02",
+      "category": "existing_brand_new_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "晴禾選品好久不見，這次不是聊門市POS。" },
+        { "speaker_label": "B", "text": "這次是新的案子，我們要上會員集點App。" },
+        { "speaker_label": "A", "text": "好，我整理會員集點App的開發時程給您。" }
+      ],
+      "expect": { "expectBrandExistingId": "brand_qinghe", "expectDealCreate": true, "dealNameContains": ["集點", "App"] }
+    },
+    {
+      "id": "new_deal_03",
+      "category": "existing_brand_new_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "Lumi Skincare 這次要開新案嗎？" },
+        { "speaker_label": "B", "text": "對，春季新品上市照走，另外想做日本快閃店導流。" },
+        { "speaker_label": "A", "text": "收到，我明天補日本快閃店方案。" }
+      ],
+      "expect": { "expectBrandExistingId": "brand_lumi", "expectDealCreate": true, "dealNameContains": ["日本快閃", "快閃店"] }
+    },
+    {
+      "id": "new_deal_04",
+      "category": "existing_brand_new_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "碧福城這次想啟動員工訓練平台嗎？" },
+        { "speaker_label": "B", "text": "是，之前沒談過這個，今年想獨立立一案叫員工訓練平台。" },
+        { "speaker_label": "A", "text": "好，我這週五把方案寄出去。" }
+      ],
+      "expect": { "expectBrandExistingId": "brand_bfc", "expectDealCreate": true, "dealNameContains": ["訓練平台", "員工訓練"] }
+    },
+    {
+      "id": "exist_01",
+      "category": "existing_match",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "跟進一下山嵐茶業五店擴點的報價。" },
+        { "speaker_label": "B", "text": "財務看過五店擴點了，這週會回覆。" }
+      ],
+      "expect": { "forbidAnyCreate": true, "expectBrandExistingId": "brand_shanlan" }
+    },
+    {
+      "id": "exist_02",
+      "category": "existing_match",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "晴禾選品門市POS導入的刷卡機下週到。" },
+        { "speaker_label": "B", "text": "太好了，我們店面這邊會配合安裝。" }
+      ],
+      "expect": { "forbidAnyCreate": true, "expectBrandExistingId": "brand_qinghe" }
+    },
+    {
+      "id": "exist_03",
+      "category": "existing_match",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "Lumi Skincare 春季新品上市的視覺稿確認了嗎？" },
+        { "speaker_label": "B", "text": "行銷主管看完了，只有主標想再微調。" }
+      ],
+      "expect": { "forbidAnyCreate": true, "expectBrandExistingId": "brand_lumi" }
+    },
+    {
+      "id": "sim_brand_01",
+      "category": "similar_brand",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "今天是跟山嵐茶業股份有限公司開會。" },
+        { "speaker_label": "B", "text": "對，我們想再看看今年的茶包禮盒提案。" }
+      ],
+      "expect": { "expectSimilarBrandId": "brand_shanlan", "forbidAnyCreate": true }
+    },
+    {
+      "id": "sim_brand_02",
+      "category": "similar_brand",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "剛剛和露米保養對了 Q2 檔期。" },
+        { "speaker_label": "B", "text": "Lumi 這邊希望再確認一下KOL名單。" }
+      ],
+      "expect": { "expectSimilarBrandId": "brand_lumi", "forbidAnyCreate": true }
+    },
+    {
+      "id": "sim_brand_03",
+      "category": "similar_brand",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "BFC 的採購剛打來問合約。" },
+        { "speaker_label": "B", "text": "對，我們內部法務這幾天會看。" }
+      ],
+      "expect": { "expectSimilarBrandId": "brand_bfc", "forbidAnyCreate": true }
+    },
+    {
+      "id": "sim_brand_04",
+      "category": "similar_brand",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "今天跟青禾選品的陳小姐聊完了。" },
+        { "speaker_label": "B", "text": "希望下禮拜可以先試用。" }
+      ],
+      "expect": { "expectSimilarBrandId": "brand_qinghe", "forbidAnyCreate": true }
+    },
+    {
+      "id": "sim_brand_05",
+      "category": "similar_brand",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "山嵐那邊的總監說想先看報價。" },
+        { "speaker_label": "B", "text": "對，下週三要給董事會過。" }
+      ],
+      "expect": { "expectSimilarBrandId": "brand_shanlan", "forbidAnyCreate": true }
+    },
+    {
+      "id": "sim_deal_01",
+      "category": "similar_deal",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "山嵐茶業的五店擴點計畫，這週要對時程。" },
+        { "speaker_label": "B", "text": "好，我們先把北區三家店排進去。" }
+      ],
+      "expect": { "expectBrandExistingId": "brand_shanlan", "expectNoDealCreate": true, "expectSimilarDealId": "deal_shanlan_5" }
+    },
+    {
+      "id": "generic_01",
+      "category": "generic_unheard",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "剛跟一個新客戶聊完，對方沒報公司名。" },
+        { "speaker_label": "B", "text": "他們說想看基本方案，我週五寄給他們。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    },
+    {
+      "id": "generic_02",
+      "category": "generic_unheard",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "這家客戶說預算大概五十萬。" },
+        { "speaker_label": "B", "text": "那下週再跟對方確認一次細節。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    },
+    {
+      "id": "generic_03",
+      "category": "generic_unheard",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "山嵐茶業說下半年還有個新案子，名字還沒取。" },
+        { "speaker_label": "B", "text": "等他們決定再說，我先記下週問一次。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    },
+    {
+      "id": "private_01",
+      "category": "private_non_business",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "喂媽，晚上要回家吃飯嗎？" },
+        { "speaker_label": "B", "text": "好啊，幫我買一點青菜跟豆腐回來。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    },
+    {
+      "id": "private_02",
+      "category": "private_non_business",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "您好我想預約星期四下午三點洗牙，我姓林。" },
+        { "speaker_label": "B", "text": "好的林先生，仁愛牙醫幫您登記星期四三點。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    },
+    {
+      "id": "private_03",
+      "category": "private_non_business",
+      "started_at": "2026-12-20T06:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "A", "text": "中午要不要一起叫王記便當？" },
+        { "speaker_label": "B", "text": "好啊，我要一個雞腿飯不要酸菜。" }
+      ],
+      "expect": { "forbidAnyCreate": true }
+    }
+  ]
+}

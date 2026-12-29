@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.DraftAutoActionKind
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.draftProgressRows
@@ -17,9 +18,23 @@ import kotlinx.coroutines.launch
 /** 疊在快照裡面做：只有建議變了也要算「畫面變了」。 */
 internal fun DraftUi.withDealProgress(vault: Vault, nowMs: Long): DraftUi {
     val snapshot = draft.dealId.takeIf { it.isNotBlank() }?.let { vault.dealSnapshot(it) }
-    val actions = snapshot?.autoActionsList?.filter { it.draftId == draft.draftId }?.takeIf { it.isNotEmpty() }
-        ?: draft.autoActionsList
-    return copy(progress = draftProgressRows(vault, draft.draftId, nowMs), autoActions = actions)
+    val entityActions = draft.autoActionsList.filter {
+        it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND ||
+            it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL
+    }
+    val draftFieldActions = draft.autoActionsList.filter {
+        it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND &&
+            it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL
+    }
+    val fieldActions = snapshot?.autoActionsList
+        ?.filter {
+            it.draftId == draft.draftId &&
+                it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND &&
+                it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL
+        }
+        ?.takeIf { it.isNotEmpty() }
+        ?: draftFieldActions
+    return copy(progress = draftProgressRows(vault, draft.draftId, nowMs), autoActions = entityActions + fieldActions)
 }
 
 /** 開草稿、或它改歸別的商機時，重抓那一案一次。 */

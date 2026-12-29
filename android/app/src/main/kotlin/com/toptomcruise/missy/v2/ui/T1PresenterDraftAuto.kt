@@ -1,9 +1,14 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftSimilarCandidate
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
+
+// 票 #510：相近品牌／商機候選的畫面映射。
+internal fun similarCandidateViews(list: List<DraftSimilarCandidate>): List<SimilarCandidateView> =
+    list.map { SimilarCandidateView(it.entityId, it.displayName, it.brandId, it.brandDisplayName) }
 
 // 票 #508/#509：草稿自動歸案與商機選項的畫面映射（由 T1Presenter 搬出，讓 T1Presenter 行數留在預算內）。
 private fun dealChoiceView(choice: DealChoiceUi): DealChoiceView = DealChoiceView(

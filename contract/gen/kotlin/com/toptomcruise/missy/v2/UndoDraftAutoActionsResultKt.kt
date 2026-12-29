@@ -359,6 +359,56 @@ public object UndoDraftAutoActionsResultKt {
     public fun clearKeptCount() {
       _builder.clearKeptCount()
     }
+
+    /**
+     * ```
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * ```
+     *
+     * `string removed_brand_id = 9 [json_name = "removedBrandId"];`
+     */
+    public var removedBrandId: kotlin.String
+      @kotlin.jvm.JvmName("getRemovedBrandId")
+        get() = _builder.removedBrandId
+      @kotlin.jvm.JvmName("setRemovedBrandId")
+        set(value) {
+        _builder.removedBrandId = value
+      }
+    /**
+     * ```
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * ```
+     *
+     * `string removed_brand_id = 9 [json_name = "removedBrandId"];`
+     */
+    public fun clearRemovedBrandId() {
+      _builder.clearRemovedBrandId()
+    }
+
+    /**
+     * ```
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * ```
+     *
+     * `string removed_deal_id = 10 [json_name = "removedDealId"];`
+     */
+    public var removedDealId: kotlin.String
+      @kotlin.jvm.JvmName("getRemovedDealId")
+        get() = _builder.removedDealId
+      @kotlin.jvm.JvmName("setRemovedDealId")
+        set(value) {
+        _builder.removedDealId = value
+      }
+    /**
+     * ```
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * ```
+     *
+     * `string removed_deal_id = 10 [json_name = "removedDealId"];`
+     */
+    public fun clearRemovedDealId() {
+      _builder.clearRemovedDealId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

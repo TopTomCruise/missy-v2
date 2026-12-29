@@ -23,6 +23,7 @@ import com.toptomcruise.missy.v2.DraftAutoActionKind
 import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.TodoAutoState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
@@ -60,6 +61,13 @@ internal fun DraftMissyAutoSection(
             it.dealLabel.isBlank()
     }
     val autoAssigned = draft.deal?.autoAssigned == true
+    val createdEntities = draft.autoActions.filter {
+        (it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND ||
+            it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL) &&
+            it.state != DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED
+    }
+    val hasUndoableCreated = createdEntities.any { it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED }
+    val hasSimilar = draft.similarBrands.isNotEmpty() || draft.similarDeals.isNotEmpty()
     val autoFields = draft.autoActions.filter {
         it.kind in setOf(
             DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS,
@@ -73,13 +81,27 @@ internal fun DraftMissyAutoSection(
     val pendingFields = autoFields.count { it.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING }
     val pendingCount = unresolved.size + pendingFields
     val hasUndoableFields = appliedFields > 0
-    if (autoTodos.isEmpty() && unresolved.isEmpty() && !autoAssigned && autoFields.isEmpty()) return
-    val showSummary = autoAssigned || autoTodos.isNotEmpty() || autoFields.isNotEmpty()
+    if (autoTodos.isEmpty() && unresolved.isEmpty() && !autoAssigned && autoFields.isEmpty() && createdEntities.isEmpty() && !hasSimilar) return
+    val showSummary = autoAssigned || autoTodos.isNotEmpty() || autoFields.isNotEmpty() || createdEntities.isNotEmpty()
     var expanded by remember(draft.draftId) { mutableStateOf(false) }
+    var renameTarget by remember(draft.draftId) { mutableStateOf<DraftAutoRenameTarget?>(null) }
+    var similarPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16).testTag("draft-auto-todos"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
+        if (hasSimilar) {
+            DraftSimilarCandidatesCard(
+                draft = draft,
+                online = online,
+                busy = busy,
+                actions = actions,
+                onOpenPicker = {
+                    similarPickerOpen = true
+                    actions.loadAllDeals()
+                },
+            )
+        }
         if (showSummary) Column(
             Modifier
                 .fillMaxWidth()
@@ -97,7 +119,13 @@ internal fun DraftMissyAutoSection(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
                     val assignedDeal = draft.deal?.takeIf { autoAssigned }
-                    if (assignedDeal != null) {
+                    if (createdEntities.isNotEmpty()) {
+                        T1Text(
+                            if (hasUndoableCreated) "Missy 新建並歸入" else "Missy 新建紀錄",
+                            MissyType.titleRow,
+                            modifier = Modifier.testTag("draft-auto-created-title"),
+                        )
+                    } else if (assignedDeal != null) {
                         T1Text("Missy 直接歸到這裡", MissyType.label, MissyColors.textSecondary)
                         T1Text(
                             assignedDeal.fullLabel,
@@ -132,6 +160,22 @@ internal fun DraftMissyAutoSection(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.testTag("draft-auto-expand"),
                 )
+            }
+            if (createdEntities.isNotEmpty()) {
+                DraftAutoCreatedEntities(
+                    actions = createdEntities,
+                    online = online,
+                    busy = busy,
+                    onRename = { renameTarget = it },
+                )
+                if (hasUndoableCreated) {
+                    SmallPillButton(
+                        "全部復原",
+                        onClick = { actions.undoDraftAutoAll(draft.draftId) },
+                        modifier = Modifier.testTag("draft-auto-summary-undo"),
+                        enabled = online && !busy,
+                    )
+                }
             }
         }
         MissyFoldContainer(expanded = showSummary && expanded) {
@@ -256,5 +300,52 @@ internal fun DraftMissyAutoSection(
             }
         }
         if (!online && (autoTodos.isNotEmpty() || unresolved.isNotEmpty() || autoFields.isNotEmpty())) Meta("沒有網路，連上後才能加入或復原")
+    }
+    renameTarget?.let { target ->
+        DraftAutoRenameSheet(
+            target = target,
+            online = online,
+            busy = busy,
+            onDismiss = { renameTarget = null },
+            onSubmit = { newName ->
+                renameTarget = null
+                if (target.kind == DraftAutoRenameKind.BRAND) {
+                    actions.renameDraftBrand(draft.draftId, target.entityId, newName)
+                } else {
+                    actions.renameDraftDeal(draft.draftId, target.entityId, newName)
+                }
+            },
+        )
+    }
+    if (similarPickerOpen) {
+        val currentDeal = draft.deal
+        val groups = currentDeal?.brandGroups.orEmpty().map { group ->
+            BrandPickerBrand(
+                brandId = group.brandId,
+                displayName = group.brandDisplayName,
+                deals = group.deals.map { option -> BrandPickerDeal(option.dealId, option.shortName) },
+            )
+        }
+        BrandPickerSheet(
+            brands = groups,
+            currentBrandId = currentDeal?.brandId.orEmpty(),
+            online = online,
+            sameBrandEnabled = online,
+            onPickBrand = { brandId ->
+                similarPickerOpen = false
+                actions.pickSimilarBrand(draft.draftId, brandId)
+            },
+            onPickDeal = { brandId, dealId ->
+                similarPickerOpen = false
+                actions.pickSimilarDeal(draft.draftId, brandId, dealId)
+            },
+            onCreateBrand = { name ->
+                val result = actions.createBrandForDraft(draft.draftId, name)
+                if (result is NewBrandStart.Started) similarPickerOpen = false
+                result
+            },
+            onDismiss = { similarPickerOpen = false },
+            seed = brandPickerSeed,
+        )
     }
 }
