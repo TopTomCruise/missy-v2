@@ -1775,6 +1775,9 @@ class ChatTodoJourneyTest {
         createdTodo()
 
         assertSays("吳店長希望壓到 390 元")
+        assertSays("看出處（1 筆）")
+        compose.onNode(hasTag("chat-sources-toggle:")).performScrollTo().performClick()
+        compose.waitForIdle()
         assertSays("12月10日（三） 往來紀錄")
     }
 

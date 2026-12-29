@@ -192,7 +192,7 @@ const CHAT_SOURCE_BASES = {
   hope: ChatSourceBasis.CUSTOMER_HOPE,
 } as const;
 
-const chatSource = ({ kind, basis, text: _text, dealName: _dealName, ...source }: ChatHistoryEntry) => ({
+const chatSource = ({ kind, basis, text: _text, dealName: _dealName, facetLabel: _facetLabel, ...source }: ChatHistoryEntry) => ({
   kind: CHAT_SOURCE_KINDS[kind],
   basis: CHAT_SOURCE_BASES[basis],
   ...source,

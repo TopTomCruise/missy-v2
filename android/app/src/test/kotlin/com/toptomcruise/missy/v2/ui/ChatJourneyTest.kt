@@ -1383,8 +1383,10 @@ class ChatJourneyTest {
         say("上次跟山霧談到哪")
 
         assertSays("對方希望壓到 390 元")
-        assertSays("12月10日（三） 往來紀錄")
+        assertNever("12月10日（三） 往來紀錄")
         assertTrue(api.chatCalls.single().acceptsPoints)
+        expandSources()
+        assertSays("12月10日（三） 往來紀錄")
         source(0, 0).performClick()
         settle { exists("note-input") }
         compose.onAllNodes(hasTestTag("chat-panel")).assertCountEquals(0)
@@ -1400,6 +1402,7 @@ class ChatJourneyTest {
         openChat()
         say("上次跟山霧談到哪")
         noteDeal()
+        expandSources()
 
         source(0, 0).performClick()
         settle { count("已刪除") > 0 }
@@ -1416,6 +1419,7 @@ class ChatJourneyTest {
         openChat()
         say("山霧誰能決定")
         api.getDraftFailureStatus = 404
+        expandSources()
 
         source(0, 0).performClick()
         settle { count("已刪除") > 0 }
@@ -1431,6 +1435,7 @@ class ChatJourneyTest {
         openChat()
         say("山霧誰能決定")
         network.setOnline(false)
+        expandSources()
 
         source(0, 0).performClick()
         settle { ui().screen == T1Screen.Draft }
@@ -1447,6 +1452,7 @@ class ChatJourneyTest {
         openChat()
         say("山霧誰能決定")
         network.setOnline(false)
+        expandSources()
 
         source(0, 0).performClick()
         settle { count("現在讀不到") > 0 }
@@ -1464,6 +1470,7 @@ class ChatJourneyTest {
         say("山霧誰能決定")
         val gate = CompletableDeferred<Unit>()
         api.getDraftGate = gate
+        expandSources()
         source(0, 0).performClick()
         settle { count("正在讀取") > 0 }
 
@@ -1484,6 +1491,8 @@ class ChatJourneyTest {
         rebuildPresenter()
         openChat()
 
+        assertNever("12月10日（三） 往來紀錄")
+        expandSources()
         assertSays("12月10日（三） 往來紀錄")
         say("那報價呢")
 
@@ -1532,8 +1541,118 @@ class ChatJourneyTest {
         openChat()
 
         say("山霧什麼時候成交")
+        expandSources()
 
         assertSays("商機（Missy 估）")
+    }
+
+    @Test
+    fun 出處預設收成一顆_點開才展開_同一筆只列一次() {
+        meeting("draft_price", "rec_price", "e_buyer" to "E")
+        noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
+        api.chatModel = {
+            history(
+                "「山霧美業」的紀錄整理如下，點出處看原本那一筆。",
+                point("目前在議價階段。", meetingSource("draft_price", "rec_price"), noteSource("note_quote")),
+                point("報價每盒 420 元，對方希望壓到 390 元。", meetingSource("draft_price", "rec_price"), noteSource("note_quote")),
+                point(
+                    "超過 12 萬要老闆娘許小姐簽核。",
+                    meetingSource("draft_price", "rec_price"),
+                    meddicSource("draft_price", "rec_price", "e_buyer", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                ),
+            )
+        }
+        show()
+        openChat()
+
+        say("給我看山霧的進度")
+
+        assertSays("目前在議價階段。")
+        assertSays("報價每盒 420 元，對方希望壓到 390 元。")
+        assertSays("超過 12 萬要老闆娘許小姐簽核。")
+        assertSays("看出處（3 筆）")
+        assertEquals(0, sourceNodes().size)
+
+        expandSources()
+
+        assertSays("收起出處")
+        assertEquals(3, sourceNodes().size)
+        assertSays("12月5日（五） 會議")
+        assertSays("12月10日（三） 往來紀錄")
+        assertSays("12月5日（五） 決策者（待確認）")
+        assertNever("小蛇卡")
+
+        source(0, 0).performClick()
+        settle { ui().screen == T1Screen.Draft }
+        assertEquals("draft_price", ui().draft?.draftId)
+    }
+
+    @Test
+    fun MEDDIC出處顯示欄位名稱_不出現小蛇卡() {
+        meeting("draft_price", "rec_price", "e_buyer" to "E", "e_pain" to "I", "e_champ" to "C")
+        api.chatModel = {
+            history(
+                "「山霧美業」的紀錄整理如下。",
+                point(
+                    "決策者、痛點與支持者都還待確認。",
+                    meddicSource("draft_price", "rec_price", "e_buyer", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                    meddicSource("draft_price", "rec_price", "e_pain", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                    meddicSource("draft_price", "rec_price", "e_champ", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                    meddicSource("draft_unknown", "rec_unknown", "e_missing", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                ),
+            )
+        }
+        show()
+        openChat()
+
+        say("山霧現在的狀況")
+        expandSources()
+
+        assertNever("小蛇卡")
+        assertSays("12月5日（五） 決策者（待確認）")
+        assertSays("12月5日（五） 痛點（待確認）")
+        assertSays("12月5日（五） 支持者（待確認）")
+        assertSays("12月5日（五） MEDDIC（待確認）")
+
+        source(0, 0).performClick()
+        settle { ui().screen == T1Screen.Draft }
+        assertEquals("draft_price", ui().draft?.draftId)
+        assertEquals(DraftTab.Summary, ui().tab)
+    }
+
+    @Test
+    fun 舊回答存進對話紀錄後_出處一樣收成一顆並去重() {
+        meeting("draft_price", "rec_price", "e_buyer" to "E")
+        val oldResponse = history(
+            "「山霧美業」的紀錄整理如下。",
+            point("第一句重點。", meetingSource("draft_price", "rec_price")),
+            point(
+                "第二句重點。",
+                meetingSource("draft_price", "rec_price"),
+                meddicSource("draft_price", "rec_price", "e_buyer", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+            ),
+        )
+        val savedJson = com.toptomcruise.missy.v2.data.net.ProtoJson.write(oldResponse)
+        repository.chat.log.add(
+            com.toptomcruise.missy.v2.data.chat.ChatEntry(
+                id = "old_1",
+                kind = com.toptomcruise.missy.v2.data.chat.ChatKind.MISSY,
+                text = oldResponse.reply,
+                state = com.toptomcruise.missy.v2.data.chat.ChatState.DONE,
+                card = null,
+                actions = savedJson,
+                createdAtMs = clock.nowMs(),
+            ),
+        )
+        show()
+        openChat()
+
+        assertSays("看出處（2 筆）")
+        assertEquals(0, sourceNodes().size)
+        expandSources()
+        assertEquals(2, sourceNodes().size)
+        assertNever("小蛇卡")
+        assertSays("12月5日（五） 決策者（待確認）")
     }
 
     @Test
@@ -1544,33 +1663,45 @@ class ChatJourneyTest {
 
     private fun historyScreenshots(scale: Float) {
         org.robolectric.RuntimeEnvironment.setFontScale(scale)
-        val out = java.io.File("build/reports/chat-history-421").apply { mkdirs() }
-        meeting("draft_price", "rec_price")
+        val out = java.io.File("build/reports/chat-progress-540").apply { mkdirs() }
+        meeting("draft_price", "rec_price", "e_buyer" to "E", "e_pain" to "I", "e_champ" to "C")
         noteDeal("note_quote" to "吳店長說報價要壓到 390 元", "note_gone" to "寄了兩款內盒樣品")
         show()
         val suffix = (scale * 100).toInt()
         val answer = history(
             "「山霧美業」的紀錄整理如下，點出處看原本那一筆。",
             point(
+                "目前在議價階段，我估 1 月 15 日成交。",
+                noteSource("deal", ChatSourceKind.CHAT_SOURCE_KIND_DEAL, ChatSourceBasis.CHAT_SOURCE_BASIS_MISSY_ESTIMATE),
+            ),
+            point(
                 "上次談到報價每盒 420 元，吳店長希望壓到 390 元。",
                 meetingSource("draft_price", "rec_price"),
                 noteSource("note_quote"),
             ),
             point(
-                "超過 12 萬要老闆娘許小姐簽核。",
-                meetingSource("draft_price", "rec_price", ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC, ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                "超過 12 萬要老闆娘許小姐簽核，還沒確認。",
+                meetingSource("draft_price", "rec_price"),
+                meddicSource("draft_price", "rec_price", "e_buyer", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                meddicSource("draft_price", "rec_price", "e_pain", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
+                meddicSource("draft_price", "rec_price", "e_champ", ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED),
             ),
-            point("寄過兩款內盒樣品給吳店長。", noteSource("note_gone")),
         )
-        shot(out, "answer-$suffix") {
+        shot(out, "folded-$suffix") {
             api.chatModel = { answer }
-            say("上次跟山霧談到哪")
+            say("給我看山霧的進度")
+        }
+        shot(out, "expanded-$suffix") {
+            api.chatModel = { answer }
+            say("給我看山霧的進度")
+            expandSources()
         }
         shot(out, "deleted-$suffix") {
             api.chatModel = { answer }
-            say("上次跟山霧談到哪")
-            noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
-            source(2, 0).performClick()
+            say("給我看山霧的進度")
+            noteDeal()
+            expandSources()
+            source(1, 1).performClick()
             settle { count("已刪除") > 0 }
         }
         shot(out, "no-records-$suffix") {
@@ -1579,12 +1710,13 @@ class ChatJourneyTest {
         }
         // 點出處之後：原本那一則往來紀錄。
         noteDeal("note_quote" to "吳店長說報價要壓到 390 元")
-        compose.runOnUiThread { presenter.value.closeMissy() }
         repository.chat.log.entries().forEach { repository.chat.log.remove(it.id) }
+        rebuildPresenter()
         openChat()
         api.chatModel = { answer }
-        say("上次跟山霧談到哪")
-        source(0, 1).performClick()
+        say("給我看山霧的進度")
+        expandSources()
+        source(1, 1).performClick()
         settle { exists("note-input") }
         val view = compose.activity.window.decorView
         val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -1613,22 +1745,54 @@ class ChatJourneyTest {
     }
 
     /** 手機上有這一場的整理，雲端也讀得到。 */
-    private fun meeting(draftId: String, recordingId: String) {
+    private fun meeting(draftId: String, recordingId: String, vararg evidenceFacets: Pair<String, String>) {
         if (BRAND !in api.brands) knownBrand(BRAND, "山霧美業")
         val draft = com.toptomcruise.missy.v2.Draft.newBuilder()
             .setWorkspaceId(WORKSPACE).setDraftId(draftId).setRecordingId(recordingId).setBrandId(BRAND)
             .setBrandDisplayName("山霧美業").setRevision(1)
             .setSummary(com.toptomcruise.missy.v2.Summary.newBuilder().setConclusion("報價每盒 420 元，超過 12 萬要許小姐簽核。"))
+            .addAllEvidence(
+                evidenceFacets.map { (evidenceId, facetKey) ->
+                    com.toptomcruise.missy.v2.FacetEvidence.newBuilder()
+                        .setWorkspaceId(WORKSPACE).setEvidenceId(evidenceId).setDraftId(draftId)
+                        .setFacetKey(facetKey).setStatus(com.toptomcruise.missy.v2.FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING)
+                        .setPoint("待確認的內容").setRevision(1).build()
+                },
+            )
             .build()
         vault.saveDraft(draft)
         api.draft = draft
     }
+
+    private fun expandSources() {
+        settle { compose.onAllNodes(hasTag("chat-sources-toggle:")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(
+            SemanticsMatcher("看出處按鈕") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("chat-sources-toggle:") == true
+            },
+        ).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun sourceNodes() = compose.onAllNodes(
+        SemanticsMatcher("所有出處") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("chat-source:") == true
+        },
+    ).fetchSemanticsNodes()
 
     private fun source(point: Int, index: Int) = compose.onNode(
         SemanticsMatcher("出處 $point:$index") { node ->
             node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("chat-source:") && it.endsWith(":$point:$index") } == true
         },
     )
+
+    private fun meddicSource(
+        draftId: String,
+        recordingId: String,
+        evidenceId: String,
+        basis: ChatSourceBasis = ChatSourceBasis.CHAT_SOURCE_BASIS_UNCONFIRMED,
+    ): ChatSource = ChatSource.newBuilder().setKind(ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC).setId(evidenceId)
+        .setDate("2025-12-05").setDraftId(draftId).setRecordingId(recordingId).setBrandId(BRAND).setBasis(basis).build()
 
     private fun noteSource(
         id: String,

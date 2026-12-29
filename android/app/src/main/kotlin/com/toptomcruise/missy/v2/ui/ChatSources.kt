@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.chatHiddenRecordings
+import com.toptomcruise.missy.v2.data.state.chatMeddicFacets
 import com.toptomcruise.missy.v2.data.state.chatSourceThere
 import java.time.Instant
 import java.time.LocalDate
@@ -19,8 +20,12 @@ import kotlinx.coroutines.Job
 /** 一句重點和它的出處。 */
 data class ChatPointView(val text: String, val sources: List<ChatSourceView>)
 
-/** 一顆出處晶片。[id]＝紀錄編號:第幾句:第幾個；[note]＝按過之後那一行（正在讀取、已刪除…）。 */
-data class ChatSourceView(val id: String, val label: String, val note: String? = null, val gone: Boolean = false)
+/** 一顆出處晶片。[id]＝紀錄編號:第幾句:第幾個；[note]＝按過之後那一行（正在讀取、已刪除…）；[key]＝同一筆的去重鍵。 */
+data class ChatSourceView(val id: String, val label: String, val note: String? = null, val gone: Boolean = false, val key: String = id)
+
+/** 一則回答裡所有看得到的出處，同一筆只留一次（票 #540）。 */
+internal fun uniqueChatSources(points: List<ChatPointView>): List<ChatSourceView> =
+    points.flatMap { it.sources }.distinctBy { it.key }
 
 private val KIND_WORDS = mapOf(
     ChatSourceKind.CHAT_SOURCE_KIND_MEETING to "會議",
@@ -28,7 +33,7 @@ private val KIND_WORDS = mapOf(
     ChatSourceKind.CHAT_SOURCE_KIND_UPDATE to "更新狀況",
     ChatSourceKind.CHAT_SOURCE_KIND_FACT to "案情",
     ChatSourceKind.CHAT_SOURCE_KIND_PENDING to "待查",
-    ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC to "小蛇卡",
+    ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC to "MEDDIC",
     ChatSourceKind.CHAT_SOURCE_KIND_TODO to "待辦",
     ChatSourceKind.CHAT_SOURCE_KIND_DEAL to "商機",
 )
@@ -45,7 +50,7 @@ internal fun openChatOrigin(source: ChatSource, screens: T1Actions, openNote: (d
     screens.closeMissy()
     val dealPage = { screens.openDealOf(source.brandId, source.dealId) }
     when (source.kind) {
-        ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> screens.openDraftById(source.draftId, DraftTab.Meddic)
+        ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> screens.openDraftById(source.draftId, DraftTab.Summary)
         ChatSourceKind.CHAT_SOURCE_KIND_TODO -> screens.openTodoById(source.id)
         ChatSourceKind.CHAT_SOURCE_KIND_NOTE -> {
             dealPage()
@@ -95,16 +100,27 @@ internal class ChatSources(
 
     fun hidden(data: MissyRepository): Set<String> = data.chatHiddenRecordings()
 
-    fun views(entry: ChatEntry, hidden: Set<String>): List<ChatPointView> = visible(entry, hidden).mapIndexed { at, point ->
-        ChatPointView(
-            point.text,
-            point.sourcesList.mapIndexedNotNull { index, source ->
-                // 更新的雲端才有的種類：畫不出來就不放。
-                val kind = KIND_WORDS[source.kind] ?: return@mapIndexedNotNull null
-                val note = notes[source.key()]
-                ChatSourceView("${entry.id}:$at:$index", label(source, kind), note, note == GONE)
-            },
-        )
+    fun views(entry: ChatEntry, hidden: Set<String>): List<ChatPointView> {
+        val points = visible(entry, hidden)
+        val facets = repository()?.chatMeddicFacets(points.flatMap { it.sourcesList }).orEmpty()
+        return points.mapIndexed { at, point ->
+            ChatPointView(
+                point.text,
+                point.sourcesList.mapIndexedNotNull { index, source ->
+                    // 更新的雲端才有的種類：畫不出來就不放。
+                    val baseKind = KIND_WORDS[source.kind] ?: return@mapIndexedNotNull null
+                    val kind = if (source.kind == ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC) {
+                        val found = facets[source.id]
+                        found?.let { (key, custom) -> meddicFacetName(key) ?: custom } ?: "MEDDIC"
+                    } else {
+                        baseKind
+                    }
+                    val key = source.key()
+                    val note = notes[key]
+                    ChatSourceView("${entry.id}:$at:$index", label(source, kind), note, note == GONE, key = key)
+                },
+            )
+        }
     }
 
     fun open(id: String) {

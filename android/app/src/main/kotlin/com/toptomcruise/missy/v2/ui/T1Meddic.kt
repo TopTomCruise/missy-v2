@@ -77,7 +77,20 @@ private val MeddicFacets = listOf(
     MeddicFacet("C", "C", "支持者", "內部支持者"),
 )
 
+private val MEDDIC_ENGLISH_KEYS = mapOf(
+    "metrics" to "M",
+    "economic_buyer" to "E",
+    "decision_criteria" to "D1",
+    "decision_process" to "D2",
+    "pain" to "I",
+    "champion" to "C",
+)
+
 private fun facetOf(key: String): MeddicFacet = MeddicFacets.first { it.key == key }
+
+/** 單一來源：把 MEDDIC 代號（V2 短碼或英文 key）轉成畫面上的欄位名稱。 */
+internal fun meddicFacetName(key: String): String? =
+    (MEDDIC_ENGLISH_KEYS[key] ?: key).let { normalized -> MeddicFacets.firstOrNull { it.key == normalized }?.name }
 
 internal fun MeddicState.label(): String = when (this) {
     MeddicState.GAP -> "缺口"
@@ -94,7 +107,7 @@ private val MeddicState.documented: Boolean
 private const val GAP_FLASH_MILLIS = 1200L
 
 /** DESIGN.md §4 詞彙保護：面向名與「缺：」「待確認：」不從中間換行。 */
-private fun keepWord(word: String): String = word.toList().joinToString(WORD_JOINER.toString())
+internal fun keepWord(word: String): String = word.toList().joinToString(WORD_JOINER.toString())
 
 /** 頁首兩行與讀屏那一句（V0 `summarizeBrandMeddicHeader`）；[missing]、[pending] 沒有就是 null。 */
 internal data class MeddicHeader(val headline: String, val missing: String?, val pending: String?, val spoken: String)
@@ -276,29 +289,48 @@ private fun MeddicSourceCard(item: MeddicSource, onClick: () -> Unit) {
             if (item.state == MeddicState.NEEDS_REVIEW) {
                 T1Text(item.state.label(), MissyType.micro, MissyColors.highlighterText)
             }
-            if (item.statement.isNotBlank()) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(MissyRadii.compactMin))
-                        .background(MissyColors.sunken)
-                        .padding(MissySpacing.x12),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                ) {
-                    T1Text("Missy 建議", MissyType.micro)
-                    T1Text(item.statement, MissyType.body)
-                }
-            }
-            item.quotes.forEach { quote ->
-                T1Text("「${quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
-            }
-            if (item.answer.isNotBlank()) {
-                val who = if (item.state == MeddicState.CONFIRMED) MeddicState.CONFIRMED else MeddicState.MANUAL
-                T1Text(who.label(), MissyType.micro, MissyColors.textSecondary)
-                T1Text(item.answer, MissyType.body)
-            }
+            ProvenanceCardBody(
+                statement = item.statement,
+                quotes = item.quotes,
+                answer = item.answer,
+                state = item.state,
+            )
         }
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    }
+}
+
+/** 商機頁來源卡與草稿頁展開的確認卡共用的出處內容：判斷、客戶原話與使用者答案。 */
+@Composable
+internal fun ProvenanceCardBody(
+    statement: String,
+    quotes: List<String>,
+    answer: String,
+    state: MeddicState,
+    showAnswerLabel: Boolean = true,
+) {
+    if (statement.isNotBlank()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MissyRadii.compactMin))
+                .background(MissyColors.sunken)
+                .padding(MissySpacing.x12),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        ) {
+            T1Text("Missy 建議", MissyType.micro)
+            T1Text(statement, MissyType.body)
+        }
+    }
+    quotes.forEach { quote ->
+        T1Text("「${quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
+    }
+    if (answer.isNotBlank()) {
+        if (showAnswerLabel) {
+            val who = if (state == MeddicState.CONFIRMED) MeddicState.CONFIRMED else MeddicState.MANUAL
+            T1Text(who.label(), MissyType.micro, MissyColors.textSecondary)
+        }
+        T1Text(answer, MissyType.body)
     }
 }
 

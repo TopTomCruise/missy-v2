@@ -13,7 +13,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,9 +97,9 @@ class T1MotionTest {
         val restLeft = unclipped("draft-tab-content").left
 
         compose.mainClock.autoAdvance = false
-        // 反向：往左拖再往右拖，放手前要停在手指位置，不能瞬間跳 0。
+        // 摘要內已含可右滑的待查卡（q2）；測分頁橫滑從頂部結論卡開始拖，避免被待查卡攔截。
         compose.onNodeWithTag("draft-tab-content").performTouchInput {
-            down(center)
+            down(Offset(centerX, 60f))
             moveBy(Offset(-180f, 0f))
             moveBy(Offset(300f, 0f))
         }
@@ -115,7 +117,7 @@ class T1MotionTest {
 
         // 往左拖：手指還按著時內容要跟手，放手後中途介於起點和終點之間。
         compose.onNodeWithTag("draft-tab-content").performTouchInput {
-            down(center)
+            down(Offset(centerX, 60f))
             moveBy(Offset(-260f, 0f))
             moveBy(Offset(-260f, 0f))
         }
@@ -176,7 +178,9 @@ class T1MotionTest {
         compose.setContent { MissyTheme { DraftScreen(catalogUi(T1StateId.D2), NoActions) } }
         compose.waitForIdle()
         compose.onNodeWithTag("pending-open:q1").performScrollTo()
-        val outerTop = bounds("pending-inplace").top
+        val outerTop = compose.onNode(
+            hasTestTag("pending-inplace") and hasAnyDescendant(hasTestTag("pending-open:q1")),
+        ).fetchSemanticsNode().boundsInRoot.top
 
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("pending-open:q1").performClick()

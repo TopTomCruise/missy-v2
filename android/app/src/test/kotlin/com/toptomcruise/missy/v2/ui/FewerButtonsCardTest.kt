@@ -266,24 +266,25 @@ class FewerButtonsCardTest {
         show(ui)
 
         assertEquals("待查卡的 ⋯ 拿掉", 0, described("更多動作"))
-        assertEquals(listOf("確認無誤", "補答"), customActions("pending-action-swipe:q1"))
         assertEquals(listOf("確認無誤", "補答"), customActions("pending-action-swipe:q2"))
 
-        compose.onNodeWithTag("pending-action-swipe:q1").performScrollTo().swipe(right = true)
-        assertEquals(listOf("confirmPending:q1"), actions.calls)
+        compose.onNodeWithTag("pending-action-swipe:q2").performScrollTo().swipe(right = true)
+        assertEquals(listOf("confirmPending:q2"), actions.calls)
 
-        compose.onNodeWithTag("pending-open:q1").performScrollTo().performClick()
+        compose.onNodeWithTag("pending-open:q2").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("pending-fill").assertExists()
-        assertEquals("展開後也沒有「確認無誤」按鈕", 0, count("pending-action:CONFIRM:q1"))
+        assertEquals("展開後也沒有「確認無誤」按鈕", 0, count("pending-action:CONFIRM:q2"))
     }
 
     @Test
     fun 沒有可確認句子的待查卡_右滑不做事_補答只給TalkBack() {
-        show(catalogUi(T1StateId.D13N))
+        val base = catalogUi(T1StateId.D13N)
+        val draft = base.draft!!.copy(confirmableStatements = base.draft!!.confirmableStatements - "q2")
+        show(base.copy(draft = draft))
 
-        assertEquals(listOf("補答"), customActions("pending-action-swipe:q1"))
-        compose.onNodeWithTag("pending-action-swipe:q1").performScrollTo().swipe(right = true)
+        assertEquals(listOf("補答"), customActions("pending-action-swipe:q2"))
+        compose.onNodeWithTag("pending-action-swipe:q2").performScrollTo().swipe(right = true)
         assertEquals(emptyList<String>(), actions.calls)
         assertEquals("右滑也不打開補答框", 0, count("pending-fill"))
     }
