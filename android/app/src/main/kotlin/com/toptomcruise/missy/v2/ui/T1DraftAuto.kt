@@ -262,6 +262,7 @@ internal fun DraftMissyAutoSection(
                         Modifier.fillMaxWidth().testTag("draft-auto-undo-all-wrap"),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
+                        // allow-duplicate-button: 和摘要那顆互斥，undoAllInDetails 只在摘要沒有這顆時成立
                         SmallPillButton(
                             "全部復原",
                             onClick = { actions.undoDraftAutoAll(draft.draftId) },
