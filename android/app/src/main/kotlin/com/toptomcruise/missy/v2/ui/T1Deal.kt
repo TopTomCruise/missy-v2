@@ -943,6 +943,9 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     return@Column
                 }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
+                // 票 #538：推進清單收在最後；等他決定的放在上面，不用展開也看得到。展開後回到各項旁邊。
+                var progressExpanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
+                if (!progressExpanded) DealProgressDecisions(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 ui.statusProcessing?.takeIf { it.dealId == deal.dealId }?.let { processing ->
                     DealUpdateProcessingCard(processing)
                 }
@@ -1027,7 +1030,9 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         modifier = Modifier.padding(top = MissySpacing.x16),
                     )
                 }
-                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
+                DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions, progressExpanded) {
+                    progressExpanded = !progressExpanded
+                }
             }
         }
     }
@@ -1070,18 +1075,14 @@ internal fun DealTodoRow(
 private const val DEFAULT_VISIBLE_FACTS = 3
 
 /**
- * 票 #538：「客戶在意的事」先列 3 件重點（加上送出中／失敗待重試的項目，收合時不漏掉），
- * 其餘收進 MissyFoldContainer；每件點開才看原話與出處。
+ * 票 #538：「客戶在意的事」先列 3 件重點，其餘收起；每件點開才看原話與出處。
+ * 送出中／失敗待重試的那件不收。每件各自收合，狀態改變時不換位置。
  */
 @Composable
 private fun DealFactsSection(deal: DealSummaryView, actions: T1Actions) {
     var expanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
-    val visible = deal.facts.filterIndexed { index, fact -> index < DEFAULT_VISIBLE_FACTS || fact.sync != null }
-    val hidden = deal.facts.filterIndexed { index, fact -> index >= DEFAULT_VISIBLE_FACTS && fact.sync == null }
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("deal-facts"),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-    ) {
+    val folded = deal.facts.drop(DEFAULT_VISIBLE_FACTS).filter { it.sync == null }
+    Column(Modifier.fillMaxWidth().testTag("deal-facts")) {
         T1Text(
             "客戶在意的事",
             MissyType.label,
@@ -1091,44 +1092,47 @@ private fun DealFactsSection(deal: DealSummaryView, actions: T1Actions) {
         if (deal.facts.isEmpty()) {
             if (deal.data == DealDataState.READY) Meta("還沒有客戶在意的事") else DealDataNotice(deal.data)
         }
-        visible.forEach { fact ->
-            key(fact.factId) { DealFactCard(fact, actions) }
-        }
-        if (hidden.isNotEmpty()) {
-            MissyFoldContainer(expanded = expanded) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                ) {
-                    hidden.forEach { fact ->
-                        key(fact.factId) { DealFactCard(fact, actions) }
-                    }
+        deal.facts.forEach { fact ->
+            key(fact.factId) {
+                MissyFoldContainer(expanded = expanded || fact !in folded) {
+                    Box(Modifier.padding(top = MissySpacing.x12)) { DealFactCard(fact, actions) }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.minTouch)
-                    .clip(RoundedCornerShape(MissyRadii.row))
-                    .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開") { expanded = !expanded }
-                    .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
-                    .testTag("facts-toggle")
-                    .padding(horizontal = MissySpacing.x8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                T1Text(
-                    if (expanded) "收起其餘 ${hidden.size} 件" else "還有 ${hidden.size} 件",
-                    MissyType.titleRow,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MissyColors.iconMuted,
-                )
-            }
         }
+        if (folded.isNotEmpty()) {
+            // 收起來的裡面還有等他確認的，要寫出來，免得漏掉。
+            val waiting = folded.count { it.state == DealFactStateUi.CUSTOMER_HOPE && it.asksNow }
+            val rest = if (waiting > 0) "還有 ${folded.size} 件，$waiting 件等你確認" else "還有 ${folded.size} 件"
+            MoreRow(
+                label = if (expanded) "收起其餘 ${folded.size} 件" else rest,
+                expanded = expanded,
+                tag = "facts-toggle",
+            ) { expanded = !expanded }
+        }
+    }
+}
+
+/** 票 #538：清單底下「還有 N 件」那一列，客戶在意的事與往來共用。 */
+@Composable
+internal fun MoreRow(label: String, expanded: Boolean, tag: String, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開", onClick = onToggle)
+            .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
+            .testTag(tag)
+            .padding(horizontal = MissySpacing.x8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Text(label, MissyType.titleRow, modifier = Modifier.weight(1f))
+        Icon(
+            if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MissyColors.iconMuted,
+        )
     }
 }
 

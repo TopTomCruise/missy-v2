@@ -3122,7 +3122,7 @@ class T15DealJourneyTest {
     }
 
     @Test
-    fun 沒有備註只留加備註_寫了之後顯示在品牌名稱下() {
+    fun 沒有備註不顯示加備註_有備註顯示在品牌名稱下並可改() {
         // 票 #538：沒有備註時不顯示「加備註」；已有備註照舊顯示、可改。
         seedTwoDeals()
         openBrandPage()
@@ -3977,24 +3977,7 @@ class T15DealJourneyTest {
     @Test
     fun 客戶在意的事超過三件先列三件_點開才看其餘與原話出處() {
         seedTwoDeals()
-        val hopeFacts = (1..5).map { i ->
-            com.toptomcruise.missy.v2.BrandFact.newBuilder()
-                .setWorkspaceId("ws_test")
-                .setBrandFactId("fact_$i")
-                .setBrandId(brandId)
-                .setDealId(dealA)
-                .setText("客戶在意第 $i 件事")
-                .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE)
-                .setSource(
-                    com.toptomcruise.missy.v2.BrandFactSource.newBuilder()
-                        .setKind(com.toptomcruise.missy.v2.BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING)
-                        .setQuote("原話第 $i 句")
-                        .setStartMs(i * 10_000L),
-                )
-                .setRevision(1)
-                .build()
-        }
-        api.seedDeal(api.serverDeals.getValue(dealA), facts = hopeFacts)
+        seedHopeFacts(5)
         openDealPage(dealA)
         waitForTag("fact-card:fact_1")
         assertEquals(1, tagCount("fact-card:fact_2"))
@@ -4016,26 +3999,8 @@ class T15DealJourneyTest {
     @Test
     fun 客戶在意的事_超過三件的失敗項目收合狀態仍看得到重試() {
         seedTwoDeals()
-        val hopeFacts = (1..5).map { i ->
-            com.toptomcruise.missy.v2.BrandFact.newBuilder()
-                .setWorkspaceId("ws_test")
-                .setBrandFactId("fact_$i")
-                .setBrandId(brandId)
-                .setDealId(dealA)
-                .setText("客戶在意第 $i 件事")
-                .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE)
-                .setRevision(1)
-                .build()
-        }
-        api.seedDeal(api.serverDeals.getValue(dealA), facts = hopeFacts)
+        seedHopeFacts(5)
         openDealPage(dealA)
-        waitForTag("facts-toggle")
-        clickScrolled("facts-toggle")
-        waitForTag("fact-card:fact_4")
-        clickScrolled("facts-toggle")
-        awaitPresenter { tagCount("fact-card:fact_4") == 0 && tagCount("fact-card:fact_5") == 0 }
-
-        // 把第 4 件滑成已確認後斷網讓它失敗，收起清單後第 4 件仍露在外面可重試，第 5 件仍收起。
         clickScrolled("facts-toggle")
         waitForTag("fact-swipe:fact_4")
         compose.swipeCard("fact-swipe:fact_4", right = true)
@@ -4047,10 +4012,84 @@ class T15DealJourneyTest {
             presenter.ui.value.dealPage?.facts?.firstOrNull { it.factId == "fact_4" }
                 ?.sync?.state == MutationSyncStateUi.REJECTED
         }
-        // 收起清單後失敗項目仍看得到，正常的第 5 件照常收起。
+
+        // 收起清單後失敗那件仍看得到，正常的第 5 件照常收起。
         clickScrolled("facts-toggle")
         waitForTag("fact-retry:fact_4")
-        assertEquals("正常的第 5 件仍收起", 0, tagCount("fact-card:fact_5"))
+        awaitPresenter { tagCount("fact-card:fact_5") == 0 }
+    }
+
+    @Test
+    fun 商機頁_推進要他決定的收合時在待辦上面_展開後回到那一項旁邊() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
+        val current = api.serverProgress[dealA] ?: com.toptomcruise.missy.v2.DealProgress.getDefaultInstance()
+        api.serverProgress[dealA] = current.toBuilder().addCandidates(
+            com.toptomcruise.missy.v2.DealProgressCandidate.newBuilder()
+                .setDraftId("draft_direct")
+                .setItemId("proposal_and_quote_sent")
+                .setQuote("方案和報價今天都送出去了")
+                .setOccurredAt(timestampOf("2026-12-11T06:00:00Z"))
+                .setState(com.toptomcruise.missy.v2.DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING),
+        ).build()
+        seedDirectDraft(emptyList())
+        openDealPage(dealA)
+
+        val decision = "progress-decision:proposal_and_quote_sent"
+        assertTrue("收合時要在更新狀況上面", top(decision) < top("status-update-open"))
+        assertTrue(normalizedTexts("missy-screen:Deal").contains("目前：未完成"))
+
+        expandProgress()
+        assertEquals("同一件只出現一次", 1, tagCount(decision))
+        assertTrue("展開後回到清單那一項旁邊", top(decision) > top("progress-proposal_and_quote_sent"))
+    }
+
+    @Test
+    fun 商機頁_建議進入下一階_推進收合時就在上面看得到() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_NEGOTIATION)
+        seedNegotiationDone(dealA)
+        openDealPage(dealA)
+
+        assertTrue("建議要在更新狀況上面", top("progress-suggestion") < top("status-update-open"))
+        assertEquals(0, tagCount("progress-all"))
+    }
+
+    @Test
+    fun 商機頁_兩場會議記同一項推進_收合那一行只算一項() {
+        seedTwoDeals()
+        seedStage(dealA, DealStage.DEAL_STAGE_PROPOSAL)
+        seedDirectDraft(listOf(autoCheckAction("draft_direct"), autoCheckAction("draft_other", quote = "第二次說送出了")))
+        api.changeProgress(dealA, "proposal_and_quote_sent") { it.setDone(true) }
+        openDealPage(dealA)
+
+        awaitPresenter { normalizedTexts("progress-section-toggle").contains("Missy 記了") }
+        assertTrue(normalizedTexts("progress-section-toggle"), normalizedTexts("progress-section-toggle").contains("Missy 記了 1 項"))
+    }
+
+    @Test
+    fun 客戶在意的事_收起來的還沒確認_寫出幾件() {
+        seedTwoDeals()
+        seedHopeFacts(5)
+        openDealPage(dealA)
+        waitForTag("facts-toggle")
+
+        assertTrue(normalizedTexts("facts-toggle"), normalizedTexts("facts-toggle").contains("還有 2 件，2 件等你確認"))
+    }
+
+    @Test
+    fun 客戶在意的事_展開後把後面那件改成已確認_留在原位() {
+        seedTwoDeals()
+        seedHopeFacts(5)
+        openDealPage(dealA)
+        clickScrolled("facts-toggle")
+        waitForTag("fact-swipe:fact_4")
+
+        compose.swipeCard("fact-swipe:fact_4", right = true)
+        waitForTag("fact-confirmed:fact_4")
+
+        assertTrue("仍在第 3 件下面", top("fact-card:fact_3") < top("fact-card:fact_4"))
+        assertTrue("仍在第 5 件上面", top("fact-card:fact_4") < top("fact-card:fact_5"))
     }
 
     @Test
@@ -4106,6 +4145,28 @@ class T15DealJourneyTest {
         val factModels = facts.mapIndexed { index, text -> dealFact("${dealId}_fact_$index", brandId, text) }
         val todoModels = todos.mapIndexed { index, text -> dealTodo("${dealId}_todo_$index", "own_$dealId", text) }
         api.seedDeal(deal, factModels, todoModels)
+    }
+
+    private fun seedHopeFacts(count: Int) {
+        val facts = (1..count).map { i ->
+            com.toptomcruise.missy.v2.BrandFact.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setBrandFactId("fact_$i")
+                .setBrandId(brandId)
+                .setDealId(dealA)
+                .setText("客戶在意第 $i 件事")
+                .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE)
+                .setSource(
+                    com.toptomcruise.missy.v2.BrandFactSource.newBuilder()
+                        .setKind(com.toptomcruise.missy.v2.BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING)
+                        .setDraftId("draft_fact")
+                        .setQuote("原話第 $i 句")
+                        .setStartMs(i * 10_000L),
+                )
+                .setRevision(1)
+                .build()
+        }
+        api.seedDeal(api.serverDeals.getValue(dealA), facts = facts)
     }
 
     private fun seedTwoDeals() {

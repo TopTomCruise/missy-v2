@@ -17,9 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,8 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.timeline.NOTE_MAX_CHARS
@@ -126,29 +122,11 @@ internal fun DealTimelineSection(deal: DealSummaryView, actions: T1Actions) {
                     )
                 }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.minTouch)
-                    .clip(RoundedCornerShape(MissyRadii.row))
-                    .clickable(role = Role.Button, onClickLabel = if (expanded) "收起" else "展開") { expanded = !expanded }
-                    .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
-                    .testTag("timeline-toggle")
-                    .padding(horizontal = MissySpacing.x8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                T1Text(
-                    if (expanded) "收起較早的往來" else "看更多往來（還有 $hiddenItemCount 筆）",
-                    MissyType.titleRow,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MissyColors.iconMuted,
-                )
-            }
+            MoreRow(
+                label = if (expanded) "收起較早的往來" else "看更多往來（還有 $hiddenItemCount 筆）",
+                expanded = expanded,
+                tag = "timeline-toggle",
+            ) { expanded = !expanded }
         }
         SmallPillButton(
             "新增紀錄",

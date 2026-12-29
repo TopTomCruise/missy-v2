@@ -152,7 +152,7 @@ class GmailUiTest {
     }
 
     @Test
-    fun `沒有連接時案子頁 S5 顯示客戶來信卡與入口，案情待辦照常，按下連接才授權並在允許後已連接`() {
+    fun `沒有連接時商機頁不放客戶來信卡，案情待辦照常，到設定按下連接才授權並在允許後已連接`() {
         // 票 #538：商機頁不再放「客戶來信」卡，沒連過的改從設定頁連接。
         seedBrandDeal()
         show()
@@ -227,7 +227,7 @@ class GmailUiTest {
     }
 
     @Test
-    fun `過期時 S7 客戶來信卡顯示 Gmail 授權已過期與重新連接，重新連接成功變已連接`() {
+    fun `過期時往來上方提醒 Gmail 授權已過期與重新連接，重新連接成功提醒收掉`() {
         // 票 #538：只有授權過期時在往來上方提醒並可重新連接，重連成功後提醒收掉。
         setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
         seedBrandDeal()
@@ -275,7 +275,7 @@ class GmailUiTest {
     }
 
     @Test
-    fun `已連接時案子頁同一張客戶來信卡顯示 Gmail 已連接與 email，整列點到設定 S6`() {
+    fun `已連接時商機頁不顯示客戶來信卡也不提醒`() {
         // 票 #538：已連接時商機頁不顯示「客戶來信」卡也不顯示過期提醒。
         setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED, email)
         seedBrandDeal()

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -229,96 +228,6 @@ internal fun GmailExpiredReminder(dealId: String, ui: T1Ui, actions: T1Actions) 
                 enabled = !gmail.busy,
                 offline = !online,
             )
-        }
-    }
-}
-
-/**
- * 案子頁的「客戶來信」卡（S5 未連接、S7 過期、已連接三態）。
- * 這張只顯示 Gmail 連接狀態與入口，不讀也不顯示任何信件內容（那是 #61）。
- */
-@Composable
-internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
-    val gmail = ui.gmail
-    val online = ui.sync.online
-    when (gmail.state) {
-        GmailConnectionStateUi.CONNECTED -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = MissySizes.rowMinHeight)
-                .clip(RoundedCornerShape(MissyRadii.row))
-                .clickable(role = Role.Button, onClick = actions::openSettings)
-                .testTag("gmail-card-open-settings:$dealId")
-                .padding(vertical = MissySpacing.x8),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-        ) {
-            EmailBadge()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                T1Text("客戶來信", MissyType.label, MissyColors.textSecondary)
-                T1Text("Gmail 已連接", MissyType.titleRow)
-                if (gmail.email.isNotBlank()) Meta(gmail.email)
-            }
-            Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MissyColors.iconMuted,
-            )
-        }
-
-        GmailConnectionStateUi.EXPIRED -> Column(
-            Modifier.fillMaxWidth().testTag("deal-email-card:$dealId"),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-            ) {
-                EmailBadge()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T1Text("客戶來信", MissyType.titleRow)
-                    T1Text("Gmail 授權已過期", MissyType.label, MissyColors.highlighterText)
-                }
-            }
-            GmailStatusMessage(gmail, actions, online = online)
-            if (!gmail.retryAvailable) {
-                GmailActionButton(
-                    text = if (gmail.busy) "重新連接中…" else "重新連接",
-                    onClick = actions::connectGmail,
-                    modifier = Modifier.testTag("gmail-reconnect:$dealId"),
-                    primary = true,
-                    enabled = !gmail.busy,
-                    offline = !online,
-                )
-            }
-        }
-
-        GmailConnectionStateUi.NOT_CONNECTED -> Column(
-            Modifier.fillMaxWidth().testTag("deal-email-card:$dealId"),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-            ) {
-                EmailBadge()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T1Text("客戶來信", MissyType.titleRow)
-                    Meta("Gmail 未連接")
-                }
-            }
-            Meta(GMAIL_READING_NOTICE)
-            GmailStatusMessage(gmail, actions, online = online)
-            if (!gmail.retryAvailable) {
-                GmailActionButton(
-                    text = if (gmail.busy) "連接中…" else "連接 Gmail，讓 Missy 讀這家客戶的來信",
-                    onClick = actions::connectGmail,
-                    modifier = Modifier.testTag("gmail-connect:$dealId"),
-                    primary = true,
-                    enabled = !gmail.busy,
-                    offline = !online,
-                )
-            }
         }
     }
 }

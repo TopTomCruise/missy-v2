@@ -135,25 +135,61 @@ private fun progressEventFor(deal: DealSummaryView, progress: DealProgressUi, it
     return if (pendingNewer) pending else applied
 }
 
+/** 清單上列出的項目（MEDDIC 那幾項只在小蛇卡）。 */
+private val LISTED_ITEMS = PROGRESS_ITEMS.filter { it.kind != ProgressKind.MEDDIC }
+
+/** 票 #538：清單收合時，階段建議與「留目前／用這次」放在頁面上方。 */
 @Composable
-internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
+internal fun DealProgressDecisions(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
     val progress = deal.progress ?: return
-    var sectionExpanded by rememberSaveable(deal.dealId) { mutableStateOf(false) }
+    val pending = LISTED_ITEMS.mapNotNull { item ->
+        progressEventFor(deal, progress, item.id)?.candidate?.let { item to it }
+    }
+    if (progress.suggestion == null && pending.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
+        pending.forEach { (item, candidate) ->
+            key(deal.dealId, item.id) {
+                val entry = progress.entries[item.id]
+                // 離開了那一項，要寫出是哪一項、現在記的是什麼。
+                Meta(item.label)
+                Meta(
+                    noOrphan(
+                        "目前：" + if (item.kind == ProgressKind.TERM) {
+                            progressTermDisplay(entry?.takeIf { it.hasValue() }?.value) { T1Format.date(it) }
+                        } else if (entry?.done == true) {
+                            "完成"
+                        } else {
+                            "未完成"
+                        },
+                    ),
+                )
+                ProgressPendingDecision(item, candidate, deal.dealId, entry?.revision ?: 0, online && !busy, actions)
+            }
+        }
+        if (!online) Meta("沒有網路，連上後才能改")
+    }
+}
+
+@Composable
+internal fun DealProgressSection(
+    deal: DealSummaryView,
+    online: Boolean,
+    busy: Boolean,
+    actions: T1Actions,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val progress = deal.progress ?: return
     var showAll by rememberSaveable(deal.dealId) { mutableStateOf(false) }
     var openStage by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     var editor by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     var autoOpen by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     // 未成交不是一階：只從「看全部階段」看。
     val current = deal.stage.takeIf { it in PROGRESS_STAGES }
-    val pendingDecisions = PROGRESS_ITEMS
-        .filter { it.kind != ProgressKind.MEDDIC }
-        .mapNotNull { item ->
-            val pending = progressEventFor(deal, progress, item.id)?.candidate ?: return@mapNotNull null
-            Triple(item, pending, progress.entries[item.id]?.revision ?: 0)
-        }
-    val appliedAutoCount = deal.autoActions.count {
-        it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS &&
-            it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED
+    // 跟各項身上的「Missy 記的」用同一個判斷，數字才對得起來。
+    val autoCount = LISTED_ITEMS.count {
+        progressEventFor(deal, progress, it.id)?.action?.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED
     }
     val items: @Composable (List<ProgressItem>) -> Unit = { list ->
         list.forEach { item ->
@@ -197,25 +233,15 @@ internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: B
         }
     }
     Column(Modifier.fillMaxWidth().testTag("deal-progress")) {
-        // 票 #538：推進清單先收成一行放在最後，不重畫；等使用者決定的建議／待確認項目收合時仍看得到。
+        // 票 #538：推進清單先收成一行放在最後，不重畫。
         DisclosureRow(
             label = "推進",
-            expanded = sectionExpanded,
+            expanded = expanded,
             tag = "progress-section-toggle",
-            count = if (appliedAutoCount > 0) "Missy 記了 $appliedAutoCount 項" else null,
-        ) {
-            sectionExpanded = !sectionExpanded
-        }
-        if (!sectionExpanded) {
-            progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
-            pendingDecisions.forEach { (item, pending, baseRevision) ->
-                Column(Modifier.fillMaxWidth()) {
-                    Meta(item.label)
-                    ProgressPendingDecision(item, pending, deal.dealId, baseRevision, online && !busy, actions)
-                }
-            }
-        }
-        MissyFoldContainer(expanded = sectionExpanded) {
+            count = if (autoCount > 0) "Missy 記了 $autoCount 項" else null,
+            onToggle = onToggle,
+        )
+        MissyFoldContainer(expanded = expanded) {
             progress.suggestion?.let { SuggestionCard(it, online && !busy, actions) }
             current?.let { items(itemsOf(it)) }
             if (!online) Meta("沒有網路，連上後才能改", modifier = Modifier.testTag("progress-offline"))
