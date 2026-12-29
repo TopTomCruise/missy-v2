@@ -163,6 +163,9 @@ class NudgeLabelVisibleTest {
         )
     }
 
+    /** 票 #538：事實卡排在待辦和往來下面；用沒有待辦的 S9，希望卡一開頁就在畫面內（輕推看得到才播）。 */
+    private fun hopeOnScreen(): T1Ui = catalogUi(T1StateId.S9)
+
     private fun startAnimated(ui: T1Ui, actions: NudgeActions = NudgeActions()) {
         compose.mainClock.autoAdvance = false
         compose.setContent { T1CatalogScreen(ui, actions = actions) }
@@ -195,7 +198,7 @@ class NudgeLabelVisibleTest {
 
     @Test
     fun 正常動畫下兩端整個字各停得夠久() {
-        val (right, left) = fullyShownMillis(catalogUi(T1StateId.S23), "fact-swipe:fact_wudian_hope", "改成已確認", "稍後")
+        val (right, left) = fullyShownMillis(hopeOnScreen(), "fact-swipe:fact_wudian_hope", "改成已確認", "稍後")
         assertTrue("右端整個字要露出至少 500ms（實測 ${right}ms）", right >= 500)
         assertTrue("左端整個字要露出至少 500ms（實測 ${left}ms）", left >= 500)
     }
@@ -214,7 +217,7 @@ class NudgeLabelVisibleTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalMissyReducedMotion provides true) {
-                T1CatalogScreen(catalogUi(T1StateId.S23), actions = NudgeActions())
+                T1CatalogScreen(hopeOnScreen(), actions = NudgeActions())
             }
         }
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
@@ -235,7 +238,7 @@ class NudgeLabelVisibleTest {
     @Test
     fun 停留中手指一碰卡片就回原位_接著照常滑() {
         val actions = NudgeActions()
-        startAnimated(catalogUi(T1StateId.S23), actions)
+        startAnimated(hopeOnScreen(), actions)
         val card = "fact-swipe:fact_wudian_hope"
         val rest = node(card).positionInRoot.x
         // 400ms 延遲、225ms 滑到右端，900ms 時停在右端。

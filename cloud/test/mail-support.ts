@@ -140,7 +140,7 @@ export function fakeGmail(subject: string, email: string): FakeGmail {
       ),
     fetch: async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
-      if (url.hostname === "api.openkodo.ai") {
+      if (url.hostname === "api.openkodo.ai" || url.hostname === "api.commandcode.ai") {
         const { messages } = JSON.parse(String(init?.body ?? "{}")) as { messages: { content: string }[] };
         const system = messages[0]?.content ?? "";
         const user = messages[1]?.content ?? "";

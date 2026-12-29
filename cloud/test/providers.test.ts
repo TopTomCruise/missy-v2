@@ -61,7 +61,16 @@ describe("供應商介面與 ZDR 白名單", () => {
     expect(llmEndpoint().trust).toBe("zdr");
     expect(llmEndpoint().endpoint).toBe("https://api.openkodo.ai/v1");
     expect(llmEndpoint().model).toBe("deepseek-v4.1-flash-1214");
-    expect(whitelistedSpecs().filter((spec) => spec.kind === "llm")).toHaveLength(1);
+    expect(whitelistedSpecs().filter((spec) => spec.kind === "llm")).toHaveLength(2);
+    expect(() =>
+      ZdrEndpoint.approve({
+        kind: "llm",
+        endpoint: "https://api.commandcode.ai/provider/v1",
+        model: "deepseek/deepseek-v4.1-flash",
+        region: "global",
+        trust: "zdr",
+      }),
+    ).not.toThrow();
     expect(() =>
       ZdrEndpoint.approve({
         kind: "llm",
