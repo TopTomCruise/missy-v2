@@ -11,45 +11,27 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  markUnrunCases,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
-
-function makeBudgetFetch() {
-  let initialMicros = null;
-  let lastMicros = null;
-  let stopReason = null;
-
-  const wrapped = async (url, init) => {
-    const res = await fetch(url, init);
-    const headerVal = res.headers.get(CREDITS_HEADER);
-    if (headerVal !== null && /^\d+$/.test(headerVal.trim())) {
-      const value = BigInt(headerVal.trim());
-      if (initialMicros === null) initialMicros = value;
-      lastMicros = value;
-      if (initialMicros > 0n && initialMicros - lastMicros >= initialMicros / 4n) {
-        stopReason = "credit_quarter_limit";
-      }
-    }
-    if (res.status === 429) stopReason = "rate_limited_429";
-    return res;
-  };
-
-  return {
-    fetch: wrapped,
-    status: () => ({
-      initialMicros: initialMicros === null ? null : String(initialMicros),
-      lastMicros: lastMicros === null ? null : String(lastMicros),
-      spentMicros: initialMicros !== null && lastMicros !== null ? String(initialMicros - lastMicros) : null,
-      stopReason,
-    }),
-  };
-}
 
 async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(resolve(CLOUD_ROOT, "scripts/fixtures/meeting-prep-eval.json"), "utf8"));
@@ -64,22 +46,22 @@ async function main(argv) {
   try {
     const plan = await server.ssrLoadModule("/src/meetingPrepPlan.ts");
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    const budget = makeBudgetFetch();
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const budget = makeStopOnLimitFetch({ provider, maxRequests });
     const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
-      apiKey: apiKey.trim(),
+      apiKey,
       fetch: budget.fetch,
       attempts: 1,
       retryDelayMs: 0,
     });
 
-    const results = [];
+    const rawResults = [];
     let wrongMatches = 0;
     let totalTokens = 0;
 
     for (const item of fixture.cases) {
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
       const confirmedDeal =
         item.mode === "prep"
           ? fixture.openDeals.find((d) => d.dealId === item.confirmedDealId) ?? null
@@ -96,9 +78,14 @@ async function main(argv) {
 
       const res = await client.meetingPrep(ctx);
       totalTokens += res.usage?.totalTokens ?? 0;
+      const stopReason = budget.status().stopReason;
+      if (stopReason !== null) {
+        rawResults.push({ id: item.id, mode: item.mode, failed: stopReason });
+        break;
+      }
       if (!res.ok) {
-        results.push({ id: item.id, mode: item.mode, failed: res.failure });
-        if (budget.status().stopReason !== null) break;
+        rawResults.push({ id: item.id, mode: item.mode, failed: res.failure });
+        if (budget.atLimit()) break;
         continue;
       }
 
@@ -111,14 +98,14 @@ async function main(argv) {
           : suggestedIds.some((id) => !must.includes(id));
         const missed = must.filter((id) => !suggestedIds.includes(id));
         if (isWrong) wrongMatches++;
-        results.push({ id: item.id, mode: item.mode, suggestedIds, rawSuggested: res.value.suggestedDeals, isWrong, missed });
+        rawResults.push({ id: item.id, mode: item.mode, suggestedIds, rawSuggested: res.value.suggestedDeals, isWrong, missed });
       } else {
         const topId = materialized.questions[0]?.id ?? "";
         const topOk = (item.expect.topQuestionId ?? []).includes(topId);
         const lastOk = item.expect.requireLastTalked
           ? materialized.lastTalked !== null && materialized.lastTalked.text.length > 0
           : materialized.lastTalked === null;
-        results.push({
+        rawResults.push({
           id: item.id,
           mode: item.mode,
           questionOrder: materialized.questions.map((q) => q.id),
@@ -127,16 +114,19 @@ async function main(argv) {
           lastTalked: materialized.lastTalked,
         });
       }
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
     }
 
+    const results = markUnrunCases(fixture.cases, rawResults);
+    const unrun = results.filter((item) => item.status === "未測");
     const credit = budget.status();
+    const stopReason = budget.effectiveStopReason();
     const report = [
-      `# 會前準備 真模型評測（${new Date().toISOString()}，${spec.model}，${totalTokens} tokens）`,
+      `# 會前準備 真模型評測（${new Date().toISOString()}，${provider} / ${spec.model}，${totalTokens} tokens）`,
       "",
-      `- 題數 ${results.length}/${fixture.cases.length}`,
+      `- 題數 ${rawResults.length}/${fixture.cases.length}；未測 ${unrun.length}`,
       `- 亂配對 ${wrongMatches}（目標 0）`,
-      `- OpenKodo credits initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
+      `- 已送請求 ${credit.requestsSent}/${credit.maxRequests}；credits initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${stopReason ?? "none"}`,
       "",
       "```json",
       JSON.stringify(results, null, 2),
@@ -149,7 +139,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), report, "utf8");
     }
-    if (wrongMatches > 0) process.exitCode = 1;
+    if (stopReason !== null || wrongMatches > 0) process.exitCode = 1;
   } finally {
     await server.close();
   }
