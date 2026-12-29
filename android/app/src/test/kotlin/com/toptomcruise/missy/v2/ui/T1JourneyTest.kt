@@ -429,6 +429,59 @@ class T1JourneyTest {
         assertFalse("復原後刪除記號要移除", journey.vault.isRecordingDraftDeleted(id))
     }
 
+    @Test
+    fun armedRecordingAfterBackgroundShortDiscardStillEntersRecording() {
+        val id = journey.draft.recordingId
+        // App 在背景時從通知列停掉短錄音：不先建 presenter，live 已結束、shortDiscarded 留待開 App 接收。
+        journey.seedShortRecording(elapsedMs = 1_200L)
+        journey.discardShortRecordingAndEnd(id)
+
+        val presenter = journey.newPresenter()
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        waitForText("不到 65 秒，沒有留下")
+        assertEquals(T1Screen.Home, presenter.ui.value.screen)
+
+        // 下一場待錄自動開錄時，畫面應該自動進入錄音頁。
+        val nextId = "rec_armed_next"
+        RecorderState.capturing = true
+        RecordingRuntime.begin(nextId)
+        RecordingRuntime.publish(
+            RecordingRuntime.Live(
+                recordingId = nextId,
+                workspaceId = journey.draft.workspaceId,
+                startedAtMs = journey.clock.nowMs(),
+                elapsedMs = 500L,
+                segmentsSaved = 0,
+                silencedSinceMs = null,
+                levels = listOf(0.2f),
+                autoStopAtMs = journey.clock.nowMs() + 60 * 60_000L,
+            ),
+        )
+        compose.waitUntil(timeoutMillis = 5_000) { presenter.ui.value.screen == T1Screen.Recording }
+        assertEquals("背景短錄音結束後，下一場待錄開始時應自動進入錄音頁", T1Screen.Recording, presenter.ui.value.screen)
+    }
+
+    @Test
+    fun homeRecordingCardStopShowsConfirmAndFollowsShortRule() {
+        val id = journey.draft.recordingId
+        val presenter = journey.startShortRecordingOnScreen(elapsedMs = 1_200L)
+        presenter.backHome()
+        compose.setContent { MissyTheme { T1App(presenter) } }
+
+        waitForText("正在錄音")
+        compose.onNode(hasText("停止") and hasClickAction()).performScrollTo().performClick()
+        waitForText("停止錄音？")
+        compose.onAllNodes(hasText("停止") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
+
+        assertEquals("首頁停止短錄音後應留在首頁，不進處理頁", T1Screen.Home, presenter.ui.value.screen)
+        assertNull("確認後面板應關閉", presenter.ui.value.sheet)
+        journey.discardShortRecordingAndEnd(id)
+        waitForText("不到 65 秒，沒有留下")
+        compose.onNode(hasText("復原") and hasClickAction()).assertExists()
+    }
+
     /**
      * 從頭到尾：登入 → 錄音並停止 → 改一張待辦 → 雲端開始回 401 → 首頁看得到「用 Google 登入」
      * 而且還能錄 → 同一個帳號登入 → 錄音段與修改都送到假雲端，各只生效一次。
@@ -4304,7 +4357,7 @@ class T1JourneyTest {
             return newPresenter()
         }
 
-        fun startShortRecordingOnScreen(elapsedMs: Long): T1Presenter {
+        fun seedShortRecording(elapsedMs: Long) {
             api.draft = draft
             api.uploadResponse = uploadResponse(draft)
             vault.saveSession(
@@ -4339,6 +4392,10 @@ class T1JourneyTest {
                     audio_removed = 0L,
                 ),
             )
+        }
+
+        fun startShortRecordingOnScreen(elapsedMs: Long): T1Presenter {
+            seedShortRecording(elapsedMs)
             RecorderState.capturing = true
             RecordingRuntime.begin(draft.recordingId)
             RecordingRuntime.publish(

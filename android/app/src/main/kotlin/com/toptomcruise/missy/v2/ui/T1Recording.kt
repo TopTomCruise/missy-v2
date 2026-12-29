@@ -231,7 +231,7 @@ private fun WaveBars(levels: List<Float>, silenced: Boolean) {
 }
 
 @Composable
-private fun StopConfirmSheet(recording: RecordingView, actions: T1Actions) {
+internal fun StopConfirmSheet(recording: RecordingView, actions: T1Actions) {
     MissyBottomSheet(
         title = "停止錄音？",
         onDismissRequest = { actions.dismissSheet() },

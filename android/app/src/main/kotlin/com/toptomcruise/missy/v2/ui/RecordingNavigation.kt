@@ -71,7 +71,10 @@ internal fun bindRecordingEvents(
     RecordingRuntime.shortDiscarded.onEach { event ->
         if (event == null || event.workspaceId != source.workspaceId) return@onEach
         RecordingRuntime.consumeShortDiscarded(event.token)
-        navigation().onUserStop(event.recordingId)
+        // 只在該場仍在前景錄音流裡時才標成使用者停止；背景已結束時不可把 userStopped 卡在 true，否則下一場待錄不會自動進錄音頁。
+        if (source.recording.value?.recordingId == event.recordingId) {
+            navigation().onUserStop(event.recordingId)
+        }
         val token = event.token.takeIf { event.expiresAtMs > source.clock.nowMs() }
         onShortDiscarded(event.recordingId, token)
     }.launchIn(scope)
