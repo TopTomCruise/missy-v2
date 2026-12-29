@@ -87,6 +87,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.missyShadow
 import com.toptomcruise.missy.v2.designsystem.noOrphan
 
@@ -379,7 +380,34 @@ fun RowText(text: String, modifier: Modifier = Modifier, color: Color = MissyCol
     T1Text(text, MissyType.titleRow, color, modifier)
 
 @Composable
-fun BrandMonogram(text: String, size: Int = 28, tone: Int = 2, modifier: Modifier = Modifier) {
+fun BrandMonogram(
+    text: String,
+    size: Int = 28,
+    tone: Int = 2,
+    modifier: Modifier = Modifier,
+    /** 品牌未定：DESIGN §2 的虛線圓 `?`，不拿別的字冒充。 */
+    dashed: Boolean = false,
+) {
+    if (dashed) {
+        Box(
+            modifier = modifier
+                .size(size.dp)
+                .missyDashedBorder(MissyColors.borderUi, cornerRadius = (size / 2).dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text.take(1),
+                fontSize = (size * 0.44f).sp,
+                lineHeight = (size * 0.44f).sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                color = MissyColors.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+            )
+        }
+        return
+    }
     val (ink, tint) = when (tone) {
         1 -> MissyColors.brand1Ink to MissyColors.brand1Tint
         3 -> MissyColors.brand3Ink to MissyColors.brand3Tint
