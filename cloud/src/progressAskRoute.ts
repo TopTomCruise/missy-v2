@@ -1,5 +1,5 @@
-// 票 #543：推進提問的 HTTP 處理函式（查詢、回答、復原、草稿整理完評估要不要問）。
-// 路由註冊在 app.ts 保持 RouteName 一一對應與靜態規則檢查；這裡不含 URL 查詢參數讀取。
+// 票 #543：推進提問的 HTTP 處理函式與自動觸發評估（查詢、回答、復原、草稿整理完/歸案後評估要不要問）。
+// 修正：1. 預扣算進系統提示與完整輸入 JSON；2. 結算後（settled=true）若存題失敗不再走退款，避免重複退費。
 import { create, toJson, type DescMessage } from "@bufbuild/protobuf";
 import type { Context } from "hono";
 
@@ -13,9 +13,16 @@ import {
 import { parseJson, parseObject, readText, type CheckedBody } from "./body";
 import { estimateTextTokens } from "./draftProtocol";
 import { ApiError } from "./errors";
-import { isSafeIdPart, type TraceId, type WorkspaceId } from "./ids";
-import { buildProgressAskInterpretUser, PROGRESS_ASK_INTERPRET_SYSTEM } from "./progressAskPrompt";
-import type { SaveProgressAskInput } from "./progressAsk";
+import { isSafeIdPart, mintTraceId, type TraceId, type WorkspaceId } from "./ids";
+import type { SqlExecutor } from "./migrations";
+import {
+  buildProgressAskDecisionUser,
+  buildProgressAskInterpretUser,
+  PROGRESS_ASK_DECISION_SYSTEM,
+  PROGRESS_ASK_INTERPRET_SYSTEM,
+} from "./progressAskPrompt";
+import { saveProgressAsk, type SaveProgressAskInput } from "./progressAsk";
+import { loadProgressAskEvalContext } from "./progressAskSql";
 import type { LlmClient } from "./providers/llm";
 
 export interface ProgressAskDoHandle {
@@ -50,6 +57,9 @@ export interface ProgressAskEvalContext {
   readonly openTodos: readonly string[];
   readonly openWatches: readonly string[];
   readonly suppressedTopics: readonly string[];
+  readonly priorMeetings?: readonly { readonly date: string; readonly summary: string; readonly highlights: readonly string[] }[];
+  readonly priorMails?: readonly { readonly date: string; readonly sender: string; readonly excerpt: string }[];
+  readonly priorChatAndNotes?: readonly { readonly source: "chat" | "note" | "fact"; readonly date: string; readonly text: string }[];
 }
 
 type WorkspaceCtx = { readonly workspaceId: WorkspaceId };
@@ -69,6 +79,15 @@ export interface ProgressAskRouteDeps {
 }
 
 const isoDateInTaipei = (now: Date): string => new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+export function draftIdFromJson(json: string): string {
+  try {
+    const parsed = parseJson(json) as { draftId?: unknown };
+    return typeof parsed.draftId === "string" ? parsed.draftId : "";
+  } catch {
+    return "";
+  }
+}
 
 export async function handleListProgressAsks(c: AnyCtx, deps: ProgressAskRouteDeps): Promise<Response> {
   const raw = await deps.durableObject(c).listProgressAsks(deps.workspace(c), {});
@@ -123,11 +142,13 @@ export async function handleAnswerProgressAsk(c: AnyCtx, deps: ProgressAskRouteD
     const reservedTokens = estimateTextTokens(PROGRESS_ASK_INTERPRET_SYSTEM + buildProgressAskInterpretUser(input));
     const reservedDay = await deps.spendQuota(c, { audioMs: 0, tokens: reservedTokens });
     let actualTokens: number | null = null;
+    let settled = false;
     try {
       const result = await llm.interpretProgressAsk(input);
       actualTokens = result.usage?.totalTokens ?? null;
       if (!result.ok) throw new ApiError("upstream_unavailable", "暫時無法判讀回答，請稍後再試", { status: 502 });
       await deps.settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      settled = true;
       if (result.value.intent === "unclear") {
         return deps.jsonResponse(
           toJson(
@@ -146,7 +167,7 @@ export async function handleAnswerProgressAsk(c: AnyCtx, deps: ProgressAskRouteD
         nowIso: now.toISOString(),
       };
     } catch (error) {
-      await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      if (!settled) await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       throw error;
     }
   }
@@ -162,52 +183,65 @@ export async function handleUndoProgressAsk(c: AnyCtx, deps: ProgressAskRouteDep
   return deps.jsonResponse(parseJson(result), 200);
 }
 
-export async function handleEvaluateDraftProgressAsk(c: AnyCtx, deps: ProgressAskRouteDeps): Promise<Response> {
+function toJudgeInput(ctx: WorkspaceCtx, traceId: TraceId, now: Date, evalCtx: ProgressAskEvalContext) {
+  return {
+    workspaceId: ctx.workspaceId,
+    traceId,
+    now,
+    deal: {
+      brandName: evalCtx.brandName,
+      dealName: evalCtx.dealName,
+      stage: evalCtx.stage,
+      stageLabel: evalCtx.stageLabel,
+      nextStage: evalCtx.nextStage,
+      nextStageLabel: evalCtx.nextStageLabel,
+    },
+    meeting: {
+      summary: evalCtx.summary,
+      highlights: evalCtx.highlights,
+      transcriptLines: evalCtx.transcriptLines,
+    },
+    completedItems: evalCtx.completedItems,
+    openTodos: evalCtx.openTodos,
+    openWatches: evalCtx.openWatches,
+    suppressedTopics: evalCtx.suppressedTopics,
+    ...(evalCtx.priorMeetings === undefined ? {} : { priorMeetings: evalCtx.priorMeetings }),
+    ...(evalCtx.priorMails === undefined ? {} : { priorMails: evalCtx.priorMails }),
+    ...(evalCtx.priorChatAndNotes === undefined ? {} : { priorChatAndNotes: evalCtx.priorChatAndNotes }),
+  };
+}
+
+/** 評估一份草稿要不要問一題並存下；預扣涵蓋系統提示與完整輸入，結算後拋錯不重複退款。 */
+export async function evaluateDraftProgressAsk(
+  c: AnyCtx,
+  draftId: string,
+  todayRaw: string,
+  deps: ProgressAskRouteDeps,
+): Promise<unknown> {
   const ctx = deps.workspace(c);
-  const body = parseObject(await readText(c.req));
-  const draftId =
-    typeof body["draftId"] === "string" ? body["draftId"] : typeof body["draft_id"] === "string" ? body["draft_id"] : "";
   if (!isSafeIdPart(draftId)) throw ApiError.badRequest("draft_id 格式不正確");
-  const todayRaw = typeof body["today"] === "string" ? body["today"] : "";
   const now = new Date(deps.now());
   const today = /^\d{4}-\d{2}-\d{2}$/.test(todayRaw) ? todayRaw : isoDateInTaipei(now);
   const evalCtx = await deps.durableObject(c).progressAskEvalContext(ctx, draftId);
-  if (evalCtx === null) return deps.jsonResponse({ saved: false, reason: "no_deal_or_draft" }, 200);
+  if (evalCtx === null) return { saved: false, reason: "no_deal_or_draft" };
   const llm = deps.llm(c);
-  if (!llm.judgeProgressAsk) return deps.jsonResponse({ saved: false, reason: "llm_unavailable" }, 200);
-  const reservedTokens = estimateTextTokens(evalCtx.summary + evalCtx.highlights.join("\n"));
+  if (!llm.judgeProgressAsk) return { saved: false, reason: "llm_unavailable" };
+  const judgeInput = toJudgeInput(ctx, deps.traceId(c), now, evalCtx);
+  const reservedTokens = estimateTextTokens(PROGRESS_ASK_DECISION_SYSTEM + buildProgressAskDecisionUser(judgeInput));
   const reservedDay = await deps.spendQuota(c, { audioMs: 0, tokens: reservedTokens });
   let actualTokens: number | null = null;
+  let settled = false;
   try {
-    const judged = await llm.judgeProgressAsk({
-      workspaceId: ctx.workspaceId,
-      traceId: deps.traceId(c),
-      now,
-      deal: {
-        brandName: evalCtx.brandName,
-        dealName: evalCtx.dealName,
-        stage: evalCtx.stage,
-        stageLabel: evalCtx.stageLabel,
-        nextStage: evalCtx.nextStage,
-        nextStageLabel: evalCtx.nextStageLabel,
-      },
-      meeting: {
-        summary: evalCtx.summary,
-        highlights: evalCtx.highlights,
-        transcriptLines: evalCtx.transcriptLines,
-      },
-      completedItems: evalCtx.completedItems,
-      openTodos: evalCtx.openTodos,
-      openWatches: evalCtx.openWatches,
-      suppressedTopics: evalCtx.suppressedTopics,
-    });
+    const judged = await llm.judgeProgressAsk(judgeInput);
     actualTokens = judged.usage?.totalTokens ?? null;
     if (!judged.ok) {
       await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      return deps.jsonResponse({ saved: false, reason: "judge_failed" }, 200);
+      settled = true;
+      return { saved: false, reason: "judge_failed" };
     }
     await deps.settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-    if (!judged.value.ask) return deps.jsonResponse({ saved: false, reason: judged.value.reasonCode }, 200);
+    settled = true;
+    if (!judged.value.ask) return { saved: false, reason: judged.value.reasonCode };
     const saved = await deps.durableObject(c).saveProgressAsk(ctx, {
       questionId: `ask_${draftId}`,
       dealId: evalCtx.dealId,
@@ -227,9 +261,92 @@ export async function handleEvaluateDraftProgressAsk(c: AnyCtx, deps: ProgressAs
       askedDate: today,
       askedAt: now.toISOString(),
     });
-    return deps.jsonResponse(parseJson(saved), 200);
+    return parseJson(saved);
   } catch (error) {
-    await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+    if (!settled) await deps.refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
     throw error;
   }
+}
+
+/** 會議/通話整理完或後來才歸到商機時呼叫：失敗絕不影響主流程。 */
+export async function tryAutoEvaluateProgressAsk(c: unknown, draftId: string, deps: ProgressAskRouteDeps): Promise<void> {
+  if (draftId === "" || !isSafeIdPart(draftId)) return;
+  try {
+    await evaluateDraftProgressAsk(c as AnyCtx, draftId, "", deps);
+  } catch {
+    // 失敗不影響草稿建立或歸案；重跑歸案或評估仍可補問（idempotent）。
+  }
+}
+
+/** DO 內部非同步轉錄完成草稿後的自動評估：不碰主交易，失敗不影響草稿與門鈴。 */
+export async function tryAutoEvaluateDraftInDo(input: {
+  readonly sql: SqlExecutor;
+  readonly workspaceId: WorkspaceId;
+  readonly draftId: string;
+  readonly llm: LlmClient;
+  readonly nowMs: number;
+  readonly transaction: <T>(work: () => T) => T;
+  readonly quota?: {
+    readonly spend: (tokens: number, nowMs: number) => Promise<string | null>;
+    readonly settle: (day: string, reserved: number, actual: number | null) => Promise<void>;
+  };
+}): Promise<void> {
+  if (input.draftId === "" || !isSafeIdPart(input.draftId) || !input.llm.judgeProgressAsk) return;
+  try {
+    const evalCtx = loadProgressAskEvalContext(input.sql, input.draftId);
+    if (evalCtx === null) return;
+    const now = new Date(input.nowMs);
+    const judgeInput = toJudgeInput({ workspaceId: input.workspaceId }, mintTraceId(), now, evalCtx);
+    const reservedTokens = estimateTextTokens(PROGRESS_ASK_DECISION_SYSTEM + buildProgressAskDecisionUser(judgeInput));
+    const quotaDay = input.quota === undefined ? null : await input.quota.spend(reservedTokens, input.nowMs);
+    if (input.quota !== undefined && quotaDay === null) return;
+    let actualTokens: number | null = null;
+    let settled = false;
+    try {
+      const judged = await input.llm.judgeProgressAsk(judgeInput);
+      actualTokens = judged.usage?.totalTokens ?? null;
+      if (input.quota !== undefined && quotaDay !== null) {
+        await input.quota.settle(quotaDay, reservedTokens, judged.ok ? actualTokens : 0);
+        settled = true;
+      }
+      if (!judged.ok || !judged.value.ask) return;
+      const ask = judged.value;
+      input.transaction(() => {
+        saveProgressAsk(input.sql, {
+          questionId: `ask_${input.draftId}`,
+          dealId: evalCtx.dealId,
+          brandId: evalCtx.brandId,
+          draftId: input.draftId,
+          itemId: ask.itemId,
+          topicKey: ask.topicKey,
+          trigger: ask.trigger,
+          question: ask.question,
+          reason: ask.reason,
+          options: ask.options,
+          sourceQuote: ask.sourceExcerpt,
+          sourceOccurredAt: evalCtx.occurredAt,
+          targetStage: ask.targetStage,
+          suggestedTodoText: ask.todoText,
+          suggestedTodoDue: ask.todoDueDate,
+          askedDate: isoDateInTaipei(now),
+          askedAt: now.toISOString(),
+        });
+      });
+    } catch {
+      if (!settled && input.quota !== undefined && quotaDay !== null) {
+        await input.quota.settle(quotaDay, reservedTokens, actualTokens ?? 0);
+      }
+    }
+  } catch {
+    // 失敗不影響非同步草稿與推播門鈴。
+  }
+}
+
+export async function handleEvaluateDraftProgressAsk(c: AnyCtx, deps: ProgressAskRouteDeps): Promise<Response> {
+  const body = parseObject(await readText(c.req));
+  const draftId =
+    typeof body["draftId"] === "string" ? body["draftId"] : typeof body["draft_id"] === "string" ? body["draft_id"] : "";
+  const todayRaw = typeof body["today"] === "string" ? body["today"] : "";
+  const result = await evaluateDraftProgressAsk(c, draftId, todayRaw, deps);
+  return deps.jsonResponse(result, 200);
 }

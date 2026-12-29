@@ -17,8 +17,15 @@ import {
   purgeExpiredProgressAskQuotes,
   saveProgressAsk,
 } from "../src/progressAsk";
+import { buildProgressAskDecisionUser, PROGRESS_ASK_DECISION_SYSTEM } from "../src/progressAskPrompt";
+import { evaluateDraftProgressAsk, type ProgressAskRouteDeps } from "../src/progressAskRoute";
+import { loadProgressAskEvalContext } from "../src/progressAskSql";
+import { estimateTextTokens } from "../src/draftProtocol";
+import { AssignDraftSchema, DraftAssignmentTarget } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { createFakeProviders } from "../src/providers";
 import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { WorkspaceId, mintTraceId } from "../src/ids";
 
 function seedBrandAndDeal(sql: SqlExecutor, brandId: string, dealId: string, stage: DealStage, name = "五店擴點"): void {
   const now = "2026-12-29T01:00:00.000Z";
@@ -302,5 +309,271 @@ describe("progress_ask (ticket #543)", () => {
     expect(stageInDb.todos).toBe(0);
     expect(stageInDb.sup).toBe(0);
     expect(ProgressAskStatus.ASKED).toBe(1);
+  });
+
+  it("auto-triggers progress_ask on draft_create and draft_assign without calling evaluate-draft, tolerates LLM failure, and stays idempotent", async () => {
+    const ws = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(ws));
+    const token = await tokenFor(ws);
+    let judgeCalls = 0;
+    let shouldFailJudge = false;
+
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          judgeProgressAsk: () => {
+            judgeCalls += 1;
+            if (shouldFailJudge) throw new Error("upstream boom");
+            return {
+              ask: true,
+              trigger: "post_meeting",
+              itemId: "proposal_and_quote_sent",
+              topicKey: "proposal_and_quote_sent",
+              question: "晴禾的報價送出去了嗎？",
+              reason: "下週一預算送審，報價還沒確認送出。",
+              options: { done: "送了", notYet: "還沒", skip: "不用送" },
+              targetStage: DealStage.NEGOTIATION,
+              sourceExcerpt: "下週一預算要送審",
+              todoText: "寄五店報價給林經理",
+              todoDueDate: "2027-01-04",
+            };
+          },
+        },
+      }),
+    });
+
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      migrate(sql);
+      seedBrandAndDeal(sql, "brand_auto", "deal_auto", DealStage.PROPOSAL, "五店擴點");
+    });
+
+    // 1. Upload draft directly assigned to deal_auto -> question created automatically!
+    const created = await call<{ draftId: string }>(app, "POST", "/v1/recordings/rec_auto_1/draft", {
+      token,
+      json: {
+        brandId: "brand_auto",
+        dealId: "deal_auto",
+        startedAt: "2026-12-29T03:00:00.000Z",
+        durationMs: 120000,
+        segmentCount: 1,
+        timezone: "Asia/Taipei",
+        transcript: [{ speakerLabel: "林經理", startMs: 0, endMs: 8000, text: "預算下週一送審，報價要一起附進去。" }],
+      },
+    });
+    expect(created.status).toBe(201);
+    const list1 = (await call<{ questions?: { questionId: string; draftId: string }[] }>(app, "GET", "/v1/progress-asks", { token })).body;
+    expect(judgeCalls).toBe(1);
+    expect(list1.questions ?? []).toHaveLength(1);
+    expect(list1.questions?.[0]?.draftId).toBe(created.body.draftId);
+
+    // 2. Unassigned draft assigned later via draft_assign -> question created automatically (and failure never breaks draft_assign)!
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const now = "2026-12-30T03:00:00.000Z";
+      seedBrandAndDeal(sql, "brand_auto", "deal_later", DealStage.PROPOSAL, "官網改版");
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, state, assignment_status, assignment_source,
+                            brand_assignment_status, brand_assignment_source, framework_json, transcript_meta_json,
+                            revision, created_at, auto_actions_enabled)
+         VALUES ('draft_later', 'rec_later', 'brand_auto', NULL, 1, 1, 1, 2, 1, '{}', '{}', 1, ?, 1)`,
+        now,
+      );
+      sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_later', '討論官網改版用印')");
+    });
+
+    // Failure path: judge throws, draft_assign STILL succeeds (200)
+    shouldFailJudge = true;
+    const assignFail = await call(app, "POST", "/v1/drafts/draft_later/assignments", {
+      token,
+      json: toJson(AssignDraftSchema, create(AssignDraftSchema, {
+        mutation: { workspaceId: ws, clientMutationId: "m_assign_1", entityId: "draft_later", baseRevision: 1n },
+        target: DraftAssignmentTarget.EXISTING_DEAL,
+        dealId: "deal_later",
+      })),
+    });
+    expect(assignFail.status).toBe(200);
+    const listAfterFail = (await call<{ questions?: unknown[] }>(app, "GET", "/v1/progress-asks", { token })).body;
+    expect(listAfterFail.questions ?? []).toHaveLength(1);
+
+    // Recovery path: re-evaluating succeeds; calling twice is idempotent
+    shouldFailJudge = false;
+    const evalRes1 = await call(app, "POST", "/v1/progress-asks/evaluate-draft", {
+      token,
+      json: { draftId: "draft_later", today: "2026-12-30" },
+    });
+    expect(evalRes1.status).toBe(200);
+    const evalRes2 = await call(app, "POST", "/v1/progress-asks/evaluate-draft", {
+      token,
+      json: { draftId: "draft_later", today: "2026-12-30" },
+    });
+    expect(evalRes2.status).toBe(200);
+    const listAfterRecover = (await call<{ questions?: { draftId: string }[] }>(app, "GET", "/v1/progress-asks", { token })).body;
+    expect((listAfterRecover.questions ?? []).filter((q) => q.draftId === "draft_later")).toHaveLength(1);
+  });
+
+  it("loads prior meetings, mails, chat answers, notes, and facts strictly scoped to the same deal", async () => {
+    const ws = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(ws));
+    const ctx = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      migrate(sql);
+      seedBrandAndDeal(sql, "brand_ctx", "deal_target", DealStage.PROPOSAL, "五店擴點");
+      seedBrandAndDeal(sql, "brand_ctx", "deal_other", DealStage.PROPOSAL, "別的案子");
+      // Current & prior meetings
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, state, framework_json, transcript_meta_json, revision, created_at)
+         VALUES ('d_prev', 'r_prev', 'brand_ctx', 'deal_target', 1, '{}', '{}', 1, '2026-12-22T03:00:00.000Z'),
+                ('d_curr', 'r_curr', 'brand_ctx', 'deal_target', 1, '{}', '{}', 1, '2026-12-29T03:00:00.000Z'),
+                ('d_other', 'r_other', 'brand_ctx', 'deal_other', 1, '{}', '{}', 1, '2026-12-25T03:00:00.000Z')`,
+      );
+      sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('d_prev', '前一場已交報價單'), ('d_curr', '今天談訓練'), ('d_other', '別案秘密')");
+      // Mail records
+      sql.exec(
+        `INSERT INTO mail_record (message_id, brand_id, deal_id, sender_email, sender_name, received_ms, day, excerpt)
+         VALUES ('m1', 'brand_ctx', 'deal_target', 'a@b.test', '林經理', 1000, '2026-12-26', '報價單已收到'),
+                ('m2', 'brand_ctx', 'deal_other', 'x@y.test', '陳總', 1001, '2026-12-27', '別案信件')`,
+      );
+      // Note, fact, and prior chat answer
+      sql.exec(
+        `INSERT INTO deal_note (note_id, deal_id, text, occurred_on, revision, created_at, updated_at)
+         VALUES ('n1', 'deal_target', '對話補記：已給財務報價', '2026-12-27', 1, '2026-12-27T00:00:00.000Z', '2026-12-27T00:00:00.000Z'),
+                ('n2', 'deal_other', '別案筆記', '2026-12-27', 1, '2026-12-27T00:00:00.000Z', '2026-12-27T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, deal_id, text, created_at)
+         VALUES ('f1', 'd_prev', 'brand_ctx', 'deal_target', '報價確認送達', '2026-12-22T03:00:00.000Z'),
+                ('f2', 'd_other', 'brand_ctx', 'deal_other', '別案案情', '2026-12-25T03:00:00.000Z')`,
+      );
+      saveProgressAsk(sql, {
+        questionId: "ask_prev",
+        dealId: "deal_target",
+        brandId: "brand_ctx",
+        draftId: "d_prev",
+        itemId: "executive_value_restatement",
+        topicKey: "executive_value_restatement",
+        trigger: "post_meeting",
+        question: "高層簡報講了嗎？",
+        reason: "要進議價",
+        options: { done: "講了", notYet: "還沒", skip: "不用" },
+        sourceQuote: "高層",
+        sourceOccurredAt: "2026-12-22T03:00:00.000Z",
+        targetStage: 0,
+        suggestedTodoText: "",
+        suggestedTodoDue: "",
+        askedDate: "2026-12-22",
+        askedAt: "2026-12-22T03:05:00.000Z",
+      });
+      sql.exec("UPDATE progress_ask SET status = 2, answer_text = '講了', result_summary = '已記下完成。', answered_at = '2026-12-22T04:00:00.000Z' WHERE question_id = 'ask_prev'");
+      return loadProgressAskEvalContext(sql, "d_curr");
+    });
+    expect(ctx).not.toBeNull();
+    expect(ctx?.priorMeetings?.map((m) => m.summary)).toEqual(["前一場已交報價單"]);
+    expect(ctx?.priorMails?.map((m) => m.excerpt)).toEqual(["報價單已收到"]);
+    expect(ctx?.priorChatAndNotes?.some((x) => x.source === "chat" && x.text.includes("高層簡報"))).toBe(true);
+    expect(ctx?.priorChatAndNotes?.some((x) => x.source === "note" && x.text.includes("已給財務報價"))).toBe(true);
+    expect(ctx?.priorChatAndNotes?.some((x) => x.source === "fact" && x.text.includes("報價確認送達"))).toBe(true);
+    expect(JSON.stringify(ctx)).not.toContain("別案");
+  });
+
+  it("accounts quota accurately: pre-charge includes system prompt + full JSON, no double-refund after settle, refunds on pre-settle failure", async () => {
+    const wsId = WorkspaceId.parse("ws_quota_test")!;
+    const evalCtx = {
+      dealId: "d1",
+      brandId: "b1",
+      brandName: "晴禾選品",
+      dealName: "五店擴點",
+      stage: DealStage.PROPOSAL,
+      stageLabel: "提案／報價",
+      nextStage: DealStage.NEGOTIATION,
+      nextStageLabel: "議價",
+      draftId: "draft_q1",
+      occurredAt: "2026-12-29T03:00:00.000Z",
+      summary: "討論五店導入",
+      highlights: ["預算下週送審"],
+      transcriptLines: [],
+      completedItems: [],
+      openTodos: [],
+      openWatches: [],
+      suppressedTopics: [],
+      priorMeetings: [],
+      priorMails: [],
+      priorChatAndNotes: [],
+    };
+    const now = new Date("2026-12-29T03:05:00.000Z");
+    const expectedMinTokens = estimateTextTokens(
+      PROGRESS_ASK_DECISION_SYSTEM +
+        buildProgressAskDecisionUser({
+          now,
+          deal: { brandName: evalCtx.brandName, dealName: evalCtx.dealName, stage: evalCtx.stage, stageLabel: evalCtx.stageLabel, nextStage: evalCtx.nextStage, nextStageLabel: evalCtx.nextStageLabel },
+          meeting: { summary: evalCtx.summary, highlights: evalCtx.highlights, transcriptLines: [] },
+          completedItems: [],
+          openTodos: [],
+          openWatches: [],
+          suppressedTopics: [],
+          priorMeetings: [],
+          priorMails: [],
+          priorChatAndNotes: [],
+        }),
+    );
+
+    // Case A: saveProgressAsk throws AFTER settleTokenQuota -> settle=1, refund=0!
+    let reservedA = 0;
+    let settledA = 0;
+    let refundedA = 0;
+    const depsA: ProgressAskRouteDeps = {
+      workspace: () => ({ workspaceId: wsId }),
+      traceId: () => mintTraceId(),
+      durableObject: () => ({
+        listProgressAsks: async () => "{}",
+        getProgressAsk: async () => null,
+        answerProgressAsk: async () => "{}",
+        undoProgressAsk: async () => "{}",
+        progressAskEvalContext: async () => evalCtx,
+        saveProgressAsk: async () => { throw new Error("db write failed after settle"); },
+      }),
+      llm: () => createFakeProviders({
+        llm: {
+          usage: { promptTokens: 100, completionTokens: 50, totalTokens: 150 },
+          judgeProgressAsk: () => ({
+            ask: true,
+            trigger: "post_meeting",
+            itemId: "proposal_and_quote_sent",
+            topicKey: "quote",
+            question: "送了嗎？",
+            reason: "下週送審",
+            options: { done: "送了", notYet: "還沒", skip: "不用" },
+            targetStage: DealStage.NEGOTIATION,
+            sourceExcerpt: "下週送審",
+            todoText: "寄報價",
+            todoDueDate: "",
+          }),
+        },
+      }).llm,
+      now: () => now.getTime(),
+      checkedBody: async () => { throw new Error("unused"); },
+      spendQuota: async (_c, cost) => { reservedA = cost.tokens; return "2026-12-29"; },
+      settleTokenQuota: async () => { settledA += 1; },
+      refundTokenQuota: async () => { refundedA += 1; },
+      jsonResponse: (p, s) => new Response(JSON.stringify(p), { status: s }),
+    };
+    await expect(evaluateDraftProgressAsk({} as never, "draft_q1", "2026-12-29", depsA)).rejects.toThrow("db write failed after settle");
+    expect(reservedA).toBeGreaterThanOrEqual(expectedMinTokens);
+    expect(settledA).toBe(1);
+    expect(refundedA).toBe(0);
+
+    // Case B: judgeProgressAsk fails BEFORE settling -> settle=0, refund=1!
+    let settledB = 0;
+    let refundedB = 0;
+    const depsB: ProgressAskRouteDeps = {
+      ...depsA,
+      llm: () => createFakeProviders({ llm: { judgeProgressAsk: () => SummarizeFailure.UPSTREAM_UNAVAILABLE } }).llm,
+      settleTokenQuota: async () => { settledB += 1; },
+      refundTokenQuota: async () => { refundedB += 1; },
+    };
+    const resB = await evaluateDraftProgressAsk({} as never, "draft_q1", "2026-12-29", depsB);
+    expect(resB).toEqual({ saved: false, reason: "judge_failed" });
+    expect(settledB).toBe(0);
+    expect(refundedB).toBe(1);
   });
 });

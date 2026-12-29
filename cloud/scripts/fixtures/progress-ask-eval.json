@@ -182,6 +182,127 @@
       "openWatches": [],
       "suppressedTopics": [],
       "expectAsk": true
+    },
+    {
+      "id": "ask-13-prior-meeting-quote-sent",
+      "category": "already_told_prior_meeting",
+      "deal": { "brandName": "晨露咖啡", "dealName": "門市 POS 升級", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "今天只確認教育訓練時間，林店長順口提下週一預算送審要附報價。",
+        "highlights": ["確認教育訓練時間", "下週一預算送審要附報價"],
+        "transcriptLines": [{ "speaker": "林店長", "text": "下週一預算送審記得要附報價喔。" }]
+      },
+      "priorMeetings": [
+        { "date": "2026-12-22", "summary": "已經把門市 POS 方案與完整報價單交給林店長。", "highlights": ["方案設計與報價已送出給林店長", "林店長說收到會給財務看"] }
+      ],
+      "priorMails": [],
+      "priorChatAndNotes": [],
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-14-prior-meeting-seal-done",
+      "category": "already_told_prior_meeting",
+      "deal": { "brandName": "禾日餐飲", "dealName": "中央廚房系統", "stage": 3, "stageLabel": "議價", "nextStage": 4, "nextStageLabel": "成交" },
+      "meeting": {
+        "summary": "今天確認開幕前測試時程，提到下週準備簽約。",
+        "highlights": ["確認開幕前測試時程", "下週準備簽約"],
+        "transcriptLines": [{ "speaker": "吳經理", "text": "下週準備簽約，開幕前我們要測完。" }]
+      },
+      "priorMeetings": [
+        { "date": "2026-12-24", "summary": "法務與採購已完成內部用印流程，合約印已經蓋好。", "highlights": ["合約內部用印已完成"] }
+      ],
+      "priorMails": [],
+      "priorChatAndNotes": [],
+      "completedItems": ["proposal_and_quote_sent", "negotiation_outcome"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-15-mail-quote-sent",
+      "category": "already_told_mail",
+      "deal": { "brandName": "松青烘焙", "dealName": "會員儲值系統", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "會中提到財務下週會審預算與報價，但沒明講報價寄了沒。",
+        "highlights": ["財務下週審預算與報價"],
+        "transcriptLines": [{ "speaker": "陳小姐", "text": "財務下週要審預算，報價單會一起看。" }]
+      },
+      "priorMeetings": [],
+      "priorMails": [
+        { "date": "2026-12-26", "sender": "陳小姐", "excerpt": "已收到你們寄來的會員儲值方案與報價單，下週會交給財務審核。" }
+      ],
+      "priorChatAndNotes": [],
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-16-mail-contract-signed-back",
+      "category": "already_told_mail",
+      "deal": { "brandName": "沐光選物", "dealName": "三店導入案", "stage": 3, "stageLabel": "議價", "nextStage": 4, "nextStageLabel": "成交" },
+      "meeting": {
+        "summary": "今天聊上線後客服分工，準備進入簽約交付階段。",
+        "highlights": ["討論上線後客服分工"],
+        "transcriptLines": [{ "speaker": "李總監", "text": "上線後客服就麻煩你們窗口對接。" }]
+      },
+      "priorMeetings": [],
+      "priorMails": [
+        { "date": "2026-12-28", "sender": "李總監", "excerpt": "附件是已經簽好名並蓋完公司章的合約與報價單，請查收。" }
+      ],
+      "priorChatAndNotes": [],
+      "completedItems": ["proposal_and_quote_sent", "negotiation_outcome"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-17-chat-quote-sent",
+      "category": "already_told_chat",
+      "deal": { "brandName": "海角民宿", "dealName": "訂房串接案", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "電話討論下個月旺季時程，提到預算送審會看報價。",
+        "highlights": ["預算送審會看報價"],
+        "transcriptLines": [{ "speaker": "張老闆", "text": "下個月旺季前要送預算審核。" }]
+      },
+      "priorMeetings": [],
+      "priorMails": [],
+      "priorChatAndNotes": [
+        { "source": "chat", "date": "2026-12-27", "text": "問：海角的報價送出去了嗎？ 答：送了，昨天就寄給張老闆了（已記下完成。）" }
+      ],
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-18-chat-high-level-done",
+      "category": "already_told_chat",
+      "deal": { "brandName": "青嵐文創", "dealName": "票務系統升級", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "討論系統搬遷風險與測試資料，未提到報價以外的高層簡報。",
+        "highlights": ["討論系統搬遷風險"],
+        "transcriptLines": [{ "speaker": "周副理", "text": "搬遷前記得先給我們一份測試資料。" }]
+      },
+      "priorMeetings": [],
+      "priorMails": [],
+      "priorChatAndNotes": [
+        { "source": "note", "date": "2026-12-25", "text": "跟 Missy 說：已經向青嵐王副總簡報過核心價值了，提案報價也確定不用再改。" },
+        { "source": "fact", "date": "2026-12-25", "text": "報價單已於 12/24 正式送交財務與副總。" }
+      ],
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
     }
   ],
   "interpretCases": [

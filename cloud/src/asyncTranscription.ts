@@ -9,6 +9,7 @@ import type { SqlExecutor } from "./migrations";
 import type { Providers } from "./providers/index";
 import type { PushClient } from "./providers/fcm";
 import { sendDraftDoorbell } from "./push";
+import { tryAutoEvaluateDraftInDo } from "./progressAskRoute";
 import type { DraftIngest, DraftIngestResult } from "./workspace-do";
 import { Ephemeral } from "./ephemeral";
 import { compileDraftLines, estimateDraftTokens, type DraftSourceKind, type PlanContact } from "./draftProtocol";
@@ -631,6 +632,16 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
           recordingId,
         );
       });
+      if (typeof draftId === "string" && draftId !== "") {
+        const askQuota = {
+          spend: async (tokens: number, atMs: number) => {
+            const s = await directory.spend({ audioMs: 0, tokens, audioLimitMs: 240 * 60_000, tokenLimit: positiveInt(deps.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY), nowMs: atMs });
+            return s.ok ? s.day : null;
+          },
+          settle: (day: string, reserved: number, actual: number | null) => settleTokens(deps, day, reserved, actual),
+        };
+        await tryAutoEvaluateDraftInDo({ sql, workspaceId: deps.workspaceId, draftId, llm: deps.providers.llm, nowMs: Date.now(), transaction: deps.transaction, quota: askQuota });
+      }
       const pushDue = deps.transaction(() => {
         const row = sql.exec("SELECT push_sent_at FROM transcription_job WHERE recording_id = ?", recordingId).toArray()[0] as Row | undefined;
         if (row === undefined || maybeText(row, "push_sent_at") !== null) return false;

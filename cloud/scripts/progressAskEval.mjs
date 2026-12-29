@@ -26,8 +26,10 @@ const CLOUD_ROOT = resolve(HERE, "..");
 const FIXTURE_PATH = resolve(HERE, "fixtures", "progress-ask-eval.json");
 
 const args = process.argv.slice(2);
-const valueFlags = new Set(["--provider", "--max-requests"]);
+const valueFlags = new Set(["--provider", "--max-requests", "--only"]);
 const dir = args.find((arg, index) => !arg.startsWith("--") && !valueFlags.has(args[index - 1]));
+const onlyIdx = args.indexOf("--only");
+const onlyPrefix = onlyIdx >= 0 ? (args[onlyIdx + 1] ?? "") : "";
 if (!dir) {
   process.stderr.write("用法：node cloud/scripts/progressAskEval.mjs <輸出資料夾> --max-requests <n> [--provider commandcode|openkodo]\n");
   process.exit(2);
@@ -71,11 +73,13 @@ try {
     attempts: 1,
   });
 
-  const allCases = [...askCases, ...interpretCases];
+  const activeAskCases = onlyPrefix ? askCases.filter((c) => c.id.startsWith(onlyPrefix) || c.category.startsWith(onlyPrefix)) : askCases;
+  const activeInterpretCases = onlyPrefix ? interpretCases.filter((c) => c.id.startsWith(onlyPrefix) || c.category.startsWith(onlyPrefix)) : interpretCases;
+  const allCases = [...activeAskCases, ...activeInterpretCases];
   const results = [];
   let stopReason = null;
 
-  for (const item of askCases) {
+  for (const item of activeAskCases) {
     if (budget.atLimit()) {
       stopReason = budget.effectiveStopReason();
       break;
@@ -90,6 +94,9 @@ try {
         openTodos: item.openTodos,
         openWatches: item.openWatches,
         suppressedTopics: item.suppressedTopics,
+        priorMeetings: item.priorMeetings ?? [],
+        priorMails: item.priorMails ?? [],
+        priorChatAndNotes: item.priorChatAndNotes ?? [],
       });
       if (budget.effectiveStopReason() !== null) {
         stopReason = budget.effectiveStopReason();
@@ -105,7 +112,7 @@ try {
         expect: item.expectAsk ? "ask" : "skip",
         got: decision === null ? `err:${res.ok ? "unknown" : res.failure}` : gotAsk ? `ask:${decision.question}` : `skip:${decision.reasonCode}`,
         pass,
-        alreadyToldAsked: item.category === "already_told" && gotAsk,
+        alreadyToldAsked: item.category.startsWith("already_told") && gotAsk,
         wrongTimingAsked: item.category === "wrong_timing" && gotAsk,
         notToldMarkedDone: false,
         tokens: res.usage?.totalTokens ?? 0,
@@ -116,7 +123,7 @@ try {
     }
   }
 
-  for (const item of interpretCases) {
+  for (const item of activeInterpretCases) {
     if (stopReason !== null || budget.atLimit()) {
       stopReason = stopReason ?? budget.effectiveStopReason();
       break;

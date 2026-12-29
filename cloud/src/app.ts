@@ -41,7 +41,7 @@ import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerTok
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { handleMeetingPrep } from "./meetingPrepRoute";
-import { handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
+import { draftIdFromJson, handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, tryAutoEvaluateProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1002,6 +1002,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   // ---------------------------------------------------------------- 會後草稿
 
 
+  const askDeps: ProgressAskRouteDeps = { workspace: (c) => workspace(c as unknown as Context<AppEnv>), traceId: (c) => (c as unknown as Context<AppEnv>).get("traceId"), durableObject: (c) => durableObject(c as unknown as Context<AppEnv>), llm: (c) => providersFor((c as unknown as Context<AppEnv>).env).llm, now: deps.now, checkedBody: (c, s) => checkedBody(c as unknown as Context<AppEnv>, s), spendQuota: (c, k) => spendQuota(c as unknown as Context<AppEnv>, k), settleTokenQuota: (c, d, r, a) => settleTokenQuota(c as unknown as Context<AppEnv>, d, r, a), refundTokenQuota: (c, d, r, a) => refundTokenQuota(c as unknown as Context<AppEnv>, d, r, a), jsonResponse };
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft", name: "draft_create" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
@@ -1121,6 +1122,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       await stub.completeMutation(ctx, claimed.claim, result.draftJson);
       finished = true;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      if (result.created) await tryAutoEvaluateProgressAsk(c, draftIdFromJson(result.draftJson), askDeps);
       return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
     } catch (error) {
       // 這次沒有草稿：記號與預扣的額度一起退回，同一個 recording 重送可以重做。
@@ -1463,7 +1465,6 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
-  const askDeps: ProgressAskRouteDeps = { workspace: (c) => workspace(c as unknown as Context<AppEnv>), traceId: (c) => (c as unknown as Context<AppEnv>).get("traceId"), durableObject: (c) => durableObject(c as unknown as Context<AppEnv>), llm: (c) => providersFor((c as unknown as Context<AppEnv>).env).llm, now: deps.now, checkedBody: (c, s) => checkedBody(c as unknown as Context<AppEnv>, s), spendQuota: (c, k) => spendQuota(c as unknown as Context<AppEnv>, k), settleTokenQuota: (c, d, r, a) => settleTokenQuota(c as unknown as Context<AppEnv>, d, r, a), refundTokenQuota: (c, d, r, a) => refundTokenQuota(c as unknown as Context<AppEnv>, d, r, a), jsonResponse };
   registerRoute(app, { method: "GET", path: "/v1/progress-asks", name: "progress_ask_list" }, (c) => handleListProgressAsks(c as unknown as Context<never, string>, askDeps));
   registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/answer", name: "progress_ask_answer" }, (c) => handleAnswerProgressAsk(c as unknown as Context<never, string>, askDeps));
   registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/undo", name: "progress_ask_undo" }, (c) => handleUndoProgressAsk(c as unknown as Context<never, string>, askDeps));
@@ -1580,6 +1581,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await checkedBody(c, AssignDraftSchema);
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
+    await tryAutoEvaluateProgressAsk(c, c.req.param("draftId"), askDeps);
     return jsonResponse(JSON.parse(result), 200);
   });
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/auto-actions/undo", name: "draft_auto_undo" }, async (c) => jsonResponse(JSON.parse(await durableObject(c).undoDraftAutoActions(workspace(c), c.req.param("draftId"), await checkedBody(c, UndoDraftAutoActionsSchema))), 200));
