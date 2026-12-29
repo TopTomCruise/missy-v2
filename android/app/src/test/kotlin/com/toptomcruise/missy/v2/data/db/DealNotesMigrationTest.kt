@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealNote
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.dropCallPrefillColumns
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -46,6 +47,7 @@ class DealNotesMigrationTest {
         driver.execute(null, "ALTER TABLE deal DROP COLUMN last_note_on", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN cloud_state", 0)
         driver.execute(null, "ALTER TABLE deleted_draft DROP COLUMN deletion_kind", 0)
+        driver.dropCallPrefillColumns()
         driver.execute(
             null,
             "INSERT INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending, stage, stage_history_json) " +

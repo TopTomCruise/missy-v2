@@ -501,6 +501,7 @@
         "android:T1Actions.undoDraftProgress",
         "android:T1Actions.undoDraftStage",
         "android:T1Actions.undoDraftExpectedClose",
+        "android:T1Actions.undoCallPrefill",
         "android:T1Actions.applyDraftStage",
         "android:T1Actions.assignDraftTodoDeal",
         "android:DraftAutoActionsController.undoAssignment",
@@ -541,6 +542,8 @@
       "sources": [
         "android:T1Actions.saveContact",
         "android:T1Actions.rememberCallContact",
+        "android:T1Actions.createSeparateCallContact",
+        "android:T1Actions.pickSuggestedCounterpartOption",
         "android:ContactEditorController.save",
         "cloud:POST /v1/contacts"
       ]
@@ -552,6 +555,7 @@
       "sources": [
         "android:T1Actions.saveContact",
         "android:T1Actions.saveCallContactName",
+        "android:T1Actions.confirmDisambiguatedContact",
         "android:T1Actions.storeBackContactEmail",
         "android:ContactEditorController.save",
         "android:ContactCardActions.save",
