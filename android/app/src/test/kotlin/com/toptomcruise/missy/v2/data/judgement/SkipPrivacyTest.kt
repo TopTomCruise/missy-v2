@@ -125,7 +125,7 @@ class SkipPrivacyTest {
 
         val hidden = skippedCalls(v, clock.now, taipei, online = true)
         assertEquals(listOf(other), hidden.calls.map { it.recordingId })
-        assertEquals(1, hidden.rescuableCount)
+        assertEquals(0, hidden.rescuableCount)
         assertEquals(listOf("0912345678"), hidden.rules.map { it.phone })
         assertNotNull(v.callSkips.skipped(short), "隱藏不刪略過紀錄")
         assertNotNull(v.callSkips.skipped(long), "隱藏不刪略過紀錄")

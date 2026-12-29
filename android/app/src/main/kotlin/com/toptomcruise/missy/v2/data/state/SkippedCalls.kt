@@ -50,8 +50,8 @@ data class SkippedCallsUi(
     val nowMs: Long = 0,
     val online: Boolean = true,
 ) {
-    /** 首頁「略過 N 通」只算還救得回來、而且沒被固定略過規則隱藏的一般略過。 */
-    val rescuableCount: Int get() = calls.count { it.audio != SkippedAudio.EXPIRED }
+    /** 首頁「略過 N 通」只算還救得回來、非短通話、而且沒被固定略過規則隱藏的一般略過。 */
+    val rescuableCount: Int get() = calls.count { it.audio != SkippedAudio.EXPIRED && it.reason != SkipReason.SHORT }
 }
 
 /** 「這是私人通話？」提示；不含號碼。 */

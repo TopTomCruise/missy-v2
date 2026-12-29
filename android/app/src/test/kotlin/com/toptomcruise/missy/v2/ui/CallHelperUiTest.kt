@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -212,6 +213,19 @@ class CallHelperUiTest {
         assertTrue("來源順序必須是 電話→LINE 通話→雲端分機→Google Meet：$nodes", nodes == nodes.sorted())
     }
 
+    @Test
+    fun skippedCallsEntryIsAlwaysVisibleAndOpensSkippedListEvenWhenEmpty() {
+        val recorder = Recorder()
+        show(T1StateId.H8, recorder)
+
+        compose.onNodeWithTag("call-helper-skipped").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("call-helper-skipped", useUnmergedTree = true)
+            .let { compose.onAllNodes(hasTextPart("已略過的通話")).assertCountEquals(1) }
+        compose.onNodeWithTag("call-helper-skipped").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("openSkippedCalls"), recorder.calls)
+    }
+
     private fun show(id: T1StateId, actions: Recorder) {
         compose.setContent { T1CatalogApp(id, actions = actions) }
         compose.waitForIdle()
@@ -267,6 +281,10 @@ class CallHelperUiTest {
 
         override fun dismissCallHelperSheet() {
             calls += "dismissCallHelperSheet"
+        }
+
+        override fun openSkippedCalls() {
+            calls += "openSkippedCalls"
         }
     }
 
