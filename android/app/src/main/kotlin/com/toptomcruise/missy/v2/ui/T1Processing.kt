@@ -83,8 +83,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     .fillMaxSize()
                     .missyImeRoom()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MissySpacing.pageGutter)
-                    .padding(bottom = MissySpacing.x24),
+                    .padding(horizontal = MissySpacing.pageGutter),
             ) {
                 if (processing.meetingTitle != null) {
                     Row(
@@ -228,6 +227,8 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                         fill = true,
                     )
                 }
+                // 底部留白放在上面的 if 後面：if 當 lambda 最後一句時，lint 認不出它跟上面那幾顆互斥。
+                Spacer(Modifier.height(MissySpacing.x24))
             }
         }
     }
