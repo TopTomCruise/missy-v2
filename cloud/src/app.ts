@@ -99,10 +99,10 @@ import {
 } from "./ids";
 import type { ClaimHandover } from "./workspace-do";
 import { logDraft, logRequest, type EventJudgementLog, type RouteName } from "./log";
-import { createProviders, setProviderOverride, type Providers } from "./providers/index";
+import { createProviders, llmApiKeyFor, setProviderOverride, type Providers } from "./providers/index";
 import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger } from "./providers/stt";
-import { whitelistedSpecs } from "./providers/zdr";
+import { llmApiKeyName, resolveLlmProvider, whitelistedSpecs } from "./providers/zdr";
 import { asyncDraftContextFromHeaders, termHintsFromHeader } from "./transcriptionRequest";
 import { registerPushDeviceRoute, revokePushDeviceRoute } from "./pushRoute";
 import { legacySegmentUpload } from "./legacySegmentUpload";
@@ -225,9 +225,17 @@ function transcriptionFailureName(failure: TranscriptionFailure): string {
     : "TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE";
 }
 
-function mapSummarizeFailure(failure: LlmFailure): ApiError {
+function activeLlmKeyName(env: Env): string {
+  try {
+    return llmApiKeyName(resolveLlmProvider(env.LLM_PROVIDER));
+  } catch {
+    return "LLM_PROVIDER";
+  }
+}
+
+function mapSummarizeFailure(failure: LlmFailure, env: Env): ApiError {
   if (failure === "model_config") {
-    return new ApiError("internal", "伺服器設定錯誤：OPENKODO_API_KEY 或模型設定有誤", { status: 500 });
+    return new ApiError("internal", `伺服器設定錯誤：${activeLlmKeyName(env)} 或模型設定有誤`, { status: 500 });
   }
   return failure === SummarizeFailure.INPUT_REJECTED
     ? new ApiError("bad_request", "上游拒絕了這份輸入")
@@ -432,11 +440,18 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
   registerRoute(app, { method: "GET", path: "/healthz", name: "health" }, (c) => {
+    let activeLlm: ReturnType<typeof resolveLlmProvider> | null = null;
+    try {
+      activeLlm = resolveLlmProvider(c.env.LLM_PROVIDER);
+    } catch {
+      activeLlm = null;
+    }
     return jsonResponse(
       {
         ok: true,
         providers: whitelistedSpecs().map((spec) => ({
           kind: spec.kind,
+          ...(spec.provider === undefined ? {} : { provider: spec.provider, active: spec.provider === activeLlm }),
           endpoint: spec.endpoint,
           model: spec.model,
           region: spec.region,
@@ -445,7 +460,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
             spec.kind === "stt"
               ? (c.env.SONIOX_API_KEY ?? "").length > 0
               : spec.kind === "llm"
-                ? (c.env.OPENKODO_API_KEY ?? "").length > 0
+                ? (spec.provider !== undefined ? (llmApiKeyFor(c.env, spec.provider) ?? "").length > 0 : false)
                 : (c.env.GEMINI_API_KEY ?? "").length > 0,
         })),
       },
@@ -1095,7 +1110,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       }
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
       actualTokens = drafted.usage?.totalTokens ?? null;
-      if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
+      if (!drafted.ok) throw mapSummarizeFailure(drafted.failure, c.env);
 
       const result = await stub.createDraft(ctx, {
         recordingId, requestedBrandId, requestedDealId, fallbackBrandId,
@@ -1209,7 +1224,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           ...(onProgress === undefined ? {} : { onProgress }),
         });
         actualTokens = understood.usage?.totalTokens ?? null;
-        if (!understood.ok) throw mapSummarizeFailure(understood.failure);
+        if (!understood.ok) throw mapSummarizeFailure(understood.failure, c.env);
         await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
         const response = chatResponse(request.requestId, understood.value);
         chatTiming.markVisible();
@@ -1257,7 +1272,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const failure = plans.find((plan) => typeof plan !== "object");
     if (failure !== undefined) {
       await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
-      throw mapSummarizeFailure(failure);
+      throw mapSummarizeFailure(failure, c.env);
     }
     await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
     const analysis = materializeImport(plans.filter((plan) => typeof plan === "object"));
@@ -1285,7 +1300,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const failed = answers.find((answer) => !answer.ok);
       if (failed !== undefined) {
         await refundTokenQuota(c, day, reserved, actual);
-        throw mapSummarizeFailure(failed.failure);
+        throw mapSummarizeFailure(failed.failure, c.env);
       }
       await settleTokenQuota(c, day, reserved, actual);
       return answers.map((answer) => (answer.ok ? answer.value : []));
@@ -1519,7 +1534,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         context: outcome.context,
       });
       actualTokens = generated.usage?.totalTokens ?? null;
-      if (!generated.ok) throw mapSummarizeFailure(generated.failure);
+      if (!generated.ok) throw mapSummarizeFailure(generated.failure, c.env);
       const createdAtMs = deps.now();
       const suggestionJson = await stub.finishDealUpdate(
         ctx,
@@ -1637,7 +1652,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         ask,
       });
       actualTokens = rewritten.usage?.totalTokens ?? null;
-      if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure);
+      if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure, c.env);
 
       const input = {
         letterId,
@@ -1713,7 +1728,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       });
       actualTokens = parsed.usage?.totalTokens ?? null;
       if (!parsed.ok) {
-        if (parsed.failure === "model_config") throw mapSummarizeFailure(parsed.failure);
+        if (parsed.failure === "model_config") throw mapSummarizeFailure(parsed.failure, c.env);
         throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
       }
       if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {

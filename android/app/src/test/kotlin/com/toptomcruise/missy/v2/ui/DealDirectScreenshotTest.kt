@@ -117,6 +117,8 @@ class DealDirectScreenshotTest {
         for (fontScale in listOf(1f, 1.3f)) {
             scale.floatValue = fontScale
             compose.waitForIdle()
+            compose.onNodeWithTag("progress-section-toggle").performScrollTo().performClick()
+            compose.waitForIdle()
             compose.onNodeWithTag("progress-missy:payment_terms").performScrollTo()
             compose.onNodeWithTag("progress-missy:payment_terms").performClick()
             compose.waitForIdle()

@@ -13,8 +13,14 @@ export type ProviderKind = "stt" | "llm" | "call_judgement" | "profile_audio";
 
 export type ProviderTrust = "zdr" | "owner-accepted-risk";
 
+export type LlmProviderName = "openkodo" | "commandcode";
+
+/** 票 #560：OpenKodo 每週額度 2026-12-29 用完，預設先切到 Command Code；改 `LLM_PROVIDER` 可隨時切回。 */
+export const DEFAULT_LLM_PROVIDER: LlmProviderName = "commandcode";
+
 export interface ZdrSpec {
   readonly kind: ProviderKind;
+  readonly provider?: LlmProviderName;
   readonly endpoint: string;
   readonly model: string;
   readonly region: string;
@@ -33,10 +39,20 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
   },
   {
     kind: "llm",
+    provider: "openkodo",
     endpoint: "https://api.openkodo.ai/v1",
     model: "deepseek-v4.1-flash-1214",
     region: "us",
     // OpenKodo 官方文件：全部模型 0 天（ZDR）、不用於訓練；DeepSeek V4.1 Flash 1214 上游亦列 0 天。
+    trust: "zdr",
+  },
+  {
+    kind: "llm",
+    provider: "commandcode",
+    endpoint: "https://api.commandcode.ai/provider/v1",
+    model: "deepseek/deepseek-v4.1-flash",
+    region: "global",
+    // Command Code：每個請求必帶 x-cmd-zdr: 1（不留存、不訓練，做不到回 422 不轉送別家）。
     trust: "zdr",
   },
   {
@@ -60,6 +76,7 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
 
 export class ZdrEndpoint {
   readonly kind: ProviderKind;
+  readonly provider?: LlmProviderName;
   readonly endpoint: string;
   readonly model: string;
   readonly region: string;
@@ -67,6 +84,7 @@ export class ZdrEndpoint {
 
   private constructor(spec: ZdrSpec) {
     this.kind = spec.kind;
+    if (spec.provider !== undefined) this.provider = spec.provider;
     this.endpoint = spec.endpoint;
     this.model = spec.model;
     this.region = spec.region;
@@ -74,16 +92,39 @@ export class ZdrEndpoint {
   }
 
   static approve(spec: ZdrSpec): ZdrEndpoint {
-    const allowed = ZDR_WHITELIST.some(
+    const match = ZDR_WHITELIST.find(
       (entry) =>
         entry.kind === spec.kind &&
         entry.endpoint === spec.endpoint &&
         entry.model === spec.model &&
         entry.region === spec.region,
     );
-    if (!allowed) throw new Error(`ZDR 白名單沒有 ${spec.kind}：${spec.endpoint}／${spec.model}／${spec.region}`);
-    return new ZdrEndpoint(spec);
+    if (!match) throw new Error(`ZDR 白名單沒有 ${spec.kind}：${spec.endpoint}／${spec.model}／${spec.region}`);
+    return new ZdrEndpoint(match);
   }
+}
+
+export function resolveLlmProvider(raw: string | undefined): LlmProviderName {
+  if (raw === undefined || raw === "") return DEFAULT_LLM_PROVIDER;
+  if (raw === "openkodo" || raw === "commandcode") return raw;
+  throw new Error("LLM_PROVIDER 只能是 openkodo 或 commandcode");
+}
+
+export function llmSpecOf(provider: LlmProviderName): ZdrSpec {
+  const spec = ZDR_WHITELIST.find((entry) => entry.kind === "llm" && entry.provider === provider);
+  if (!spec) throw new Error(`ZDR 白名單缺少 llm 供應商：${provider}`);
+  return spec;
+}
+
+export function llmProviderOf(endpoint: ZdrEndpoint): LlmProviderName {
+  if (endpoint.provider === "commandcode" || endpoint.provider === "openkodo") return endpoint.provider;
+  const match = ZDR_WHITELIST.find((entry) => entry.kind === "llm" && entry.endpoint === endpoint.endpoint);
+  if (match?.provider === "commandcode" || match?.provider === "openkodo") return match.provider;
+  throw new Error(`未知的 LLM 供應商端點：${endpoint.endpoint}`);
+}
+
+export function llmApiKeyName(provider: LlmProviderName): "OPENKODO_API_KEY" | "COMMANDCODE_API_KEY" {
+  return provider === "commandcode" ? "COMMANDCODE_API_KEY" : "OPENKODO_API_KEY";
 }
 
 export function whitelistedSpecs(): readonly ZdrSpec[] {

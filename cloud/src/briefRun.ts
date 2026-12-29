@@ -11,8 +11,7 @@ import { mintTraceId, type WorkspaceId } from "./ids";
 import { logMorningBrief, type MorningBriefEvent } from "./log";
 import type { SqlExecutor } from "./migrations";
 import { claimBriefRun, collectCandidates, storeBrief } from "./morningBrief";
-import { createOpenkodoLlmClient } from "./providers/openkodo";
-import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
+import { createConfiguredLlmClient } from "./providers/index";
 
 export interface BriefStore {
   readonly sql: SqlExecutor;
@@ -33,9 +32,7 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
       return;
     }
 
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) throw new Error("ZDR 白名單缺少 llm endpoint");
-    const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: env.OPENKODO_API_KEY ?? "" });
+    const llm = createConfiguredLlmClient(env);
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const profile = readProfile(sql);
     const reserved = estimateTextTokens(buildBriefUserMessage(today, candidates, profile));

@@ -21,6 +21,8 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = resolve(HERE, "fixtures", "chat-eval.json");
 const CLOUD_ROOT = resolve(HERE, "..");
@@ -494,17 +496,21 @@ export function formatChatEvalMarkdown(records, meta) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const out = argv[0] === "--out" ? argv[1] : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
+  let provider;
+  let apiKey;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const { createServer } = await import("vite");
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const { answerChat } = await server.ssrLoadModule("/src/chatLoop.ts");
     const { chatLookupsOver, runChatLookup } = await server.ssrLoadModule("/src/chatDirectory.ts");
     const { migrate } = await server.ssrLoadModule("/src/migrations.ts");
@@ -516,9 +522,9 @@ async function main() {
     const { DealUpdateStatus } = await generated("deal_update");
     const { FacetEvidenceStatus } = await generated("meddic");
     const fixture = await loadChatEvalFixture();
-    const endpoint = ZdrEndpoint.approve(whitelistedSpecs().find((candidate) => candidate.kind === "llm"));
-    const budget = makeBudgetFetch();
-    await probeCredits(endpoint.endpoint, apiKey.trim(), endpoint.model, budget);
+    const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
+    const budget = makeStopOnLimitFetch({ provider });
+    if (provider === "openkodo") await probeCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
     const makeClient = () => {
       const failureCodes = [];
       let diagnostic = null;
@@ -629,7 +635,7 @@ async function main() {
       Array.from({ length: CONCURRENCY }, async () => {
         while (next < cases.length) {
           if (budget.status().stopReason !== null) break;
-          await probeCredits(endpoint.endpoint, apiKey.trim(), endpoint.model, budget);
+          if (provider === "openkodo") await probeCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
           if (budget.status().stopReason !== null) break;
           const at = next++;
           records[at] = await run(cases[at]);
@@ -640,7 +646,12 @@ async function main() {
       }),
     );
     const credits = budget.status();
-    const markdown = formatChatEvalMarkdown(records.filter(Boolean), { model: endpoint.model, runAtIso: new Date().toISOString(), credits });
+    const ran = records.filter(Boolean);
+    const unrun = markUnrunCases(cases, ran).filter((item) => item.status === "未測");
+    const markdown = [
+      formatChatEvalMarkdown(ran, { model: `${provider} / ${endpoint.model}`, runAtIso: new Date().toISOString(), credits }),
+      ...(unrun.length === 0 ? [] : ["", "## 未測題目", "", ...unrun.map((item) => `- ${item.id}：未測`), ""]),
+    ].join("\n");
     if (out) await writeFile(resolve(process.cwd(), out), markdown, "utf8");
     await saveRecords();
     process.stdout.write(markdown);

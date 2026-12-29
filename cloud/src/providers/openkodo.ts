@@ -20,7 +20,7 @@ import { logModelCall, type ModelCallEndReason, type ModelCallFinishReason, type
 import { finishReasonOf, usageDetailsOf } from "../providerUsage";
 import type { ChatStep, ChatStepMessage, ChatToolCall, DraftCallFailure, DraftRun, BriefClient,
   MailJudgeClient, MeetingPrepClient, LlmClient, LlmFailure, LlmResult } from "./llm";
-import type { ZdrEndpoint } from "./zdr";
+import { llmApiKeyName, llmProviderOf, type ZdrEndpoint } from "./zdr";
 
 /**
  * OpenKodo（OpenAI 相容、`deepseek-v4.1-flash-1214`、reasoning high）。
@@ -232,14 +232,24 @@ interface Prepared<T> {
   readonly judge: (streamed: Extract<StreamAttempt, { readonly ok: true }>) => Outcome<T>;
 }
 
+async function commandCodeSessionId(workspaceId: WorkspaceId | null, traceId: TraceId): Promise<string> {
+  const input = new TextEncoder().encode(`missy-cc-v1\0${workspaceId ?? ""}\0${traceId}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  const hex = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `missy-${hex}`;
+}
+
 export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient & BriefClient & MailJudgeClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
-  if (options.apiKey.length === 0) throw new Error("openkodo client 缺少 OPENKODO_API_KEY");
+  const provider = llmProviderOf(endpoint);
+  const keyName = llmApiKeyName(provider);
+  if (options.apiKey.length === 0) throw new Error(`${provider} client 缺少 ${keyName}`);
   const fetchImpl = options.fetch ?? fetch;
   const base = endpoint.endpoint.replace(/\/$/, "");
-  const headers: Record<string, string> = {
+  const baseHeaders: Record<string, string> = {
     authorization: `Bearer ${options.apiKey}`,
     "content-type": "application/json",
+    ...(provider === "commandcode" ? { "x-cmd-zdr": "1" } : {}),
   };
   const idleTimeoutMs = Math.max(1, options.idleTimeoutMs ?? 30_000);
   const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 240_000);
@@ -249,7 +259,12 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
   const random = options.random ?? randomHex;
 
   /** 一次 SSE 呼叫；送出請求就開始算 idle，headers 到與每個 chunk 都重設，總時間由呼叫端給。 */
-  async function streamOnce(request: Record<string, unknown>, totalMs: number, cancel: AbortSignal): Promise<StreamAttempt> {
+  async function streamOnce(
+    request: Record<string, unknown>,
+    totalMs: number,
+    cancel: AbortSignal,
+    meta: { readonly workspaceId: WorkspaceId | null; readonly traceId: TraceId },
+  ): Promise<StreamAttempt> {
     // 這一輪已經收到的用量。放在 try 外面：串流中途丟錯（error 事件、假 JSON、逾時中止）
     // 也要把它交回去，這正是上一輪漏掉的那個出口。
     const startedAt = Date.now();
@@ -318,6 +333,10 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
       return new Error(message);
     };
     try {
+      const headers: Record<string, string> =
+        provider === "commandcode"
+          ? { ...baseHeaders, "CommandCode-Session-Id": await commandCodeSessionId(meta.workspaceId, meta.traceId) }
+          : baseHeaders;
       const response = await fetchImpl(`${base}/chat/completions`, {
         method: "POST",
         headers,
@@ -557,7 +576,7 @@ export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: Openkodo
 
     async function once(call: number, cancel: AbortSignal): Promise<Outcome<T>> {
       const prepared = prepare(call);
-      const streamed = await streamOnce(prepared.request, remaining(), cancel);
+      const streamed = await streamOnce(prepared.request, remaining(), cancel, meta);
       // 每一次先記帳再判斷結果：內容不合格、串流中途出錯、逾時中止都一樣。
       record(streamed);
       let outcome: Outcome<T>;
