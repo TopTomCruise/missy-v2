@@ -42,41 +42,73 @@ export function resolvedTodoDue(action: TodoAction): {
   return { due: { dueAt: toJson(TimestampSchema, action.dueAt) }, dueState: TodoDueState.FIXED };
 }
 
-const TIME_WORD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)?\s*(?:\d{1,2}|[一二兩三四五六七八九十]{1,3})\s*(?:點|時|:|：)(?:\s*\d{1,2}\s*分?)?/;
-const TIME_PERIOD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)/;
-const ALL_TIME_WORD = new RegExp(TIME_WORD.source, "g");
-const ALL_TIME_PERIOD = new RegExp(TIME_PERIOD.source, "g");
-const CN_DIGITS: Readonly<Record<string, number>> = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const PERIODS = "上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜";
+const TIME_WORD = new RegExp(
+  String.raw`(?<period>${PERIODS})?\s*(?<hour>\d{1,2}|[零一二兩三四五六七八九十]{1,3})\s*(?<sep>點|時|:|：)(?:(?<minute>半|一刻|三刻|(?:\d{1,2}|[零一二兩三四五六七八九十]{1,3})\s*分?))?`,
+);
+const TIME_PERIOD = new RegExp(PERIODS);
+const CN_DIGITS: Readonly<Record<string, number>> = { 零: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
-function hourOf(raw: string): number {
+function numberOf(raw: string): number {
   if (/^\d+$/.test(raw)) return Number(raw);
-  if (raw === "十") return 10;
+  if (raw === "") return Number.NaN;
   if (raw.includes("十")) {
     const [tens = "", ones = ""] = raw.split("十");
     return (tens === "" ? 1 : (CN_DIGITS[tens] ?? 0)) * 10 + (ones === "" ? 0 : (CN_DIGITS[ones] ?? 0));
   }
+  if (raw.startsWith("零")) return CN_DIGITS[raw.slice(1)] ?? 0;
   return CN_DIGITS[raw] ?? Number.NaN;
 }
 
-function timeMinutes(word: string): number | null {
-  const clock = /^(\d{1,2}):(\d{2})$/.exec(word.trim());
-  if (clock !== null) return Number(clock[1]) * 60 + Number(clock[2]);
-  const match = /(上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)?\s*(\d{1,2}|[一二兩三四五六七八九十]{1,3})\s*(?:點|時|:|：)(?:\s*(\d{1,2})\s*分?)?/.exec(word);
+/** 從句子抓時刻與換算分鐘共用同一個 TIME_WORD；抓到的一定是完整時刻。 */
+export function timeMinutes(word: string): number | null {
+  const match = TIME_WORD.exec(word.trim());
   if (match === null) return null;
-  let hour = hourOf(match[2] ?? "");
+  const groups = match.groups ?? {};
+  const period = groups["period"] ?? "";
+  const hour = numberOf(groups["hour"] ?? "");
   if (!Number.isFinite(hour)) return null;
-  const period = match[1] ?? "";
-  if (/下午|傍晚|晚上|夜間/.test(period) && hour < 12) hour += 12;
-  if (period === "中午" && hour < 11) hour += 12;
-  if ((period === "半夜" || period === "凌晨") && hour === 12) hour = 0;
-  if (hour > 23) return null;
-  const minute = Number(match[3] ?? 0);
-  return Number.isFinite(minute) && minute < 60 ? hour * 60 + minute : null;
+  let h = hour;
+  if (/^(下午|傍晚|晚上|夜間)$/.test(period) && h < 12) h += 12;
+  else if (period === "中午" && h < 11) h += 12;
+  else if (/^(半夜|凌晨)$/.test(period) && h === 12) h = 0;
+  if (h > 23) return null;
+  const rawMinute = (groups["minute"] ?? "").trim();
+  let minute = 0;
+  if (rawMinute === "半") minute = 30;
+  else if (rawMinute === "一刻") minute = 15;
+  else if (rawMinute === "三刻") minute = 45;
+  else if (rawMinute !== "") minute = numberOf(rawMinute.replace(/\s*分$/u, "").trim());
+  if (!Number.isFinite(minute) || minute < 0 || minute >= 60) return null;
+  return h * 60 + minute;
+}
+
+function timeSpans(text: string): { word: string; start: number; end: number }[] {
+  const found: { word: string; start: number; end: number }[] = [];
+  const matcher = new RegExp(TIME_WORD.source, "g");
+  for (const match of text.matchAll(matcher)) {
+    const word = match[0].trim();
+    const start = match.index ?? 0;
+    if (word !== "") found.push({ word, start, end: start + match[0].length });
+  }
+  const periods = new RegExp(TIME_PERIOD.source, "g");
+  for (const match of text.matchAll(periods)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (found.some((entry) => start < entry.end && end > entry.start)) continue;
+    found.push({ word: match[0].trim(), start, end });
+  }
+  found.sort((a, b) => a.start - b.start);
+  return found;
+}
+
+export function scanTimeWords(text: string): string[] {
+  return timeSpans(text).map((entry) => entry.word);
 }
 
 /**
  * 票 #521：這一則有新增或改期待辦時，收集整句的時刻＋模型 dueTimeWords（使用者打過的），
- * 去重後扣掉已寫進待辦內容與「幫我盯著」真的用掉的，剩下整則只提醒一次。
+ * 去重、扣掉已寫進待辦內容與「幫我盯著」真的用掉的，都用同一時刻（分鐘）比；時段字維持字串比。
  */
 export function droppedTimeWords(
   said: string,
@@ -84,30 +116,33 @@ export function droppedTimeWords(
   todoContents: readonly string[],
   watchTimes: readonly string[],
 ): string[] {
-  const found: { word: string; start: number; end: number }[] = [];
-  for (const match of said.matchAll(ALL_TIME_WORD)) {
-    const word = match[0].trim();
-    const start = match.index ?? 0;
-    if (word !== "") found.push({ word, start, end: start + match[0].length });
+  const words = [...scanTimeWords(said), ...modelTimes.map((word) => word.trim()).filter((word) => word !== "")];
+  const contentMinutes = new Set<number>();
+  for (const content of todoContents) {
+    for (const word of scanTimeWords(content)) {
+      const minutes = timeMinutes(word);
+      if (minutes !== null) contentMinutes.add(minutes);
+    }
   }
-  for (const match of said.matchAll(ALL_TIME_PERIOD)) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    if (found.some((entry) => start < entry.end && end > entry.start)) continue;
-    found.push({ word: match[0].trim(), start, end });
-  }
-  found.sort((a, b) => a.start - b.start);
-  const words = [...found.map((entry) => entry.word), ...modelTimes.map((word) => word.trim()).filter((word) => word !== "")];
   const contents = todoContents.map((content) => fold(content));
-  const watch = new Set(watchTimes.map(timeMinutes).filter((minutes): minutes is number => minutes !== null));
-  const seen = new Set<string>();
+  const watch = new Set<number>();
+  for (const time of watchTimes) {
+    const minutes = timeMinutes(time);
+    if (minutes !== null) watch.add(minutes);
+  }
+  const seenMinutes = new Set<number>();
+  const seenPeriods = new Set<string>();
   return words.filter((word) => {
-    const key = fold(word);
-    if (key === "" || seen.has(key)) return false;
-    seen.add(key);
-    if (contents.some((content) => content.includes(key))) return false;
     const minutes = timeMinutes(word);
-    return minutes === null || !watch.has(minutes);
+    if (minutes !== null) {
+      if (seenMinutes.has(minutes) || contentMinutes.has(minutes) || watch.has(minutes)) return false;
+      seenMinutes.add(minutes);
+      return true;
+    }
+    const key = fold(word);
+    if (key === "" || seenPeriods.has(key)) return false;
+    seenPeriods.add(key);
+    return !contents.some((content) => content.includes(key));
   });
 }
 

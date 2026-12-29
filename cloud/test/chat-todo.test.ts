@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { buildChatUserMessage } from "../src/chatProtocol";
+import { scanTimeWords, timeMinutes } from "../src/chatTodos";
 import { callTool, finish, scriptedModel, type Seen } from "./chat-model";
 import { call, createDeal, makeApp, tokenFor, uniqueWorkspace } from "./support";
 
@@ -734,5 +735,128 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(r.body.actions).toHaveLength(2);
     const shown = `${r.body.doneReply ?? ""}${r.body.reply ?? ""}${r.body.notes ?? ""}`;
     expect(shown).not.toContain("沒有記到");
+  });
+
+  it("整點提醒用掉三點，三點半的待辦仍要說時刻沒記到", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"watch.create",fields:{brandName:"晴禾選品",kind:"at_time",targetDate:taipeiDue(1),timeOfDay:"15:00",reminderText:"回電"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"明天",dueTimeWords:"下午三點半",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"明天下午三點提醒我回電，另外幫晴禾選品記明天下午三點半寄合約");
+    expect(r.body.actions).toHaveLength(2);
+    expect(r.body.doneReply || r.body.reply || "").toContain("沒有記到");
+  });
+
+  it("三點半已用於提醒，不應說三點沒記到", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"watch.create",fields:{brandName:"晴禾選品",kind:"at_time",targetDate:taipeiDue(1),timeOfDay:"15:30",reminderText:"回電"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"後天",dueDate:taipeiDue(2)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"明天下午三點半提醒我回電，另外幫晴禾選品記後天寄合約");
+    expect(r.body.actions).toHaveLength(2);
+    expect(r.body.doneReply || r.body.reply || "").not.toContain("沒有記到");
+  });
+
+  it("單說三點半只列一次完整時刻", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"明天",dueTimeWords:"下午三點半",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"晴禾選品明天下午三點半寄合約");
+    expect(r.body.actions).toMatchObject([{todoAdd:{text:"寄合約"}}]);
+    const shown = r.body.doneReply || r.body.reply || "";
+    expect(shown.match(/下午三點半/g) ?? []).toHaveLength(1);
+    expect(shown).not.toMatch(/下午三點(?!半)/);
+  });
+
+  it("待辦內容已寫三點半，句子另有三點時三點仍要提醒", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"下午三點半回電",dueWords:"明天",dueTimeWords:"下午三點",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"晴禾選品明天下午三點半回電，另外下午三點提醒我");
+    expect(r.body.actions).toMatchObject([{todoAdd:{text:"下午三點半回電"}}]);
+    const shown = r.body.doneReply || r.body.reply || "";
+    expect(shown).toContain("「下午三點」的時刻沒有記到");
+    expect(shown).not.toContain("「下午三點半」的時刻沒有記到");
+  });
+
+  it("同品牌寄給不同人，另說新增不能被攔下", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"下個月"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約給陳經理",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄合約給林經理",taipeiDue(3));
+    const r = await askDue(model.app,who,"晴禾選品寄合約給林經理改到下個月，另外新增明天寄合約給陳經理",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions ?? []).toMatchObject([{todoAdd:{text:"寄合約給陳經理"}}]);
+  });
+
+  it("找不到原件仍應新增明確指定的另一家另一件事", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t9",dueWords:"明天",dueDate:taipeiDue(1)}},
+      {action:"todo.add",fields:{brandName:"山嵐",text:"回電",dueWords:"後天",dueDate:taipeiDue(2)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品","山嵐");
+    const r = await askDue(model.app,who,"晴禾選品寄合約改到明天，另外新增山嵐後天回電");
+    expect(r.body.actions ?? []).toMatchObject([{todoAdd:{brandId:who.brands[1],text:"回電"}}]);
+  });
+
+  it("同一天兩個時刻都要告知", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"明天",dueDate:taipeiDue(1)}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"回電",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄樣品",taipeiDue(3));
+    const r = await askDue(model.app,who,"寄樣品改到明天上午九點，另外新增晴禾選品明天下午三點回電",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions).toHaveLength(2);
+    expect(r.body.doneReply || r.body.reply).toContain("下午三點");
+  });
+
+  it("時刻擷取與分鐘換算涵蓋所有時段、鐘點與分鐘寫法", () => {
+    const periods = ["", "上午", "早上", "清晨", "凌晨", "中午", "下午", "傍晚", "晚上", "夜間", "半夜"];
+    const hours = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "二十一", "二十二", "二十三"];
+    const minuteForms: readonly (readonly [string, number])[] = [
+      ["", 0], ["半", 30], ["一刻", 15], ["三刻", 45],
+      ["五分", 5], ["十五分", 15], ["四十分", 40], ["五十九分", 59],
+      ["5分", 5], ["15分", 15], ["40分", 40], ["59分", 59],
+      ["十五", 15], ["四十", 40], ["5", 5], ["40", 40],
+    ];
+    const expected = (period: string, hour: number, minute: number): number => {
+      let h = hour;
+      if (/^(下午|傍晚|晚上|夜間)$/.test(period) && h < 12) h += 12;
+      else if (period === "中午" && h < 11) h += 12;
+      else if (/^(半夜|凌晨)$/.test(period) && h === 12) h = 0;
+      return h * 60 + minute;
+    };
+    for (const period of periods) {
+      for (const [index, hourText] of hours.entries()) {
+        for (const [minuteText, minute] of minuteForms) {
+          const word = `${period}${hourText}點${minuteText}`;
+          expect(scanTimeWords(`明天${word}寄合約`), word).toEqual([word]);
+          expect(timeMinutes(word), word).toBe(expected(period, index + 1, minute));
+        }
+      }
+      for (let hour = 1; hour <= 23; hour += 1) {
+        for (const minute of ["00", "05", "15", "30", "45", "59"]) {
+          const word = `${period}${hour}:${minute}`;
+          expect(scanTimeWords(`明天${word}寄合約`), word).toEqual([word]);
+          expect(timeMinutes(word), word).toBe(expected(period, hour, Number(minute)));
+        }
+      }
+    }
+    expect(timeMinutes("下午三點半")).toBe(15 * 60 + 30);
+    expect(timeMinutes("下午三點十五分")).toBe(15 * 60 + 15);
+    expect(timeMinutes("三點一刻")).toBe(3 * 60 + 15);
+    expect(timeMinutes("晚上十點三刻")).toBe(22 * 60 + 45);
   });
 });
