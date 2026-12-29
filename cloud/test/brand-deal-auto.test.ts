@@ -485,6 +485,14 @@ describe("票 #510 退修：同一場多案、改名改回、改選後的相近�
     expect(similar.todos[0]?.dealId ?? "").toBe("");
   });
 
+  it("模型把 new 也填到最上層 dealId（真模型實測）：照 shortName 建新商機、待辦歸進去", async () => {
+    const token = await tokenFor(uniqueWorkspace());
+    const d = await createDraft(appWithPlan({ ...entityNames, dealId: "new", todos: [todoWith("new", "寄加盟報價")] }), token, "rec_top_new", "");
+    expect(await listAllDeals(appWithPlan({}), token)).toHaveLength(1);
+    expect(d.dealId).toBeTruthy();
+    expect(d.todos[0]).toMatchObject({ dealId: d.dealId, state: "TODO_STATE_ADDED" });
+  });
+
   for (const kind of ["brand", "deal"] as const) {
     it(`改名又改回的${kind === "brand" ? "品牌" : "商機"}，自動改過階段後全部復原仍留下`, async () => {
       const w = uniqueWorkspace(), token = await tokenFor(w);

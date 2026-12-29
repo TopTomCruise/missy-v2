@@ -25,6 +25,7 @@ import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action
 import { undoDraftProgressAuto } from "./dealProgress";
 import { undoDraftCloseAuto } from "./dealExpectedClose";
 import { undoDraftStageAuto } from "./dealStageAuto";
+import { NEW_DEAL_REF } from "./entityAutoFacts";
 import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
@@ -110,9 +111,6 @@ export interface PlannedTodo {
   readonly dealFollowsDraft: boolean;
 }
 
-/** 票 #510：模型用它指「這場剛新建的那件商機」，它還沒有 id 可以填。 */
-export const NEW_DEAL_TODO_REF = "new";
-
 export function planCreateTodos(
   draftDealId: string | null,
   validDeals: readonly { readonly dealId: string }[],
@@ -130,7 +128,7 @@ export function planCreateTodos(
     !newDeal.multipleDeals &&
     !todos.some((todo) => todo.dealId !== undefined && todo.dealId !== draftDealId && validIds.has(todo.dealId));
   return todos.map((todo) => {
-    const meansNewDeal = newDeal !== undefined && (todo.dealId === NEW_DEAL_TODO_REF || (todo.dealId === "" && onlyNewDeal));
+    const meansNewDeal = newDeal !== undefined && (todo.dealId === NEW_DEAL_REF || (todo.dealId === "" && onlyNewDeal));
     const explicit = meansNewDeal ? undefined : todo.dealId;
     let target: string | null;
     let follows: boolean;

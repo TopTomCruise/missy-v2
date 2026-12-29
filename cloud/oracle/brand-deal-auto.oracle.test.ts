@@ -69,7 +69,7 @@ const creationInputArb = fc.record({
     brandId: fc.constantFrom("", "brand_a", "brand_b", "brand_evil"),
     suggestedBrandName: nameArb,
     similarBrandIds: fc.array(fc.constantFrom("brand_a", "brand_b", "brand_evil"), { maxLength: 2 }),
-    dealId: fc.constantFrom("", "deal_1", "deal_2", "deal_evil"),
+    dealId: fc.constantFrom("", "new", "deal_1", "deal_2", "deal_evil"),
     suggestedDealShortName: nameArb,
     similarDealIds: fc.array(fc.constantFrom("deal_1", "deal_2", "deal_evil"), { maxLength: 2 }),
   }),
@@ -157,7 +157,7 @@ function checkCreationInvariants(input: CreationInput, plan: AutoEntityPlan): st
 }
 
 const CREATE_LAW =
-  "For every 業務或非業務草稿與任何模型建議：非業務不建不配對；泛稱或空白名稱不建；與既有品牌／商機相近（含公司尾綴、包含、短編輯距離或模型指出）不建並只列本帳號既有候選；品牌未確定時不建商機；只接受本帳號與本品牌的既有 id。";
+  "For every 業務或非業務草稿與任何模型建議：非業務不建不配對；泛稱或空白名稱不建；與既有品牌／商機相近（含公司尾綴、包含、短編輯距離或模型指出）不建並只列本帳號既有候選；品牌未確定時不建商機；只接受本帳號與本品牌的既有 id；整場 dealId 填 new 與留空同義。";
 
 oracleProperty<CreationInput, null>({
   id: "brand-deal-auto.creation-safety",
@@ -172,10 +172,15 @@ oracleProperty<CreationInput, null>({
   },
   driver(input, observe) {
     observe("plan", planAutoEntityCreation(input));
+    observe("blankDealId", planAutoEntityCreation(
+      input.model.dealId === "new" ? { ...input, model: { ...input.model, dealId: "" } } : input,
+    ));
   },
   check(input, trace) {
     const plan = observed(trace, "plan") as AutoEntityPlan;
-    const problem = checkCreationInvariants(input, plan);
+    const blank = observed(trace, "blankDealId") as AutoEntityPlan;
+    const problem = checkCreationInvariants(input, plan) ??
+      (JSON.stringify(plan) === JSON.stringify(blank) ? null : "整場 dealId 填 new 時，結果要跟留空一樣");
     return problem === null ? pass : (differs("plan", CREATE_LAW, plan, null, problem) ?? pass);
   },
 });

@@ -47,6 +47,9 @@ export interface AutoEntityPlan {
   readonly similarDealIds: readonly string[];
 }
 
+/** 模型用它指「這場的新商機」，它還沒有 id 可以填（待辦的 dealId；真模型也會填到整場的 dealId）。 */
+export const NEW_DEAL_REF = "new";
+
 const GENERIC_SHARED = new Set([
   "未命名",
   "未知",
@@ -370,7 +373,7 @@ export function planAutoEntityCreation(input: {
 
   if (brand.kind === "existing" && brand.source === "human" && input.requestedDealId !== null && dealIds.has(input.requestedDealId)) {
     deal = { kind: "existing", dealId: input.requestedDealId, source: "human" };
-  } else if (typeof input.model.dealId === "string" && input.model.dealId.length > 0) {
+  } else if (typeof input.model.dealId === "string" && input.model.dealId.length > 0 && input.model.dealId !== NEW_DEAL_REF) {
     if (brand.kind === "existing" && dealIds.has(input.model.dealId)) {
       deal = { kind: "existing", dealId: input.model.dealId, source: "model" };
     } else {

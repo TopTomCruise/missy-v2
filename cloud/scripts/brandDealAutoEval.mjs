@@ -6,6 +6,7 @@
  * - 正式決策路徑：materializeDraftPlanWithDiagnostics() + planAutoEntityCreation()。
  * - 金鑰只從環境變數 OPENKODO_API_KEY 讀；不印出、不寫檔、不放命令列參數。
  * - 一次只送一個請求、遇 429 立刻停、用掉四分之一額度立刻停。
+ * - `--only id1,id2` 只跑指定題目（改到哪些就跑哪些）。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -343,12 +344,14 @@ function scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreate
 async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
   const probeOnly = argv.includes("--probe");
+  const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
   const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
     process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
+  if (only !== null) fixture.cases = fixture.cases.filter((item) => only.includes(item.id));
   const { createServer } = await import("vite");
   const server = await createServer({
     root: CLOUD_ROOT,
@@ -427,6 +430,16 @@ async function main(argv) {
       }
       results.push({
         ...scoreCase(item, materialized.plan, brands, deals, planAutoEntityCreation, planCreateTodos),
+        // 模型原始回的歸屬欄位：分數不對時看得出是模型沒填，還是雲端沒收。
+        model_fields: {
+          brandId: parsed.brandId,
+          brandName: parsed.brandName,
+          dealId: parsed.dealId,
+          shortName: parsed.shortName,
+          similarDealIds: parsed.similarDealIds,
+          multipleDeals: parsed.multipleDeals,
+          todoDealIds: Array.isArray(parsed.todos) ? parsed.todos.map((todo) => todo?.dealId) : [],
+        },
         elapsed_ms: elapsedMs,
         tokens: response.usage?.total_tokens ?? 0,
       });
