@@ -41,6 +41,7 @@ import { contextFrom, preSessionContextFrom, renewSessionToken, requireBearerTok
 import { buildImportUserMessage, checkImportRows, importBatches, importSystem, materializeImport } from "./brandImport";
 import { buildOpportunityUserMessage, checkOpportunityRequest, OPPORTUNITY_SYSTEM, runOpportunitySelection } from "./importOpportunities";
 import { handleMeetingPrep } from "./meetingPrepRoute";
+import { handleAnswerProgressAsk, handleEvaluateDraftProgressAsk, handleListProgressAsks, handleUndoProgressAsk, type ProgressAskRouteDeps } from "./progressAskRoute";
 import { checkBody, openBody, parseMessage, parseObject, readText, type CheckedBody } from "./body";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { answerChat } from "./chatLoop";
@@ -1461,6 +1462,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const result = await durableObject(c).dismissStageSuggestion(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
+
+  const askDeps: ProgressAskRouteDeps = { workspace: (c) => workspace(c as unknown as Context<AppEnv>), traceId: (c) => (c as unknown as Context<AppEnv>).get("traceId"), durableObject: (c) => durableObject(c as unknown as Context<AppEnv>), llm: (c) => providersFor((c as unknown as Context<AppEnv>).env).llm, now: deps.now, checkedBody: (c, s) => checkedBody(c as unknown as Context<AppEnv>, s), spendQuota: (c, k) => spendQuota(c as unknown as Context<AppEnv>, k), settleTokenQuota: (c, d, r, a) => settleTokenQuota(c as unknown as Context<AppEnv>, d, r, a), refundTokenQuota: (c, d, r, a) => refundTokenQuota(c as unknown as Context<AppEnv>, d, r, a), jsonResponse };
+  registerRoute(app, { method: "GET", path: "/v1/progress-asks", name: "progress_ask_list" }, (c) => handleListProgressAsks(c as unknown as Context<never, string>, askDeps));
+  registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/answer", name: "progress_ask_answer" }, (c) => handleAnswerProgressAsk(c as unknown as Context<never, string>, askDeps));
+  registerRoute(app, { method: "POST", path: "/v1/progress-asks/:questionId/undo", name: "progress_ask_undo" }, (c) => handleUndoProgressAsk(c as unknown as Context<never, string>, askDeps));
+  registerRoute(app, { method: "POST", path: "/v1/progress-asks/evaluate-draft", name: "progress_ask_evaluate" }, (c) => handleEvaluateDraftProgressAsk(c as unknown as Context<never, string>, askDeps));
 
   /** 往來紀錄（票 #396）：新增、修改、刪除都只走連網。 */
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/notes", name: "deal_note_create" }, async (c) => {

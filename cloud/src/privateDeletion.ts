@@ -8,6 +8,7 @@ import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
 import { forgetDraftQuotes } from "./dealExpectedClose";
 import { forgetDraftProgress } from "./dealProgress";
 import { forgetDraftStage } from "./dealStageAuto";
+import { forgetDraftProgressAsks } from "./progressAsk";
 import { forgetBrandBrief } from "./morningBrief";
 import { ApiError } from "./errors";
 import { isSafeIdPart } from "./ids";
@@ -35,6 +36,7 @@ export const DRAFT_ID_TABLES: Readonly<Record<string, "delete" | "keep">> = {
   draft_auto_deal: "delete", // 票 #510：這場自動新建商機的事實紀錄
   draft_similar_candidate: "delete", // 票 #510：這場名稱相近的既有品牌／商機候選
   deal_stage_change: "keep", // 階段紀錄只增不改；自動改的那一列復原時刪，私人刪除只清原句與出處
+  progress_ask: "keep", // 票 #543：未回答的刪除，已回答的只清原句（保留復原紀錄）
   transcription_job: "delete", // 票 #486：非同步轉錄工作列記了 draft_id，草稿刪除時一起清
 };
 
@@ -154,6 +156,7 @@ function deleteRecordingDraft(sql: SqlExecutor, recordingId: string, scope: Dele
   forgetDraftQuotes(sql, draftId, assignedDealId);
   forgetDraftProgress(sql, draftId, assignedDealId); // 回執裡的建議要在下面整張刪回執之前拿掉
   forgetDraftStage(sql, draftId, assignedDealId);
+  forgetDraftProgressAsks(sql, draftId);
 
   for (const [table, decision] of Object.entries(DRAFT_ID_TABLES)) {
     if (decision === "delete") sql.exec(`DELETE FROM ${table} WHERE draft_id = ?`, draftId);

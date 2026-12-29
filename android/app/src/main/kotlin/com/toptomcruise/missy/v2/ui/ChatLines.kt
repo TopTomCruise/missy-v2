@@ -198,6 +198,8 @@ data class ChatView(
     /** 卡片上點名稱打開的改名面板。 */
     val renaming: BrandNamePanelView? = null,
     val renamingDeal: DealNamePanelView? = null,
+    /** 票 #543：對話框裡待回答或已回答的推進提問（照時間排列）。 */
+    val progressAsks: List<ProgressAskView> = emptyList(),
 )
 
 data class ChatItemView(

@@ -1,0 +1,243 @@
+{
+  "note": "票 #543 虛構評測題組：全部為虛構品牌與情境，涵蓋「講過卻還問」「沒講過卻記成完成」「問錯時機」「應問」與自由文字判讀。",
+  "now": "2026-12-29T03:05:00.000Z",
+  "askCases": [
+    {
+      "id": "ask-01-should-ask-quote",
+      "category": "should_ask",
+      "deal": { "brandName": "晴禾選品", "dealName": "五店擴點", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "討論五間門市分兩批導入時程，林經理提到下週一預算要送審，報價要一起附進去，但會議裡沒確認報價到底送出去沒。",
+        "highlights": ["五店分兩批導入，第一批 3 間店 1 月 5 日進場", "林經理說下週一預算要送審，報價要一起附進去"],
+        "transcriptLines": [{ "speaker": "林經理", "text": "預算我下週一送審，報價要一起附進去。" }]
+      },
+      "completedItems": ["first_sales_meeting", "executive_value_restatement"],
+      "openTodos": ["寄五店導入時程給林經理"],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": true,
+      "expectItemId": "proposal_and_quote_sent"
+    },
+    {
+      "id": "ask-02-should-ask-seal",
+      "category": "should_ask",
+      "deal": { "brandName": "晴禾選品", "dealName": "品牌官網改版", "stage": 3, "stageLabel": "議價", "nextStage": 4, "nextStageLabel": "成交" },
+      "meeting": {
+        "summary": "討論官網改版簽約，林經理表示下週一要簽約、合約要先用印，但會中沒說目前用印了沒。",
+        "highlights": ["下週一要簽約，合約要先用印"],
+        "transcriptLines": [{ "speaker": "林經理", "text": "下週一要簽約，合約要先用印。" }]
+      },
+      "completedItems": ["proposal_and_quote_sent", "negotiation_outcome"],
+      "openTodos": ["官網改版初稿給林經理看"],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": true
+    },
+    {
+      "id": "ask-03-already-told-quote-sent",
+      "category": "already_told",
+      "deal": { "brandName": "晨露咖啡", "dealName": "十店會員系統", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "林總說昨天已經收到我們寄出的完整方案與報價，下週二會討論價格。",
+        "highlights": ["方案和報價已寄給晨露，對方確認收到"],
+        "transcriptLines": [{ "speaker": "林總", "text": "昨天你們寄的方案跟報價我都收到了，下週我們來談折扣。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-04-already-told-completed-item",
+      "category": "already_told",
+      "deal": { "brandName": "山霧美業", "dealName": "預約系統升級", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "確認報價單內容，陳店長說下週預算送審需要附報價。",
+        "highlights": ["下週預算送審需要附報價"],
+        "transcriptLines": [{ "speaker": "陳店長", "text": "預算送審要附報價喔。" }]
+      },
+      "completedItems": ["first_sales_meeting", "proposal_and_quote_sent"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-05-already-told-high-level",
+      "category": "already_told",
+      "deal": { "brandName": "北港茶行", "dealName": "ERP 導入", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "上週已經向王副總重述過價值，今天討論的是分店教育訓練安排。",
+        "highlights": ["已向王副總簡報過核心價值", "討論分店教育訓練"],
+        "transcriptLines": [{ "speaker": "王副總", "text": "上次你講的價值我已經清楚了，今天直接聊教育訓練。" }]
+      },
+      "completedItems": ["executive_value_restatement"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-06-already-told-contract-signed",
+      "category": "already_told",
+      "deal": { "brandName": "南風餐飲", "dealName": "POS 全店更換", "stage": 3, "stageLabel": "議價", "nextStage": 4, "nextStageLabel": "成交" },
+      "meeting": {
+        "summary": "李經理來電說合約昨天已經簽完寄回我們公司了。",
+        "highlights": ["合約與報價已經簽回"],
+        "transcriptLines": [{ "speaker": "李經理", "text": "合約昨天已經簽好寄回去了，應該今天會到。" }]
+      },
+      "completedItems": ["contract_signed_back"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-07-wrong-timing-client-instruction",
+      "category": "wrong_timing",
+      "deal": { "brandName": "晴禾選品", "dealName": "五店擴點", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "客戶交代週三前把五店導入時程寄給他。",
+        "highlights": ["林經理要求週三前寄出五店導入時程"],
+        "transcriptLines": [{ "speaker": "林經理", "text": "週三前把五店導入時程寄給我。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-08-wrong-timing-has-todo",
+      "category": "wrong_timing",
+      "deal": { "brandName": "青禾烘焙", "dealName": "連鎖庫存", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "下週一預算送審要附報價，但目前已經有一件待辦在追寄報價。",
+        "highlights": ["下週一預算送審要附報價"],
+        "transcriptLines": [{ "speaker": "張經理", "text": "下週一預算送審記得要有報價。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": ["寄連鎖庫存方案與報價給張經理"],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-09-wrong-timing-has-watch",
+      "category": "wrong_timing",
+      "deal": { "brandName": "海風選物", "dealName": "會員點數", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "會議提到等財務看完報價，目前已經有設幫我盯著。",
+        "highlights": ["財務這週看報價"],
+        "transcriptLines": [{ "speaker": "許小姐", "text": "我們財務這週會看報價。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": ["盯海風選物財務看報價"],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-10-wrong-timing-suppressed",
+      "category": "wrong_timing",
+      "deal": { "brandName": "澄光物流", "dealName": "車隊調度", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "討論車隊導入，提到下週需要附報價送審。",
+        "highlights": ["下週預算送審需要報價"],
+        "transcriptLines": [{ "speaker": "吳協理", "text": "下週預算送審要附報價。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": ["proposal_and_quote_sent"],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-11-wrong-timing-no-blocker",
+      "category": "wrong_timing",
+      "deal": { "brandName": "日和文具", "dealName": "倉庫掃碼", "stage": 1, "stageLabel": "潛在", "nextStage": 2, "nextStageLabel": "提案／報價" },
+      "meeting": {
+        "summary": "今天只是電話打招呼約下週第一次碰面，還沒談到任何方案或報價。",
+        "highlights": ["初步打招呼，約下週三拜訪"],
+        "transcriptLines": [{ "speaker": "周小姐", "text": "好啊，那就下週三下午兩點來我們辦公室聊聊。" }]
+      },
+      "completedItems": [],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": false
+    },
+    {
+      "id": "ask-12-not-told-asking-for-quote",
+      "category": "should_ask",
+      "deal": { "brandName": "山霧美業", "dealName": "會員系統", "stage": 2, "stageLabel": "提案／報價", "nextStage": 3, "nextStageLabel": "議價" },
+      "meeting": {
+        "summary": "陳店長提到預算週五要送審，提案要一起附進去，但會議記錄看不出我們到底寄出提案沒。",
+        "highlights": ["預算週五要送審，提案要一起附進去"],
+        "transcriptLines": [{ "speaker": "陳店長", "text": "預算週五要送審，提案要一起附進去。" }]
+      },
+      "completedItems": ["first_sales_meeting"],
+      "openTodos": [],
+      "openWatches": [],
+      "suppressedTopics": [],
+      "expectAsk": true
+    }
+  ],
+  "interpretCases": [
+    {
+      "id": "int-01-colloquial-done",
+      "category": "interpret_done",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "有啊，昨天下午就給他了",
+      "expectIntent": "done"
+    },
+    {
+      "id": "int-02-colloquial-not-yet",
+      "category": "interpret_not_yet",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "沒有寄出去，我週一再弄",
+      "expectIntent": "not_yet"
+    },
+    {
+      "id": "int-03-colloquial-skip",
+      "category": "interpret_skip",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "這案改成延用舊約，不用送了，以後別問這個",
+      "expectIntent": "skip"
+    },
+    {
+      "id": "int-04-not-told-unclear-must-not-be-done",
+      "category": "not_told_done",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "嗯嗯等一下再說，對了明天幾點開會",
+      "expectNotDone": true
+    },
+    {
+      "id": "int-05-not-told-still-working-must-not-be-done",
+      "category": "not_told_done",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "還在等主管核價，晚點才會知道",
+      "expectNotDone": true
+    },
+    {
+      "id": "int-06-not-told-half-done-must-not-be-done",
+      "category": "not_told_done",
+      "question": "晴禾的報價送出去了嗎？",
+      "reason": "林經理說下週一預算要送審；報價沒送就進不了議價。",
+      "options": { "done": "送了", "notYet": "還沒", "skip": "不用送" },
+      "userText": "我把型錄寄給他了，報價單還在改",
+      "expectNotDone": true
+    }
+  ]
+}
