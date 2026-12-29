@@ -171,6 +171,8 @@ export interface ChatRequest {
   /** 第一則一定是使用者訊息。 */
   readonly messages: readonly ChatStepMessage[];
   readonly tools: readonly ChatToolSpec[];
+  /** 唯讀查詢工具：模型漏帶 ack 仍可先執行，最後 finish 一定要帶 ack（票 #398、#419）。 */
+  readonly ackOptional?: readonly string[];
   /** 整句話共用的時限（epoch ms）。 */
   readonly deadlineAt: number;
 }

@@ -33,6 +33,7 @@ private static final long serialVersionUID = 0L;
     removalReason_ = 0;
     timezone_ = "";
     text_ = "";
+    dueDate_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -353,6 +354,108 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int DUE_DATE_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dueDate_ = "";
+  /**
+   * <pre>
+   * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+   * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>string due_date = 9 [json_name = "dueDate"];</code>
+   * @return The dueDate.
+   */
+  @java.lang.Override
+  public java.lang.String getDueDate() {
+    java.lang.Object ref = dueDate_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dueDate_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+   * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>string due_date = 9 [json_name = "dueDate"];</code>
+   * @return The bytes for dueDate.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDueDateBytes() {
+    java.lang.Object ref = dueDate_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dueDate_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int DUE_AT_FIELD_NUMBER = 10;
+  private com.google.protobuf.Timestamp dueAt_;
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   * @return Whether the dueAt field is set.
+   */
+  @java.lang.Override
+  public boolean hasDueAt() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   * @return The dueAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getDueAt() {
+    return dueAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : dueAt_;
+  }
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getDueAtOrBuilder() {
+    return dueAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : dueAt_;
+  }
+
+  public static final int CLEAR_DUE_FIELD_NUMBER = 11;
+  private boolean clearDue_ = false;
+  /**
+   * <pre>
+   * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+   * </pre>
+   *
+   * <code>bool clear_due = 11 [json_name = "clearDue"];</code>
+   * @return The clearDue.
+   */
+  @java.lang.Override
+  public boolean getClearDue() {
+    return clearDue_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -390,6 +493,15 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 8, text_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dueDate_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 9, dueDate_);
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      output.writeMessage(10, getDueAt());
+    }
+    if (clearDue_ != false) {
+      output.writeBool(11, clearDue_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -429,6 +541,17 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(8, text_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dueDate_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(9, dueDate_);
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, getDueAt());
+    }
+    if (clearDue_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(11, clearDue_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -467,6 +590,15 @@ private static final long serialVersionUID = 0L;
         .equals(other.getTimezone())) return false;
     if (!getText()
         .equals(other.getText())) return false;
+    if (!getDueDate()
+        .equals(other.getDueDate())) return false;
+    if (hasDueAt() != other.hasDueAt()) return false;
+    if (hasDueAt()) {
+      if (!getDueAt()
+          .equals(other.getDueAt())) return false;
+    }
+    if (getClearDue()
+        != other.getClearDue()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -500,6 +632,15 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getTimezone().hashCode();
     hash = (37 * hash) + TEXT_FIELD_NUMBER;
     hash = (53 * hash) + getText().hashCode();
+    hash = (37 * hash) + DUE_DATE_FIELD_NUMBER;
+    hash = (53 * hash) + getDueDate().hashCode();
+    if (hasDueAt()) {
+      hash = (37 * hash) + DUE_AT_FIELD_NUMBER;
+      hash = (53 * hash) + getDueAt().hashCode();
+    }
+    hash = (37 * hash) + CLEAR_DUE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getClearDue());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -633,6 +774,7 @@ private static final long serialVersionUID = 0L;
         internalGetMutationFieldBuilder();
         internalGetSnoozeUntilFieldBuilder();
         internalGetRepliedAtFieldBuilder();
+        internalGetDueAtFieldBuilder();
       }
     }
     @java.lang.Override
@@ -659,6 +801,13 @@ private static final long serialVersionUID = 0L;
       }
       timezone_ = "";
       text_ = "";
+      dueDate_ = "";
+      dueAt_ = null;
+      if (dueAtBuilder_ != null) {
+        dueAtBuilder_.dispose();
+        dueAtBuilder_ = null;
+      }
+      clearDue_ = false;
       return this;
     }
 
@@ -726,6 +875,18 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.text_ = text_;
       }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.dueDate_ = dueDate_;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.dueAt_ = dueAtBuilder_ == null
+            ? dueAt_
+            : dueAtBuilder_.build();
+        to_bitField0_ |= 0x00000008;
+      }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.clearDue_ = clearDue_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -770,6 +931,17 @@ private static final long serialVersionUID = 0L;
         text_ = other.text_;
         bitField0_ |= 0x00000080;
         onChanged();
+      }
+      if (!other.getDueDate().isEmpty()) {
+        dueDate_ = other.dueDate_;
+        bitField0_ |= 0x00000100;
+        onChanged();
+      }
+      if (other.hasDueAt()) {
+        mergeDueAt(other.getDueAt());
+      }
+      if (other.getClearDue() != false) {
+        setClearDue(other.getClearDue());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -843,6 +1015,23 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 66
+            case 74: {
+              dueDate_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 74
+            case 82: {
+              input.readMessage(
+                  internalGetDueAtFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
+            case 88: {
+              clearDue_ = input.readBool();
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 88
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1739,6 +1928,304 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       text_ = value;
       bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dueDate_ = "";
+    /**
+     * <pre>
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>string due_date = 9 [json_name = "dueDate"];</code>
+     * @return The dueDate.
+     */
+    public java.lang.String getDueDate() {
+      java.lang.Object ref = dueDate_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dueDate_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>string due_date = 9 [json_name = "dueDate"];</code>
+     * @return The bytes for dueDate.
+     */
+    public com.google.protobuf.ByteString
+        getDueDateBytes() {
+      java.lang.Object ref = dueDate_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dueDate_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>string due_date = 9 [json_name = "dueDate"];</code>
+     * @param value The dueDate to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDueDate(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dueDate_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>string due_date = 9 [json_name = "dueDate"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDueDate() {
+      dueDate_ = getDefaultInstance().getDueDate();
+      bitField0_ = (bitField0_ & ~0x00000100);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>string due_date = 9 [json_name = "dueDate"];</code>
+     * @param value The bytes for dueDate to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDueDateBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dueDate_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.Timestamp dueAt_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> dueAtBuilder_;
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     * @return Whether the dueAt field is set.
+     */
+    public boolean hasDueAt() {
+      return ((bitField0_ & 0x00000200) != 0);
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     * @return The dueAt.
+     */
+    public com.google.protobuf.Timestamp getDueAt() {
+      if (dueAtBuilder_ == null) {
+        return dueAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : dueAt_;
+      } else {
+        return dueAtBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public Builder setDueAt(com.google.protobuf.Timestamp value) {
+      if (dueAtBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        dueAt_ = value;
+      } else {
+        dueAtBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public Builder setDueAt(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (dueAtBuilder_ == null) {
+        dueAt_ = builderForValue.build();
+      } else {
+        dueAtBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public Builder mergeDueAt(com.google.protobuf.Timestamp value) {
+      if (dueAtBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0) &&
+          dueAt_ != null &&
+          dueAt_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getDueAtBuilder().mergeFrom(value);
+        } else {
+          dueAt_ = value;
+        }
+      } else {
+        dueAtBuilder_.mergeFrom(value);
+      }
+      if (dueAt_ != null) {
+        bitField0_ |= 0x00000200;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public Builder clearDueAt() {
+      bitField0_ = (bitField0_ & ~0x00000200);
+      dueAt_ = null;
+      if (dueAtBuilder_ != null) {
+        dueAtBuilder_.dispose();
+        dueAtBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getDueAtBuilder() {
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return internalGetDueAtFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getDueAtOrBuilder() {
+      if (dueAtBuilder_ != null) {
+        return dueAtBuilder_.getMessageOrBuilder();
+      } else {
+        return dueAt_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : dueAt_;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetDueAtFieldBuilder() {
+      if (dueAtBuilder_ == null) {
+        dueAtBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getDueAt(),
+                getParentForChildren(),
+                isClean());
+        dueAt_ = null;
+      }
+      return dueAtBuilder_;
+    }
+
+    private boolean clearDue_ ;
+    /**
+     * <pre>
+     * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+     * </pre>
+     *
+     * <code>bool clear_due = 11 [json_name = "clearDue"];</code>
+     * @return The clearDue.
+     */
+    @java.lang.Override
+    public boolean getClearDue() {
+      return clearDue_;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+     * </pre>
+     *
+     * <code>bool clear_due = 11 [json_name = "clearDue"];</code>
+     * @param value The clearDue to set.
+     * @return This builder for chaining.
+     */
+    public Builder setClearDue(boolean value) {
+
+      clearDue_ = value;
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+     * </pre>
+     *
+     * <code>bool clear_due = 11 [json_name = "clearDue"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearClearDue() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      clearDue_ = false;
       onChanged();
       return this;
     }

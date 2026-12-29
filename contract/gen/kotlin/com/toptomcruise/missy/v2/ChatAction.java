@@ -58,6 +58,7 @@ private static final long serialVersionUID = 0L;
     DEAL_CREATE(7),
     TODO_ADD(8),
     WATCH_CREATE(9),
+    TODO_CHANGE_DUE(10),
     FIELDS_NOT_SET(0);
     private final int value;
     private FieldsCase(int value) {
@@ -83,6 +84,7 @@ private static final long serialVersionUID = 0L;
         case 7: return DEAL_CREATE;
         case 8: return TODO_ADD;
         case 9: return WATCH_CREATE;
+        case 10: return TODO_CHANGE_DUE;
         case 0: return FIELDS_NOT_SET;
         default: return null;
       }
@@ -393,6 +395,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.ChatWatchCreate.getDefaultInstance();
   }
 
+  public static final int TODO_CHANGE_DUE_FIELD_NUMBER = 10;
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   * @return Whether the todoChangeDue field is set.
+   */
+  @java.lang.Override
+  public boolean hasTodoChangeDue() {
+    return fieldsCase_ == 10;
+  }
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   * @return The todoChangeDue.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoChangeDue getTodoChangeDue() {
+    if (fieldsCase_ == 10) {
+       return (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder getTodoChangeDueOrBuilder() {
+    if (fieldsCase_ == 10) {
+       return (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_;
+    }
+    return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -433,6 +466,9 @@ private static final long serialVersionUID = 0L;
     }
     if (fieldsCase_ == 9) {
       output.writeMessage(9, (com.toptomcruise.missy.v2.ChatWatchCreate) fields_);
+    }
+    if (fieldsCase_ == 10) {
+      output.writeMessage(10, (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -477,6 +513,10 @@ private static final long serialVersionUID = 0L;
     if (fieldsCase_ == 9) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(9, (com.toptomcruise.missy.v2.ChatWatchCreate) fields_);
+    }
+    if (fieldsCase_ == 10) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -529,6 +569,10 @@ private static final long serialVersionUID = 0L;
         if (!getWatchCreate()
             .equals(other.getWatchCreate())) return false;
         break;
+      case 10:
+        if (!getTodoChangeDue()
+            .equals(other.getTodoChangeDue())) return false;
+        break;
       case 0:
       default:
     }
@@ -577,6 +621,10 @@ private static final long serialVersionUID = 0L;
       case 9:
         hash = (37 * hash) + WATCH_CREATE_FIELD_NUMBER;
         hash = (53 * hash) + getWatchCreate().hashCode();
+        break;
+      case 10:
+        hash = (37 * hash) + TODO_CHANGE_DUE_FIELD_NUMBER;
+        hash = (53 * hash) + getTodoChangeDue().hashCode();
         break;
       case 0:
       default:
@@ -737,6 +785,9 @@ private static final long serialVersionUID = 0L;
       if (watchCreateBuilder_ != null) {
         watchCreateBuilder_.clear();
       }
+      if (todoChangeDueBuilder_ != null) {
+        todoChangeDueBuilder_.clear();
+      }
       fieldsCase_ = 0;
       fields_ = null;
       return this;
@@ -813,6 +864,10 @@ private static final long serialVersionUID = 0L;
           watchCreateBuilder_ != null) {
         result.fields_ = watchCreateBuilder_.build();
       }
+      if (fieldsCase_ == 10 &&
+          todoChangeDueBuilder_ != null) {
+        result.fields_ = todoChangeDueBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -863,6 +918,10 @@ private static final long serialVersionUID = 0L;
         }
         case WATCH_CREATE: {
           mergeWatchCreate(other.getWatchCreate());
+          break;
+        }
+        case TODO_CHANGE_DUE: {
+          mergeTodoChangeDue(other.getTodoChangeDue());
           break;
         }
         case FIELDS_NOT_SET: {
@@ -956,6 +1015,13 @@ private static final long serialVersionUID = 0L;
               fieldsCase_ = 9;
               break;
             } // case 74
+            case 82: {
+              input.readMessage(
+                  internalGetTodoChangeDueFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              fieldsCase_ = 10;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2214,6 +2280,148 @@ private static final long serialVersionUID = 0L;
       fieldsCase_ = 9;
       onChanged();
       return watchCreateBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoChangeDue, com.toptomcruise.missy.v2.ChatTodoChangeDue.Builder, com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder> todoChangeDueBuilder_;
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     * @return Whether the todoChangeDue field is set.
+     */
+    @java.lang.Override
+    public boolean hasTodoChangeDue() {
+      return fieldsCase_ == 10;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     * @return The todoChangeDue.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoChangeDue getTodoChangeDue() {
+      if (todoChangeDueBuilder_ == null) {
+        if (fieldsCase_ == 10) {
+          return (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+      } else {
+        if (fieldsCase_ == 10) {
+          return todoChangeDueBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    public Builder setTodoChangeDue(com.toptomcruise.missy.v2.ChatTodoChangeDue value) {
+      if (todoChangeDueBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        fields_ = value;
+        onChanged();
+      } else {
+        todoChangeDueBuilder_.setMessage(value);
+      }
+      fieldsCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    public Builder setTodoChangeDue(
+        com.toptomcruise.missy.v2.ChatTodoChangeDue.Builder builderForValue) {
+      if (todoChangeDueBuilder_ == null) {
+        fields_ = builderForValue.build();
+        onChanged();
+      } else {
+        todoChangeDueBuilder_.setMessage(builderForValue.build());
+      }
+      fieldsCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    public Builder mergeTodoChangeDue(com.toptomcruise.missy.v2.ChatTodoChangeDue value) {
+      if (todoChangeDueBuilder_ == null) {
+        if (fieldsCase_ == 10 &&
+            fields_ != com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance()) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoChangeDue.newBuilder((com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          fields_ = value;
+        }
+        onChanged();
+      } else {
+        if (fieldsCase_ == 10) {
+          todoChangeDueBuilder_.mergeFrom(value);
+        } else {
+          todoChangeDueBuilder_.setMessage(value);
+        }
+      }
+      fieldsCase_ = 10;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    public Builder clearTodoChangeDue() {
+      if (todoChangeDueBuilder_ == null) {
+        if (fieldsCase_ == 10) {
+          fieldsCase_ = 0;
+          fields_ = null;
+          onChanged();
+        }
+      } else {
+        if (fieldsCase_ == 10) {
+          fieldsCase_ = 0;
+          fields_ = null;
+        }
+        todoChangeDueBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    public com.toptomcruise.missy.v2.ChatTodoChangeDue.Builder getTodoChangeDueBuilder() {
+      return internalGetTodoChangeDueFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder getTodoChangeDueOrBuilder() {
+      if ((fieldsCase_ == 10) && (todoChangeDueBuilder_ != null)) {
+        return todoChangeDueBuilder_.getMessageOrBuilder();
+      } else {
+        if (fieldsCase_ == 10) {
+          return (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_;
+        }
+        return com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.ChatTodoChangeDue, com.toptomcruise.missy.v2.ChatTodoChangeDue.Builder, com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder> 
+        internalGetTodoChangeDueFieldBuilder() {
+      if (todoChangeDueBuilder_ == null) {
+        if (!(fieldsCase_ == 10)) {
+          fields_ = com.toptomcruise.missy.v2.ChatTodoChangeDue.getDefaultInstance();
+        }
+        todoChangeDueBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.ChatTodoChangeDue, com.toptomcruise.missy.v2.ChatTodoChangeDue.Builder, com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder>(
+                (com.toptomcruise.missy.v2.ChatTodoChangeDue) fields_,
+                getParentForChildren(),
+                isClean());
+        fields_ = null;
+      }
+      fieldsCase_ = 10;
+      onChanged();
+      return todoChangeDueBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatAction)

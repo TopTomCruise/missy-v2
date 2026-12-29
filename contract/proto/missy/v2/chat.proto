@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package missy.v2;
 
+import "google/protobuf/timestamp.proto";
 import "missy/v2/watch.proto";
 
 // 按 Missy 打開的對話（票 #374、#419）。POST /v1/chat/turns 只讀：可以查這個帳號的資料，不寫任何業務資料、不存對話內容。
@@ -108,6 +109,25 @@ message ChatTodoAdd {
   bool new_deal = 8; // 這件要順手開一個商機（或已經開了，deal_id 就是它）
 }
 
+// 改既有待辦的期限（票 #521）。模型依查到的資料選定那一件；手機走同一條待辦改期端點。
+message ChatTodoChangeDue {
+  // 要改的那一件；雲端已確認是這個帳號、還沒完成、還沒移除的待辦。
+  string todo_id = 1;
+  // 待辦內容（畫面用；手機沒有那一筆時也看得到是哪一件）。
+  string text = 2;
+  // 新期限日期 YYYY-MM-DD（待辦只存日期；使用者講的時刻在 notes 說沒記到）。
+  string due_date = 3;
+  // 原本的日期 YYYY-MM-DD；原本沒期限是空字串。畫面看得到從哪天改到哪天。
+  string previous_due_date = 4;
+  // 原本的明確時刻；原本只有日期或沒期限就空。
+  google.protobuf.Timestamp previous_due_at = 5;
+  // 對話當下讀到的待辦版號；送出時帶這個，別台剛改過就不蓋掉。
+  int64 base_revision = 6;
+  // 待辦掛的商機與草稿（手機補讀那一筆用，同 ChatCardRef）。
+  string deal_id = 7;
+  string draft_id = 8;
+}
+
 // 開始盯一件事（票 #434）。字取自使用者打過的話與已查到的品牌／商機。
 message ChatWatchCreate {
   oneof brand {
@@ -139,6 +159,7 @@ message ChatAction {
     ChatDealCreate deal_create = 7;
     ChatTodoAdd todo_add = 8;
     ChatWatchCreate watch_create = 9;
+    ChatTodoChangeDue todo_change_due = 10;
   }
 }
 
