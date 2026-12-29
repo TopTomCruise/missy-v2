@@ -216,8 +216,8 @@ class DecisionActionEntryPointRuleTest {
     fun `MEDDIC 的右滑與自訂動作_跟資料層同一個答案`() {
         for (online in listOf(true, false)) {
             network.setOnline(online)
-            seedDraft()
-            presenter.openDraftById(draftId, DraftTab.Meddic)
+            seedDraft(attachPendingToSummaryPoint = false)
+            presenter.openDraftById(draftId, DraftTab.Summary)
             compose.waitUntilAtLeastOneExists(hasTestTag("pending-action-swipe:$pendingId"), 10_000)
             compose.waitForIdle()
 
@@ -229,9 +229,6 @@ class DecisionActionEntryPointRuleTest {
                 availability.confirm,
                 "確認無誤" in labels,
             )
-
-            presenter.openDraftById(draftId, DraftTab.Summary)
-            compose.waitForIdle()
         }
     }
 
@@ -335,7 +332,7 @@ class DecisionActionEntryPointRuleTest {
         compose.waitForIdle()
     }
 
-    private fun seedDraft() {
+    private fun seedDraft(attachPendingToSummaryPoint: Boolean = true) {
         // 上一輪的連網動作只在記憶體：能收回就收回、被拒就放棄，讓下一個情境從乾淨的卡開始。
         editor.onlinePendingAnswerFor(pendingId)?.let {
             if (!repository.undo(it.clientMutationId)) repository.discardRejected(it.clientMutationId)
@@ -370,7 +367,9 @@ class DecisionActionEntryPointRuleTest {
                     points.add(
                         summaryPoint {
                             text = statement
-                            this.pendingId = this@DecisionActionEntryPointRuleTest.pendingId
+                            if (attachPendingToSummaryPoint) {
+                                this.pendingId = this@DecisionActionEntryPointRuleTest.pendingId
+                            }
                             sourceRef = localSourceRef {
                                 deviceId = "dev_test"
                                 recordingId = "rec_$draftId"

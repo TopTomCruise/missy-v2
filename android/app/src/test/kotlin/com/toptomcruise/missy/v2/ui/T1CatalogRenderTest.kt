@@ -140,9 +140,9 @@ class T1CatalogRenderTest {
         T1StateId.D3S -> "你補的"
         T1StateId.D3E -> "確認無誤"
         T1StateId.D4 -> "部分內容"
-        T1StateId.D13 -> "MEDDIC"
+        T1StateId.D13 -> "這場確認了"
         T1StateId.D13F -> "確認無誤"
-        T1StateId.D13N -> "預算決策者"
+        T1StateId.D13N -> "這場確認了"
         T1StateId.D5, T1StateId.D5H -> "整理 POS 欄位對照表寄給林經理"
         T1StateId.D5L -> "已移到稍後"
         T1StateId.D5O -> "送出"
@@ -933,9 +933,9 @@ class T1CatalogRenderTest {
             }
         }
         compose.waitForIdle()
-        val meddic = compose.onNode(hasTextIn("MEDDIC") and isTab()).fetchSemanticsNode().boundsInRoot
+        val summary = compose.onNode(hasTextIn("摘要") and isTab()).fetchSemanticsNode().boundsInRoot
         val todo = compose.onNode(hasTextIn("待辦") and isTab()).fetchSemanticsNode().boundsInRoot
-        assertEquals("分頁列的文字底線應該對齊", todo.bottom, meddic.bottom, 1f)
+        assertEquals("分頁列的文字底線應該對齊", todo.bottom, summary.bottom, 1f)
     }
 
     private fun isTab(): SemanticsMatcher =

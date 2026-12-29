@@ -1352,7 +1352,7 @@ class T15DealJourneyTest {
         clickTag("meddic-source-draft_m")
 
         awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
-        assertEquals(DraftTab.Meddic, presenter.ui.value.tab)
+        assertEquals(DraftTab.Summary, presenter.ui.value.tab)
     }
 
     @Test
@@ -1401,6 +1401,7 @@ class T15DealJourneyTest {
         show()
         presenter.openDraftById("draft_m", DraftTab.Meddic)
         awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
+        clickScrolled("draft-confirmed-facets")
 
         waitForText("已確認")
         waitForText("每店每月省 40 小時")
@@ -1415,7 +1416,8 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
         waitForText("指標一年省三成人力")
 
-        compose.onNode(customAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
+        clickScrolled("pending-open:pending_m")
+        clickScrolled("pending-action:CONFIRM:pending_m")
         compose.waitForIdle()
         clock.now += 4_000
         runBlocking { repository.flushOnlineDecisions() }
@@ -1447,7 +1449,7 @@ class T15DealJourneyTest {
         clickTag("meddic-source-draft_m")
 
         awaitPresenter { presenter.ui.value.draft?.draftId == "draft_m" }
-        assertEquals(DraftTab.Meddic, presenter.ui.value.tab)
+        assertEquals(DraftTab.Summary, presenter.ui.value.tab)
     }
 
     @Test

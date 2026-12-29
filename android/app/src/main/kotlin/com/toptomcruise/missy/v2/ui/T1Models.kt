@@ -255,10 +255,22 @@ enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
+    /** 舊分頁：票 #542 已拿掉，所有舊入口打開都落在 [Summary]。 */
     Meddic("MEDDIC"),
     Todo("待辦"),
     Mail("信稿"),
     Transcript("逐字稿"),
+}
+
+/** 草稿分頁列實際顯示的分頁：拿掉舊 MEDDIC；換手機本機沒逐字稿再拿掉逐字稿。 */
+internal fun visibleDraftTabs(remoteOnly: Boolean): List<DraftTab> =
+    DraftTab.entries.filter { it != DraftTab.Meddic && (it != DraftTab.Transcript || !remoteOnly) }
+
+/** 舊通知、對話出處或商機小蛇卡連到舊分頁時，統一落在摘要。 */
+internal fun resolveDraftTab(tab: DraftTab, remoteOnly: Boolean = false): DraftTab = when {
+    tab == DraftTab.Meddic -> DraftTab.Summary
+    remoteOnly && tab == DraftTab.Transcript -> DraftTab.Summary
+    else -> tab
 }
 
 enum class MailMode { Email, Line }
