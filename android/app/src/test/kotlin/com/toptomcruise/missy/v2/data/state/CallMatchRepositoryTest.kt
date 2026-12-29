@@ -537,12 +537,17 @@ class CallMatchRepositoryTest {
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
         val after = runBlocking { firstNotNullOfDraft(draftId) }
+        // 票 #541 退修 #1：純自動預填不主動送 AssignDraftBrand 蓋掉雲端 SUGGESTED／#508 自動歸屬狀態，停在「Missy 填的」待檢視。
+        assertTrue("未經使用者確認前不應主動送 AssignDraftBrand", api.brandAssignCalls.isEmpty())
         assertTrue(after.callMatch?.awaitingRemember == true)
+        assertNotNull(repository.rememberCallContact(draftId))
+        assertEquals(1, vault.allContacts().size)
+        assertNotNull(repository.confirmSuggestedCallBrand(draftId))
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
         val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(api.brandAssignCalls.last().bodyJson, it) }.build()
         assertEquals(BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND, body.target)
         assertEquals(brandA, body.brandId)
-        assertNotNull(repository.rememberCallContact(draftId))
-        assertEquals(1, vault.allContacts().size)
     }
 
 
