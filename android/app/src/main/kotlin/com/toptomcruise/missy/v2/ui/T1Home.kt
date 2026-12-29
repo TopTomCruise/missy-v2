@@ -692,7 +692,7 @@ private fun HomeDueRow(
         },
         rightBlocked = !due.actions.complete,
         leftBlocked = !due.actions.snooze,
-        onGestureBlocked = { offlineFlash = true },
+        onGestureBlocked = { if (!online) offlineFlash = true },
         rightIcon = Icons.Rounded.Check,
         leftIcon = TodoClockIcon,
         tag = "home-due-swipe:${due.todoId}",

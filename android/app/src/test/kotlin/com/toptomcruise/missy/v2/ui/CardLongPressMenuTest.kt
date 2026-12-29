@@ -339,6 +339,53 @@ class CardLongPressMenuTest {
     }
 
     @Test
+    fun homeDueRowOnlineBlockedSwipeDoesNotFlashOfflineIcon() {
+        val online = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            MissyTheme {
+                HomeScreen(
+                    T1Ui(
+                        home = HomeView(
+                            online = online.value,
+                            dueTodos = listOf(
+                                HomeDueView(
+                                    todoId = "todo_1",
+                                    text = "整理報價單",
+                                    dateLabel = "今天",
+                                    today = true,
+                                    brandName = "山嵐",
+                                    dealName = "年約",
+                                    actions = TodoActionAvailability.None,
+                                ),
+                            ),
+                        ),
+                    ),
+                    object : T1Actions {
+                        override fun todoNudgeSeen(key: String): Boolean = true
+                    },
+                )
+            }
+        }
+        compose.waitForIdle()
+        val offlineIcon = androidx.compose.ui.test.hasContentDescription("沒有網路")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("home-due-swipe:todo_1").performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeBy(150)
+        compose.waitForIdle()
+        assertEquals("有網路時手勢被擋不該閃離線圖示", 0, compose.onAllNodes(offlineIcon).fetchSemanticsNodes().size)
+
+        compose.mainClock.autoAdvance = true
+        online.value = false
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("home-due-swipe:todo_1").performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeBy(150)
+        compose.waitForIdle()
+        assertEquals("沒網路時手勢被擋要閃離線圖示", 1, compose.onAllNodes(offlineIcon).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun briefOpportunityAndSilentRowsHaveNoInlineButtonsAndUseLongPressMenu() {
         val calls = mutableListOf<String>()
         val actions = object : T1Actions {
