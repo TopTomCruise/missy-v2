@@ -70,7 +70,7 @@ internal fun resolveCallBrandDealState(match: CallMatchView, deal: DraftDealView
         bothSuggested -> suggestedBrand.orEmpty()
         else -> ""
     }
-    val brandConfirmed = !hasPendingBrand && confirmedId != null
+    val brandConfirmed = !hasPendingBrand && confirmedId != null && match.suggestedBrandName.isNullOrBlank()
     val brandPending = hasPendingBrand
     // 換品牌還沒收到雲端回覆（或失敗）時，絕不能把新品牌配到舊品牌的商機名稱上。
     val dealMatchesBrand = !hasPendingBrand || (pendingId != null && deal.brandId == pendingId)
@@ -317,7 +317,7 @@ fun CallBrandDealCard(
                         .background(MissyColors.sunken).padding(MissySpacing.x12),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
-                    T1Text(if (match.brandAutoPrefilled) "Missy 填的" else "Missy 建議", MissyType.micro, MissyColors.textSecondary)
+                    T1Text("Missy 建議", MissyType.micro, MissyColors.textSecondary)
                     T1Text(deal.shortName, MissyType.titleRow)
                 }
                 Row(
@@ -330,28 +330,19 @@ fun CallBrandDealCard(
                         onClick = onChangeBrandPicker,
                         modifier = Modifier.weight(1f).testTag("call-change-brand"),
                     )
-                    if (match.brandAutoPrefilled) {
-                        SmallPillButton(
-                            text = "復原",
-                            onClick = { actions.undoCallPrefill(draftId) },
-                            enabled = !autoBusy,
-                            modifier = Modifier.weight(1f).testTag("call-prefill-undo"),
-                        )
-                    } else {
-                        SmallPillButton(
-                            text = "確認",
-                            onClick = {
-                                if (state.brandConfirmed) actions.confirmDeal(draftId)
-                                else actions.confirmSuggestedCallBrand(draftId)
-                            },
-                            filled = true,
-                            enabled = if (state.brandConfirmed) deal.actions.confirm else online,
-                            fill = true,
-                            modifier = Modifier.weight(1f).testTag(
-                                if (state.brandConfirmed) "deal-action:CONFIRM:$draftId" else "call-confirm-brand",
-                            ),
-                        )
-                    }
+                    SmallPillButton(
+                        text = "確認",
+                        onClick = {
+                            if (state.brandConfirmed) actions.confirmDeal(draftId)
+                            else actions.confirmSuggestedCallBrand(draftId)
+                        },
+                        filled = true,
+                        enabled = if (state.brandConfirmed) deal.actions.confirm else online,
+                        fill = true,
+                        modifier = Modifier.weight(1f).testTag(
+                            if (state.brandConfirmed) "deal-action:CONFIRM:$draftId" else "call-confirm-brand",
+                        ),
+                    )
                 }
                 CallBrandDealSync(match, deal, actions, online)
             }

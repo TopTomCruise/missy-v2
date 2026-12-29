@@ -26,6 +26,7 @@ class ContactSyncCoordinator(
     private val isOnline: () -> Boolean,
     private val stillOwnsAccount: () -> Boolean = { true },
     private val heldByRefresh: () -> Set<String> = { emptySet() },
+    private val ignoredCloudIds: () -> Set<String> = { emptySet() },
     private val gate: ContactWriteGate = ContactWriteGate(),
 ) {
     private val _revision = MutableStateFlow(0L)
@@ -58,8 +59,9 @@ class ContactSyncCoordinator(
                 throw cancelled
             } catch (_: Exception) { return false }
             if (!stillOwnsAccount()) return false
+            val ignored = ignoredCloudIds()
             val clouds = list.contactsList
-                .filter { it.state == ContactState.CONTACT_STATE_ACTIVE }
+                .filter { it.state == ContactState.CONTACT_STATE_ACTIVE && it.contactId !in ignored }
                 .map { it.toCloudContact() }
             val merged = gate.unlessWrittenSince(mark) { vault.mergeCloudContacts(clouds, heldByRefresh()) }
             if (merged != null) {

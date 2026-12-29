@@ -113,7 +113,10 @@ class ContactEdits(
                 settled(contactId)
                 ContactEditResult.Written(ContactWriteResult.Existing(outcome.contact))
             }
-            is ContactCreateOutcome.Failed -> ContactEditResult.Failed(outcome.message)
+            is ContactCreateOutcome.Failed -> {
+                flushOrphanDeletes()
+                ContactEditResult.Failed(outcome.message)
+            }
             ContactCreateOutcome.Abandoned -> ContactEditResult.Failed("")
         }
     }
@@ -124,10 +127,63 @@ class ContactEdits(
         localWrite: (String, ContactDraft) -> ContactWriteResult,
     ): ContactWriteResult = vault.queries.transactionWithResult {
         val cloudId = requireNotNull(uploaded.cloudContactId)
+        // 傳到一半時使用者已復原刪除本機列（票 #541）：記下雲端孤兒刪除清單，不要讓 Pull 復活沒電話的同名聯絡人。
+        if (vault.contact(contactId) == null) {
+            recordOrphanDelete(cloudId, uploaded.cloudRevision)
+            return@transactionWithResult ContactWriteResult.NotFound
+        }
         // 回應遺失後 Pull 可能已經另建一列同一個雲端編號：併回使用者原本那一列。
         vault.contactByCloudId(cloudId)?.takeIf { it.id != contactId }?.let { vault.deleteContact(it.id) }
         vault.queries.attachContactCloudId(cloudId, uploaded.cloudRevision, contactId)
         localWrite(contactId, uploaded)
+    }
+
+    /** 傳到一半被刪掉的雲端聯絡人編號（給 Pull 排除，避免刪完之前又被拉回本機）。 */
+    fun orphanDeleteCloudIds(): Set<String> = readOrphanDeletes().keys
+
+    /** 把待刪的雲端孤兒聯絡人清掉；成功或已被刪掉就移除紀錄，失敗留待下次連網重試。 */
+    suspend fun flushOrphanDeletes() {
+        val pending = readOrphanDeletes()
+        if (pending.isEmpty()) return
+        if (!isOnline()) return
+        val client = api ?: return
+        val remaining = pending.toMutableMap()
+        for ((cloudId, rev) in pending) {
+            val req = contactDeletePayload(workspaceId, "cm_orphan_del_$cloudId", cloudId, rev)
+            val done = try {
+                client.deleteContact(req)
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ApiException) {
+                error.status == 404 || error.code == "NOT_FOUND"
+            } catch (_: Exception) {
+                false
+            }
+            if (done) remaining.remove(cloudId)
+        }
+        if (remaining.size != pending.size) writeOrphanDeletes(remaining)
+    }
+
+    private fun recordOrphanDelete(cloudId: String, revision: Long) {
+        val current = readOrphanDeletes().toMutableMap()
+        current[cloudId] = revision
+        writeOrphanDeletes(current)
+    }
+
+    private fun readOrphanDeletes(): Map<String, Long> =
+        vault.setting(ORPHAN_DELETES_KEY)
+            .orEmpty()
+            .split(",")
+            .mapNotNull { entry ->
+                val parts = entry.split(":")
+                if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to (parts[1].toLongOrNull() ?: 1L) else null
+            }
+            .toMap()
+
+    private fun writeOrphanDeletes(map: Map<String, Long>) {
+        if (map.isEmpty()) vault.clearSetting(ORPHAN_DELETES_KEY)
+        else vault.setSetting(ORPHAN_DELETES_KEY, map.entries.joinToString(",") { "${it.key}:${it.value}" })
     }
 
     /**
@@ -158,5 +214,6 @@ class ContactEdits(
 
     companion object {
         const val IDENTITY_REQUIRED = "姓名或 Email 要留一個"
+        private const val ORPHAN_DELETES_KEY = "contact_orphan_deletes"
     }
 }

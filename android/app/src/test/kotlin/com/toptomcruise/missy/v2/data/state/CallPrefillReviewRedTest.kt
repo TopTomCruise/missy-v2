@@ -186,7 +186,7 @@ class CallPrefillReviewRedTest {
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
 
-        val undo = repository.undoCallPrefill(draftId)
+        val undo = runBlocking { repository.undoCallPrefillOnline(draftId) }
         assertTrue(undo.undone)
         assertTrue(undo.clearedBrand)
         assertNull(vault.localCallMatch(stored.recordingId)?.chosenBrandId)
@@ -202,7 +202,7 @@ class CallPrefillReviewRedTest {
         val stored = acceptPhone("hnd_undo_before_flush", "0900-111-333")
         runBlocking { processing.process(stored.recordingId) }
 
-        val undo = repository.undoCallPrefill(draftId)
+        val undo = runBlocking { repository.undoCallPrefillOnline(draftId) }
         assertTrue(undo.undone)
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }

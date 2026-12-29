@@ -409,10 +409,9 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             ) {
                 if (callMatch != null) {
                     val cardState = if (useUnifiedCard && draft.deal != null) resolveCallBrandDealState(callMatch, draft.deal) else null
-                    val dealCardShowsUndo = cardState != null && (
-                        (cardState.step == CallBrandDealStep.Suggested && callMatch.brandAutoPrefilled) ||
-                            (cardState.step == CallBrandDealStep.Confirmed && (draft.deal?.autoAssigned == true || callMatch.canUndoPrefill))
-                        )
+                    val dealCardShowsUndo = cardState != null &&
+                        cardState.step == CallBrandDealStep.Confirmed &&
+                        (draft.deal?.autoAssigned == true || callMatch.canUndoPrefill)
                     CallMatchCard(
                         draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
                         onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) },

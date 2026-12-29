@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAutoUndoScope
 import com.toptomcruise.missy.v2.data.contact.CallPrefillRules
 import com.toptomcruise.missy.v2.data.contact.CallPrefillState
 import com.toptomcruise.missy.v2.data.contact.CallSource
@@ -11,6 +12,8 @@ import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlinx.coroutines.launch
 
 /** 票 #541：復原 Missy 自動預填後的結果。 */
@@ -19,6 +22,56 @@ data class CallPrefillUndoResult(
     val deletedContact: Boolean,
     val keptContact: Boolean,
     val clearedBrand: Boolean,
+    val errorMessage: String? = null,
+)
+
+private val pendingBrandEdits = Collections.synchronizedMap(
+    WeakHashMap<MissyRepository, MutableMap<String, LocalCallMatchRecord>>(),
+)
+
+internal fun MissyRepository.rememberPendingBrandEdit(clientMutationId: String, previous: LocalCallMatchRecord) {
+    synchronized(pendingBrandEdits) {
+        pendingBrandEdits.getOrPut(this) { mutableMapOf() }[clientMutationId] = previous
+    }
+}
+
+internal fun MissyRepository.takePendingBrandEdit(clientMutationId: String): LocalCallMatchRecord? =
+    synchronized(pendingBrandEdits) { pendingBrandEdits[this]?.remove(clientMutationId) }
+
+/** 票 #541：把雲端確認後的新品牌同步到本機配對列；若這通是 Missy 建的聯絡人，一併把舊品牌換成新品牌（保留使用者另外加的品牌）。 */
+internal fun MissyRepository.reconcileCallMatchWithBrand(match: LocalCallMatchRecord, newBrandId: String): LocalCallMatchRecord {
+    val previous = match.chosenBrandId
+    val moved = match.copy(
+        chosenBrandId = newBrandId,
+        brandOverrideFrom = match.brandOverrideFrom ?: previous?.takeIf { it != newBrandId },
+    )
+    var toSync: Contact? = null
+    var updatedMatch = moved
+    if (previous != null && previous != newBrandId && match.rememberedContactId != null && match.contactInitialName != null) {
+        vault.contact(match.rememberedContactId)?.let { contact ->
+            if (previous in contact.brandIds) {
+                val untouched = match.prefillState == CallPrefillState.AUTO_CREATED &&
+                    match.contactInitialHash != null &&
+                    CallPrefillRules.contactSnapshotHash(contact) == match.contactInitialHash
+                val nextBrands = (contact.brandIds - previous + newBrandId).distinct().sorted()
+                val draft = contact.toDraft(brandIds = nextBrands)
+                val saved = (vault.updateContact(contact.id, draft) as? ContactWriteResult.Saved)?.contact ?: contact
+                if (untouched) {
+                    updatedMatch = updatedMatch.copy(contactInitialHash = CallPrefillRules.contactSnapshotHash(saved))
+                }
+                toSync = saved
+            }
+        }
+    }
+    vault.updateLocalCallMatch(updatedMatch)
+    toSync?.let { syncCallContactOnline(it) }
+    return updatedMatch
+}
+
+private fun Contact.toDraft(brandIds: List<String> = this.brandIds): ContactDraft = ContactDraft(
+    name = name, brandIds = brandIds, phone = phone, companyPhone = companyPhone,
+    phoneExtension = phoneExtension, lineName = lineName, email = email,
+    company = company, title = title, taxId = taxId, origin = origin,
 )
 
 /** 票 #541：單一本機交易內決定並寫入預填結果（連點、重送、重開都只會建出一位聯絡人）。 */
@@ -75,20 +128,34 @@ internal fun MissyRepository.applyCallPrefillAtomically(
     return result
 }
 
-/** 票 #541：背景把本機剛自動建立的聯絡人補傳到雲端（直接沿用 ContactEdits.firstUpload，只送雲端欄位，絕不送電話／LINE）。 */
-internal fun MissyRepository.syncAutoCreatedContactIfOnline(contact: Contact) {
+/** 票 #541：背景把本機自動建立／改品牌的聯絡人同步到雲端（直接沿用 ContactEdits.save，只送雲端欄位，絕不送電話／LINE）。 */
+internal fun MissyRepository.syncAutoCreatedContactIfOnline(contact: Contact) = syncCallContactOnline(contact)
+
+internal fun MissyRepository.syncCallContactOnline(contact: Contact) {
     if (!connectivity.isOnlineNow() || cloudApi == null) return
-    scope.launch {
-        val current = vault.contact(contact.id) ?: return@launch
-        if (current.cloudContactId != null || current.name.isBlank()) return@launch
-        val draft = ContactDraft(
-            name = current.name, brandIds = current.brandIds, phone = current.phone,
-            companyPhone = current.companyPhone, phoneExtension = current.phoneExtension,
-            lineName = current.lineName, email = current.email, company = current.company,
-            title = current.title, taxId = current.taxId, origin = current.origin,
-        )
-        runCatching {
-            contactCloud.edits.save(current.id, null, draft, vault::updateContact, uploadIfLocal = true)
+    scope.launch { uploadCallContactNow(contact.id) }
+}
+
+private suspend fun MissyRepository.uploadCallContactNow(contactId: String) {
+    val current = vault.contact(contactId) ?: return
+    if (current.name.isBlank()) return
+    runCatching {
+        contactCloud.edits.save(current.id, null, current.toDraft(), vault::updateContact, uploadIfLocal = true)
+    }
+}
+
+/** 票 #541：連網同步聯絡人前，先清掉傳到一半被復原的雲端孤兒，再補傳先前斷線／逾時沒傳上去的自動聯絡人（避免 Pull 產生無電話副本）。 */
+internal suspend fun MissyRepository.flushPendingAutoContacts() {
+    if (!connectivity.isOnlineNow() || cloudApi == null) return
+    contactCloud.edits.flushOrphanDeletes()
+    val pendingIds = vault.allLocalCallMatches()
+        .filter { it.prefillState != CallPrefillState.USER_UNDONE && it.rememberedContactId != null }
+        .mapNotNull { it.rememberedContactId }
+        .distinct()
+    for (contactId in pendingIds) {
+        val current = vault.contact(contactId) ?: continue
+        if (current.cloudContactId == null && current.name.isNotBlank()) {
+            uploadCallContactNow(contactId)
         }
     }
 }
@@ -164,33 +231,83 @@ fun MissyRepository.createCallContactWithName(draftId: String, rawName: String):
     return created
 }
 
-/** 票 #541：按復原 → 只收回 Missy 建且未改過的聯絡人與自動品牌歸屬，改過的留下，之後重整不再填回。 */
-fun MissyRepository.undoCallPrefill(draftId: String): CallPrefillUndoResult {
-    var deleteTarget: Contact? = null
-    var decision: CallPrefillRules.UndoDecision? = null
+/** 票 #541：按復原 → 只有真正刪掉雲端聯絡人與撤回 #508 自動歸屬後才改本機狀態；沒網路或失敗就照實回報、保留原狀可重試。 */
+suspend fun MissyRepository.undoCallPrefillOnline(draftId: String): CallPrefillUndoResult {
+    val row = vault.draftRow(draftId) ?: return CallPrefillUndoResult(false, false, false, false)
+    val match = vault.localCallMatch(row.recording_id) ?: return CallPrefillUndoResult(false, false, false, false)
+    val draft = vault.draft(draftId)
+    val currentContact = match.rememberedContactId?.let(vault::contact)
+    val plan = CallPrefillRules.planUndo(match, currentContact)
+    val needsCloudDelete = plan.deleteContactId != null && currentContact?.cloudContactId != null
+    val needsCloudAssignUndo = draft != null &&
+        draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
+    if ((needsCloudDelete || needsCloudAssignUndo) && !connectivity.isOnlineNow()) {
+        return CallPrefillUndoResult(false, false, false, false, errorMessage = "沒有網路，連上後才能復原")
+    }
+    if (needsCloudDelete && currentContact != null) {
+        val deleted = runCatching { contactCloud.deletes.now(currentContact) }.getOrDefault(false)
+        if (!deleted) {
+            return CallPrefillUndoResult(false, false, false, false, errorMessage = "沒有移除聯絡人，再試一次")
+        }
+    }
+    if (needsCloudAssignUndo) {
+        val mutId = "call_prefill_undo_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        when (val outcome = undoDraftAutoAction(draftId, DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT, "", mutId)) {
+            is DraftAutoUndoOutcome.Applied -> Unit
+            is DraftAutoUndoOutcome.Conflict ->
+                return CallPrefillUndoResult(false, needsCloudDelete, false, false, errorMessage = "沒有復原：後面已經改過")
+            is DraftAutoUndoOutcome.Failed ->
+                return CallPrefillUndoResult(false, needsCloudDelete, false, false, errorMessage = outcome.message)
+        }
+    }
     vault.transaction {
-        val row = vault.draftRow(draftId) ?: return@transaction
-        val match = vault.localCallMatch(row.recording_id) ?: return@transaction
-        val currentContact = match.rememberedContactId?.let(vault::contact)
-        val plan = CallPrefillRules.planUndo(match, currentContact)
-        decision = plan
-        if (plan.deleteContactId != null) {
-            deleteTarget = currentContact
-            if (currentContact?.cloudContactId == null) vault.deleteContact(plan.deleteContactId)
+        if (plan.deleteContactId != null && currentContact?.cloudContactId == null) {
+            vault.deleteContact(plan.deleteContactId)
         }
         vault.updateLocalCallMatch(plan.updatedMatch)
-    }
-    val d = decision ?: return CallPrefillUndoResult(false, false, false, false)
-    deleteTarget?.takeIf { it.cloudContactId != null }?.let { target ->
-        scope.launch { runCatching { contactCloud.deletes.now(target) } }
     }
     notifyCallPrefillChanged()
     return CallPrefillUndoResult(
         undone = true,
-        deletedContact = d.deleteContactId != null,
-        keptContact = d.keepContact,
-        clearedBrand = d.clearAutoBrand,
+        deletedContact = plan.deleteContactId != null,
+        keptContact = plan.keepContact,
+        clearedBrand = plan.clearAutoBrand,
     )
+}
+
+/** 同步復原入口（僅供未上雲本機聯絡人與無 #508 雲端歸屬時使用；需打雲端且離線／未確認時會照實回 undone=false 不清狀態）。 */
+fun MissyRepository.undoCallPrefill(draftId: String): CallPrefillUndoResult {
+    var result: CallPrefillUndoResult? = null
+    vault.transaction {
+        val row = vault.draftRow(draftId) ?: return@transaction
+        val match = vault.localCallMatch(row.recording_id) ?: return@transaction
+        val draft = vault.draft(draftId)
+        val currentContact = match.rememberedContactId?.let(vault::contact)
+        val plan = CallPrefillRules.planUndo(match, currentContact)
+        val needsCloudDelete = plan.deleteContactId != null && currentContact?.cloudContactId != null
+        val needsCloudAssignUndo = draft != null &&
+            draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
+        if (needsCloudDelete || needsCloudAssignUndo) {
+            result = CallPrefillUndoResult(
+                false, false, false, false,
+                errorMessage = if (!connectivity.isOnlineNow()) "沒有網路，連上後才能復原" else "沒有移除聯絡人，再試一次",
+            )
+            return@transaction
+        }
+        if (plan.deleteContactId != null) {
+            vault.deleteContact(plan.deleteContactId)
+        }
+        vault.updateLocalCallMatch(plan.updatedMatch)
+        result = CallPrefillUndoResult(
+            undone = true,
+            deletedContact = plan.deleteContactId != null,
+            keptContact = plan.keepContact,
+            clearedBrand = plan.clearAutoBrand,
+        )
+    }
+    val out = result ?: return CallPrefillUndoResult(false, false, false, false)
+    if (out.undone) notifyCallPrefillChanged()
+    return out
 }
 
 internal fun MissyRepository.isPersonalCall(recordingId: String): Boolean =
@@ -199,11 +316,6 @@ internal fun MissyRepository.isPersonalCall(recordingId: String): Boolean =
 internal fun shouldSkipCallReconcile(match: LocalCallMatchRecord, draft: Draft): Boolean =
     match.prefillState == CallPrefillState.USER_UNDONE &&
         draft.autoAssignmentState == com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED
-
-internal fun MissyRepository.dealIdToKeepForPrefill(match: LocalCallMatchRecord, draft: Draft, chosen: String): String =
-    if (match.brandAutoPrefilled && draft.brandId == chosen &&
-        draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED
-    ) draft.dealId else ""
 
 internal fun MissyRepository.buildCallMatchUi(
     recordingId: String,

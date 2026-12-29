@@ -30,7 +30,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.state.confirmDisambiguatedContact
 import com.toptomcruise.missy.v2.data.state.createCallContactWithName
-import com.toptomcruise.missy.v2.data.state.undoCallPrefill
+import com.toptomcruise.missy.v2.data.state.undoCallPrefillOnline
 import com.toptomcruise.missy.v2.data.contact.maskPhone
 import com.toptomcruise.missy.v2.data.draft.RewriteChoice
 import org.json.JSONArray
@@ -2047,20 +2047,21 @@ class T1Presenter(
 
     override fun undoCallPrefill(draftId: String) {
         val data = repository ?: return
-        val outcome = data.undoCallPrefill(draftId)
-        if (!outcome.undone) { notice("沒有東西可以復原"); return }
-        // 商機也一併退回（如果雲端有自動歸案或 #510 自動建品牌／商機）。
-        val draft = _ui.value.draft?.takeIf { it.draftId == draftId }
-        if (draft?.deal?.autoAssigned == true && _ui.value.sync.online) {
-            undoDraftAssignment(draftId)
+        scope.launch {
+            val outcome = data.undoCallPrefillOnline(draftId)
+            if (repository !== data) return@launch
+            if (!outcome.undone) {
+                notice(outcome.errorMessage ?: "沒有東西可以復原")
+                return@launch
+            }
+            val msg = when {
+                outcome.keptContact -> "已復原歸屬，你改過的聯絡人留著"
+                outcome.deletedContact && outcome.clearedBrand -> "已復原 Missy 填的品牌與聯絡人"
+                outcome.deletedContact -> "已移除 Missy 建的聯絡人"
+                else -> "已復原 Missy 填的歸屬"
+            }
+            notice(msg)
         }
-        val msg = when {
-            outcome.keptContact -> "已復原歸屬，你改過的聯絡人留著"
-            outcome.deletedContact && outcome.clearedBrand -> "已復原 Missy 填的品牌與聯絡人"
-            outcome.deletedContact -> "已移除 Missy 建的聯絡人"
-            else -> "已復原 Missy 填的歸屬"
-        }
-        notice(msg)
     }
 
     override fun confirmDisambiguatedContact(draftId: String, contactId: String) {

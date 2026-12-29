@@ -900,6 +900,7 @@ class MissyRepository(
         if (result is NewBrandStart.Started) {
             val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
             if (match != null && match.chosenBrandId != null && match.brandOverrideFrom == null) {
+                rememberPendingBrandEdit(result.clientMutationId, match)
                 vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId))
                 bumpCallMatch()
             }
@@ -918,6 +919,7 @@ class MissyRepository(
         val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
         val id = deals?.startCrossBrand(draftId, brandId, dealId, allowSameBrand = match != null) ?: return null
         if (match != null && match.chosenBrandId != null && match.chosenBrandId != brandId) {
+            rememberPendingBrandEdit(id, match)
             vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId)); bumpCallMatch()
         }
         return id
@@ -940,7 +942,11 @@ class MissyRepository(
     private fun clearCallMatchChoiceFor(action: CrossBrandAssignment) {
         val row = vault.draftRow(action.draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
-        if (match.chosenBrandId == action.targetBrandId) {
+        val snapshot = takePendingBrandEdit(action.clientMutationId)
+        if (snapshot != null) {
+            vault.updateLocalCallMatch(snapshot)
+            bumpCallMatch()
+        } else if (match.chosenBrandId == action.targetBrandId) {
             vault.updateLocalCallMatch(match.copy(chosenBrandId = match.brandOverrideFrom, brandOverrideFrom = null))
             bumpCallMatch()
         } else if (match.brandOverrideFrom != null && match.brandOverrideFrom == match.chosenBrandId) {
@@ -1004,14 +1010,6 @@ class MissyRepository(
         draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED && it.isNotBlank()
     }
 
-    private fun reconciled(match: LocalCallMatchRecord, brandId: String): LocalCallMatchRecord {
-        val previous = match.chosenBrandId
-        return match.copy(
-            chosenBrandId = brandId,
-            brandOverrideFrom = match.brandOverrideFrom ?: previous?.takeIf { it != brandId },
-        )
-    }
-
     private fun reconcileCallMatch(draftId: String) {
         val row = vault.draftRow(draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
@@ -1019,7 +1017,7 @@ class MissyRepository(
         if (shouldSkipCallReconcile(match, draft)) return
         val brandId = confirmedBrandOf(draft) ?: return
         if (brandId == match.chosenBrandId) return
-        vault.updateLocalCallMatch(reconciled(match, brandId))
+        reconcileCallMatchWithBrand(match, brandId)
         bumpCallMatch()
     }
 
@@ -1031,7 +1029,7 @@ class MissyRepository(
             if (shouldSkipCallReconcile(match, draft)) continue
             val brandId = confirmedBrandOf(draft) ?: continue
             if (brandId != match.chosenBrandId) {
-                vault.updateLocalCallMatch(reconciled(match, brandId))
+                reconcileCallMatchWithBrand(match, brandId)
                 changed = true
             }
             if (match.suggestedName != null && match.prefillState == CallPrefillState.NONE) {
@@ -1049,11 +1047,12 @@ class MissyRepository(
         if (override && brandId == match.chosenBrandId) return null
         val id = deals?.startCrossBrand(draftId, brandId, "", allowSameBrand = true) ?: return null
         if (override) {
+            rememberPendingBrandEdit(id, match)
             vault.updateLocalCallMatch(
                 match.copy(
                     brandOverrideFrom = if (match.chosenBrandId != null && match.chosenBrandId != brandId) match.chosenBrandId else match.brandOverrideFrom,
                     brandAutoPrefilled = false,
-                    prefillState = if (match.brandAutoPrefilled || match.prefillState == CallPrefillState.AUTO_CREATED) CallPrefillState.USER_OVERRIDDEN else match.prefillState,
+                    prefillState = if (match.prefillState == CallPrefillState.AUTO_CREATED) CallPrefillState.USER_OVERRIDDEN else match.prefillState,
                 ),
             )
             bumpCallMatch()
@@ -2745,6 +2744,7 @@ class MissyRepository(
     suspend fun syncContacts(): Boolean {
         if (!connectivity.isOnlineNow()) return false
         refreshBrandCatalog()
+        flushPendingAutoContacts()
         return contactCloud.sync.pullContacts()
     }
 
