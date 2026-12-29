@@ -147,7 +147,7 @@ import { openBody, type CheckedBody } from "./body";
 import { brandNoteText, deleteNote, insertNote, isImportedNote, lastNoteOn, loadNote, noteDate, noteMessages, noteText, updateNote } from "./dealNotes";
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
-import { takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
+import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
@@ -2393,15 +2393,19 @@ export class WorkspaceDO extends DurableObject<Env> {
           return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
       }
-      case TodoActionKind.REPLY:
-        // D5Q：回覆要交給模型讀懂（路由層先呼叫模型，再走 finishTodoReply 寫入）；
-        // 直接送到這裡代表呼叫端沒有先解析期限，不能靜默改成別的東西。
-        throw ApiError.badRequest("待辦回覆要先解析期限");
+      case TodoActionKind.REPLY: {
+        const resolved = resolvedTodoDue(action);
+        const state = num(row, "state");
+        if (state === TodoState.DONE || state === TodoState.DISMISSED) return this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
+        return this.ctx.storage.transactionSync(() => {
+          this.updateTodoDue(todoId, { ...resolved.due, state: resolved.dueState }, TodoDueSource.AGENT_FROM_USER_REPLY, next);
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+        });
+      }
       default:
         throw ApiError.badRequest("未知的待辦動作");
     }
   }
-
   /**
    * 案情事實的兩個動作：改成已確認、稍後。
    *
@@ -2634,23 +2638,23 @@ export class WorkspaceDO extends DurableObject<Env> {
           );
     return updated.rowsWritten;
   }
-
   /**
    * 改既有待辦的期限：手動回覆（D5Q）與更新狀況建議（票 #285）共用同一條寫入路徑。
    * 只換期限、來源與版號，不動待辦文字、狀態與稍後時間；有 dealId 時同時鎖定這一案。
    */
   private updateTodoDue(
     todoId: TodoId,
-    due: { readonly dueDate?: string; readonly dueAt?: string },
+    due: { readonly dueDate?: string; readonly dueAt?: string; readonly state?: TodoDueState },
     source: TodoDueSource,
     nextRevision: number,
     dealId?: DealId,
   ): number {
+    const dueState = due.state ?? TodoDueState.FIXED;
     const updated =
       dealId === undefined
         ? this.sql().exec(
             "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
-            TodoDueState.FIXED,
+            dueState,
             due.dueDate ?? null,
             due.dueAt ?? null,
             source,
@@ -2659,7 +2663,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           )
         : this.sql().exec(
             "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
-            TodoDueState.FIXED,
+            dueState,
             due.dueDate ?? null,
             due.dueAt ?? null,
             source,

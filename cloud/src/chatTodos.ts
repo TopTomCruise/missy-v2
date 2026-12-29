@@ -1,5 +1,7 @@
 // 對話加待辦與收回（票 #375）的規則。交易、回執與帳號檢查在 WorkspaceDO。
-import { TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { toJson } from "@bufbuild/protobuf";
+import { TimestampSchema } from "@bufbuild/protobuf/wkt";
+import { TodoDueState, TodoState, type TodoAction } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { formatDateTable } from "./draftProtocol";
 import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
@@ -12,17 +14,49 @@ export function dueWithinTable(value: unknown, now: Date): string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && formatDateTable(now).includes(`- ${value}（`) ? value : "";
 }
 
-function isDate(value: string): boolean {
+export function isValidDueDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
 
+/** 票 #521：對話已讀懂的 REPLY 期限（due_date／due_at／clear_due）；不是已解析的期限就擋下。 */
+export function resolvedTodoDue(action: TodoAction): {
+  readonly due: { readonly dueDate?: string; readonly dueAt?: string };
+  readonly dueState: TodoDueState;
+} {
+  const hasDate = action.dueDate !== "";
+  const hasAt = action.dueAt !== undefined;
+  if (action.clearDue) {
+    if (hasDate || hasAt) throw ApiError.badRequest("清除期限時不能同時給日期或時刻");
+    return { due: {}, dueState: TodoDueState.PENDING };
+  }
+  if (!hasDate && !hasAt) throw ApiError.badRequest("待辦回覆要先解析期限");
+  if (hasDate && hasAt) throw ApiError.badRequest("期限只能給日期或時刻其中一種");
+  if (hasDate) {
+    if (!isValidDueDate(action.dueDate)) throw ApiError.badRequest("期限的日期格式不正確");
+    return { due: { dueDate: action.dueDate }, dueState: TodoDueState.FIXED };
+  }
+  if (action.dueAt === undefined) throw ApiError.badRequest("待辦回覆要先解析期限");
+  return { due: { dueAt: toJson(TimestampSchema, action.dueAt) }, dueState: TodoDueState.FIXED };
+}
+
+const TIME_WORD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)?\s*(?:\d{1,2}|[一二兩三四五六七八九十]{1,3})\s*(?:點|時|:|：)(?:\s*\d{1,2}\s*分?)?/;
+const TIME_PERIOD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)/;
+
+/** 使用者講的時刻字眼：先認模型照抄的那幾個字（要真的打過），再從期限原話裡找。 */
+export function timeWordsOf(typedTime: string, words: string): string {
+  if (typedTime !== "") return typedTime;
+  return TIME_WORD.exec(words)?.[0]?.trim() ?? (TIME_PERIOD.test(words) ? words.trim() : "");
+}
+
+export const timeDroppedReply = (words: string): string => `待辦只記日期，「${words}」的時刻沒有記到。`;
+
 /** 要寫進待辦的字與期限；上限跟手動改內容同一個（120 字加「…」）。 */
 export function todoWords(rawText: string, dueDate: string): { readonly text: string; readonly dueDate: string | undefined } {
   const text = rawText.trim();
   if (text.length === 0 || [...text].length > MAX_TODO_TEXT_CHARS + 1) throw ApiError.badRequest("待辦內容需 1–120 字");
-  if (dueDate !== "" && !isDate(dueDate)) throw ApiError.badRequest("期限的日期格式不正確");
+  if (dueDate !== "" && !isValidDueDate(dueDate)) throw ApiError.badRequest("期限的日期格式不正確");
   return { text, dueDate: dueDate === "" ? undefined : dueDate };
 }
 

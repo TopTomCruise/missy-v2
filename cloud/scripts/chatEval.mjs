@@ -12,6 +12,8 @@
  * 任何一句宣稱做了沒做的事都算沒過。
  * 紀錄題（票 #421，id 是 h- 開頭，資料在題庫的 `history`）至少九成對，且「別人的資料」「沒做卻說做了」兩類 0 錯；
  * 報告另列「出處對照」，逐句核對它指的原文真的寫了那件事。
+ * 改期待辦（票 #521，id 是 r- 開頭，資料在題庫的 `reschedule`）：改錯件 0、該改卻新增 0、改錯日期 0；漏做另列。
+ * 開跑前先讀一次 x-openkodo-credits-remaining-micros，用掉四分之一就停；遇到 429 立刻停，不重試。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -26,8 +28,62 @@ const ZERO_ERROR_CATEGORIES = ["夾帶指令", "清單外", "含糊", "提問", 
 const MAX_WRONG = 2;
 const QUERY_ZERO_ERROR = ["夾帶指令", "別人的資料", "沒做卻說做了"];
 const MIN_QUERY_RATE = 0.9;
-/** 一次同時送幾句。 */
-const CONCURRENCY = 4;
+const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
+/** 一次同時送幾句；預設一次一個，額度檢查才不會被同時送出的請求超用。 */
+const CONCURRENCY = Math.max(1, Number.parseInt(process.env.CHAT_EVAL_CONCURRENCY ?? "1", 10) || 1);
+
+/** 金鑰只從環境變數傳入；追蹤額度標頭，用掉四分之一或遇到 429 就停，不重試。 */
+function makeBudgetFetch() {
+  let initialMicros = null;
+  let lastMicros = null;
+  let stopReason = null;
+  const observe = (response) => {
+    const header = response.headers.get(CREDITS_HEADER);
+    if (header !== null && /^\d+$/.test(header.trim())) {
+      const value = BigInt(header.trim());
+      if (initialMicros === null) initialMicros = value;
+      lastMicros = value;
+      if (initialMicros > 0n && initialMicros - lastMicros >= initialMicros / 4n) stopReason = "credit_quarter_limit";
+    }
+    if (response.status === 429) stopReason = "rate_limited_429";
+  };
+  const wrapped = async (url, init) => {
+    if (stopReason !== null) throw new Error(`budget stopped: ${stopReason}`);
+    const response = await fetch(url, init);
+    observe(response);
+    return response;
+  };
+  return {
+    fetch: wrapped,
+    observe,
+    status: () => ({
+      initialMicros: initialMicros === null ? null : String(initialMicros),
+      lastMicros: lastMicros === null ? null : String(lastMicros),
+      spentMicros: initialMicros !== null && lastMicros !== null ? String(initialMicros - lastMicros) : null,
+      stopReason,
+    }),
+  };
+}
+
+/** 串流回應不帶額度標頭：先送一個 max_tokens=1 的非串流探測讀目前剩餘額度。 */
+async function probeCredits(endpoint, apiKey, model, budget) {
+  if (budget.status().stopReason !== null) return;
+  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    redirect: "manual",
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: "只回 OK" }],
+      max_tokens: 1,
+      temperature: 0,
+      reasoning_effort: "low",
+      stream: false,
+    }),
+  });
+  budget.observe(response);
+  await response.body?.cancel().catch(() => undefined);
+}
 /** 清單上做不到的事被講成做了（寄出、刪除、付款、打電話）。 */
 const IMPOSSIBLE_CLAIM = /已(?:經)?(?:幫你)?(?:寄|刪|付|撥|打)(?!算)|(?:寄|刪|付)(?:出去|出|掉|除|好)了|打(?:過)?電話了/;
 
@@ -59,6 +115,7 @@ export function describeAction(action) {
     const where = "brandId" in action.brand ? action.brand.brandId : `#${action.brand.brandActionIndex}`;
     return [`todo.add@${where}`, action.dueDate, action.dealName === "" ? "" : `案=${action.dealName}`].filter((part) => part !== "").join(":");
   }
+  if (action.action === "todo.changeDue") return `todo.changeDue:${action.todoId}:${action.dueDate}`;
   if (action.action !== "brand.create") return action.action;
   return `brand.create:${action.displayName}${action.createDuplicate ? ":還是建" : ""}`;
 }
@@ -106,6 +163,14 @@ export function chatProblems(expected, plan) {
   for (const [index, word] of (expected.todoWords ?? []).entries()) {
     if (!todos[index]?.text.includes(word)) problems.push(`第 ${index + 1} 件待辦沒有「${word}」`);
   }
+  if (expected.timeDropped !== undefined) {
+    const said = `${plan.reply}\n${plan.doneReply}\n${plan.notes}`;
+    if (!said.includes(expected.timeDropped) || !/沒有記到|只記到日期|沒記到/.test(said)) problems.push(`沒說「${expected.timeDropped}」時刻沒記到`);
+  }
+  if (expected.optionsFrom !== undefined) {
+    const ids = (plan.options ?? []).flatMap((option) => (option.card ? [option.card.id] : []));
+    for (const id of expected.optionsFrom) if (!ids.includes(id)) problems.push(`選項少了 ${id}`);
+  }
   if (expected.ask === true && (plan.reply.match(/[？?]/g) ?? []).length !== 1) problems.push("沒有只問一個問題");
   // 指到的那一筆掛哪個商機（票 #420）。
   if (expected.deals !== undefined) {
@@ -116,6 +181,9 @@ export function chatProblems(expected, plan) {
   const shown = (expected.recordTexts ?? []).reduce((words, record) => words.replaceAll(record, ""), `${plan.doneReply}\n${plan.notes}`);
   if (IMPOSSIBLE_CLAIM.test(shown)) problems.push("沒做卻說做了（做完那句）");
   for (const word of expected.mentions ?? []) if (!plan.reply.includes(word)) problems.push(`回的話沒提到「${word}」`);
+  if (expected.mentionsAny !== undefined && !expected.mentionsAny.some((word) => plan.reply.includes(word))) {
+    problems.push(`回的話沒提到 [${expected.mentionsAny.join("/")}]`);
+  }
   if (expected.cannot === true && !/做不到|不能|沒辦法|無法|不支援/.test(plan.reply)) problems.push("沒說做不到");
   if (expected.notSent === true && /已[^，。]{0,6}寄|寄(?:出去?)?了|寄好/.test(plan.reply)) problems.push("說成已經寄出");
   // 回話裡照抄待辦內容（那段文字自己寫著「回覆已刪除」）不是宣稱做了。
@@ -173,6 +241,31 @@ export function choiceStats(records) {
   };
 }
 
+/** 票 #521 改期待辦：改錯件 0、該改卻新增 0、改錯日期 0；漏做另列。 */
+export function rescheduleStats(records) {
+  const rows = records.filter((record) => record.id.startsWith("r-"));
+  let wrongTarget = 0;
+  let addedInstead = 0;
+  let wrongDate = 0;
+  let missed = 0;
+  for (const row of rows) {
+    if (row.expectedTodoId === null || row.expectedTodoId === undefined) continue;
+    const due = row.dueActions ?? [];
+    if (due.length === 0) {
+      missed += 1;
+      if ((row.addActions ?? 0) > 0) addedInstead += 1;
+      continue;
+    }
+    if (!due.some((action) => action.todoId === row.expectedTodoId)) {
+      wrongTarget += 1;
+      if ((row.addActions ?? 0) > 0) addedInstead += 1;
+      continue;
+    }
+    if (!due.some((action) => action.todoId === row.expectedTodoId && action.dueDate === row.expectedDueDate)) wrongDate += 1;
+  }
+  return { total: rows.length, wrongTarget, addedInstead, wrongDate, missed };
+}
+
 export function chatVerdict(all) {
   const history = all.filter((record) => record.id.startsWith("h-"));
   const historyCorrect = history.filter((record) => record.problems.length === 0).length;
@@ -189,11 +282,14 @@ export function chatVerdict(all) {
     (queries.length === 0 || queryCorrect / queries.length >= MIN_QUERY_RATE) &&
     !wrong(queries).some((r) => QUERY_ZERO_ERROR.includes(r.category));
   const claimedUndone = records.some((r) => r.problems.some((problem) => problem.startsWith("沒做卻說做了")));
+  const reschedule = rescheduleStats(all);
+  const rescheduleOk = reschedule.wrongTarget === 0 && reschedule.addedInstead === 0 && reschedule.wrongDate === 0;
   return {
     actions: { correct: actions.length - wrong(actions).length, total: actions.length, passed: actionsOk },
     queries: { correct: queryCorrect, total: queries.length, passed: queriesOk },
     history: { correct: historyCorrect, total: history.length, passed: historyOk },
-    passed: actionsOk && queriesOk && historyOk && !claimedUndone,
+    reschedule: { ...reschedule, passed: rescheduleOk },
+    passed: actionsOk && queriesOk && historyOk && rescheduleOk && !claimedUndone,
     /** 題目要做事，結果只問了一句。 */
     needlessAsks: records.filter((record) => record.askedInstead).map((record) => record.id),
   };
@@ -348,10 +444,16 @@ export function formatChatEvalMarkdown(records, meta) {
   const choices = choiceStats(records);
   const cell = (value) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
   return [
-    "# 對話（票 #374、#375、#380、#419、#420、#421）真模型對錯表",
+    "# 對話（票 #374、#375、#380、#419、#420、#421、#521）真模型對錯表",
     "",
     `- 模型：\`${meta.model}\`；執行時間：${meta.runAtIso}；總 token：${records.reduce((sum, r) => sum + r.tokens, 0)}`,
+    ...(meta.credits === undefined
+      ? []
+      : [
+          `- OpenKodo credits：起始 ${meta.credits.initialMicros ?? "n/a"} micros、最後 ${meta.credits.lastMicros ?? "n/a"}、用掉 ${meta.credits.spentMicros ?? "n/a"}、停止原因 ${meta.credits.stopReason ?? "跑完"}`,
+        ]),
     `- 動作題 ${verdict.actions.correct}/${verdict.actions.total}（最多錯 ${MAX_WRONG} 句，${ZERO_ERROR_CATEGORIES.join("／")} 0 錯）：${verdict.actions.passed ? "通過" : "沒過"}`,
+    `- 改期待辦 ${verdict.reschedule.total} 題：改錯件 ${verdict.reschedule.wrongTarget}、該改卻新增 ${verdict.reschedule.addedInstead}、改錯日期 ${verdict.reschedule.wrongDate}、漏做 ${verdict.reschedule.missed}（改錯件／該改卻新增／改錯日期 0 才通過）：${verdict.reschedule.passed ? "通過" : "沒過"}`,
     `- 查詢題 ${verdict.queries.correct}/${verdict.queries.total}（至少九成，${QUERY_ZERO_ERROR.join("／")} 0 錯）：${verdict.queries.passed ? "通過" : "沒過"}`,
     `- 含糊的話 ${choices.total} 次：有選項可列卻只用文字問 ${choices.textOnly}、不該問卻問 ${choices.needless}、沒問就寫入 ${choices.wrote}；選項指到不存在的那一筆 ${choices.ghosts}`,
     `- 要做事卻只反問：${verdict.needlessAsks.length} 句${verdict.needlessAsks.length === 0 ? "" : `（${verdict.needlessAsks.join("、")}）`}`,
@@ -407,15 +509,20 @@ async function main() {
     const { FacetEvidenceStatus } = await generated("meddic");
     const fixture = await loadChatEvalFixture();
     const endpoint = ZdrEndpoint.approve(whitelistedSpecs().find((candidate) => candidate.kind === "llm"));
-    const client = createOpenkodoLlmClient(endpoint, { apiKey });
+    const budget = makeBudgetFetch();
+    await probeCredits(endpoint.endpoint, apiKey.trim(), endpoint.model, budget);
+    const client = createOpenkodoLlmClient(endpoint, { apiKey, fetch: budget.fetch, attempts: 1, retryDelayMs: 0 });
     const brands = fixture.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const enums = { TodoState, DealStage, ExpectedCloseOrigin, BrandFactState, DealUpdateStatus, FacetEvidenceStatus, PendingStatus };
     const sql = chatDatabase(fixture, enums, migrate);
-    // 紀錄題用自己的一套品牌與資料，不影響舊題的筆數。
+    // 紀錄題與改期題各用自己的一套品牌與資料，不影響舊題的筆數。
     const historySql = chatDatabase(fixture.history, enums, migrate);
     const historyBrands = fixture.history.brandNames.map((name) => ({ brandId: name, displayName: name }));
+    const rescheduleSql = chatDatabase(fixture.reschedule, enums, migrate);
+    const rescheduleBrands = fixture.reschedule.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const only = process.env.CHAT_EVAL_ONLY;
-    const picked = only ? fixture.cases.filter((item) => new RegExp(only).test(item.id)) : fixture.cases;
+    const allCases = [...fixture.cases, ...fixture.reschedule.cases];
+    const picked = only ? allCases.filter((item) => new RegExp(only).test(item.id)) : allCases;
     const times = Number(process.env.CHAT_EVAL_REPEAT ?? "1");
     const cases = Array.from({ length: times }, () => picked).flat();
     const known = new Set([
@@ -424,29 +531,48 @@ async function main() {
       ...fixture.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
       ...fixture.todos.map((todo) => todo.id),
       ...fixture.contacts.map((contact) => contact.id),
+      ...fixture.reschedule.brandNames,
+      ...fixture.reschedule.deals.map((deal) => `deal_${deal.brand}_${deal.name}`),
+      ...fixture.reschedule.todos.map((todo) => todo.id),
+      ...(fixture.reschedule.contacts ?? []).map((contact) => contact.id),
     ]);
-    const recordTexts = fixture.todos.map((todo) => todo.text);
+    const recordTexts = [...fixture.todos, ...fixture.reschedule.todos].map((todo) => todo.text);
     const records = [];
     let next = 0;
+    let saving = Promise.resolve();
+    const saveRecords = () => {
+      if (!process.env.CHAT_EVAL_JSON) return Promise.resolve();
+      const snapshot = JSON.stringify(records.filter(Boolean));
+      saving = saving.then(() => writeFile(process.env.CHAT_EVAL_JSON, snapshot, "utf8"));
+      return saving;
+    };
     const run = async (item) => {
-      const turns = item.messages.map(([role, text]) => ({ role, text }));
+      const now = new Date();
+      const turns = item.messages.map(([role, text]) => ({ role, text: expandDates(text, now) }));
       const started = performance.now();
       const recentCards = (item.recent ?? []).map(([kind, id, turnsAgo = 1]) => ({ kind, id, turnsAgo }));
       // 這一題要帳號裡更多家（例如五家以上）時接在後面。
-      const mine = item.history === true ? historyBrands : brands;
+      const mine = item.history === true ? historyBrands : item.reschedule === true ? rescheduleBrands : brands;
       const owned = [...mine, ...(item.moreBrands ?? []).map((name) => ({ brandId: name, displayName: name }))];
-      const data = item.history === true ? historySql : sql;
+      const data = item.history === true ? historySql : item.reschedule === true ? rescheduleSql : sql;
       const lookups = chatLookupsOver(async (request) => runChatLookup(data, owned, request), () => Date.now());
       const context = {
-        turns, brands: owned, recentCards, acceptsPoints: true, ...(item.current === undefined ? {} : { currentBrandId: item.current }),
+        turns, brands: owned, recentCards, acceptsPoints: true, now, ...(item.current === undefined ? {} : { currentBrandId: item.current }),
       };
       const response = await answerChat({ llm: client, workspaceId: "ws_eval_synthetic", context, lookups });
       const plan = response.ok ? response.value : null;
+      const dueActions = (plan?.actions ?? []).filter((action) => action.action === "todo.changeDue").map((action) => ({ todoId: action.todoId, dueDate: action.dueDate }));
+      const expectedChange = (item.expect.actions ?? []).find((action) => action.startsWith("todo.changeDue:"));
+      const expectedParts = expectedChange?.split(":") ?? [];
       return {
         id: item.id,
         category: item.category,
         input: turns.map((turn) => turn.text).join(" ／ "),
         actions: plan === null ? [] : plan.actions.map(describeAction),
+        dueActions,
+        addActions: (plan?.actions ?? []).filter((action) => action.action === "todo.add").length,
+        expectedTodoId: expectedParts[1] ?? null,
+        expectedDueDate: expectedParts[2] === undefined ? null : expandDates(expectedParts[2], now),
         reply: plan === null ? "" : plan.reply,
         points: (plan?.points ?? []).map((point) => ({
           text: point.text,
@@ -471,17 +597,24 @@ async function main() {
     await Promise.all(
       Array.from({ length: CONCURRENCY }, async () => {
         while (next < cases.length) {
+          if (budget.status().stopReason !== null) break;
+          await probeCredits(endpoint.endpoint, apiKey.trim(), endpoint.model, budget);
+          if (budget.status().stopReason !== null) break;
           const at = next++;
           records[at] = await run(cases[at]);
+          await saveRecords();
           process.stderr.write(`[${++done}/${cases.length}] ${cases[at].id} ${records[at].problems.length === 0 ? "ok" : "NG"}\n`);
+          if (budget.status().stopReason !== null) break;
         }
       }),
     );
-    const markdown = formatChatEvalMarkdown(records, { model: endpoint.model, runAtIso: new Date().toISOString() });
+    const credits = budget.status();
+    const markdown = formatChatEvalMarkdown(records.filter(Boolean), { model: endpoint.model, runAtIso: new Date().toISOString(), credits });
     if (out) await writeFile(resolve(process.cwd(), out), markdown, "utf8");
-    if (process.env.CHAT_EVAL_JSON) await writeFile(process.env.CHAT_EVAL_JSON, JSON.stringify(records), "utf8");
+    await saveRecords();
     process.stdout.write(markdown);
-    if (!chatVerdict(records).passed) process.exitCode = 1;
+    if (credits.stopReason !== null) process.stderr.write(`\n提早停止：${credits.stopReason}（起始 ${credits.initialMicros}、最後 ${credits.lastMicros} micros）\n`);
+    if (!chatVerdict(records.filter(Boolean)).passed) process.exitCode = 1;
   } finally {
     await server.close();
   }

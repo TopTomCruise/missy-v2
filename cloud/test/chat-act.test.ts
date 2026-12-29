@@ -19,6 +19,7 @@ interface Action {
   readonly dealCreate?: { brandId?: string };
   readonly dealUpdateSubmit?: { dealId?: string };
   readonly todoAdd?: { text: string; brandId?: string; dealId?: string; dealName?: string };
+  readonly todoChangeDue?: { todoId?: string; dueDate?: string; previousDueDate?: string; baseRevision?: string };
 }
 
 interface TurnJson {
@@ -315,21 +316,59 @@ describe("查到之後那一筆變了", () => {
     expect(result.body.reply).toContain("找不到你指的那一筆");
     expect(result.body.doneReply ?? "").toBe("");
   });
+
+  it("查到之後被完成了：改期說已完成，不改做別筆", async () => {
+    const who = await twoBrands();
+    const due = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + 2 * 86_400_000));
+    const model = changedBetween(
+      () => sqlOn(who, "UPDATE todo SET state = ?, revision = revision + 1 WHERE todo_id = ?", TodoState.DONE, who.lanTodo),
+      (seen) =>
+        finish("", {
+          actions: [{ action: "todo.changeDue", fields: { target: codeFor(seen, "回覆報價"), dueWords: "下週三", dueDate: due } }],
+        }),
+    );
+
+    const result = await ask(model.app, who, "把回覆報價改到下週三");
+
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toContain("已完成");
+  });
+
+  it("查到之後別台先改了期限：帶著最新的原日期與版號，不蓋掉", async () => {
+    const who = await twoBrands();
+    const due = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + 2 * 86_400_000));
+    const model = changedBetween(
+      () => sqlOn(who, "UPDATE todo SET due_date = ?, revision = revision + 1 WHERE todo_id = ?", "2027-03-09", who.lanTodo),
+      (seen) =>
+        finish("", {
+          actions: [{ action: "todo.changeDue", fields: { target: codeFor(seen, "回覆報價"), dueWords: "下週三", dueDate: due } }],
+        }),
+    );
+
+    const result = await ask(model.app, who, "把回覆報價改到下週三");
+
+    expect(result.body.actions).toMatchObject([
+      { action: "todo.changeDue", todoChangeDue: { todoId: who.lanTodo, previousDueDate: "2027-03-09", baseRevision: "2" } },
+    ]);
+  });
 });
 
 describe("清單裡指向某一筆的動作都收得下代號", () => {
   const rows = capabilities.actions.flatMap((row) => ("chat" in row && row.chat !== undefined ? [{ action: row.action, target: row.chat.target }] : []));
 
   it("每個對話動作都寫明指不指向某一筆", () => {
-    expect(rows.filter((row) => !["brand", "deal", "none"].includes(row.target))).toEqual([]);
+    expect(rows.filter((row) => !["brand", "deal", "todo", "none"].includes(row.target))).toEqual([]);
   });
 
   /** 新增一個指向某一筆的動作時，這裡補它最少的欄位。 */
+  const taipeiDate = (days: number): string =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + days * 86_400_000));
   const SAMPLES: Readonly<Record<string, { readonly say: string; readonly fields: Record<string, unknown> }>> = {
     "brand.rename": { say: "剛剛那家改名成青禾", fields: { displayName: "青禾" } },
     "contact.create": { say: "剛剛那家新增聯絡人王小明", fields: { name: "王小明" } },
     "deal.create": { say: "剛剛那家開一個商機叫春季檔期", fields: { name: "春季檔期" } },
     "todo.add": { say: "剛剛那家加個待辦：回電", fields: { text: "回電" } },
+    "todo.changeDue": { say: "剛剛那件改到下週三", fields: { dueWords: "下週三", dueDate: taipeiDate(2) } },
     "watch.create": { say: "剛剛那家三天沒動靜就提醒我", fields: { kind: "quiet_days", quietDays: 3 } },
     "dealUpdate.submit": { say: "剛剛那家有新進度，更新一下", fields: {} },
   };
@@ -346,7 +385,7 @@ describe("清單裡指向某一筆的動作都收得下代號", () => {
 
     expect(result.body.actions).toHaveLength(1);
     const sent = JSON.stringify(result.body.actions![0]);
-    expect(sent).toContain(target === "deal" ? who.lanDeal : who.lan);
+    expect(sent).toContain(target === "todo" ? who.lanTodo : target === "deal" ? who.lanDeal : who.lan);
     expect(sent).not.toContain(who.mist);
   });
 

@@ -23,6 +23,9 @@ export interface TodoHit {
   readonly text: string;
   /** YYYY-MM-DD；沒期限是空字串。 */
   readonly dueDate: string;
+  /** 有明確時刻才有的 ISO 時間；沒有是空字串。 */
+  readonly dueAt: string;
+  readonly revision: number;
   readonly brandId: string;
   readonly brandName: string;
   readonly dealName: string;
@@ -59,7 +62,7 @@ function listed(row: Row, status: TodoQuery["status"], nowMs: number): boolean {
   return !(waits && snoozed !== "" && Date.parse(snoozed) > nowMs);
 }
 
-const TODO_ROWS = `SELECT t.todo_id, t.draft_id, t.text, t.due_at, t.due_date, t.state, t.snoozed_until, t.deal_id,
+const TODO_ROWS = `SELECT t.todo_id, t.draft_id, t.text, t.due_at, t.due_date, t.state, t.snoozed_until, t.deal_id, t.revision,
        deal.short_name AS deal_name, brand.brand_id AS brand_id, brand.display_name AS brand_name
   FROM todo t
   LEFT JOIN draft ON draft.draft_id = t.draft_id
@@ -72,6 +75,8 @@ const todoHit = (row: Row): TodoHit => ({
   draftId: textOf(row, "draft_id"),
   text: textOf(row, "text"),
   dueDate: dueDateOf(row),
+  dueAt: textOf(row, "due_at"),
+  revision: Number(row["revision"] ?? 0),
   brandId: textOf(row, "brand_id"),
   brandName: textOf(row, "brand_name"),
   dealName: textOf(row, "deal_name"),

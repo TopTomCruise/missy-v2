@@ -15,6 +15,8 @@ import com.toptomcruise.missy.v2.data.state.localDeals
 import com.toptomcruise.missy.v2.data.state.looseTodoRow
 import com.toptomcruise.missy.v2.data.state.readChatTodo
 import com.toptomcruise.missy.v2.data.state.refreshBrandDeals
+import com.toptomcruise.missy.v2.data.state.TodoDueWriteResult
+import com.toptomcruise.missy.v2.data.state.changeTodoDue
 import com.toptomcruise.missy.v2.data.state.shownTodo
 import com.toptomcruise.missy.v2.data.state.undoCreateTodo
 import kotlinx.coroutines.CancellationException
@@ -79,6 +81,29 @@ internal class DealTodoController(
             TodoAddResult.Failed(error.message.ifBlank { ADD_FAILED })
         } catch (_: Exception) {
             TodoAddResult.Failed(ADD_FAILED)
+        }
+    }
+
+    /** 票 #521：對話改期限；跟手動改期限走同一條端點，等雲端回執才改本機。 */
+    suspend fun changeDue(
+        todoId: String,
+        dueDate: String,
+        dueAtMs: Long?,
+        clearDue: Boolean,
+        baseRevision: Long,
+        mutationId: String,
+        dealId: String,
+        draftId: String,
+    ): TodoDueWriteResult {
+        val data = repository() ?: return TodoDueWriteResult.Failed("現在不能改期限")
+        return try {
+            data.changeTodoDue(todoId, dueDate, dueAtMs, clearDue, baseRevision, mutationId, dealId, draftId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            TodoDueWriteResult.Failed(error.message.ifBlank { "沒有改成，請稍後再試" })
+        } catch (_: Exception) {
+            TodoDueWriteResult.Failed("沒有改成，請稍後再試")
         }
     }
 

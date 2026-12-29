@@ -54,6 +54,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDue
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -284,6 +285,21 @@ class DealFakeCloud(
     /** 這一句內容的待辦雲端不收（票 #420：好幾筆裡一筆失敗）。 */
     var rejectTodoText: String? = null
 
+    /** 票 #521：對話已讀懂的改期限（帶 due_date／due_at／clear_due）走這裡；記錄呼叫、版本鎖與重放。 */
+    val dueChangeCalls = mutableListOf<Triple<String, Long, String>>()
+    var dueChangeGate: CompletableDeferred<Unit>? = null
+    var dropNextDueResponse = false
+    private val dueReceipts = mutableMapOf<String, Receipt>()
+
+    /** 另一台手機先改了那一件：伺服器版號前進。 */
+    fun advanceTodoExternally(todoId: String, change: (TodoCard.Builder) -> Unit) {
+        val dealId = dealTodos.entries.first { (_, list) -> list.any { it.todoId == todoId } }.key
+        val current = dealTodos.getValue(dealId).first { it.todoId == todoId }
+        val next = current.toBuilder().setRevision(current.revision + 1)
+        change(next)
+        replaceTodo(next.build())
+    }
+
     fun todosOf(dealId: String): List<TodoCard> = dealTodos[dealId].orEmpty()
 
     fun replaceTodo(todo: TodoCard) {
@@ -298,6 +314,50 @@ class DealFakeCloud(
         if (mutation.route != MutationRoute.TODO_ACTION || todo == null) return fallback.sendMutation(mutation)
         if (offline) throw ApiException.network(IOException("offline"))
         val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+        val resolvedDue = action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            (action.dueDate.isNotEmpty() || action.hasDueAt() || action.clearDue)
+        if (resolvedDue) {
+            dueChangeCalls += Triple(action.mutation.clientMutationId, action.mutation.baseRevision, action.dueDate.ifEmpty { if (action.clearDue) "clear" else action.dueAt.toString() })
+            dueChangeGate?.await()
+            dueReceipts[action.mutation.clientMutationId]?.let { receipt ->
+                if (dropNextDueResponse) {
+                    dropNextDueResponse = false
+                    throw ApiException.network(IOException("lost"))
+                }
+                return receipt
+            }
+            val conflict = mutation.baseRevision != todo.revision || todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED
+            val receipt = if (conflict) {
+                Receipt.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setMutation(action.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                    .setRevision(todo.revision)
+                    .build()
+            } else {
+                val due = TodoDue.newBuilder().setSource(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                if (action.clearDue) {
+                    due.state = TodoDueState.TODO_DUE_STATE_PENDING
+                } else {
+                    due.state = TodoDueState.TODO_DUE_STATE_FIXED
+                    if (action.hasDueAt()) due.dueAt = action.dueAt else due.dueDate = action.dueDate
+                }
+                val next = todo.toBuilder().setDue(due).setRevision(todo.revision + 1).build()
+                replaceTodo(next)
+                Receipt.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setMutation(action.mutation)
+                    .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+                    .setRevision(next.revision)
+                    .build()
+            }
+            dueReceipts[action.mutation.clientMutationId] = receipt
+            if (dropNextDueResponse) {
+                dropNextDueResponse = false
+                throw ApiException.network(IOException("lost"))
+            }
+            return receipt
+        }
         val next = todo.toBuilder().setRevision(todo.revision + 1)
         when (action.kind) {
             TodoActionKind.TODO_ACTION_KIND_COMPLETE -> next.state = TodoState.TODO_STATE_DONE

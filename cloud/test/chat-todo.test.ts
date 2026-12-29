@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { buildChatUserMessage } from "../src/chatProtocol";
-import { call, makeApp, tokenFor, uniqueWorkspace } from "./support";
+import { callTool, finish, scriptedModel, type Seen } from "./chat-model";
+import { call, createDeal, makeApp, tokenFor, uniqueWorkspace } from "./support";
 
 /**
  * 票 #375：說一句就加好待辦。雲端只聽懂：內容是使用者打過的事，期限只收兩週日期表裡的那幾天。
@@ -262,5 +263,318 @@ describe("對話加待辦", () => {
     const result = await send([user("山霧美業新增商機：週年慶")]);
 
     expect(only(result.body.actions)[0]?.dealCreate?.separate).toBeUndefined();
+  });
+});
+
+
+// ---------------------------------------------------------------- 票 #521：對話改待辦期限
+
+interface ChangeDueJson {
+  todoId?: string;
+  text?: string;
+  dueDate?: string;
+  previousDueDate?: string;
+  baseRevision?: string;
+  dealId?: string;
+  draftId?: string;
+}
+
+interface DueActionJson {
+  action: string;
+  todoChangeDue?: ChangeDueJson;
+  todoAdd?: { text?: string; brandId?: string };
+}
+
+interface DueTurnJson {
+  reply?: string;
+  doneReply?: string;
+  notes?: string;
+  actions?: DueActionJson[];
+  options?: { card?: { kind?: string; id?: string } }[];
+}
+
+interface ListedTodo {
+  readonly code: string;
+  readonly text?: string;
+}
+
+const taipeiDue = (days: number): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(Date.now() + days * 86_400_000));
+
+let dueSeq = 0;
+
+async function dueAccount(app: ReturnType<typeof makeApp>, ...names: string[]) {
+  const workspace = uniqueWorkspace("ws_due");
+  const token = await tokenFor(workspace);
+  const brands: string[] = [];
+  for (const name of names) {
+    dueSeq += 1;
+    const created = await call<{ brandId: string }>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: `req_due_brand_${dueSeq}`, display_name: name },
+    });
+    brands.push(created.body.brandId);
+  }
+  return { workspace, token, brands };
+}
+
+type DueAccount = Awaited<ReturnType<typeof dueAccount>>;
+
+async function dueDeal(app: ReturnType<typeof makeApp>, who: DueAccount, brandId: string, shortName = "週年慶") {
+  dueSeq += 1;
+  return (await createDeal(app, who.token, who.workspace, `cm_due_deal_${dueSeq}`, shortName, brandId)).dealId;
+}
+
+async function dueTodo(app: ReturnType<typeof makeApp>, who: DueAccount, dealId: string, text: string, dueDate: string) {
+  dueSeq += 1;
+  const created = await call<{ todo: { todoId: string } }>(app, "POST", `/v1/deals/${dealId}/todos`, {
+    token: who.token,
+    json: {
+      mutation: { workspace_id: who.workspace, client_mutation_id: `cm_due_todo_${dueSeq}`, entity_id: dealId, base_revision: "0" },
+      text,
+      due_date: dueDate,
+    },
+  });
+  if (created.status >= 300) throw new Error(`建待辦失敗：${created.status}`);
+  return created.body.todo.todoId;
+}
+
+async function askDue(
+  app: ReturnType<typeof makeApp>,
+  who: DueAccount,
+  text: string,
+  extra: Record<string, unknown> = {},
+) {
+  dueSeq += 1;
+  return call<DueTurnJson>(app, "POST", "/v1/chat/turns", {
+    token: who.token,
+    json: { request_id: `req_due_ask_${dueSeq}`, messages: [{ role: "CHAT_ROLE_USER", text }], ...extra },
+  });
+}
+
+const listedTodos = (seen: Seen): readonly ListedTodo[] => {
+  const last = seen.results.at(-1);
+  const object = typeof last === "object" && last !== null ? (last as Record<string, unknown>) : {};
+  return Array.isArray(object["todos"]) ? (object["todos"] as ListedTodo[]) : [];
+};
+
+const todoCode = (seen: Seen, words: string): string => {
+  const hit = listedTodos(seen).find((entry) => entry.text === words);
+  if (hit === undefined) throw new Error(`查詢結果沒有「${words}」`);
+  return hit.code;
+};
+
+describe("對話改待辦期限（票 #521）", () => {
+  it("說改期：改原本那一件的日期，帶著原日期、版號與商機給手機", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_todos", { keyword: "樣品" })],
+      (seen) => [
+        finish("改好了。", {
+          actions: [
+            {
+              action: "todo.changeDue",
+              fields: { target: todoCode(seen, "寄三份樣品"), dueWords: "下週三", dueDate: taipeiDue(7) },
+            },
+          ],
+        }),
+      ],
+    );
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    const oldDue = taipeiDue(2);
+    const todoId = await dueTodo(model.app, who, deal, "寄三份樣品", oldDue);
+
+    const result = await askDue(model.app, who, "把寄三份樣品改到下週三");
+
+    expect(result.body.actions).toEqual([
+      {
+        action: "todo.changeDue",
+        todoChangeDue: {
+          todoId,
+          text: "寄三份樣品",
+          dueDate: taipeiDue(7),
+          previousDueDate: oldDue,
+          baseRevision: "1",
+          dealId: deal,
+        },
+      },
+    ]);
+    expect(result.body.doneReply).toBe("改好了。");
+    expect(result.body.actions?.some((action) => action.action === "todo.add")).toBe(false);
+  });
+
+  it("分不出是哪一件：列出查到的待辦代號讓他按，不自己挑", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_todos", { keyword: "寄" })],
+      (seen) => [
+        finish("要改哪一件？", {
+          options: listedTodos(seen).map((entry) => entry.code),
+        }),
+      ],
+    );
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    const first = await dueTodo(model.app, who, deal, "寄樣品給林經理", taipeiDue(1));
+    const second = await dueTodo(model.app, who, deal, "寄報價給林經理", taipeiDue(2));
+
+    const result = await askDue(model.app, who, "寄的那件改到下週三");
+
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.options?.map((option) => option.card?.id)).toEqual([first, second]);
+  });
+
+  it("他按了其中一件：模型指到同案的別件也拉回他按的那一件", async () => {
+    const model = scriptedModel(() => [
+      finish("", {
+        actions: [{ action: "todo.changeDue", fields: { target: "t1", dueWords: "下週三", dueDate: taipeiDue(7) } }],
+      }),
+    ]);
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    const first = await dueTodo(model.app, who, deal, "寄樣品給林經理", taipeiDue(1));
+    const second = await dueTodo(model.app, who, deal, "寄報價給林經理", taipeiDue(2));
+
+    const result = await askDue(model.app, who, "就這件，改到下週三", {
+      recent_cards: [
+        { kind: "CHAT_CARD_KIND_TODO", id: first, deal_id: deal, turns_ago: 1 },
+        { kind: "CHAT_CARD_KIND_TODO", id: second, deal_id: deal, turns_ago: 1 },
+      ],
+      picked: { kind: "CHAT_CARD_KIND_TODO", id: second, deal_id: deal, turns_ago: 1 },
+    });
+
+    expect(result.body.actions?.[0]?.todoChangeDue?.todoId).toBe(second);
+  });
+
+  it("已完成的那件：照實說已完成，不新增一件代替", async () => {
+    const model = scriptedModel(() => [
+      finish("加好了。", {
+        actions: [
+          { action: "todo.changeDue", fields: { target: "t1", dueWords: "下週三", dueDate: taipeiDue(7) } },
+          { action: "todo.add", fields: { text: "寄合約", brandName: "晴禾選品", dueWords: "下週三", dueDate: taipeiDue(7) } },
+        ],
+      }),
+    ]);
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    const todoId = await dueTodo(model.app, who, deal, "寄合約", taipeiDue(-1));
+    await call(model.app, "POST", `/v1/todos/${todoId}/actions`, {
+      token: who.token,
+      json: {
+        mutation: { workspace_id: who.workspace, client_mutation_id: "cm_due_done", entity_id: todoId, base_revision: "1" },
+        kind: "TODO_ACTION_KIND_COMPLETE",
+      },
+    });
+
+    const result = await askDue(model.app, who, "寄合約那件改到下週三", {
+      recent_cards: [{ kind: "CHAT_CARD_KIND_TODO", id: todoId, deal_id: deal, turns_ago: 1 }],
+    });
+
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toContain("已完成");
+    expect(result.body.doneReply ?? "").toBe("");
+  });
+
+  it.each([
+    ["沒說哪一件", { dueWords: "下週三", dueDate: taipeiDue(7) }, "要改哪一件待辦？", "把寄三份樣品改到下週三"],
+    ["沒講新日期", { target: "t1" }, "要改到哪一天？", "把寄三份樣品改一下"],
+    ["講得含糊", { target: "t1", dueWords: "下個月" }, "我不確定是哪一天，期限沒有改。", "把寄三份樣品改到下個月"],
+    ["日期不在兩週表", { target: "t1", dueWords: "明年初", dueDate: "2099-01-01" }, "我不確定是哪一天，期限沒有改。", "把寄三份樣品改到明年初"],
+  ])("%s：不改、不用新增代替，回話說清楚", async (_case, fields, reply, said) => {
+    const model = scriptedModel(
+      () => [callTool("search_todos", { keyword: "樣品" })],
+      (seen) => {
+        const target = "target" in fields && typeof fields.target === "string" ? todoCode(seen, "寄三份樣品") : undefined;
+        return [
+          finish("", {
+            actions: [
+              {
+                action: "todo.changeDue",
+                fields: { ...fields, ...(target === undefined ? {} : { target }) },
+              },
+            ],
+          }),
+        ];
+      },
+    );
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    await dueTodo(model.app, who, deal, "寄三份樣品", taipeiDue(1));
+
+    const result = await askDue(model.app, who, said);
+
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toContain(reply);
+  });
+
+  it("代號指到別的東西或不存在：不改也不改做別筆", async () => {
+    const model = scriptedModel(() => [
+      finish("", {
+        actions: [{ action: "todo.changeDue", fields: { target: "b1", dueWords: "下週三", dueDate: taipeiDue(7) } }],
+      }),
+    ]);
+    const who = await dueAccount(model.app, "晴禾選品");
+    const result = await askDue(model.app, who, "改到下週三");
+    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.reply).toContain("要改哪一件待辦");
+
+    const missing = scriptedModel(() => [
+      finish("", {
+        actions: [{ action: "todo.changeDue", fields: { target: "t9", dueWords: "下週三", dueDate: taipeiDue(7) } }],
+      }),
+    ]);
+    const who2 = await dueAccount(missing.app, "晴禾選品");
+    const gone = await askDue(missing.app, who2, "改到下週三");
+    expect(gone.body.actions ?? []).toEqual([]);
+    expect(gone.body.reply).toContain("找不到你指的那一筆");
+  });
+
+  it("講了幾點：照樣改日期，明說時刻沒記到（模型有填或沒填時刻原話都算）", async () => {
+    for (const includeTimeWords of [true, false]) {
+      const model = scriptedModel(
+        () => [callTool("search_todos", { keyword: "樣品" })],
+        (seen) => [
+          finish("", {
+            actions: [
+              {
+                action: "todo.changeDue",
+                fields: {
+                  target: todoCode(seen, "寄三份樣品"),
+                  dueWords: "下週三下午三點",
+                  dueDate: taipeiDue(7),
+                  ...(includeTimeWords ? { dueTimeWords: "下午三點" } : {}),
+                },
+              },
+            ],
+          }),
+        ],
+      );
+      const who = await dueAccount(model.app, "晴禾選品");
+      const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+      await dueTodo(model.app, who, deal, "寄三份樣品", taipeiDue(1));
+
+      const result = await askDue(model.app, who, "寄三份樣品改到下週三下午三點");
+
+      expect(result.body.actions?.[0]?.todoChangeDue?.dueDate).toBe(taipeiDue(7));
+      expect(`${result.body.reply ?? ""}\n${result.body.doneReply ?? ""}\n${result.body.notes ?? ""}`).toContain("下午三點");
+      expect(`${result.body.reply ?? ""}\n${result.body.doneReply ?? ""}\n${result.body.notes ?? ""}`).toContain("沒有記到");
+    }
+  });
+
+  it("新增待辦講了時刻也照同一條規則說沒記到", async () => {
+    const model = scriptedModel(() => [
+      finish("", {
+        actions: [
+          {
+            action: "todo.add",
+            fields: { text: "回電", brandName: "晴禾選品", dueWords: "明天下午三點", dueDate: taipeiDue(1), dueTimeWords: "下午三點" },
+          },
+        ],
+      }),
+    ]);
+    const who = await dueAccount(model.app, "晴禾選品");
+    const result = await askDue(model.app, who, "晴禾選品明天下午三點回電");
+    expect(result.body.actions?.[0]?.todoAdd?.text).toBe("回電");
+    expect(result.body.reply).toContain("下午三點");
+    expect(result.body.reply).toContain("沒有記到");
   });
 });

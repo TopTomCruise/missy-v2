@@ -2,12 +2,23 @@ package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.ChatSource
 import com.toptomcruise.missy.v2.ChatSourceKind
+import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.TodoAction
+import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDue
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.chat.CloudRead
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.timeline.hiddenRecordings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -125,4 +136,98 @@ suspend fun MissyRepository.createDealTodo(dealId: String, text: String, dueDate
 suspend fun MissyRepository.undoCreateTodo(todoId: String, removeDeal: Boolean) {
     val coordinator = deals?.takeIf { connectivity.isOnlineNow() } ?: throw ApiException("network_unavailable", 0, "沒有網路")
     coordinator.undoCreateTodo(todoId, removeDeal)
+}
+
+
+/** 票 #521：對話改待辦期限的結果；只走連網、等雲端回執才改本機。 */
+sealed interface TodoDueWriteResult {
+    data class Changed(val revision: Long) : TodoDueWriteResult
+    /** 雲端說版號對不上或已完成／移除：本機不蓋掉，補讀最新。 */
+    data object Conflict : TodoDueWriteResult
+    data object Gone : TodoDueWriteResult
+    data class Failed(val message: String) : TodoDueWriteResult
+}
+
+/**
+ * 票 #521：跟手動改期限同一條端點（POST /v1/todos/:todoId/actions 的 REPLY，帶已讀懂的 due_date／due_at／clear_due）。
+ * 同一個 clientMutationId 重送只生效一次；雲端回版本衝突就不寫本機，先補讀最新。
+ */
+suspend fun MissyRepository.changeTodoDue(
+    todoId: String,
+    dueDate: String,
+    dueAtMs: Long?,
+    clearDue: Boolean,
+    baseRevision: Long,
+    clientMutationId: String,
+    dealId: String,
+    draftId: String,
+): TodoDueWriteResult {
+    if (!connectivity.isOnlineNow()) return TodoDueWriteResult.Failed("沒有網路，沒有改期限")
+    if (hasPendingOnlineTodo(todoId) || hasUnsyncedTodoMutation(todoId)) {
+        return TodoDueWriteResult.Failed("這件待辦還有修改在送出，先等它完成再改。")
+    }
+    val api = cloudApi ?: return TodoDueWriteResult.Failed("現在不能改期限")
+    val action = TodoAction.newBuilder()
+        .setMutation(Mutations.ref(workspaceId, clientMutationId, todoId, baseRevision))
+        .setKind(TodoActionKind.TODO_ACTION_KIND_REPLY)
+    if (clearDue) {
+        action.setClearDue(true)
+    } else if (dueAtMs != null) {
+        action.setDueAt(timestampFromEpochMillis(dueAtMs))
+    } else {
+        action.setDueDate(dueDate)
+        action.setReplyText("改到 $dueDate")
+    }
+    val outbound = PendingMutation(
+        clientMutationId = clientMutationId,
+        entityId = todoId,
+        route = MutationRoute.TODO_ACTION,
+        bodyJson = ProtoJson.write(action.build()),
+        baseRevision = baseRevision,
+    )
+    val receipt = try {
+        api.sendMutation(outbound)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: ApiException) {
+        if (error.status == 404 || error.code == "not_found") return TodoDueWriteResult.Gone
+        return TodoDueWriteResult.Failed(error.message.ifBlank { "沒有改成，請稍後再試" })
+    } catch (_: Exception) {
+        return TodoDueWriteResult.Failed("沒有改成，請稍後再試")
+    }
+    return when (receipt.status) {
+        ReceiptStatus.RECEIPT_STATUS_APPLIED -> {
+            applyChatTodoDue(todoId, dueDate, dueAtMs, clearDue, receipt.revision)
+            if (localTodo(todoId) == null) refreshChatTodoSource(dealId, draftId)
+            TodoDueWriteResult.Changed(receipt.revision)
+        }
+        ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
+            refreshChatTodoSource(dealId, draftId)
+            TodoDueWriteResult.Conflict
+        }
+        else -> TodoDueWriteResult.Failed("沒有改成，請稍後再試")
+    }
+}
+
+private fun MissyRepository.applyChatTodoDue(todoId: String, dueDate: String, dueAtMs: Long?, clearDue: Boolean, revision: Long) {
+    val current = localTodo(todoId) ?: return
+    // 補拉或別台已經先寫到更新的版號：不拿舊回執蓋掉。
+    if (revision < current.revision) return
+    val due = TodoDue.newBuilder()
+        .setState(if (clearDue) TodoDueState.TODO_DUE_STATE_PENDING else TodoDueState.TODO_DUE_STATE_FIXED)
+        .setSource(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+    if (!clearDue) {
+        if (dueAtMs != null) due.setDueAt(timestampFromEpochMillis(dueAtMs))
+        else if (dueDate.isNotBlank()) due.setDueDate(dueDate)
+    }
+    val updated = current.toBuilder().setDue(due).setRevision(revision).build()
+    vault.saveTodo(updated)
+    vault.saveSnapshotTodo(updated)
+}
+
+private suspend fun MissyRepository.refreshChatTodoSource(dealId: String, draftId: String) {
+    runCatching {
+        if (dealId.isNotBlank()) deals?.refreshDeal(dealId)
+        else if (draftId.isNotBlank()) refreshDraft(draftId)
+    }
 }

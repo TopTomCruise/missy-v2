@@ -534,7 +534,18 @@ export function chatLookupSession(context: ChatContext, lookups: ChatLookups): C
     const found = wanted.length === 0 ? [] : await lookups.records(wanted.map(({ card }) => ({ kind: card.kind, id: card.id })));
     return wanted.map((entry, index) => ({ ...entry, record: found[index] ?? null }));
   };
-  const toTarget = (record: ChatRecord): ChatTarget => ({ brandIds: record.brandIds, dealId: record.dealId, dealName: record.dealName });
+  const toTarget = (record: ChatRecord): ChatTarget => ({
+    brandIds: record.brandIds,
+    dealId: record.dealId,
+    dealName: record.dealName,
+    name: record.name,
+    todoId: record.kind === "todo" ? record.id : "",
+    draftId: record.draftId,
+    dueDate: record.due,
+    dueAt: record.dueAt,
+    revision: record.revision,
+    done: record.done,
+  });
 
   return {
     tools: [searchTodos, searchBrands, searchDeals, searchContacts, readHistory, searchWatches],
