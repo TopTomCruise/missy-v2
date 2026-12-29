@@ -6,6 +6,7 @@ import { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
 import { DealStage } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import { ExpectedCloseOrigin } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
 import { queryHistory, type ChatHistoryEntry } from "./chatHistory";
+import { searchCompanyInfo, type CompanyInfoRecord } from "./companyInfo";
 import { fold, queryTodos, taipeiDay, textOf, todoById, type Row, type TodoHit, type TodoQuery } from "./chatLookups";
 import type { ChatLookups } from "./chatTools";
 import { queryWatches, type WatchHit } from "./chatWatches";
@@ -254,9 +255,10 @@ export type ChatLookupRequest =
   | { readonly of: "contacts"; readonly query: ContactQuery }
   | { readonly of: "records"; readonly refs: readonly ChatRecordRef[] }
   | { readonly of: "history"; readonly brandId: string }
-  | { readonly of: "watches"; readonly brandId?: string; readonly nowMs: number };
+  | { readonly of: "watches"; readonly brandId?: string; readonly nowMs: number }
+  | { readonly of: "companyInfo"; readonly query: string };
 
-export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[];
+export type ChatLookupHits = TodoHit[] | BrandHit[] | DealHit[] | ContactHit[] | WatchHit[] | (ChatRecord | null)[] | ChatHistoryEntry[] | CompanyInfoRecord[];
 
 /** `brands` 是這個帳號的品牌清單（手機清單同一份）。 */
 export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], request: ChatLookupRequest): ChatLookupHits {
@@ -276,6 +278,8 @@ export function runChatLookup(sql: SqlExecutor, brands: readonly BrandName[], re
       return brands.some((brand) => brand.brandId === request.brandId) ? queryHistory(sql, request.brandId) : [];
     case "watches":
       return queryWatches(sql, request.nowMs, request.brandId);
+    case "companyInfo":
+      return searchCompanyInfo(sql, { query: request.query, limit: 20 });
   }
 }
 
@@ -289,5 +293,6 @@ export function chatLookupsOver(run: (request: ChatLookupRequest) => Promise<Cha
     records: async (refs) => (await run({ of: "records", refs })) as (ChatRecord | null)[],
     history: async (brandId) => (await run({ of: "history", brandId })) as ChatHistoryEntry[],
     watches: async (brandId) => (await run({ of: "watches", ...(brandId === undefined ? {} : { brandId }), nowMs: now() })) as WatchHit[],
+    companyInfo: async (query) => (await run({ of: "companyInfo", query })) as CompanyInfoRecord[],
   };
 }

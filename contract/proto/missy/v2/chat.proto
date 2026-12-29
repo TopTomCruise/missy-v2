@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/company_info.proto";
 import "missy/v2/profile.proto";
 import "missy/v2/watch.proto";
 
@@ -33,6 +34,8 @@ message ChatTurnRequest {
   bool accepts_points = 6;
   // 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
   bool accepts_profile = 7;
+  // 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+  bool accepts_company_info = 8;
 }
 
 message ChatBrandCreate {
@@ -161,6 +164,21 @@ message ChatProfileUpdate {
   UserProfile profile = 2; // 這一句之前存的內容
 }
 
+// 對話貼上公司或產品資料，直接存起來（票 #463）。手機拿 items 走 POST /v1/company-info/batch。
+message ChatCompanyInfoSave {
+  repeated CompanyInfoDraft items = 1;
+}
+
+// 對話要求修改某一則已存的公司資料（票 #463）。手機走 POST /v1/company-info/update。
+message ChatCompanyInfoUpdate {
+  string info_id = 1;
+  int64 base_revision = 2;
+  string category = 3;
+  string content = 4;
+  string previous_category = 5;
+  string previous_content = 6;
+}
+
 message ChatAction {
   // contract/ai-capabilities.json 的 action 名稱
   string action = 1;
@@ -176,6 +194,8 @@ message ChatAction {
     ChatTodoChangeDue todo_change_due = 10;
     ChatProfileShow profile_show = 11;
     ChatProfileUpdate profile_update = 12;
+    ChatCompanyInfoSave company_info_save = 13;
+    ChatCompanyInfoUpdate company_info_update = 14;
   }
 }
 
@@ -264,6 +284,8 @@ message ChatTurnResponse {
   repeated ChatOption options = 8;
   // 查往來紀錄的回答（票 #421）：每一句重點附出處；reply 是程式寫的那一句開頭。
   repeated ChatPoint points = 9;
+  // 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+  repeated CompanyInfoCitation company_citations = 10;
 }
 
 message ChatTurnFailure {

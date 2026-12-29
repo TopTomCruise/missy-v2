@@ -324,6 +324,21 @@ private static final long serialVersionUID = 0L;
     return acceptsProfile_;
   }
 
+  public static final int ACCEPTS_COMPANY_INFO_FIELD_NUMBER = 8;
+  private boolean acceptsCompanyInfo_ = false;
+  /**
+   * <pre>
+   * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+   * </pre>
+   *
+   * <code>bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];</code>
+   * @return The acceptsCompanyInfo.
+   */
+  @java.lang.Override
+  public boolean getAcceptsCompanyInfo() {
+    return acceptsCompanyInfo_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -358,6 +373,9 @@ private static final long serialVersionUID = 0L;
     }
     if (acceptsProfile_ != false) {
       output.writeBool(7, acceptsProfile_);
+    }
+    if (acceptsCompanyInfo_ != false) {
+      output.writeBool(8, acceptsCompanyInfo_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -394,6 +412,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeBoolSize(7, acceptsProfile_);
     }
+    if (acceptsCompanyInfo_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(8, acceptsCompanyInfo_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -426,6 +448,8 @@ private static final long serialVersionUID = 0L;
         != other.getAcceptsPoints()) return false;
     if (getAcceptsProfile()
         != other.getAcceptsProfile()) return false;
+    if (getAcceptsCompanyInfo()
+        != other.getAcceptsCompanyInfo()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -459,6 +483,9 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + ACCEPTS_PROFILE_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
         getAcceptsProfile());
+    hash = (37 * hash) + ACCEPTS_COMPANY_INFO_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getAcceptsCompanyInfo());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -621,6 +648,7 @@ private static final long serialVersionUID = 0L;
       }
       acceptsPoints_ = false;
       acceptsProfile_ = false;
+      acceptsCompanyInfo_ = false;
       return this;
     }
 
@@ -694,6 +722,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000040) != 0)) {
         result.acceptsProfile_ = acceptsProfile_;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.acceptsCompanyInfo_ = acceptsCompanyInfo_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -781,6 +812,9 @@ private static final long serialVersionUID = 0L;
       if (other.getAcceptsProfile() != false) {
         setAcceptsProfile(other.getAcceptsProfile());
       }
+      if (other.getAcceptsCompanyInfo() != false) {
+        setAcceptsCompanyInfo(other.getAcceptsCompanyInfo());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -860,6 +894,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000040;
               break;
             } // case 56
+            case 64: {
+              acceptsCompanyInfo_ = input.readBool();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1906,6 +1945,50 @@ private static final long serialVersionUID = 0L;
     public Builder clearAcceptsProfile() {
       bitField0_ = (bitField0_ & ~0x00000040);
       acceptsProfile_ = false;
+      onChanged();
+      return this;
+    }
+
+    private boolean acceptsCompanyInfo_ ;
+    /**
+     * <pre>
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * </pre>
+     *
+     * <code>bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];</code>
+     * @return The acceptsCompanyInfo.
+     */
+    @java.lang.Override
+    public boolean getAcceptsCompanyInfo() {
+      return acceptsCompanyInfo_;
+    }
+    /**
+     * <pre>
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * </pre>
+     *
+     * <code>bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];</code>
+     * @param value The acceptsCompanyInfo to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAcceptsCompanyInfo(boolean value) {
+
+      acceptsCompanyInfo_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 手機畫得出公司資料記憶卡片與產品問答出處（票 #463）。沒帶（舊手機）時雲端把出處寫進 reply、不回寫入公司資料的動作。
+     * </pre>
+     *
+     * <code>bool accepts_company_info = 8 [json_name = "acceptsCompanyInfo"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAcceptsCompanyInfo() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      acceptsCompanyInfo_ = false;
       onChanged();
       return this;
     }

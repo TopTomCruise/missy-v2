@@ -39,6 +39,7 @@ internal class ChatController(
     private val sources: ChatSources,
     private val watches: WatchController,
     private val profile: ChatProfile,
+    private val companyInfo: ChatCompanyInfo,
     /** 打開對話時所在的品牌；不在品牌或商機頁就是 null。 */
     private val currentBrandId: () -> String?,
     /** 回 false＝權限或空間不足，這次沒有開始。 */
@@ -57,7 +58,7 @@ internal class ChatController(
     private var notice: String? = null
     /** 正在送或正在做的那一則；同時只做一件。 */
     private val working = mutableSetOf<String>()
-    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, profile, working)
+    private val lines = ChatLines(brandNames, contacts, deals, todos, found, sources, watches, profile, companyInfo, working)
     /** 雲端正在查什麼；[asking] 是在等回覆的那一則。 */
     private var progress: String? = null
     private var asking: String? = null
@@ -73,6 +74,7 @@ internal class ChatController(
         found.reset()
         sources.reset()
         profile.form.reset()
+        companyInfo.reset()
     }
 
     /** 票 #421：按了一顆出處。 */
@@ -94,6 +96,8 @@ internal class ChatController(
             renamingDeal = deals.renaming(),
             profileEditor = profile.form.editorView(),
             profileRecorder = profile.form.recorderView(),
+            companyInfoEditor = companyInfo.editorView(),
+            companyInfoCitation = companyInfo.citationView(),
         )
     }
 
@@ -141,6 +145,8 @@ internal class ChatController(
             work(data, entry.id) { speak(data, again) }
         } else if (profile.retryLabel(entry) != null) {
             work(data, entry.id) { profile.retry(data, entry) }
+        } else if (companyInfo.retryLabel(entry) != null) {
+            work(data, entry.id) { companyInfo.retry(data, entry) }
         } else if (entry.kind == ChatKind.MISSY && entry.state == ChatState.CREATE_FAILED) {
             work(data, entry.id) { createAgain(data, entry) }
         } else if (lines.renameLabel(entry) != null) {
@@ -260,6 +266,10 @@ internal class ChatController(
         }
         if (card.kind == ChatCard.PROFILE) {
             if (entry.state == ChatState.PROFILE_SAVED) work(data, entry.id) { notice = profile.undo(data, entry) }
+            return
+        }
+        if (card.kind == ChatCard.COMPANY_INFO) {
+            if (entry.state == ChatState.COMPANY_INFO_SAVED) work(data, entry.id) { notice = companyInfo.undo(data, entry) }
             return
         }
         if (card.kind == ChatCard.WATCH) {
@@ -383,6 +393,7 @@ internal class ChatController(
             .addAllRecentCards(recentCards(data, entry))
             .setAcceptsPoints(true)
             .setAcceptsProfile(true)
+            .setAcceptsCompanyInfo(true)
             .apply { if (ChatChoices.isPick(entry.id)) entry.card?.let { cardRef(it, 0) }?.let(::setPicked) }
             .build()
     }
@@ -423,7 +434,7 @@ internal class ChatController(
             if (choices.size >= 2) {
                 say(data, "${entry.id}:reply", text, ChatState.ASKED, ChatChoices.write(choices))
             } else {
-                say(data, "${entry.id}:reply", text, ChatState.DONE, sources.write(plan.pointsList))
+                say(data, "${entry.id}:reply", text, ChatState.DONE, companyInfo.replyMeta(plan))
             }
         }
         showFound(data, entry.id, plan, choices.mapNotNull { it.ref }.map { it.kind to it.id }.toSet())
@@ -463,6 +474,8 @@ internal class ChatController(
                     profile.apply(data, "${entry.id}:$index", action.profileUpdate)
                     if (repository() !== data) return
                 }
+            ChatAction.FieldsCase.COMPANY_INFO_SAVE -> { companyInfo.applySave(data, "${entry.id}:$index", action.companyInfoSave); if (repository() !== data) return }
+            ChatAction.FieldsCase.COMPANY_INFO_UPDATE -> { companyInfo.applyUpdate(data, "${entry.id}:$index", action.companyInfoUpdate); if (repository() !== data) return }
                 ChatAction.FieldsCase.WATCH_CREATE -> {
                     ChatWatches.create(data, watches, entry.id, index, action.watchCreate, clock())
                     if (repository() !== data) return
@@ -750,6 +763,8 @@ internal class ChatController(
             ChatAction.FieldsCase.TODO_CHANGE_DUE,
             ChatAction.FieldsCase.WATCH_CREATE,
             ChatAction.FieldsCase.PROFILE_UPDATE,
+            ChatAction.FieldsCase.COMPANY_INFO_SAVE,
+            ChatAction.FieldsCase.COMPANY_INFO_UPDATE,
         )
         val WRITTEN = setOf(
             ChatState.CREATED,
@@ -760,6 +775,7 @@ internal class ChatController(
             ChatState.TODO_CREATED,
             ChatState.TODO_DUE_CHANGED,
             ChatState.PROFILE_SAVED,
+            ChatState.COMPANY_INFO_SAVED,
         )
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"

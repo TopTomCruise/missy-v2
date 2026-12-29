@@ -8,6 +8,8 @@ import { createAssistantMessageEventStream, type AssistantMessage, type JsonObje
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { followedBy } from "./chatClaims";
+import { companyCitationFooter, companyInfoObjection, groundedCompanyReply, pickCompanyCitations } from "./chatCompanyInfo";
+import type { CompanyInfoRecord } from "./companyInfo";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { MAX_CHAT_POINTS, MAX_PROGRESS_POINTS, rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -46,6 +48,8 @@ export type ChatAnswer = Omit<ChatPlan, "ask"> &
     readonly options: readonly ChatOption[];
     /** 查往來紀錄的重點（票 #421）；舊手機收不到，寫在 reply 裡。 */
     readonly points: readonly ChatAnswerPoint[];
+    /** 回答產品問題附的公司資料出處（票 #463）；舊手機收不到，寫在 reply 裡。 */
+    readonly companyCitations?: readonly CompanyInfoRecord[];
   };
 
 /** 問一句就好的提問最多幾個字；更長的多半是在講事情。 */
@@ -226,7 +230,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...FINISH_TOOL,
     label: FINISH_TOOL.name,
     // 模型漏給選項不算錯：沒有按鈕照樣回得了話（清單寫必填是為了讓它記得給）。
-    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], ...args } : {}),
+    prepareArguments: (args) => (typeof args === "object" && args !== null ? { options: [], points: [], companySources: [], ...args } : {}),
     async execute(_id, args) {
       answer = args as Record<string, unknown>;
       return { ...toolResult("ok"), terminate: true };
@@ -305,7 +309,11 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
           return { block: true, reason: "finish 要單獨呼叫：先看查詢結果，再回答。" };
         }
         // 只退一次，還要留得下再查一次和收尾的回合。
-        const why = objected !== null || turns >= MAX_TURNS - 2 ? null : askObjection(toolCall.arguments, session);
+        const why =
+          objected !== null || turns >= MAX_TURNS - 2
+            ? null
+            : (askObjection(toolCall.arguments, session) ??
+              (session.queriedCompanyInfo() ? companyInfoObjection(toolCall.arguments, session.companyInfoHits()) : null));
         if (why === null) return undefined;
         objected = toolCall.arguments as Record<string, unknown>;
         blind = !rawOptions(objected["options"], session).some((option) => "code" in option);
@@ -333,11 +341,20 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   }
   const picks = session.pick(final["cards"]);
   const targets = await session.targets([...targetCodes(final), ...(picked === undefined ? [] : [picked.code])]);
+  const companyUpdateCodes = (Array.isArray(final["actions"]) ? final["actions"] : []).flatMap((item) => {
+    const obj = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : null;
+    if (obj?.["action"] !== "companyInfo.update") return [];
+    const fields = typeof obj["fields"] === "object" && obj["fields"] !== null ? (obj["fields"] as Record<string, unknown>) : null;
+    const code = fields?.["target"];
+    return typeof code === "string" && code.trim() !== "" ? [code.trim()] : [];
+  });
+  const companyTargets = await session.companyInfoEntries(companyUpdateCodes);
   const materialized = materializeChatPlan(final, context, {
     queried: session.queried(),
     cards: picks.cards.length,
     records: session.records(),
     targets,
+    companyTargets,
     ...(picked === undefined ? {} : { picked }),
   });
   if (materialized === null) {
@@ -358,12 +375,23 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";
   const rewritten = `${lead}${program}`;
   const spoken = ownWords ? plan.reply : after === "" ? rewritten : followedBy(rewritten, after);
-  const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
+  const rawCompanyCodes = Array.isArray(final["companySources"])
+    ? final["companySources"].filter((item): item is string => typeof item === "string")
+    : [];
+  const liveCompany = session.queriedCompanyInfo() && plan.actions.length === 0 ? await session.companyInfoEntries(rawCompanyCodes) : new Map();
+  const pickedCitations = pickCompanyCitations(rawCompanyCodes, liveCompany);
+  const latestUserText = [...context.turns].reverse().find((turn) => turn.role === "user")?.text ?? "";
+  const checkedCompany =
+    session.queriedCompanyInfo() && plan.actions.length === 0 && ownWords
+      ? groundedCompanyReply(spoken, pickedCitations, latestUserText)
+      : { reply: spoken, citations: [] as readonly CompanyInfoRecord[] };
+  const choices = (await chatOptions(session, context, ask, checkedCompany.reply, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );
   // 舊手機畫不出出處：重點連日期寫在回話裡。
   const listed = context.acceptsPoints === true ? "" : points.map((point) => `\n・${point.text}（${sourceLabel(point.sources[0])}）`).join("");
-  const reply = `${readable(spoken)}${listed}`;
+  const citationFooter = context.acceptsCompanyInfo === true ? "" : companyCitationFooter(checkedCompany.citations);
+  const reply = `${readable(checkedCompany.reply)}${listed}${citationFooter}`;
   const value = {
     ...plan,
     reply,
@@ -373,6 +401,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     ...picks,
     options: choices,
     points: context.acceptsPoints === true ? points : [],
+    companyCitations: context.acceptsCompanyInfo === true ? checkedCompany.citations : [],
   };
   return { ok: true, value, ...usage() };
 }

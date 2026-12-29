@@ -267,4 +267,48 @@ public interface ChatTurnResponseOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatPointOrBuilder getPointsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> 
+      getCompanyCitationsList();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index);
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  int getCompanyCitationsCount();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+      getCompanyCitationsOrBuilderList();
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+      int index);
 }

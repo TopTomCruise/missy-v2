@@ -1,5 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
 import type { ChatContext } from "../chatProtocol";
+import type { CompanyInfoRecord } from "../companyInfo";
 import type { ProfileFields } from "../userProfile";
 import type { ChatToolSpec } from "../chatTools";
 import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
@@ -106,6 +107,8 @@ export interface DraftRequest {
   readonly rememberedTerms?: readonly string[];
   /** 票 #495：業務本人的自我介紹。 */
   readonly profile?: ProfileFields;
+  /** 票 #463：啟用中的公司與產品資料（與對話共用同一份）。 */
+  readonly companyInfo?: readonly CompanyInfoRecord[];
 }
 
 export interface RewriteRequest {

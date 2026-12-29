@@ -134,6 +134,8 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     chat.renamingDeal?.let { DealNameSheet(it, actions) }
     chat.profileEditor?.let { ProfileEditorSheet(it, actions) }
     chat.profileRecorder?.let { ProfileRecordingScreen(it, actions) }
+    chat.companyInfoEditor?.let { CompanyInfoEditorSheet(it, actions) }
+    chat.companyInfoCitation?.let { CompanyInfoCitationSheet(it, actions) }
 }
 
 @Composable
@@ -280,6 +282,7 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
         MissySaid {
             if (item.text.isNotBlank()) MissySentence(item.text)
             if (item.points.isNotEmpty()) ChatPoints(item.id, item.points, actions)
+            if (item.companyCitations.isNotEmpty()) ChatCompanyCitations(item.id, item.companyCitations, actions)
             ChatCards(item, canAct, online, actions)
             if (item.choices.isNotEmpty()) ChatChoiceList(item.choices, canAct, online, actions)
             retry?.invoke()
@@ -294,6 +297,7 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     item.deal?.let { ChatDealCard(item.id, it, canAct, actions, pick) }
     item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions, pick) }
     item.profile?.let { ChatProfileCard(item.id, it, canAct, online, actions) }
+    item.companyInfo?.let { ChatCompanyInfoCard(item.id, it, canAct, online, actions) }
     item.watch?.let { watch ->
         androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WatchCard(

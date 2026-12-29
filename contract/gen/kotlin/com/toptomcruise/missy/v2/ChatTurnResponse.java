@@ -36,6 +36,7 @@ private static final long serialVersionUID = 0L;
     notes_ = "";
     options_ = java.util.Collections.emptyList();
     points_ = java.util.Collections.emptyList();
+    companyCitations_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -490,6 +491,67 @@ private static final long serialVersionUID = 0L;
     return points_.get(index);
   }
 
+  public static final int COMPANY_CITATIONS_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> companyCitations_;
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> getCompanyCitationsList() {
+    return companyCitations_;
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+      getCompanyCitationsOrBuilderList() {
+    return companyCitations_;
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public int getCompanyCitationsCount() {
+    return companyCitations_.size();
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index) {
+    return companyCitations_.get(index);
+  }
+  /**
+   * <pre>
+   * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+      int index) {
+    return companyCitations_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -530,6 +592,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < points_.size(); i++) {
       output.writeMessage(9, points_.get(i));
+    }
+    for (int i = 0; i < companyCitations_.size(); i++) {
+      output.writeMessage(10, companyCitations_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -572,6 +637,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(9, points_.get(i));
     }
+    for (int i = 0; i < companyCitations_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, companyCitations_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -605,6 +674,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getOptionsList())) return false;
     if (!getPointsList()
         .equals(other.getPointsList())) return false;
+    if (!getCompanyCitationsList()
+        .equals(other.getCompanyCitationsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -641,6 +712,10 @@ private static final long serialVersionUID = 0L;
     if (getPointsCount() > 0) {
       hash = (37 * hash) + POINTS_FIELD_NUMBER;
       hash = (53 * hash) + getPointsList().hashCode();
+    }
+    if (getCompanyCitationsCount() > 0) {
+      hash = (37 * hash) + COMPANY_CITATIONS_FIELD_NUMBER;
+      hash = (53 * hash) + getCompanyCitationsList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -806,6 +881,13 @@ private static final long serialVersionUID = 0L;
         pointsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000100);
+      if (companyCitationsBuilder_ == null) {
+        companyCitations_ = java.util.Collections.emptyList();
+      } else {
+        companyCitations_ = null;
+        companyCitationsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x00000200);
       return this;
     }
 
@@ -874,6 +956,15 @@ private static final long serialVersionUID = 0L;
         result.points_ = points_;
       } else {
         result.points_ = pointsBuilder_.build();
+      }
+      if (companyCitationsBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0)) {
+          companyCitations_ = java.util.Collections.unmodifiableList(companyCitations_);
+          bitField0_ = (bitField0_ & ~0x00000200);
+        }
+        result.companyCitations_ = companyCitations_;
+      } else {
+        result.companyCitations_ = companyCitationsBuilder_.build();
       }
     }
 
@@ -1035,6 +1126,32 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (companyCitationsBuilder_ == null) {
+        if (!other.companyCitations_.isEmpty()) {
+          if (companyCitations_.isEmpty()) {
+            companyCitations_ = other.companyCitations_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+          } else {
+            ensureCompanyCitationsIsMutable();
+            companyCitations_.addAll(other.companyCitations_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.companyCitations_.isEmpty()) {
+          if (companyCitationsBuilder_.isEmpty()) {
+            companyCitationsBuilder_.dispose();
+            companyCitationsBuilder_ = null;
+            companyCitations_ = other.companyCitations_;
+            bitField0_ = (bitField0_ & ~0x00000200);
+            companyCitationsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetCompanyCitationsFieldBuilder() : null;
+          } else {
+            companyCitationsBuilder_.addAllMessages(other.companyCitations_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1138,6 +1255,19 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 74
+            case 82: {
+              com.toptomcruise.missy.v2.CompanyInfoCitation m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.CompanyInfoCitation.parser(),
+                      extensionRegistry);
+              if (companyCitationsBuilder_ == null) {
+                ensureCompanyCitationsIsMutable();
+                companyCitations_.add(m);
+              } else {
+                companyCitationsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2793,6 +2923,318 @@ private static final long serialVersionUID = 0L;
         points_ = null;
       }
       return pointsBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> companyCitations_ =
+      java.util.Collections.emptyList();
+    private void ensureCompanyCitationsIsMutable() {
+      if (!((bitField0_ & 0x00000200) != 0)) {
+        companyCitations_ = new java.util.ArrayList<com.toptomcruise.missy.v2.CompanyInfoCitation>(companyCitations_);
+        bitField0_ |= 0x00000200;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> companyCitationsBuilder_;
+
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation> getCompanyCitationsList() {
+      if (companyCitationsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(companyCitations_);
+      } else {
+        return companyCitationsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public int getCompanyCitationsCount() {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.size();
+      } else {
+        return companyCitationsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation getCompanyCitations(int index) {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.get(index);
+      } else {
+        return companyCitationsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder setCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.set(index, value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder setCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation value) {
+      if (companyCitationsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(index, value);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addCompanyCitations(
+        int index, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder builderForValue) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder addAllCompanyCitations(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.CompanyInfoCitation> values) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, companyCitations_);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder clearCompanyCitations() {
+      if (companyCitationsBuilder_ == null) {
+        companyCitations_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x00000200);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public Builder removeCompanyCitations(int index) {
+      if (companyCitationsBuilder_ == null) {
+        ensureCompanyCitationsIsMutable();
+        companyCitations_.remove(index);
+        onChanged();
+      } else {
+        companyCitationsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder getCompanyCitationsBuilder(
+        int index) {
+      return internalGetCompanyCitationsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder getCompanyCitationsOrBuilder(
+        int index) {
+      if (companyCitationsBuilder_ == null) {
+        return companyCitations_.get(index);  } else {
+        return companyCitationsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+         getCompanyCitationsOrBuilderList() {
+      if (companyCitationsBuilder_ != null) {
+        return companyCitationsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(companyCitations_);
+      }
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder addCompanyCitationsBuilder() {
+      return internalGetCompanyCitationsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.CompanyInfoCitation.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public com.toptomcruise.missy.v2.CompanyInfoCitation.Builder addCompanyCitationsBuilder(
+        int index) {
+      return internalGetCompanyCitationsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.CompanyInfoCitation.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 回答產品問題時引用的公司資料出處（票 #463）：最多 2 則。
+     * </pre>
+     *
+     * <code>repeated .missy.v2.CompanyInfoCitation company_citations = 10 [json_name = "companyCitations"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.CompanyInfoCitation.Builder> 
+         getCompanyCitationsBuilderList() {
+      return internalGetCompanyCitationsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder> 
+        internalGetCompanyCitationsFieldBuilder() {
+      if (companyCitationsBuilder_ == null) {
+        companyCitationsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.CompanyInfoCitation, com.toptomcruise.missy.v2.CompanyInfoCitation.Builder, com.toptomcruise.missy.v2.CompanyInfoCitationOrBuilder>(
+                companyCitations_,
+                ((bitField0_ & 0x00000200) != 0),
+                getParentForChildren(),
+                isClean());
+        companyCitations_ = null;
+      }
+      return companyCitationsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.ChatTurnResponse)

@@ -1,5 +1,6 @@
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { searchCompanyInfo } from "./companyInfo";
 import { readProfile } from "./userProfile";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
@@ -490,6 +491,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
     }
     if (transcriptionTransition(sql, recordingId, "alarm") !== "allow") continue;
     const profile = readProfile(sql);
+    const companyInfo = searchCompanyInfo(sql, { limit: 20 });
     const reservedTokens = estimateDraftTokens(
       lines,
       { startedAt, timezone: context.timezone },
@@ -499,6 +501,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
       [],
       contacts,
       profile,
+      companyInfo,
     );
     const directory = deps.env.DIRECTORY.get(deps.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const spent = await directory.spend({
@@ -556,6 +559,7 @@ export async function runAsyncTranscription(deps: AsyncRunDeps): Promise<void> {
         deals,
         contacts,
         profile,
+        companyInfo,
       });
     } catch {
       drafted = { ok: false as const, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
