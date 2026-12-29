@@ -1617,7 +1617,7 @@ class ChatJourneyTest {
         source(0, 0).performClick()
         settle { ui().screen == T1Screen.Draft }
         assertEquals("draft_price", ui().draft?.draftId)
-        assertEquals(DraftTab.Meddic, ui().tab)
+        assertEquals(DraftTab.Summary, ui().tab)
     }
 
     @Test
