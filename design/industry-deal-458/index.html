@@ -1,0 +1,1458 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>商機頁 × 三種產業｜互動示意稿（票 #458）</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --mut: #595D61;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  background: var(--canvas); color: var(--ink);
+  font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 版面：手機一次一種，桌面三頁並排 ---------- */
+.app { display: flex; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: var(--canvas); }
+.col { display: none; flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; }
+.col.on { display: flex; flex-direction: column; }
+.col-cap { display: none; }
+.screen {
+  position: relative; flex: 1 1 auto; min-height: 0; width: 100%; height: 100%;
+  display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; isolation: isolate;
+  font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink);
+}
+@media (min-width: 1180px) {
+  body { background: #F2F3F4; }
+  .app { max-width: 1300px; margin: 0 auto; padding: 56px 16px 16px; gap: 16px; background: transparent; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .col-cap { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px; flex: none; font-size: 13px; font-weight: 700; color: var(--mut); }
+  .col-cap .cap-count { background: var(--sunken); color: var(--ink); border-radius: 8px; padding: 2px 8px; font-size: 12px; }
+  .screen { border-radius: 28px; border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+}
+
+/* ---------- 手機畫面骨架 ---------- */
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i20 { width: 20px; height: 20px; }
+svg.i.muted { color: var(--icon-muted); }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 112px; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: rgba(255,255,255,0.92); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級 12 階，隨 --k 放大 */
+.t-entity { font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.ink-text { color: var(--ink); }
+.t-title-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+
+/* 動作入口：膠囊、整列、48 圖示 */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; max-width: 100%; border-radius: 999px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill::after { content: ""; position: absolute; inset: -4px -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill.sm { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--k)); border-radius: 18px; }
+.pill.sm::after { inset: -6px -2px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill:disabled::after { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-wait { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+
+/* 品牌字標 */
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m40 { width: 40px; height: 40px; font-size: 17px; }
+.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.b3 { background: var(--b3-tint); color: var(--b3-ink); }
+
+/* 商機頁頭 */
+.deal-hero { display: flex; align-items: flex-start; gap: 12px; margin-top: 4px; }
+.deal-hero .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.deal-title-btn { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; border-radius: 12px; width: 100%; }
+.deal-short { font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.deal-title-btn svg.i { color: var(--ink); flex: none; }
+
+/* 判斷卡（沿用 T1Meddic 小蛇卡） */
+.judge { display: flex; flex-direction: column; }
+.judge-head { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid rgba(255,255,255,0.86); border-radius: 16px; background: var(--raised-glass); color: var(--ink); cursor: pointer; text-align: left; }
+.judge-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.judge-headline { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.judge-sub { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
+.judge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 12px; align-items: stretch; }
+.jcell { min-height: 68px; border-radius: 14px; padding: 8px 12px; border: 1px solid; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; color: var(--ink); background: var(--raised); overflow-wrap: anywhere; }
+.jcell .jtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.jletter { font-size: calc(16px * var(--k)); line-height: 1.35; font-weight: 500; }
+.jstate { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; }
+.jname { font-size: calc(14px * var(--k)); line-height: 1.45; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.jcount { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
+.jcell.evidence { background: var(--pen-tint); border-color: var(--pen); }
+.jcell.evidence .jletter, .jcell.evidence .jstate { color: var(--pen); }
+.jcell.confirmed { background: var(--done-tint); border-color: var(--done); }
+.jcell.confirmed .jletter, .jcell.confirmed .jstate { color: var(--done); }
+.jcell.needs_review { background: var(--hl-tint); border-color: var(--hl); }
+.jcell.needs_review .jletter, .jcell.needs_review .jstate { color: var(--hl-text); }
+.jcell.manual { background: var(--raised); border-color: var(--ink); }
+.jcell.manual .jletter, .jcell.manual .jstate { color: var(--mut); }
+.jcell.gap { background: var(--raised); border: 1.5px dashed var(--border-ui); }
+.jcell.gap .jletter, .jcell.gap .jstate { color: var(--mut); }
+
+/* 階段進度條（沿用 BrandStageLadder；5/6 階改為等分欄、名稱可平衡換行） */
+.stage-ladder { width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); cursor: pointer; display: block; }
+.stage-ladder:active { background: rgba(38,34,47,0.04); }
+.stage-row { display: flex; width: 100%; }
+.stage-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.stage-track { position: relative; width: 100%; height: 14px; }
+.stage-line { position: absolute; top: 6px; height: 2px; background: var(--border-strong); }
+.stage-line.left { left: 0; width: 50%; }
+.stage-line.right { right: 0; width: 50%; }
+.stage-line.lit { background: var(--ink); }
+.stage-line.off { display: none; }
+.stage-dot { position: absolute; left: 50%; top: 0; width: 14px; height: 14px; transform: translateX(-50%); border-radius: 50%; background: var(--canvas); border: 2px solid var(--border-strong); box-sizing: border-box; }
+.stage-dot.lit { background: var(--ink); border-color: var(--ink); }
+.stage-name { margin-top: 8px; max-width: calc(100% - 4px); font-size: calc(12px * var(--k)); line-height: 1.32; font-weight: 700; color: var(--mut); text-align: center; word-break: keep-all; overflow-wrap: normal; white-space: normal; }
+.stage-col.current .stage-name { color: var(--ink); }
+.stage-lost { margin-top: 8px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--ink); text-align: left; }
+
+/* 預期成交日 */
+.expected-close { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; border-radius: 12px; }
+.expected-close .grow { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+/* 推進 */
+.progress { display: flex; flex-direction: column; }
+.progress-label { padding-top: 8px; padding-bottom: 4px; }
+.items { display: flex; flex-direction: column; }
+.item-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: transparent; color: var(--ink); text-align: left; border-radius: 12px; cursor: pointer; }
+.item-row.static { cursor: default; }
+.item-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.item-row .t-meta { color: var(--mut); }
+.checkbox { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--border-ui); background: var(--raised); flex: none; display: grid; place-items: center; color: var(--inv); }
+.checkbox.done { background: var(--done); border-color: var(--done); }
+.note-wrap { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.text-input { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; background: var(--raised); padding: 8px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.text-input::placeholder { color: var(--mut); opacity: 1; }
+.text-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.term-editor { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.choice-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.choice-label { flex: 1; min-width: 0; font-size: calc(16px * var(--k)); line-height: 1.5; }
+.radio-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-ui); display: grid; place-items: center; flex: none; }
+.choice-row[aria-checked="true"] .radio-dot { border-color: var(--ink); }
+.choice-row[aria-checked="true"] .radio-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.date-input-wrap { position: relative; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1.5px solid var(--border-strong); border-radius: 12px; background: var(--raised); }
+.date-input-wrap:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.date-display { flex: 1; min-width: 0; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.date-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.flow-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.char-count { font-size: calc(14px * var(--k)); color: var(--mut); }
+.error-text { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--hl-text); }
+
+/* 直接更新／等補件卡 */
+.auto-card { background: var(--sunken); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.auto-card.processing { gap: 8px; }
+.auto-label { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
+.auto-title { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--ink); }
+.auto-card .t-meta { color: var(--mut); }
+.quote-block { background: var(--pen-tint); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.quote-text { color: var(--pen); font-size: calc(16px * var(--k)); line-height: 1.55; overflow-wrap: anywhere; }
+.quote-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.auto-card .quote-block { background: var(--raised); }
+.auto-card .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.wait-card { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.wait-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wait-card .t-title-row { font-weight: 600; }
+.wait-card .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.skel-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.skel { display: block; height: 12px; border-radius: 999px; background: var(--raised); }
+
+/* 看全部階段 */
+.disclosure-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.disclosure-row .grow { flex: 1; min-width: 0; font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--ink); }
+.disclosure-row .count { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); flex: none; }
+
+/* 事實、待辦、往來 */
+.sec-label { padding-top: 8px; }
+.fact-card { background: var(--raised); border: 1px solid var(--border-strong); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.fact-card.hope { background: var(--hl-tint); border: 1.5px solid rgba(115,86,0,0.6); }
+.fact-head { display: flex; align-items: center; gap: 8px; }
+.fact-head svg.i { width: 24px; height: 24px; }
+.fact-title { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; overflow-wrap: anywhere; }
+.fact-meta { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
+.todo-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 4px 16px; }
+.todo-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; min-height: 48px; }
+.todo-row + .todo-row { border-top: 1px solid var(--border-subtle); }
+.todo-box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border-ui); margin-top: 2px; flex: none; }
+.todo-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.timeline { display: flex; flex-direction: column; }
+.tl-row { display: grid; grid-template-columns: 44px 16px minmax(0, 1fr); gap: 8px; padding-bottom: 12px; }
+.tl-date { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.tl-rail { position: relative; display: flex; justify-content: center; }
+.tl-rail::before { content: ""; position: absolute; top: 0; bottom: -12px; width: 2px; background: var(--border-strong); }
+.tl-row:first-child .tl-rail::before { top: 8px; }
+.tl-node { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); margin-top: 6px; }
+.tl-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-title { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+
+/* 底部面板 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); animation: sheetIn 420ms var(--ease-sheet); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
+.stage-options { display: flex; flex-direction: column; }
+.stage-history { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.hist-row { display: grid; grid-template-columns: 48px 14px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; }
+.hist-date { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.hist-rail { position: relative; display: flex; justify-content: center; min-height: 32px; }
+.hist-rail::before { content: ""; position: absolute; top: 2px; bottom: -12px; width: 2px; background: var(--border-strong); }
+.hist-row:last-child .hist-rail::before { bottom: 8px; }
+.hist-node { position: relative; z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); margin-top: 6px; }
+.hist-text { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.source-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.source-quote { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--pen); overflow-wrap: anywhere; }
+.source-note { background: var(--sunken); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+
+/* 更新狀況全螢幕 */
+.compose-screen { position: absolute; inset: 0; z-index: 35; background: var(--canvas); display: flex; flex-direction: column; animation: fadeIn 160ms ease-out; }
+.compose-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 12px; }
+.compose-tools { flex: none; display: flex; justify-content: flex-end; gap: 8px; }
+.compose-textarea { flex: 1; min-height: 96px; width: 100%; resize: none; border: 1.5px solid var(--border-strong); border-radius: 20px; background: var(--raised); padding: 16px; font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; overflow-y: auto; }
+.compose-textarea:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.compose-textarea::placeholder { color: var(--mut); opacity: 1; }
+.compose-actions { flex: none; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--canvas); }
+
+/* 快訊 */
+.snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 84px; z-index: 55; pointer-events: none; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; padding: 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; pointer-events: auto; animation: snackIn 200ms var(--ease-enter); }
+
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* 示意稿切換：一顆不擋內容的小按鈕 */
+.demo-switch { position: fixed; left: 50%; top: calc(2px + env(safe-area-inset-top)); transform: translateX(-50%); height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.78); color: var(--mut); display: inline-flex; align-items: center; gap: 4px; z-index: 92; cursor: pointer; font-size: 11px; line-height: 1; font-weight: 700; white-space: nowrap; transition: transform 160ms var(--ease-enter), background-color 160ms, color 160ms; }
+.demo-switch::after { content: ""; position: absolute; inset: -12px -4px; }
+.demo-switch svg.i { width: 14px; height: 14px; }
+.demo-switch:active { transform: translateX(-50%) scale(0.96); }
+.demo-switch[aria-expanded="true"] { background: var(--ink); color: var(--inv); border-color: var(--ink); }
+.demo-panel-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 90; }
+.demo-panel { position: fixed; left: 50%; top: calc(42px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 64px); overflow-y: auto; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; box-shadow: 0 12px 32px rgba(38,34,47,0.22); padding: 16px; z-index: 91; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.dp-head { display: flex; align-items: flex-start; gap: 8px; }
+.dp-head .grow { flex: 1; min-width: 0; }
+.dp-title { font-size: 16px; line-height: 1.4; font-weight: 700; }
+.dp-sub { font-size: 13px; line-height: 1.5; color: var(--mut); }
+.dp-row { display: flex; flex-direction: column; gap: 6px; }
+.dp-label { font-size: 13px; line-height: 1.4; font-weight: 700; color: var(--mut); }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; align-self: flex-start; max-width: 100%; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.dp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-note { font-size: 13px; line-height: 1.6; color: var(--mut); }
+
+@media (min-width: 1180px) {
+  .demo-switch { left: 20px; top: 14px; transform: none; height: 28px; padding: 0 12px; font-size: 12px; background: var(--raised); border-color: var(--border-strong); }
+  .demo-switch:active { transform: scale(0.96); }
+  .demo-panel { left: 20px; top: 52px; transform: none; }
+  .dp-industry-row { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .fab-missy, .demo-switch { transition: none !important; }
+  .missy-sheet, .sheet-scrim, .snack, .compose-screen { animation: fadeIn 120ms ease-out !important; }
+  .pill:active, .ib:active, .fab-missy:active, .demo-switch:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <section class="col on" data-col="sales">
+    <div class="col-cap"><span>現在的業務</span><span class="cap-count">4 階</span></div>
+    <div class="screen" data-industry="sales"></div>
+  </section>
+  <section class="col" data-col="gpu">
+    <div class="col-cap"><span>GPU 租賃</span><span class="cap-count">5 階</span></div>
+    <div class="screen" data-industry="gpu"></div>
+  </section>
+  <section class="col" data-col="life">
+    <div class="col-cap"><span>個人保單</span><span class="cap-count">6 階</span></div>
+    <div class="screen" data-industry="life"></div>
+  </section>
+</div>
+
+<button class="demo-switch" id="switchBtn" type="button" aria-label="切換產業與字級（示意稿）" aria-haspopup="dialog" aria-expanded="false" title="示意稿：切換產業與字級">
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg><span>示意切換</span>
+</button>
+<div class="demo-panel-scrim" id="panelScrim" hidden></div>
+<div class="demo-panel" id="panel" role="dialog" aria-modal="true" aria-label="示意稿切換" hidden></div>
+
+<script>
+/* ======================= helpers ======================= */
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'muted'),
+  down: ic('<path d="M6 9l6 6 6-6"/>', 'muted'),
+  up: ic('<path d="M6 15l6-6 6 6"/>', 'muted'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  checkCircle: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.2l2.8 2.8L16 9.5"/>'),
+  flag: ic('<path d="M6 21V4M6 4h11l-2 3.5L17 11H6"/>'),
+  edit: ic('<path d="M4 20h4l10-10-4-4L4 16v4zM13.5 5.5l4 4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  paste: ic('<rect x="6" y="5" width="12" height="15" rx="2.5"/><path d="M9 5.5h6v2.5H9z"/><path d="M9 11h6M9 15h4"/>')
+};
+function missySvg(width = 64) {
+  const h = Math.round(width * 0.642);
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="#A39DBC" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="#A39DBC"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>
+    <circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>
+  </svg>`;
+}
+function snakeSvg(states) {
+  const pts6 = [[14,50],[25,35],[37,35.5],[54,35.5],[67,35],[79,44]];
+  const pts5 = [[15,50],[27,35],[42,35.5],[59,35],[76,43]];
+  const pts = states.length <= 5 ? pts5 : pts6;
+  let scales = '';
+  states.forEach((st, i) => {
+    const p = pts[Math.min(i, pts.length - 1)];
+    if (!p) return;
+    if (st === 'evidence') {
+      scales += `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="#A39DBC" stroke="#FFFFFF" stroke-width="1.6"/>`;
+    } else if (st === 'confirmed') {
+      scales += `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="#A39DBC" stroke="#FFFFFF" stroke-width="1.6"/><path d="M${p[0]-2} ${p[1]} l1.5 1.7 l2.7 -3" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/>`;
+    } else if (st === 'needs_review') {
+      scales += `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="#EBB800" stroke="#735600" stroke-width="1.8"/>`;
+    } else if (st === 'manual') {
+      scales += `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="#26222F" stroke="#FFFFFF" stroke-width="1.6"/>`;
+    } else {
+      scales += `<circle cx="${p[0]}" cy="${p[1]}" r="4.6" fill="#FFFFFF" stroke="#7D7C82" stroke-width="1.5" stroke-dasharray="2.4 1.8"/>`;
+    }
+  });
+  return `<svg width="44" height="30" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="#A39DBC" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="#A39DBC"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>
+    <circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>
+    ${scales}
+  </svg>`;
+}
+const WDS = '日一二三四五六';
+function parseISO(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+function formatDateTW(iso) {
+  if (!iso) return '';
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const wd = WDS[parseISO(iso).getUTCDay()];
+  return `${m}月${d}日（${wd}）`;
+}
+function paymentTermsDisplay(option, days, other) {
+  if (option === 'prepaid') return '先付款';
+  if (option === 'invoice_days') return `先開發票後 ${days || 0} 天`;
+  if (option === 'acceptance_days') return `驗收後 ${days || 0} 天`;
+  if (option === 'other') return other || '';
+  return '';
+}
+function paymentMethodDisplay(method) {
+  return method === 'cheque' ? '支票' : method === 'other' ? '其他' : '匯款';
+}
+const STATE_LABEL = { gap: '缺口', needs_review: '待確認', evidence: '有原文', confirmed: '已確認', manual: '你補的' };
+
+/* ======================= 三種產業資料（客戶全虛構） ======================= */
+const DATA = {
+  sales: {
+    id: 'sales', label: '現在的業務', brand: { name: '晴禾選品', mono: '晴', cls: 'b2' }, deal: '五店擴點',
+    stages: ['潛在', '提案／報價', '議價', '成交'], initialStage: 2, lostLabel: '未成交',
+    expectedClose: { date: '12月31日（四）', tag: 'Missy 估' },
+    judgment: {
+      headline: 'MEDDIC', isMeddic: true,
+      questions: [
+        { key: 'M', letter: 'M', name: '指標', state: 'evidence', sources: [{ kind: '會議', date: '12月22日（二）', title: '五店導入討論', quotes: ['五店要分批導入，每週要能對帳。'] }] },
+        { key: 'E', letter: 'E', name: '決策者', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '五店導入討論', quotes: ['預算最後是林經理點頭，老闆只看總額。'], answer: '林經理是預算決策者' }] },
+        { key: 'D1', letter: 'D', name: '決策標準', state: 'needs_review', sources: [{ kind: '會議', date: '12月22日（二）', title: '五店導入討論', statement: '比價看導入速度與售後，條件還在確認', quotes: ['我們最在意月底不要再人工合併。'] }] },
+        { key: 'D2', letter: 'D', name: '決策流程', state: 'gap', sources: [] },
+        { key: 'I', letter: 'I', name: '痛點', state: 'evidence', sources: [{ kind: '會議', date: '12月22日（二）', title: '五店導入討論', quotes: ['現在五間店各記各的，月底要人工合併。'] }] },
+        { key: 'C', letter: 'C', name: '支持者', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '五店導入討論', quotes: ['我會幫你在內部推，先把五間店分兩批。'], answer: '林經理願意協助內部推進' }] }
+      ]
+    },
+    items: [
+      { id: 'sales_first_meeting', stage: 0, label: '約到第一場業務會議', kind: 'meeting' },
+      { id: 'sales_cross_department', stage: 0, label: '跨部門提報', kind: 'action' },
+      { id: 'sales_exec_value', stage: 1, label: '高層會議重述價值', kind: 'action' },
+      { id: 'sales_proposal_sent', stage: 1, label: '方案設計與報價送出', kind: 'action' },
+      { id: 'sales_negotiation_outcome', stage: 2, label: '議價結果', kind: 'action' },
+      { id: 'sales_cooperation_timeline', stage: 2, label: '合作與上線時程', kind: 'term', term: 'TEXT', placeholder: '例：12月22日進場，1月5日上線' },
+      { id: 'sales_payment_terms', stage: 2, label: '付款條件', kind: 'term', term: 'PAYMENT_TERMS' },
+      { id: 'sales_payment_method', stage: 2, label: '付款方式', kind: 'term', term: 'PAYMENT_METHOD' },
+      { id: 'sales_seal_timeline', stage: 2, label: '用印流程時程', kind: 'term', term: 'TEXT', placeholder: '例：12月29日完成用印' },
+      { id: 'sales_signing_date', stage: 3, label: '簽約日', kind: 'term', term: 'DATE' },
+      { id: 'sales_contract_back', stage: 3, label: '合約與報價簽回', kind: 'action' },
+      { id: 'sales_launch_date', stage: 3, label: '上線日', kind: 'term', term: 'DATE' },
+      { id: 'sales_payment_date', stage: 3, label: '付款日', kind: 'term', term: 'DATE' }
+    ],
+    initialEntries: {
+      sales_cross_department: { done: true, doneAt: '12月15日（二）', note: '' },
+      sales_exec_value: { done: true, doneAt: '12月16日（三）', note: '' },
+      sales_proposal_sent: { done: true, doneAt: '12月18日（五）', note: '' },
+      sales_negotiation_outcome: { done: true, doneAt: '12月22日（二）', note: '' },
+      sales_cooperation_timeline: { value: { type: 'TEXT', text: '12月22日分批進場，1月5日上線' } },
+      sales_payment_terms: { value: { type: 'PAYMENT_TERMS', option: 'acceptance_days', days: '30', other: '' } }
+    },
+    initialHistory: [
+      { date: '12/18', from: '提案／報價', to: '議價' },
+      { date: '12/8', from: '潛在', to: '提案／報價' }
+    ],
+    facts: [
+      { state: 'confirmed', text: '五店分兩批導入', meta: '12月22日（二）會議' },
+      { state: 'hope', text: '五店同月上線', meta: '12月22日（二）會議' }
+    ],
+    todos: [
+      { text: '整理用印文件寄給林經理', due: '12月30日（三）' },
+      { text: '確認上線日與首批門市', due: '1月5日（二）' }
+    ],
+    timeline: [
+      { date: '12/22', kind: '會議', title: '五店導入與報價討論', meta: '45 分鐘 有逐字稿' },
+      { date: '12/28', kind: '人工紀錄', title: '林經理來電確認用印與簽約日', meta: '12月28日（一）' }
+    ],
+    auto: { target: 3, phrase: '合約用印好了，下週二簽約，報價照上次談的。', source: '12月29日（二）來電', keywords: ['簽約', '用印', '成交'] }
+  },
+  gpu: {
+    id: 'gpu', label: 'GPU 租賃', brand: { name: '北岸模型', mono: '北', cls: 'b3' }, deal: '八卡推論叢集',
+    stages: ['需求確認', '測試機', '報價', '議約', '簽約'], initialStage: 2, lostLabel: '未成交',
+    expectedClose: { date: '1月15日（五）', tag: 'Missy 估' },
+    judgment: {
+      headline: '判斷問題', isMeddic: false,
+      questions: [
+        { key: 'g1', name: '現在怎麼用、何時到期', state: 'evidence', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['現在 4 張卡跑推論，合約 3 月到期。'] }] },
+        { key: 'g2', name: '用途與用量', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['大概每個月跑 600 個卡小時，都是推論。'], answer: '每月約 600 卡小時，以推論為主' }] },
+        { key: 'g3', name: '預算誰核', state: 'needs_review', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', statement: '財務長核價，額度還沒回覆', quotes: ['要送財務長核，他這週會回。'] }] },
+        { key: 'g4', name: '技術誰認可', state: 'confirmed', sources: [{ kind: '會議', date: '12月22日（二）', title: '技術對談', quotes: ['測試方式我這邊看過就可以。'], answer: '周技術長看過測試方式' }] },
+        { key: 'g5', name: '採購與資安要過什麼', state: 'gap', sources: [] },
+        { key: 'g6', name: '機房與資料要求', state: 'manual', sources: [{ kind: '你補充', date: '12月28日（一）', answer: '模型權重不外送，要放自家機房。' }] }
+      ]
+    },
+    items: [
+      { id: 'gpu_current_setup', stage: 0, label: '現有卡型、張數與用途', kind: 'action' },
+      { id: 'gpu_contract_end', stage: 0, label: '現有合約到期日', kind: 'term', term: 'DATE' },
+      { id: 'gpu_monthly_spend', stage: 0, label: '每月支出', kind: 'term', term: 'TEXT', placeholder: '例：每月約 18 萬' },
+      { id: 'gpu_tech_talk', stage: 0, label: '約技術對談', kind: 'action' },
+      { id: 'gpu_pass_criteria', stage: 1, label: '談好怎樣算過', kind: 'term', term: 'TEXT', placeholder: '例：延遲低於 120 毫秒' },
+      { id: 'gpu_test_schedule', stage: 1, label: '測試機時程', kind: 'term', term: 'DATE' },
+      { id: 'gpu_review_results', stage: 1, label: '一起看結果', kind: 'action' },
+      { id: 'gpu_one_page_quote', stage: 2, label: '一頁報價：卡型、張數、租期', kind: 'action' },
+      { id: 'gpu_approver', stage: 2, label: '誰核價', kind: 'term', term: 'TEXT', placeholder: '例：財務部陳協理' },
+      { id: 'gpu_approval_reply', stage: 2, label: '核價回覆日', kind: 'term', term: 'DATE' },
+      { id: 'gpu_legal_security', stage: 3, label: '整理採購、法務、資安意見', kind: 'action' },
+      { id: 'gpu_payment_terms', stage: 3, label: '付款條件', kind: 'term', term: 'PAYMENT_TERMS' },
+      { id: 'gpu_signer', stage: 3, label: '誰簽、何時用印', kind: 'term', term: 'TEXT', placeholder: '例：營運長簽，12月31日用印' },
+      { id: 'gpu_seal_date', stage: 3, label: '用印日', kind: 'term', term: 'DATE' },
+      { id: 'gpu_signed_back', stage: 4, label: '簽回日', kind: 'term', term: 'DATE' },
+      { id: 'gpu_deposit', stage: 4, label: '首期款或押金', kind: 'term', term: 'TEXT', placeholder: '例：首期 30%，押金另計' },
+      { id: 'gpu_delivery_needed', stage: 4, label: '客戶需要的交機日', kind: 'term', term: 'DATE', hint: '只記客戶需要的時間，不是承諾' },
+      { id: 'gpu_acceptance_date', stage: 4, label: '驗收日', kind: 'term', term: 'DATE' }
+    ],
+    initialEntries: {
+      gpu_current_setup: { done: true, doneAt: '12月22日（二）', note: '' },
+      gpu_contract_end: { value: { type: 'DATE', date: '2027-03-31' } },
+      gpu_monthly_spend: { value: { type: 'TEXT', text: '每月約 18 萬' } },
+      gpu_tech_talk: { done: true, doneAt: '12月22日（二）', note: '' },
+      gpu_pass_criteria: { value: { type: 'TEXT', text: '延遲低於 120 毫秒，連續跑 72 小時' } },
+      gpu_test_schedule: { value: { type: 'DATE', date: '2026-12-18' } },
+      gpu_review_results: { done: true, doneAt: '12月24日（四）', note: '' },
+      gpu_one_page_quote: { done: true, doneAt: '12月24日（四）', note: '' },
+      gpu_approver: { value: { type: 'TEXT', text: '財務部陳協理' } }
+    },
+    initialHistory: [
+      { date: '12/24', from: '測試機', to: '報價' },
+      { date: '12/15', from: '需求確認', to: '測試機' }
+    ],
+    facts: [
+      { state: 'confirmed', text: '測試機跑 8 卡、連續 72 小時', meta: '12月24日（四）會議' },
+      { state: 'hope', text: '1 月 8 日（五）前交機', meta: '12月22日（二）會議' }
+    ],
+    todos: [
+      { text: '寄一頁報價給周技術長', due: '12月30日（三）' },
+      { text: '追財務長核價回覆', due: '12月31日（四）' }
+    ],
+    timeline: [
+      { date: '12/22', kind: '會議', title: '技術對談與現有算力盤點', meta: '45 分鐘 有逐字稿' },
+      { date: '12/24', kind: '會議', title: '一起看測試機結果', meta: '30 分鐘 有逐字稿' }
+    ],
+    auto: { target: 3, phrase: '測試機跑分我們看過了，租期就 12 個月，下週一來談合約。', source: '12月29日（二）會議', keywords: ['合約', '租期', '議約'] }
+  },
+  life: {
+    id: 'life', label: '個人保單', brand: { name: '林予安', mono: '林', cls: 'b1' }, deal: '醫療與重疾保障',
+    stages: ['初次接觸', '了解需求', '建議書', '簽要保書', '核保', '承保'], initialStage: 3, lostLabel: '未成交',
+    expectedClose: { date: '1月22日（五）', tag: 'Missy 估' },
+    judgment: {
+      headline: '判斷問題', isMeddic: false,
+      questions: [
+        { key: 'l1', name: '家庭與責任', state: 'evidence', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['家裡兩個小孩還在唸書，房貸還有 600 萬。'] }] },
+        { key: 'l2', name: '現有保障與缺口', state: 'confirmed', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['我只有公司團保跟一張實支實付。'], answer: '現有醫療實支實付，缺重大傷病' }] },
+        { key: 'l3', name: '預算', state: 'confirmed', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', quotes: ['一年大概可以抓 6 萬。'], answer: '一年保費 6 萬以內' }] },
+        { key: 'l4', name: '誰繳、誰簽、誰受益', state: 'gap', sources: [] },
+        { key: 'l5', name: '健康狀況', state: 'needs_review', sources: [{ kind: '面談', date: '12月20日（日）', title: '初次見面', statement: '客戶說血壓藥吃了三年，健告內容待確認', quotes: ['血壓藥吃大概三年了。'] }] }
+      ]
+    },
+    items: [
+      { id: 'life_first_meet', stage: 0, label: '約到第一次見面', kind: 'action' },
+      { id: 'life_bring_policy', stage: 0, label: '請客戶帶現有保單', kind: 'action' },
+      { id: 'life_review_policy', stage: 1, label: '看現有保單', kind: 'action' },
+      { id: 'life_dependents', stage: 1, label: '家裡誰靠他', kind: 'term', term: 'TEXT', placeholder: '例：兩個小孩與太太' },
+      { id: 'life_mortgage', stage: 1, label: '房貸還剩多少', kind: 'term', term: 'TEXT', placeholder: '例：600 萬' },
+      { id: 'life_budget', stage: 1, label: '一年預算', kind: 'term', term: 'TEXT', placeholder: '例：6 萬以內' },
+      { id: 'life_gap_list', stage: 2, label: '列出缺口', kind: 'action' },
+      { id: 'life_compare_plans', stage: 2, label: '用 2～3 個方案比較', kind: 'action' },
+      { id: 'life_talk_decision_maker', stage: 2, label: '跟一起決定的人講清楚', kind: 'action' },
+      { id: 'life_who_pays', stage: 3, label: '確認誰繳、誰簽、誰受益', kind: 'action' },
+      { id: 'life_health_disclosure', stage: 3, label: '健康狀況照實填', kind: 'action' },
+      { id: 'life_submit_docs', stage: 3, label: '收齊文件送件', kind: 'action' },
+      { id: 'life_underwriting_request', stage: 4, label: '照會要補什麼', kind: 'term', term: 'TEXT', placeholder: '例：10 年內病歷摘要、回診紀錄' },
+      { id: 'life_medical_exam', stage: 4, label: '安排體檢', kind: 'term', term: 'DATE' },
+      { id: 'life_tell_result', stage: 4, label: '核保結果先跟客戶說', kind: 'action' },
+      { id: 'life_first_premium', stage: 5, label: '首期保費', kind: 'term', term: 'TEXT', placeholder: '例：首期 1 萬 2 千' },
+      { id: 'life_sign_policy', stage: 5, label: '簽收保單', kind: 'action' },
+      { id: 'life_effective_date', stage: 5, label: '說明保障何時生效', kind: 'action' }
+    ],
+    initialEntries: {
+      life_first_meet: { done: true, doneAt: '12月10日（四）', note: '' },
+      life_bring_policy: { done: true, doneAt: '12月10日（四）', note: '' },
+      life_review_policy: { done: true, doneAt: '12月20日（日）', note: '' },
+      life_dependents: { value: { type: 'TEXT', text: '兩個小孩與太太' } },
+      life_mortgage: { value: { type: 'TEXT', text: '房貸剩 600 萬' } },
+      life_budget: { value: { type: 'TEXT', text: '一年 6 萬以內' } },
+      life_gap_list: { done: true, doneAt: '12月23日（三）', note: '' },
+      life_compare_plans: { done: true, doneAt: '12月26日（六）', note: '' },
+      life_talk_decision_maker: { done: true, doneAt: '12月26日（六）', note: '' },
+      life_who_pays: { done: true, doneAt: '12月26日（六）', note: '' },
+      life_health_disclosure: { done: true, doneAt: '12月26日（六）', note: '' },
+      life_submit_docs: { done: true, doneAt: '12月28日（一）', note: '' },
+      life_underwriting_request: { value: { type: 'TEXT', text: '10 年內病歷摘要、回診紀錄' } }
+    },
+    initialHistory: [
+      { date: '12/26', from: '建議書', to: '簽要保書' },
+      { date: '12/20', from: '了解需求', to: '建議書' },
+      { date: '12/10', from: '初次接觸', to: '了解需求' }
+    ],
+    facts: [
+      { state: 'confirmed', text: '一年保費預算 6 萬以內', meta: '12月20日（日）面談' },
+      { state: 'hope', text: '醫療與重大傷病一起規劃', meta: '12月20日（日）面談' }
+    ],
+    todos: [
+      { text: '整理現有保單缺口對照表', due: '12月30日（三）' },
+      { text: '約太太一起聽建議書', due: '1月2日（六）' }
+    ],
+    timeline: [
+      { date: '12/20', kind: '面談', title: '初次見面與現有保單盤點', meta: '50 分鐘 有逐字稿' },
+      { date: '12/26', kind: '人工紀錄', title: '確認要保書簽名與健康告知', meta: '12月26日（六）' }
+    ],
+    auto: { target: 4, phrase: '要保書簽好、文件都交了，接下來等核保。', source: '12月29日（二）訊息', keywords: ['核保', '文件都交', '要保書'] }
+  }
+};
+
+/* ======================= 狀態 ======================= */
+const clone = o => JSON.parse(JSON.stringify(o));
+function makeScreenState(id) {
+  const d = DATA[id];
+  return {
+    stage: d.initialStage, judgmentOpen: true, progressOpenAll: false, openStage: null,
+    editor: null, termDraft: null, termError: null, entries: clone(d.initialEntries), noteDrafts: {},
+    sheet: null, compose: null, processing: false, processingText: '', autoCard: null, autoUndone: false,
+    waitingDocs: true, history: d.initialHistory.map(x => ({ ...x })), snack: null,
+    snackTimer: null, processTimer: null, focusCompose: false
+  };
+}
+const state = {
+  active: 'sales', k: 1, panelOpen: false,
+  screens: { sales: makeScreenState('sales'), gpu: makeScreenState('gpu'), life: makeScreenState('life') }
+};
+function stageKey(d, stage) { return stage >= 0 ? String(stage) : 'LOST'; }
+function stageLabelByKey(d, key) {
+  if (key === 'LOST') return d.lostLabel;
+  return d.stages[Number(key)] || d.lostLabel;
+}
+function currentLabel(d, s) { return s.stage >= 0 ? d.stages[s.stage] : d.lostLabel; }
+
+/* ======================= 片段 ======================= */
+function sbar() { return `<div class="sbar"><span class="tnum">15:20</span><span>82%</span></div>`; }
+function statusChip() {
+  return `<button class="status-chip" type="button" data-act="toast" data-msg="待錄（示意）" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>`;
+}
+function topBar(o) {
+  return `<header class="topbar ${o.sub !== false ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" type="button" data-act="${o.backAct || 'toast'}" ${o.backAct ? '' : 'data-msg="回品牌（示意）"'} aria-label="返回">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.title}</h1>
+    <div class="topbar-right">${o.settings ? `<button class="ib" type="button" data-act="toast" data-msg="設定（示意）" aria-label="設定">${I.tune}</button>` : ''}${statusChip()}</div>
+  </header>`;
+}
+function snackHTML(msg) { return `<div class="snack-wrap" role="status"><div class="snack">${esc(msg)}</div></div>`; }
+
+function stageNameHTML(d, name) {
+  if (name.includes('／')) return esc(name).replace('／', '／<wbr>');
+  if (name.length === 4) return `${esc(name.slice(0, 2))}<wbr>${esc(name.slice(2))}`;
+  return esc(name);
+}
+function stageLadderHTML(id, d, s) {
+  const lit = s.stage;
+  const last = d.stages.length - 1;
+  const cols = d.stages.map((name, i) => {
+    const dotLit = i <= lit;
+    const leftOff = i === 0;
+    const rightOff = i === last;
+    const leftLit = i <= lit;
+    const rightLit = i + 1 <= lit;
+    return `<span class="stage-col ${s.stage === i ? 'current' : ''}">
+      <span class="stage-track">
+        <span class="stage-line left ${leftOff ? 'off' : (leftLit ? 'lit' : '')}"></span>
+        <span class="stage-line right ${rightOff ? 'off' : (rightLit ? 'lit' : '')}"></span>
+        <span class="stage-dot ${dotLit ? 'lit' : ''}"></span>
+      </span>
+      <span class="stage-name">${stageNameHTML(d, name)}</span>
+    </span>`;
+  }).join('');
+  return `<button class="stage-ladder" type="button" data-act="openStageSheet" aria-label="階段：${esc(currentLabel(d, s))}" data-stages="${d.stages.length}">
+    <span class="stage-row">${cols}</span>
+    ${s.stage === -1 ? `<span class="stage-lost">${esc(d.lostLabel)}</span>` : ''}
+  </button>`;
+}
+
+function judgeNameHTML(name) {
+  const breaks = {
+    '現在怎麼用、何時到期': '現在<wbr>怎麼用、<wbr>何時到期',
+    '採購與資安要過什麼': '採購與資安<wbr>要過什麼',
+    '機房與資料要求': '機房與<wbr>資料要求',
+    '現有保障與缺口': '現有保障<wbr>與缺口',
+    '誰繳、誰簽、誰受益': '誰繳、<wbr>誰簽、<wbr>誰受益'
+  };
+  const marked = breaks[name];
+  if (marked) return marked.split('<wbr>').map(esc).join('<wbr>');
+  return esc(name);
+}
+function judgmentHTML(id, d, s) {
+  const j = d.judgment;
+  const doc = j.questions.filter(q => ['confirmed', 'evidence', 'manual'].includes(q.state)).length;
+  const missing = j.questions.filter(q => q.state === 'gap').map(q => q.name);
+  const pending = j.questions.filter(q => q.state === 'needs_review').map(q => q.name);
+  const headline = j.isMeddic ? `MEDDIC ${doc}／${j.questions.length} 有依據` : `${j.headline} ${doc}／${j.questions.length} 有依據`;
+  const cells = j.questions.map(q => {
+    const showCount = q.sources.length > 0;
+    return `<button class="jcell ${q.state} ${q.letter ? '' : 'noletter'}" type="button" data-act="openSource" data-key="${esc(q.key)}" aria-label="${esc(q.name)}，${STATE_LABEL[q.state]}${showCount ? `，${q.sources.length} 個來源` : ''}">
+      <span class="jtop">${q.letter ? `<span class="jletter">${esc(q.letter)}</span>` : ''}<span class="jstate">${STATE_LABEL[q.state]}</span></span>
+      <span class="jname">${judgeNameHTML(q.name)}</span>
+      ${showCount ? `<span class="jcount">${q.sources.length} 個來源</span>` : ''}
+    </button>`;
+  }).join('');
+  return `<section class="judge" data-section="judgment">
+    <button class="judge-head" type="button" data-act="toggleJudgment" aria-expanded="${s.judgmentOpen}">
+      ${snakeSvg(j.questions.map(q => q.state))}
+      <span class="grow">
+        <span class="judge-headline">${esc(headline)}</span>
+        ${missing.length ? `<span class="judge-sub">缺：${esc(missing.join('、'))}</span>` : ''}
+        ${pending.length ? `<span class="judge-sub">待確認：${esc(pending.join('、'))}</span>` : ''}
+      </span>
+      ${s.judgmentOpen ? I.up : I.down}
+    </button>
+    ${s.judgmentOpen ? `<div class="judge-grid">${cells}</div>` : ''}
+  </section>`;
+}
+
+function stageLadderSection(id, d, s) { return `<section data-section="ladder">${stageLadderHTML(id, d, s)}</section>`; }
+
+function expectedCloseHTML(id, d) {
+  return `<button class="expected-close" type="button" data-act="toast" data-msg="預期成交日：${esc(d.expectedClose.date)}（示意）">
+    <span class="grow"><span class="t-meta">預期成交日</span><span class="t-row">${esc(d.expectedClose.date)}</span>${d.expectedClose.tag ? `<span class="chip chip-sunk">${esc(d.expectedClose.tag)}</span>` : ''}</span>
+    ${I.right}
+  </button>`;
+}
+
+function entryFor(s, item) { return s.entries[item.id] || {}; }
+function itemDone(s, item) {
+  if (item.kind === 'meeting') return true;
+  const e = entryFor(s, item);
+  if (item.kind === 'action') return e.done === true;
+  if (item.kind === 'term') return e.value != null;
+  return false;
+}
+function termDisplay(entry) {
+  const v = entry && entry.value;
+  if (!v) return '未設定';
+  if (v.type === 'TEXT') return v.text || '未設定';
+  if (v.type === 'DATE') return formatDateTW(v.date) || '未設定';
+  if (v.type === 'PAYMENT_TERMS') return paymentTermsDisplay(v.option, v.days, v.other) || '未設定';
+  if (v.type === 'PAYMENT_METHOD') return paymentMethodDisplay(v.method);
+  return '未設定';
+}
+function checkboxHTML(done) {
+  return `<span class="checkbox ${done ? 'done' : ''}" aria-hidden="true">${done ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>` : ''}</span>`;
+}
+function itemHTML(id, item) {
+  const s = state.screens[id], d = DATA[id];
+  const e = entryFor(s, item);
+  if (item.kind === 'meeting') {
+    const done = true;
+    return `<div class="item-row static" data-item="${item.id}">
+      ${checkboxHTML(done)}
+      <span class="grow"><span class="t-row">${esc(item.label)}</span><span class="t-meta">${done ? '已完成' : '未完成'}</span></span>
+    </div>`;
+  }
+  if (item.kind === 'action') {
+    const done = e.done === true;
+    const noteDraft = Object.prototype.hasOwnProperty.call(s.noteDrafts, item.id) ? s.noteDrafts[item.id] : (e.note || '');
+    return `<div class="item-block">
+      <button class="item-row" type="button" role="checkbox" aria-checked="${done}" data-act="toggleAction" data-item="${item.id}">
+        ${checkboxHTML(done)}
+        <span class="grow"><span class="t-row">${esc(item.label)}</span><span class="t-meta">${done ? `完成 ${esc(e.doneAt || '12月29日（二）')}` : '未完成'}</span></span>
+      </button>
+      ${done ? `<div class="note-wrap">
+        <span class="t-meta">備註</span>
+        <input class="text-input" type="text" data-note-input="${item.id}" value="${esc(noteDraft)}" placeholder="例：已跟客戶確認" aria-label="${esc(item.label)}備註">
+        <div class="flow-actions" data-note-actions ${noteDraft.trim() !== (e.note || '') ? '' : 'hidden'}><button class="pill sm" type="button" data-act="saveNote" data-item="${item.id}">儲存</button></div>
+      </div>` : ''}
+    </div>`;
+  }
+  if (item.kind === 'term') {
+    const value = termDisplay(e);
+    const hasValue = e.value != null;
+    const expanded = s.editor === item.id;
+    return `<div class="item-block">
+      <button class="item-row" type="button" data-act="toggleTerm" data-item="${item.id}" aria-expanded="${expanded}">
+        <span class="grow"><span class="t-row">${esc(item.label)}</span><span class="t-meta">${esc(value)}</span></span>
+        ${hasValue ? `<span style="color:var(--done);display:grid;place-items:center">${I.check}</span>` : ''}
+        ${expanded ? I.up : I.down}
+      </button>
+      ${expanded ? termEditorHTML(id, item) : ''}
+    </div>`;
+  }
+  return '';
+}
+
+function termEditorHTML(id, item) {
+  const s = state.screens[id];
+  const draft = s.termDraft || {};
+  let body = '';
+  if (item.term === 'TEXT') {
+    const text = draft.text || '';
+    body += `<input class="text-input" type="text" data-term-field="text" value="${esc(text)}" placeholder="${esc(item.placeholder || '請輸入內容')}" aria-label="${esc(item.label)}" maxlength="200">
+      <span class="char-count" data-char-count>${text.length}／200</span>`;
+  } else if (item.term === 'DATE') {
+    body += `<div class="date-input-wrap">
+        <span class="date-display" data-date-display>${esc(formatDateTW(draft.date || '2026-12-29'))}</span>
+        <span style="color:var(--icon-muted);display:grid;place-items:center">${I.right}</span>
+        <input class="date-native" type="date" data-term-field="date" value="${esc(draft.date || '2026-12-29')}" aria-label="${esc(item.label)}">
+      </div>
+      ${item.hint ? `<span class="t-meta">${esc(item.hint)}</span>` : ''}`;
+  } else if (item.term === 'PAYMENT_TERMS') {
+    const opts = [['prepaid', '先付款'], ['invoice_days', '先開發票後'], ['acceptance_days', '驗收後'], ['other', '其他']];
+    body += opts.map(([val, label]) => `<button class="choice-row" type="button" role="radio" aria-checked="${draft.option === val}" data-act="termOption" data-field="option" data-val="${val}"><span class="radio-dot"></span><span class="choice-label">${label}</span></button>`).join('');
+    if (draft.option === 'invoice_days' || draft.option === 'acceptance_days') {
+      body += `<span class="t-meta">天數</span><input class="text-input" type="text" inputmode="numeric" data-term-field="days" value="${esc(draft.days || '')}" placeholder="例：30" aria-label="天數" maxlength="3">`;
+    } else if (draft.option === 'other') {
+      body += `<input class="text-input" type="text" data-term-field="other" value="${esc(draft.other || '')}" placeholder="付款條件" aria-label="其他付款條件" maxlength="200">`;
+    }
+  } else if (item.term === 'PAYMENT_METHOD') {
+    const opts = [['bank', '匯款'], ['cheque', '支票'], ['other', '其他']];
+    body += opts.map(([val, label]) => `<button class="choice-row" type="button" role="radio" aria-checked="${draft.method === val}" data-act="termOption" data-field="method" data-val="${val}"><span class="radio-dot"></span><span class="choice-label">${label}</span></button>`).join('');
+  }
+  return `<div class="term-editor" data-term-editor="${item.id}">
+    ${body}
+    ${s.termError ? `<span class="error-text" role="alert">${esc(s.termError)}</span>` : ''}
+    <div class="flow-actions">
+      <button class="pill sm" type="button" data-act="saveTerm" data-item="${item.id}">儲存</button>
+      ${entryFor(s, item).value != null ? `<button class="pill sm" type="button" data-act="clearTerm" data-item="${item.id}">清除</button>` : ''}
+      <button class="pill sm" type="button" data-act="cancelTerm">取消</button>
+    </div>
+  </div>`;
+}
+
+function autoCardHTML(id, card) {
+  if (!card) return '';
+  const quoteBlock = `<div class="quote-block"><span class="quote-text">「${esc(card.quote)}」</span><span class="quote-meta"><span class="t-micro">依據</span><span class="chip chip-pen">${esc(card.source)}</span><span class="t-micro">客戶原話</span></span></div>`;
+  if (card.status === 'updated') {
+    return `<section class="auto-card" data-auto-card="updated">
+      <span class="auto-label">Missy 已更新階段</span>
+      <span class="auto-title">${esc(card.fromLabel)} → ${esc(card.toLabel)}</span>
+      ${quoteBlock}
+      <div class="acts"><button class="pill sm" type="button" data-act="undoAuto">復原</button></div>
+    </section>`;
+  }
+  if (card.status === 'undone') {
+    return `<section class="auto-card" data-auto-card="undone">
+      <span class="auto-label">已復原</span>
+      <span class="auto-title">維持「${esc(card.fromLabel)}」</span>
+      ${quoteBlock}
+      <span class="t-meta">Missy 不會再依這句話自動改回去</span>
+    </section>`;
+  }
+  return `<section class="auto-card" data-auto-card="noop">
+    <span class="auto-label">沒有改動</span>
+    <span class="auto-title">維持「${esc(card.currentLabel)}」</span>
+    <span class="t-meta">${esc(card.reason)}</span>
+    ${quoteBlock}
+  </section>`;
+}
+
+function waitingDocsHTML(id) {
+  const s = state.screens[id];
+  if (s.stage !== 4) return '';
+  if (s.waitingDocs) {
+    return `<section class="wait-card" data-wait-docs="waiting">
+      <div class="wait-head"><span class="t-lbl" style="color:var(--ink)">核保中</span><span class="chip chip-wait">等補件</span></div>
+      <span class="t-title-row">保險公司照會：補 10 年內病歷摘要、回診紀錄</span>
+      <span class="t-meta">12月29日（二）已通知客戶，等客戶提供</span>
+      <div class="acts"><button class="pill sm" type="button" data-act="docsReceived">已收到補件</button></div>
+    </section>`;
+  }
+  return `<section class="wait-card" data-wait-docs="received">
+    <div class="wait-head"><span class="t-lbl" style="color:var(--ink)">核保中</span><span class="chip chip-done">已補件</span></div>
+    <span class="t-title-row">補件已送出，等核保結果</span>
+    <span class="t-meta">12月29日（二）收到補件</span>
+  </section>`;
+}
+
+function processingCardHTML(s) {
+  return `<section class="auto-card processing" aria-busy="true" data-processing>
+    <span class="auto-label">更新狀況</span>
+    <span class="auto-title" role="status">整理中…</span>
+    <div class="quote-block"><span class="quote-text">「${esc(s.processingText)}」</span></div>
+    <div class="skel-list" aria-hidden="true"><span class="skel" style="width:74%"></span><span class="skel" style="width:52%"></span><span class="skel" style="width:34%"></span></div>
+  </section>`;
+}
+
+function itemsOf(id, stage) {
+  return DATA[id].items.filter(it => it.stage === stage && it.kind !== 'meddic');
+}
+function disclosureRowHTML(o) {
+  return `<button class="disclosure-row" type="button" data-act="${o.act}" ${o.stage != null ? `data-stage="${o.stage}"` : ''} aria-expanded="${o.expanded}">
+    <span class="grow">${o.label}</span>
+    ${o.count ? `<span class="count">${esc(o.count)}</span>` : ''}
+    ${o.expanded ? I.up : I.down}
+  </button>`;
+}
+
+function progressHTML(id, d, s) {
+  let out = `<section class="progress" data-section="progress"><div class="t-lbl progress-label">推進</div>`;
+  if (s.processing) out += processingCardHTML(s);
+  if (s.autoCard) out += autoCardHTML(id, s.autoCard);
+  if (id === 'life') out += waitingDocsHTML(id);
+  if (s.stage >= 0) {
+    out += `<div class="items">${itemsOf(id, s.stage).map(it => itemHTML(id, it)).join('')}</div>`;
+  }
+  out += disclosureRowHTML({ act: 'toggleAllProgress', label: s.progressOpenAll ? '收起其他階段' : '看全部階段', expanded: s.progressOpenAll, count: null });
+  if (s.progressOpenAll) {
+    d.stages.forEach((name, idx) => {
+      if (idx === s.stage) return;
+      const list = itemsOf(id, idx);
+      const done = list.filter(it => itemDone(s, it)).length;
+      out += disclosureRowHTML({ act: 'toggleStage', stage: idx, label: name, expanded: s.openStage === idx, count: `${done}／${list.length}` });
+      if (s.openStage === idx) out += `<div class="items">${list.map(it => itemHTML(id, it)).join('')}</div>`;
+    });
+  }
+  out += `</section>`;
+  return out;
+}
+
+function factsHTML(d) {
+  return `<div class="t-lbl sec-label">最新事實</div>` + d.facts.map(f => {
+    if (f.state === 'hope') {
+      return `<section class="fact-card hope">
+        <div class="fact-head"><span style="color:var(--hl-text);display:grid;place-items:center">${I.flag}</span><span class="t-lbl hl-text">客戶希望</span></div>
+        <span class="fact-title">${esc(f.text)}</span>
+        <span class="fact-meta">${esc(f.meta)}</span>
+      </section>`;
+    }
+    return `<section class="fact-card">
+      <div class="fact-head"><span style="color:var(--ink);display:grid;place-items:center">${I.checkCircle}</span><span class="t-lbl" style="color:var(--ink)">已確認</span></div>
+      <span class="fact-title">${esc(f.text)}</span>
+      <span class="fact-meta">${esc(f.meta)}</span>
+    </section>`;
+  }).join('');
+}
+function todosHTML(d) {
+  return `<div class="t-lbl sec-label">待辦</div>
+    <section class="todo-card">${d.todos.map(t => `<div class="todo-row"><span class="todo-box" aria-hidden="true"></span><span class="grow"><span class="t-row">${esc(t.text)}</span><span class="t-meta tnum">${esc(t.due)}</span></span></div>`).join('')}</section>`;
+}
+function timelineHTML(d) {
+  return `<div class="t-lbl sec-label">往來</div>
+    <section class="timeline">${d.timeline.map(t => `<div class="tl-row">
+      <span class="tl-date">${esc(t.date)}</span>
+      <span class="tl-rail"><span class="tl-node"></span></span>
+      <span class="tl-body"><span class="t-micro">${esc(t.kind)}</span><span class="tl-title">${esc(t.title)}</span><span class="t-meta">${esc(t.meta)}</span></span>
+    </div>`).join('')}</section>`;
+}
+
+function historyHTML(history) {
+  return `<div class="stage-history">${history.map(h => `<div class="hist-row">
+    <span class="hist-date">${esc(h.date)}</span>
+    <span class="hist-rail"><span class="hist-node"></span></span>
+    <span class="hist-text">${esc(h.from)} → ${esc(h.to)}</span>
+  </div>`).join('')}</div>`;
+}
+function stageSheetHTML(id, d, s, sheet) {
+  const currentKey = stageKey(d, s.stage);
+  const choice = sheet.choice || currentKey;
+  const options = d.stages.map((name, i) => ({ key: String(i), label: name })).concat([{ key: 'LOST', label: d.lostLabel }]);
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet" role="dialog" aria-modal="true" aria-label="階段紀錄">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>階段紀錄</h4><button class="ib" type="button" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="stage-options" role="radiogroup" aria-label="改階段">
+        ${options.map(o => `<button class="choice-row" type="button" role="radio" aria-checked="${o.key === choice}" data-act="pickStageOption" data-val="${o.key}"><span class="radio-dot"></span><span class="choice-label">${esc(o.label)}</span></button>`).join('')}
+      </div>
+      <button class="pill ink lg full" type="button" data-act="confirmStage" ${choice === currentKey ? 'disabled' : ''}>確認</button>
+      ${historyHTML(s.history)}
+    </div>
+  </div>`;
+}
+function sourceSheetHTML(id, d, s, sheet) {
+  const q = d.judgment.questions.find(x => x.key === sheet.key);
+  if (!q) return '';
+  const cards = q.sources.length ? q.sources.map(src => {
+    const meta = [src.kind, src.date, src.title].filter(Boolean).map(x => `<span class="t-meta">${esc(x)}</span>`).join('');
+    return `<div class="source-card">
+      <div class="meta-line">${meta}</div>
+      ${q.state === 'needs_review' ? `<span class="t-micro hl-text">待確認</span>` : ''}
+      ${src.statement ? `<div class="source-note"><span class="t-micro">Missy 建議</span><span class="t-body">${esc(src.statement)}</span></div>` : ''}
+      ${(src.quotes || []).map(x => `<span class="source-quote">「${esc(x)}」</span>`).join('')}
+      ${src.answer ? `<span class="t-micro">${src.kind === '你補充' ? '你補的' : '已確認'}</span><span class="t-body">${esc(src.answer)}</span>` : ''}
+    </div>`;
+  }).join('') : `<span class="t-body" style="color:var(--mut)">還沒有內容</span>`;
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet" role="dialog" aria-modal="true" aria-label="${esc(q.name)} 的來源">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(q.name)} 的來源</h4><button class="ib" type="button" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">${cards}</div>
+  </div>`;
+}
+function sheetHTML(id, s) {
+  const d = DATA[id];
+  if (!s.sheet) return '';
+  if (s.sheet.type === 'stage') return stageSheetHTML(id, d, s, s.sheet);
+  if (s.sheet.type === 'source') return sourceSheetHTML(id, d, s, s.sheet);
+  return '';
+}
+function composeHTML(id, d, s) {
+  const text = s.compose ? s.compose.text : '';
+  return `<div class="compose-screen" role="dialog" aria-modal="true" aria-label="更新狀況">
+    ${sbar()}
+    ${topBar({ title: '更新狀況', back: true, backAct: 'closeCompose' })}
+    <div class="compose-wrap">
+      <div class="compose-tools"><button class="pill sm" type="button" data-act="pastePhrase">${I.paste}貼上</button></div>
+      <textarea class="compose-textarea" data-compose-input placeholder="貼上客戶的訊息，或打一句" aria-label="更新狀況內容" autocomplete="off">${esc(text)}</textarea>
+    </div>
+    <div class="compose-actions"><button class="pill ink lg full" type="button" data-act="sendCompose" ${text.trim() ? '' : 'disabled'}>送出</button></div>
+  </div>`;
+}
+
+function screenHTML(id) {
+  const d = DATA[id], s = state.screens[id];
+  return `${sbar()}
+    ${topBar({ title: '商機', back: true, settings: true })}
+    <div class="pscr">
+      <section class="deal-hero">
+        <span class="mono m40 ${d.brand.cls}" aria-hidden="true">${esc(d.brand.mono)}</span>
+        <div class="grow">
+          <span class="t-lbl">${esc(d.brand.name)}</span>
+          <button class="deal-title-btn" type="button" data-act="toast" data-msg="改商機名稱（示意）">
+            <span class="deal-short">${esc(d.deal)}</span>
+            <span style="color:var(--ink);display:grid;place-items:center">${I.edit}</span>
+          </button>
+        </div>
+      </section>
+      ${judgmentHTML(id, d, s)}
+      ${stageLadderSection(id, d, s)}
+      ${expectedCloseHTML(id, d)}
+      ${progressHTML(id, d, s)}
+      ${factsHTML(d)}
+      ${todosHTML(d)}
+      <button class="pill ink lg full" type="button" data-act="openCompose">更新狀況</button>
+      ${timelineHTML(d)}
+    </div>
+    <button class="fab-missy" type="button" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(36)}</button>
+    ${s.snack ? snackHTML(s.snack) : ''}
+    ${sheetHTML(id, s)}
+    ${s.compose ? composeHTML(id, d, s) : ''}`;
+}
+
+function syncDemoButton() {
+  const anyOverlay = Object.values(state.screens).some(s => s.sheet || s.compose);
+  const btn = document.getElementById('switchBtn');
+  if (btn) btn.hidden = anyOverlay;
+}
+function renderScreen(id) {
+  const screen = document.querySelector(`.screen[data-industry="${id}"]`);
+  if (!screen) return;
+  syncDemoButton();
+  const prevScroll = screen.querySelector('.pscr')?.scrollTop || 0;
+  const prevSheetScroll = screen.querySelector('.sheet-body')?.scrollTop || 0;
+  screen.innerHTML = screenHTML(id);
+  const pscr = screen.querySelector('.pscr');
+  if (pscr) pscr.scrollTop = prevScroll;
+  const sb = screen.querySelector('.sheet-body');
+  if (sb) sb.scrollTop = prevSheetScroll;
+  const s = state.screens[id];
+  if (s.focusCompose) {
+    const ta = screen.querySelector('.compose-textarea');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    s.focusCompose = false;
+  }
+}
+function renderAllScreens() { Object.keys(DATA).forEach(renderScreen); }
+function applyLayout() {
+  document.querySelectorAll('.col').forEach(col => {
+    col.classList.toggle('on', col.dataset.col === state.active);
+  });
+  document.documentElement.style.setProperty('--k', String(state.k));
+}
+function renderAll() { applyLayout(); renderAllScreens(); }
+
+/* ======================= 動作 ======================= */
+function scrollToStageBlock(id) {
+  const screen = document.querySelector(`.screen[data-industry="${id}"]`);
+  const pscr = screen && screen.querySelector('.pscr');
+  const target = screen && (screen.querySelector('[data-auto-card]') || screen.querySelector('[data-processing]'));
+  if (!pscr || !target) return;
+  const ladder = screen.querySelector('.stage-ladder');
+  const anchor = ladder || target;
+  const top = anchor.getBoundingClientRect().top - pscr.getBoundingClientRect().top + pscr.scrollTop - 8;
+  pscr.scrollTop = Math.max(0, top);
+}
+function showToast(id, msg) {
+  const s = state.screens[id];
+  s.snack = msg;
+  clearTimeout(s.snackTimer);
+  renderScreen(id);
+  s.snackTimer = setTimeout(() => {
+    if (s.snack === msg) { s.snack = null; renderScreen(id); }
+  }, 2000);
+}
+function openStageSheet(id) {
+  const s = state.screens[id], d = DATA[id];
+  s.sheet = { type: 'stage', choice: stageKey(d, s.stage) };
+  renderScreen(id);
+}
+function applyStageChange(id, key) {
+  const s = state.screens[id], d = DATA[id];
+  const was = s.stage;
+  const next = key === 'LOST' ? -1 : Number(key);
+  if (next === was) return;
+  const fromLabel = currentLabel(d, s);
+  s.stage = next;
+  const toLabel = currentLabel(d, s);
+  s.history.unshift({ date: '12/29', from: fromLabel, to: toLabel });
+  s.sheet = null;
+  s.autoCard = null;
+  if (id === 'life' && next === 4 && was !== 4) s.waitingDocs = true;
+  s.openStage = null;
+  renderScreen(id);
+}
+function openTermEditor(id, item) {
+  const s = state.screens[id];
+  const v = entryFor(s, item).value;
+  let draft;
+  if (item.term === 'TEXT') draft = { text: v && v.type === 'TEXT' ? v.text : '' };
+  else if (item.term === 'DATE') draft = { date: v && v.type === 'DATE' ? v.date : '2026-12-29' };
+  else if (item.term === 'PAYMENT_TERMS') draft = { option: v && v.type === 'PAYMENT_TERMS' ? v.option : 'prepaid', days: v && v.type === 'PAYMENT_TERMS' ? (v.days || '') : '', other: v && v.type === 'PAYMENT_TERMS' ? (v.other || '') : '' };
+  else draft = { method: v && v.type === 'PAYMENT_METHOD' ? v.method : 'bank' };
+  s.editor = item.id;
+  s.termDraft = draft;
+  s.termError = null;
+  renderScreen(id);
+}
+function saveTerm(id, item) {
+  const s = state.screens[id];
+  const draft = s.termDraft || {};
+  let value = null, error = null;
+  if (item.term === 'TEXT') {
+    const text = (draft.text || '').trim();
+    if (!text) error = '請輸入內容';
+    else value = { type: 'TEXT', text };
+  } else if (item.term === 'DATE') {
+    if (!draft.date) error = '請選日期';
+    else value = { type: 'DATE', date: draft.date };
+  } else if (item.term === 'PAYMENT_TERMS') {
+    const option = draft.option || 'prepaid';
+    if (option === 'invoice_days' || option === 'acceptance_days') {
+      const days = String(draft.days || '').trim();
+      if (!/^\d{1,3}$/.test(days) || Number(days) < 0 || Number(days) > 365) error = '天數要在 0 到 365 之間';
+      else value = { type: 'PAYMENT_TERMS', option, days: String(Number(days)), other: '' };
+    } else if (option === 'other') {
+      const other = (draft.other || '').trim();
+      if (!other) error = '請輸入付款條件';
+      else value = { type: 'PAYMENT_TERMS', option, days: '', other };
+    } else {
+      value = { type: 'PAYMENT_TERMS', option, days: '', other: '' };
+    }
+  } else if (item.term === 'PAYMENT_METHOD') {
+    value = { type: 'PAYMENT_METHOD', method: draft.method || 'bank' };
+  }
+  if (error) { s.termError = error; renderScreen(id); return; }
+  const entry = s.entries[item.id] || {};
+  entry.value = value;
+  s.entries[item.id] = entry;
+  s.editor = null;
+  s.termDraft = null;
+  s.termError = null;
+  renderScreen(id);
+}
+function clearTerm(id, item) {
+  const s = state.screens[id];
+  const entry = s.entries[item.id];
+  if (entry) delete entry.value;
+  s.editor = null;
+  s.termDraft = null;
+  s.termError = null;
+  renderScreen(id);
+}
+function finishAutoUpdate(id) {
+  const s = state.screens[id], d = DATA[id];
+  s.processing = false;
+  const quote = s.processingText || d.auto.phrase;
+  const source = d.auto.source;
+  const target = d.auto.target;
+  if (!d.auto.keywords.some(k => quote.includes(k))) {
+    s.autoCard = { status: 'noop', currentLabel: currentLabel(d, s), reason: '看不出要改階段，沒有改動', quote, source };
+    renderScreen(id); scrollToStageBlock(id);
+    return;
+  }
+  if (s.autoUndone) {
+    s.autoCard = { status: 'noop', currentLabel: currentLabel(d, s), reason: '剛剛已復原過，這次不自動改階段', quote, source };
+    renderScreen(id); scrollToStageBlock(id);
+    return;
+  }
+  if (s.stage === -1) {
+    s.autoCard = { status: 'noop', currentLabel: d.lostLabel, reason: '商機已標成未成交，Missy 沒有改階段', quote, source };
+    renderScreen(id); scrollToStageBlock(id);
+    return;
+  }
+  if (s.stage === target) {
+    s.autoCard = { status: 'noop', currentLabel: currentLabel(d, s), reason: `已經在「${d.stages[target]}」，沒有重複改`, quote, source };
+    renderScreen(id); scrollToStageBlock(id);
+    return;
+  }
+  if (s.stage > target) {
+    s.autoCard = { status: 'noop', currentLabel: currentLabel(d, s), reason: '目前已在後面的階段，沒有往回改', quote, source };
+    renderScreen(id); scrollToStageBlock(id);
+    return;
+  }
+  const fromStage = s.stage;
+  const fromLabel = d.stages[fromStage];
+  const toLabel = d.stages[target];
+  s.stage = target;
+  const historyId = 'h' + Date.now() + Math.random().toString(36).slice(2, 6);
+  s.history.unshift({ id: historyId, date: '12/29', from: fromLabel, to: toLabel });
+  if (id === 'life' && target === 4) s.waitingDocs = true;
+  s.autoCard = { status: 'updated', fromStage, fromLabel, toLabel, targetStage: target, quote, source, historyId };
+  renderScreen(id);
+  scrollToStageBlock(id);
+}
+function undoAuto(id) {
+  const s = state.screens[id];
+  const c = s.autoCard;
+  if (!c || c.status !== 'updated') return;
+  s.stage = c.fromStage;
+  if (c.historyId) {
+    const idx = s.history.findIndex(h => h.id === c.historyId);
+    if (idx >= 0) s.history.splice(idx, 1);
+  }
+  s.autoUndone = true;
+  s.autoCard = { status: 'undone', fromLabel: c.fromLabel, toLabel: c.toLabel, quote: c.quote, source: c.source };
+  renderScreen(id);
+  scrollToStageBlock(id);
+}
+function sendCompose(id) {
+  const s = state.screens[id];
+  const text = s.compose ? s.compose.text.trim() : '';
+  if (!text) return;
+  s.processingText = text;
+  s.processing = true;
+  s.compose = null;
+  clearTimeout(s.processTimer);
+  renderScreen(id);
+  scrollToStageBlock(id);
+  s.processTimer = setTimeout(() => finishAutoUpdate(id), 650);
+}
+function resetAll() {
+  Object.keys(DATA).forEach(id => {
+    const old = state.screens[id];
+    clearTimeout(old.processTimer); clearTimeout(old.snackTimer);
+    state.screens[id] = makeScreenState(id);
+  });
+  state.panelOpen = false;
+  renderPanel();
+  renderAllScreens();
+}
+
+function handleAct(id, act, el) {
+  if (!id) return;
+  const s = state.screens[id], d = DATA[id];
+  if (act === 'toast') { showToast(id, el.dataset.msg || '示意稿'); return; }
+  if (act === 'toggleJudgment') { s.judgmentOpen = !s.judgmentOpen; renderScreen(id); return; }
+  if (act === 'openSource') { s.sheet = { type: 'source', key: el.dataset.key }; renderScreen(id); return; }
+  if (act === 'openStageSheet') { openStageSheet(id); return; }
+  if (act === 'closeSheet') { s.sheet = null; renderScreen(id); return; }
+  if (act === 'pickStageOption') { s.sheet.choice = el.dataset.val; renderScreen(id); return; }
+  if (act === 'confirmStage') { applyStageChange(id, s.sheet.choice); return; }
+  if (act === 'toggleAction') {
+    const itemId = el.dataset.item;
+    const entry = s.entries[itemId] || {};
+    entry.done = !entry.done;
+    if (entry.done) entry.doneAt = '12月29日（二）';
+    if (entry.note == null) entry.note = '';
+    s.entries[itemId] = entry;
+    renderScreen(id);
+    return;
+  }
+  if (act === 'saveNote') {
+    const itemId = el.dataset.item;
+    const entry = s.entries[itemId] || {};
+    entry.note = (s.noteDrafts[itemId] || '').trim();
+    s.entries[itemId] = entry;
+    delete s.noteDrafts[itemId];
+    renderScreen(id);
+    return;
+  }
+  if (act === 'toggleTerm') {
+    const itemId = el.dataset.item;
+    const item = d.items.find(x => x.id === itemId);
+    if (!item) return;
+    if (s.editor === itemId) { s.editor = null; s.termDraft = null; s.termError = null; renderScreen(id); }
+    else openTermEditor(id, item);
+    return;
+  }
+  if (act === 'termOption') {
+    if (!s.termDraft) return;
+    s.termDraft[el.dataset.field] = el.dataset.val;
+    s.termError = null;
+    renderScreen(id);
+    return;
+  }
+  if (act === 'saveTerm') {
+    const item = d.items.find(x => x.id === el.dataset.item);
+    if (item) saveTerm(id, item);
+    return;
+  }
+  if (act === 'clearTerm') {
+    const item = d.items.find(x => x.id === el.dataset.item);
+    if (item) clearTerm(id, item);
+    return;
+  }
+  if (act === 'cancelTerm') { s.editor = null; s.termDraft = null; s.termError = null; renderScreen(id); return; }
+  if (act === 'toggleAllProgress') {
+    s.progressOpenAll = !s.progressOpenAll;
+    if (!s.progressOpenAll) s.openStage = null;
+    renderScreen(id);
+    return;
+  }
+  if (act === 'toggleStage') {
+    const idx = Number(el.dataset.stage);
+    s.openStage = s.openStage === idx ? null : idx;
+    s.editor = null; s.termDraft = null; s.termError = null;
+    renderScreen(id);
+    return;
+  }
+  if (act === 'openCompose') { s.compose = { text: '' }; s.focusCompose = true; renderScreen(id); return; }
+  if (act === 'closeCompose') { s.compose = null; renderScreen(id); return; }
+  if (act === 'pastePhrase') {
+    if (!s.compose) return;
+    s.compose.text = d.auto.phrase;
+    s.focusCompose = true;
+    renderScreen(id);
+    return;
+  }
+  if (act === 'sendCompose') { sendCompose(id); return; }
+  if (act === 'undoAuto') { undoAuto(id); return; }
+  if (act === 'docsReceived') { s.waitingDocs = false; renderScreen(id); return; }
+}
+
+/* ======================= 示意稿切換面板 ======================= */
+function renderPanel() {
+  const panel = document.getElementById('panel');
+  const scrim = document.getElementById('panelScrim');
+  const btn = document.getElementById('switchBtn');
+  panel.hidden = !state.panelOpen;
+  scrim.hidden = !state.panelOpen;
+  btn.setAttribute('aria-expanded', String(state.panelOpen));
+  if (!state.panelOpen) { panel.innerHTML = ''; return; }
+  const inds = [['sales', '現在的業務', '4 階'], ['gpu', 'GPU 租賃', '5 階'], ['life', '個人保單', '6 階']];
+  panel.innerHTML = `<div class="dp-head">
+      <div class="grow">
+        <div class="dp-title">示意稿切換</div>
+        <div class="dp-sub">客戶與資料全為虛構，不連外部網路。桌面寬度三頁並排。</div>
+      </div>
+      <button class="ib" type="button" data-gact="closePanel" aria-label="關閉">${I.close}</button>
+    </div>
+    <div class="dp-row dp-industry-row">
+      <div class="dp-label">產業</div>
+      <div class="seg" role="group" aria-label="切換產業">
+        ${inds.map(([id, label, count]) => `<button type="button" class="${state.active === id ? 'on' : ''}" data-gact="industry" data-id="${id}" aria-pressed="${state.active === id}">${label}（${count}）</button>`).join('')}
+      </div>
+    </div>
+    <div class="dp-row">
+      <div class="dp-label">字級</div>
+      <div class="seg" role="group" aria-label="切換字級">
+        <button type="button" class="${state.k === 1 ? 'on' : ''}" data-gact="font" data-k="1" aria-pressed="${state.k === 1}">100%</button>
+        <button type="button" class="${state.k === 1.3 ? 'on' : ''}" data-gact="font" data-k="1.3" aria-pressed="${state.k === 1.3}">130%</button>
+      </div>
+    </div>
+    <div class="dp-actions">
+      <button class="pill sm" type="button" data-gact="reset">重設三種產業</button>
+    </div>`;
+}
+function handleGlobalAct(act, el) {
+  if (act === 'togglePanel') {
+    state.panelOpen = !state.panelOpen;
+    renderPanel();
+    return;
+  }
+  if (act === 'closePanel') { state.panelOpen = false; renderPanel(); return; }
+  if (act === 'industry') {
+    state.active = el.dataset.id;
+    state.panelOpen = false;
+    renderPanel();
+    applyLayout();
+    return;
+  }
+  if (act === 'font') {
+    state.k = Number(el.dataset.k) === 1.3 ? 1.3 : 1;
+    state.panelOpen = false;
+    renderPanel();
+    applyLayout();
+    return;
+  }
+  if (act === 'reset') {
+    resetAll();
+    return;
+  }
+}
+
+/* ======================= 事件 ======================= */
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-gact]');
+  if (g) { handleGlobalAct(g.dataset.gact, g); return; }
+  const sw = e.target.closest('#switchBtn');
+  if (sw) { handleGlobalAct('togglePanel'); return; }
+  if (e.target.closest('#panelScrim')) { state.panelOpen = false; renderPanel(); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const screen = t.closest('[data-industry]');
+  if (!screen) return;
+  handleAct(screen.dataset.industry, t.dataset.act, t);
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  const screen = t.closest('[data-industry]');
+  if (!screen) return;
+  const id = screen.dataset.industry, s = state.screens[id];
+  if (t.matches('[data-compose-input]')) {
+    if (!s.compose) return;
+    s.compose.text = t.value;
+    const btn = screen.querySelector('[data-act="sendCompose"]');
+    if (btn) btn.disabled = !t.value.trim();
+    return;
+  }
+  if (t.matches('[data-note-input]')) {
+    const itemId = t.dataset.noteInput;
+    s.noteDrafts[itemId] = t.value;
+    const actions = t.closest('.item-block')?.querySelector('[data-note-actions]');
+    if (actions) actions.hidden = t.value.trim() === ((s.entries[itemId] && s.entries[itemId].note) || '');
+    return;
+  }
+  if (t.matches('[data-term-field]')) {
+    if (!s.termDraft) return;
+    const field = t.dataset.termField;
+    if (field === 'days') {
+      t.value = t.value.replace(/\D/g, '').slice(0, 3);
+    }
+    s.termDraft[field] = t.value;
+    if (field === 'text') {
+      const cc = screen.querySelector('[data-char-count]');
+      if (cc) cc.textContent = `${t.value.length}／200`;
+    } else if (field === 'date') {
+      const dd = t.closest('.date-input-wrap')?.querySelector('[data-date-display]');
+      if (dd) dd.textContent = formatDateTW(t.value);
+    }
+    return;
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (state.panelOpen) { state.panelOpen = false; renderPanel(); return; }
+  const activeId = window.innerWidth < 1180 ? state.active : null;
+  const ids = activeId ? [activeId] : Object.keys(DATA);
+  for (const id of ids) {
+    const s = state.screens[id];
+    if (s.compose) { s.compose = null; renderScreen(id); return; }
+    if (s.sheet) { s.sheet = null; renderScreen(id); return; }
+    if (s.editor) { s.editor = null; s.termDraft = null; s.termError = null; renderScreen(id); return; }
+  }
+});
+
+renderPanel();
+renderAll();
+</script>
+</body>
+</html>
