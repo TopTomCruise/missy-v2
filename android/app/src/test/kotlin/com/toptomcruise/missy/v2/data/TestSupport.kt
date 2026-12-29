@@ -1166,6 +1166,24 @@ class FakeCloudApi : CloudApi {
         return result
     }
 
+    // ---------------------------------------------------------------- 票 #541 撤回自動歸屬（假雲端）
+    /** 預設跟舊雲端一樣不收；開了才真的撤回目前這份草稿的自動歸屬。 */
+    var autoUndoApplies = false
+    var autoUndoCalls = 0
+
+    override suspend fun undoDraftAutoActions(draftId: String, bodyJson: String): com.toptomcruise.missy.v2.UndoDraftAutoActionsResult {
+        if (!autoUndoApplies) return super.undoDraftAutoActions(draftId, bodyJson)
+        autoUndoCalls++
+        val current = checkNotNull(draft)
+        val next = current.toBuilder().setRevision(current.revision + 1)
+            .setAutoAssignmentState(com.toptomcruise.missy.v2.DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE)
+            .build()
+        draft = next
+        return com.toptomcruise.missy.v2.UndoDraftAutoActionsResult.newBuilder().setDraft(next)
+            .setReceipt(Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED).setRevision(next.revision))
+            .build()
+    }
+
     // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）
     data class GmailConnectCall(val clientMutationId: String, val serverAuthCode: String)
     val gmailConnectCalls = mutableListOf<GmailConnectCall>()

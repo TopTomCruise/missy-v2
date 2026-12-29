@@ -6,11 +6,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.data.contact.CallPrefillState
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +25,8 @@ import org.robolectric.annotation.Config
 class CallPrefillSuggestedUiRedTest {
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val clicked = mutableListOf<String>()
 
     private fun hasVisibleText(expected: String) = SemanticsMatcher("text=$expected") { node ->
         node.config.getOrNull(SemanticsProperties.Text)
@@ -58,7 +63,10 @@ class CallPrefillSuggestedUiRedTest {
                     deal = deal,
                     online = true,
                     autoBusy = false,
-                    actions = object : T1Actions {},
+                    actions = object : T1Actions {
+                        override fun confirmDeal(draftId: String) { clicked += "deal:$draftId" }
+                        override fun confirmSuggestedCallBrand(draftId: String) { clicked += "brand:$draftId" }
+                    },
                     onOpenBrandPicker = {},
                     onChangeBrandPicker = {},
                 )
@@ -77,6 +85,8 @@ class CallPrefillSuggestedUiRedTest {
             "商機只是建議時不應把確認鈕換成復原",
             compose.onAllNodesWithTag("call-prefill-undo").fetchSemanticsNodes().isEmpty(),
         )
+        compose.onNodeWithTag("deal-action:CONFIRM:draft_4").performClick()
+        assertEquals(listOf("deal:draft_4"), clicked)
     }
 
     @Test
@@ -109,7 +119,10 @@ class CallPrefillSuggestedUiRedTest {
                     deal = deal,
                     online = true,
                     autoBusy = false,
-                    actions = object : T1Actions {},
+                    actions = object : T1Actions {
+                        override fun confirmDeal(draftId: String) { clicked += "deal:$draftId" }
+                        override fun confirmSuggestedCallBrand(draftId: String) { clicked += "brand:$draftId" }
+                    },
                     onOpenBrandPicker = {},
                     onChangeBrandPicker = {},
                 )
@@ -124,5 +137,7 @@ class CallPrefillSuggestedUiRedTest {
             "雲端品牌尚未確認時，確認鈕應走 call-confirm-brand",
             compose.onAllNodesWithTag("call-confirm-brand").fetchSemanticsNodes().isNotEmpty(),
         )
+        compose.onNodeWithTag("call-confirm-brand").performClick()
+        assertEquals(listOf("brand:draft_4b"), clicked)
     }
 }

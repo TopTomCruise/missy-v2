@@ -81,9 +81,20 @@ object CallMatchRules {
             }
         }
 
-    fun toRecord(recordingId: String, outcome: Outcome): LocalCallMatchRecord = LocalCallMatchRecord(
+    /**
+     * 這一位是 Missy 從某一通建的、而使用者把那一通的品牌改正過：回改正後的品牌（票 #541）。
+     * 還在 4 秒窗、改回原品牌、或已復原的都不算。
+     */
+    fun correctedBrand(matches: List<LocalCallMatchRecord>, contactId: String?): String? = matches.firstOrNull {
+        contactId != null && it.rememberedContactId == contactId && it.contactInitialName != null &&
+            it.brandOverrideFrom != null && it.brandOverrideFrom != it.chosenBrandId && it.prefillState != CallPrefillState.USER_UNDONE
+    }?.chosenBrandId
+
+    /** 同一位有好幾個品牌時只列候選、不代選；只有使用者改正過的那一個（[correctedBrandId]）可以直接選。 */
+    fun toRecord(recordingId: String, outcome: Outcome, correctedBrandId: String? = null): LocalCallMatchRecord = LocalCallMatchRecord(
         recordingId = recordingId, source = outcome.source, matchedContactId = outcome.matchedContactId,
         matchedBy = outcome.matchedBy, phoneNorm = outcome.pendingPhone, lineNameNorm = outcome.pendingLine,
-        candidateBrandIds = outcome.candidateBrandIds, chosenBrandId = outcome.candidateBrandIds.singleOrNull(),
+        candidateBrandIds = outcome.candidateBrandIds,
+        chosenBrandId = outcome.candidateBrandIds.singleOrNull() ?: correctedBrandId?.takeIf { it in outcome.candidateBrandIds },
     )
 }

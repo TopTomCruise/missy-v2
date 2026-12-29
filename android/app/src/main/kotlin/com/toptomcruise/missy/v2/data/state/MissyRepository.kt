@@ -944,7 +944,7 @@ class MissyRepository(
         val match = vault.localCallMatch(row.recording_id) ?: return
         val snapshot = takePendingBrandEdit(action.clientMutationId)
         if (snapshot != null) {
-            vault.updateLocalCallMatch(snapshot)
+            vault.updateLocalCallMatch(match.withBrandChoiceOf(snapshot))
             bumpCallMatch()
         } else if (match.chosenBrandId == action.targetBrandId) {
             vault.updateLocalCallMatch(match.copy(chosenBrandId = match.brandOverrideFrom, brandOverrideFrom = null))

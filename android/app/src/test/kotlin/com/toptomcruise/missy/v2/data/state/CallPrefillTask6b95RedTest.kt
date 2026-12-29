@@ -437,4 +437,190 @@ class CallPrefillTask6b95RedTest {
         }
         assertTrue("同步後不得冒出沒有電話的同名聯絡人，實際=${vault.allContacts()}", vault.allContacts().isEmpty())
     }
+
+    // --- 第三輪退修：審查附的重現 ---
+
+    @Test
+    fun correctedBrandSurvivesSync() = runBlocking {
+        val draftId = "draft_r3"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r3"))
+        val stored = acceptPhone("hnd_task6b95_r3", "0900-200-015")
+        processing.process(stored.recordingId)
+        awaitUploaded()
+        val id = requireNotNull(vault.allContacts().single().cloudContactId)
+        assertNotNull(repository.pickCallBrand(draftId, brandB, override = true))
+        clock.now += 4_000
+        repository.flushCrossBrandAssignments()
+        delay(100)
+        assertEquals(listOf(brandB), vault.allContacts().single().brandIds)
+        assertTrue(repository.syncContacts())
+        val next = acceptPhone("hnd_task6b95_r3n", "0900-200-015")
+        assertEquals(listOf(brandB, brandB, brandB), listOf(api.contacts.getValue(id).brandIdsList.single(),
+            vault.allContacts().single().brandIds.single(), vault.localCallMatch(next.recordingId)!!.chosenBrandId))
+    }
+
+    @Test
+    fun assignmentFailureKeepsContact() = runBlocking {
+        val draftId = "draft_r4"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r4"),
+            brandStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            autoAssignmentState = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        val stored = acceptPhone("hnd_task6b95_r4", "0900-200-016")
+        processing.process(stored.recordingId)
+        awaitUploaded()
+        val contact = vault.allContacts().single()
+        assertNotNull(contact.cloudContactId)
+        val result = repository.undoCallPrefillOnline(draftId)
+        assertFalse(result.undone)
+        assertEquals(contact, vault.contact(contact.id))
+        assertFalse(result.deletedContact)
+    }
+    @Test
+    fun undoOnlyBrandKeepsLaterRememberChoice() {
+        val draftId = "draft_r5"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r5"), counterpartName = null)
+        val stored = acceptPhone("hnd_task6b95_r5", "0900-200-017")
+        runBlocking { processing.process(stored.recordingId) }
+        val id = requireNotNull(repository.pickCallBrand(draftId, brandB, override = true))
+        assertTrue(repository.declineRememberCall(draftId))
+        assertTrue(repository.undo(id))
+        val after = runBlocking { repository.draft(draftId).first()!! }
+        assertFalse(after.callMatch!!.awaitingRemember)
+    }
+
+    @Test
+    fun lostCreateResponseThenUndoDoesNotResurrect() = runBlocking {
+        val draftId = "draft_r6"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r6"))
+        api.loseNextContactResponse = true
+        val stored = acceptPhone("hnd_task6b95_r6", "0900-200-018")
+        processing.process(stored.recordingId)
+        delay(100)
+        assertNull(vault.allContacts().single().cloudContactId)
+        assertEquals(1, api.contacts.size)
+        assertTrue(repository.undoCallPrefillOnline(draftId).undone)
+        assertTrue(repository.syncContacts())
+        assertTrue("復原後同步不應復活同名者", vault.allContacts().isEmpty())
+    }
+    @Test
+    fun nextCallChoosesCorrectedBrand() {
+        val draftId = "draft_1a"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_1a"))
+        val stored = acceptPhone("hnd_task6b95_1a", "0900-200-001")
+        runBlocking {
+            processing.process(stored.recordingId)
+            awaitUploaded()
+        }
+        val created = vault.allContacts().single()
+        // 模擬使用者另外加了 brandC。
+        vault.updateContact(
+            created.id,
+            ContactDraft(
+                name = created.name, brandIds = listOf(brandA, brandC), phone = created.phone,
+                origin = created.origin, cloudContactId = created.cloudContactId, cloudRevision = created.cloudRevision,
+            ),
+        )
+        assertNotNull(repository.pickCallBrand(draftId, brandB, override = true))
+        clock.now += 4_000
+        runBlocking {
+            repository.flushCrossBrandAssignments()
+            delay(100)
+        }
+        val moved = vault.allContacts().single()
+        assertEquals("聯絡人應改掛 B 且保留使用者另外加的 C", setOf(brandB, brandC), moved.brandIds.toSet())
+        val next = acceptPhone("hnd_task6b95_1an", "0900-200-001")
+        val nextMatch = vault.localCallMatch(next.recordingId)!!
+        assertEquals("下一通應歸到 B", listOf(brandB, brandC).sorted(), nextMatch.candidateBrandIds.sorted())
+        assertEquals(brandB, nextMatch.chosenBrandId)
+    }
+
+    // --- 第三輪退修的相鄰情境：改正還沒送到雲端之前，同步不能蓋回去；補傳要接得上原本那一次 ---
+
+    /** 建好、上雲、把品牌從 A 改到 B，4 秒窗已過。 */
+    private suspend fun correctToB(tag: String, phone: String): String {
+        val draftId = "draft_$tag"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_$tag"))
+        val stored = acceptPhone("hnd_task6b95_$tag", phone)
+        processing.process(stored.recordingId)
+        awaitUploaded()
+        assertNotNull(repository.pickCallBrand(draftId, brandB, override = true))
+        clock.now += 4_000
+        repository.flushCrossBrandAssignments()
+        delay(100)
+        return requireNotNull(vault.allContacts().single().cloudContactId)
+    }
+
+    @Test
+    fun correctionLostOnTheWayIsKeptAndResent() = runBlocking {
+        // 改品牌那一次的聯絡人更新沒有回應：手機照樣是 B，下一次同步補到兩邊一致。
+        api.beforeContactWrite = { if (api.contactUpdateCalls.size == 1) throw com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("斷線")) }
+        val id = correctToB("r7", "0900-200-019")
+        assertEquals(listOf(brandA), api.contacts.getValue(id).brandIdsList.toList())
+        assertEquals(listOf(brandB), vault.allContacts().single().brandIds)
+        // 就算補送又失敗、清單卻拉得到，也不能把 A 蓋回來。
+        api.beforeContactWrite = { throw com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("斷線")) }
+        assertTrue(repository.syncContacts())
+        assertEquals("還沒送到之前，拉回來的舊資料不能蓋掉改正", listOf(brandB), vault.allContacts().single().brandIds)
+        api.beforeContactWrite = {}
+        assertTrue(repository.syncContacts())
+        assertEquals(listOf(brandB), api.contacts.getValue(id).brandIdsList.toList())
+        assertEquals(listOf(brandB), vault.allContacts().single().brandIds)
+        assertEquals("0900200019", com.toptomcruise.missy.v2.data.contact.ContactMatcher.normalizePhone(vault.allContacts().single().phone)?.takeLast(10))
+    }
+
+    @Test
+    fun correctionMergesWithEditFromAnotherPhone() = runBlocking {
+        val edited = java.util.concurrent.atomic.AtomicBoolean(false)
+        api.beforeContactWrite = {
+            if (api.contactUpdateCalls.size == 1 && edited.compareAndSet(false, true)) {
+                api.editContactElsewhere(api.contacts.keys.single()) { title = "店長"; addBrandIds(brandC) }
+            }
+        }
+        val id = correctToB("r8", "0900-200-020")
+        assertTrue(repository.syncContacts())
+        assertEquals("別台改的職稱留著", "店長", api.contacts.getValue(id).title)
+        assertEquals("別台加的品牌留著，錯的 A 換成 B", setOf(brandB, brandC), api.contacts.getValue(id).brandIdsList.toSet())
+        assertEquals(setOf(brandB, brandC), vault.allContacts().single().brandIds.toSet())
+        assertEquals("店長", vault.allContacts().single().title)
+    }
+
+    @Test
+    fun lostCreateResponseThenCorrectionKeepsOneContact() = runBlocking {
+        api.loseNextContactResponse = true
+        val draftId = "draft_r9"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r9"))
+        val stored = acceptPhone("hnd_task6b95_r9", "0900-200-021")
+        processing.process(stored.recordingId)
+        delay(100)
+        assertNull(vault.allContacts().single().cloudContactId)
+        assertNotNull(repository.pickCallBrand(draftId, brandB, override = true))
+        clock.now += 4_000
+        repository.flushCrossBrandAssignments()
+        delay(100)
+        assertTrue(repository.syncContacts())
+        assertEquals("雲端只有一位，而且掛在 B", listOf(listOf(brandB)), api.contacts.values.map { it.brandIdsList.toList() })
+        assertEquals(listOf(brandB), vault.allContacts().single().brandIds)
+        assertNotNull(vault.allContacts().single().phone)
+    }
+
+    @Test
+    fun undoContinuesAfterPartialSuccess() = runBlocking {
+        val draftId = "draft_r10"
+        seedDraft(draftId, HandoffProtocol.recordingIdFor("hnd_task6b95_r10"),
+            brandStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            autoAssignmentState = DraftAutoAssignmentState.DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED)
+        val stored = acceptPhone("hnd_task6b95_r10", "0900-200-022")
+        processing.process(stored.recordingId)
+        awaitUploaded()
+        api.autoUndoApplies = true
+        api.contactDeleteFailure = com.toptomcruise.missy.v2.data.net.ApiException("INTERNAL", 500, "cloud fail")
+        val partial = repository.undoCallPrefillOnline(draftId)
+        assertFalse(partial.undone)
+        assertFalse(partial.deletedContact)
+        assertNotNull("聯絡人沒刪成就還在", vault.allContacts().singleOrNull())
+        val again = repository.undoCallPrefillOnline(draftId)
+        assertTrue("歸屬已撤回，再按一次只要刪聯絡人", again.undone)
+        assertTrue(vault.allContacts().isEmpty())
+        assertEquals("歸屬只撤回一次", 1, api.autoUndoCalls)
+    }
 }
