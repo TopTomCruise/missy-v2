@@ -18,6 +18,7 @@ import type { ChatHistoryEntry } from "./chatHistory";
 import type { ChatAnswer } from "./chatLoop";
 import { MAX_CHAT_MESSAGES, type ChatPlannedAction, type ShownCard } from "./chatProtocol";
 import { MAX_CHAT_CARDS } from "./chatTools";
+import { PROFILE_KEY_FIELDS } from "./userProfile";
 
 function chatAction(planned: ChatPlannedAction): ChatAction {
   const { action } = planned;
@@ -39,6 +40,12 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
       return create(ChatActionSchema, { action, fields: { case: "recordingStart", value: {} } });
     case "dealUpdate.submit":
       return create(ChatActionSchema, { action, fields: { case: "dealUpdateSubmit", value: { dealId: planned.dealId } } });
+    case "profile.show":
+      return create(ChatActionSchema, { action, fields: { case: "profileShow", value: { profile: planned.profile } } });
+    case "profile.update": {
+      const changes = planned.changes.map(({ key, previous, value }) => ({ field: PROFILE_KEY_FIELDS[key], previous, value }));
+      return create(ChatActionSchema, { action, fields: { case: "profileUpdate", value: { changes, profile: planned.profile } } });
+    }
     case "todo.add": {
       const { brand, text, dueDate, dealName, dealId, dealActionIndex } = planned;
       return create(ChatActionSchema, {

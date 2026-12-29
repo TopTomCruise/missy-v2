@@ -165,5 +165,35 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder getTodoChangeDueOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   * @return Whether the profileShow field is set.
+   */
+  boolean hasProfileShow();
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   * @return The profileShow.
+   */
+  com.toptomcruise.missy.v2.ChatProfileShow getProfileShow();
+  /**
+   * <code>.missy.v2.ChatProfileShow profile_show = 11 [json_name = "profileShow"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatProfileShowOrBuilder getProfileShowOrBuilder();
+
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   * @return Whether the profileUpdate field is set.
+   */
+  boolean hasProfileUpdate();
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   * @return The profileUpdate.
+   */
+  com.toptomcruise.missy.v2.ChatProfileUpdate getProfileUpdate();
+  /**
+   * <code>.missy.v2.ChatProfileUpdate profile_update = 12 [json_name = "profileUpdate"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatProfileUpdateOrBuilder getProfileUpdateOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

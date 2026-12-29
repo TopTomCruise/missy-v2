@@ -208,6 +208,14 @@ class CapabilityMatrixTest {
             "android:BrandImportActions.dropRow",
             "android:BrandImportController.view",
             "android:BrandImportController.reset",
+            // 票 #495：開關改內容面板、開始與放棄收音、刪掉還沒送出的錄音
+            "android:T1Actions.openProfileEditor",
+            "android:T1Actions.closeProfileEditor",
+            "android:T1Actions.startProfileRecording",
+            "android:T1Actions.cancelProfileRecording",
+            "android:T1Actions.discardProfileRecording",
+            "android:ChatController.startProfileRecording",
+            "android:ChatController.profileMicDenied",
             // 畫面／對話框／導覽／分頁
             "android:T1Actions.openStopConfirm",
             "android:T1Actions.openSettings",

@@ -166,4 +166,14 @@ public interface ChatTurnRequestOrBuilder extends
    * @return The acceptsPoints.
    */
   boolean getAcceptsPoints();
+
+  /**
+   * <pre>
+   * 手機畫得出「Missy 記得你什麼」卡片（票 #495）。沒帶（舊手機）時雲端把內容寫進 reply、不回改自我介紹的動作。
+   * </pre>
+   *
+   * <code>bool accepts_profile = 7 [json_name = "acceptsProfile"];</code>
+   * @return The acceptsProfile.
+   */
+  boolean getAcceptsProfile();
 }

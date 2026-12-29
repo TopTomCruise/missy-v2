@@ -148,6 +148,7 @@ import { brandNoteText, deleteNote, insertNote, isImportedNote, lastNoteOn, load
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import { brandInUse, checkNoteUndo, dealInUse, undoOnce } from "./undoCreate";
 import { resolvedTodoDue, takeUnnamedDeal, todoWords, undoTodo } from "./chatTodos";
+import { profileUpdateRequest, readProfile, updateProfile, type ProfileFields } from "./userProfile";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { MorningBriefActionKind, MorningBriefActionSchema, MorningBriefSchema, PendingMailActionSchema } from "../../contract/gen/ts/missy/v2/brief_pb.js";
 import { runMorningBrief } from "./briefRun";
@@ -598,7 +599,7 @@ type ReceiptOperation =
   | "contact_delete"
   | "draft_brand_assign"
   | "brand_fact_action"
-  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign";
+  | "deal_update_apply" | "private_deletion" | "brief_action" | "import_opportunity_action" | "watch_create" | "watch_update" | "watch_stop" | "watch_resume" | "watch_undo_create" | "watch_trigger_meeting" | "draft_auto_undo" | "draft_todo_assign" | "profile_update";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -621,7 +622,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "contact_delete",
   "draft_brand_assign",
   "brand_fact_action",
-  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign",
+  "deal_update_apply", "private_deletion", "brief_action", "import_opportunity_action", "draft_auto_undo", "draft_todo_assign", "profile_update",
 ]);
 
 /**
@@ -2975,6 +2976,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     return this.brandRefs();
   }
+
+  /** 票 #495：自我介紹的讀寫；規則在 userProfile.ts。同一個 client_mutation_id 回同一份結果。 */
+  async getProfile(ctx: WorkspaceContext): Promise<ProfileFields> { this.authorize(ctx); return readProfile(this.sql()); }
+  async setProfile(ctx: WorkspaceContext, raw: Parameters<typeof profileUpdateRequest>[0]): Promise<string> { this.authorize(ctx); const { clientMutationId, changes } = profileUpdateRequest(raw); const m = create(MutationRefSchema, { workspaceId: this.#workspaceId, clientMutationId, entityId: "user_profile" }); return this.replayReceipt("profile_update", m) ?? this.ctx.storage.transactionSync(() => this.saveReceipt("profile_update", m, updateProfile(this.sql(), m, changes))); }
 
   /** 票 #419：對話的查詢（只讀）；查法在 chatDirectory.ts 與 chatLookups.ts。 */
   async chatLookup(ctx: WorkspaceContext, request: ChatLookupRequest): Promise<ChatLookupHits> {

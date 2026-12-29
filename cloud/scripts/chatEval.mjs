@@ -33,7 +33,7 @@ const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 const CONCURRENCY = Math.max(1, Number.parseInt(process.env.CHAT_EVAL_CONCURRENCY ?? "1", 10) || 1);
 
 /** 金鑰只從環境變數傳入；追蹤額度標頭，用掉四分之一或遇到 429 就停，不重試。 */
-function makeBudgetFetch() {
+export function makeBudgetFetch() {
   let initialMicros = null;
   let lastMicros = null;
   let stopReason = null;
@@ -66,7 +66,7 @@ function makeBudgetFetch() {
 }
 
 /** 串流回應不帶額度標頭：先送一個 max_tokens=1 的非串流探測讀目前剩餘額度。 */
-async function probeCredits(endpoint, apiKey, model, budget) {
+export async function probeCredits(endpoint, apiKey, model, budget) {
   if (budget.status().stopReason !== null) return;
   const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",

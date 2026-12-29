@@ -129,6 +129,8 @@ internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composa
     }
     chat.renaming?.let { BrandNameSheet(it, actions) }
     chat.renamingDeal?.let { DealNameSheet(it, actions) }
+    chat.profileEditor?.let { ProfileEditorSheet(it, actions) }
+    chat.profileRecorder?.let { ProfileRecordingScreen(it, actions) }
 }
 
 @Composable
@@ -288,6 +290,7 @@ private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, acti
     item.contact?.let { ChatContactCard(item.id, it, canAct, actions, pick) }
     item.deal?.let { ChatDealCard(item.id, it, canAct, actions, pick) }
     item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions, pick) }
+    item.profile?.let { ChatProfileCard(item.id, it, canAct, online, actions) }
     item.watch?.let { watch ->
         androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WatchCard(
@@ -522,7 +525,7 @@ private fun ChatTodoCard(entryId: String, card: ChatTodoCardView, canAct: Boolea
 }
 
 @Composable
-private fun ChatCardFooter(entryId: String, note: String?, canUndo: Boolean, canAct: Boolean, actions: T1Actions) {
+internal fun ChatCardFooter(entryId: String, note: String?, canUndo: Boolean, canAct: Boolean, actions: T1Actions) {
     note?.let { Meta(it, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("chat-note:$entryId")) }
     if (canUndo) {
         HorizontalDivider(color = MissyColors.borderSubtle)

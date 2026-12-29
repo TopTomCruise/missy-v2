@@ -3,6 +3,7 @@
  * 任何失敗都只記代碼，不往外丟，免得拖累同一個鬧鐘的其他工作。
  */
 import { buildBriefUserMessage, candidateBlock, type BriefCandidate } from "./briefPlan";
+import { readProfile } from "./userProfile";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { estimateTextTokens } from "./draftProtocol";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
@@ -36,7 +37,8 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
     if (spec === undefined) throw new Error("ZDR 白名單缺少 llm endpoint");
     const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey: env.OPENKODO_API_KEY ?? "" });
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
-    const reserved = estimateTextTokens(buildBriefUserMessage(today, candidates));
+    const profile = readProfile(sql);
+    const reserved = estimateTextTokens(buildBriefUserMessage(today, candidates, profile));
     const spent = await directory.spend({
       audioMs: 0,
       tokens: reserved,
@@ -48,7 +50,7 @@ export async function runMorningBrief(env: Env, workspaceId: WorkspaceId, store:
       log("quota");
       return;
     }
-    const result = await llm.morningBrief({ today, candidates, workspaceId, traceId: mintTraceId() });
+    const result = await llm.morningBrief({ today, candidates, profile, workspaceId, traceId: mintTraceId() });
     const used = result.usage?.totalTokens ?? null;
     if (used !== null) await directory.settle({ day: spent.day, audioMsDelta: 0, tokensDelta: used - reserved });
     if (!result.ok) {

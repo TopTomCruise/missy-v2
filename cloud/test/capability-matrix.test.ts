@@ -49,6 +49,7 @@ const NON_WRITING_ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/brand-imports/analyze": "只回名單整理結果，不寫任何資料列、不存原檔；加入由手機走品牌、聯絡人、備註的路由。",
   "POST /v1/calendar/event-judgements": "只回行程判斷結果，不寫任何資料列。",
   "POST /v1/chat/turns": "只回要做哪些動作，不寫任何資料列、不存對話內容；動作由手機走各自的寫入路由。",
+  "POST /v1/profile/audio": "只回聽出要改哪幾欄，不寫任何資料列、不存錄音；寫入由手機走 POST /v1/profile。",
   "POST /v1/recordings/:recordingId/call-judgement": "只回通話類型判斷結果，不寫任何資料列。",
 };
 

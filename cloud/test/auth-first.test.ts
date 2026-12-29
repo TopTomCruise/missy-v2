@@ -5,6 +5,7 @@ import { createApp, PUBLIC_PATHS } from "../src/app";
 import { createFakeProviders, type Providers } from "../src/providers/index";
 
 import { fakeUpstream } from "./fake-upstream";
+import { toneWav } from "./profile-wav";
 import {
   DEVICE_A,
   call,
@@ -364,6 +365,14 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/recordings/:recordingId/call-judgement": {
     body: new Uint8Array([1, 2, 3, 4]),
     headers: { "content-type": "application/octet-stream" },
+  },
+  "POST /v1/profile": {
+    body: JSON.stringify({ client_mutation_id: "cm_slow_profile", changes: [{ field: "USER_PROFILE_FIELD_COMPANY", value: "慢速本文公司" }] }),
+    headers: { "content-type": "application/json" },
+  },
+  "POST /v1/profile/audio": {
+    body: toneWav(1),
+    headers: { "content-type": "audio/wav" },
   },
   "POST /v1/chat/turns": {
     body: JSON.stringify({ request_id: "req_slow_chat", messages: [{ role: "CHAT_ROLE_USER", text: "新增山霧美業" }] }),

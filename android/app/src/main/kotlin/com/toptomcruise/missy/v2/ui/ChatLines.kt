@@ -25,6 +25,7 @@ internal class ChatLines(
     private val found: ChatFound,
     private val sources: ChatSources,
     private val watches: WatchController,
+    private val profile: ChatProfile,
     private val working: Set<String>,
 ) {
     /** 要畫的那幾筆紀錄和它們的畫面。 */
@@ -119,7 +120,7 @@ internal class ChatLines(
             mine = false,
             text = entry.text,
             // 「改到一半」要沒有任何事在做，才是真的卡住。
-            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry))?.takeIf {
+            retryLabel = (renameLabel(entry) ?: found.label(entry) ?: childLabel(entry) ?: profile.retryLabel(entry))?.takeIf {
                 entry.id !in working && (entry.state != ChatState.RENAMING || working.isEmpty())
             },
             card = brand,
@@ -129,6 +130,7 @@ internal class ChatLines(
             watch = watch,
             watchNote = watchNote,
             watchCanUndo = watchCanUndo,
+            profile = profile.card(data, entry),
         )
     }
 
@@ -198,6 +200,8 @@ data class ChatView(
     /** 卡片上點名稱打開的改名面板。 */
     val renaming: BrandNamePanelView? = null,
     val renamingDeal: DealNamePanelView? = null,
+    val profileEditor: ProfileEditorView? = null,
+    val profileRecorder: ProfileRecorderView? = null,
 )
 
 data class ChatItemView(
@@ -217,6 +221,8 @@ data class ChatItemView(
     val choices: List<ChatChoiceView> = emptyList(),
     /** 票 #421：查往來紀錄的重點。 */
     val points: List<ChatPointView> = emptyList(),
+    /** 票 #495：Missy 記得你什麼。 */
+    val profile: ChatProfileCardView? = null,
 )
 
 /** 一個選項。[name]＝卡片上那一筆的名字（按鈕念出來用）；[open]＝這一題還能按。 */

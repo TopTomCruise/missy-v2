@@ -381,6 +381,9 @@ class T1Presenter(
     override val contactCards: ContactCardActions get() = contactEditor.cards
     private val segmentActions = ProcessingSegmentActions({ this.repository }, { block -> boundScope.launch { block() } }, { rebuild() }, ::notice)
     private val watches = WatchController { this.repository }; override fun startBrief(itemId: String, kind: com.toptomcruise.missy.v2.data.brief.BriefActionKind) = repository.startBrief(itemId, kind, ::noticeWithUndo); override fun retryBrief(clientMutationId: String) = repository.retryBrief(clientMutationId, scope); override fun actOnPendingMail(mailId: String, kind: com.toptomcruise.missy.v2.PendingMailActionKind, brandId: String, brandName: String) = repository.actOnPendingMail(mailId, kind, brandId, brandName, scope, ::notice); override fun ackGmailExpiryNotice() = repository.ackGmailExpiryNotice(scope); override fun startImportOpportunity(opportunityId: String, kind: com.toptomcruise.missy.v2.data.brandimport.OpportunityActionKind) = repository.startImportOpportunity(opportunityId, kind, ::noticeWithUndo); override fun retryImportOpportunity(clientMutationId: String) = repository.retryImportOpportunity(clientMutationId, scope); override fun updateWatch(watchId: String, request: com.toptomcruise.missy.v2.UpdateWatchRequest) { scope.launch { watches.update(watchId, request).onFailure { notice(it.message ?: "更新失敗，請稍後再試") }; rebuild() } }; override fun stopWatch(watchId: String) { scope.launch { watches.stop(watchId).onFailure { notice(it.message ?: "停掉失敗，請稍後再試") }; rebuild() } }; override fun resumeWatch(watchId: String) { scope.launch { watches.resume(watchId).onFailure { notice(it.message ?: "復原失敗，請稍後再試") }; rebuild() } }
+    /** 票 #495：自我介紹；收音畫面與改內容面板也走它。 */
+    private val profile = ChatProfile({ this.repository }, { sync.online }, { block -> boundScope.launch { block() } }, { rebuild() }) { clock.nowMs() }
+    private var profileMicPending = false
     private val chat = ChatController(
         repository = { this.repository }, brandNames = brandNames,
         contacts = ChatContacts({ this.repository }, contactEditor.cards, brandNames) { clock.nowMs() },
@@ -391,7 +394,7 @@ class T1Presenter(
         currentBrandId = { brandId.value?.takeIf { _ui.value.screen == T1Screen.Brand || _ui.value.screen == T1Screen.Deal } },
         startRecording = { (_ui.value.home.run { recording != null || interrupted != null } || this.repository.canStartRecording()).also { missyRecord() } },
         updateStatus = { dealId -> updateStatusFor(this.repository?.brandsWithDeals().orEmpty(), dealId, ::missyPickDeal, ::missyUpdateStatus) },
-        attended = { missyStep != null && foreground }, online = { sync.online },
+        profile = profile, attended = { missyStep != null && foreground }, online = { sync.online },
         launchBound = { block -> boundScope.launch { block() } }, rebuild = { rebuild() }, clock = { clock.nowMs() },
     )
     init {
@@ -964,6 +967,11 @@ class T1Presenter(
 
     /** 麥克風權限回來：只認按下時那一筆請求；換帳號、登出、取消或讀不到就不開始也不提示。 */
     fun finishMicrophonePermission(granted: Boolean) {
+        if (profileMicPending) {
+            profileMicPending = false
+            if (granted) chat.startProfileRecording() else chat.profileMicDenied()
+            return
+        }
         val data = repository
         if (data == null) {
             clearNotice()
@@ -2293,6 +2301,7 @@ class T1Presenter(
 
     fun setForeground(value: Boolean) {
         foreground = value
+        if (!value) profile.interrupt()
     }
 
     private fun missyView(): MissyView? {
@@ -2321,6 +2330,7 @@ class T1Presenter(
     }
 
     override fun closeMissy() {
+        profile.interrupt()
         missyStep = null
         _ui.value = _ui.value.copy(missy = null)
     }
@@ -2330,6 +2340,18 @@ class T1Presenter(
     override fun sendChat(text: String) = chat.send(text)
     override fun retryChat(entryId: String) = chat.retry(entryId)
     override fun undoChatCard(entryId: String) = chat.undo(entryId)
+    override fun openProfileEditor() = profile.openEditor()
+    override fun closeProfileEditor() = profile.closeEditor()
+    override fun saveProfile(values: List<String>) = profile.saveEditor(values)
+    override fun finishProfileRecording() = chat.finishProfileRecording()
+    override fun cancelProfileRecording() = profile.cancelRecording()
+    override fun discardProfileRecording(entryId: String) = profile.discard(entryId)
+    override fun startProfileRecording() {
+        val data = repository ?: return
+        if (data.hasMicrophonePermission()) return chat.startProfileRecording()
+        profileMicPending = true
+        requestMicrophone()
+    }
 
     override fun missyRecord() {
         if (missyStep == null) return
