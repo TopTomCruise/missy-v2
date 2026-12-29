@@ -9,7 +9,7 @@ import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
-import { dueWithinTable, MAX_TODO_TEXT_CHARS, timeDroppedReply, timeWordsOf } from "./chatTodos";
+import { dueWithinTable, MAX_TODO_TEXT_CHARS, splitSubstituteAdds, timeDroppedReply, timeWordsOf } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
@@ -726,7 +726,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   let note: string | null = null;
   /** `problem` 是問句時，它的選項。 */
   let asking: ChatAsk | null = null;
-  let dueFailed = false;
+  const failedDueTexts: string[] = [];
   const entries = onPicked((Array.isArray(plan["actions"]) ? plan["actions"] : []).map(asObject), sentence);
   // 聯絡人、商機、待辦可能寫在品牌前面：先知道這一則要建哪幾家。
   const creating = entries.flatMap((item) => {
@@ -755,15 +755,15 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
       pointed.set(result.action, code);
       note ??= result.note ?? null;
     } else {
-      if (name === "todo.changeDue") dueFailed = true;
+      if (name === "todo.changeDue") failedDueTexts.push(target?.name ?? "");
       if (problem === null) {
         problem = result.reply;
         asking = result.ask ?? null;
       }
     }
   }
-  // 改期做不到時不能用新增一件代替（票 #521）。
-  const kept = dueFailed ? actions.filter((action) => action.action !== "todo.add") : actions;
+  const { kept, dropped } = splitSubstituteAdds(actions, failedDueTexts);
+  if (dropped.length > 0) problem = `${problem ?? ""}${dropped.map((text) => `「${text}」沒有另外新增。`).join("")}`;
   const result = ordered(kept, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";

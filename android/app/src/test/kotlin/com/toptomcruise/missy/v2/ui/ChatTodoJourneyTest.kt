@@ -1951,6 +1951,25 @@ class ChatTodoJourneyTest {
     }
 
     @Test
+    fun 改期失敗_看得到想改到哪天_不能說成已改好() {
+        val (_, deal) = brandWithDeal("週年慶")
+        val todoId = "todo_failed_note"
+        api.seedDeal(api.serverDeals.getValue(deal), todos = listOf(serverTodo(todoId, deal, "寄三份樣品", "2025-12-20")))
+        api.fallback.chatModel = { plan(changeDue(todoId, "寄三份樣品", "2025-12-22", "2025-12-20", 1, deal)) }
+        api.offline = true
+        show()
+        openChat()
+
+        say("把寄三份樣品改到 12/22")
+        settle { count("沒有改成") > 0 && !ui().missy!!.chat.busy }
+
+        assertSays("想從 12月20日（六）")
+        assertSays("改到 12月22日（一）")
+        assertEquals(0, count("已從"))
+        assertEquals(0, count("已改到"))
+    }
+
+    @Test
     fun 改期送出中被關掉_重開再送只有一次() {
         val (_, deal) = brandWithDeal("週年慶")
         val todoId = "todo_killed"

@@ -471,7 +471,38 @@ describe("對話改待辦期限（票 #521）", () => {
 
     expect(result.body.actions ?? []).toEqual([]);
     expect(result.body.reply).toContain("已完成");
+    expect(result.body.reply).toContain("寄合約");
+    expect(result.body.reply).toContain("沒有另外新增");
     expect(result.body.doneReply ?? "").toBe("");
+  });
+
+  it("改期做不到時，同一句真的要新增的待辦照做，不默默丟掉", async () => {
+    const model = scriptedModel(
+      () => [callTool("search_todos", { keyword: "樣品" })],
+      (seen) => [
+        finish("", {
+          actions: [
+            {
+              action: "todo.changeDue",
+              fields: { target: todoCode(seen, "寄三份樣品"), dueWords: "下個月" },
+            },
+            {
+              action: "todo.add",
+              fields: { text: "寄新的目錄", brandName: "晴禾選品", dueWords: "下週三前", dueDate: taipeiDue(7) },
+            },
+          ],
+        }),
+      ],
+    );
+    const who = await dueAccount(model.app, "晴禾選品");
+    const deal = await dueDeal(model.app, who, who.brands[0]!, "週年慶");
+    await dueTodo(model.app, who, deal, "寄三份樣品", taipeiDue(1));
+
+    const result = await askDue(model.app, who, "把寄三份樣品改到下個月，再幫晴禾選品記一件寄新的目錄");
+
+    expect(result.body.actions).toMatchObject([{ action: "todo.add", todoAdd: { text: "寄新的目錄", brandId: who.brands[0] } }]);
+    expect(result.body.actions?.some((action) => action.action === "todo.changeDue")).toBe(false);
+    expect(result.body.reply).toContain("我不確定是哪一天");
   });
 
   it.each([

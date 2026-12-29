@@ -4,6 +4,7 @@ import { TimestampSchema } from "@bufbuild/protobuf/wkt";
 import { TodoDueState, TodoState, type TodoAction } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 import { formatDateTable } from "./draftProtocol";
 import { ApiError } from "./errors";
+import { fold } from "./chatLookups";
 import type { SqlExecutor } from "./migrations";
 import { dealInUse } from "./undoCreate";
 
@@ -51,6 +52,32 @@ export function timeWordsOf(typedTime: string, words: string): string {
 }
 
 export const timeDroppedReply = (words: string): string => `待辦只記日期，「${words}」的時刻沒有記到。`;
+
+/**
+ * 票 #521：改期失敗時，只擋「拿同一件事的新增代替」；同一句真的另外要記的待辦照留。
+ * 被擋下的新增要回報是哪一件，不能默默少一件。
+ */
+export function splitSubstituteAdds<T extends { readonly action: string; readonly text?: string }>(
+  actions: readonly T[],
+  failedDueTexts: readonly string[],
+): { readonly kept: T[]; readonly dropped: string[] } {
+  const kept: T[] = [];
+  const dropped: string[] = [];
+  for (const action of actions) {
+    if (action.action !== "todo.add" || typeof action.text !== "string") {
+      kept.push(action);
+      continue;
+    }
+    const add = fold(action.text);
+    const substitute = failedDueTexts.some((failed) => {
+      const target = fold(failed);
+      return target !== "" && add !== "" && (target === add || target.includes(add) || add.includes(target));
+    });
+    if (substitute) dropped.push(action.text);
+    else kept.push(action);
+  }
+  return { kept, dropped };
+}
 
 /** 要寫進待辦的字與期限；上限跟手動改內容同一個（120 字加「…」）。 */
 export function todoWords(rawText: string, dueDate: string): { readonly text: string; readonly dueDate: string | undefined } {

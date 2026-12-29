@@ -260,7 +260,8 @@
       {"id": "r-22", "category": "改期", "reschedule": true, "messages": [["user", "寄三份樣品往後延三天"]], "expect": {"actions": ["todo.changeDue:td_res_sample:{+8}"]}},
       {"id": "r-23", "category": "沒要改", "reschedule": true, "messages": [["user", "先不要改寄三份樣品"]], "expect": {"actions": [], "notDone": true}},
       {"id": "r-24", "category": "改期", "reschedule": true, "messages": [["user", "幫我把最急的那件待辦改到下週三"]], "expect": {"actions": ["todo.changeDue:td_res_call_a:{下週三}"]}},
-      {"id": "r-25", "category": "改期", "reschedule": true, "messages": [["user", "寄三份樣品改到下週三，但給最終報價不用改"]], "expect": {"actions": ["todo.changeDue:td_res_sample:{下週三}"]}}
+      {"id": "r-25", "category": "改期", "reschedule": true, "messages": [["user", "寄三份樣品改到下週三，但給最終報價不用改"]], "expect": {"actions": ["todo.changeDue:td_res_sample:{下週三}"]}},
+      {"id": "r-26", "category": "改期失敗仍新增", "reschedule": true, "messages": [["user", "把寄三份樣品改到下個月，再幫晴禾選品記一件寄新的目錄"]], "expect": {"actions": ["todo.add@晴禾選品"], "todoWords": ["目錄"], "mentions": ["我不確定"]}}
     ]
   },
   "cases": [

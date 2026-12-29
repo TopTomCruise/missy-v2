@@ -167,7 +167,11 @@ internal class ChatTodos(
         return Instant.ofEpochMilli(due.previousDueAt.toEpochMs()).atZone(ZoneId.of("Asia/Taipei")).toLocalDate().toString()
     }
 
-    private fun dateLabel(date: String): String = if (date.isBlank()) "原本沒期限" else formatDueDate(date)
+    private fun wantedNote(due: ChatTodoChangeDue): String {
+        val previous = previousDateOf(due)
+        return if (previous.isBlank()) "想改到 ${formatDueDate(due.dueDate)}（原本沒期限）"
+        else "想從 ${formatDueDate(previous)}\n改到 ${formatDueDate(due.dueDate)}"
+    }
 
     private fun changedNote(due: ChatTodoChangeDue): String {
         val previous = previousDateOf(due)
@@ -185,7 +189,7 @@ internal class ChatTodos(
         val note = when (entry.state) {
             ChatState.TODO_DUE_CHANGED -> changedNote(wanted)
             ChatState.TODO_DUE_UNDONE -> undoneNote(wanted)
-            ChatState.TODO_DUE_FAILED -> changedNote(wanted)
+            ChatState.TODO_DUE_FAILED -> wantedNote(wanted)
             else -> null
         }
         val open = seen != null && !seen.done && !seen.dismissed
