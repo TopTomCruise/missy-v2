@@ -180,7 +180,7 @@ fun HomeScreen(
                         meta = numberWithUnit(home.dueTodos.size, "件"),
                     )
                     home.dueTodos.take(DUE_HOME_LIMIT).forEach { due ->
-                        key("due:${due.todoId}") { HomeDueRow(due, actions) }
+                        key("due:${due.todoId}") { HomeDueRow(due, home.online, actions) }
                     }
                     val rest = home.dueTodos.drop(DUE_HOME_LIMIT)
                     if (rest.isNotEmpty()) {
@@ -193,7 +193,7 @@ fun HomeScreen(
                         )
                         if (dueOpen) {
                             rest.forEach { due ->
-                                key("due-more:${due.todoId}") { HomeDueRow(due, actions) }
+                                key("due-more:${due.todoId}") { HomeDueRow(due, home.online, actions) }
                             }
                         }
                     }
@@ -233,6 +233,7 @@ fun HomeScreen(
                         key(draft.draftId) {
                             HomeDraftCard(
                                 draft = draft,
+                                online = home.online,
                                 onSnooze = { snooze(draft) },
                                 actions = actions,
                                 sharedMonogramKey = if (draft.draftId == sharedDraftId) sharedMonoKey else null,
@@ -469,11 +470,12 @@ internal fun HomeSection(title: String, meta: String? = null) {
     }
 }
 
-/** 每場草稿一張卡：點卡看全文、左滑稍後、看得見的「刪除」、待處理的事走「逐項處理」（票 #372／#484）。 */
+/** 每場草稿一張卡：點卡看全文、左滑稍後、長按開選單（改歸商機／刪除）、待處理的事走「逐項處理」（票 #372／#484／#536）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeDraftCard(
     draft: DraftCardView,
+    online: Boolean,
     onSnooze: () -> Unit,
     actions: T1Actions,
     sharedMonogramKey: String? = null,
@@ -488,6 +490,18 @@ private fun HomeDraftCard(
         corner = MissyRadii.hero,
         nudge = actions.swipeNudge("draft"),
         tag = "draft-swipe:${draft.draftId}",
+        menuItems = listOf(
+            CardMenuItem(
+                label = "改歸到別的商機",
+                enabled = online,
+                disabledHint = offlineDisabledHint(online),
+                onClick = { actions.openDraftDealPicker(draft.draftId) },
+            ),
+            CardMenuItem(
+                label = "刪除",
+                onClick = { actions.askDeleteDraft(draft.draftId) },
+            ),
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -535,45 +549,40 @@ private fun HomeDraftCard(
             }
             Body(draft.conclusion)
             DraftCounts(draft)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                if (items > 0) {
+            if (items > 0) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
                     SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
                         actions.openPagerById(draft.draftId)
                     })
                 }
-                SmallPillButton(
-                    "刪除",
-                    onClick = { actions.askDeleteDraft(draft.draftId) },
-                    modifier = Modifier.testTag("draft-card-delete:${draft.draftId}"),
-                )
             }
         }
     }
 }
 
-/** 票 #535：沒聽到說話的錄音收成 ReceiptRow 樣子的一行；點列看內頁，右側直接刪除。 */
+/** 票 #535／#536：沒聽到說話的錄音收成一行；點列看內頁，不左右滑，長按選單提供「刪除」。 */
 @Composable
 private fun SilentRecordingRow(processing: ProcessingView, actions: T1Actions) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MissySizes.rowMinHeight)
-            .clip(RoundedCornerShape(MissyRadii.row))
-            .background(MissyColors.raised)
-            .padding(start = MissySpacing.x12, end = MissySpacing.x8, top = MissySpacing.x4, bottom = MissySpacing.x4),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    CardLongPressContainer(
+        menuItems = listOf(
+            CardMenuItem("刪除") { actions.deleteSilentRecording(processing.recordingId) },
+        ),
+        corner = MissyRadii.row,
+        tag = "silent-recording-menu:${processing.recordingId}",
     ) {
         Row(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .heightIn(min = MissySizes.rowMinHeight)
                 .clip(RoundedCornerShape(MissyRadii.row))
+                .background(MissyColors.raised)
                 .clickable(role = Role.Button) { actions.openProcessing(processing.recordingId) }
+                .cardMenuActions()
+                .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8)
                 .testTag("silent-recording:${processing.recordingId}"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -591,11 +600,6 @@ private fun SilentRecordingRow(processing: ProcessingView, actions: T1Actions) {
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
         }
-        SmallPillButton(
-            "刪除這筆",
-            onClick = { actions.deleteSilentRecording(processing.recordingId) },
-            modifier = Modifier.testTag("silent-recording-delete:${processing.recordingId}"),
-        )
     }
 }
 
@@ -627,18 +631,99 @@ private fun ReceiptRow(draft: DraftCardView, actions: T1Actions) {
     }
 }
 
-/** 一件一列：品牌字標、品牌與商機、待辦文字、日期標籤、列尾 `›`；整列開到那一件。 */
-@Composable
-private fun HomeDueRow(due: HomeDueView, actions: T1Actions) {
-    DueListRow(
-        title = due.text,
-        onClick = { actions.openTodoById(due.todoId) },
-        modifier = Modifier.testTag("home-due:${due.todoId}"),
-        brandName = due.brandName,
-        dealName = due.dealName,
-        dateLabel = due.dateLabel,
-        notSent = due.notSent,
+internal fun com.toptomcruise.missy.v2.data.state.HomeDueUi.toHomeDueView(today: java.time.LocalDate?): HomeDueView {
+    val date = runCatching { java.time.LocalDate.parse(dueDate) }.getOrNull()
+    return HomeDueView(
+        todoId = todoId,
+        text = text,
+        brandName = brandName,
+        dealName = dealName,
+        dateLabel = when {
+            date == null -> dueDate
+            date == today -> "今天"
+            today != null && date == today.minusDays(1) -> "昨天到期"
+            else -> T1Format.date(date)
+        },
+        today = date != null && date == today,
+        notSent = notSent,
+        actions = actions,
     )
+}
+
+/** 票 #536：首頁到期待辦跟單件頁／商機頁一樣：右滑完成、左滑稍後、長按選單（改期限／移除），點一下照舊打開那一件。 */
+@Composable
+private fun HomeDueRow(
+    due: HomeDueView,
+    online: Boolean,
+    actions: T1Actions,
+    initialHalf: Boolean = false,
+    initialHalfRight: Boolean = false,
+) {
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            kotlinx.coroutines.delay(700)
+            offlineFlash = false
+        }
+    }
+    val menuItems = listOf(
+        CardMenuItem(
+            label = "改期限",
+            enabled = due.actions.reply,
+            disabledHint = offlineDisabledHint(online),
+            onClick = { actions.openDueEditForTodo(due.todoId) },
+        ),
+        CardMenuItem(
+            label = "移除",
+            enabled = due.actions.remove,
+            disabledHint = offlineDisabledHint(online),
+            onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+        ),
+    )
+    SwipeCard(
+        rightLabel = "完成",
+        onRight = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
+        onLeft = {
+            actions.todo(
+                due.todoId,
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+                nextMondayAtNine(),
+            )
+        },
+        rightBlocked = !due.actions.complete,
+        leftBlocked = !due.actions.snooze,
+        onGestureBlocked = { if (!online) offlineFlash = true },
+        rightIcon = Icons.Rounded.Check,
+        leftIcon = TodoClockIcon,
+        tag = "home-due-swipe:${due.todoId}",
+        corner = MissyRadii.row,
+        settleHalfOnRelease = false,
+        initialHalf = initialHalf,
+        initialHalfRight = initialHalfRight,
+        nudge = actions.swipeNudge("added"),
+        description = "待辦，可右滑完成、左滑稍後",
+        menuItems = menuItems,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            DueListRow(
+                title = due.text,
+                onClick = { actions.openTodoById(due.todoId) },
+                modifier = Modifier.swipeCardActions().testTag("home-due:${due.todoId}"),
+                brandName = due.brandName,
+                dealName = due.dealName,
+                dateLabel = due.dateLabel,
+                notSent = due.notSent,
+            )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = offlineFlash,
+                modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                OfflineFlashIcon()
+            }
+        }
+    }
 }
 
 /** 通知沒開：只說現況與一顆去系統設定的按鈕，不責怪；清單仍在下面。 */

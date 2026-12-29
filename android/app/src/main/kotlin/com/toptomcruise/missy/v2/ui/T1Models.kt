@@ -338,6 +338,8 @@ data class HomeDueView(
     val brandName: String = "",
     /** 沒有歸商機時空字串。 */
     val dealName: String = "",
+    /** 能不能完成／稍後／移除／改期限，跟資料層與單件頁同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 data class InterruptedView(
@@ -1341,6 +1343,8 @@ data class T1Ui(
     val notificationVisible: Boolean = false,
     val busy: Boolean = false,
     val stateId: T1StateId? = null,
+    /** 從首頁草稿長按選單「改歸到別的商機」進來時，進草稿詳情就打開選商機面板。 */
+    val openDealPickerForDraftId: String? = null,
 )
 
 /** 票 #366：清單一列。[dealCount] 是 null＝商機清單還沒讀到，不寫數字也不寫「還沒有」。 */

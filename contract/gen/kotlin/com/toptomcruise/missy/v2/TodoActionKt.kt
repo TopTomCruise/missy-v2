@@ -280,6 +280,97 @@ public object TodoActionKt {
     public fun clearText() {
       _builder.clearText()
     }
+
+    /**
+     * ```
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * ```
+     *
+     * `string due_date = 9 [json_name = "dueDate"];`
+     */
+    public var dueDate: kotlin.String
+      @kotlin.jvm.JvmName("getDueDate")
+        get() = _builder.dueDate
+      @kotlin.jvm.JvmName("setDueDate")
+        set(value) {
+        _builder.dueDate = value
+      }
+    /**
+     * ```
+     * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+     * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+     * ```
+     *
+     * `string due_date = 9 [json_name = "dueDate"];`
+     */
+    public fun clearDueDate() {
+      _builder.clearDueDate()
+    }
+
+    /**
+     * ```
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * ```
+     *
+     * `.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];`
+     */
+    public var dueAt: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getDueAt")
+        get() = _builder.dueAt
+      @kotlin.jvm.JvmName("setDueAt")
+        set(value) {
+        _builder.dueAt = value
+      }
+    /**
+     * ```
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * ```
+     *
+     * `.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];`
+     */
+    public fun clearDueAt() {
+      _builder.clearDueAt()
+    }
+    /**
+     * ```
+     * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+     * ```
+     *
+     * `.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];`
+     * @return Whether the dueAt field is set.
+     */
+    public fun hasDueAt(): kotlin.Boolean {
+      return _builder.hasDueAt()
+    }
+
+    public val TodoActionKt.Dsl.dueAtOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.dueAtOrNull
+
+    /**
+     * ```
+     * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+     * ```
+     *
+     * `bool clear_due = 11 [json_name = "clearDue"];`
+     */
+    public var clearDue: kotlin.Boolean
+      @kotlin.jvm.JvmName("getClearDue")
+        get() = _builder.clearDue
+      @kotlin.jvm.JvmName("setClearDue")
+        set(value) {
+        _builder.clearDue = value
+      }
+    /**
+     * ```
+     * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+     * ```
+     *
+     * `bool clear_due = 11 [json_name = "clearDue"];`
+     */
+    public fun clearClearDue() {
+      _builder.clearClearDue()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -294,4 +385,7 @@ public val com.toptomcruise.missy.v2.TodoActionOrBuilder.snoozeUntilOrNull: com.
 
 public val com.toptomcruise.missy.v2.TodoActionOrBuilder.repliedAtOrNull: com.google.protobuf.Timestamp?
   get() = if (hasRepliedAt()) getRepliedAt() else null
+
+public val com.toptomcruise.missy.v2.TodoActionOrBuilder.dueAtOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasDueAt()) getDueAt() else null
 

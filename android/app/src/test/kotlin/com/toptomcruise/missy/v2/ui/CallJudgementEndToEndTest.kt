@@ -175,10 +175,11 @@ class CallJudgementEndToEndTest : AccountSwitchTestBase() {
         val linesBefore = account.vault.transcriptLines(stored.recordingId)
         val labelBefore = account.vault.callLabel(stored.recordingId)
 
-        // 票 #484：草稿詳情頁看得見「刪除」，沒有更多選單或「這是私人通話」；確認面板預設純刪除。
-        compose.onAllNodes(hasContentDescription("草稿更多動作")).assertCountEquals(0)
+        // 票 #484／#536：草稿詳情頁刪除在右上角 ⋯，沒有「這是私人通話」選項；確認面板預設純刪除。
         compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
-        compose.onNode(hasText("刪除") and hasClickAction()).performClick()
+        compose.openTopBarMenu()
+        compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         compose.onNode(androidx.compose.ui.test.hasTestTag("draft-delete-confirm")).performClick()
         awaitIdle {

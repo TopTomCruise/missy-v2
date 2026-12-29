@@ -108,6 +108,13 @@ message TodoAction {
   // UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
   // 只改文字，不改期限、狀態或來源。
   string text = 8;
+  // REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+  // 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+  string due_date = 9;
+  // REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+  google.protobuf.Timestamp due_at = 10;
+  // REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+  bool clear_due = 11;
 }
 
 // 對話加一件待辦（票 #375）：POST /v1/deals/:dealId/todos。只在連網時送。

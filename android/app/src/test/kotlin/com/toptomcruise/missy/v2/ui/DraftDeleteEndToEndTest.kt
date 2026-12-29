@@ -220,16 +220,18 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         val account = app.currentAccount()
         val draft = runBlocking { app.seedManual("ui") }
         val presenter = present(app)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${draft.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${draft.draftId}"), 10_000)
 
-        click(hasTestTag("draft-card-delete:${draft.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         compose.onAllNodes(hasTestTag("always-skip")).assertCountEquals(0)
         click(hasTestTag("draft-delete-cancel"))
         compose.waitUntilDoesNotExist(hasTestTag("draft-delete-cancel"), 5_000)
         assertNotNull(account.vault.draftRow(draft.draftId))
 
-        click(hasTestTag("draft-card-delete:${draft.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         click(hasTestTag("draft-delete-confirm"))
         awaitIdle { account.vault.draftRow(draft.draftId) == null }
@@ -244,9 +246,10 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         assertTrue(account.vault.transcriptLines(draft.recordingId).isNotEmpty())
         assertTrue(account.vault.todos(draft.draftId).isNotEmpty())
         assertTrue(account.vault.letters(draft.draftId).isNotEmpty())
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${draft.draftId}"), 5_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${draft.draftId}"), 5_000)
 
-        click(hasTestTag("draft-card-delete:${draft.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         click(hasTestTag("draft-delete-confirm"))
         awaitIdle { account.vault.draftRow(draft.draftId) == null }
@@ -266,10 +269,11 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         val account = app.currentAccount()
         val draft = runBlocking { app.seedCall("call_ui") }
         val presenter = present(app)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${draft.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${draft.draftId}"), 10_000)
 
         // 首頁卡純刪：預設不勾、只刪草稿，不建規則也不進略過清單。
-        click(hasTestTag("draft-card-delete:${draft.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${draft.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         compose.onNodeWithTag("always-skip").assertIsOff()
         click(hasTestTag("draft-delete-confirm"))
@@ -282,12 +286,13 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         assertTrue(account.vault.callSkips.rules().isEmpty())
         compose.waitUntilAtLeastOneExists(hasTestTag("draft-card:${draft.draftId}"), 5_000)
 
-        // 詳情頁看得見刪除、沒有更多選單；勾選才建規則。
+        // 詳情頁右上角 ⋯ 刪除；沒有私人通話選項；勾選才建規則。
         click(hasTestTag("draft-card:${draft.draftId}"), scroll = true)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-detail-delete"), 10_000)
-        compose.onAllNodes(hasContentDescription("草稿更多動作")).assertCountEquals(0)
+        compose.waitUntilAtLeastOneExists(hasTestTag("topbar-more"), 10_000)
         compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
-        click(hasTestTag("draft-detail-delete"))
+        compose.openTopBarMenu()
+        compose.onAllNodes(hasText("這是私人通話")).assertCountEquals(0)
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasTestTag("always-skip"), 5_000)
         compose.onNodeWithTag("always-skip").assertIsOff()
         click(hasTestTag("always-skip"))
@@ -313,18 +318,20 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         account.vault.createContact(ContactDraft(name = "陳怡君", brandIds = listOf("brand_1"), phone = "0912345678"))
         val pbx = runBlocking { app.seedCall("pbx_ui", source = HandoffSource.CLOUD_PBX, name = null) }
         present(app)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${saved.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${saved.draftId}"), 10_000)
 
-        click(hasTestTag("draft-card-delete:${saved.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${saved.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         compose.onAllNodes(hasTestTag("always-skip")).assertCountEquals(0)
         compose.onAllNodes(hasText("以後都略過這個對象")).assertCountEquals(0)
         click(hasTestTag("draft-delete-confirm"))
         awaitIdle { account.vault.draftRow(saved.draftId) == null }
         assertTrue(account.vault.callSkips.rules().isEmpty())
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${pbx.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${pbx.draftId}"), 10_000)
 
-        click(hasTestTag("draft-card-delete:${pbx.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${pbx.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasText("刪除這份草稿？"), 5_000)
         compose.onAllNodes(hasTestTag("always-skip")).assertCountEquals(0)
         compose.onAllNodes(hasText("以後都略過這個對象")).assertCountEquals(0)
@@ -341,10 +348,11 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         val older = runBlocking { app.seedManual("older", startedAtMs = clock.nowMs() - 200_000) }
         val newer = runBlocking { app.seedManual("newer", startedAtMs = clock.nowMs() - 100_000) }
         val presenter = present(app)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${older.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${older.draftId}"), 10_000)
         awaitIdle { presenter.ui.value.home.drafts.map { it.draftId }.take(2) == listOf(newer.draftId, older.draftId) }
 
-        click(hasTestTag("draft-card-delete:${older.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${older.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasTestTag("draft-delete-confirm"), 5_000)
         assertEquals(older.draftId, presenter.ui.value.deletePrompt?.draftId)
 
@@ -369,9 +377,10 @@ class DraftDeleteEndToEndTest : AccountSwitchTestBase() {
         val target = runBlocking { app.seedManual("gone", startedAtMs = clock.nowMs() - 200_000) }
         val other = runBlocking { app.seedManual("stay", startedAtMs = clock.nowMs() - 100_000) }
         val presenter = present(app)
-        compose.waitUntilAtLeastOneExists(hasTestTag("draft-card-delete:${target.draftId}"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag("draft-swipe:${target.draftId}"), 10_000)
 
-        click(hasTestTag("draft-card-delete:${target.draftId}"), scroll = true)
+        compose.longPressCard("draft-swipe:${target.draftId}")
+        compose.clickCardMenuItem("刪除")
         compose.waitUntilAtLeastOneExists(hasTestTag("draft-delete-confirm"), 5_000)
         account.vault.deleteDraftAndTranscript(target.draftId, target.recordingId)
         awaitIdle { account.vault.draftRow(target.draftId) == null }

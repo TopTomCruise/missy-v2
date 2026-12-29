@@ -143,6 +143,8 @@ internal class ChatController(
             work(data, entry.id) { again(data, entry, contacts) }
         } else if (deals.label(entry) != null) {
             work(data, entry.id) { again(data, entry, deals) }
+        } else if (todos.dueRetryLabel(entry) != null) {
+            work(data, entry.id) { todos.retryDue(data, entry) }
         } else if (todos.label(entry) != null) {
             work(data, entry.id) {
                 // 掛在同一句要開的商機上、而那一步沒做成：先開好商機。
@@ -245,6 +247,9 @@ internal class ChatController(
         }
         if (card.kind == ChatCard.TODO) {
             if (entry.state == ChatState.TODO_CREATED) work(data, entry.id) { notice = todos.undo(data, entry) }
+            else if (entry.state == ChatState.TODO_DUE_CHANGED && todos.isDueEntry(entry)) {
+                work(data, entry.id) { notice = todos.undoDue(data, entry) }
+            }
             return
         }
         if (card.kind == ChatCard.WATCH) {
@@ -406,6 +411,10 @@ internal class ChatController(
                 val restored = wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text)).setDealName(mask.unmask(wanted.dealName))
                 plan.setActions(index, action.toBuilder().setTodoAdd(restored))
             }
+            if (action.hasTodoChangeDue()) {
+                val wanted = action.todoChangeDue
+                plan.setActions(index, action.toBuilder().setTodoChangeDue(wanted.toBuilder().setText(PhoneMask.withoutNumbers(wanted.text))))
+            }
             if (action.hasContactCreate()) {
                 val said = action.contactCreate
                 val restored = said.toBuilder()
@@ -473,6 +482,10 @@ internal class ChatController(
                 }
                 ChatAction.FieldsCase.TODO_ADD -> {
                     todos.create(data, entry.id, index, action.todoAdd)
+                    if (repository() !== data) return
+                }
+                ChatAction.FieldsCase.TODO_CHANGE_DUE -> {
+                    todos.changeDue(data, entry.id, index, action.todoChangeDue)
                     if (repository() !== data) return
                 }
                 ChatAction.FieldsCase.WATCH_CREATE -> {
@@ -759,6 +772,7 @@ internal class ChatController(
             ChatAction.FieldsCase.CONTACT_CREATE,
             ChatAction.FieldsCase.DEAL_CREATE,
             ChatAction.FieldsCase.TODO_ADD,
+            ChatAction.FieldsCase.TODO_CHANGE_DUE,
             ChatAction.FieldsCase.WATCH_CREATE,
         )
         val WRITTEN = setOf(
@@ -768,6 +782,7 @@ internal class ChatController(
             ChatState.DEAL_CREATED,
             ChatState.DEAL_RENAMED_UNNAMED,
             ChatState.TODO_CREATED,
+            ChatState.TODO_DUE_CHANGED,
         )
         const val RECORDING_FIRST = "先開始錄音了。更新狀況等錄完再跟我說。"
         const val NOT_RECORDING = "錄音還沒開始。更新狀況晚點再跟我說。"

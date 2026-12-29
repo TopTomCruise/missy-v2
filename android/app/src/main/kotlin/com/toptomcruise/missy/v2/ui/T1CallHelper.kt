@@ -396,6 +396,26 @@ fun CallHelperScreen(ui: T1Ui, actions: T1Actions) {
                     "唯讀；要改來源，請到助手裡設定。",
                     modifier = Modifier.padding(top = MissySpacing.x8, start = MissySpacing.x4, end = MissySpacing.x4),
                 )
+                CallHelperSection("略過")
+                CallHelperInfoCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MissySizes.rowMinHeight)
+                            .clickable(role = Role.Button, onClick = actions::openSkippedCalls)
+                            .padding(vertical = MissySpacing.x12)
+                            .testTag("call-helper-skipped"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        T1Text("已略過的通話", MissyType.titleRow, modifier = Modifier.weight(1f))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MissyColors.iconMuted,
+                        )
+                    }
+                }
                 // 票 #350：沒有可救回的通話時首頁沒有入口；只要還有略過對象，這裡一定看得到、取消得掉。
                 if (ui.skipped.rules.isNotEmpty()) {
                     CallHelperSection("以後都略過")

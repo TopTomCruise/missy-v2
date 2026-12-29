@@ -2,6 +2,7 @@
  * 對話的線路格式（票 #374、#436）：雲端聽懂的結果換成契約訊息，手機帶來的卡片換回內部型別。
  */
 import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import {
   ChatActionSchema,
@@ -58,6 +59,23 @@ function chatAction(planned: ChatPlannedAction): ChatAction {
         },
       });
     }
+    case "todo.changeDue":
+      return create(ChatActionSchema, {
+        action,
+        fields: {
+          case: "todoChangeDue",
+          value: {
+            todoId: planned.todoId,
+            text: planned.text,
+            dueDate: planned.dueDate,
+            previousDueDate: planned.previousDueDate,
+            ...(planned.previousDueAt === "" ? {} : { previousDueAt: timestampFromDate(new Date(planned.previousDueAt)) }),
+            baseRevision: BigInt(planned.baseRevision),
+            dealId: planned.dealId,
+            draftId: planned.draftId,
+          },
+        },
+      });
     case "deal.create": {
       const { brand, shortName, allowDuplicate, separate } = planned;
       return create(ChatActionSchema, {
