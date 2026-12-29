@@ -35,7 +35,7 @@ const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 const CONCURRENCY = Math.max(1, Number.parseInt(process.env.CHAT_EVAL_CONCURRENCY ?? "1", 10) || 1);
 
 /** 金鑰只從環境變數傳入；追蹤額度標頭，用掉四分之一或遇到 429 就停，不重試。 */
-export function makeBudgetFetch() {
+function makeBudgetFetch() {
   let initialMicros = null;
   let lastMicros = null;
   let stopReason = null;
