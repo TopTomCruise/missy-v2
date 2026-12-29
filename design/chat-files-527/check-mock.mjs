@@ -395,6 +395,65 @@ function lineIssues(item) {
     fail('文案矛盾', 'Blurry', '使用者說「幫我記下」但底下卻寫「不會留在公司資料裡」');
   }
 
+  // 6) 選檔面板不可出現提示字或預告讀不讀得到
+  for (const [sid, forbidden] of [
+    ['Picker', ['跟拍名片共用同一個入口']],
+    ['Picker_files', ['有密碼', '壞掉的檔案', '超過 50 MB']],
+    ['Picker_photos', ['清楚的圖片', '有點糊']]
+  ]) {
+    await page.evaluate(id => window.__MOCK__.setView(id, 1), sid);
+    const t = await page.textContent('#screen');
+    for (const w of forbidden) {
+      if (t.includes(w)) fail('選檔面板字樣', sid, `不該出現「${w}」`);
+    }
+    if (sid === 'Picker_files' || sid === 'Picker_photos') {
+      const warnCount = await page.locator('#screen .a-ico.warn').count();
+      if (warnCount > 0) fail('選檔面板圖示', sid, `不該先顯示黃色警告圖示（${warnCount} 個）`);
+    }
+  }
+
+  // 7) 讀檔時不可重複說「可以先聊／繼續問別的事」
+  await page.evaluate(() => window.__MOCK__.setView('Reading', 1));
+  txt = await page.textContent('#screen');
+  const chatHints = (txt.match(/先聊別的事|繼續問別的事/g) || []).length;
+  if (chatHints > 1) fail('重複文字', 'Reading', `「可以先聊／繼續問別的事」出現 ${chatHints} 次`);
+
+  // 8) 自己打一句沒準備過的話送出，對話裡必須一字不差出現；打折扣問題要對到折扣回答
+  const customMsg = '客戶地址在高雄嗎？';
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(`${baseUrl}?shot=1&rm=1&s=Idle`, { waitUntil: 'domcontentloaded' });
+  await page.click('[data-act="openPicker"]');
+  await page.click('[data-act="openFiles"]');
+  await page.click('[data-act="pickFile"][data-id="catalog"]');
+  await page.fill('#chatInput', customMsg);
+  await page.click('[data-act="send"]');
+  txt = await page.textContent('#screen');
+  if (!txt.includes(customMsg)) fail('自訂提問保留', 'send', `送出後對話裡找不到原話「${customMsg}」`);
+  if (!txt.includes('沒看到直接寫到')) fail('自訂提問回答', 'unknown', '沒準備過的問題應老實說沒看到直接寫到');
+
+  await page.goto(`${baseUrl}?shot=1&rm=1&s=Idle`, { waitUntil: 'domcontentloaded' });
+  await page.click('[data-act="openPicker"]');
+  await page.click('[data-act="openFiles"]');
+  await page.click('[data-act="pickFile"][data-id="catalog"]');
+  await page.fill('#chatInput', '這份年約最低幾折？');
+  await page.click('[data-act="send"]');
+  txt = await page.textContent('#screen');
+  if (!txt.includes('這份年約最低幾折？') || !txt.includes('85 折')) fail('折扣提問對應', 'discount', '沒有保留「這份年約最低幾折？」或沒對到折扣回答');
+
+  // 9) 360×740 × 130%：按「復原」不應出黑色提示條，且「再存一次」要能馬上按到並生效
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${baseUrl}?shot=1&rm=1&s=Saved_card&k=1.3`, { waitUntil: 'domcontentloaded' });
+  await page.click('[data-act="undoSave"]');
+  const snackCount = await page.locator('#screen .snack-inline').count();
+  if (snackCount > 0) fail('復原重複提示', '360-130 Saved_undone', '按復原後不該再出現底部黑色提示條');
+  try {
+    await page.click('[data-act="redoSave"]', { timeout: 1000 });
+    txt = await page.textContent('#screen');
+    if (!txt.includes('已記成公司資料')) fail('復原後再存一次', '360-130 Saved_undone', '按下再存一次後沒有回到已記成公司資料');
+  } catch (e) {
+    fail('復原後再存一次', '360-130 Saved_undone', `按復原後無法立即按「再存一次」：${e.message.split('\n')[0]}`);
+  }
+
   await browser.close();
 
   if (failures.length) {

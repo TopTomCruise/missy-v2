@@ -360,6 +360,10 @@ body.shot .rec-top { padding-top: 28px; min-height: 84px; }
         <div class="tscroll"><table class="slist" id="stateTable"></table></div>
       </details>
       <details class="panel">
+        <summary>準備好的問法（這份示意稿）</summary>
+        <p class="honest" style="margin:4px 0 0">可以問<b>折扣／價格</b>（例：這份年約最低幾折？）、<b>保固</b>、<b>交期</b>，或按<b>整理重點</b>。打其他問題會照原話顯示，但不會編答案；正式版才會讀整份檔案。</p>
+      </details>
+      <details class="panel">
         <summary>替 Tom 先定的選擇（待確認）</summary>
         <ul class="dec-list">
           <li>輸入列左邊放單一「＋」鈕，打開後才是「拍照／選照片／選檔案」——讓對話列維持乾淨，且跟名片照片（#376）共用同一個入口。</li>
@@ -381,6 +385,10 @@ body.shot .rec-top { padding-top: 28px; min-height: 84px; }
   <div class="mobile-tools-head">
     <h2>示意稿工具</h2>
     <button type="button" class="mbtn" id="mobileToolsClose">關閉</button>
+  </div>
+  <div class="mobile-tools-group">
+    <div class="mobile-tools-label">準備好的問法</div>
+    <p class="honest" style="margin:0;font-size:13px">這份示意稿準備了折扣／價格、保固、交期、整理重點。打其他問題會保留原話，不編答案。</p>
   </div>
   <div class="mobile-tools-group">
     <div class="mobile-tools-label">字級</div>
@@ -647,6 +655,8 @@ const APP = {
   readingFile: null,
   readingPage: 4,
   askMode: 'summary',
+  lastUserText: '整理重點',
+  answerFile: null,
   snack: null,
   k: 1,
   rm: false
@@ -692,6 +702,8 @@ function resetApp(target = 'Idle') {
   APP.readingFile = null;
   APP.readingPage = 4;
   APP.askMode = 'summary';
+  APP.lastUserText = '整理重點';
+  APP.answerFile = null;
   APP.snack = null;
 }
 
@@ -989,6 +1001,81 @@ function renderSavedCardBody() {
   `);
 }
 
+function matchAskMode(text) {
+  const t = String(text || '').trim();
+  if (!t || /重點|整理|摘要/.test(t)) return 'summary';
+  if (/折|折扣|價格|多少錢|單價|價錢|報價/.test(t)) return 'discount';
+  if (/保固|換修|換新|損壞/.test(t)) return 'warranty';
+  if (/交期|出貨|幾天|下單|多久送到/.test(t)) return 'delivery';
+  return 'unknown';
+}
+
+function renderAskAnswerBody() {
+  const file = APP.answerFile || FILES.catalog;
+  const userText = APP.lastUserText;
+  const mode = APP.askMode || 'summary';
+  let lead = '幫你整理好重點了，點頁碼可以看原文。';
+  let pointsHtml = `
+    <div class="point-item">
+      <div class="point-text">SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，年約滿 50 盞享 85 折。</div>
+      <div class="chip-row">
+        <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
+      </div>
+    </div>
+    <div class="point-item">
+      <div class="point-text">常備款交期 14 天，全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
+      <div class="chip-row">
+        <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p7">第 7 頁</button>
+      </div>
+    </div>`;
+
+  if (mode === 'discount') {
+    lead = '有寫到折扣與單價，點頁碼可以看原文。';
+    pointsHtml = `
+      <div class="point-item">
+        <div class="point-text">年約滿 50 盞享 85 折；SL-240 崁燈單價 1,450 元，SL-510 軌道燈單價 2,800 元。</div>
+        <div class="chip-row">
+          <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
+        </div>
+      </div>`;
+  } else if (mode === 'warranty') {
+    lead = '保固寫在這頁：';
+    pointsHtml = `
+      <div class="point-item">
+        <div class="point-text">全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
+        <div class="chip-row">
+          <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p7">第 7 頁</button>
+        </div>
+      </div>`;
+  } else if (mode === 'delivery') {
+    lead = '交期寫在這頁：';
+    pointsHtml = `
+      <div class="point-item">
+        <div class="point-text">常備款交期 14 天；特殊色溫需提前 21 天下單。</div>
+        <div class="chip-row">
+          <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
+        </div>
+      </div>`;
+  } else if (mode === 'unknown') {
+    lead = '這份檔案裡沒看到直接寫到這件事。';
+    pointsHtml = '';
+  }
+
+  return `${userBubble(userText, file)}
+    ${aiWrap(`
+      <p class="ai-text">${lead}</p>
+      <div class="card">
+        ${pointsHtml}
+        ${pointsHtml ? '<hr class="card-div">' : ''}
+        <div class="card-foot between">
+          <span class="foot-note">目前是只看這次</span>
+          <button type="button" class="pill sm" data-act="chooseSave">記成公司資料</button>
+        </div>
+      </div>
+      ${onceNote('隨手傳的檔案一天後會清掉，不會留在公司資料裡。')}
+    `)}`;
+}
+
 function renderChatMessages() {
   const s = APP.state;
   const parts = [];
@@ -1042,30 +1129,7 @@ function renderChatMessages() {
   }
 
   if (s === 'Ask_answer' || s === 'Source_page') {
-    parts.push(userBubble('整理重點', FILES.catalog));
-    parts.push(aiWrap(`
-      <p class="ai-text">幫你整理好重點了，點頁碼可以看原文。</p>
-      <div class="card">
-        <div class="point-item">
-          <div class="point-text">SL-240 崁燈單價 1,450 元；SL-510 軌道燈單價 2,800 元，年約滿 50 盞享 85 折。</div>
-          <div class="chip-row">
-            <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p3">第 3 頁</button>
-          </div>
-        </div>
-        <div class="point-item">
-          <div class="point-text">常備款交期 14 天，全系列保固 3 年，非人為損壞 7 個工作天內換新。</div>
-          <div class="chip-row">
-            <button type="button" class="cite-btn tnum" data-act="openSource" data-id="p7">第 7 頁</button>
-          </div>
-        </div>
-        <hr class="card-div">
-        <div class="card-foot between">
-          <span class="foot-note">目前是只看這次</span>
-          <button type="button" class="pill sm" data-act="chooseSave">記成公司資料</button>
-        </div>
-      </div>
-      ${onceNote('隨手傳的檔案一天後會清掉，不會留在公司資料裡。')}
-    `));
+    parts.push(renderAskAnswerBody());
     return parts.join('');
   }
 
@@ -1303,7 +1367,7 @@ function renderComposer() {
 
   const note = isOffline
     ? `<div class="composer-note warn">沒有網路，連上後再送</div>`
-    : (APP.state === 'Reading' ? `<div class="composer-note">正在讀檔案，你一樣可以繼續問別的事</div>` : '');
+    : '';
 
   return `<div class="composer">
     ${note}
@@ -1334,7 +1398,7 @@ function renderSheet() {
           <button type="button" class="ib" data-act="closeSheet" aria-label="關閉">${ICONS.close}</button>
         </div>
         <div class="sheet-body">
-          <p class="sheet-note">跟拍名片共用同一個入口。PDF 或圖片都可以，單檔 50 MB 以下。</p>
+          <p class="sheet-note">PDF 或圖片都可以，單檔 50 MB 以下。</p>
           <button type="button" class="action-row" data-act="takePhoto">
             <span class="a-ico">${ICONS.camera}</span>
             <span class="grow">
@@ -1391,26 +1455,26 @@ function renderSheet() {
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="encrypted">
-            <span class="a-ico warn">${ICONS.lock}</span>
+            <span class="a-ico">${ICONS.file}</span>
             <span class="grow">
               <span class="a-title fname">${fmtFname('保密報價單_加密.pdf')}</span>
-              <span class="a-sub warn">1.2 MB・有密碼</span>
+              <span class="a-sub">1.2 MB</span>
             </span>
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="corrupted">
-            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="a-ico">${ICONS.file}</span>
             <span class="grow">
               <span class="a-title fname">${fmtFname('掃描附件_損壞.pdf')}</span>
-              <span class="a-sub warn">0.6 MB・壞掉的檔案</span>
+              <span class="a-sub">0.6 MB</span>
             </span>
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="tooLarge">
-            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="a-ico">${ICONS.file}</span>
             <span class="grow">
               <span class="a-title fname">${fmtFname('大型產品畫冊.pdf')}</span>
-              <span class="a-sub warn">58 MB・超過 50 MB</span>
+              <span class="a-sub">58 MB</span>
             </span>
             ${ICONS.chev}
           </button>
@@ -1433,15 +1497,15 @@ function renderSheet() {
             <span class="a-ico">${ICONS.image}</span>
             <span class="grow">
               <span class="a-title fname">${fmtFname('清晰價目表.png')}</span>
-              <span class="a-sub">1.8 MB・清楚的圖片</span>
+              <span class="a-sub">1.8 MB</span>
             </span>
             ${ICONS.chev}
           </button>
           <button type="button" class="action-row" data-act="pickFile" data-id="blurry">
-            <span class="a-ico warn">${ICONS.warn}</span>
+            <span class="a-ico">${ICONS.image}</span>
             <span class="grow">
               <span class="a-title fname">${fmtFname('翻拍報價單.jpg')}</span>
-              <span class="a-sub warn">2.1 MB・有點糊</span>
+              <span class="a-sub">2.1 MB</span>
             </span>
             ${ICONS.chev}
           </button>
@@ -1779,6 +1843,8 @@ document.addEventListener('click', e => {
     APP.draft = '';
     APP.attached = null;
     APP.askMode = 'summary';
+    APP.lastUserText = '整理重點';
+    APP.answerFile = FILES.catalog;
     APP.state = 'Reading';
     APP.readingFile = FILES.catalog;
     APP.readingPage = 4;
@@ -1809,6 +1875,9 @@ document.addEventListener('click', e => {
     if (f && !txt) {
       APP.attached = null; APP.state = 'Ask_intent'; render(); return;
     }
+    APP.answerFile = f || FILES.catalog;
+    APP.lastUserText = txt;
+    APP.askMode = matchAskMode(txt);
     APP.attached = null;
     APP.draft = '';
     APP.state = 'Ask_answer';
@@ -1842,6 +1911,9 @@ document.addEventListener('click', e => {
     return;
   }
   if (act === 'chooseOnce') {
+    APP.answerFile = FILES.catalog;
+    APP.lastUserText = '';
+    APP.askMode = 'summary';
     APP.state = 'Ask_answer';
     render();
     return;
@@ -1877,9 +1949,10 @@ document.addEventListener('click', e => {
     return;
   }
   if (act === 'undoSave') {
+    if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
+    APP.snack = null;
     APP.savedUndone = true;
     APP.state = 'Saved_undone';
-    showSnack('已復原，沒有存成公司資料', () => { APP.savedUndone = false; APP.state = 'Saved_card'; render(); });
     render();
     return;
   }
