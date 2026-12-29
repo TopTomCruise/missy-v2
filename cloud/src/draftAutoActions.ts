@@ -128,8 +128,10 @@ export function planCreateTodos(
     !newDeal.multipleDeals &&
     !todos.some((todo) => todo.dealId !== undefined && todo.dealId !== draftDealId && validIds.has(todo.dealId));
   return todos.map((todo) => {
-    const meansNewDeal = newDeal !== undefined && (todo.dealId === NEW_DEAL_REF || (todo.dealId === "" && onlyNewDeal));
-    const explicit = meansNewDeal ? undefined : todo.dealId;
+    // 剛新建商機時，整個漏掉欄位跟留空一樣：模型沒說是哪一件。
+    const ref = newDeal === undefined ? todo.dealId : (todo.dealId ?? "");
+    const meansNewDeal = newDeal !== undefined && (ref === NEW_DEAL_REF || (ref === "" && onlyNewDeal));
+    const explicit = meansNewDeal ? undefined : ref;
     let target: string | null;
     let follows: boolean;
     if (explicit === undefined) {

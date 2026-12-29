@@ -232,22 +232,23 @@ function scoreTodos(expect, decision, todos, notes) {
   return { missedTodo, wrongTodo };
 }
 
-/** 相近選項：列出來的就要是預期那一個；沒預期相近卻列選項也算錯。 */
+/** 相近選項：有預期就要列出那一個（或直接對到那一筆）；列錯、漏列、沒預期卻列都算錯。 */
 function scoreOptions(expect, decision, notes) {
   let badOptions = 0;
-  for (const [layer, ids, wanted] of [
-    ["品牌", decision.similarBrandIds, expect.expectSimilarBrandId],
-    ["商機", decision.similarDealIds, expect.expectSimilarDealId],
+  for (const [layer, ids, wanted, matched] of [
+    ["品牌", decision.similarBrandIds, expect.expectSimilarBrandId, decision.brand.brandId],
+    ["商機", decision.similarDealIds, expect.expectSimilarDealId, decision.deal.dealId],
   ]) {
-    if (ids.length > 0 && !(ids.length === 1 && ids[0] === wanted)) {
+    const ok = ids.length === 0 ? wanted === undefined || matched === wanted : ids.length === 1 && ids[0] === wanted;
+    if (!ok) {
       badOptions += 1;
-      notes.push(`相近${layer}選項不對：${ids.join("、")}（預期 ${wanted ?? "沒有選項"}）`);
+      notes.push(`相近${layer}選項不對：${ids.join("、") || "什麼都沒列"}（預期 ${wanted ?? "沒有選項"}）`);
     }
   }
   return badOptions;
 }
 
-function scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreateTodos) {
+export function scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreateTodos) {
   const decision = planAutoEntityCreation({
     isBusiness: plan.isBusiness !== false,
     requestedBrandId: item.requestedBrandId ?? null,
@@ -294,16 +295,9 @@ function scoreCase(item, plan, brands, deals, planAutoEntityCreation, planCreate
       notes.push(`應對到既有品牌 ${expect.expectBrandExistingId} 卻新建「${decision.brand.displayName}」`);
     }
   }
-  if (expect.expectSimilarBrandId) {
-    if (decision.brand.kind === "create") {
-      duplicateCreate += 1;
-      notes.push(`相近品牌應不建卻新建「${decision.brand.displayName}」`);
-    } else if (
-      !(decision.brand.kind === "similar" && decision.similarBrandIds.includes(expect.expectSimilarBrandId)) &&
-      !(decision.brand.kind === "existing" && decision.brand.brandId === expect.expectSimilarBrandId)
-    ) {
-      notes.push(`未標出相近品牌 ${expect.expectSimilarBrandId}（實際=${JSON.stringify(decision.brand)}）`);
-    }
+  if (expect.expectSimilarBrandId && decision.brand.kind === "create") {
+    duplicateCreate += 1;
+    notes.push(`相近品牌應不建卻新建「${decision.brand.displayName}」`);
   }
   if (expect.expectDealCreate) {
     if (decision.deal.kind !== "create") {
