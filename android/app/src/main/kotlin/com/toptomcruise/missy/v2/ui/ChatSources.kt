@@ -5,13 +5,12 @@ import com.toptomcruise.missy.v2.ChatSource
 import com.toptomcruise.missy.v2.ChatSourceBasis
 import com.toptomcruise.missy.v2.ChatSourceKind
 import com.toptomcruise.missy.v2.ChatTurnResponse
-import com.toptomcruise.missy.v2.DealSnapshot
-import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.data.chat.ChatEntry
 import com.toptomcruise.missy.v2.data.chat.ChatKind
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.chatHiddenRecordings
+import com.toptomcruise.missy.v2.data.state.chatMeddicFacets
 import com.toptomcruise.missy.v2.data.state.chatSourceThere
 import java.time.Instant
 import java.time.LocalDate
@@ -102,17 +101,17 @@ internal class ChatSources(
     fun hidden(data: MissyRepository): Set<String> = data.chatHiddenRecordings()
 
     fun views(entry: ChatEntry, hidden: Set<String>): List<ChatPointView> {
-        val data = repository()
-        val drafts = mutableMapOf<String, Draft?>()
-        val snapshots = mutableMapOf<String, DealSnapshot?>()
-        return visible(entry, hidden).mapIndexed { at, point ->
+        val points = visible(entry, hidden)
+        val facets = repository()?.chatMeddicFacets(points.flatMap { it.sourcesList }).orEmpty()
+        return points.mapIndexed { at, point ->
             ChatPointView(
                 point.text,
                 point.sourcesList.mapIndexedNotNull { index, source ->
                     // 更新的雲端才有的種類：畫不出來就不放。
                     val baseKind = KIND_WORDS[source.kind] ?: return@mapIndexedNotNull null
                     val kind = if (source.kind == ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC) {
-                        meddicKindLabel(source, data, drafts, snapshots)
+                        val found = facets[source.id]
+                        found?.let { (key, custom) -> meddicFacetName(key) ?: custom } ?: "MEDDIC"
                     } else {
                         baseKind
                     }
@@ -122,30 +121,6 @@ internal class ChatSources(
                 },
             )
         }
-    }
-
-    private fun meddicKindLabel(
-        source: ChatSource,
-        data: MissyRepository?,
-        drafts: MutableMap<String, Draft?>,
-        snapshots: MutableMap<String, DealSnapshot?>,
-    ): String {
-        val draft = if (source.draftId.isNotEmpty()) {
-            drafts.getOrPut(source.draftId) { runCatching { data?.vault?.draft(source.draftId) }.getOrNull() }
-        } else {
-            null
-        }
-        val fromDraft = draft?.evidenceList?.firstOrNull { it.evidenceId == source.id }?.facetKey
-        val facetKey = fromDraft ?: if (source.dealId.isNotEmpty()) {
-            snapshots.getOrPut(source.dealId) { runCatching { data?.vault?.dealSnapshot(source.dealId) }.getOrNull() }
-                ?.meddicList?.firstOrNull { it.evidence.evidenceId == source.id }?.evidence?.facetKey
-        } else {
-            null
-        }
-        if (facetKey.isNullOrBlank()) return "MEDDIC"
-        return meddicFacetName(facetKey)
-            ?: draft?.framework?.facetsList?.firstOrNull { it.key == facetKey }?.label?.takeIf { it.isNotBlank() }
-            ?: "MEDDIC"
     }
 
     fun open(id: String) {
