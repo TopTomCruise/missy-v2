@@ -44,7 +44,10 @@ export function workerConfigForMode(
         // 允許登入的 Google 信箱清單；repo 公開後不把真實信箱寫進版控，只從 secret 讀。
         ALLOWED_GOOGLE_EMAILS: bindings.secret(),
         SONIOX_API_KEY: bindings.secret(),
+        // 票 #560：改這一行即可在 commandcode 與 openkodo 之間切換，兩邊密鑰都保留。
+        LLM_PROVIDER: bindings.text("commandcode"),
         OPENKODO_API_KEY: bindings.secret(),
+        COMMANDCODE_API_KEY: bindings.secret(),
         FCM_SERVICE_ACCOUNT_JSON: bindings.secret(),
         // Gemini Decision 2 付費層金鑰；只准付費層，免費層會拿資料改善產品。
         ...(mode !== "staging" || declareGeminiInStaging ? { GEMINI_API_KEY: bindings.secret() } : {}),

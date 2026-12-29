@@ -15,20 +15,21 @@ import { applyMailFollowUp, followUpContextHashFor, followUpSourcesFor, loadFoll
 import { checkMailFromSender, runMailRead, type DoorbellHint, type MailJudgeOutcome } from "./mailSync";
 import { enforceGmailExpiry } from "./mailStore";
 import type { SqlExecutor } from "./migrations";
-import { createOpenkodoLlmClient } from "./providers/openkodo";
-import { whitelistedSpecs, ZdrEndpoint } from "./providers/zdr";
+import { createConfiguredLlmClient } from "./providers/index";
+
+function tryCreateMailLlm(env: Env): ReturnType<typeof createConfiguredLlmClient> | null {
+  try {
+    return createConfiguredLlmClient(env, MAIL_JUDGE_MODEL_OPTIONS);
+  } catch {
+    return null;
+  }
+}
 
 export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJudgeInput, nowMs: number) => Promise<MailJudgeOutcome> {
   return async (input, nowMs) => {
     if (signal?.aborted) return { ok: false, failure: "unavailable" };
-    const apiKey = env.OPENKODO_API_KEY ?? "";
-    if (apiKey === "") return { ok: false, failure: "unavailable" };
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) return { ok: false, failure: "unavailable" };
-    const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), {
-      apiKey,
-      ...MAIL_JUDGE_MODEL_OPTIONS,
-    });
+    const llm = tryCreateMailLlm(env);
+    if (llm === null) return { ok: false, failure: "unavailable" };
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const reserved = estimateTextTokens(`${MAIL_JUDGE_SYSTEM}\n${buildMailJudgeUserMessage(input)}`);
     const spent = await directory.spend({
@@ -50,11 +51,8 @@ export function createMailJudge(env: Env, signal?: AbortSignal): (input: MailJud
 export function createFollowUpJudge(env: Env, signal?: AbortSignal): (input: FollowUpJudgeInput, nowMs: number) => Promise<{ readonly ok: true; readonly value: RawMailFollowUp } | { readonly ok: false; readonly failure: "quota" | "unavailable" }> {
   return async (input, nowMs) => {
     if (signal?.aborted) return { ok: false, failure: "unavailable" };
-    const apiKey = env.OPENKODO_API_KEY ?? "";
-    if (apiKey === "") return { ok: false, failure: "unavailable" };
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) return { ok: false, failure: "unavailable" };
-    const llm = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, ...MAIL_JUDGE_MODEL_OPTIONS });
+    const llm = tryCreateMailLlm(env);
+    if (llm === null) return { ok: false, failure: "unavailable" };
     const directory = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
     const reserved = estimateTextTokens(`${FOLLOW_UP_JUDGE_SYSTEM}\n${buildFollowUpUserMessage(input)}`);
     const spent = await directory.spend({

@@ -166,6 +166,7 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
 
     const response = await call<{ error: { code: string; message: string } }>(app, "POST", "/v1/recordings/rec_bad_key/draft", {
       token,
+      bindings: { LLM_PROVIDER: "openkodo" },
       json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
 
@@ -261,11 +262,13 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
   it("沒設 OPENKODO_API_KEY：端點回現有格式未設定錯誤，healthz 的 llm 照實顯示未設定", async () => {
     const app = createApp();
     const missingHealth = await call<{
-      providers: { kind: string; endpoint: string; model: string; trust: string; configured: boolean }[];
-    }>(app, "GET", "/healthz", { bindings: { OPENKODO_API_KEY: "" } });
+      providers: { kind: string; provider?: string; active?: boolean; endpoint: string; model: string; trust: string; configured: boolean }[];
+    }>(app, "GET", "/healthz", { bindings: { LLM_PROVIDER: "openkodo", OPENKODO_API_KEY: "" } });
     expect(missingHealth.status).toBe(200);
-    expect(missingHealth.body.providers.find((provider) => provider.kind === "llm")).toEqual({
+    expect(missingHealth.body.providers.find((provider) => provider.kind === "llm" && provider.endpoint === "https://api.openkodo.ai/v1")).toEqual({
       kind: "llm",
+      provider: "openkodo",
+      active: true,
       endpoint: "https://api.openkodo.ai/v1",
       model: OPENKODO_MODEL,
       region: "us",
@@ -274,9 +277,9 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
     });
 
     const configuredHealth = await call<{
-      providers: { kind: string; configured: boolean }[];
-    }>(app, "GET", "/healthz");
-    expect(configuredHealth.body.providers.find((provider) => provider.kind === "llm")?.configured).toBe(true);
+      providers: { kind: string; endpoint: string; configured: boolean }[];
+    }>(app, "GET", "/healthz", { bindings: { LLM_PROVIDER: "openkodo" } });
+    expect(configuredHealth.body.providers.find((provider) => provider.kind === "llm" && provider.endpoint === "https://api.openkodo.ai/v1")?.configured).toBe(true);
 
     const response = await call<{ error: { code: string; message: string } }>(
       app,
@@ -284,7 +287,7 @@ describe("OpenKodo deepseek-v4.1-flash-1214（票 #271）", () => {
       "/v1/recordings/rec_no_key/draft",
       {
         token: await tokenFor(uniqueWorkspace()),
-        bindings: { OPENKODO_API_KEY: "" },
+        bindings: { LLM_PROVIDER: "openkodo", OPENKODO_API_KEY: "" },
         json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
       },
     );

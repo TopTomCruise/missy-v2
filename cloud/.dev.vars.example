@@ -21,8 +21,14 @@ GMAIL_TOKEN_ENCRYPTION_KEY=
 # Soniox STT（stt-async-v6，美國區）。只用於本機；CI 用假伺服器，不打真的 API。
 SONIOX_API_KEY=
 
+# DeepSeek 供應商：commandcode（預設）或 openkodo。
+LLM_PROVIDER=commandcode
+
 # OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）。
 OPENKODO_API_KEY=
+
+# Command Code（OpenAI 相容、deepseek/deepseek-v4.1-flash，必帶 x-cmd-zdr: 1）。
+COMMANDCODE_API_KEY=
 
 # Firebase Cloud Messaging 服務帳號 JSON（票 #487，只送無內容門鈴；未設定就不發推播）。
 FCM_SERVICE_ACCOUNT_JSON=

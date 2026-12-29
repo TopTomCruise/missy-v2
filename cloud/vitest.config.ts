@@ -21,7 +21,9 @@ export default defineConfig({
           LLM_TOKENS_PER_DAY: "100000000",
           // 假金鑰：alarm 重試測試要讓 WorkspaceDO 建得起 Soniox cleanup client。
           SONIOX_API_KEY: "test-soniox-key-not-real",
+          LLM_PROVIDER: "commandcode",
           OPENKODO_API_KEY: "test-openkodo-key-not-real",
+          COMMANDCODE_API_KEY: "test-commandcode-key-not-real",
           FCM_SERVICE_ACCOUNT_JSON: "",
           GEMINI_API_KEY: "test-gemini-key-not-real",
           // 票 #433：背景讀信在 DO 裡解密權杖，吃的是 DO 自己的綁定。
