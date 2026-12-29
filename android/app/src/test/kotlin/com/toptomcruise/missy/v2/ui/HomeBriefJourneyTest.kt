@@ -464,7 +464,10 @@ class HomeBriefJourneyTest {
         network.setOnline(false)
         compose.awaitCardAction(swipe("brief_a"), "加入待辦", available = false)
         compose.assertCardActionUnavailable(swipe("brief_a"), "明天再提")
-        compose.onNodeWithTag("brief-remove:brief_a").assertIsNotEnabled()
+        compose.assertCardActionUnavailable(swipe("brief_a"), "移除")
+        compose.longPressCard(swipe("brief_a"))
+        compose.onNodeWithTag("card-menu-item:移除").assertIsNotEnabled()
+        compose.dismissCardMenu()
 
         compose.swipeCard(swipe("brief_a"), right = true)
         send()
@@ -581,7 +584,8 @@ class HomeBriefJourneyTest {
     private fun swipe(itemId: String) = "brief-swipe:$itemId"
 
     private fun remove(itemId: String) {
-        compose.onNodeWithTag("brief-remove:$itemId").performScrollTo().performClick()
+        compose.longPressCard(swipe(itemId))
+        compose.clickCardMenuItem("移除")
     }
 
     private fun undo() {

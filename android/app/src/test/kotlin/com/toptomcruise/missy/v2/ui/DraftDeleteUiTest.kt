@@ -82,38 +82,33 @@ class DraftDeleteUiTest {
         }
 
     @Test
-    fun `手動錄音與通話草稿的首頁卡都有看得見的刪除`() {
+    fun `手動錄音與通話草稿的首頁卡刪除收進長按選單`() {
         listOf(T1StateId.D1, T1StateId.D1B).forEach { id ->
             val actions = Recorder()
             val draft = catalogUi(id).home.drafts.first()
             show(catalogUi(id), actions)
-            val delete = compose.onNodeWithTag("draft-card-delete:${draft.draftId}")
-            delete.performScrollTo().assertIsDisplayed()
-            val labelTexts = compose.onAllNodes(hasNormalized("刪除"), useUnmergedTree = true).fetchSemanticsNodes()
-            assertTrue("${id.name} 首頁卡要看得到「刪除」文字", labelTexts.isNotEmpty())
+            compose.onAllNodes(hasTestTag("draft-card-delete:${draft.draftId}")).assertCountEquals(0)
             compose.onAllNodes(hasText("稍後") and hasClickAction()).assertCountEquals(0)
             compose.onAllNodes(SemanticsMatcher("更多動作") { node ->
                 node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains("更多動作") }
             }).assertCountEquals(0)
-            delete.performClick()
-            compose.waitForIdle()
+            compose.longPressCard("draft-swipe:${draft.draftId}")
+            compose.clickCardMenuItem("刪除")
             assertEquals(listOf("ask:${draft.draftId}"), actions.calls)
         }
     }
 
     @Test
-    fun `手動錄音與通話草稿的詳情頁都有看得見的刪除且沒有私人通話選單`() {
+    fun `手動錄音與通話草稿的詳情頁刪除收進右上角三個點且沒有私人通話選項`() {
         listOf(T1StateId.D2, T1StateId.D2B).forEach { id ->
             val actions = Recorder()
             val draft = requireNotNull(catalogUi(id).draft)
             show(catalogUi(id), actions)
-            compose.onNodeWithTag("draft-detail-delete").assertIsDisplayed()
+            compose.onAllNodes(hasTestTag("draft-detail-delete")).assertCountEquals(0)
             compose.onAllNodes(hasNormalized("這是私人通話")).assertCountEquals(0)
-            compose.onAllNodes(SemanticsMatcher("草稿更多動作") { node ->
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains("草稿更多動作") }
-            }).assertCountEquals(0)
-            compose.onNodeWithTag("draft-detail-delete").performClick()
-            compose.waitForIdle()
+            compose.openTopBarMenu()
+            compose.onAllNodes(hasNormalized("這是私人通話")).assertCountEquals(0)
+            compose.clickCardMenuItem("刪除")
             assertEquals(listOf("ask:${draft.draftId}"), actions.calls)
         }
     }
@@ -174,9 +169,9 @@ class DraftDeleteUiTest {
         fun newTargets(): List<androidx.compose.ui.semantics.SemanticsNode> =
             compose.onAllNodes(hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().filter { node ->
                 val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
-                tag.startsWith("draft-card-delete:") || tag in setOf("draft-detail-delete", "draft-delete-confirm", "draft-delete-cancel", "always-skip")
+                tag.startsWith("draft-card-delete:") || tag in setOf("draft-detail-delete", "topbar-more", "draft-delete-confirm", "draft-delete-cancel", "always-skip")
             }
-        listOf(T1StateId.D1, T1StateId.D1B, T1StateId.D2, T1StateId.D2B, T1StateId.D2D, T1StateId.D2M, T1StateId.SKIP_D2, T1StateId.SKIP_D3, T1StateId.SKIP_D8).forEach { id ->
+        listOf(T1StateId.D2, T1StateId.D2B, T1StateId.D2D, T1StateId.D2M, T1StateId.SKIP_D2, T1StateId.SKIP_D3, T1StateId.SKIP_D8).forEach { id ->
             show(catalogUi(id))
             val nodes = newTargets()
             assertTrue("${id.name} 找不到新增刪除入口", nodes.isNotEmpty())

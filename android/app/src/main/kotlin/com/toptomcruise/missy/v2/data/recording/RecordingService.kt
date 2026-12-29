@@ -20,7 +20,12 @@ import android.util.Log
 import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.armed.ArmedStopRules
+import com.toptomcruise.missy.v2.data.db.beginShortRecordingDeletion
+import com.toptomcruise.missy.v2.data.db.forceExpireSilentRecordingDeletion
+import com.toptomcruise.missy.v2.data.db.isShortRecordingDuration
+import com.toptomcruise.missy.v2.data.db.recordedDurationMs
 import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
+import com.toptomcruise.missy.v2.data.state.discardShortRecording
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.log10
@@ -273,11 +278,41 @@ class RecordingService : Service() {
         this.recorder = null
         if (recorder != null) {
             runCatching { recorder.finish() }
-            val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
+            val wallDuration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
             val vault = sessionVault
-            vault?.finishSession(recordingId = recordingId, endedAt = if (interrupted) null else System.currentTimeMillis(), durationMs = duration,
-                segmentCount = vault.segments(recordingId).size, interruptedAt = if (interrupted) System.currentTimeMillis() else null)
-            if (!interrupted) ProcessingScheduler.enqueue(this, workspaceId, recordingId)
+            if (vault != null) {
+                val segments = vault.segments(recordingId)
+                val recordedMs = recordedDurationMs(segments)
+                val now = System.currentTimeMillis()
+                // 票 #547：正常停止（含待錄／自動停止）且實際長度 65 秒以內就直接不留、不排上傳。
+                // 被系統中斷、長度讀不到（0）或超過 65 秒一律照舊。
+                val discarded = if (!interrupted && isShortRecordingDuration(recordedMs)) {
+                    val account = container.account?.takeIf { it.vault === vault }
+                    if (account != null) {
+                        account.repository.discardShortRecording(recordingId)?.let {
+                            RecordingRuntime.reportShortDiscarded(it)
+                            true
+                        } ?: false
+                    } else {
+                        val token = "short-bg:$recordingId:$now"
+                        val created = vault.beginShortRecordingDeletion(recordingId, now, token, now)
+                        if (created) vault.forceExpireSilentRecordingDeletion(token)
+                        created
+                    }
+                } else {
+                    false
+                }
+                if (!discarded) {
+                    vault.finishSession(
+                        recordingId = recordingId,
+                        endedAt = if (interrupted) null else now,
+                        durationMs = if (recordedMs > 0L) recordedMs else wallDuration,
+                        segmentCount = segments.size,
+                        interruptedAt = if (interrupted) now else null,
+                    )
+                    if (!interrupted) ProcessingScheduler.enqueue(this, workspaceId, recordingId)
+                }
+            }
         }
         unregisterSilenceMonitor()
         RecordingRuntime.end(recordingId)

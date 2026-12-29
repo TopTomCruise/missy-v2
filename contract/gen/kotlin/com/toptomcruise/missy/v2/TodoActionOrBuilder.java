@@ -185,4 +185,63 @@ public interface TodoActionOrBuilder extends
    */
   com.google.protobuf.ByteString
       getTextBytes();
+
+  /**
+   * <pre>
+   * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+   * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>string due_date = 9 [json_name = "dueDate"];</code>
+   * @return The dueDate.
+   */
+  java.lang.String getDueDate();
+  /**
+   * <pre>
+   * REPLY 才用（票 #521）：對話模型已經讀懂的新期限日期（YYYY-MM-DD）。有帶就照這個直接改，
+   * 不再叫期限解析模型；舊版手機不帶，照舊送 reply_text 由模型讀。與 due_at、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>string due_date = 9 [json_name = "dueDate"];</code>
+   * @return The bytes for dueDate.
+   */
+  com.google.protobuf.ByteString
+      getDueDateBytes();
+
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   * @return Whether the dueAt field is set.
+   */
+  boolean hasDueAt();
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   * @return The dueAt.
+   */
+  com.google.protobuf.Timestamp getDueAt();
+  /**
+   * <pre>
+   * REPLY 才用：新期限的明確時刻；與 due_date、clear_due 只能擇一。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp due_at = 10 [json_name = "dueAt"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getDueAtOrBuilder();
+
+  /**
+   * <pre>
+   * REPLY 才用：復原到原本沒有期限（due_date 與 due_at 都空時才看這個）。
+   * </pre>
+   *
+   * <code>bool clear_due = 11 [json_name = "clearDue"];</code>
+   * @return The clearDue.
+   */
+  boolean getClearDue();
 }

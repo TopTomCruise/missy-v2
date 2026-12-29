@@ -55,12 +55,10 @@ import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.DRAFT_DELETE_UNDO_PREFIX
-import com.toptomcruise.missy.v2.data.state.SILENT_RECORDING_DELETE_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.deleteDraft
 import com.toptomcruise.missy.v2.data.state.deleteDraftPrompt
 import com.toptomcruise.missy.v2.data.state.deleteSilentRecording
 import com.toptomcruise.missy.v2.data.state.restoreDraftDeletion
-import com.toptomcruise.missy.v2.data.state.restoreSilentRecordingDeletion
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -511,26 +509,16 @@ class T1Presenter(
         bound = subscriptions
         val jobs = scope + subscriptions
         boundScope = CoroutineScope(scope.coroutineContext + subscriptions)
-        source.recording.onEach {
-            if (it != null || recording != null) startingRecording = false
-            recording = it
-            when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
-                RecordingNavigationEvent.EnterRecording -> {
-                    if (_ui.value.screen == T1Screen.Home) {
-                        contactEditor.runAfterGuard {
-                            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) }
-                        }
-                    }
-                }
-                is RecordingNavigationEvent.ProcessEnded -> {
-                    contactEditor.runAfterGuard {
-                        showProcessing(event.recordingId)
-                    }
-                }
-                null -> Unit
-            }
-            rebuild()
-        }.launchIn(jobs)
+        bindRecordingEvents(
+            source = source,
+            scope = jobs,
+            navigation = { recordingNavigation },
+            currentScreen = { _ui.value.screen },
+            onRecording = { if (it != null || recording != null) startingRecording = false; recording = it; rebuild() },
+            onEnterRecording = { contactEditor.runAfterGuard { turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) } } },
+            onProcessEnded = { id -> contactEditor.runAfterGuard { showProcessing(id) } },
+            onShortDiscarded = { id, token -> goHomeAfterShortRecording(id); token?.let { noticeWithUndo(SHORT_RECORDING_DISCARDED_MESSAGE, it) } },
+        )
         source.recordingError.onEach {
             if (it != null) startingRecording = false
             rebuild()
@@ -1075,11 +1063,18 @@ class T1Presenter(
     }
 
     override fun stopRecording() {
-        val id = recording?.recordingId
-        startingRecording = false
-        recordingNavigation.onUserStop(id)
+        val current = recording; val id = current?.recordingId
+        startingRecording = false; recordingNavigation.onUserStop(id)
+        val likelyShort = isLikelyShortRecording(repository, current)
         repository?.stopRecording()
-        showProcessing(id)
+        if (likelyShort) goHomeAfterShortRecording(id) else showProcessing(id)
+    }
+
+    private fun goHomeAfterShortRecording(recordingId: String?) {
+        if (shouldGoHomeAfterShortRecording(_ui.value.screen, recordingId, processingId.value)) {
+            if (recordingId != null && processingId.value == recordingId) { processing = null; processingId.value = null }
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null) }; rebuild()
+        } else if (_ui.value.sheet?.kind == SheetKind.StopConfirm) { _ui.value = _ui.value.copy(sheet = null); rebuild() }
     }
 
     override fun extendRecording() {
@@ -1677,7 +1672,7 @@ class T1Presenter(
         }
     }
 
-    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false) {
+    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false, openDealPicker: Boolean = false) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1694,10 +1689,18 @@ class T1Presenter(
             if (draft?.draft?.draftId != draftId) draft = null
             this.draftId.value = draftId
             data.markDraftRead(draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
         }
         if (fromNotification) history.clear()
         rebuild()
+    }
+
+    override fun openDraftDealPicker(draftId: String) {
+        if (draftId.isNotBlank()) contactEditor.runAfterGuard { openDraftByIdNow(draftId, DraftTab.Summary, openDealPicker = true) }
+    }
+
+    override fun consumeDraftDealPickerRequest() {
+        if (_ui.value.openDealPickerForDraftId != null) _ui.value = _ui.value.copy(openDealPickerForDraftId = null)
     }
 
     /**
@@ -1706,11 +1709,14 @@ class T1Presenter(
      * 連續點兩則時只有最後一次生效。這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
      */
     override fun openTodoById(todoId: String) {
-        if (todoId.isBlank()) return
-        contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
     }
 
-    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false) {
+    override fun openDueEditForTodo(todoId: String) {
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId, openEditAfter = true) }
+    }
+
+    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false, openEditAfter: Boolean = false) {
         clearMailTransient()
         val data = repository ?: run {
             notice("這件待辦暫時打不開")
@@ -1744,7 +1750,7 @@ class T1Presenter(
                 _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
             }
             if (fromNotification) history.clear()
-            rebuild()
+            if (openEditAfter) openDueEdit() else rebuild()
         }
     }
 
@@ -3130,6 +3136,7 @@ class T1Presenter(
         val text = due?.takeIf { it.todoId == todoId }?.text
             ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: _ui.value.home.dueTodos.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.home.brief.firstOrNull { it.card.todo?.todoId == todoId }?.card?.nextStep
             ?: return "這件待辦"
         if (text.codePointCount(0, text.length) <= NOTICE_TODO_CHARS) return text
@@ -3377,10 +3384,10 @@ class T1Presenter(
             if (restored) notice("已復原草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
-        if (clientMutationId.startsWith(SILENT_RECORDING_DELETE_UNDO_PREFIX)) {
-            val restored = repository?.restoreSilentRecordingDeletion(clientMutationId) == true
-            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) { noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null) }
-            if (restored) notice("已復原這筆錄音") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+        if (isRecordingDeletionUndo(clientMutationId)) {
+            val ok = restoreRecordingDeletion(repository, clientMutationId)
+            clearUndoNotice(clientMutationId)
+            notice(if (ok) "已復原這筆錄音" else "沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
@@ -4171,23 +4178,7 @@ class T1Presenter(
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },
             handledEarlier = ui.handledEarlier.map { card(it) },
-            dueTodos = ui.dueTodos.map { due ->
-                val date = runCatching { LocalDate.parse(due.dueDate) }.getOrNull()
-                HomeDueView(
-                    todoId = due.todoId,
-                    text = due.text,
-                    brandName = due.brandName,
-                    dealName = due.dealName,
-                    dateLabel = when {
-                        date == null -> due.dueDate
-                        date == today -> "今天"
-                        today != null && date == today.minusDays(1) -> "昨天到期"
-                        else -> T1Format.date(date)
-                    },
-                    today = date != null && date == today,
-                    notSent = due.notSent,
-                )
-            },
+            dueTodos = ui.dueTodos.map { it.toHomeDueView(today) },
             nextSnoozeLabel = T1Format.snoozeWake(
                 com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(nowMs),
                 nowMs,

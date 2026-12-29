@@ -156,6 +156,14 @@ class HomeDueScreenshotTest {
         notSent = notSent,
         brandName = brandName,
         dealName = dealName,
+        actions = com.toptomcruise.missy.v2.data.draft.TodoActionAvailability(
+            complete = true,
+            snooze = true,
+            remove = true,
+            add = false,
+            reply = true,
+            editText = true,
+        ),
     )
 
     private fun textContains(needle: String): SemanticsMatcher =

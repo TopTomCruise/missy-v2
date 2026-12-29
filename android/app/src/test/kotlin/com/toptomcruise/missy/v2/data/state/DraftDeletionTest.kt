@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.data.account.AccountData
 import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.account.TestWorkApp
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.db.isShortRecordingDeleted
 import com.toptomcruise.missy.v2.data.draft.mutationWork
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
@@ -582,5 +583,323 @@ class DraftDeletionTest : AccountSwitchTestBase() {
         assertNull(reopened.vault.session(silent))
         assertFalse("新的 process 沒有舊 token 可復原", reopened.repository.restoreSilentRecordingDeletion(token))
         assertTrue(reopened.vault.isRecordingDraftDeleted(silent))
+    }
+
+    @Test
+    fun `短錄音65_0秒丟掉不上傳_復原後才送假雲端且只整理一次_到期清原音零雲端請求`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val recordingId = "rec_short_65"
+        account.vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = recordingId,
+                workspace_id = WORKSPACE,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = clock.nowMs() - 65_000L,
+                ended_at = null,
+                duration_ms = 0L,
+                segment_count = 1L,
+                consent_version = 0L,
+                audio_expires_at = clock.nowMs() + 86_400_000L,
+                transcript_expires_at = clock.nowMs() + 86_400_000L,
+                interrupted_at = null,
+            ),
+        )
+        val audio = java.io.File(com.toptomcruise.missy.v2.data.recording.SegmentRecorder.directoryFor(context.filesDir, recordingId), "00000.wav")
+        audio.parentFile?.mkdirs()
+        audio.writeBytes(HandoffFixtures.wavBytes(32_000))
+        account.vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = recordingId,
+                idx = 0L,
+                start_ms = 0L,
+                end_ms = 65_000L,
+                file_path = audio.absolutePath,
+                local_digest = "sha256:short65",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0L,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0L,
+            ),
+        )
+        val fallback = cloud(WORKSPACE).reference.fallback
+        fallback.draft = account.contentDraft("draft_short_65", recordingId)
+        fallback.uploadResponse = uploadResponse(WORKSPACE)
+
+        val discarded = account.repository.discardShortRecording(recordingId)!!
+        assertTrue(discarded.token.startsWith(SHORT_RECORDING_DELETE_UNDO_PREFIX))
+        assertTrue(account.vault.isShortRecordingDeleted(recordingId))
+        assertTrue("4 秒內原音留著好復原", audio.isFile)
+        withTimeout(5_000) {
+            account.repository.home().first { home ->
+                home.processings.none { it.recordingId == recordingId } &&
+                    home.silentRecordings.none { it.recordingId == recordingId } &&
+                    home.interrupted == null
+            }
+        }
+        // 4 秒內即使喚醒背景處理與刪除同步，假雲端也不能收到任何請求。
+        account.repository.resumePendingProcessing(com.toptomcruise.missy.v2.data.account.SyncWake.Startup)
+        processingWork(app.accounts, WORKSPACE, recordingId)
+        app.wake()
+        assertTrue("4 秒內不可上傳", cloud(WORKSPACE).uploads.isEmpty())
+        assertTrue("4 秒內不可送刪除", deletions().isEmpty())
+
+        // 復原後才送雲端，連續按兩次復原只生效一次。
+        clock.now += 3_999
+        assertTrue(account.repository.restoreShortRecordingDeletion(discarded.token))
+        assertFalse("第二次復原不可再生效", account.repository.restoreShortRecordingDeletion(discarded.token))
+        assertFalse(account.vault.isShortRecordingDeleted(recordingId))
+        processingWork(app.accounts, WORKSPACE, recordingId)
+        processingWork(app.accounts, WORKSPACE, recordingId)
+        assertEquals("復原後只上傳一次", 1, cloud(WORKSPACE).uploads.size)
+        assertEquals("復原後只整理一次", 1, cloud(WORKSPACE).drafts.size)
+        assertTrue("不可送雲端刪除", deletions().isEmpty())
+        assertNotNull(account.vault.draftForRecording(recordingId))
+
+        // 再測一次到期：原音與資料列清掉，假雲端零刪除請求。
+        val expId = "rec_short_expire"
+        account.vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = expId,
+                workspace_id = WORKSPACE,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = clock.nowMs() - 10_000L,
+                ended_at = null,
+                duration_ms = 0L,
+                segment_count = 1L,
+                consent_version = 0L,
+                audio_expires_at = clock.nowMs() + 86_400_000L,
+                transcript_expires_at = clock.nowMs() + 86_400_000L,
+                interrupted_at = null,
+            ),
+        )
+        val expAudio = java.io.File(com.toptomcruise.missy.v2.data.recording.SegmentRecorder.directoryFor(context.filesDir, expId), "00000.wav")
+        expAudio.parentFile?.mkdirs()
+        expAudio.writeBytes(HandoffFixtures.wavBytes(32_000))
+        account.vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = expId,
+                idx = 0L,
+                start_ms = 0L,
+                end_ms = 10_000L,
+                file_path = expAudio.absolutePath,
+                local_digest = "sha256:shortexp",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0L,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0L,
+            ),
+        )
+        val expDiscarded = account.repository.discardShortRecording(expId)!!
+        clock.now += UNDO_MS
+        assertFalse(account.repository.restoreShortRecordingDeletion(expDiscarded.token))
+        assertFalse("4 秒後原音清掉", expAudio.exists())
+        assertNull(account.vault.session(expId))
+        assertTrue(account.vault.segments(expId).isEmpty())
+        app.wake()
+        assertTrue("未曾上傳的短錄音不得送雲端刪除", deletions().isEmpty())
+    }
+
+    @Test
+    fun `短錄音65_1秒不丟_長度讀不到不丟_更新前已存在的短錄音不自動刪`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+
+        fun seedOpen(id: String, startMs: Long, endMs: Long, withSegment: Boolean = true): java.io.File {
+            account.vault.saveSession(
+                com.toptomcruise.missy.v2.data.db.Recording_session(
+                    recording_id = id,
+                    workspace_id = WORKSPACE,
+                    device_id = "dev_test",
+                    meeting_id = "",
+                    brand_id = "",
+                    started_at = clock.nowMs() - 70_000L,
+                    ended_at = null,
+                    duration_ms = 0L,
+                    segment_count = if (withSegment) 1L else 0L,
+                    consent_version = 0L,
+                    audio_expires_at = clock.nowMs() + 86_400_000L,
+                    transcript_expires_at = clock.nowMs() + 86_400_000L,
+                    interrupted_at = null,
+                ),
+            )
+            val file = java.io.File(com.toptomcruise.missy.v2.data.recording.SegmentRecorder.directoryFor(context.filesDir, id), "00000.wav")
+            if (withSegment) {
+                file.parentFile?.mkdirs()
+                file.writeBytes(HandoffFixtures.wavBytes(32_000))
+                account.vault.saveSegment(
+                    com.toptomcruise.missy.v2.data.db.Recording_segment(
+                        recording_id = id,
+                        idx = 0L,
+                        start_ms = startMs,
+                        end_ms = endMs,
+                        file_path = file.absolutePath,
+                        local_digest = "sha256:$id",
+                        state = ProcessingCoordinator.PHASE_LOCAL,
+                        attempts = 0L,
+                        failure = null,
+                        transcribed_at = null,
+                        audio_removed = 0L,
+                    ),
+                )
+            }
+            return file
+        }
+
+        // 65.1 秒不算短
+        val overFile = seedOpen("rec_over_65_1", 0L, 65_100L)
+        assertNull(account.repository.discardShortRecording("rec_over_65_1"))
+        assertTrue(overFile.isFile)
+        assertNotNull(account.vault.session("rec_over_65_1"))
+
+        // 0 段（讀不到長度）不算短
+        seedOpen("rec_no_seg", 0L, 0L, withSegment = false)
+        assertNull(account.repository.discardShortRecording("rec_no_seg"))
+        assertNotNull(account.vault.session("rec_no_seg"))
+
+        // end_ms <= start_ms（長度異常／讀不到）不算短
+        val corruptFile = seedOpen("rec_bad_len", 5_000L, 5_000L)
+        assertNull(account.repository.discardShortRecording("rec_bad_len"))
+        assertTrue(corruptFile.isFile)
+
+        // 更新前已結束的短錄音（沒有刪除記號）不會被自動刪
+        val legacyFile = seedOpen("rec_legacy_short", 0L, 1_500L)
+        account.vault.finishSession("rec_legacy_short", clock.nowMs() - 60_000L, 1_500L, 1, null)
+        assertNull(account.repository.discardShortRecording("rec_legacy_short"))
+        val again = launchApp()
+        again.awaitAccount(WORKSPACE)
+        val reopened = again.currentAccount()
+        assertNotNull("更新前已存在的短錄音不可自動刪", reopened.vault.session("rec_legacy_short"))
+        assertTrue("更新前已存在的短錄音原音不可刪", legacyFile.isFile)
+
+        // 65 秒以上沒聽到說話的錄音照 #535
+        val silentLong = again.silentRecording("long_quiet", durationMs = 65_100L)
+        assertNull("沒聽到說話的錄音不能走短錄音", reopened.repository.discardShortRecording(silentLong))
+        val home = withTimeout(5_000) {
+            reopened.repository.home().first { it.silentRecordings.any { s -> s.recordingId == silentLong } }
+        }
+        assertTrue(home.silentRecordings.any { it.recordingId == silentLong })
+    }
+
+    @Test
+    fun `短錄音4秒內重開App清完原音且不再出現_零雲端請求`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val id = "rec_short_restart"
+        account.vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = id,
+                workspace_id = WORKSPACE,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = clock.nowMs() - 5_000L,
+                ended_at = null,
+                duration_ms = 0L,
+                segment_count = 1L,
+                consent_version = 0L,
+                audio_expires_at = clock.nowMs() + 86_400_000L,
+                transcript_expires_at = clock.nowMs() + 86_400_000L,
+                interrupted_at = null,
+            ),
+        )
+        val audio = java.io.File(com.toptomcruise.missy.v2.data.recording.SegmentRecorder.directoryFor(context.filesDir, id), "00000.wav")
+        audio.parentFile?.mkdirs()
+        audio.writeBytes(HandoffFixtures.wavBytes(32_000))
+        account.vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = id,
+                idx = 0L,
+                start_ms = 0L,
+                end_ms = 1_000L,
+                file_path = audio.absolutePath,
+                local_digest = "sha256:shortrestart",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0L,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0L,
+            ),
+        )
+        val discarded = account.repository.discardShortRecording(id)!!
+        assertTrue(audio.isFile)
+
+        val again = launchApp()
+        again.awaitAccount(WORKSPACE)
+        val reopened = again.currentAccount()
+        withTimeout(5_000) {
+            reopened.repository.home().first { home ->
+                home.processings.none { it.recordingId == id } &&
+                    home.silentRecordings.none { it.recordingId == id } &&
+                    home.interrupted == null
+            }
+        }
+        assertFalse("重開後短錄音原音要清完", audio.exists())
+        assertNull(reopened.vault.session(id))
+        assertFalse("新 process 沒有舊復原 token", reopened.repository.restoreShortRecordingDeletion(discarded.token))
+        reopened.repository.resumePendingProcessing(com.toptomcruise.missy.v2.data.account.SyncWake.Startup)
+        processingWork(again.accounts, WORKSPACE, id)
+        again.wake()
+        assertTrue("重開後不可上傳", cloud(WORKSPACE).uploads.isEmpty())
+        assertTrue("重開後不可送雲端刪除", deletions().isEmpty())
+    }
+
+    @Test
+    fun `中斷後選用這段整理_不到65秒也照常整理不刪`() = runBlocking {
+        val app = launchApp().signedInApp()
+        val account = app.currentAccount()
+        val id = "rec_interrupted_short_use"
+        account.vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = id,
+                workspace_id = WORKSPACE,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = clock.nowMs() - 10_000L,
+                ended_at = null,
+                duration_ms = 0L,
+                segment_count = 1L,
+                consent_version = 0L,
+                audio_expires_at = clock.nowMs() + 86_400_000L,
+                transcript_expires_at = clock.nowMs() + 86_400_000L,
+                interrupted_at = clock.nowMs() - 5_000L,
+            ),
+        )
+        val audio = java.io.File(com.toptomcruise.missy.v2.data.recording.SegmentRecorder.directoryFor(context.filesDir, id), "00000.wav")
+        audio.parentFile?.mkdirs()
+        audio.writeBytes(HandoffFixtures.wavBytes(32_000))
+        account.vault.saveSegment(
+            com.toptomcruise.missy.v2.data.db.Recording_segment(
+                recording_id = id,
+                idx = 0L,
+                start_ms = 0L,
+                end_ms = 10_000L,
+                file_path = audio.absolutePath,
+                local_digest = "sha256:intshort",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0L,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0L,
+            ),
+        )
+        val fallback = cloud(WORKSPACE).reference.fallback
+        fallback.draft = account.contentDraft("draft_int_short", id)
+        fallback.uploadResponse = uploadResponse(WORKSPACE)
+
+        account.repository.finishInterrupted(id)
+        assertFalse("選用這段整理不可寫刪除記號", account.vault.isShortRecordingDeleted(id))
+        assertNotNull(account.vault.session(id)?.ended_at)
+        assertTrue(audio.isFile)
+        processingWork(app.accounts, WORKSPACE, id)
+        assertEquals("照使用者選的整理", 1, cloud(WORKSPACE).uploads.size)
+        assertNotNull(account.vault.draftForRecording(id))
     }
 }

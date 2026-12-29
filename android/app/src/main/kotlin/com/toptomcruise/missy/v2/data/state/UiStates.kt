@@ -101,6 +101,8 @@ data class HomeDueUi(
     val todayIso: String,
     /** 完成被雲端拒絕、還停在沒送出：列留在首頁，點進去可以再送一次。 */
     val notSent: Boolean,
+    /** 這件待辦現在能不能完成、稍後、移除、改期限（跟單件頁與商機頁共用同一份答案）。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 data class RecordingUi(

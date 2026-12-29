@@ -321,7 +321,14 @@ private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) 
             corner = MissyRadii.card,
             nudge = actions.swipeNudge("brief"),
             tag = "brief-swipe:${card.itemId}",
-            extraActions = if (online) listOf(CustomAccessibilityAction("移除") { remove(); true }) else emptyList(),
+            menuItems = listOf(
+                CardMenuItem(
+                    label = "移除",
+                    enabled = online,
+                    disabledHint = offlineDisabledHint(online),
+                    onClick = remove,
+                ),
+            ),
         ) {
             Column(
                 Modifier
@@ -344,29 +351,25 @@ private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) 
                     }
                 }
                 T1Text(card.nextStep, MissyType.titleSection)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    card.failedId?.let { failed ->
-                        OnlineActionSyncRow(
-                            sync = MutationSyncView(
-                                state = MutationSyncStateUi.REJECTED,
-                                clientMutationId = failed,
-                                onlineAction = true,
-                                retryEnabled = online,
-                            ),
-                            onRetry = actions::retryBrief,
-                        )
+                if (card.failedId != null || view.sync != null) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        card.failedId?.let { failed ->
+                            OnlineActionSyncRow(
+                                sync = MutationSyncView(
+                                    state = MutationSyncStateUi.REJECTED,
+                                    clientMutationId = failed,
+                                    onlineAction = true,
+                                    retryEnabled = online,
+                                ),
+                                onRetry = actions::retryBrief,
+                            )
+                        }
+                        OnlineTodoSyncRow(view.sync, actions)
                     }
-                    OnlineTodoSyncRow(view.sync, actions)
-                    SmallPillButton(
-                        "移除",
-                        onClick = remove,
-                        enabled = online,
-                        modifier = Modifier.testTag("brief-remove:${card.itemId}"),
-                    )
                 }
             }
         }

@@ -354,7 +354,8 @@ class HomeDraftStackUiTest {
         compose.onNode(textContains("沒有聽到說話") and hasClickAction()).performScrollTo().assertIsDisplayed()
         compose.onNode(textContains("今天 13:05")).assertExists()
         compose.onNode(textContains("48 分 12 秒")).assertExists()
-        compose.onNode(hasTestTag("silent-recording-delete:rec_silent")).performScrollTo().performClick()
+        compose.longPressCard("silent-recording-menu:rec_silent")
+        compose.clickCardMenuItem("刪除")
         assertEquals(listOf("deleteSilentRecording:rec_silent"), actions.calls)
 
         actions.calls.clear()
