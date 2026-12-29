@@ -36,12 +36,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.toptomcruise.missy.v2.data.profile.MAX_PROFILE_CHARS
 import com.toptomcruise.missy.v2.designsystem.MissyAlertDialog
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyRecordingDialog
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -161,10 +160,7 @@ internal fun ProfileEditorSheet(editor: ProfileEditorView, actions: T1Actions) {
 /** 示意稿 Q_recording：微暗收音畫面。說完按「說完了」；✕ 是不要這段。 */
 @Composable
 internal fun ProfileRecordingScreen(recorder: ProfileRecorderView, actions: T1Actions) {
-    Dialog(
-        onDismissRequest = actions::cancelProfileRecording,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
-    ) {
+    MissyRecordingDialog(onDismissRequest = actions::cancelProfileRecording) {
         Column(
             Modifier.fillMaxSize().background(RecordingColors.background).systemBarsPadding().testTag("profile-recording"),
             horizontalAlignment = Alignment.CenterHorizontally,
