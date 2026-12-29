@@ -158,7 +158,7 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object itemId_ = "";
   /**
    * <pre>
-   * 推進項目代號；其他種類留空
+   * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
    * </pre>
    *
    * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -179,7 +179,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 推進項目代號；其他種類留空
+   * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
    * </pre>
    *
    * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -333,7 +333,7 @@ private static final long serialVersionUID = 0L;
   public static final int TEXT_FIELD_NUMBER = 8;
   /**
    * <pre>
-   * 預期成交日 YYYY-MM-DD
+   * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
    * </pre>
    *
    * <code>string text = 8 [json_name = "text"];</code>
@@ -344,7 +344,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 預期成交日 YYYY-MM-DD
+   * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
    * </pre>
    *
    * <code>string text = 8 [json_name = "text"];</code>
@@ -369,7 +369,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 預期成交日 YYYY-MM-DD
+   * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
    * </pre>
    *
    * <code>string text = 8 [json_name = "text"];</code>
@@ -1225,7 +1225,7 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object itemId_ = "";
     /**
      * <pre>
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * </pre>
      *
      * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -1245,7 +1245,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * </pre>
      *
      * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -1266,7 +1266,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * </pre>
      *
      * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -1283,7 +1283,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * </pre>
      *
      * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -1297,7 +1297,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * </pre>
      *
      * <code>string item_id = 3 [json_name = "itemId"];</code>
@@ -1652,7 +1652,7 @@ private static final long serialVersionUID = 0L;
 
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>
@@ -1664,7 +1664,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>
@@ -1690,7 +1690,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>
@@ -1717,7 +1717,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>
@@ -1734,7 +1734,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>
@@ -1750,7 +1750,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * </pre>
      *
      * <code>string text = 8 [json_name = "text"];</code>

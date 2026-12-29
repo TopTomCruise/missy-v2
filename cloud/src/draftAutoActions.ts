@@ -25,6 +25,8 @@ import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action
 import { undoDraftProgressAuto } from "./dealProgress";
 import { undoDraftCloseAuto } from "./dealExpectedClose";
 import { undoDraftStageAuto } from "./dealStageAuto";
+import { NEW_DEAL_REF } from "./entityAutoFacts";
+import { applyEntityAutoUndo, hasActiveAutoEntity } from "./entityAutoSql";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
@@ -116,10 +118,20 @@ export function planCreateTodos(
   todos: readonly PlanTodoInput[],
   /** 模型整場猜的商機（可能被使用者指定的 draftDealId 覆蓋）；跟它一致的待辦算跟隨整場。 */
   modelDealId: string | null = draftDealId,
+  /** 有給＝[draftDealId] 是這場剛新建的商機。 */
+  newDeal?: { readonly multipleDeals: boolean },
 ): readonly PlannedTodo[] {
   const validIds = new Set(validDeals.map((deal) => deal.dealId));
+  // 整場只談這一件新商機時，留空的待辦也是它的；有待辦指到別案、或模型說不只一件，留空的才是真的分不出。
+  const onlyNewDeal =
+    newDeal !== undefined &&
+    !newDeal.multipleDeals &&
+    !todos.some((todo) => todo.dealId !== undefined && todo.dealId !== draftDealId && validIds.has(todo.dealId));
   return todos.map((todo) => {
-    const explicit = todo.dealId;
+    // 剛新建商機時，整個漏掉欄位跟留空一樣：模型沒說是哪一件。
+    const ref = newDeal === undefined ? todo.dealId : (todo.dealId ?? "");
+    const meansNewDeal = newDeal !== undefined && (ref === NEW_DEAL_REF || (ref === "" && onlyNewDeal));
+    const explicit = meansNewDeal ? undefined : ref;
     let target: string | null;
     let follows: boolean;
     if (explicit === undefined) {
@@ -252,11 +264,12 @@ export function createTodoAutoPlan(
   validDeals: readonly { readonly dealId: string }[],
   todos: readonly PlanTodoInput[],
   modelDealId: string | null = draftDealId,
+  newDeal?: { readonly multipleDeals: boolean },
 ): readonly PlannedTodo[] {
   const dismissed = dismissedTodosByDeal(sql, null);
   const byDeal = new Map<string, readonly string[]>();
   for (const [dealId, list] of dismissed) byDeal.set(dealId, list.map((item) => item.text));
-  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos, modelDealId);
+  return planCreateTodos(draftDealId, validDeals, (dealId) => byDeal.get(dealId) ?? [], todos, modelDealId, newDeal);
 }
 
 function loadAutoTodos(sql: SqlExecutor, draftId: string): AutoTodoSnapshot[] {
@@ -303,6 +316,8 @@ export interface UndoAutoSqlOutcome {
   readonly changed: boolean;
   readonly keptTodoCount: number;
   readonly keptCount: number;
+  readonly removedBrandId: string;
+  readonly removedDealId: string;
 }
 
 interface FieldUndoOutcome {
@@ -328,11 +343,15 @@ export function undoDraftAutoActions(
     scope === DraftAutoUndoScope.PROGRESS ||
     scope === DraftAutoUndoScope.STAGE ||
     scope === DraftAutoUndoScope.EXPECTED_CLOSE;
-  const plan = fieldScope
-    ? { applied: true, problem: "none" as const, assignment, todos: current, keptTodoCount: 0, changed: false }
-    : planUndoAuto({ assignment, todos: current, scope, todoId });
+  const hasAutoEntity = hasActiveAutoEntity(sql, draftId);
+  const skipAssignmentConflict =
+    scope === DraftAutoUndoScope.ASSIGNMENT && hasAutoEntity && assignment !== DraftAutoAssignmentState.APPLIED;
+  const plan =
+    fieldScope || skipAssignmentConflict
+      ? { applied: true, problem: "none" as const, assignment, todos: current, keptTodoCount: 0, changed: false }
+      : planUndoAuto({ assignment, todos: current, scope, todoId });
   if (plan.problem === "not_found") throw ApiError.notFound("找不到這張待辦");
-  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0 };
+  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0, removedBrandId: "", removedDealId: "" };
   if (plan.assignment !== assignment) {
     sql.exec("UPDATE draft SET auto_assignment_state = ? WHERE draft_id = ?", plan.assignment, draftId);
   }
@@ -384,13 +403,19 @@ export function undoDraftAutoActions(
     field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
   }
   if (field.conflict) {
-    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept };
+    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept, removedBrandId: "", removedDealId: "" };
   }
+  const entityUndo =
+    scope === DraftAutoUndoScope.ALL || scope === DraftAutoUndoScope.ASSIGNMENT
+      ? applyEntityAutoUndo(sql, draftId)
+      : { changed: false, keptCount: 0, removedBrandId: "", removedDealId: "" };
   return {
     applied: true,
-    changed: plan.changed || field.changed,
+    changed: plan.changed || field.changed || entityUndo.changed,
     keptTodoCount: plan.keptTodoCount,
-    keptCount: plan.keptTodoCount + field.kept,
+    keptCount: plan.keptTodoCount + field.kept + entityUndo.keptCount,
+    removedBrandId: entityUndo.removedBrandId,
+    removedDealId: entityUndo.removedDealId,
   };
 }
 
@@ -435,6 +460,8 @@ export interface UndoResultExtras {
   readonly expectedClose?: ExpectedClose;
   readonly autoActions?: readonly DraftAutoAction[];
   readonly keptCount?: number;
+  readonly removedBrandId?: string;
+  readonly removedDealId?: string;
 }
 
 function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: number, extras: UndoResultExtras = {}): string {
@@ -447,6 +474,8 @@ function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: numb
     ...(extras.expectedClose === undefined ? {} : { expectedClose: extras.expectedClose }),
     ...(extras.autoActions === undefined ? {} : { autoActions: [...extras.autoActions] }),
     keptCount: extras.keptCount ?? keptTodoCount,
+    ...(extras.removedBrandId ? { removedBrandId: extras.removedBrandId } : {}),
+    ...(extras.removedDealId ? { removedDealId: extras.removedDealId } : {}),
   });
   return JSON.stringify(toJson(UndoDraftAutoActionsResultSchema, result));
 }
@@ -516,6 +545,10 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
   const nextRevision = outcome.changed ? revision + 1 : revision;
   if (outcome.changed) host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
   return host.saveReceipt(
-    undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount, host.extras?.(outcome.keptCount)),
+    undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount, {
+      ...(host.extras?.(outcome.keptCount) ?? {}),
+      removedBrandId: outcome.removedBrandId,
+      removedDealId: outcome.removedDealId,
+    }),
   );
 }

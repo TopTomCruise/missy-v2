@@ -64,7 +64,7 @@ public final class DraftAutoProto {
       "missy.v2.MutationRefR\010mutation\0222\n\005scope\030" +
       "\002 \001(\0162\034.missy.v2.DraftAutoUndoScopeR\005sco" +
       "pe\022\027\n\007todo_id\030\003 \001(\tR\006todoId\022\027\n\007item_id\030\004" +
-      " \001(\tR\006itemId\"\215\003\n\032UndoDraftAutoActionsRes" +
+      " \001(\tR\006itemId\"\337\003\n\032UndoDraftAutoActionsRes" +
       "ult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.ReceiptR" +
       "\007receipt\022%\n\005draft\030\002 \001(\0132\017.missy.v2.Draft" +
       "R\005draft\022&\n\017kept_todo_count\030\003 \001(\005R\rkeptTo" +
@@ -74,23 +74,25 @@ public final class DraftAutoProto {
       "\027.missy.v2.ExpectedCloseR\rexpectedClose\022" +
       "<\n\014auto_actions\030\007 \003(\0132\031.missy.v2.DraftAu" +
       "toActionR\013autoActions\022\035\n\nkept_count\030\010 \001(" +
-      "\005R\tkeptCount\"z\n\023AssignDraftTodoDeal\0221\n\010m" +
-      "utation\030\001 \001(\0132\025.missy.v2.MutationRefR\010mu" +
-      "tation\022\027\n\007todo_id\030\002 \001(\tR\006todoId\022\027\n\007deal_" +
-      "id\030\003 \001(\tR\006dealId\"o\n\031AssignDraftTodoDealR" +
-      "esult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Receip" +
-      "tR\007receipt\022%\n\005draft\030\002 \001(\0132\017.missy.v2.Dra" +
-      "ftR\005draft*\217\002\n\022DraftAutoUndoScope\022%\n!DRAF" +
-      "T_AUTO_UNDO_SCOPE_UNSPECIFIED\020\000\022$\n DRAFT" +
-      "_AUTO_UNDO_SCOPE_ASSIGNMENT\020\001\022\036\n\032DRAFT_A" +
-      "UTO_UNDO_SCOPE_TODO\020\002\022\035\n\031DRAFT_AUTO_UNDO" +
-      "_SCOPE_ALL\020\003\022\"\n\036DRAFT_AUTO_UNDO_SCOPE_PR" +
-      "OGRESS\020\004\022\037\n\033DRAFT_AUTO_UNDO_SCOPE_STAGE\020" +
-      "\005\022(\n$DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOS" +
-      "E\020\006Bl\n\031com.toptomcruise.missy.v2B\016DraftA" +
-      "utoProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002" +
-      "\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto" +
-      "3"
+      "\005R\tkeptCount\022(\n\020removed_brand_id\030\t \001(\tR\016" +
+      "removedBrandId\022&\n\017removed_deal_id\030\n \001(\tR" +
+      "\rremovedDealId\"z\n\023AssignDraftTodoDeal\0221\n" +
+      "\010mutation\030\001 \001(\0132\025.missy.v2.MutationRefR\010" +
+      "mutation\022\027\n\007todo_id\030\002 \001(\tR\006todoId\022\027\n\007dea" +
+      "l_id\030\003 \001(\tR\006dealId\"o\n\031AssignDraftTodoDea" +
+      "lResult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Rece" +
+      "iptR\007receipt\022%\n\005draft\030\002 \001(\0132\017.missy.v2.D" +
+      "raftR\005draft*\217\002\n\022DraftAutoUndoScope\022%\n!DR" +
+      "AFT_AUTO_UNDO_SCOPE_UNSPECIFIED\020\000\022$\n DRA" +
+      "FT_AUTO_UNDO_SCOPE_ASSIGNMENT\020\001\022\036\n\032DRAFT" +
+      "_AUTO_UNDO_SCOPE_TODO\020\002\022\035\n\031DRAFT_AUTO_UN" +
+      "DO_SCOPE_ALL\020\003\022\"\n\036DRAFT_AUTO_UNDO_SCOPE_" +
+      "PROGRESS\020\004\022\037\n\033DRAFT_AUTO_UNDO_SCOPE_STAG" +
+      "E\020\005\022(\n$DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CL" +
+      "OSE\020\006Bl\n\031com.toptomcruise.missy.v2B\016Draf" +
+      "tAutoProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2" +
+      "\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006pro" +
+      "to3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -113,7 +115,7 @@ public final class DraftAutoProto {
     internal_static_missy_v2_UndoDraftAutoActionsResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_UndoDraftAutoActionsResult_descriptor,
-        new java.lang.String[] { "Receipt", "Draft", "KeptTodoCount", "Deal", "Progress", "ExpectedClose", "AutoActions", "KeptCount", });
+        new java.lang.String[] { "Receipt", "Draft", "KeptTodoCount", "Deal", "Progress", "ExpectedClose", "AutoActions", "KeptCount", "RemovedBrandId", "RemovedDealId", });
     internal_static_missy_v2_AssignDraftTodoDeal_descriptor =
       getDescriptor().getMessageTypes().get(2);
     internal_static_missy_v2_AssignDraftTodoDeal_fieldAccessorTable = new

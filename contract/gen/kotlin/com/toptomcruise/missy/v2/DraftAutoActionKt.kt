@@ -71,7 +71,7 @@ public object DraftAutoActionKt {
 
     /**
      * ```
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * ```
      *
      * `string item_id = 3 [json_name = "itemId"];`
@@ -85,7 +85,7 @@ public object DraftAutoActionKt {
       }
     /**
      * ```
-     * 推進項目代號；其他種類留空
+     * 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
      * ```
      *
      * `string item_id = 3 [json_name = "itemId"];`
@@ -189,7 +189,7 @@ public object DraftAutoActionKt {
 
     /**
      * ```
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * ```
      *
      * `string text = 8 [json_name = "text"];`
@@ -203,7 +203,7 @@ public object DraftAutoActionKt {
       }
     /**
      * ```
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * ```
      *
      * `string text = 8 [json_name = "text"];`
@@ -213,7 +213,7 @@ public object DraftAutoActionKt {
     }
     /**
      * ```
-     * 預期成交日 YYYY-MM-DD
+     * 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
      * ```
      *
      * `string text = 8 [json_name = "text"];`

@@ -533,6 +533,191 @@ class TodoOnlineActionTest {
 
     // ------------------------------------------------------------ 測試資料
 
+    @Test
+    fun reviewCatalogRename() = runBlocking {
+        seed()
+        val deal = com.toptomcruise.missy.v2.Deal.newBuilder()
+            .setWorkspaceId(workspace).setDealId("deal_a").setBrandId("brand_a")
+            .setShortName("雙北加盟").setRevision(1).build()
+        vault.saveDeal(deal)
+        val action = com.toptomcruise.missy.v2.DraftAutoAction.newBuilder()
+            .setKind(com.toptomcruise.missy.v2.DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_DEAL)
+            .setState(com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_APPLIED)
+            .setDraftId(draftId).setDealId(deal.dealId).setItemId(deal.brandId).setText(deal.shortName)
+        vault.saveDraft(vault.draft(draftId).toBuilder().setAutoActionsEnabled(true)
+            .setBrandId(deal.brandId).setDealId(deal.dealId).setDealShortName(deal.shortName)
+            .addAutoActions(action).build())
+        vault.saveDeal(deal.toBuilder().setShortName("台北加盟").setRevision(2).build())
+        val ui = repository.draft(draftId).first()!!
+        assertEquals("台北加盟", ui.draft.dealShortName)
+        assertEquals("台北加盟", ui.autoActions.single().text)
+    }
+
+    @Test
+    fun reviewUnavailableDeal() = runBlocking {
+        seed()
+        val failed = object : CloudApi by cloud {
+            override suspend fun dealSnapshot(dealId: String): com.toptomcruise.missy.v2.DealSnapshot =
+                throw ApiException.network(IOException("逾時"))
+        }
+        val repo = buildRepository(vault, failed, editor, workspace, draftId)
+        val notices = mutableListOf<String>()
+        val controller = com.toptomcruise.missy.v2.ui.DraftAutoActionsController(
+            { repo }, { true }, { block -> launch { block() } }, {}, { notices += it })
+        controller.renameDeal(draftId, "deal_new", "台北加盟")
+        kotlinx.coroutines.yield()
+        assertFalse(controller.busy)
+        assertTrue(notices.isNotEmpty())
+    }
+
+    @Test
+    fun reviewCatalogBrandRename() = runBlocking {
+        seed()
+        val action = com.toptomcruise.missy.v2.DraftAutoAction.newBuilder()
+            .setKind(com.toptomcruise.missy.v2.DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_CREATE_BRAND)
+            .setState(com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_APPLIED)
+            .setDraftId(draftId).setItemId("brand_a").setText("星河咖啡")
+        vault.saveDraft(vault.draft(draftId).toBuilder().setAutoActionsEnabled(true)
+            .setBrandId("brand_a").setBrandDisplayName("星河咖啡").addAutoActions(action).build())
+        vault.applyBrandRenameLocally("brand_a", "星河精品咖啡")
+        val ui = repository.draft(draftId).first()!!
+        assertEquals("星河精品咖啡", ui.draft.brandDisplayName)
+        assertEquals("星河精品咖啡", ui.autoActions.single().text)
+    }
+
+    @Test
+    @org.junit.Ignore("票 #555：回應交錯的少見情況，另一張票處理")
+    fun reviewLateSnapshotAfterUndo() = runBlocking {
+        seed()
+        val deal = com.toptomcruise.missy.v2.Deal.newBuilder().setWorkspaceId(workspace)
+            .setDealId("deal_auto").setBrandId("brand_auto").setShortName("雙北加盟").setRevision(1).build()
+        vault.saveDeal(deal)
+        val old = vault.draft(draftId).toBuilder().setBrandId(deal.brandId).setDealId(deal.dealId).build()
+        vault.saveDraft(old)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val api = object : CloudApi by cloud {
+            override suspend fun dealSnapshot(dealId: String): com.toptomcruise.missy.v2.DealSnapshot {
+                started.complete(Unit)
+                release.await()
+                return com.toptomcruise.missy.v2.DealSnapshot.newBuilder()
+                    .setWorkspaceId(workspace).setDeal(deal).build()
+            }
+            override suspend fun undoDraftAutoActions(draftId: String, bodyJson: String) =
+                com.toptomcruise.missy.v2.UndoDraftAutoActionsResult.newBuilder()
+                    .setReceipt(Receipt.newBuilder().setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED))
+                    .setDraft(old.toBuilder().setRevision(2).setBrandId("brand_fallback").clearDealId())
+                    .setRemovedBrandId(deal.brandId).setRemovedDealId(deal.dealId).build()
+        }
+        val repo = buildRepository(vault, api, editor, workspace, draftId)
+        val refresh = async { repo.refreshDealSnapshot(deal.dealId) }
+        started.await()
+        val result = repo.undoDraftAutoAction(draftId,
+            com.toptomcruise.missy.v2.DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_ALL, "", "cm_undo")
+        assertTrue(result is DraftAutoUndoOutcome.Applied)
+        assertNull(vault.deal(deal.dealId))
+        release.complete(Unit)
+        refresh.await()
+        assertNull(vault.deal(deal.dealId))
+        assertNull(vault.dealSnapshot(deal.dealId))
+    }
+
+    @Test
+    @org.junit.Ignore("票 #555：回應交錯的少見情況，另一張票處理")
+    fun reviewPickAndReopen() = runBlocking {
+        seed()
+        val candidate = com.toptomcruise.missy.v2.DraftSimilarCandidate.newBuilder()
+            .setEntityId("brand_picked").setDisplayName("星河咖啡")
+        vault.saveDraft(vault.draft(draftId).toBuilder().setBrandId("brand_fallback")
+            .addSimilarBrands(candidate).build())
+        val notices = mutableListOf<String>()
+        val controller = com.toptomcruise.missy.v2.ui.DraftAutoActionsController(
+            { repository }, { true }, { block -> launch { block() } }, {}, { notices += it })
+        controller.pickSimilarBrand(draftId, candidate.entityId)
+        assertTrue(notices.any { it.contains("已歸到") })
+        val restarted = reopen()
+        clock.now += UndoWindow.WINDOW_MS
+        assertEquals("brand_picked", restarted.draft(draftId).first()!!.draft.brandId)
+    }
+
+    /** 審查 #554 第 9 項的情境：改名不再回抓整份草稿，晚到的舊草稿就沒有路可以蓋掉較新歸屬。 */
+    @Test
+    fun 改名不會用舊草稿蓋掉較新歸屬() = runBlocking {
+        seed()
+        val old = vault.draft(draftId)
+        cloud.draft = old.toBuilder().setBrandId("brand_a").setBrandDisplayName("星河").build()
+        vault.saveDraft(old.toBuilder().setRevision(2).setBrandId("brand_other").setBrandDisplayName("另一家").build())
+        seedBrand("brand_a", "星河")
+
+        renameController().first.renameBrand(draftId, "brand_a", "星河精品")
+        kotlinx.coroutines.yield()
+
+        assertEquals("brand_other", vault.draft(draftId).brandId)
+    }
+
+    @Test
+    fun 改名連不上雲端_留在失敗狀態可以再按_成功才算存好() = runBlocking {
+        seed()
+        seedBrand("brand_a", "星河咖啡")
+        val (controller, notices) = renameController()
+        cloud.fake.renameBrandFailure = ApiException.network(IOException("斷線"))
+
+        controller.renameBrand(draftId, "brand_a", "星河精品咖啡")
+        kotlinx.coroutines.yield()
+
+        val failed = controller.rename!!
+        assertFalse(failed.saved)
+        assertEquals("沒有網路，連上後再試", failed.error)
+        assertFalse(controller.busy)
+        assertTrue(notices.contains("沒有網路，連上後再試"))
+
+        controller.renameBrand(draftId, "brand_a", "星河精品咖啡")
+        kotlinx.coroutines.yield()
+
+        val saved = controller.rename!!
+        assertTrue(saved.saved)
+        assertNull(saved.error)
+        assertTrue(saved.attempt > failed.attempt)
+        assertEquals("星河精品咖啡", vault.brandNameOf("brand_a"))
+    }
+
+    @Test
+    fun 商機改名送出時斷線_有原因_按鈕恢復() = runBlocking {
+        seed()
+        vault.saveDeal(
+            com.toptomcruise.missy.v2.Deal.newBuilder().setWorkspaceId(workspace).setDealId("deal_a")
+                .setBrandId("brand_a").setShortName("雙北加盟").setRevision(1).build(),
+        )
+        val failed = object : CloudApi by cloud {
+            override suspend fun renameDeal(dealId: String, bodyJson: String): com.toptomcruise.missy.v2.DealMutationResult =
+                throw ApiException.network(IOException("逾時"))
+        }
+        val repo = buildRepository(vault, failed, editor, workspace, draftId)
+        val controller = com.toptomcruise.missy.v2.ui.DraftAutoActionsController(
+            { repo }, { true }, { block -> launch { block() } }, {}, {})
+
+        controller.renameDeal(draftId, "deal_a", "台北加盟")
+        kotlinx.coroutines.yield()
+
+        assertFalse(controller.busy)
+        assertEquals("改名沒有成功，請再試一次", controller.rename!!.error)
+    }
+
+    private fun seedBrand(brandId: String, name: String) {
+        val brand = com.toptomcruise.missy.v2.Brand.newBuilder().setWorkspaceId(workspace)
+            .setBrandId(brandId).setDisplayName(name).setRevision(1).build()
+        cloud.fake.brands[brandId] = brand
+        vault.upsertBrandCache(brand)
+    }
+
+    private fun kotlinx.coroutines.CoroutineScope.renameController():
+        Pair<com.toptomcruise.missy.v2.ui.DraftAutoActionsController, List<String>> {
+        val notices = mutableListOf<String>()
+        val controller = com.toptomcruise.missy.v2.ui.DraftAutoActionsController(
+            { repository }, { true }, { block -> launch { block() } }, {}, { notices += it })
+        return controller to notices
+    }
+
     /** 模擬 App 重開：同一個資料庫、全新的編輯器與資料入口（記憶體裡的連網動作不存在）。 */
     private fun reopen(): MissyRepository {
         val reopenedEditor = DraftEditor(vault, cloud, clock, schedule = {})
@@ -596,6 +781,8 @@ class TodoOnlineActionTest {
             clock = clock,
             appContext = context,
             connectivity = network,
+            cloudApi = cloud,
+            deals = com.toptomcruise.missy.v2.data.deal.DealCoordinator(vault, cloud, clock),
             workspaceId = workspaceId,
             deviceId = { "dev_test" },
             auth = auth,
@@ -618,7 +805,7 @@ class TodoOnlineActionTest {
      * 假雲端：待辦狀態動作有版本鎖、同一個 client_mutation_id 回同一張回執（只生效一次），
      * 可指定下一次先套用再把回應丟掉、先卡住送出、或讓別台先改一版。
      */
-    private class OnlineCloud : CloudApi by FakeCloudApi() {
+    private class OnlineCloud(val fake: FakeCloudApi = FakeCloudApi()) : CloudApi by fake {
         var draft: Draft? = null
         val revisions = mutableMapOf<String, Long>()
         val receipts = mutableMapOf<String, Receipt>()

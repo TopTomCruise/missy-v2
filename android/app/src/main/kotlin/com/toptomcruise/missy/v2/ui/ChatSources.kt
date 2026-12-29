@@ -51,7 +51,7 @@ internal fun openChatOrigin(source: ChatSource, screens: T1Actions, openNote: (d
     screens.closeMissy()
     val dealPage = { screens.openDealOf(source.brandId, source.dealId) }
     when (source.kind) {
-        ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> screens.openDraftById(source.draftId, DraftTab.Meddic)
+        ChatSourceKind.CHAT_SOURCE_KIND_MEDDIC -> screens.openDraftById(source.draftId, DraftTab.Summary)
         ChatSourceKind.CHAT_SOURCE_KIND_TODO -> screens.openTodoById(source.id)
         ChatSourceKind.CHAT_SOURCE_KIND_NOTE -> {
             dealPage()

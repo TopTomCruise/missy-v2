@@ -81,8 +81,8 @@ class T1PolishFixTest {
         compose.waitForIdle()
         compose.onAllNodes(hasTestTag("evidence-bar")).assertCountEquals(0)
         assertTrue(
-            "MEDDIC 那一列要是文字",
-            compose.onAllNodes(hasNormalized("MEDDIC", substring = true)).fetchSemanticsNodes().isNotEmpty(),
+            "這場確認了那一列要是文字",
+            compose.onAllNodes(hasNormalized("這場確認了", substring = true)).fetchSemanticsNodes().isNotEmpty(),
         )
     }
 
@@ -91,9 +91,11 @@ class T1PolishFixTest {
         compose.setContent { T1CatalogScreen(catalogUi(T1StateId.D13)) }
         compose.waitForIdle()
         compose.onAllNodes(hasNormalized("框架")).assertCountEquals(0)
+        compose.onNodeWithTag("draft-confirmed-facets").performScrollTo().performClick()
+        compose.waitForIdle()
         assertTrue(
-            "MEDDIC 分頁要有內容",
-            compose.onAllNodes(hasNormalized("量化指標", substring = true)).fetchSemanticsNodes().isNotEmpty(),
+            "展開確認項後要有內容",
+            compose.onAllNodes(hasNormalized("決策標準", substring = true)).fetchSemanticsNodes().isNotEmpty(),
         )
     }
 

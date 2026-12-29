@@ -255,10 +255,22 @@ enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
+    /** 舊分頁：票 #542 已拿掉，所有舊入口打開都落在 [Summary]。 */
     Meddic("MEDDIC"),
     Todo("待辦"),
     Mail("信稿"),
     Transcript("逐字稿"),
+}
+
+/** 草稿分頁列實際顯示的分頁：拿掉舊 MEDDIC；換手機本機沒逐字稿再拿掉逐字稿。 */
+internal fun visibleDraftTabs(remoteOnly: Boolean): List<DraftTab> =
+    DraftTab.entries.filter { it != DraftTab.Meddic && (it != DraftTab.Transcript || !remoteOnly) }
+
+/** 舊通知、對話出處或商機小蛇卡連到舊分頁時，統一落在摘要。 */
+internal fun resolveDraftTab(tab: DraftTab, remoteOnly: Boolean = false): DraftTab = when {
+    tab == DraftTab.Meddic -> DraftTab.Summary
+    remoteOnly && tab == DraftTab.Transcript -> DraftTab.Summary
+    else -> tab
 }
 
 enum class MailMode { Email, Line }
@@ -843,6 +855,10 @@ data class DraftView(
     val progress: List<com.toptomcruise.missy.v2.data.deal.DraftProgressRow> = emptyList(),
     /** 票 #509：Missy 直接記到商機的推進、階段與預期成交日。 */
     val autoActions: List<com.toptomcruise.missy.v2.DraftAutoAction> = emptyList(),
+    /** 票 #510：名稱相近、簡稱或中英文可能同家的既有品牌／商機候選。 */
+    val similarBrands: List<SimilarCandidateView> = emptyList(),
+    val similarDeals: List<SimilarCandidateView> = emptyList(),
+    val autoRename: DraftAutoRenameStatus? = null,
     val callLabel: CallLabelView? = null,
     val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */

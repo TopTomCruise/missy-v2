@@ -608,4 +608,92 @@ public interface DraftOrBuilder extends
    */
   com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> 
+      getSimilarBrandsList();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarBrands(int index);
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  int getSimilarBrandsCount();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+      getSimilarBrandsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarBrandsOrBuilder(
+      int index);
+
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> 
+      getSimilarDealsList();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarDeals(int index);
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  int getSimilarDealsCount();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+      getSimilarDealsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarDealsOrBuilder(
+      int index);
 }

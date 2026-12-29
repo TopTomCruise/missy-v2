@@ -1635,7 +1635,7 @@ class T1Presenter(
         contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
     }
 
-    override fun openMeddicSource(draftId: String) = openSourceDraft(draftId) { DraftTab.Meddic }
+    override fun openMeddicSource(draftId: String) = openSourceDraft(draftId) { DraftTab.Summary }
 
     // 票 #412：逐字稿在這台手機上就直接開逐字稿，否則開摘要。
     override fun openExpectedCloseSource(draftId: String) = openSourceDraft(draftId) { data ->
@@ -1689,7 +1689,7 @@ class T1Presenter(
             if (draft?.draft?.draftId != draftId) draft = null
             this.draftId.value = draftId
             data.markDraftRead(draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = resolveDraftTab(tab), sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
         }
         if (fromNotification) history.clear()
         rebuild()
@@ -1769,7 +1769,7 @@ class T1Presenter(
     }
 
     override fun openDraftTab(tab: DraftTab) {
-        _ui.value = _ui.value.copy(tab = tab)
+        _ui.value = _ui.value.copy(tab = resolveDraftTab(tab))
     }
 
     override fun openPager() {
@@ -2859,6 +2859,12 @@ class T1Presenter(
     override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
     override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
+    override fun renameDraftBrand(draftId: String, brandId: String, newName: String) = draftAutoActions.renameBrand(draftId, brandId, newName)
+    override fun renameDraftDeal(draftId: String, dealId: String, newName: String) = draftAutoActions.renameDeal(draftId, dealId, newName)
+    override fun pickSimilarBrand(draftId: String, brandId: String) = draftAutoActions.pickSimilarBrand(draftId, brandId)
+    override fun pickSimilarDeal(draftId: String, brandId: String, dealId: String) =
+        if (brandId.isNotBlank() && brandId != _ui.value.draft?.deal?.brandId) assignDealToBrand(draftId, brandId, dealId)
+        else assignDeal(draftId, dealId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
     override fun saveExpectedClose(date: String) = dealCloses.save(date)
@@ -2896,7 +2902,7 @@ class T1Presenter(
     }
 
     override fun setDraftTab(tab: DraftTab) {
-        _ui.value = _ui.value.copy(tab = tab)
+        _ui.value = _ui.value.copy(tab = resolveDraftTab(tab))
     }
 
     override fun setMailMode(mode: MailMode) {
@@ -4293,8 +4299,11 @@ class T1Presenter(
             deal = ui.deal?.let { draftDealView(it, retries, ::toDealSummary, ::canRetryRejected) },
             autoActionsEnabled = d.autoActionsEnabled,
             autoBusy = draftAutoActions.busy,
+            autoRename = draftAutoActions.rename,
             progress = ui.progress,
             autoActions = ui.autoActions,
+            similarBrands = similarCandidateViews(openSimilarBrands(d)),
+            similarDeals = similarCandidateViews(openSimilarDeals(d)),
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,
