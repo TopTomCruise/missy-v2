@@ -20,7 +20,16 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-import { evalApiKey, evalCommandCodeSessionId, resolveEvalProvider } from "./evalBudget.mjs";
+import {
+  evalApiKey,
+  evalRequestHeaders,
+  evalStopReasonFromError,
+  isEvalStopReason,
+  makeStopOnLimitFetch,
+  OPENKODO_CREDITS_HEADER,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
 
 const server = await createServer({
   root: fileURLToPath(new URL("..", import.meta.url)),
@@ -42,7 +51,6 @@ const { llmSpecOf } = await server.ssrLoadModule("/src/providers/zdr.ts");
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
 const ATTEMPTS = 2;
-const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 
 const SOURCE_KINDS = ["unspecified", "meeting", "phone_call", "line_call", "imported_audio"];
 
@@ -207,7 +215,7 @@ function usageOf(value) {
 }
 
 /** 一次串流；和 production 相同的事件格式與雙逾時，但評測只需要內容與用量。 */
-async function streamOnce(spec, provider, apiKey, system, user) {
+async function streamOnce(spec, provider, apiKey, system, user, budget) {
   const controller = new AbortController();
   let idleTimer;
   let totalTimer;
@@ -218,14 +226,8 @@ async function streamOnce(spec, provider, apiKey, system, user) {
   armIdle();
   totalTimer = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
   try {
-    const headers = {
-      authorization: `Bearer ${apiKey}`,
-      "content-type": "application/json",
-      ...(provider === "commandcode"
-        ? { "x-cmd-zdr": "1", "CommandCode-Session-Id": await evalCommandCodeSessionId(user.slice(0, 128)) }
-        : {}),
-    };
-    const response = await fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
+    const headers = await evalRequestHeaders(provider, apiKey, user.slice(0, 128));
+    const response = await budget.fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -243,7 +245,7 @@ async function streamOnce(spec, provider, apiKey, system, user) {
       redirect: "manual",
       signal: controller.signal,
     });
-    const creditsHeader = response.headers.get(CREDITS_HEADER);
+    const creditsHeader = response.headers.get(OPENKODO_CREDITS_HEADER);
     const creditsRemaining = creditsHeader !== null && /^\d+$/.test(creditsHeader.trim()) ? creditsHeader.trim() : null;
     if (response.status === 429 || response.status === 402) {
       await response.body?.cancel();
@@ -311,6 +313,8 @@ async function streamOnce(spec, provider, apiKey, system, user) {
       ? { ok: false, failure: "empty", creditsRemaining }
       : { ok: true, content, usage, creditsRemaining };
   } catch (error) {
+    const stopReason = evalStopReasonFromError(error);
+    if (stopReason !== null) return { ok: false, failure: stopReason, creditsRemaining: null };
     return { ok: false, failure: controller.signal.aborted ? "timeout" : "network", detail: String(error) };
   } finally {
     if (idleTimer !== undefined) clearTimeout(idleTimer);
@@ -318,30 +322,42 @@ async function streamOnce(spec, provider, apiKey, system, user) {
   }
 }
 
-async function probeCredits(spec, provider, apiKey) {
+async function probeCredits(spec, provider, apiKey, budget) {
   if (provider === "commandcode") return { ok: true, status: 200, creditsRemaining: null, failure: null };
-  const response = await fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    redirect: "manual",
-    body: JSON.stringify({
-      model: spec.model,
-      messages: [{ role: "user", content: "只回 OK" }],
-      max_tokens: 1,
-      temperature: 0,
-      reasoning_effort: "low",
-      stream: false,
-    }),
-  });
-  const header = response.headers.get(CREDITS_HEADER);
+  if (budget.atLimit()) {
+    return { ok: false, status: 0, creditsRemaining: null, failure: budget.effectiveStopReason() };
+  }
+  let response;
+  try {
+    response = await budget.fetch(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      redirect: "manual",
+      body: JSON.stringify({
+        model: spec.model,
+        messages: [{ role: "user", content: "只回 OK" }],
+        max_tokens: 1,
+        temperature: 0,
+        reasoning_effort: "low",
+        stream: false,
+      }),
+    });
+  } catch (error) {
+    const stopReason = evalStopReasonFromError(error);
+    if (stopReason !== null) return { ok: false, status: 0, creditsRemaining: null, failure: stopReason };
+    throw error;
+  }
+  const header = response.headers.get(OPENKODO_CREDITS_HEADER);
   const creditsRemaining = header !== null && /^\d+$/.test(header.trim()) ? header.trim() : null;
   await response.body?.cancel().catch(() => undefined);
-  return { ok: response.status !== 429, status: response.status, creditsRemaining, failure: response.status === 429 ? "rate_limited_429" : null };
+  const failure = response.status === 402 ? "quota_exhausted_402" : response.status === 429 ? "rate_limited_429" : null;
+  return { ok: failure === null, status: response.status, creditsRemaining, failure };
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  const file = args.find((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--source" && args[index - 1] !== "--provider");
+  const valueFlags = new Set(["--source", "--provider", "--max-requests"]);
+  const file = args.find((arg, index) => !arg.startsWith("--") && !valueFlags.has(args[index - 1]));
   const show = args.includes("--show");
   const dropFacts = args.includes("--no-facts");
   const sourceIndex = args.indexOf("--source");
@@ -352,17 +368,20 @@ async function main() {
   }
   let provider;
   let apiKey;
+  let maxRequests;
   try {
     provider = resolveEvalProvider(args, process.env);
     apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(args, process.env);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const spec = llmSpecOf(provider);
+  const budget = makeStopOnLimitFetch({ provider, maxRequests });
   if (args.includes("--probe")) {
-    const probe = await probeCredits(spec, provider, apiKey);
-    process.stdout.write(`${JSON.stringify(probe)}\n`);
+    const probe = await probeCredits(spec, provider, apiKey, budget);
+    process.stdout.write(`${JSON.stringify({ ...probe, requests_sent: budget.status().requestsSent, stop_reason: budget.effectiveStopReason() })}\n`);
     if (!probe.ok) process.exitCode = 1;
     return;
   }
@@ -388,8 +407,13 @@ async function main() {
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    last = await streamOnce(spec, provider, apiKey, draftSystemPrompt(source), user);
-    if (!last.ok && (last.failure === "input_rejected" || last.failure === "rate_limited_429" || last.failure === "quota_exhausted_402")) break;
+    if (budget.atLimit()) {
+      if (last === null) last = { ok: false, failure: budget.effectiveStopReason() ?? "request_limit_reached", creditsRemaining: null };
+      break;
+    }
+    last = await streamOnce(spec, provider, apiKey, draftSystemPrompt(source), user, budget);
+    if (!last.ok && (last.failure === "input_rejected" || isEvalStopReason(last.failure))) break;
+    if (budget.status().stopReason !== null) break;
     if (last.ok) break;
   }
   const elapsedMs = Math.round(performance.now() - started);
@@ -400,6 +424,8 @@ async function main() {
         elapsed_ms: elapsedMs,
         failure: last === null ? "unknown" : last.failure,
         credits_remaining_micros: last?.creditsRemaining ?? null,
+        requests_sent: budget.status().requestsSent,
+        stop_reason: budget.status().stopReason ?? (isEvalStopReason(last?.failure) ? last.failure : null),
         source,
         deal_count: deals.length,
         deal_fact_count: factCount,

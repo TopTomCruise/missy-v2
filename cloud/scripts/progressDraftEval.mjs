@@ -16,20 +16,43 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { makeEvalBudget, probeDraftCredits } from "./evalBudget.mjs";
+import {
+  evalApiKey,
+  makeEvalBudget,
+  markUnrunCases,
+  probeDraftCredits,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
 
 const run = promisify(execFile);
 const draftEval = fileURLToPath(new URL("./draftEval.mjs", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/progress-eval.json", import.meta.url));
 const catalogPath = fileURLToPath(new URL("../../contract/deal-progress-catalog.json", import.meta.url));
 
-const [dir] = process.argv.slice(2);
-if (dir === undefined || dir.startsWith("--")) {
-  process.stderr.write("用法：node cloud/scripts/progressDraftEval.mjs <暫存資料夾> [--concurrency 4]\n");
+const args = process.argv.slice(2);
+const valueFlags = new Set(["--concurrency", "--provider", "--max-requests"]);
+const dir = args.find((arg, index) => !arg.startsWith("--") && !valueFlags.has(args[index - 1]));
+if (dir === undefined) {
+  process.stderr.write("用法：node cloud/scripts/progressDraftEval.mjs <暫存資料夾> --max-requests <n> [--provider commandcode|openkodo] [--concurrency 1]\n");
   process.exit(2);
 }
-const flag = process.argv.indexOf("--concurrency");
-const concurrency = flag < 0 ? 4 : Number(process.argv[flag + 1]);
+let provider;
+let maxRequests;
+try {
+  provider = resolveEvalProvider(args, process.env);
+  evalApiKey(provider, process.env);
+  maxRequests = resolveMaxRequests(args, process.env);
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(2);
+}
+const flag = args.indexOf("--concurrency");
+const requestedConcurrency = flag < 0 ? 1 : Number(args[flag + 1]);
+if (Number.isFinite(requestedConcurrency) && requestedConcurrency > 1) {
+  process.stderr.write(`為避免併發超額，評測一律單線執行（已忽略 --concurrency ${requestedConcurrency}）。\n`);
+}
+const concurrency = 1;
 const { context, cases } = JSON.parse(await readFile(fixture, "utf8"));
 const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
 const confirmBeforeApply = new Set(
@@ -74,8 +97,26 @@ async function evaluate(item) {
   const file = join(dir, `${item.id}.json`);
   await writeFile(file, JSON.stringify(meeting(item.text)), "utf8");
   // draftEval 失敗時 exit 1 但照樣印出 JSON。
-  const { stdout } = await run(process.execPath, [draftEval, file, "--show"]).catch((error) => error);
-  const result = JSON.parse(stdout);
+  const { stdout } = await run(process.execPath, [draftEval, "--provider", provider, "--max-requests", "1", file, "--show"]).catch((error) => error);
+  let result;
+  try {
+    result = JSON.parse(stdout);
+  } catch {
+    return {
+      id: item.id,
+      category: item.category,
+      text: item.text,
+      want: describe((item.draftExpect ?? item.expect).items.map((one) => ({ id: one.targetId, value: one.value ?? null }))),
+      got: "失敗",
+      extra: false,
+      missing: true,
+      askFirst: [],
+      pass: false,
+      failure: "draft_eval_failed",
+      credits_remaining_micros: null,
+      tokens: 0,
+    };
+  }
   const want = (item.draftExpect ?? item.expect).items.map((one) => ({ id: one.targetId, value: one.value ?? null }));
   const got = (result.plan?.progress ?? []).map((one) => ({
     id: one.itemId,
@@ -104,28 +145,33 @@ async function evaluate(item) {
 
 const resultsPath = join(dir, "results.json");
 const rows = new Array(cases.length);
-const completed = new Map();
 try {
   const saved = JSON.parse(await readFile(resultsPath, "utf8"));
   for (const row of saved.results ?? []) {
+    if (row.status === "未測") continue;
     const index = cases.findIndex((item) => item.id === row.id);
     if (index >= 0) {
       rows[index] = row;
-      completed.set(row.id, row);
     }
   }
 } catch {
   // 第一次跑沒有進度檔。
 }
-const probe = await probeDraftCredits(draftEval);
-const budget = makeEvalBudget(probe.creditsRemaining);
-if (!probe.ok) budget.observe({ failure: probe.failure, credits_remaining_micros: probe.creditsRemaining });
+const budget = makeEvalBudget(null, { maxRequests });
+if (provider === "openkodo") {
+  if (budget.tryConsume(1)) {
+    const probe = await probeDraftCredits(draftEval, { provider, maxRequests: 1 });
+    if (!probe.ok) budget.observe({ failure: probe.failure, status: probe.status, credits_remaining_micros: probe.creditsRemaining });
+    else budget.observe({ credits_remaining_micros: probe.creditsRemaining });
+  }
+}
 let saveChain = Promise.resolve();
 function saveProgress() {
+  const done = rows.filter((row) => row !== undefined);
   const snapshot = {
-    results: rows.filter((row) => row !== undefined),
+    results: markUnrunCases(cases, done),
     credits: budget.status(),
-    stopReason: budget.status().stopReason,
+    stopReason: budget.effectiveStopReason(),
   };
   saveChain = saveChain.then(() => writeFile(resultsPath, JSON.stringify(snapshot, null, 2), "utf8"));
   return saveChain;
@@ -135,13 +181,17 @@ let next = 0;
 await Promise.all(
   Array.from({ length: concurrency }, async () => {
     while (next < cases.length) {
-      if (budget.status().stopReason !== null) return;
-      const before = await probeDraftCredits(draftEval);
-      budget.observe({ failure: before.failure, credits_remaining_micros: before.creditsRemaining });
-      if (budget.status().stopReason !== null) return;
+      if (budget.atLimit()) return;
       const index = next++;
       if (index >= cases.length) return;
       if (rows[index] !== undefined) continue;
+      if (provider === "openkodo") {
+        if (!budget.tryConsume(1)) return;
+        const before = await probeDraftCredits(draftEval, { provider, maxRequests: 1 });
+        budget.observe({ failure: before.failure, status: before.status, credits_remaining_micros: before.creditsRemaining });
+        if (budget.atLimit()) return;
+      }
+      if (!budget.tryConsume(1)) return;
       const row = await evaluate(cases[index]);
       rows[index] = row;
       budget.observe(row);
@@ -149,18 +199,26 @@ await Promise.all(
     }
   }),
 );
+await saveProgress();
 
+const doneRows = rows.filter((row) => row !== undefined);
+const allRows = markUnrunCases(cases, doneRows);
 process.stdout.write("| 案例 | 輸入 | 應得 | 實得 | 結果 |\n|---|---|---|---|---|\n");
-for (const row of rows.filter((one) => one !== undefined)) {
+for (const row of allRows) {
+  if (row.status === "未測") {
+    process.stdout.write(`| ${row.id} | - | - | - | 未測 |\n`);
+    continue;
+  }
   const verdict = row.pass ? "對" : row.extra ? "誤勾" : "漏";
   process.stdout.write(`| ${row.id} | ${row.text} | ${row.want} | ${row.got}${row.failure ? `（${row.failure}）` : ""} | ${verdict} |\n`);
 }
-const doneRows = rows.filter((row) => row !== undefined);
 const passed = doneRows.filter((row) => row.pass).length;
 const wrong = doneRows.filter((row) => row.extra).length;
+const untested = allRows.filter((row) => row.status === "未測").length;
 const tokens = doneRows.reduce((sum, row) => sum + row.tokens, 0);
 const credits = budget.status();
-process.stdout.write(`\n通過 ${passed}/${rows.length}，誤勾 ${wrong}，用量 ${tokens} tokens\n`);
-process.stdout.write(`OpenKodo credits initial=${credits.initialMicros ?? "n/a"} last=${credits.lastMicros ?? "n/a"} spent=${credits.spentMicros ?? "n/a"} stop=${credits.stopReason ?? "none"}\n`);
-if (credits.stopReason !== null) process.stdout.write(`停止原因：${credits.stopReason}\n`);
-process.exitCode = credits.stopReason === null && wrong === 0 && passed * 10 >= rows.length * 9 ? 0 : 1;
+const stopReason = budget.effectiveStopReason();
+process.stdout.write(`\n通過 ${passed}/${cases.length}，誤勾 ${wrong}，未測 ${untested}，用量 ${tokens} tokens，已送 ${credits.requestsSent}/${credits.maxRequests} 請求\n`);
+process.stdout.write(`provider=${provider} credits initial=${credits.initialMicros ?? "n/a"} last=${credits.lastMicros ?? "n/a"} spent=${credits.spentMicros ?? "n/a"} stop=${stopReason ?? "none"}\n`);
+if (stopReason !== null) process.stdout.write(`停止原因：${stopReason}\n`);
+process.exitCode = stopReason === null && wrong === 0 && passed * 10 >= cases.length * 9 ? 0 : 1;
