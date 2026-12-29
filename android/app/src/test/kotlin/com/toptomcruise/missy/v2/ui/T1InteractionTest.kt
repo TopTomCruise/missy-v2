@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.data.confirmPending
 import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -326,6 +327,50 @@ class T1InteractionTest {
         compose.waitForIdle()
         assertTrue("edits=${actions.edits}", actions.edits.isNotEmpty())
         assertTrue("edits=${actions.edits}", actions.edits.any { it.third.contains("91APP") })
+    }
+
+    /** 票 #552：處理頁每個狀態最多一顆看逐字稿；有逐字稿時至少有它或「打開草稿」。 */
+    @Test
+    fun processingPageKeepsExactlyOneTranscriptEntryInEveryState() {
+        val base = catalogUi(T1StateId.C6)
+        val transcript = requireNotNull(catalogUi(T1StateId.D11).transcript)
+        val phases = listOf(
+            ProcessingPhases.Judging,
+            ProcessingPhases.Uploading,
+            ProcessingPhases.Drafting,
+            ProcessingPhases.Ready,
+            ProcessingPhases.Quota,
+            ProcessingPhases.Failed,
+        )
+        val states = phases.flatMap { phase ->
+            listOf(null, "draft_1").flatMap { draftId ->
+                listOf(1, 2).flatMap { done ->
+                    listOf(emptyList(), listOf(1)).map { failed ->
+                        requireNotNull(base.processing).copy(
+                            phase = phase,
+                            draftId = draftId,
+                            segmentsTotal = 2,
+                            segmentsDone = done,
+                            failedSegments = failed,
+                        )
+                    }
+                }
+            }
+        }
+        val current = mutableStateOf(states.first())
+        compose.setContent { ProcessingScreen(base.copy(processing = current.value, transcript = transcript), Recorder()) }
+
+        states.forEach { state ->
+            current.value = state
+            compose.waitForIdle()
+            val entries = listOf("看逐字稿", "看已轉好的逐字稿").sumOf {
+                compose.onAllNodes(hasNormalized(it) and hasClickAction()).fetchSemanticsNodes().size
+            }
+            val draftButtons = compose.onAllNodes(hasNormalized("打開草稿") and hasClickAction())
+                .fetchSemanticsNodes().size
+            val label = "phase=${state.phase} draftId=${state.draftId} done=${state.segmentsDone} failed=${state.failedSegments}"
+            assertEquals(label, if (draftButtons == 0) 1 else 0, entries)
+        }
     }
 
     @Test

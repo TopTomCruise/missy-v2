@@ -218,10 +218,9 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                 Spacer(Modifier.height(MissySpacing.x16))
                 if (!transcribed) PeekCard(ui)
                 // 上面已經有「看逐字稿」或「打開草稿」時不再放第二個入口。
-                val hasOtherEntry = cloudFailed || processing.phase == ProcessingPhases.Quota ||
-                    (processing.phase == ProcessingPhases.Ready && processing.draftId != null)
-                if (hasTranscript && !(transcribed && hasOtherEntry)) {
-                    // allow-duplicate-button: 待 Tom 決定是否修掉 cloudFailed && hasTranscript && !transcribed 與第 194 行同時出現（票 #552）
+                // 條件要逐項寫在 if 裡：併成一個變數，MissyDuplicateButtonAction 就看不出兩顆互斥。
+                val draftReady = processing.phase == ProcessingPhases.Ready && processing.draftId != null
+                if (hasTranscript && !cloudFailed && processing.phase != ProcessingPhases.Quota && !draftReady) {
                     SecondaryPillButton(
                         if (transcribed) "看逐字稿" else "看已轉好的逐字稿",
                         onClick = { actions.openTranscript(processing.recordingId) },
