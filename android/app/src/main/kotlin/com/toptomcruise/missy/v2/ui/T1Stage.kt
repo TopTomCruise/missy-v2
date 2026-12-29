@@ -53,6 +53,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.DraftAutoAction
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.data.deal.DealPhase
 import com.toptomcruise.missy.v2.data.deal.stageBarHeightDp
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -239,10 +241,27 @@ internal fun StageChoiceRow(label: String, selected: Boolean, onClick: () -> Uni
 
 /** V0 `BrandStageSheet`「階段紀錄」：上面單選改階段，下面是紀錄。改階段要連網。 */
 @Composable
-internal fun BrandStageSheet(panel: DealStagePanelView, history: List<DealStageChangeView>, actions: T1Actions) {
+internal fun BrandStageSheet(
+    panel: DealStagePanelView,
+    history: List<DealStageChangeView>,
+    actions: T1Actions,
+    autoAction: DraftAutoAction? = null,
+) {
     var choice by rememberSaveable(panel.token) { mutableStateOf(panel.current) }
     MissyBottomSheet(title = "階段紀錄", onDismissRequest = actions::dismissDealStage) {
         Column(Modifier.fillMaxWidth()) {
+            if (autoAction?.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
+                T1Text("Missy 記的", MissyType.label, MissyColors.textSecondary)
+                AutoBasisDetail(
+                    autoAction,
+                    online = panel.online,
+                    busy = panel.busy,
+                    actions = actions,
+                    testTag = "stage",
+                    openDraft = { actions.openDraftById(it, DraftTab.Summary) },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             DealPhase.entries.forEach { option ->
                 StageChoiceRow(
                     option.label(),

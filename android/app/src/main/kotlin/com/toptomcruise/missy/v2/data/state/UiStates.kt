@@ -313,6 +313,8 @@ data class DealProgressUi(
     val suggestion: com.toptomcruise.missy.v2.data.domain.StageSuggestion? = null,
     /** 日期欄沒填時從今天開始（V0 同）。 */
     val today: java.time.LocalDate = java.time.LocalDate.EPOCH,
+    /** 票 #509：各場草稿還停在待按的推進建議（衝突時讓使用者選留目前／用這次）。 */
+    val candidates: List<com.toptomcruise.missy.v2.DealProgressCandidate> = emptyList(),
 )
 
 /**

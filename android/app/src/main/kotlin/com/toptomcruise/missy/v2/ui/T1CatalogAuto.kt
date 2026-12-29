@@ -10,7 +10,7 @@ import com.toptomcruise.missy.v2.DraftAutoState
 internal val catalogAutoActions: List<DraftAutoAction> = listOf(
     DraftAutoAction.newBuilder()
         .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS)
-        .setDraftId("draft_1")
+        .setDraftId("draft_catalog")
         .setItemId("signing_date")
         .setQuote("講定1月8日簽約")
         .setOccurredAt(Timestamp.newBuilder().setSeconds(1_797_465_600L))
@@ -20,7 +20,7 @@ internal val catalogAutoActions: List<DraftAutoAction> = listOf(
         .build(),
     DraftAutoAction.newBuilder()
         .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE)
-        .setDraftId("draft_1")
+        .setDraftId("draft_catalog")
         .setQuote("今天已經正式送提案了")
         .setOccurredAt(Timestamp.newBuilder().setSeconds(1_797_465_600L))
         .setState(DraftAutoState.DRAFT_AUTO_STATE_APPLIED)
@@ -29,7 +29,7 @@ internal val catalogAutoActions: List<DraftAutoAction> = listOf(
         .build(),
     DraftAutoAction.newBuilder()
         .setKind(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE)
-        .setDraftId("draft_1")
+        .setDraftId("draft_catalog")
         .setQuote("一月底前把合約簽掉")
         .setOccurredAt(Timestamp.newBuilder().setSeconds(1_797_465_600L))
         .setState(DraftAutoState.DRAFT_AUTO_STATE_APPLIED)

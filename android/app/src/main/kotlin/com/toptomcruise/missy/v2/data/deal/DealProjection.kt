@@ -128,6 +128,7 @@ object DealProjection {
             done = done,
             suggestion = stageProgressSuggestion(summary.stage, done, progress.dismissedItemIdsList),
             today = today,
+            candidates = progress.candidatesList,
         )
     }
 

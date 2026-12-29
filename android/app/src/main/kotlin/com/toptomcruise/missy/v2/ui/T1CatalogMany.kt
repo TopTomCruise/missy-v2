@@ -14,13 +14,18 @@ import com.toptomcruise.missy.v2.ExpectedCloseOrigin
 import com.toptomcruise.missy.v2.data.state.DealProgressUi
 import java.time.LocalDate
 
-/** 票 #509：三場會議直接記了很多推進、階段與成交日；平常收成一列，待確認的直接看得到。 */
+/** 票 #509：三場會議直接記了很多推進、階段與成交日；商機頁只看目前最新狀態。 */
 internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
     expectedClose = com.toptomcruise.missy.v2.ExpectedClose.newBuilder()
         .setDate("2027-01-30")
         .setOrigin(com.toptomcruise.missy.v2.ExpectedCloseOrigin.EXPECTED_CLOSE_ORIGIN_MISSY)
         .setRevision(2)
-        .setBasis(catalogCloseBasis)
+        .setBasis(
+            com.toptomcruise.missy.v2.ExpectedCloseBasis.newBuilder()
+                .setDraftId("draft_m1")
+                .setQuote("一月底前把合約簽掉")
+                .setOccurredAt(Timestamp.newBuilder().setSeconds(1_797_465_600L)),
+        )
         .build(),
     progress = DealProgressUi(
         revision = 12,
@@ -60,6 +65,7 @@ internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
             "payment_method",
             "cooperation_and_launch_timeline",
             "seal_process_timeline",
+            "signing_date",
         ),
         suggestion = null,
         today = LocalDate.of(2026, 12, 22),
@@ -75,7 +81,16 @@ internal val catalogManyMeetingsDeal = catalogProgressDeal.copy(
         catalogAuto("draft_m3", "negotiation_outcome", "價格今天談定了"),
         catalogAuto("draft_m3", "cooperation_and_launch_timeline", "雙方講定 3月開始導入"),
         catalogAuto("draft_m3", "seal_process_timeline", "用印大概一週"),
-        catalogAuto("draft_m3", "stage-won", "合約今天簽回來了", com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_PENDING),
+    ),
+)
+
+internal val catalogPendingDeal = catalogManyMeetingsDeal.copy(
+    autoActions = catalogManyMeetingsDeal.autoActions + listOf(
+        catalogAuto(
+            "draft_m4", "stage-won", "合約今天簽回來了",
+            com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_PENDING,
+            atSeconds = 1_797_465_700L,
+        ),
     ),
 )
 
@@ -84,8 +99,9 @@ private fun catalogAuto(
     key: String,
     quote: String,
     state: com.toptomcruise.missy.v2.DraftAutoState = com.toptomcruise.missy.v2.DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
+    atSeconds: Long = 1_797_465_600L,
 ): com.toptomcruise.missy.v2.DraftAutoAction {
-    val at = com.google.protobuf.Timestamp.newBuilder().setSeconds(1_797_465_600L)
+    val at = com.google.protobuf.Timestamp.newBuilder().setSeconds(atSeconds)
     val b = com.toptomcruise.missy.v2.DraftAutoAction.newBuilder()
         .setDraftId(draftId).setQuote(quote).setOccurredAt(at).setState(state).setDealId("deal_wudian")
     return when {

@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.DraftAutoActionKind
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealPhase
@@ -920,14 +922,26 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 }
                 key(deal.dealId) { DealMeddicSection(deal.meddic, actions::openMeddicSource) }
                 // 換一個商機就是新的進度條，不把上一個的亮點動畫帶過來。
+                val stageAuto = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE)
                 key(deal.dealId) { BrandStageLadder(deal.stage, actions::openDealStage) }
+                if (stageAuto?.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        SmallPillButton(
+                            "Missy 記的",
+                            onClick = actions::openDealStage,
+                            modifier = Modifier.testTag("stage-missy"),
+                        )
+                    }
+                }
+                if (stageAuto?.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING) {
+                    StageAutoDecisionCard(stageAuto, ui.sync.online, ui.dealProgressBusy, actions)
+                }
                 // 第一次讀取時，下面每一塊都會被晚到的事實和待辦往下推：先只放骨架，免得手指按下去時已經換了位置。
                 if (deal.data == DealDataState.LOADING) {
                     DealDataNotice(deal.data)
                     return@Column
                 }
                 ExpectedCloseRow(deal, ui.sync.online, ui.expectedCloseBusy, actions)
-                DealAutoActionsSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 DealProgressSection(deal, ui.sync.online, ui.dealProgressBusy, actions)
                 T1Text(
                     "最新事實",
@@ -1034,7 +1048,14 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
         }
     }
     ui.dealNamePanel?.let { DealNameSheet(it, actions) }
-    ui.dealStagePanel?.let { BrandStageSheet(it, deal.stageHistory, actions) }
+    ui.dealStagePanel?.let {
+        BrandStageSheet(
+            it,
+            deal.stageHistory,
+            actions,
+            autoAction = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE),
+        )
+    }
     ui.expectedClosePanel?.let { ExpectedCloseSheet(it, actions) }
     ui.updateRecord?.let { UpdateRecordSheet(it, actions) }
 }

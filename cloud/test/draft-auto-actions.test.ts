@@ -1305,4 +1305,37 @@ describe("票 #509：會後直接記階段、推進與成交日，同一份復�
     expect(progressUndo.body.receipt.status).toBe(APPLIED);
     expect((await snapshot(newerApp, context.token, context.dealA.dealId)).progress?.entries ?? []).toEqual([]);
   });
+
+  it("三場會議先後講到同一項：只留最新那場，復原回到上一場的值", async () => {
+    const context = await setup();
+    const plain = makeApp();
+    const meeting = (recordingId: string, date: string, startedAt: string, quote: string) =>
+      draft(context, appWithPlan(directPlan(context.dealA.dealId, {
+        stage: null,
+        expectedClose: { date, sourceRef: { startMs: 0, endMs: 1000, excerpt: quote } },
+        progress: [{ itemId: "signing_date", valueJson: JSON.stringify({ date }), sourceRef: { startMs: 0, endMs: 1000, excerpt: quote } }],
+      })), recordingId, { startedAt });
+    const middle = await meeting("rec_three_middle", "2030-01-31", "2026-12-12T06:00:00.000Z", "第二場講一月底簽約");
+    const oldest = await meeting("rec_three_oldest", "2030-01-15", "2026-12-11T06:00:00.000Z", "第一場講一月中簽約");
+    const newest = await meeting("rec_three_newest", "2030-02-15", "2026-12-13T06:00:00.000Z", "第三場講二月中簽約");
+    expect(oldest.draftId).not.toBe(middle.draftId);
+    expect(newest.draftId).not.toBe(middle.draftId);
+    const snap = await snapshot(plain, context.token, context.dealA.dealId);
+    expect(snap.progress?.entries).toMatchObject([{ itemId: "signing_date", value: { date: "2030-02-15" } }]);
+    expect(snap.expectedClose).toMatchObject({ date: "2030-02-15", basis: { draftId: newest.draftId, quote: "第三場講二月中簽約" } });
+    expect(actionsOf(await readDraft(plain, context.token, newest.draftId))).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", state: "DRAFT_AUTO_STATE_APPLIED", quote: "第三場講二月中簽約" },
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_APPLIED", quote: "第三場講二月中簽約" },
+    ]);
+
+    const progressUndo = await undoAuto(plain, context, newest.draftId, newest.revision, "PROGRESS", { itemId: "signing_date" });
+    expect(progressUndo.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(plain, context.token, context.dealA.dealId)).progress?.entries)
+      .toMatchObject([{ itemId: "signing_date", value: { date: "2030-01-31" } }]);
+    const afterProgress = await readDraft(plain, context.token, newest.draftId);
+    const closeUndo = await undoAuto(plain, context, newest.draftId, afterProgress.revision, "EXPECTED_CLOSE");
+    expect(closeUndo.body.receipt.status).toBe(APPLIED);
+    expect((await snapshot(plain, context.token, context.dealA.dealId)).expectedClose)
+      .toMatchObject({ date: "2030-01-31", basis: { draftId: middle.draftId, quote: "第二場講一月底簽約" } });
+  });
 });

@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
 import com.toptomcruise.missy.v2.DealStage
 import com.toptomcruise.missy.v2.DraftAutoAction
 import com.toptomcruise.missy.v2.DraftAutoActionKind
@@ -29,7 +31,6 @@ import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.progressTermDisplay
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
-import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -37,6 +38,125 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.LocalDate
+
+
+/** 同一項只留較新那場會議的自動項目（票 #509 商機頁原地更新）。 */
+internal fun latestAutoAction(
+    actions: List<DraftAutoAction>,
+    kind: DraftAutoActionKind,
+    itemId: String? = null,
+): DraftAutoAction? =
+    actions
+        .filter {
+            it.kind == kind &&
+                (itemId == null || it.itemId == itemId) &&
+                it.state != DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED
+        }
+        .maxWithOrNull(
+            compareBy<DraftAutoAction>({ it.occurredAt?.seconds ?: 0L }, { it.occurredAt?.nanos ?: 0 })
+                .thenBy { it.draftId },
+        )
+
+internal fun autoActionUndo(action: DraftAutoAction, actions: T1Actions) {
+    when (action.kind) {
+        DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS -> actions.undoDraftProgress(action.draftId, action.itemId)
+        DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE -> actions.undoDraftStage(action.draftId)
+        DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE -> actions.undoDraftExpectedClose(action.draftId)
+        else -> Unit
+    }
+}
+
+/** 票 #509：那一項自己的原話、會議日期、開那一場草稿與復原；平常收在該項裡面。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AutoBasisDetail(
+    action: DraftAutoAction,
+    online: Boolean,
+    busy: Boolean,
+    actions: T1Actions,
+    testTag: String,
+    openDraft: (String) -> Unit = { draftId -> actions.openDraftById(draftId, DraftTab.Summary) },
+) {
+    Column(
+        Modifier.fillMaxWidth().testTag("auto-basis:$testTag"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            T1Text(
+                noOrphan(if (action.quote.isBlank()) "原文已刪" else "「${action.quote}」"),
+                MissyType.meta,
+                MissyColors.textPrimary,
+                Modifier.testTag("auto-quote:$testTag"),
+            )
+            action.occurredAt?.let { stamp ->
+                Meta(T1Format.date(stamp.seconds * 1000), modifier = Modifier.testTag("auto-date:$testTag"))
+            }
+            if (action.draftId.isNotBlank()) {
+                SmallPillButton(
+                    "會後草稿",
+                    onClick = { openDraft(action.draftId) },
+                    modifier = Modifier.testTag("auto-open:$testTag"),
+                )
+            }
+            if (action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) {
+                SmallPillButton(
+                    "復原",
+                    onClick = { autoActionUndo(action, actions) },
+                    modifier = Modifier.testTag("auto-undo:$testTag"),
+                    enabled = online && !busy,
+                )
+            }
+        }
+        if (!online && action.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED) Meta("沒有網路，連上後才能復原")
+    }
+}
+
+/** 票 #509：階段待確認（成交／流失或你改過的不同階段）直接放在階段進度條旁邊。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StageAutoDecisionCard(action: DraftAutoAction, online: Boolean, busy: Boolean, actions: T1Actions) {
+    val phase = autoActionStage(action) ?: return
+    val closed = phase == DealPhase.WON || phase == DealPhase.LOST
+    val enabled = online && !busy
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = MissySpacing.x8)
+            .background(MissyColors.sunken, RoundedCornerShape(16.dp))
+            .padding(MissySpacing.x16)
+            .testTag("stage-auto-decision"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            T1Text("Missy 建議", MissyType.micro, MissyColors.textSecondary)
+            T1Text(noOrphan("改成「${phase.label()}」"), MissyType.titleRow)
+        }
+        if (action.quote.isNotBlank()) {
+            T1Text(noOrphan("「${action.quote}」"), MissyType.meta, MissyColors.textPrimary, Modifier.testTag("stage-auto-quote"))
+        }
+        action.occurredAt?.let { stamp -> Meta(T1Format.date(stamp.seconds * 1000)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            SmallPillButton(
+                if (closed) "先不要" else "留目前",
+                onClick = { actions.undoDraftStage(action.draftId) },
+                modifier = Modifier.testTag("stage-auto-keep"),
+                enabled = enabled,
+            )
+            SmallPillButton(
+                if (closed) "確認" else "用這次",
+                onClick = { actions.applyDraftStage(action.draftId, phase) },
+                modifier = Modifier.testTag("stage-auto-use"),
+                enabled = enabled,
+            )
+        }
+        if (!online) Meta("沒有網路，連上後才能改")
+    }
+}
 
 /** 票 #509：會後直接記到商機的推進、階段、預期成交日共用同一張卡。 */
 
@@ -165,81 +285,5 @@ internal fun AutoActionCard(
         if (!online && action.state in setOf(DraftAutoState.DRAFT_AUTO_STATE_APPLIED, DraftAutoState.DRAFT_AUTO_STATE_PENDING)) {
             Meta("沒有網路，連上後才能復原")
         }
-    }
-}
-
-/** 商機頁的「Missy 直接記到商機」：平常收成一列，點開才看原話與復原；待確認的直接看得到。 */
-@Composable
-internal fun DealAutoActionsSection(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
-    val shown = deal.autoActions.filter {
-        it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_UNSPECIFIED &&
-            it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_ASSIGNMENT &&
-            it.kind != DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_TODO &&
-            it.state in setOf(
-                DraftAutoState.DRAFT_AUTO_STATE_APPLIED,
-                DraftAutoState.DRAFT_AUTO_STATE_PENDING,
-                DraftAutoState.DRAFT_AUTO_STATE_KEPT,
-            )
-    }
-    if (shown.isEmpty()) return
-    val pending = shown.filter { it.state == DraftAutoState.DRAFT_AUTO_STATE_PENDING }
-    val rest = shown.filter { it.state != DraftAutoState.DRAFT_AUTO_STATE_PENDING }
-    val applied = shown.count { it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED }
-    var expanded by remember(deal.dealId) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().testTag("deal-auto-actions"),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.card))
-                .background(MissyColors.raised)
-                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                .padding(MissySpacing.x16)
-                .testTag("deal-auto-summary"),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                    T1Text("Missy 直接記到商機", MissyType.label, MissyColors.textSecondary)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-                    ) {
-                        if (applied > 0) {
-                            androidx.compose.foundation.layout.Box(Modifier.testTag("deal-auto-field-count")) {
-                                Chip("${numberWithUnit(applied, "項")}已記到商機", MissyColors.doneTint, MissyColors.done)
-                            }
-                        }
-                        if (pending.isNotEmpty()) {
-                            androidx.compose.foundation.layout.Box(Modifier.testTag("deal-auto-pending-count")) {
-                                Chip("${numberWithUnit(pending.size, "件")}待確認", MissyColors.highlighterTint, MissyColors.highlighterText)
-                            }
-                        }
-                    }
-                }
-                if (rest.isNotEmpty()) {
-                    SmallPillButton(
-                        if (expanded) "收起" else "看細節",
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.testTag("deal-auto-expand"),
-                    )
-                }
-            }
-        }
-        MissyFoldContainer(expanded = rest.isNotEmpty() && expanded) {
-            Column(
-                Modifier.fillMaxWidth().testTag("deal-auto-details"),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-            ) {
-                rest.forEach { action -> AutoActionCard(action, online, busy, actions) }
-            }
-        }
-        pending.forEach { action -> AutoActionCard(action, online, busy, actions) }
     }
 }

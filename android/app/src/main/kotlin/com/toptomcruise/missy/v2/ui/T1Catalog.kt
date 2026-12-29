@@ -189,7 +189,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.G1, T1StateId.G3, T1StateId.G5,
-                T1StateId.S34, T1StateId.S35, T1StateId.S36, T1StateId.S37, T1StateId.S38,
+                T1StateId.S34, T1StateId.S35, T1StateId.S36, T1StateId.S37, T1StateId.S38, T1StateId.S39,
             ) -> T1Screen.Deal
             id in setOf(
                 T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
@@ -276,6 +276,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.S36 -> catalogSuggestedDeal
             T1StateId.S37 -> catalogProgressDeal
             T1StateId.S38 -> catalogManyMeetingsDeal
+            T1StateId.S39 -> catalogPendingDeal
             else -> dealDetailFixture(id)
         },
         dealStagePanel = if (id == T1StateId.S34) {

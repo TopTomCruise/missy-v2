@@ -279,7 +279,8 @@ class T1CatalogRenderTest {
         T1StateId.S35 -> "清除"
         T1StateId.S36 -> "略過"
         T1StateId.S37 -> "忽略"
-        T1StateId.S38 -> "Missy 直接記到商機"
+        T1StateId.S38 -> "Missy 記的"
+        T1StateId.S39 -> "Missy 建議"
         T1StateId.CALL_C7X -> "雲端現在的內容"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
@@ -966,4 +967,7 @@ class T1CatalogRenderTest {
 
     @Test
     fun s38() = render(T1StateId.S38)
+
+    @Test
+    fun s39() = render(T1StateId.S39)
 }

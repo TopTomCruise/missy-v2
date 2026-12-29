@@ -97,39 +97,45 @@ class DealDirectScreenshotTest {
     }
 
     @Test
-    fun 商機頁_百分百與一三零字級_看得到原話與復原() {
-        scale.floatValue = 1f
-        setCatalog(T1StateId.S37)
-        for (fontScale in listOf(1f, 1.3f)) {
-            scale.floatValue = fontScale
-            compose.waitForIdle()
-            capture("deal-direct-${(fontScale * 100).toInt()}.png")
-            compose.onNodeWithTag("deal-auto-actions").performScrollTo()
-            compose.waitForIdle()
-            capture("deal-direct-auto-${(fontScale * 100).toInt()}.png")
-            compose.onNodeWithTag("deal-auto-expand").performClick()
-            compose.waitForIdle()
-            compose.onNodeWithTag("deal-auto-details").performScrollTo()
-            compose.waitForIdle()
-            capture("deal-direct-auto-open-${(fontScale * 100).toInt()}.png")
-        }
-    }
-
-    @Test
-    fun 商機頁_三場會議很多推進項目_百分百與一三零字級() {
+    fun 商機頁_平常的樣子_百分百與一三零字級() {
         scale.floatValue = 1f
         setCatalog(T1StateId.S38)
         for (fontScale in listOf(1f, 1.3f)) {
             scale.floatValue = fontScale
             compose.waitForIdle()
-            compose.onNodeWithTag("deal-auto-actions").performScrollTo()
+            capture("deal-normal-${(fontScale * 100).toInt()}.png")
+            compose.onNodeWithTag("deal-progress").performScrollTo()
             compose.waitForIdle()
-            capture("deal-many-${(fontScale * 100).toInt()}.png")
-            compose.onNodeWithTag("deal-auto-expand").performClick()
+            capture("deal-normal-progress-${(fontScale * 100).toInt()}.png")
+        }
+    }
+
+    @Test
+    fun 商機頁_點開一項看原話與復原_百分百與一三零字級() {
+        scale.floatValue = 1f
+        setCatalog(T1StateId.S38)
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
             compose.waitForIdle()
-            compose.onNodeWithTag("deal-auto-details").performScrollTo()
+            compose.onNodeWithTag("progress-missy:payment_terms").performScrollTo()
+            compose.onNodeWithTag("progress-missy:payment_terms").performClick()
             compose.waitForIdle()
-            capture("deal-many-expanded-${(fontScale * 100).toInt()}.png")
+            compose.onNodeWithTag("auto-basis:progress:payment_terms").performScrollTo()
+            compose.waitForIdle()
+            capture("deal-item-${(fontScale * 100).toInt()}.png")
+        }
+    }
+
+    @Test
+    fun 商機頁_有一項等他決定_百分百與一三零字級() {
+        scale.floatValue = 1f
+        setCatalog(T1StateId.S39)
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            compose.onNodeWithTag("stage-auto-decision").performScrollTo()
+            compose.waitForIdle()
+            capture("deal-pending-${(fontScale * 100).toInt()}.png")
         }
     }
 }
