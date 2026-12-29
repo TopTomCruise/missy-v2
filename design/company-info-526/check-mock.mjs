@@ -338,8 +338,8 @@ function lineIssues(item) {
   await page.click('[data-act="saveEdit"]');
   const contentCardTxt = await page.locator('#screen .card').nth(0).textContent();
   const sourceCardTxt = await page.locator('#screen .card').nth(1).textContent();
-  if (!contentCardTxt.includes('1,400 元') || !contentCardTxt.includes('你改於 剛剛') || !contentCardTxt.includes('不會覆蓋')) {
-    fail('主旅程', 'Edit→Detail', '修改後內容或「你改於 剛剛」未出現在內容卡');
+  if (!contentCardTxt.includes('1,400 元') || !contentCardTxt.includes('你剛剛改過') || !contentCardTxt.includes('不會覆蓋')) {
+    fail('主旅程', 'Edit→Detail', '修改後內容或「你剛剛改過」未出現在內容卡');
   }
   if (sourceCardTxt.includes('更新於') || sourceCardTxt.includes('剛剛')) {
     fail('來源卡誤標更新', 'Edit→Detail', '來源卡不應寫修改時間');

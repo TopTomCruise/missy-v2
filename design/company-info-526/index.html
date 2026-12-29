@@ -438,7 +438,7 @@ const INITIAL_ITEMS = [
     sourceName: 'senchuan.example/custom',
     sourceMeta: '抓於 12月28日',
     updatedAt: '12月28日',
-    uncertainNote: '網頁表格截圖不太清楚，請直接點選正確數字（選完即確認），也可以點下方「修改」輸入別的數字。',
+    uncertainNote: '哪個數字才對？都不對就按下面的「修改」。',
     uncertainOptions: {
       qty: ['30 盞', '50 盞'],
       days: ['21 天', '24 天']
@@ -1520,7 +1520,7 @@ function renderDetail() {
       <div class="card pad">
         <p class="field-label">內容</p>
         <p class="body-text">${esc(item.body)}</p>
-        ${item.edited ? `<p class="meta-text">你改於 ${esc(item.editedAt || '剛剛')}，下次再匯入同來源不會覆蓋。</p>` : ''}
+        ${item.edited ? `<p class="meta-text">你${esc(item.editedAt || '剛剛')}改過，下次再匯入同來源不會覆蓋。</p>` : ''}
         <div class="btn-row">
           <button type="button" class="pill sm" data-act="openEdit" data-id="${item.id}" ${APP.offline ? 'disabled' : ''}>${ICONS.edit}<span>修改</span></button>
         </div>
