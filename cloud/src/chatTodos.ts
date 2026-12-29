@@ -44,88 +44,75 @@ export function resolvedTodoDue(action: TodoAction): {
 
 const TIME_WORD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)?\s*(?:\d{1,2}|[一二兩三四五六七八九十]{1,3})\s*(?:點|時|:|：)(?:\s*\d{1,2}\s*分?)?/;
 const TIME_PERIOD = /(?:上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)/;
+const ALL_TIME_WORD = new RegExp(TIME_WORD.source, "g");
+const ALL_TIME_PERIOD = new RegExp(TIME_PERIOD.source, "g");
+const CN_DIGITS: Readonly<Record<string, number>> = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
-/** 使用者講的時刻字眼：先認模型照抄的那幾個字（要真的打過），再從期限原話裡找。 */
-export function timeWordsOf(typedTime: string, words: string): string {
-  if (typedTime !== "") return typedTime;
-  return TIME_WORD.exec(words)?.[0]?.trim() ?? (TIME_PERIOD.test(words) ? words.trim() : "");
+function hourOf(raw: string): number {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === "十") return 10;
+  if (raw.includes("十")) {
+    const [tens = "", ones = ""] = raw.split("十");
+    return (tens === "" ? 1 : (CN_DIGITS[tens] ?? 0)) * 10 + (ones === "" ? 0 : (CN_DIGITS[ones] ?? 0));
+  }
+  return CN_DIGITS[raw] ?? Number.NaN;
+}
+
+function timeMinutes(word: string): number | null {
+  const clock = /^(\d{1,2}):(\d{2})$/.exec(word.trim());
+  if (clock !== null) return Number(clock[1]) * 60 + Number(clock[2]);
+  const match = /(上午|早上|清晨|凌晨|中午|下午|傍晚|晚上|夜間|半夜)?\s*(\d{1,2}|[一二兩三四五六七八九十]{1,3})\s*(?:點|時|:|：)(?:\s*(\d{1,2})\s*分?)?/.exec(word);
+  if (match === null) return null;
+  let hour = hourOf(match[2] ?? "");
+  if (!Number.isFinite(hour)) return null;
+  const period = match[1] ?? "";
+  if (/下午|傍晚|晚上|夜間/.test(period) && hour < 12) hour += 12;
+  if (period === "中午" && hour < 11) hour += 12;
+  if ((period === "半夜" || period === "凌晨") && hour === 12) hour = 0;
+  if (hour > 23) return null;
+  const minute = Number(match[3] ?? 0);
+  return Number.isFinite(minute) && minute < 60 ? hour * 60 + minute : null;
 }
 
 /**
- * 模型只摘出日期（dueWords 沒帶時刻）時，看使用者當句期限原話附近有沒有講時刻。
- * 只在 dueWords 出現的那個小句裡找，避免把另一件事的時刻算到這一件。
+ * 票 #521：這一則有新增或改期待辦時，收集整句的時刻＋模型 dueTimeWords（使用者打過的），
+ * 去重後扣掉已寫進待辦內容與「幫我盯著」真的用掉的，剩下整則只提醒一次。
  */
-export function timeWordsInUserText(typedTime: string, words: string, userText: string): string {
-  const direct = timeWordsOf(typedTime, words);
-  if (direct !== "" || words === "") return direct;
-  const breaks = /[，,。；;！!？?\n]/;
-  let from = 0;
-  while (true) {
-    const at = userText.indexOf(words, from);
-    if (at < 0) return "";
-    let start = at;
-    while (start > 0 && !breaks.test(userText[start - 1] ?? "")) start -= 1;
-    let end = at + words.length;
-    while (end < userText.length && !breaks.test(userText[end] ?? "")) end += 1;
-    const clause = userText.slice(start, end);
-    const found = TIME_WORD.exec(clause)?.[0]?.trim() ?? TIME_PERIOD.exec(clause)?.[0] ?? "";
-    if (found !== "") return found;
-    from = at + words.length;
+export function droppedTimeWords(
+  said: string,
+  modelTimes: readonly string[],
+  todoContents: readonly string[],
+  watchTimes: readonly string[],
+): string[] {
+  const found: { word: string; start: number; end: number }[] = [];
+  for (const match of said.matchAll(ALL_TIME_WORD)) {
+    const word = match[0].trim();
+    const start = match.index ?? 0;
+    if (word !== "") found.push({ word, start, end: start + match[0].length });
   }
-}
-
-export const timeDroppedReply = (words: string): string => `待辦只記日期，「${words}」的時刻沒有記到。`;
-
-export interface FailedDueInfo {
-  /** 指到的那一件還在不在（不在或不是待辦時分不清是不是替代，整批新增都先擋下並明說）。 */
-  readonly known: boolean;
-  readonly brandIds: readonly string[];
-  readonly text: string;
-}
-
-/** 同一件事的模型改寫（例如「寄合約」寫成「寄送合約」）也算同一件。 */
-function similarWords(left: string, right: string): boolean {
-  const a = [...fold(left).replace(/[^\p{L}\p{N}]/gu, "")];
-  const b = [...fold(right).replace(/[^\p{L}\p{N}]/gu, "")];
-  if (a.length === 0 || b.length === 0) return false;
-  const counts = new Map<string, number>();
-  for (const char of a) counts.set(char, (counts.get(char) ?? 0) + 1);
-  let common = 0;
-  for (const char of b) {
-    const left = counts.get(char) ?? 0;
-    if (left > 0) {
-      common += 1;
-      counts.set(char, left - 1);
-    }
+  for (const match of said.matchAll(ALL_TIME_PERIOD)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (found.some((entry) => start < entry.end && end > entry.start)) continue;
+    found.push({ word: match[0].trim(), start, end });
   }
-  return common * 5 >= Math.min(a.length, b.length) * 3;
+  found.sort((a, b) => a.start - b.start);
+  const words = [...found.map((entry) => entry.word), ...modelTimes.map((word) => word.trim()).filter((word) => word !== "")];
+  const contents = todoContents.map((content) => fold(content));
+  const watch = new Set(watchTimes.map(timeMinutes).filter((minutes): minutes is number => minutes !== null));
+  const seen = new Set<string>();
+  return words.filter((word) => {
+    const key = fold(word);
+    if (key === "" || seen.has(key)) return false;
+    seen.add(key);
+    if (contents.some((content) => content.includes(key))) return false;
+    const minutes = timeMinutes(word);
+    return minutes === null || !watch.has(minutes);
+  });
 }
 
-/**
- * 票 #521：改期失敗時，只擋「同一品牌、同一件事的新增代替」；不同品牌或不同事情的照留。
- * 被擋下的新增要回報是哪一件，不能默默少一件。
- */
-export function splitSubstituteAdds<
-  T extends { readonly action: string; readonly brand?: { readonly brandId?: string; readonly newName?: string }; readonly text?: string },
->(actions: readonly T[], failedDues: readonly FailedDueInfo[]): { readonly kept: T[]; readonly dropped: string[] } {
-  const kept: T[] = [];
-  const dropped: string[] = [];
-  for (const action of actions) {
-    if (action.action !== "todo.add" || typeof action.text !== "string") {
-      kept.push(action);
-      continue;
-    }
-    const text = action.text;
-    const addBrand = action.brand?.brandId ?? "";
-    const substitute = failedDues.some((failed) => {
-      if (!failed.known) return true;
-      return addBrand !== "" && failed.brandIds.includes(addBrand) && similarWords(failed.text, text);
-    });
-    if (substitute) dropped.push(text);
-    else kept.push(action);
-  }
-  return { kept, dropped };
-}
+export const timeDroppedReply = (words: readonly string[]): string =>
+  `待辦只記日期，${words.map((word) => `「${word}」`).join("")}的時刻沒有記到。`;
 
 /** 要寫進待辦的字與期限；上限跟手動改內容同一個（120 字加「…」）。 */
 export function todoWords(rawText: string, dueDate: string): { readonly text: string; readonly dueDate: string | undefined } {

@@ -445,7 +445,7 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(result.body.actions?.[0]?.todoChangeDue?.todoId).toBe(second);
   });
 
-  it("已完成的那件：照實說已完成，不新增一件代替", async () => {
+  it("已完成的那件：改期沒成照實說，同一句新增照做", async () => {
     const model = scriptedModel(() => [
       finish("加好了。", {
         actions: [
@@ -469,10 +469,9 @@ describe("對話改待辦期限（票 #521）", () => {
       recent_cards: [{ kind: "CHAT_CARD_KIND_TODO", id: todoId, deal_id: deal, turns_ago: 1 }],
     });
 
-    expect(result.body.actions ?? []).toEqual([]);
+    expect(result.body.actions).toMatchObject([{ action: "todo.add", todoAdd: { text: "寄合約", brandId: who.brands[0] } }]);
     expect(result.body.reply).toContain("已完成");
     expect(result.body.reply).toContain("寄合約");
-    expect(result.body.reply).toContain("沒有另外新增");
     expect(result.body.doneReply ?? "").toBe("");
   });
 
@@ -624,14 +623,15 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(r.body.doneReply || r.body.reply).toContain("下午三點");
   });
 
-  it("找不到要改期的那件，不應改用新增", async () => {
+  it("找不到要改期的那件：只說原件沒改到，其他新增照做", async () => {
     const model = scriptedModel(() => [finish("加好了。", {actions:[
       {action:"todo.changeDue",fields:{target:"t9",dueWords:"明天",dueDate:taipeiDue(1)}},
       {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"明天",dueDate:taipeiDue(1)}}
     ]})]);
     const who = await dueAccount(model.app,"晴禾選品");
     const r = await askDue(model.app,who,"晴禾選品寄合約那件改到明天");
-    expect(r.body.actions ?? []).toEqual([]);
+    expect(r.body.actions ?? []).toMatchObject([{todoAdd:{text:"寄合約"}}]);
+    expect(r.body.reply).toContain("找不到你指的那一筆");
   });
 
   it("不同品牌真的要新增同名待辦，不能當成替代", async () => {
@@ -662,7 +662,7 @@ describe("對話改待辦期限（票 #521）", () => {
     expect(r.body.doneReply || r.body.reply || "").toContain("下午三點");
   });
 
-  it("已完成的寄合約被模型換成寄送合約也不能新增", async () => {
+  it("已完成的寄合約被模型換成寄送合約：新增照做，明說改期沒成", async () => {
     const model = scriptedModel(() => [finish("加好了。", {actions:[
       {action:"todo.changeDue",fields:{target:"t1",dueWords:"明天",dueDate:taipeiDue(1)}},
       {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄送合約",dueWords:"明天",dueDate:taipeiDue(1)}}
@@ -678,7 +678,8 @@ describe("對話改待辦期限（票 #521）", () => {
       recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
     });
     expect(r.body.reply).toContain("已完成");
-    expect(r.body.actions ?? []).toEqual([]);
+    expect(r.body.reply).toContain("寄合約");
+    expect(r.body.actions ?? []).toMatchObject([{todoAdd:{text:"寄送合約"}}]);
   });
 
   it("改期拒絕其他工作區的待辦", async () => {
@@ -694,5 +695,44 @@ describe("對話改待辦期限（票 #521）", () => {
       }});
       expect([400,403,404]).toContain(r.status);
     }
+  });
+
+  it("兩件同一時刻只說一次", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"todo.changeDue",fields:{target:"t1",dueWords:"明天",dueDate:taipeiDue(1)}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"回電",dueWords:"明天",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const deal = await dueDeal(model.app,who,who.brands[0]!);
+    const id = await dueTodo(model.app,who,deal,"寄樣品",taipeiDue(3));
+    const r = await askDue(model.app,who,"寄樣品改到明天下午三點，另外新增晴禾選品明天下午三點回電",{
+      recent_cards:[{kind:"CHAT_CARD_KIND_TODO",id,deal_id:deal,turns_ago:1}]
+    });
+    expect(r.body.actions).toHaveLength(2);
+    const shown = r.body.doneReply || r.body.reply || "";
+    expect(shown.match(/下午三點/g) ?? []).toHaveLength(1);
+  });
+
+  it("時刻已寫在待辦內容就不說", async () => {
+    const model = scriptedModel(() => [finish("記好了。", {actions:[
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"明天下午三點回電",dueWords:"明天",dueTimeWords:"下午三點",dueDate:taipeiDue(1)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"晴禾選品明天下午三點回電");
+    expect(r.body.actions).toMatchObject([{todoAdd:{text:"明天下午三點回電"}}]);
+    const shown = `${r.body.doneReply ?? ""}${r.body.reply ?? ""}${r.body.notes ?? ""}`;
+    expect(shown).not.toContain("沒有記到");
+  });
+
+  it("盯著用掉的時刻不說", async () => {
+    const model = scriptedModel(() => [finish("", {actions:[
+      {action:"watch.create",fields:{brandName:"晴禾選品",kind:"at_time",targetDate:taipeiDue(1),timeOfDay:"15:00",reminderText:"回電"}},
+      {action:"todo.add",fields:{brandName:"晴禾選品",text:"寄合約",dueWords:"後天",dueDate:taipeiDue(2)}}
+    ]})]);
+    const who = await dueAccount(model.app,"晴禾選品");
+    const r = await askDue(model.app,who,"明天下午三點提醒我回電，另外幫晴禾選品記後天寄合約");
+    expect(r.body.actions).toHaveLength(2);
+    const shown = `${r.body.doneReply ?? ""}${r.body.reply ?? ""}${r.body.notes ?? ""}`;
+    expect(shown).not.toContain("沒有記到");
   });
 });
