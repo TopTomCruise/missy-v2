@@ -12,6 +12,8 @@ internal const val DELETION_KIND_PRIVATE_CALL = "PRIVATE_CALL"
 internal const val DELETION_KIND_DRAFT = "DRAFT"
 /** 票 #535：沒有草稿、沒聽到說話的錄音；雲端沿用草稿刪除路由清暫存。 */
 internal const val DELETION_KIND_SILENT = "SILENT"
+/** 票 #547：65 秒以內停止的錄音；未曾上傳，只在本機清原音與資料列，不送雲端刪除。 */
+internal const val DELETION_KIND_SHORT = "SHORT"
 
 /** 一份還要叫雲端刪掉的草稿；[deletionId] 重送都一樣。 */
 data class PrivateCloudDeletion(
@@ -26,7 +28,7 @@ data class PrivateCloudDeletion(
 
 private const val CLOUD_DELETION_NOT_SENT = 0L
 private const val CLOUD_DELETION_UNKNOWN = 1L
-private const val CLOUD_DELETION_CONFIRMED = 2L
+internal const val CLOUD_DELETION_CONFIRMED = 2L
 private const val REVOKE_DELETION_PREFIX = "private_deletion_revoke:"
 
 /** 雲端給「更新狀況」新增待辦的識別格式（`todo_<建議>_update_<序號>`）。 */
@@ -53,7 +55,7 @@ class PrivateCloudDeletions internal constructor(
     fun pending(): List<PrivateCloudDeletion> {
         val undoable = undoableDraftIds()
         return q.selectUnconfirmedDeletedDrafts().executeAsList()
-            .filter { it.draft_id !in undoable }
+            .filter { it.draft_id !in undoable && it.deletion_kind != DELETION_KIND_SHORT }
             .map {
                 PrivateCloudDeletion(
                     draftId = it.draft_id,
@@ -122,7 +124,11 @@ class PrivateCloudDeletions internal constructor(
         if (markers.isEmpty()) return snapshot
         val draftIds = markers.mapTo(HashSet()) { it.draft_id }
         val draftOnlyIds = markers
-            .filter { it.deletion_kind == DELETION_KIND_DRAFT || it.deletion_kind == DELETION_KIND_SILENT }
+            .filter {
+                it.deletion_kind == DELETION_KIND_DRAFT ||
+                    it.deletion_kind == DELETION_KIND_SILENT ||
+                    it.deletion_kind == DELETION_KIND_SHORT
+            }
             .mapTo(HashSet()) { it.draft_id }
         val legacyDraftIds = draftIds - draftOnlyIds
         val ids = markers.flatMapTo(HashSet()) { it.identifiers.split('\n') }.apply { remove("") }

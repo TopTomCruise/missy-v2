@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.state.discardShortRecording
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.todoAction
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
@@ -396,6 +397,36 @@ class T1JourneyTest {
         waitForText("會後草稿好了")
         compose.onNodeWithTag("draft-card:${journey.draft.draftId}").performScrollTo().performClick()
         waitForText("客戶痛點明確")
+    }
+
+    @Test
+    fun shortRecordingStopReturnsHomeWithUndoSnackbarAndRestoreWorks() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            androidx.work.Configuration.Builder()
+                .setExecutor(androidx.work.testing.SynchronousExecutor())
+                .setTaskExecutor(androidx.work.testing.SynchronousExecutor())
+                .build(),
+        )
+        val id = journey.draft.recordingId
+        val presenter = journey.startShortRecordingOnScreen(elapsedMs = 1_200L)
+        compose.setContent { MissyTheme { T1App(presenter) } }
+
+        waitForText("錄音中")
+        stopRecordingFromUi()
+
+        assertEquals("短錄音停止後應直接回首頁，不進處理頁", T1Screen.Home, presenter.ui.value.screen)
+        journey.discardShortRecordingAndEnd(id)
+
+        waitForText("不到 65 秒，沒有留下")
+        compose.onNode(hasText("復原") and hasClickAction()).assertExists()
+        assertEquals("短錄音不得上傳", 0, journey.api.uploads.size)
+        assertEquals("短錄音停止後仍在首頁", T1Screen.Home, presenter.ui.value.screen)
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+
+        waitForText("已復原這筆錄音")
+        assertFalse("復原後刪除記號要移除", journey.vault.isRecordingDraftDeleted(id))
     }
 
     /**
@@ -4271,6 +4302,65 @@ class T1JourneyTest {
                 ),
             )
             return newPresenter()
+        }
+
+        fun startShortRecordingOnScreen(elapsedMs: Long): T1Presenter {
+            api.draft = draft
+            api.uploadResponse = uploadResponse(draft)
+            vault.saveSession(
+                Recording_session(
+                    recording_id = draft.recordingId,
+                    workspace_id = draft.workspaceId,
+                    device_id = "device_e2e",
+                    meeting_id = "",
+                    brand_id = "",
+                    started_at = clock.nowMs() - elapsedMs,
+                    ended_at = null,
+                    duration_ms = 0L,
+                    segment_count = 1L,
+                    consent_version = 0L,
+                    audio_expires_at = clock.nowMs() + 7L * 24 * 60 * 60_000,
+                    transcript_expires_at = clock.nowMs() + 30L * 24 * 60 * 60_000,
+                    interrupted_at = null,
+                ),
+            )
+            vault.saveSegment(
+                Recording_segment(
+                    recording_id = draft.recordingId,
+                    idx = 0L,
+                    start_ms = 0L,
+                    end_ms = elapsedMs,
+                    file_path = audio.absolutePath,
+                    local_digest = draft.summary.pointsList.first().sourceRef.localDigest,
+                    state = ProcessingCoordinator.PHASE_LOCAL,
+                    attempts = 0L,
+                    failure = null,
+                    transcribed_at = null,
+                    audio_removed = 0L,
+                ),
+            )
+            RecorderState.capturing = true
+            RecordingRuntime.begin(draft.recordingId)
+            RecordingRuntime.publish(
+                RecordingRuntime.Live(
+                    recordingId = draft.recordingId,
+                    workspaceId = draft.workspaceId,
+                    startedAtMs = clock.nowMs() - elapsedMs,
+                    elapsedMs = elapsedMs,
+                    segmentsSaved = 1,
+                    silencedSinceMs = null,
+                    levels = listOf(0.2f, 0.5f, 0.8f),
+                    autoStopAtMs = clock.nowMs() + 3 * 60 * 60_000,
+                ),
+            )
+            return newPresenter()
+        }
+
+        fun discardShortRecordingAndEnd(recordingId: String) {
+            RecorderState.capturing = false
+            val discarded = checkNotNull(repository.discardShortRecording(recordingId))
+            RecordingRuntime.reportShortDiscarded(discarded)
+            RecordingRuntime.end(recordingId)
         }
 
         fun finishRecordingAndProcess() {

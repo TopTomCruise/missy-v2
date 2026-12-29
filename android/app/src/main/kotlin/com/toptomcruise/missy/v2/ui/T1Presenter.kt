@@ -58,12 +58,10 @@ import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.DRAFT_DELETE_UNDO_PREFIX
-import com.toptomcruise.missy.v2.data.state.SILENT_RECORDING_DELETE_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.deleteDraft
 import com.toptomcruise.missy.v2.data.state.deleteDraftPrompt
 import com.toptomcruise.missy.v2.data.state.deleteSilentRecording
 import com.toptomcruise.missy.v2.data.state.restoreDraftDeletion
-import com.toptomcruise.missy.v2.data.state.restoreSilentRecordingDeletion
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -514,26 +512,16 @@ class T1Presenter(
         bound = subscriptions
         val jobs = scope + subscriptions
         boundScope = CoroutineScope(scope.coroutineContext + subscriptions)
-        source.recording.onEach {
-            if (it != null || recording != null) startingRecording = false
-            recording = it
-            when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
-                RecordingNavigationEvent.EnterRecording -> {
-                    if (_ui.value.screen == T1Screen.Home) {
-                        contactEditor.runAfterGuard {
-                            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) }
-                        }
-                    }
-                }
-                is RecordingNavigationEvent.ProcessEnded -> {
-                    contactEditor.runAfterGuard {
-                        showProcessing(event.recordingId)
-                    }
-                }
-                null -> Unit
-            }
-            rebuild()
-        }.launchIn(jobs)
+        bindRecordingEvents(
+            source = source,
+            scope = jobs,
+            navigation = { recordingNavigation },
+            currentScreen = { _ui.value.screen },
+            onRecording = { if (it != null || recording != null) startingRecording = false; recording = it; rebuild() },
+            onEnterRecording = { contactEditor.runAfterGuard { turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Recording) } } },
+            onProcessEnded = { id -> contactEditor.runAfterGuard { showProcessing(id) } },
+            onShortDiscarded = { id, token -> goHomeAfterShortRecording(id); token?.let { noticeWithUndo(SHORT_RECORDING_DISCARDED_MESSAGE, it) } },
+        )
         source.recordingError.onEach {
             if (it != null) startingRecording = false
             rebuild()
@@ -1078,11 +1066,18 @@ class T1Presenter(
     }
 
     override fun stopRecording() {
-        val id = recording?.recordingId
-        startingRecording = false
-        recordingNavigation.onUserStop(id)
+        val current = recording; val id = current?.recordingId
+        startingRecording = false; recordingNavigation.onUserStop(id)
+        val likelyShort = isLikelyShortRecording(repository, current)
         repository?.stopRecording()
-        showProcessing(id)
+        if (likelyShort) goHomeAfterShortRecording(id) else showProcessing(id)
+    }
+
+    private fun goHomeAfterShortRecording(recordingId: String?) {
+        if (shouldGoHomeAfterShortRecording(_ui.value.screen, recordingId, processingId.value)) {
+            if (recordingId != null && processingId.value == recordingId) { processing = null; processingId.value = null }
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null) }; rebuild()
+        } else if (_ui.value.sheet?.kind == SheetKind.StopConfirm) { _ui.value = _ui.value.copy(sheet = null); rebuild() }
     }
 
     override fun extendRecording() {
@@ -3370,10 +3365,10 @@ class T1Presenter(
             if (restored) notice("已復原草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
-        if (clientMutationId.startsWith(SILENT_RECORDING_DELETE_UNDO_PREFIX)) {
-            val restored = repository?.restoreSilentRecordingDeletion(clientMutationId) == true
-            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) { noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null) }
-            if (restored) notice("已復原這筆錄音") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+        if (isRecordingDeletionUndo(clientMutationId)) {
+            val ok = restoreRecordingDeletion(repository, clientMutationId)
+            clearUndoNotice(clientMutationId)
+            notice(if (ok) "已復原這筆錄音" else "沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
