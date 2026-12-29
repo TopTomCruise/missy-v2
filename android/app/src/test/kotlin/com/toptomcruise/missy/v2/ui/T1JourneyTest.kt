@@ -45,6 +45,7 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
@@ -1961,6 +1962,9 @@ class T1JourneyTest {
         journey.saveDraft(neverAskDraft)
         rebuildTo(DraftTab.Summary)
         waitForText("不再問")
+        // 已經處理過的不擋在重點前面。
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue("已處理的待查應在重點下面", top("已處理的待查") > top("重點"))
         compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithTag("pending-action:TEXT:$id").assertExists()
     }

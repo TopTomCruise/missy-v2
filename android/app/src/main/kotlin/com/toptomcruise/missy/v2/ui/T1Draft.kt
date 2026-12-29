@@ -925,7 +925,11 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
             shownPendingIds = summaryPendingIds + visibleUnlinkedPending.map { it.id }.toSet(),
         )
     }
-    DraftUnlinkedPendingSection(ui, draft, session, actions, visibleUnlinkedPending)
+    // 打開前就處理過的放在重點下面，不擋住內容；這次打開才答的留在原位，不會跳走。
+    val (settledPending, activePending) = visibleUnlinkedPending.partition {
+        it.status != PendingStatus.PENDING_STATUS_OPEN && it.id !in session.seenOpenPendingIds
+    }
+    DraftUnlinkedPendingSection("待查", ui, draft, session, actions, activePending)
     SectionLabel("重點")
     Column(
         Modifier
@@ -951,6 +955,7 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
             }
         }
     }
+    DraftUnlinkedPendingSection("已處理的待查", ui, draft, session, actions, settledPending)
     draft.summary.suggestion?.let { suggestion ->
         Spacer(Modifier.height(MissySpacing.x16))
         Column(

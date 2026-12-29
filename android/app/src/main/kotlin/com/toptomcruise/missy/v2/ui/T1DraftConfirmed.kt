@@ -240,6 +240,7 @@ private fun ConfirmedFacetCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DraftUnlinkedPendingSection(
+    title: String,
     ui: T1Ui,
     draft: DraftView,
     session: DraftSession,
@@ -254,12 +255,7 @@ internal fun DraftUnlinkedPendingSection(
             offlineFlash = false
         }
     }
-    val hasActive = pendingList.any { pending ->
-        pending.status == PendingStatus.PENDING_STATUS_OPEN ||
-            pending.id in session.seenOpenPendingIds ||
-            draft.pendingSync[pending.id]?.state?.let { it != MutationSyncStateUi.SYNCED } == true
-    }
-    SectionLabel(if (hasActive) "待查" else "已處理的待查")
+    SectionLabel(title)
     pendingList.forEach { pending ->
         val facet = draft.framework.facets.firstOrNull { it.pendingId == pending.id }
         val titleLabel = facet?.label?.trim()?.ifEmpty { null }
