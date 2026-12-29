@@ -14,18 +14,20 @@ enum DraftAutoActionKind {
   DRAFT_AUTO_ACTION_KIND_PROGRESS = 3;
   DRAFT_AUTO_ACTION_KIND_STAGE = 4;
   DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;
+  DRAFT_AUTO_ACTION_KIND_CREATE_BRAND = 6; // 票 #510：Missy 直接新建品牌（item_id 為 brand_id，value.text 為目前或初始名稱）
+  DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7; // 票 #510：Missy 直接新建商機（deal_id 為商機 id，item_id 為所屬 brand_id，value.text 為目前或初始名稱）
 }
 
 message DraftAutoAction {
   DraftAutoActionKind kind = 1;
   string draft_id = 2;
-  string item_id = 3; // 推進項目代號；其他種類留空
+  string item_id = 3; // 推進項目代號；新建品牌／商機時為 brand_id；其他種類留空
   string quote = 4; // 空＝原文已刪或過期
   google.protobuf.Timestamp occurred_at = 5;
   DraftAutoState state = 6;
   string deal_id = 7;
   oneof value {
-    string text = 8; // 預期成交日 YYYY-MM-DD
+    string text = 8; // 預期成交日 YYYY-MM-DD，或新建品牌／商機名稱
     DealTermValue term = 9; // 推進清單條件類
     int32 stage = 10; // DealStage 的數字；避免與 deal.proto 循環引用
     bool done = 11; // 推進清單勾選類

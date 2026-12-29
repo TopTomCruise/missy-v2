@@ -51,6 +51,8 @@ private static final long serialVersionUID = 0L;
     terminologySuggestions_ = java.util.Collections.emptyList();
     autoAssignmentState_ = 0;
     autoActions_ = java.util.Collections.emptyList();
+    similarBrands_ = java.util.Collections.emptyList();
+    similarDeals_ = java.util.Collections.emptyList();
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -1152,6 +1154,128 @@ private static final long serialVersionUID = 0L;
     return autoActions_.get(index);
   }
 
+  public static final int SIMILAR_BRANDS_FIELD_NUMBER = 31;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> similarBrands_;
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> getSimilarBrandsList() {
+    return similarBrands_;
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+      getSimilarBrandsOrBuilderList() {
+    return similarBrands_;
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  @java.lang.Override
+  public int getSimilarBrandsCount() {
+    return similarBrands_.size();
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarBrands(int index) {
+    return similarBrands_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有品牌候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarBrandsOrBuilder(
+      int index) {
+    return similarBrands_.get(index);
+  }
+
+  public static final int SIMILAR_DEALS_FIELD_NUMBER = 32;
+  @SuppressWarnings("serial")
+  private java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> similarDeals_;
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> getSimilarDealsList() {
+    return similarDeals_;
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+      getSimilarDealsOrBuilderList() {
+    return similarDeals_;
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  @java.lang.Override
+  public int getSimilarDealsCount() {
+    return similarDeals_.size();
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarDeals(int index) {
+    return similarDeals_.get(index);
+  }
+  /**
+   * <pre>
+   * 票 #510：名稱相近的既有商機候選（不自動建立）
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarDealsOrBuilder(
+      int index) {
+    return similarDeals_.get(index);
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -1255,6 +1379,12 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < autoActions_.size(); i++) {
       output.writeMessage(30, autoActions_.get(i));
+    }
+    for (int i = 0; i < similarBrands_.size(); i++) {
+      output.writeMessage(31, similarBrands_.get(i));
+    }
+    for (int i = 0; i < similarDeals_.size(); i++) {
+      output.writeMessage(32, similarDeals_.get(i));
     }
     getUnknownFields().writeTo(output);
   }
@@ -1376,6 +1506,14 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(30, autoActions_.get(i));
     }
+    for (int i = 0; i < similarBrands_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(31, similarBrands_.get(i));
+    }
+    for (int i = 0; i < similarDeals_.size(); i++) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(32, similarDeals_.get(i));
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -1460,6 +1598,10 @@ private static final long serialVersionUID = 0L;
         != other.getAutoActionsEnabled()) return false;
     if (!getAutoActionsList()
         .equals(other.getAutoActionsList())) return false;
+    if (!getSimilarBrandsList()
+        .equals(other.getSimilarBrandsList())) return false;
+    if (!getSimilarDealsList()
+        .equals(other.getSimilarDealsList())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1558,6 +1700,14 @@ private static final long serialVersionUID = 0L;
     if (getAutoActionsCount() > 0) {
       hash = (37 * hash) + AUTO_ACTIONS_FIELD_NUMBER;
       hash = (53 * hash) + getAutoActionsList().hashCode();
+    }
+    if (getSimilarBrandsCount() > 0) {
+      hash = (37 * hash) + SIMILAR_BRANDS_FIELD_NUMBER;
+      hash = (53 * hash) + getSimilarBrandsList().hashCode();
+    }
+    if (getSimilarDealsCount() > 0) {
+      hash = (37 * hash) + SIMILAR_DEALS_FIELD_NUMBER;
+      hash = (53 * hash) + getSimilarDealsList().hashCode();
     }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
@@ -1702,6 +1852,8 @@ private static final long serialVersionUID = 0L;
         internalGetTerminologySuggestionsFieldBuilder();
         internalGetOccurredAtFieldBuilder();
         internalGetAutoActionsFieldBuilder();
+        internalGetSimilarBrandsFieldBuilder();
+        internalGetSimilarDealsFieldBuilder();
       }
     }
     @java.lang.Override
@@ -1806,6 +1958,20 @@ private static final long serialVersionUID = 0L;
         autoActionsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x20000000);
+      if (similarBrandsBuilder_ == null) {
+        similarBrands_ = java.util.Collections.emptyList();
+      } else {
+        similarBrands_ = null;
+        similarBrandsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x40000000);
+      if (similarDealsBuilder_ == null) {
+        similarDeals_ = java.util.Collections.emptyList();
+      } else {
+        similarDeals_ = null;
+        similarDealsBuilder_.clear();
+      }
+      bitField0_ = (bitField0_ & ~0x80000000);
       return this;
     }
 
@@ -1910,6 +2076,24 @@ private static final long serialVersionUID = 0L;
         result.autoActions_ = autoActions_;
       } else {
         result.autoActions_ = autoActionsBuilder_.build();
+      }
+      if (similarBrandsBuilder_ == null) {
+        if (((bitField0_ & 0x40000000) != 0)) {
+          similarBrands_ = java.util.Collections.unmodifiableList(similarBrands_);
+          bitField0_ = (bitField0_ & ~0x40000000);
+        }
+        result.similarBrands_ = similarBrands_;
+      } else {
+        result.similarBrands_ = similarBrandsBuilder_.build();
+      }
+      if (similarDealsBuilder_ == null) {
+        if (((bitField0_ & 0x80000000) != 0)) {
+          similarDeals_ = java.util.Collections.unmodifiableList(similarDeals_);
+          bitField0_ = (bitField0_ & ~0x80000000);
+        }
+        result.similarDeals_ = similarDeals_;
+      } else {
+        result.similarDeals_ = similarDealsBuilder_.build();
       }
     }
 
@@ -2304,6 +2488,58 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (similarBrandsBuilder_ == null) {
+        if (!other.similarBrands_.isEmpty()) {
+          if (similarBrands_.isEmpty()) {
+            similarBrands_ = other.similarBrands_;
+            bitField0_ = (bitField0_ & ~0x40000000);
+          } else {
+            ensureSimilarBrandsIsMutable();
+            similarBrands_.addAll(other.similarBrands_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.similarBrands_.isEmpty()) {
+          if (similarBrandsBuilder_.isEmpty()) {
+            similarBrandsBuilder_.dispose();
+            similarBrandsBuilder_ = null;
+            similarBrands_ = other.similarBrands_;
+            bitField0_ = (bitField0_ & ~0x40000000);
+            similarBrandsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetSimilarBrandsFieldBuilder() : null;
+          } else {
+            similarBrandsBuilder_.addAllMessages(other.similarBrands_);
+          }
+        }
+      }
+      if (similarDealsBuilder_ == null) {
+        if (!other.similarDeals_.isEmpty()) {
+          if (similarDeals_.isEmpty()) {
+            similarDeals_ = other.similarDeals_;
+            bitField0_ = (bitField0_ & ~0x80000000);
+          } else {
+            ensureSimilarDealsIsMutable();
+            similarDeals_.addAll(other.similarDeals_);
+          }
+          onChanged();
+        }
+      } else {
+        if (!other.similarDeals_.isEmpty()) {
+          if (similarDealsBuilder_.isEmpty()) {
+            similarDealsBuilder_.dispose();
+            similarDealsBuilder_ = null;
+            similarDeals_ = other.similarDeals_;
+            bitField0_ = (bitField0_ & ~0x80000000);
+            similarDealsBuilder_ = 
+              com.google.protobuf.GeneratedMessage.alwaysUseFieldBuilders ?
+                 internalGetSimilarDealsFieldBuilder() : null;
+          } else {
+            similarDealsBuilder_.addAllMessages(other.similarDeals_);
+          }
+        }
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -2554,6 +2790,32 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 242
+            case 250: {
+              com.toptomcruise.missy.v2.DraftSimilarCandidate m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DraftSimilarCandidate.parser(),
+                      extensionRegistry);
+              if (similarBrandsBuilder_ == null) {
+                ensureSimilarBrandsIsMutable();
+                similarBrands_.add(m);
+              } else {
+                similarBrandsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 250
+            case 258: {
+              com.toptomcruise.missy.v2.DraftSimilarCandidate m =
+                  input.readMessage(
+                      com.toptomcruise.missy.v2.DraftSimilarCandidate.parser(),
+                      extensionRegistry);
+              if (similarDealsBuilder_ == null) {
+                ensureSimilarDealsIsMutable();
+                similarDeals_.add(m);
+              } else {
+                similarDealsBuilder_.addMessage(m);
+              }
+              break;
+            } // case 258
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -6557,6 +6819,630 @@ private static final long serialVersionUID = 0L;
         autoActions_ = null;
       }
       return autoActionsBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> similarBrands_ =
+      java.util.Collections.emptyList();
+    private void ensureSimilarBrandsIsMutable() {
+      if (!((bitField0_ & 0x40000000) != 0)) {
+        similarBrands_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DraftSimilarCandidate>(similarBrands_);
+        bitField0_ |= 0x40000000;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> similarBrandsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> getSimilarBrandsList() {
+      if (similarBrandsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(similarBrands_);
+      } else {
+        return similarBrandsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public int getSimilarBrandsCount() {
+      if (similarBrandsBuilder_ == null) {
+        return similarBrands_.size();
+      } else {
+        return similarBrandsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarBrands(int index) {
+      if (similarBrandsBuilder_ == null) {
+        return similarBrands_.get(index);
+      } else {
+        return similarBrandsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder setSimilarBrands(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarBrandsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.set(index, value);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder setSimilarBrands(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarBrandsBuilder_ == null) {
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        similarBrandsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder addSimilarBrands(com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarBrandsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.add(value);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder addSimilarBrands(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarBrandsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.add(index, value);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder addSimilarBrands(
+        com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarBrandsBuilder_ == null) {
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.add(builderForValue.build());
+        onChanged();
+      } else {
+        similarBrandsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder addSimilarBrands(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarBrandsBuilder_ == null) {
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        similarBrandsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder addAllSimilarBrands(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DraftSimilarCandidate> values) {
+      if (similarBrandsBuilder_ == null) {
+        ensureSimilarBrandsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, similarBrands_);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder clearSimilarBrands() {
+      if (similarBrandsBuilder_ == null) {
+        similarBrands_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x40000000);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public Builder removeSimilarBrands(int index) {
+      if (similarBrandsBuilder_ == null) {
+        ensureSimilarBrandsIsMutable();
+        similarBrands_.remove(index);
+        onChanged();
+      } else {
+        similarBrandsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder getSimilarBrandsBuilder(
+        int index) {
+      return internalGetSimilarBrandsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarBrandsOrBuilder(
+        int index) {
+      if (similarBrandsBuilder_ == null) {
+        return similarBrands_.get(index);  } else {
+        return similarBrandsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+         getSimilarBrandsOrBuilderList() {
+      if (similarBrandsBuilder_ != null) {
+        return similarBrandsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(similarBrands_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder addSimilarBrandsBuilder() {
+      return internalGetSimilarBrandsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DraftSimilarCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder addSimilarBrandsBuilder(
+        int index) {
+      return internalGetSimilarBrandsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DraftSimilarCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder> 
+         getSimilarBrandsBuilderList() {
+      return internalGetSimilarBrandsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+        internalGetSimilarBrandsFieldBuilder() {
+      if (similarBrandsBuilder_ == null) {
+        similarBrandsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder>(
+                similarBrands_,
+                ((bitField0_ & 0x40000000) != 0),
+                getParentForChildren(),
+                isClean());
+        similarBrands_ = null;
+      }
+      return similarBrandsBuilder_;
+    }
+
+    private java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> similarDeals_ =
+      java.util.Collections.emptyList();
+    private void ensureSimilarDealsIsMutable() {
+      if (!((bitField0_ & 0x80000000) != 0)) {
+        similarDeals_ = new java.util.ArrayList<com.toptomcruise.missy.v2.DraftSimilarCandidate>(similarDeals_);
+        bitField0_ |= 0x80000000;
+       }
+    }
+
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> similarDealsBuilder_;
+
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate> getSimilarDealsList() {
+      if (similarDealsBuilder_ == null) {
+        return java.util.Collections.unmodifiableList(similarDeals_);
+      } else {
+        return similarDealsBuilder_.getMessageList();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public int getSimilarDealsCount() {
+      if (similarDealsBuilder_ == null) {
+        return similarDeals_.size();
+      } else {
+        return similarDealsBuilder_.getCount();
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate getSimilarDeals(int index) {
+      if (similarDealsBuilder_ == null) {
+        return similarDeals_.get(index);
+      } else {
+        return similarDealsBuilder_.getMessage(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder setSimilarDeals(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarDealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarDealsIsMutable();
+        similarDeals_.set(index, value);
+        onChanged();
+      } else {
+        similarDealsBuilder_.setMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder setSimilarDeals(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarDealsBuilder_ == null) {
+        ensureSimilarDealsIsMutable();
+        similarDeals_.set(index, builderForValue.build());
+        onChanged();
+      } else {
+        similarDealsBuilder_.setMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder addSimilarDeals(com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarDealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarDealsIsMutable();
+        similarDeals_.add(value);
+        onChanged();
+      } else {
+        similarDealsBuilder_.addMessage(value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder addSimilarDeals(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate value) {
+      if (similarDealsBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        ensureSimilarDealsIsMutable();
+        similarDeals_.add(index, value);
+        onChanged();
+      } else {
+        similarDealsBuilder_.addMessage(index, value);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder addSimilarDeals(
+        com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarDealsBuilder_ == null) {
+        ensureSimilarDealsIsMutable();
+        similarDeals_.add(builderForValue.build());
+        onChanged();
+      } else {
+        similarDealsBuilder_.addMessage(builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder addSimilarDeals(
+        int index, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder builderForValue) {
+      if (similarDealsBuilder_ == null) {
+        ensureSimilarDealsIsMutable();
+        similarDeals_.add(index, builderForValue.build());
+        onChanged();
+      } else {
+        similarDealsBuilder_.addMessage(index, builderForValue.build());
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder addAllSimilarDeals(
+        java.lang.Iterable<? extends com.toptomcruise.missy.v2.DraftSimilarCandidate> values) {
+      if (similarDealsBuilder_ == null) {
+        ensureSimilarDealsIsMutable();
+        com.google.protobuf.AbstractMessageLite.Builder.addAll(
+            values, similarDeals_);
+        onChanged();
+      } else {
+        similarDealsBuilder_.addAllMessages(values);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder clearSimilarDeals() {
+      if (similarDealsBuilder_ == null) {
+        similarDeals_ = java.util.Collections.emptyList();
+        bitField0_ = (bitField0_ & ~0x80000000);
+        onChanged();
+      } else {
+        similarDealsBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public Builder removeSimilarDeals(int index) {
+      if (similarDealsBuilder_ == null) {
+        ensureSimilarDealsIsMutable();
+        similarDeals_.remove(index);
+        onChanged();
+      } else {
+        similarDealsBuilder_.remove(index);
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder getSimilarDealsBuilder(
+        int index) {
+      return internalGetSimilarDealsFieldBuilder().getBuilder(index);
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder getSimilarDealsOrBuilder(
+        int index) {
+      if (similarDealsBuilder_ == null) {
+        return similarDeals_.get(index);  } else {
+        return similarDealsBuilder_.getMessageOrBuilder(index);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public java.util.List<? extends com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+         getSimilarDealsOrBuilderList() {
+      if (similarDealsBuilder_ != null) {
+        return similarDealsBuilder_.getMessageOrBuilderList();
+      } else {
+        return java.util.Collections.unmodifiableList(similarDeals_);
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder addSimilarDealsBuilder() {
+      return internalGetSimilarDealsFieldBuilder().addBuilder(
+          com.toptomcruise.missy.v2.DraftSimilarCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder addSimilarDealsBuilder(
+        int index) {
+      return internalGetSimilarDealsFieldBuilder().addBuilder(
+          index, com.toptomcruise.missy.v2.DraftSimilarCandidate.getDefaultInstance());
+    }
+    /**
+     * <pre>
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * </pre>
+     *
+     * <code>repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];</code>
+     */
+    public java.util.List<com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder> 
+         getSimilarDealsBuilderList() {
+      return internalGetSimilarDealsFieldBuilder().getBuilderList();
+    }
+    private com.google.protobuf.RepeatedFieldBuilder<
+        com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder> 
+        internalGetSimilarDealsFieldBuilder() {
+      if (similarDealsBuilder_ == null) {
+        similarDealsBuilder_ = new com.google.protobuf.RepeatedFieldBuilder<
+            com.toptomcruise.missy.v2.DraftSimilarCandidate, com.toptomcruise.missy.v2.DraftSimilarCandidate.Builder, com.toptomcruise.missy.v2.DraftSimilarCandidateOrBuilder>(
+                similarDeals_,
+                ((bitField0_ & 0x80000000) != 0),
+                getParentForChildren(),
+                isClean());
+        similarDeals_ = null;
+      }
+      return similarDealsBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

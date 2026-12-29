@@ -39,6 +39,22 @@ public enum DraftAutoActionKind
    * <code>DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;</code>
    */
   DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE(5),
+  /**
+   * <pre>
+   * 票 #510：Missy 直接新建品牌（item_id 為 brand_id，value.text 為目前或初始名稱）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CREATE_BRAND = 6;</code>
+   */
+  DRAFT_AUTO_ACTION_KIND_CREATE_BRAND(6),
+  /**
+   * <pre>
+   * 票 #510：Missy 直接新建商機（deal_id 為商機 id，item_id 為所屬 brand_id，value.text 為目前或初始名稱）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7;</code>
+   */
+  DRAFT_AUTO_ACTION_KIND_CREATE_DEAL(7),
   UNRECOGNIZED(-1),
   ;
 
@@ -75,6 +91,22 @@ public enum DraftAutoActionKind
    * <code>DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;</code>
    */
   public static final int DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE_VALUE = 5;
+  /**
+   * <pre>
+   * 票 #510：Missy 直接新建品牌（item_id 為 brand_id，value.text 為目前或初始名稱）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CREATE_BRAND = 6;</code>
+   */
+  public static final int DRAFT_AUTO_ACTION_KIND_CREATE_BRAND_VALUE = 6;
+  /**
+   * <pre>
+   * 票 #510：Missy 直接新建商機（deal_id 為商機 id，item_id 為所屬 brand_id，value.text 為目前或初始名稱）
+   * </pre>
+   *
+   * <code>DRAFT_AUTO_ACTION_KIND_CREATE_DEAL = 7;</code>
+   */
+  public static final int DRAFT_AUTO_ACTION_KIND_CREATE_DEAL_VALUE = 7;
 
 
   public final int getNumber() {
@@ -107,6 +139,8 @@ public enum DraftAutoActionKind
       case 3: return DRAFT_AUTO_ACTION_KIND_PROGRESS;
       case 4: return DRAFT_AUTO_ACTION_KIND_STAGE;
       case 5: return DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE;
+      case 6: return DRAFT_AUTO_ACTION_KIND_CREATE_BRAND;
+      case 7: return DRAFT_AUTO_ACTION_KIND_CREATE_DEAL;
       default: return null;
     }
   }

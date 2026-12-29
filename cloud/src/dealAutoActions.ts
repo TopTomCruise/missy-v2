@@ -12,6 +12,7 @@ import { closeVisibility } from "./dealExpectedClose";
 import { projectProgress, type AutoState } from "./dealAutoFacts";
 import { loadProgressItems, storedTermValue } from "./dealProgressCandidates";
 import { draftStageActionState } from "./dealStageAuto";
+import { autoEntityActions } from "./entityAutoSql";
 import type { SqlExecutor } from "./migrations";
 import { maybeText, num } from "./rows";
 
@@ -113,11 +114,12 @@ function stageAction(sql: SqlExecutor, draftId: string, dealId: string | null, n
   ];
 }
 
-/** 一份草稿的自動項目（推進、階段、預期成交日）。 */
+/** 一份草稿的自動項目（新建品牌／商機、推進、階段、預期成交日）。 */
 export function draftAutoActions(sql: SqlExecutor, draftId: string, nowIso = new Date().toISOString()): DraftAutoAction[] {
   const draft = sql.exec("SELECT deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
   const dealId = draft === undefined ? null : maybeText(draft, "deal_id");
   return [
+    ...autoEntityActions(sql, draftId),
     ...progressActions(sql, draftId, dealId, nowIso),
     ...stageAction(sql, draftId, dealId, nowIso),
     ...closeAction(sql, draftId, dealId, nowIso),

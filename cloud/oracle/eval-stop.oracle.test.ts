@@ -482,3 +482,33 @@ describe("所有評測腳本遇 402／429／到上限立刻停（假上游）", 
     },
   );
 });
+
+/**
+ * 票 #510：新客戶／新商機評測走正式草稿 client，一題本來就同時送兩份，
+ * 所以 402／429 時最多是已經在路上的兩個請求；之後一個都不能再送。
+ */
+describe("brandDealAutoEval：走正式草稿路徑的停機守門（假上游）", () => {
+  const spec: ScriptSpec = { name: "brandDealAutoEval", file: "brandDealAutoEval.mjs", kind: "llm", extraArgs: () => [] };
+
+  it("沒給 --max-requests 拒絕開跑（0 請求）", async () => {
+    const result = await runScript(spec, { mode: "ok", provider: "commandcode" });
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("--max-requests");
+    expect(result.requests).toHaveLength(0);
+  });
+
+  it.each(["402", "429"] as const)("收到 %s：只有已在路上的兩份，其餘題目寫「未測」", async (mode) => {
+    const result = await runScript(spec, { mode, provider: "commandcode", maxRequests: 20 });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.requests.length).toBeGreaterThanOrEqual(1);
+    expect(result.requests.length).toBeLessThanOrEqual(2);
+    expect(result.stdout.match(/\| 未測 \|$/gm)?.length).toBe(25);
+  });
+
+  it("達到請求次數上限就不再送出", async () => {
+    const result = await runScript(spec, { mode: "invalid_json", provider: "commandcode", maxRequests: 3 });
+    expect(result.requests).toHaveLength(3);
+    expect(result.stdout).toContain("未測");
+    expect(result.stdout).toContain("request_limit_reached");
+  });
+});
