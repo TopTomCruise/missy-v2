@@ -912,7 +912,12 @@ class MissyRepository(
 
     fun assignDraftToDealAcrossBrands(draftId: String, brandId: String, dealId: String): String? {
         if (!connectivity.isOnlineNow()) return null
-        return deals?.startCrossBrand(draftId, brandId, dealId)
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
+        val id = deals?.startCrossBrand(draftId, brandId, dealId, allowSameBrand = match != null) ?: return null
+        if (match != null && match.chosenBrandId != null && match.chosenBrandId != brandId) {
+            vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId)); bumpCallMatch()
+        }
+        return id
     }
 
     /**
@@ -1718,7 +1723,7 @@ class MissyRepository(
         // 跨品牌選案只存在記憶體：4 秒內收掉，或送出後送反向指令。
         val cross = deals?.crossBrandActionById(clientMutationId)
         if (deals?.undoCrossBrand(clientMutationId) == true) {
-            if (cross != null) clearCallMatchChoiceFor(cross)
+            if (cross != null && deals.crossBrandAction(cross.draftId) == null) clearCallMatchChoiceFor(cross)
             return true
         }
         if (deals?.brief?.undo(clientMutationId) == true || deals?.opportunities?.undo(clientMutationId) == true) return true
@@ -2543,6 +2548,7 @@ class MissyRepository(
             brandRetryId = cross?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
             brandRejection = cross?.takeIf { it.phase == CrossBrandPhase.FAILED }?.rejection,
             brandError = cross?.takeIf { it.newBrand && it.phase == CrossBrandPhase.FAILED }?.failureMessage,
+            pendingBrandId = cross?.takeIf { !it.newBrand && it.phase != CrossBrandPhase.APPLIED }?.targetBrandId, pendingBrandName = cross?.takeIf { it.phase != CrossBrandPhase.APPLIED }?.targetBrandDisplayName?.takeIf { it.isNotBlank() },
         )
     }
 

@@ -4343,6 +4343,8 @@ class T1Presenter(
             else -> null
         },
         brandError = match.brandError,
+        pendingBrandId = match.pendingBrandId,
+        pendingBrandName = match.pendingBrandName,
     )
 
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView =
