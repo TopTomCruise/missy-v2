@@ -331,6 +331,39 @@ class HomeDraftStackUiTest {
     }
 
     @Test
+    fun silentRecordingIsOneDeletableRowOutsideProcessingAndOpensItsInnerPage() {
+        val silent = processing(
+            "rec_silent",
+            "",
+            phase = ProcessingPhases.Failed,
+            segmentsTotal = 1,
+            segmentsDone = 1,
+        ).copy(
+            detail = ProcessingPhases.EmptyTranscript,
+            startedLabel = "今天 13:05",
+            durationLabel = "48 分 12 秒",
+        )
+        render(
+            HomeView(
+                processings = listOf(processing("rec_active", "正在轉逐字稿")),
+                silentRecordings = listOf(silent),
+            ),
+        )
+        compose.onNode(textContains("沒有聲音的錄音")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasTestTag("silent-recording:rec_silent")).performScrollTo().assertIsDisplayed()
+        compose.onNode(textContains("沒有聽到說話") and hasClickAction()).performScrollTo().assertIsDisplayed()
+        compose.onNode(textContains("今天 13:05")).assertExists()
+        compose.onNode(textContains("48 分 12 秒")).assertExists()
+        compose.longPressCard("silent-recording-menu:rec_silent")
+        compose.clickCardMenuItem("刪除")
+        assertEquals(listOf("deleteSilentRecording:rec_silent"), actions.calls)
+
+        actions.calls.clear()
+        compose.onNode(hasTestTag("silent-recording:rec_silent")).performScrollTo().performClick()
+        assertEquals(listOf("openProcessing:rec_silent"), actions.calls)
+    }
+
+    @Test
     fun earlierReceiptsAreOneCollapsedRow() {
         render(
             HomeView(
@@ -396,6 +429,8 @@ class HomeDraftStackUiTest {
         override fun startRecording() { calls += "startRecording" }
         override fun openDraftById(draftId: String, tab: DraftTab) { calls += "openDraftById:$draftId" }
         override fun openPagerById(draftId: String) { calls += "openPagerById:$draftId" }
+        override fun openProcessing(recordingId: String) { calls += "openProcessing:$recordingId" }
+        override fun deleteSilentRecording(recordingId: String) { calls += "deleteSilentRecording:$recordingId" }
         override fun snoozeDraft(draftId: String) { calls += "snoozeDraft:$draftId" }
         override fun restoreDraft(draftId: String) { calls += "restoreDraft:$draftId" }
     }

@@ -34,6 +34,11 @@ interface T1Actions {
     fun openMeddicSource(draftId: String) = Unit
     /** 通知帶 todo_id：只開那一件；讀不到就留在原畫面用現有提示。 */
     fun openTodoById(todoId: String) = Unit
+    /** 票 #536：從長按選單選「改期限」：打開單件待辦頁並直接展開改期限區。 */
+    fun openDueEditForTodo(todoId: String) = openTodoById(todoId)
+    /** 票 #536：從首頁草稿長按選單選「改歸到別的商機」：進草稿詳情並打開改選面板。 */
+    fun openDraftDealPicker(draftId: String) = openDraftById(draftId, DraftTab.Summary)
+    fun consumeDraftDealPickerRequest() = Unit
     /** 在單件待辦頁原地長出改期限區；不跳頁。 */
     fun openDueEdit() = Unit
     /** 收起改期限區；被拒絕時等於放棄這次修改。 */
@@ -76,6 +81,8 @@ interface T1Actions {
     fun dismissDeleteDraft() = Unit
     /** 刪除草稿：本機與雲端記號同步，4 秒內可復原；alwaysSkip 只對可核實非聯絡人通話生效。 */
     fun deleteDraft(draftId: String, alwaysSkip: Boolean = false) = Unit
+    /** 票 #535：刪掉沒有草稿、沒聽到說話的錄音，4 秒內可復原，到期清手機原音。 */
+    fun deleteSilentRecording(recordingId: String) = Unit
     fun openSkippedCalls() = Unit
     fun closeSkippedCalls() = Unit
     /** 「這是業務通話」：開始整理，這一通不再判斷。 */
@@ -161,6 +168,12 @@ interface T1Actions {
     fun undoDraftAssignment(draftId: String) = Unit
     fun undoDraftTodo(draftId: String, todoId: String) = Unit
     fun undoDraftAutoAll(draftId: String) = Unit
+    /** 票 #509：復原這份草稿直接記的推進、階段或預期成交日。 */
+    fun undoDraftProgress(draftId: String, itemId: String) = Unit
+    fun undoDraftStage(draftId: String) = Unit
+    fun undoDraftExpectedClose(draftId: String) = Unit
+    /** 票 #509：待確認的階段按「用這次」才改。 */
+    fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     /** 票 #508：回答分不出商機的待辦要歸哪個商機並直接加入。 */
     fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = Unit
     /** 開「選品牌或案子」：順便補拉這個帳號所有品牌的案子（清單要能挑別的品牌的案子）。 */

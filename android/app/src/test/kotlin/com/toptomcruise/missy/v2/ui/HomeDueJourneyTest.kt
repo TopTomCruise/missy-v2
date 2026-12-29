@@ -574,6 +574,67 @@ class HomeDueJourneyTest {
     }
 
     @Test
+    fun 首頁到期待辦右滑完成可復原_左滑稍後可復原() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+
+        compose.swipeCard("home-due-swipe:todo_a", right = true)
+        rowGone("todo_a")
+        waitForText("已完成「整理 POS 欄位對照表」")
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        awaitRow("todo_a")
+        assertTrue("4 秒內復原不送出", api.sentMutations.isEmpty())
+
+        compose.swipeCard("home-due-swipe:todo_a", right = false)
+        rowGone("todo_a")
+        waitForText("已移到稍後")
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        awaitRow("todo_a")
+        assertTrue("4 秒內復原不送出", api.sentMutations.isEmpty())
+    }
+
+    @Test
+    fun 首頁到期待辦離線拉不動_選單項目停用() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        compose.awaitCardAction("home-due-swipe:todo_a", "完成", available = false)
+        compose.awaitCardAction("home-due-swipe:todo_a", "稍後", available = false)
+
+        compose.swipeCard("home-due-swipe:todo_a", right = true)
+        compose.swipeCard("home-due-swipe:todo_a", right = false)
+        compose.onNodeWithTag("home-due:todo_a").assertExists()
+        assertTrue("離線不送任何東西", api.sentMutations.isEmpty())
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+
+        compose.longPressCard("home-due-swipe:todo_a")
+        compose.onNodeWithTag("card-menu-item:改期限").assertIsNotEnabled()
+        compose.onNodeWithTag("card-menu-item:移除").assertIsNotEnabled()
+    }
+
+    @Test
+    fun 首頁到期待辦送出失敗仍留在首頁點進去能重試() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+
+        api.conflictEveryThing = true
+        compose.swipeCard("home-due-swipe:todo_a", right = true)
+        rowGone("todo_a")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        awaitRow("todo_a")
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        openRow("todo_a")
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
+    }
+
+    @Test
     fun 單件待辦頁已完成不能編輯_DONE_NO_EDIT() {
         seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
         show()

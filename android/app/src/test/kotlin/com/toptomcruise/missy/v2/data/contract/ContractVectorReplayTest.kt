@@ -21,6 +21,13 @@ import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DealProgressCandidateState
+import com.toptomcruise.missy.v2.DraftAutoUndoScope
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DraftAutoActionKind
+import com.toptomcruise.missy.v2.DraftAutoState
+import com.toptomcruise.missy.v2.UndoDraftAutoActions
+import com.toptomcruise.missy.v2.UndoDraftAutoActionsResult
 import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterEdit
@@ -711,5 +718,33 @@ class ContractVectorReplayTest {
         assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, result.receipt.status)
         assertEquals(TodoAutoState.TODO_AUTO_STATE_ANSWERED, result.draft.todosList[0].autoState)
         assertEquals("品牌官網改版", result.draft.todosList[0].dealShortName)
+    }
+
+    @Test
+    fun `deal-direct-record-and-undo：直接記推進階段成交日後可復原，舊版仍看得到`() {
+        val vector = vector("deal-direct-record.json")
+        val draft = parseOf<Draft>(vector.getJSONObject("draft"))
+        assertTrue(draft.autoActionsEnabled)
+        assertEquals(
+            listOf(DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_STAGE, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE),
+            draft.autoActionsList.map { it.kind },
+        )
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_APPLIED, draft.autoActionsList[0].state)
+        assertEquals("signing_date", draft.autoActionsList[0].itemId)
+        assertEquals(DealSnapshot.getDefaultInstance().autoActionsCount, 0)
+        val snapshot = parseOf<DealSnapshot>(vector.getJSONObject("snapshot"))
+        assertEquals(3, snapshot.autoActionsCount)
+        assertEquals(DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED, snapshot.progress.candidatesList[0].state)
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_APPLIED, snapshot.progress.candidatesList[0].autoState)
+        val legacy = parseOf<Draft>(vector.getJSONObject("legacy_draft"))
+        assertFalse(legacy.autoActionsEnabled)
+        assertEquals(0, legacy.autoActionsCount)
+        val request = parseOf<UndoDraftAutoActions>(vector.getJSONObject("undo_request"))
+        assertEquals(DraftAutoUndoScope.DRAFT_AUTO_UNDO_SCOPE_PROGRESS, request.scope)
+        assertEquals("signing_date", request.itemId)
+        val result = parseOf<UndoDraftAutoActionsResult>(vector.getJSONObject("undo_result"))
+        assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, result.receipt.status)
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_UNDONE, result.draft.autoActionsList[0].state)
+        assertEquals(DraftAutoState.DRAFT_AUTO_STATE_UNDONE, result.progress.candidatesList[0].autoState)
     }
 }

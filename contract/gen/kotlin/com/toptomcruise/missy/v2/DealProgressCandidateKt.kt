@@ -192,6 +192,38 @@ public object DealProgressCandidateKt {
     public fun clearState() {
       _builder.clearState()
     }
+
+    /**
+     * ```
+     * 票 #509：Missy 直接記的狀態
+     * ```
+     *
+     * `.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];`
+     */
+    public var autoState: com.toptomcruise.missy.v2.DraftAutoState
+      @kotlin.jvm.JvmName("getAutoState")
+        get() = _builder.autoState
+      @kotlin.jvm.JvmName("setAutoState")
+        set(value) {
+        _builder.autoState = value
+      }
+    public var autoStateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAutoStateValue")
+        get() = _builder.autoStateValue
+      @kotlin.jvm.JvmName("setAutoStateValue")
+        set(value) {
+        _builder.autoStateValue = value
+      }
+    /**
+     * ```
+     * 票 #509：Missy 直接記的狀態
+     * ```
+     *
+     * `.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];`
+     */
+    public fun clearAutoState() {
+      _builder.clearAutoState()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

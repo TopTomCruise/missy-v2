@@ -55,4 +55,24 @@ public interface UndoDraftAutoActionsOrBuilder extends
    */
   com.google.protobuf.ByteString
       getTodoIdBytes();
+
+  /**
+   * <pre>
+   * 推進項目用
+   * </pre>
+   *
+   * <code>string item_id = 4 [json_name = "itemId"];</code>
+   * @return The itemId.
+   */
+  java.lang.String getItemId();
+  /**
+   * <pre>
+   * 推進項目用
+   * </pre>
+   *
+   * <code>string item_id = 4 [json_name = "itemId"];</code>
+   * @return The bytes for itemId.
+   */
+  com.google.protobuf.ByteString
+      getItemIdBytes();
 }

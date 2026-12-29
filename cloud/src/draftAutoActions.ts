@@ -18,6 +18,13 @@ import { DraftAutoAssignmentState, DraftSchema, type Draft } from "../../contrac
 import type { Receipt } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import type { MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { TodoAutoState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import type { Deal } from "../../contract/gen/ts/missy/v2/deal_pb.js";
+import type { DealProgress } from "../../contract/gen/ts/missy/v2/deal_progress_pb.js";
+import type { ExpectedClose } from "../../contract/gen/ts/missy/v2/expected_close_pb.js";
+import type { DraftAutoAction } from "../../contract/gen/ts/missy/v2/auto_action_pb.js";
+import { undoDraftProgressAuto } from "./dealProgress";
+import { undoDraftCloseAuto } from "./dealExpectedClose";
+import { undoDraftStageAuto } from "./dealStageAuto";
 import { dismissedTodosByDeal } from "./dismissedTodos";
 import { ApiError } from "./errors";
 import type { SqlExecutor } from "./migrations";
@@ -295,17 +302,37 @@ export interface UndoAutoSqlOutcome {
   readonly applied: boolean;
   readonly changed: boolean;
   readonly keptTodoCount: number;
+  readonly keptCount: number;
+}
+
+interface FieldUndoOutcome {
+  readonly changed: boolean;
+  readonly kept: number;
+  readonly conflict: boolean;
 }
 
 /** 寫入復原結果；呼叫端負責交易與版本前進。 */
-export function undoDraftAutoActions(sql: SqlExecutor, draftId: string, scope: DraftAutoUndoScope, todoId: string): UndoAutoSqlOutcome {
-  const row = sql.exec("SELECT auto_assignment_state FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+export function undoDraftAutoActions(
+  sql: SqlExecutor,
+  draftId: string,
+  scope: DraftAutoUndoScope,
+  todoId: string,
+  itemId = "",
+): UndoAutoSqlOutcome {
+  const row = sql.exec("SELECT auto_assignment_state, deal_id FROM draft WHERE draft_id = ?", draftId).toArray()[0];
   if (row === undefined) throw ApiError.notFound("找不到這份草稿");
+  const dealId = maybeText(row, "deal_id");
   const assignment = num(row, "auto_assignment_state") as StoredAssignmentAutoState;
   const current = loadAutoTodos(sql, draftId);
-  const plan = planUndoAuto({ assignment, todos: current, scope, todoId });
+  const fieldScope =
+    scope === DraftAutoUndoScope.PROGRESS ||
+    scope === DraftAutoUndoScope.STAGE ||
+    scope === DraftAutoUndoScope.EXPECTED_CLOSE;
+  const plan = fieldScope
+    ? { applied: true, problem: "none" as const, assignment, todos: current, keptTodoCount: 0, changed: false }
+    : planUndoAuto({ assignment, todos: current, scope, todoId });
   if (plan.problem === "not_found") throw ApiError.notFound("找不到這張待辦");
-  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0 };
+  if (!plan.applied) return { applied: false, changed: false, keptTodoCount: 0, keptCount: 0 };
   if (plan.assignment !== assignment) {
     sql.exec("UPDATE draft SET auto_assignment_state = ? WHERE draft_id = ?", plan.assignment, draftId);
   }
@@ -329,7 +356,42 @@ export function undoDraftAutoActions(sql: SqlExecutor, draftId: string, scope: D
       after.todoId,
     );
   }
-  return { applied: true, changed: plan.changed, keptTodoCount: plan.keptTodoCount };
+  let field: FieldUndoOutcome = { changed: false, kept: 0, conflict: false };
+  const progressUndo = (): FieldUndoOutcome =>
+    scope === DraftAutoUndoScope.PROGRESS
+      ? undoDraftProgressAuto(sql, draftId, dealId, itemId === "" ? undefined : itemId)
+      : { changed: false, kept: 0, conflict: false };
+  const stageUndo = (): FieldUndoOutcome =>
+    scope === DraftAutoUndoScope.STAGE
+      ? undoDraftStageAuto(sql, draftId, true)
+      : { changed: false, kept: 0, conflict: false };
+  const closeUndo = (): FieldUndoOutcome =>
+    scope === DraftAutoUndoScope.EXPECTED_CLOSE
+      ? undoDraftCloseAuto(sql, draftId)
+      : { changed: false, kept: 0, conflict: false };
+  if (scope === DraftAutoUndoScope.PROGRESS) field = progressUndo();
+  else if (scope === DraftAutoUndoScope.STAGE) field = stageUndo();
+  else if (scope === DraftAutoUndoScope.EXPECTED_CLOSE) field = closeUndo();
+  else if (scope === DraftAutoUndoScope.ASSIGNMENT && assignment === DraftAutoAssignmentState.APPLIED) {
+    const progress = undoDraftProgressAuto(sql, draftId, dealId);
+    const stage = undoDraftStageAuto(sql, draftId, false);
+    const close = undoDraftCloseAuto(sql, draftId);
+    field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
+  } else if (scope === DraftAutoUndoScope.ALL) {
+    const progress = undoDraftProgressAuto(sql, draftId, dealId);
+    const stage = undoDraftStageAuto(sql, draftId, false);
+    const close = undoDraftCloseAuto(sql, draftId);
+    field = { changed: progress.changed || stage.changed || close.changed, kept: progress.kept + stage.kept + close.kept, conflict: false };
+  }
+  if (field.conflict) {
+    return { applied: false, changed: false, keptTodoCount: 0, keptCount: field.kept };
+  }
+  return {
+    applied: true,
+    changed: plan.changed || field.changed,
+    keptTodoCount: plan.keptTodoCount,
+    keptCount: plan.keptTodoCount + field.kept,
+  };
 }
 
 export function todoAutoStateMessage(row: unknown): TodoAutoState {
@@ -364,13 +426,27 @@ export interface UndoAutoResultHost {
   readonly staleReceipt: (revision: number) => Receipt;
   readonly draftJson: () => string;
   readonly saveReceipt: (json: string) => string;
+  readonly extras?: (keptCount: number) => UndoResultExtras;
 }
 
-function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: number): string {
+export interface UndoResultExtras {
+  readonly deal?: Deal;
+  readonly progress?: DealProgress;
+  readonly expectedClose?: ExpectedClose;
+  readonly autoActions?: readonly DraftAutoAction[];
+  readonly keptCount?: number;
+}
+
+function undoResultJson(receipt: Receipt, draftJson: string, keptTodoCount: number, extras: UndoResultExtras = {}): string {
   const result = create(UndoDraftAutoActionsResultSchema, {
     receipt,
     draft: fromJson(DraftSchema, JSON.parse(draftJson) as JsonValue),
     keptTodoCount,
+    ...(extras.deal === undefined ? {} : { deal: extras.deal }),
+    ...(extras.progress === undefined ? {} : { progress: extras.progress }),
+    ...(extras.expectedClose === undefined ? {} : { expectedClose: extras.expectedClose }),
+    ...(extras.autoActions === undefined ? {} : { autoActions: [...extras.autoActions] }),
+    keptCount: extras.keptCount ?? keptTodoCount,
   });
   return JSON.stringify(toJson(UndoDraftAutoActionsResultSchema, result));
 }
@@ -431,13 +507,15 @@ export function undoDraftAutoActionsResult(host: UndoAutoResultHost): string {
   const revision = num(row, "revision");
   if (host.request.scope === DraftAutoUndoScope.UNSPECIFIED) throw ApiError.badRequest("要指定復原哪一項");
   if (host.mutation.baseRevision !== BigInt(revision)) {
-    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0));
+    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0, host.extras?.(0)));
   }
-  const outcome = undoDraftAutoActions(host.sql, host.draftId, host.request.scope, host.request.todoId);
+  const outcome = undoDraftAutoActions(host.sql, host.draftId, host.request.scope, host.request.todoId, host.request.itemId);
   if (!outcome.applied) {
-    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0));
+    return host.saveReceipt(undoResultJson(host.staleReceipt(revision), host.draftJson(), 0, host.extras?.(outcome.keptCount)));
   }
   const nextRevision = outcome.changed ? revision + 1 : revision;
   if (outcome.changed) host.sql.exec("UPDATE draft SET revision = ? WHERE draft_id = ?", nextRevision, host.draftId);
-  return host.saveReceipt(undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount));
+  return host.saveReceipt(
+    undoResultJson(host.appliedReceipt(nextRevision), host.draftJson(), outcome.keptTodoCount, host.extras?.(outcome.keptCount)),
+  );
 }

@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 
 interface Migration {
   readonly version: number;
@@ -702,6 +702,7 @@ import { V35 } from "./migrationV35";
 import { V36 } from "./migrationV36";
 import { V37 } from "./migrationV37";
 import { V38 } from "./migrationV38";
+import { V39 } from "./migrationV39";
 
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
@@ -742,6 +743,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 36, statements: V36 },
   { version: 37, statements: V37 },
   { version: 38, statements: V38 },
+  { version: 39, statements: V39 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

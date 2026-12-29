@@ -761,6 +761,105 @@ public object DealSnapshotKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.MailRecord, MailsProxy>.clear() {
       _builder.clearMails()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class AutoActionsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     */
+     public val autoActions: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.autoActionsList
+      )
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     * @param value The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.add(value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      _builder.addAutoActions(value)
+    }
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     * @param value The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAutoActions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.plusAssign(value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     * @param values The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftAutoAction>) {
+      _builder.addAllAutoActions(values)
+    }
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     * @param values The autoActions to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllAutoActions")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftAutoAction>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     * @param index The index to set the value at.
+     * @param value The autoActions to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setAutoActions")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DraftAutoAction) {
+      _builder.setAutoActions(index, value)
+    }
+    /**
+     * ```
+     * 票 #509：Missy 直接記到這一案的項目，附原話與復原狀態
+     * ```
+     *
+     * `repeated .missy.v2.DraftAutoAction auto_actions = 12 [json_name = "autoActions"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearAutoActions")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.clear() {
+      _builder.clearAutoActions()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

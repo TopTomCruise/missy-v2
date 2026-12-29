@@ -4,13 +4,20 @@ package missy.v2;
 
 import "missy/v2/draft.proto";
 import "missy/v2/mutation.proto";
+import "missy/v2/deal.proto";
+import "missy/v2/deal_progress.proto";
+import "missy/v2/expected_close.proto";
+import "missy/v2/auto_action.proto";
 
 // 票 #508：復原 Missy 在會後草稿直接做的事。只反轉 Missy 做的，使用者改過的一律留下。
 enum DraftAutoUndoScope {
   DRAFT_AUTO_UNDO_SCOPE_UNSPECIFIED = 0;
   DRAFT_AUTO_UNDO_SCOPE_ASSIGNMENT = 1; // 只復原 Missy 的歸案
   DRAFT_AUTO_UNDO_SCOPE_TODO = 2; // 只復原 todo_id 這一件自動加入的待辦
-  DRAFT_AUTO_UNDO_SCOPE_ALL = 3; // 復原全部可復原的；使用者動過的待辦留下並回報件數
+  DRAFT_AUTO_UNDO_SCOPE_ALL = 3; // 復原全部可復原的；使用者動過的留下並回報件數
+  DRAFT_AUTO_UNDO_SCOPE_PROGRESS = 4; // 復原這份草稿直接記的推進項目；可指定 item_id 只復原一項
+  DRAFT_AUTO_UNDO_SCOPE_STAGE = 5; // 復原這份草稿直接記的階段；待問的按「留目前」也走這裡
+  DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6; // 復原這份草稿直接記的預期成交日
 }
 
 // POST /v1/drafts/:draftId/auto-actions/undo
@@ -19,12 +26,18 @@ message UndoDraftAutoActions {
   MutationRef mutation = 1;
   DraftAutoUndoScope scope = 2;
   string todo_id = 3; // TODO 用
+  string item_id = 4; // 推進項目用
 }
 
 message UndoDraftAutoActionsResult {
   Receipt receipt = 1;
   Draft draft = 2; // 復原後（或衝突時最新）的完整草稿
   int32 kept_todo_count = 3; // 因使用者改過而留下的自動待辦件數
+  Deal deal = 4; // 復原後的商機（沒有商機時省略）
+  DealProgress progress = 5; // 復原後的推進清單
+  ExpectedClose expected_close = 6; // 復原後的預期成交日
+  repeated DraftAutoAction auto_actions = 7; // 這份草稿的自動項目狀態
+  int32 kept_count = 8; // 全部復原時因使用者改過而留下的總件數（含待辦）
 }
 
 // POST /v1/drafts/:draftId/auto-actions/assign

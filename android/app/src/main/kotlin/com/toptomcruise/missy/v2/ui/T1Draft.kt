@@ -295,12 +295,24 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     session.editor.letters = draft.letters
     SaveLetterEditsOnLeave(session.editor, actions) { session.pickingFile }
     val callMatch = draft.callMatch
+    var dealPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
         )
     }
     var candidatePickerShown by remember(draft.draftId) { mutableStateOf(false) }
+    LaunchedEffect(ui.openDealPickerForDraftId, draft.draftId) {
+        if (ui.openDealPickerForDraftId == draft.draftId) {
+            actions.consumeDraftDealPickerRequest()
+            if (callMatch != null) {
+                callSheet = CallSheetKind.ChangeBrand
+            } else if (draft.deal != null) {
+                dealPickerOpen = true
+                actions.loadAllDeals()
+            }
+        }
+    }
     LaunchedEffect(draft.draftId, callMatch?.awaitingRemember) {
         if (callMatch?.awaitingRemember == true) callSheet = CallSheetKind.Remember
         else if (callSheet == CallSheetKind.Remember) callSheet = null
@@ -334,6 +346,31 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             }
         }
     }
+    val draftMenu = buildList {
+        if (callMatch != null || draft.deal != null) {
+            add(
+                CardMenuItem(
+                    label = "改歸到別的商機",
+                    enabled = ui.sync.online && !draft.autoBusy,
+                    disabledHint = offlineDisabledHint(ui.sync.online),
+                    onClick = {
+                        if (callMatch != null) {
+                            callSheet = CallSheetKind.ChangeBrand
+                        } else {
+                            dealPickerOpen = true
+                            actions.loadAllDeals()
+                        }
+                    },
+                ),
+            )
+        }
+        add(
+            CardMenuItem(
+                label = "刪除",
+                onClick = { actions.askDeleteDraft(draft.draftId) },
+            ),
+        )
+    }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -341,6 +378,8 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                 recording = ui.home.recording != null,
                 onBack = actions::goBack,
                 sub = true,
+                moreMenu = draftMenu,
+                moreDescription = "草稿更多動作",
             )
             if (!ui.sync.online) {
                 Row(
@@ -358,16 +397,6 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = MissySpacing.x8),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    SmallPillButton(
-                        "刪除",
-                        onClick = { actions.askDeleteDraft(draft.draftId) },
-                        modifier = Modifier.testTag("draft-detail-delete"),
-                    )
-                }
                 if (callMatch != null) {
                     CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
                         onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) })
@@ -443,6 +472,41 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             }
         }
         DraftSheets(ui, draft, transcript, session, actions)
+        val currentDeal = draft.deal
+        if (dealPickerOpen && currentDeal != null) {
+            BrandPickerSheet(
+                brands = currentDeal.brandGroups.map { group ->
+                    BrandPickerBrand(
+                        brandId = group.brandId,
+                        displayName = group.brandDisplayName,
+                        deals = group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
+                    )
+                },
+                currentBrandId = currentDeal.brandId,
+                online = ui.sync.online,
+                sameBrandEnabled = currentDeal.actions.pick,
+                onPickBrand = { brandId ->
+                    dealPickerOpen = false
+                    if (brandId != currentDeal.brandId) {
+                        actions.assignDealToBrand(draft.draftId, brandId, "")
+                    }
+                },
+                onPickDeal = { brandId, dealId ->
+                    dealPickerOpen = false
+                    if (brandId == currentDeal.brandId && dealId == currentDeal.dealId &&
+                        currentDeal.status == DealAssignmentStateUi.SUGGESTED
+                    ) {
+                        actions.confirmDeal(draft.draftId)
+                    } else if (brandId == currentDeal.brandId) {
+                        actions.assignDeal(draft.draftId, dealId)
+                    } else {
+                        actions.assignDealToBrand(draft.draftId, brandId, dealId)
+                    }
+                },
+                onCreateBrand = { name -> actions.createBrandForDraft(draft.draftId, name) },
+                onDismiss = { dealPickerOpen = false },
+            )
+        }
         if (callMatch != null) {
             CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions)
         }

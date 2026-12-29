@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/auto_state.proto";
+import "missy/v2/deal_progress.proto";
+
+// 票 #509：會後草稿直接記到商機的每一項，附原話與狀態，供草稿頁與商機頁的「Missy 做了什麼」使用。
+enum DraftAutoActionKind {
+  DRAFT_AUTO_ACTION_KIND_UNSPECIFIED = 0;
+  DRAFT_AUTO_ACTION_KIND_ASSIGNMENT = 1;
+  DRAFT_AUTO_ACTION_KIND_TODO = 2;
+  DRAFT_AUTO_ACTION_KIND_PROGRESS = 3;
+  DRAFT_AUTO_ACTION_KIND_STAGE = 4;
+  DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE = 5;
+}
+
+message DraftAutoAction {
+  DraftAutoActionKind kind = 1;
+  string draft_id = 2;
+  string item_id = 3; // 推進項目代號；其他種類留空
+  string quote = 4; // 空＝原文已刪或過期
+  google.protobuf.Timestamp occurred_at = 5;
+  DraftAutoState state = 6;
+  string deal_id = 7;
+  oneof value {
+    string text = 8; // 預期成交日 YYYY-MM-DD
+    DealTermValue term = 9; // 推進清單條件類
+    int32 stage = 10; // DealStage 的數字；避免與 deal.proto 循環引用
+    bool done = 11; // 推進清單勾選類
+  }
+}

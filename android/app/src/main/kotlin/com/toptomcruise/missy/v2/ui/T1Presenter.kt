@@ -14,7 +14,6 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
-import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.brand.UNNAMED_BRAND_NAME
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.contact.Contact
@@ -47,9 +46,7 @@ import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.CalendarSettingsUi
-import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
-import com.toptomcruise.missy.v2.data.state.DraftDealUi
 import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
@@ -58,9 +55,12 @@ import com.toptomcruise.missy.v2.data.state.hasLocalTranscript
 import com.toptomcruise.missy.v2.data.state.readChatDeal
 import com.toptomcruise.missy.v2.data.state.todoChanges
 import com.toptomcruise.missy.v2.data.state.DRAFT_DELETE_UNDO_PREFIX
+import com.toptomcruise.missy.v2.data.state.SILENT_RECORDING_DELETE_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.deleteDraft
 import com.toptomcruise.missy.v2.data.state.deleteDraftPrompt
+import com.toptomcruise.missy.v2.data.state.deleteSilentRecording
 import com.toptomcruise.missy.v2.data.state.restoreDraftDeletion
+import com.toptomcruise.missy.v2.data.state.restoreSilentRecordingDeletion
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -705,7 +705,7 @@ class T1Presenter(
             dealStagePanel = dealStages.panelView(),
             expectedClosePanel = dealCloses.panelView(),
             expectedCloseBusy = dealCloses.deciding,
-            dealProgressBusy = dealProgressEdits.busy,
+            dealProgressBusy = dealProgressEdits.busy || draftAutoActions.busy,
             noteEditor = notes.view(),
             brandNotePanel = brandNotes.view(),
             updateRecord = updateRecordView(dealView),
@@ -1677,7 +1677,7 @@ class T1Presenter(
         }
     }
 
-    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false) {
+    private fun openDraftByIdNow(draftId: String, tab: DraftTab, fromNotification: Boolean = false, openDealPicker: Boolean = false) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1694,10 +1694,18 @@ class T1Presenter(
             if (draft?.draft?.draftId != draftId) draft = null
             this.draftId.value = draftId
             data.markDraftRead(draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+            _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null, openDealPickerForDraftId = draftId.takeIf { openDealPicker })
         }
         if (fromNotification) history.clear()
         rebuild()
+    }
+
+    override fun openDraftDealPicker(draftId: String) {
+        if (draftId.isNotBlank()) contactEditor.runAfterGuard { openDraftByIdNow(draftId, DraftTab.Summary, openDealPicker = true) }
+    }
+
+    override fun consumeDraftDealPickerRequest() {
+        if (_ui.value.openDealPickerForDraftId != null) _ui.value = _ui.value.copy(openDealPickerForDraftId = null)
     }
 
     /**
@@ -1706,11 +1714,14 @@ class T1Presenter(
      * 連續點兩則時只有最後一次生效。這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
      */
     override fun openTodoById(todoId: String) {
-        if (todoId.isBlank()) return
-        contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
     }
 
-    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false) {
+    override fun openDueEditForTodo(todoId: String) {
+        if (todoId.isNotBlank()) contactEditor.runAfterGuard { openTodoByIdNow(todoId, openEditAfter = true) }
+    }
+
+    private fun openTodoByIdNow(todoId: String, fromNotification: Boolean = false, openEditAfter: Boolean = false) {
         clearMailTransient()
         val data = repository ?: run {
             notice("這件待辦暫時打不開")
@@ -1744,7 +1755,7 @@ class T1Presenter(
                 _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
             }
             if (fromNotification) history.clear()
-            rebuild()
+            if (openEditAfter) openDueEdit() else rebuild()
         }
     }
 
@@ -1857,6 +1868,15 @@ class T1Presenter(
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
         rebuild(); noticeWithUndo(draftDeletedMessage(prompt, alwaysSkip), token)
+    }
+
+    override fun deleteSilentRecording(recordingId: String) {
+        val token = repository?.deleteSilentRecording(recordingId) ?: run { notice("這筆錄音現在不能刪"); return }
+        if (processing?.recordingId == recordingId || _ui.value.screen == T1Screen.Processing) {
+            processing = null; processingId.value = null
+            _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
+        }
+        rebuild(); noticeWithUndo("已刪除這筆錄音", token)
     }
 
     override fun restoreDraft(draftId: String) {
@@ -2839,6 +2859,10 @@ class T1Presenter(
     override fun undoDraftAssignment(draftId: String) = draftAutoActions.undoAssignment(draftId)
     override fun undoDraftTodo(draftId: String, todoId: String) = draftAutoActions.undoTodo(draftId, todoId)
     override fun undoDraftAutoAll(draftId: String) = draftAutoActions.undoAll(draftId)
+    override fun undoDraftProgress(draftId: String, itemId: String) = draftAutoActions.undoProgress(draftId, itemId)
+    override fun undoDraftStage(draftId: String) = draftAutoActions.undoStage(draftId)
+    override fun undoDraftExpectedClose(draftId: String) = draftAutoActions.undoExpectedClose(draftId)
+    override fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = draftAutoActions.applyStage(draftId, stage)
     override fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = draftAutoActions.answerTodo(draftId, todoId, dealId)
     override fun openExpectedClose() = dealCloses.open()
     override fun dismissExpectedClose() = dealCloses.close()
@@ -3111,6 +3135,7 @@ class T1Presenter(
         val text = due?.takeIf { it.todoId == todoId }?.text
             ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
+            ?: _ui.value.home.dueTodos.firstOrNull { it.todoId == todoId }?.text
             ?: _ui.value.home.brief.firstOrNull { it.card.todo?.todoId == todoId }?.card?.nextStep
             ?: return "這件待辦"
         if (text.codePointCount(0, text.length) <= NOTICE_TODO_CHARS) return text
@@ -3356,6 +3381,12 @@ class T1Presenter(
                 noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null)
             }
             if (restored) notice("已復原草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            return
+        }
+        if (clientMutationId.startsWith(SILENT_RECORDING_DELETE_UNDO_PREFIX)) {
+            val restored = repository?.restoreSilentRecordingDeletion(clientMutationId) == true
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) { noticeJob?.cancel(); _ui.value = _ui.value.copy(notice = null) }
+            if (restored) notice("已復原這筆錄音") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
@@ -3995,6 +4026,7 @@ class T1Presenter(
 
     private fun toProcessing(ui: ProcessingUi): ProcessingView {
         val failedSeg = ui.failedSegments.firstOrNull()
+        val silent = ProcessingCoordinator.isSilentRecording(ui.phase, ui.detail, ui.draftId != null, ui.failedSegments.isNotEmpty())
         val headline: String
         val subline: String
         when {
@@ -4006,7 +4038,7 @@ class T1Presenter(
                 headline = "今天的整理次數用完了"
                 subline = "逐字稿已存好在手機，明天 00:00 後會自動整理"
             }
-            ui.phase == ProcessingCoordinator.PHASE_FAILED && ui.detail == ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT -> {
+            silent -> {
                 headline = "這段錄音沒有聽到說話"
                 subline = "麥克風有開著，但沒有收到能轉成文字的聲音。這場沒有摘要、信稿與待辦。"
             }
@@ -4051,10 +4083,10 @@ class T1Presenter(
             draftId = ui.draftId,
             quotaLabel = ui.quotaResetsAt,
             detail = ui.detail,
-            durationLabel = null,
+            durationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.duration(it) },
             transcriptUntilLabel = null,
             callLabel = toCallLabel(ui.callLabel),
-            callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.durationShort(it) },
+            callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { if (silent) T1Format.duration(it) else T1Format.durationShort(it) },
             meetingTitle = ui.meetingTitle,
         )
     }
@@ -4139,28 +4171,13 @@ class T1Presenter(
                 )
             },
             processings = ui.processings.map { toProcessing(it) },
+            silentRecordings = ui.silentRecordings.map { toProcessing(it) },
             brief = ui.brief.toViews(repository, ::toSync), mailBrief = ui.brief.mailBrief(repository), opportunities = ui.opportunities,
             drafts = ui.drafts.map { card(it) },
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },
             handledEarlier = ui.handledEarlier.map { card(it) },
-            dueTodos = ui.dueTodos.map { due ->
-                val date = runCatching { LocalDate.parse(due.dueDate) }.getOrNull()
-                HomeDueView(
-                    todoId = due.todoId,
-                    text = due.text,
-                    brandName = due.brandName,
-                    dealName = due.dealName,
-                    dateLabel = when {
-                        date == null -> due.dueDate
-                        date == today -> "今天"
-                        today != null && date == today.minusDays(1) -> "昨天到期"
-                        else -> T1Format.date(date)
-                    },
-                    today = date != null && date == today,
-                    notSent = due.notSent,
-                )
-            },
+            dueTodos = ui.dueTodos.map { it.toHomeDueView(today) },
             nextSnoozeLabel = T1Format.snoozeWake(
                 com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(nowMs),
                 nowMs,
@@ -4278,10 +4295,11 @@ class T1Presenter(
             todoSync = ui.todoSync.mapValues { toSync(it.value) },
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
-            deal = ui.deal?.let(::toDraftDeal),
+            deal = ui.deal?.let { draftDealView(it, retries, ::toDealSummary, ::canRetryRejected) },
             autoActionsEnabled = d.autoActionsEnabled,
             autoBusy = draftAutoActions.busy,
             progress = ui.progress,
+            autoActions = ui.autoActions,
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,
@@ -4353,71 +4371,6 @@ class T1Presenter(
         laterUntilMs = fact.laterUntilMs,
         actions = fact.actions,
         sync = fact.sync?.let(::toSync),
-    )
-
-    private fun toDealChoice(choice: DealChoiceUi): DealChoiceView = DealChoiceView(
-        dealId = choice.dealId,
-        brandId = choice.brandId,
-        shortName = choice.shortName,
-        factCount = choice.factCount,
-        todoCount = choice.todoCount,
-    )
-
-    private fun toDraftDeal(deal: DraftDealUi): DraftDealView = DraftDealView(
-        brandId = deal.brandId,
-        brandDisplayName = deal.brandDisplayName,
-        dealId = deal.dealId,
-        shortName = deal.shortName,
-        autoAssigned = deal.autoAssigned,
-        status = when (deal.status) {
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED -> DealAssignmentStateUi.UNASSIGNED
-            else -> DealAssignmentStateUi.UNSPECIFIED
-        },
-        suggestedShortName = deal.suggestedShortName,
-        choices = deal.choices.map(::toDealChoice),
-        allChoices = deal.allChoices.map(::toDealChoice),
-        snoozedLabel = deal.snoozedLabel,
-        previousDeal = deal.previousDeal?.let(::toDealSummary),
-        brandGroups = deal.brandGroups.map { group ->
-            BrandDealGroupView(
-                brandId = group.brandId,
-                brandDisplayName = group.brandDisplayName,
-                deals = group.deals.map { option -> DealOptionView(option.dealId, option.shortName) },
-            )
-        },
-        // 送出中一行字、被拒一顆重試（跟待辦的連網送出同一個三態）；放棄只有跨品牌這一條有。
-        crossBrand = when {
-            deal.crossBrandSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
-            deal.crossBrandRetryId != null -> MutationSyncView(
-                state = MutationSyncStateUi.REJECTED,
-                clientMutationId = deal.crossBrandRetryId,
-                rejection = deal.crossBrandRejection?.let(::toRejection),
-                retrying = deal.crossBrandRetryId in retries,
-                onlineAction = true,
-                retryEnabled = canRetryRejected(deal.crossBrandRetryId),
-            )
-            else -> null
-        },
-        // 確認、改選、開新案（票 #111）：同一個三態；重試與放棄都走資料層那一個答案。
-        actions = deal.assignmentActions,
-        assignment = when {
-            deal.assignmentSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
-            deal.assignmentRetryId != null -> MutationSyncView(
-                state = MutationSyncStateUi.REJECTED,
-                clientMutationId = deal.assignmentRetryId,
-                rejection = deal.assignmentRejection?.let(::toRejection),
-                retrying = deal.assignmentRetryId in retries,
-                onlineAction = true,
-                retryEnabled = canRetryRejected(deal.assignmentRetryId),
-            )
-            else -> null
-        },
-        newDealName = deal.newDealName,
-        newBrandName = deal.newBrandName,
-        newBrandError = deal.newBrandError,
-        crossBrandError = deal.crossBrandError,
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

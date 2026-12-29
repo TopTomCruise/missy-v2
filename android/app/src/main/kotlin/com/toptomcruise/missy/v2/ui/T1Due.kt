@@ -60,6 +60,12 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
     // 收合動畫期間還要用最後一次看到的內容，不然一收起就整塊變空白。
     var lastEdit by remember(due.todoId) { mutableStateOf(ui.dueEdit) }
     ui.dueEdit?.let { lastEdit = it }
+    val rejected = due.sync.state == MutationSyncStateUi.REJECTED
+    val phase = ui.dueEdit?.phase
+    val textBusy = due.sync.textEdit && due.sync.state != MutationSyncStateUi.SYNCED
+    val stopped = rejected && phase != DueEditPhase.Rejected
+    val dueOpen = !due.removed && !due.done && !due.snoozed && !stopped && !textBusy && (ui.dueEdit == null || phase == DueEditPhase.Done)
+    val menuItems = if (dueOpen) dueMenuItems(due, ui.sync.online, actions) else emptyList()
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -67,6 +73,8 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
                 recording = ui.home.recording != null,
                 onBack = actions::goBack,
                 sub = true,
+                moreMenu = menuItems,
+                moreDescription = "待辦更多動作",
             )
             T1ScrollableContent(
                 Modifier.padding(horizontal = MissySpacing.pageGutter),
@@ -152,6 +160,7 @@ private fun DueOpenCard(
     // 左滑是「稍後」（跟每張卡一樣）；離線時留著手勢，拉不動並閃離線圖示。
     val snoozeSwipe = canSwipe && !stopped && (due.actions.snooze || !online)
     val canEditDue = canSwipe && !stopped
+    val menuItems = if (canEditDue) dueMenuItems(due, online, actions) else emptyList()
     SwipeCard(
         rightLabel = if (completeSwipe) "完成" else null,
         onRight = if (completeSwipe) {
@@ -167,11 +176,7 @@ private fun DueOpenCard(
             null
         },
         leftBlocked = snoozeSwipe && !due.actions.snooze,
-        extraActions = if (canEditDue) {
-            listOf(CustomAccessibilityAction("改期限") { actions.openDueEdit(); true })
-        } else {
-            emptyList()
-        },
+        menuItems = menuItems,
         nudge = actions.swipeNudge("due"),
         corner = MissyRadii.card,
         modifier = Modifier.testTag("due-swipe"),
@@ -344,12 +349,7 @@ private fun DueEditArea(
             }
         }
     }
-    // 一張卡同一時間只讓一筆改動在路上：等待、被拒絕或文字編輯中，只處理那一筆，其他動作與滑動都收起。
-    val textBusy = due.sync.textEdit && due.sync.state != MutationSyncStateUi.SYNCED
-    val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped && !textEditing && !textBusy
-    MissyFoldContainer(expanded = showActions) {
-        DueActions(due, actions)
-    }
+    // 票 #536：移除已收進長按選單與右上角 ⋯，卡片不再放移除鈕。
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -469,21 +469,21 @@ private fun DueNotice(
     }
 }
 
-/** 卡片右下角的動作列：只有沒有其他改動在路上、或已經改好時才出現。 */
-@Composable
-private fun DueActions(due: DueView, actions: T1Actions) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-    ) {
-        SmallPillButton(
-            "移除",
-            onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
-            modifier = Modifier.testTag("todo-action:REMOVE:due"),
-            enabled = due.actions.remove,
-        )
-    }
-}
+/** 票 #536：待辦單件頁長按選單與右上角 ⋯ 共用同一組動作（雲端未支援一般待辦移到別的商機，先不放）。 */
+private fun dueMenuItems(due: DueView, online: Boolean, actions: T1Actions): List<CardMenuItem> = listOf(
+    CardMenuItem(
+        label = "改期限",
+        enabled = due.actions.reply,
+        disabledHint = offlineDisabledHint(online),
+        onClick = actions::openDueEdit,
+    ),
+    CardMenuItem(
+        label = "移除",
+        enabled = due.actions.remove,
+        disabledHint = offlineDisabledHint(online),
+        onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+    ),
+)
 
 private fun quickOptionLabels(due: DueView): List<String> {
     val today = localDateOrNull(due.todayIso) ?: return emptyList()

@@ -118,6 +118,7 @@ class Vault(
 
     /** 票 #415：私人刪除記號在雲端那一側的進度。 */
     val cloudDeletions = PrivateCloudDeletions(db.vaultQueries, ::undoableDraftIds)
+    internal val silentDeletions = VaultSilentDeletions(q, callSkips)
 
     // ---------------------------------------------------------------- 錄音場次與分段
 
@@ -583,7 +584,8 @@ class Vault(
     /** 還在 4 秒復原窗裡的那幾份（票 #415：一個字都不能送到雲端）。 */
     private fun undoableDraftIds(): Set<String> {
         expirePrivateDeletions(clock.nowMs())
-        return synchronized(privateDeletionsLock) { privateDeletions.values.mapTo(HashSet()) { it.snapshot.draft.draft_id } }
+        return synchronized(privateDeletionsLock) { privateDeletions.values.mapTo(HashSet()) { it.snapshot.draft.draft_id } } +
+            silentDeletions.undoableMarkerIds()
     }
 
     /** 私人刪除的指紋：變了就代表先前從雲端讀回來、存著要顯示的整理可能含刪掉的內容（票 #431）。 */
@@ -773,6 +775,7 @@ class Vault(
 
     /** 時鐘過了復原窗：快照立即釋放，並再跑一次完整刪除把期間任何殘留清乾淨。 */
     fun expirePrivateDeletions(nowMs: Long) {
+        silentDeletions.expire(nowMs)
         val expired = mutableListOf<PrivateDraftSnapshot>()
         synchronized(privateDeletionsLock) {
             val iterator = privateDeletions.entries.iterator()
