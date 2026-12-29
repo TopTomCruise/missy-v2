@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import android.app.Application
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -311,7 +312,11 @@ class ChatDealJourneyTest {
         settle { count("要開在原本那一家嗎？") > 0 }
         assertEquals(0, api.dealCreateCalls.size)
 
-        compose.onNode(retryEndingWith(":1:ask-brand#0")).performScrollTo().performClick()
+        val pick = SemanticsMatcher("可選的品牌卡") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag) == "chat-brand:$brand" &&
+                node.config.getOrNull(SemanticsActions.OnClick)?.label != null
+        }
+        compose.onNode(pick).performScrollTo().performClick()
         val dealId = createdDeal()
 
         assertEquals(brand, api.serverDeals.getValue(dealId).brandId)

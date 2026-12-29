@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,8 +24,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.ChatAction
@@ -81,6 +89,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * 票 #375 第 3 個 PR：跟 Missy 說一句就加好待辦。走真的資料層（Vault／MissyRepository／T1Presenter），
@@ -179,9 +188,9 @@ class ChatTodoJourneyTest {
         say("山霧美業要給他報價")
         settle { count("要掛在哪個商機？") > 0 }
         assertEquals(0, api.todoCreateCalls.size)
-        assertSays("掛在「週年慶」")
+        compose.onNodeWithTag("chat-deal:$first").assertExists()
 
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
         createdTodo()
 
         assertEquals(second, api.todoCreateCalls.single().dealId)
@@ -200,7 +209,7 @@ class ChatTodoJourneyTest {
 
         say("山霧美業要給他報價")
         settle { count("要掛在哪個商機？") > 0 }
-        assertSays("掛在「舊案」")
+        compose.onNodeWithTag("chat-deal:$won").assertExists()
         assertEquals(1, api.serverDeals.size)
 
         compose.onNode(button("開新的")).performScrollTo().performClick()
@@ -1059,12 +1068,14 @@ class ChatTodoJourneyTest {
         openChat()
 
         say("幫山嵐加個待辦：回電")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
         assertSays("「回電」要記在哪一家？")
         compose.onNodeWithTag("chat-brand:$shop").assertExists()
         compose.onNodeWithTag("chat-brand:$house").assertExists()
+        // 卡片本身就是選項，下面不再多一顆重複的按鈕。
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
 
-        compose.onNode(option("就這家：山嵐茶坊")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-brand:$house").performScrollTo().performClick()
         createdTodo()
 
         val sent = api.fallback.chatCalls.last()
@@ -1075,7 +1086,7 @@ class ChatTodoJourneyTest {
         // 看得出選了哪個，其他不能再按。
         compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
         compose.onNode(hasContentDescription("已選：就這家：山嵐茶坊")).assertExists()
-        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(1)
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
     }
 
     @Test
@@ -1183,10 +1194,10 @@ class ChatTodoJourneyTest {
         show()
         openChat()
         say("幫山嵐加個待辦：回電")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
         api.fallback.chatFailure = ApiException("upstream_unavailable", 503, "暫時連不上")
 
-        compose.onNode(option("就這家：山嵐茶行")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-brand:$shop").performScrollTo().performClick()
         settle { count("沒送成功") > 0 && !ui().missy!!.chat.busy }
         compose.onNode(button("再送一次")).performScrollTo().performClick()
         createdTodo()
@@ -1206,12 +1217,13 @@ class ChatTodoJourneyTest {
         settle { count("要掛在哪個商機？") > 0 }
         compose.onNodeWithTag("chat-deal:$first").assertExists()
         compose.onNodeWithTag("chat-deal:$second").assertExists()
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
 
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
         createdTodo()
 
         compose.onNode(hasContentDescription("已選：掛在「中秋禮盒」：中秋禮盒")).assertExists()
-        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(1)
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
         assertEquals(second, api.todoCreateCalls.single().dealId)
     }
 
@@ -1243,7 +1255,7 @@ class ChatTodoJourneyTest {
         show()
         openChat()
         say("山嵐的案子到哪了")
-        settle { options("就這家").size == 2 }
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
 
         say("第二個")
         settle { count("好。") > 0 }
@@ -1268,6 +1280,452 @@ class ChatTodoJourneyTest {
         assertEquals("不用了", api.fallback.chatCalls.last().messagesList.last().text)
     }
 
+    // ---------------------------------------------------------------- 票 #514：問選擇題時卡片本身就是選項
+
+    @Test
+    fun 問哪一家_點品牌卡片就是選它_不改名也不離開對話() {
+        val (shop, house) = twoLan()
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking("要選哪一家？", brandOption(shop), brandOption(house))
+        }
+        show()
+        openChat()
+        say("山嵐的案子")
+
+        settle { compose.onAllNodes(hasTag("chat-brand:")).fetchSemanticsNodes().size == 2 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-brand:$house").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("山嵐茶坊", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_BRAND to house, sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改名", exists("brand-name-input"))
+    }
+
+    @Test
+    fun 問哪個商機_點商機卡片就是選它_不改名也不離開對話() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+
+        settle { count("要掛在哪個商機？") > 0 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        createdTodo()
+
+        assertEquals(second, api.todoCreateCalls.single().dealId)
+        assertTrue("第一個商機沒有被選到", api.todosOf(first).isEmpty())
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改名", exists("deal-name-input"))
+    }
+
+    @Test
+    fun 問哪位聯絡人_點聯絡人卡片就是選它_不改聯絡人也不離開對話() {
+        val brand = knownBrand("山霧美業")
+        cloudContact("contact_pick", "林曉晴", brand)
+        cloudContact("contact_other", "陳彥廷", brand)
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking(
+                "要選哪位聯絡人？",
+                ChatOption.newBuilder().setCard(card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_pick")).build(),
+                ChatOption.newBuilder().setCard(card(ChatCardKind.CHAT_CARD_KIND_CONTACT, "contact_other")).build(),
+            )
+        }
+        show()
+        openChat()
+        say("山霧美業的窗口")
+
+        settle {
+            exists("chat-contact:contact_pick") && exists("chat-contact:contact_other") &&
+                count("林曉晴") > 0 && count("陳彥廷") > 0
+        }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-contact:contact_pick").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("林曉晴", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_CONTACT to "contact_pick", sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改聯絡人", exists("contact-input:contact_pick:NAME"))
+    }
+
+    @Test
+    fun 問哪件待辦_點待辦卡片就是選它_不改待辦也不離開對話() {
+        val (_, deal) = brandWithDeal("週年慶")
+        show()
+        openChat()
+        onlyInCloud(deal, serverTodo("todo_pick", deal, "寄報價"), serverTodo("todo_other", deal, "寄樣品"))
+        api.fallback.chatModel = { request ->
+            if (request.hasPicked()) ChatTurnResponse.newBuilder().setReply("好。").build()
+            else asking(
+                "要選哪一件？",
+                ChatOption.newBuilder().setCard(ref("todo_pick", deal)).build(),
+                ChatOption.newBuilder().setCard(ref("todo_other", deal)).build(),
+            )
+        }
+        say("哪一件待辦")
+
+        settle { exists("chat-todo:todo_pick") && exists("chat-todo:todo_other") && count("寄報價") > 0 && count("寄樣品") > 0 }
+        compose.onAllNodes(hasTag("chat-retry:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-todo:todo_pick").performScrollTo().performClick()
+        settle { count("好。") > 0 && !ui().missy!!.chat.busy }
+
+        val sent = api.fallback.chatCalls.last()
+        assertEquals("寄報價", sent.messagesList.last().text)
+        assertEquals(ChatCardKind.CHAT_CARD_KIND_TODO to "todo_pick", sent.picked.kind to sent.picked.id)
+        assertTrue("沒有離開對話", exists("chat-panel"))
+        assertFalse("沒有打開改待辦", exists("todo-edit:todo_pick"))
+    }
+
+    @Test
+    fun 選過之後點卡片回到原本的行為_不再送一次() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        createdTodo()
+        compose.waitForIdle()
+        val calls = api.fallback.chatCalls.size
+        val todos = api.fallback.createdTodos.size
+        // 選過就沒有重複的選項按鈕；卡片回到原本：點名稱打開改名。
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal-name:$second", useUnmergedTree = true).performScrollTo().performClick()
+        settle { exists("deal-name-input") }
+        assertEquals(calls, api.fallback.chatCalls.size)
+        assertEquals(todos, api.fallback.createdTodos.size)
+    }
+
+    @Test
+    fun 問題過期之後點卡片回到原本的行為_不再送一次() {
+        val (brand, _) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { request ->
+            if (request.messagesList.size == 1) plan(todo("給他報價", brand))
+            else ChatTurnResponse.newBuilder().setReply("好，先不用。").build()
+        }
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+        say("先不用")
+        settle { count("好，先不用。") > 0 }
+        val calls = api.fallback.chatCalls.size
+
+        compose.onAllNodes(hasTag("chat-option-off:")).assertCountEquals(0)
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
+        settle { ui().screen == T1Screen.Deal && ui().dealPage?.dealId == second }
+        assertEquals(calls, api.fallback.chatCalls.size)
+        assertTrue(api.todoCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 連點兩下同一張商機卡片只送一次() {
+        val (brand, first) = brandWithDeal("週年慶")
+        val second = seedDeal(brand, "中秋禮盒")
+        api.fallback.chatModel = { plan(todo("給他報價", brand)) }
+        val gate = CompletableDeferred<Unit>()
+        api.todoCreateGate = gate
+        show()
+        openChat()
+        say("山霧美業要給他報價")
+        settle { count("要掛在哪個商機？") > 0 }
+
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        gate.complete(Unit)
+        settle { api.todoCreateCalls.isNotEmpty() && ui().missy?.chat?.busy != true }
+
+        assertEquals(1, api.todoCreateCalls.size)
+        assertEquals(1, api.todosOf(second).size)
+        assertTrue(api.todosOf(first).isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 票 #516：鍵盤開著時看得到回覆開頭
+
+    @Test
+    fun 鍵盤開著_回覆一句話加兩張卡_先看得到回答開頭() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        api.fallback.chatModel = { done("", "兩件都加好了。", todo("寄報價", brand), todo("寄樣品", brand)) }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        say("山霧美業兩件待辦")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == "兩件都加好了。" } &&
+                chat.items.count { it.todo?.row?.text in setOf("寄報價", "寄樣品") } == 2
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+
+        val firstId = api.todosOf(deal).first { it.text == "寄報價" }.todoId
+        val window = (topWindow() ?: compose.activity.window.decorView).height
+        val visibleBottom = window - keyboard
+        val reply = textNode("兩件都加好了。")
+        val firstCard = compose.onAllNodes(hasTestTag("chat-todo:$firstId"), useUnmergedTree = true)
+            .fetchSemanticsNodes().firstOrNull()
+        val detail = "window=$window keyboard=$keyboard visibleBottom=$visibleBottom " +
+            "reply=${describeNode(reply)} first=${describeNode(firstCard)} scroll=${scrollRanges()}"
+        assertTrue("回答開頭要完整看得到：$detail", isFullyVisible(reply, visibleBottom))
+        assertTrue("第一張卡要完整看得到：$detail", isFullyVisible(firstCard, visibleBottom))
+    }
+
+    @Test
+    fun 鍵盤開著_短回覆看得到整句() {
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply("好，記住了。").build() }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        say("山霧美業記得回電")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == "好，記住了。" }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+
+        val reply = textNode("好，記住了。")
+        val visibleBottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        assertTrue("短回覆要完整看得到：${describeNode(reply)}", isFullyVisible(reply, visibleBottom))
+    }
+
+    @Test
+    fun 鍵盤開著_長回覆從開頭往下看() {
+        val longReply = "第一句先說結論：這次先寄報價給山霧美業。\n" +
+            (1..10).joinToString("") { "接下來第${it}點要把新店開幕檔期、中秋禮盒包裝與付款條件逐項確認清楚。" }
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(longReply).build() }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        say("山霧美業這次要談什麼")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == longReply }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+
+        val reply = textNode("第一句先說結論")
+        val list = compose.onNodeWithTag("chat-list").fetchSemanticsNode()
+        val visibleBottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        val detail = "list=${list.positionInWindow.y}..${list.positionInWindow.y + list.size.height} " +
+            "reply=${describeNode(reply)} visibleBottom=$visibleBottom"
+        assertTrue("長回覆的開頭要對到上面：$detail", reply != null && reply.positionInWindow.y >= list.positionInWindow.y - 1f &&
+            reply.positionInWindow.y <= list.positionInWindow.y + 32f)
+        assertTrue("長回覆要從上面開始看得到：$detail", reply != null && reply.boundsInRoot.height > 0 && reply.size.height > list.size.height)
+        assertTrue("長回覆下面會超出畫面：$detail", reply != null && reply.positionInWindow.y + reply.size.height > list.positionInWindow.y + list.size.height)
+    }
+
+    @Test
+    fun 鍵盤開著_連續兩則回覆都從開頭看() {
+        val (brand, deal) = brandWithDeal("週年慶")
+        var turn = 0
+        api.fallback.chatModel = {
+            turn++
+            if (turn == 1) {
+                done("", "第一則回答。", todo("第一件", brand), todo("第二件", brand))
+            } else {
+                done("", "第二則回答。", todo("第三件", brand), todo("第四件", brand))
+            }
+        }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        say("第一題")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == "第一則回答。" } && api.todosOf(deal).size == 2
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val first = textNode("第一則回答。")
+        val visibleBottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        assertTrue("第一則開頭要看得到：${describeNode(first)}", isFullyVisible(first, visibleBottom))
+
+        say("第二題")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == "第二則回答。" } && api.todosOf(deal).size == 4
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val second = textNode("第二則回答。")
+        val third = api.todosOf(deal).first { it.text == "第三件" }.todoId
+        val thirdCard = compose.onAllNodes(hasTestTag("chat-todo:$third"), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+        assertTrue("第二則開頭要看得到：${describeNode(second)} scroll=${scrollRanges()} list=${describeNode(compose.onNodeWithTag("chat-list").fetchSemanticsNode())}", isFullyVisible(second, visibleBottom))
+        assertTrue("第二則第一張卡要看得到：${describeNode(thirdCard)}", isFullyVisible(thirdCard, visibleBottom))
+    }
+
+    @Test
+    fun 鍵盤開著_正在看舊訊息時新回覆不拉走畫面() {
+        val oldReply = "舊回覆。" + (1..8).joinToString("") { "第${it}句先把這件事的來龍去脈交代清楚。" }
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(oldReply).build() }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        say("舊問題")
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == oldReply }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+
+        val gate = CompletableDeferred<Unit>()
+        api.fallback.chatGate = gate
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply("新回覆。").build() }
+        say("新問題")
+        settle { ui().missy?.chat?.waiting == true }
+        compose.waitForIdle()
+        // 等待回覆時往上滑看舊訊息。
+        val oldMatcher = SemanticsMatcher("舊問題") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").contains("舊問題") }
+        }
+        compose.onNodeWithTag("chat-list").performScrollToNode(oldMatcher)
+        compose.waitForIdle()
+        val visibleBottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        val oldNodes = oldNodes("舊問題")
+        val old = oldNodes.firstOrNull { it.positionInWindow.y >= 0f && it.positionInWindow.y < visibleBottom && it.boundsInRoot.height > 0 }
+        val oldY = old?.positionInWindow?.y
+        assertTrue("往上滑後要看得到舊訊息：old=${oldNodes.map(::describeNode)} scroll=${scrollRanges()} chat=${exists("chat-panel")}", old != null)
+
+        gate.complete(Unit)
+        settle {
+            val chat = ui().missy?.chat
+            chat != null && !chat.busy && chat.items.any { it.text == "新回覆。" }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val after = oldNodes("舊問題").firstOrNull { it.boundsInRoot.height > 0 }
+        assertTrue(
+            "新回覆不該把舊訊息拉走：before=$oldY after=${describeNode(after)}",
+            after != null && oldY != null && after.positionInWindow?.y != null &&
+                kotlin.math.abs(after.positionInWindow.y - oldY) <= 2f,
+        )
+    }
+
+    private fun oldNodes(text: String): List<SemanticsNode> = compose.onAllNodes(
+        SemanticsMatcher("舊訊息含 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes()
+
+    @Test
+    fun 鍵盤開著_看完舊訊息捲回最新後要看到回答開頭() {
+        val oldReply = "舊回覆。" + "來龍去脈交代清楚。".repeat(35)
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(oldReply).build() }
+        show()
+        openChat()
+        val keyboard = (360f * compose.activity.resources.displayMetrics.density).toInt()
+        dispatchIme(keyboard)
+        compose.waitForIdle()
+        say("舊問題")
+        settle { ui().missy?.chat?.items?.any { it.text == oldReply } == true && ui().missy?.chat?.busy == false }
+        val gate = CompletableDeferred<Unit>()
+        api.fallback.chatGate = gate
+        val answer = "新回覆開頭。" + "請確認後續細節。".repeat(45)
+        api.fallback.chatModel = { ChatTurnResponse.newBuilder().setReply(answer).build() }
+        say("新問題")
+        settle { ui().missy?.chat?.waiting == true }
+        val list = compose.onNodeWithTag("chat-list")
+        list.performScrollToNode(SemanticsMatcher("舊問題") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.replace("\u2060", "").contains("舊問題") }
+        })
+        compose.waitForIdle()
+        val bottom = (topWindow() ?: compose.activity.window.decorView).height - keyboard
+        assertTrue(isFullyVisible(textNode("舊問題"), bottom))
+        list.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(isFullyVisible(textNode("新問題"), bottom))
+        gate.complete(Unit)
+        settle { ui().missy?.chat?.items?.any { it.text == answer } == true && ui().missy?.chat?.busy == false }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val top = list.fetchSemanticsNode().positionInWindow.y
+        val reply = textNode("新回覆開頭")
+        assertTrue("listTop=$top reply=${describeNode(reply)}", reply != null && reply.positionInWindow.y >= top - 1f)
+    }
+
+    private fun topWindow(): View? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+
+    private fun isFullyVisible(node: SemanticsNode?, visibleBottom: Int): Boolean {
+        if (node == null) return false
+        val top = node.positionInWindow.y
+        val bottom = top + node.size.height
+        return top >= 0f && bottom <= visibleBottom + 1f && node.boundsInRoot.height >= node.size.height - 1
+    }
+
+    private fun describeNode(node: SemanticsNode?): String =
+        node?.let { "${it.positionInWindow.y}..${it.positionInWindow.y + it.size.height} h=${it.size.height} visible=${it.boundsInRoot}" } ?: "null"
+
+    private fun textNode(text: String): SemanticsNode? = compose.onAllNodes(
+        SemanticsMatcher("含 $text") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                .any { it.text.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
+        },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().firstOrNull()
+
+    private fun scrollRanges(): String = compose
+        .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        .fetchSemanticsNodes()
+        .joinToString { node ->
+            val range = node.config[SemanticsProperties.VerticalScrollAxisRange]
+            "${range.value()}\uff0f${range.maxValue()}@${node.boundsInRoot}"
+        }
+
+    private fun dispatchIme(bottom: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottom))
+            .setVisible(WindowInsetsCompat.Type.ime(), bottom > 0)
+            .build()
+        compose.runOnUiThread {
+            dispatch(compose.activity.window.decorView, insets)
+            topWindow()?.let { dispatch(it, insets) }
+        }
+    }
+
+    private fun dispatch(view: View, insets: WindowInsetsCompat) {
+        ViewCompat.dispatchApplyWindowInsets(view, insets)
+        if (view is ViewGroup) (0 until view.childCount).forEach { dispatch(view.getChildAt(it), insets) }
+    }
+
     private fun twoLan(): Pair<String, String> = knownBrand("山嵐茶行") to knownBrand("山嵐茶坊")
 
     private fun brandOption(id: String): ChatOption =
@@ -1278,7 +1736,7 @@ class ChatTodoJourneyTest {
     private fun asking(reply: String, vararg options: ChatOption): ChatTurnResponse =
         ChatTurnResponse.newBuilder().setReply(reply).addAllOptions(options.asList()).build()
 
-    /** 還能按的那一顆：卡片選項用念出來的字（「就這家：名稱」），按鈕用上面的字。 */
+    /** 還能按的那一顆按鈕選項（文字選項）。 */
     private fun option(spoken: String) = SemanticsMatcher("可按的選項 $spoken") { node ->
         node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith("chat-retry:") && spoken in node.spoken()
     }
@@ -1337,7 +1795,7 @@ class ChatTodoJourneyTest {
         settle { count("要掛在哪個商機？") > 0 }
 
         api.serverDeals.remove(second)
-        compose.onNode(button("掛在「中秋禮盒」")).performScrollTo().performClick()
+        compose.onNodeWithTag("chat-deal:$second").performScrollTo().performClick()
 
         settle { count("找不到這個商機") > 0 && !ui().missy!!.chat.busy }
         assertEquals(listOf(second), api.todoCreateCalls.map { it.dealId }.distinct())

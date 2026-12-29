@@ -285,14 +285,28 @@ private fun EmptyBrands(onAdd: () -> Unit) {
 }
 
 @Composable
-internal fun BrandCard(content: @Composable () -> Unit) {
+internal fun BrandCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    content: @Composable () -> Unit,
+) {
     val shape = RoundedCornerShape(MissyRadii.card)
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(MissyColors.raised)
-            .border(MissyBorders.glass, MissyColors.borderSubtle, shape),
+            .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
+            .then(
+                if (onClick == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+                },
+            )
+            .then(modifier),
     ) { content() }
 }
 
@@ -304,6 +318,9 @@ internal fun BrandRow(
     tag: String,
     stage: DealPhase? = null,
     onName: (() -> Unit)? = null,
+    nameModifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
     onClick: (() -> Unit)?,
 ) {
     // 名稱可點時，上下留白算進名稱的點擊區（48dp），字仍與字標頂端對齊。
@@ -312,7 +329,13 @@ internal fun BrandRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .testTag(tag)
             .padding(
                 start = MissySpacing.x16,
@@ -326,7 +349,7 @@ internal fun BrandRow(
         BrandMonogram(if (row.name == UNNAMED_BRAND_NAME) "？" else row.name, 28, modifier = inset)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (onName == null) MissySpacing.x4 else 0.dp)) {
             if (onName == null) {
-                T1Text(row.name, MissyType.titleRow)
+                T1Text(row.name, MissyType.titleRow, modifier = nameModifier)
             } else {
                 T1Text(
                     row.name,

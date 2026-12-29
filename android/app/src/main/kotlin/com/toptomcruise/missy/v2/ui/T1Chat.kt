@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.LocalMissySheetBottomInset
 import com.toptomcruise.missy.v2.designsystem.LocalMissySheetTopInset
@@ -81,6 +84,43 @@ import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
 
 /** 空白時只有這一句招呼（V0 `MISSY_IDLE_LINE`）。 */
 internal const val MISSY_IDLE_LINE = "想讓 Missy 做什麼，直接說"
+
+/** 票 #514：正在問選哪一筆時，整張卡片就是那個選項；[label] 讀屏念的動作、[onPick] 跟下面的選項按鈕同一個動作。 */
+internal data class ChoicePick(
+    val label: String,
+    val enabled: Boolean,
+    val onPick: () -> Unit,
+)
+
+/** 票 #516：同一句使用者的回覆（一句話加接下來的卡片）放在同一個清單項目，才能量整段高度並從開頭看。 */
+private data class ChatUnit(val key: String, val items: List<ChatItemView>)
+
+private fun chatUnits(items: List<ChatItemView>): List<ChatUnit> {
+    val units = mutableListOf<ChatUnit>()
+    var index = 0
+    while (index < items.size) {
+        val first = items[index]
+        if (first.mine) {
+            units += ChatUnit(first.id, listOf(first))
+            index++
+            continue
+        }
+        val turn = first.id.substringBefore(':')
+        val group = mutableListOf(first)
+        index++
+        while (index < items.size) {
+            val next = items[index]
+            if (next.mine || next.id.substringBefore(':') != turn) break
+            group += next
+            index++
+        }
+        units += ChatUnit(first.id, group)
+    }
+    return units
+}
+
+private suspend fun LazyListState.scrollToNewest(index: Int, offset: Int, animate: Boolean) =
+    if (animate) animateScrollToItem(index, offset) else scrollToItem(index, offset)
 
 @Composable
 internal fun MissyChatSheet(chat: ChatView, actions: T1Actions, notice: @Composable () -> Unit = {}) {
@@ -111,13 +151,73 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
         // 有新的一則或開始等回覆就回到最下面（V0 `MissyChat.kt`：最新的是清單第一項）。
         val listState = rememberLazyListState()
         val motion = !(rememberMissyReducedMotion() || LocalMissyReducedMotion.current)
-        LaunchedEffect(chat.items.lastOrNull()?.id, chat.waiting) {
-            if (motion) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+        val units = chatUnits(chat.items).asReversed()
+        val newest = units.firstOrNull()
+        val followLatest = remember { mutableStateOf(true) }
+        val autoScrolling = remember { mutableStateOf(false) }
+        val autoTarget = remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val initialized = remember { mutableStateOf(false) }
+        LaunchedEffect(listState, chat.items.size, chat.waiting) {
+            var previous = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                .collect { position ->
+                    if (position == previous) return@collect
+                    previous = position
+                    // 自己捲到回覆開頭不算使用者離開；其他位移都是使用者在看舊訊息。
+                    if (!autoScrolling.value) {
+                        if (position != autoTarget.value) {
+                            followLatest.value = !listState.canScrollBackward
+                        } else if (!listState.canScrollBackward) {
+                            // 自己捲回最下面（也可能是剛剛送出後的終點）就重新跟隨最新。
+                            followLatest.value = true
+                        }
+                    }
+                }
+        }
+        suspend fun scrollNewest(index: Int, offset: Int, animate: Boolean = motion) {
+            autoScrolling.value = true
+            try {
+                listState.scrollToNewest(index, offset, animate)
+            } finally {
+                autoTarget.value = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                autoScrolling.value = false
+            }
+        }
+        LaunchedEffect(chat.waiting, newest?.key, chat.items.size) {
+            if (!initialized.value) {
+                initialized.value = true
+                return@LaunchedEffect
+            }
+            val unit = newest ?: return@LaunchedEffect
+            val mine = unit.items.first().mine
+            if (mine) {
+                // 剛送出：跟到最下面看自己的訊息和等待中的回覆。
+                followLatest.value = true
+                scrollNewest(0, 0)
+                return@LaunchedEffect
+            }
+            if (chat.waiting) {
+                if (followLatest.value) scrollNewest(0, 0)
+                return@LaunchedEffect
+            }
+            if (!followLatest.value) return@LaunchedEffect
+            // 量新的回覆整段有多高，再決定要停在最下面還是把開頭對到上面。
+            var info = listState.layoutInfo
+            var first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+            if (first == null) {
+                // 前一段看的是長回覆、人還停在它開頭時，新回覆還捲在畫面外；先捲到清單起點量高度。
+                scrollNewest(0, 0, animate = false)
+                info = listState.layoutInfo
+                first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+                if (first == null) return@LaunchedEffect
+            }
+            val offset = (first.size - info.viewportEndOffset).coerceAtLeast(0)
+            scrollNewest(0, offset)
         }
         LazyColumn(
             state = listState,
             reverseLayout = true,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("chat-list"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         ) {
@@ -130,7 +230,15 @@ private fun MissyChatPanel(chat: ChatView, actions: T1Actions, notice: @Composab
                 }
             }
             // 同時只做一件：做著的時候其他會動到資料的鈕一起反灰，不能按了沒反應。
-            items(chat.items.asReversed(), key = { it.id }) { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+            items(units, key = { it.key }) { unit ->
+                if (unit.items.size == 1) {
+                    ChatItem(unit.items.single(), chat.online && !chat.busy, chat.online, actions)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        unit.items.forEach { ChatItem(it, chat.online && !chat.busy, chat.online, actions) }
+                    }
+                }
+            }
             if (chat.items.isEmpty()) item(key = "empty") { MissySaid { MissySentence(MISSY_IDLE_LINE) } }
         }
         // 完成、移除、改字的「復原」。
@@ -175,11 +283,11 @@ private fun ChatItem(item: ChatItemView, canAct: Boolean, online: Boolean, actio
 }
 
 @Composable
-private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, actions: T1Actions) {
-    item.card?.let { ChatBrandCard(item.id, it, canAct, actions) }
-    item.contact?.let { ChatContactCard(item.id, it, canAct, actions) }
-    item.deal?.let { ChatDealCard(item.id, it, canAct, actions) }
-    item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions) }
+private fun ChatCards(item: ChatItemView, canAct: Boolean, online: Boolean, actions: T1Actions, pick: ChoicePick? = null) {
+    item.card?.let { ChatBrandCard(item.id, it, canAct, actions, pick) }
+    item.contact?.let { ChatContactCard(item.id, it, canAct, actions, pick) }
+    item.deal?.let { ChatDealCard(item.id, it, canAct, actions, pick) }
+    item.todo?.let { ChatTodoCard(item.id, it, canAct, online, actions, pick) }
     item.watch?.let { watch ->
         androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WatchCard(
@@ -228,19 +336,25 @@ private fun ChatPoints(points: List<ChatPointView>, actions: T1Actions) {
     }
 }
 
-/** 票 #436：問句下面的選項。某一筆＝原本的卡片加一顆鈕；其他是一排按鈕。 */
+/**
+ * 票 #436：問句下面的選項。某一筆＝原本的卡片；票 #514：還在問時整張卡片就是那個選項，不再重複放一顆鈕。
+ * 其他是一排按鈕。選過的那一筆留一個記號，其他卡片回到原本的點法。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatChoiceList(choices: List<ChatChoiceView>, canAct: Boolean, online: Boolean, actions: T1Actions) {
     val (cards, words) = choices.partition { it.card != null }
     cards.forEach { choice ->
+        val pick = choice.card?.takeIf { choice.open }?.let {
+            ChoicePick(choice.label, canAct, onPick = { actions.retryChat(choice.id) })
+        }
         choice.card?.let { card ->
-            ChatCards(card, canAct, online, actions)
+            ChatCards(card, canAct, online, actions, pick)
             card.retryLabel?.let { label ->
                 SmallPillButton(label, onClick = { actions.retryChat(card.id) }, enabled = canAct)
             }
         }
-        ChatChoiceButton(choice, canAct, actions)
+        if (choice.chosen) ChatChoiceButton(choice, canAct, actions)
     }
     if (words.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -286,8 +400,13 @@ private fun ChatChoiceButton(choice: ChatChoiceView, canAct: Boolean, actions: T
 
 /** 品牌卡就是品牌清單那一列（[BrandRow]）；下面多一顆「復原」。 */
 @Composable
-private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Boolean, actions: T1Actions) {
-    BrandCard {
+private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Boolean, actions: T1Actions, pick: ChoicePick? = null) {
+    BrandCard(
+        modifier = if (pick != null && card.row == null) Modifier.testTag("chat-brand:${card.brandId}") else Modifier,
+        onClick = pick?.takeIf { card.row == null }?.onPick,
+        enabled = pick?.enabled ?: true,
+        onClickLabel = pick?.label,
+    ) {
         val row = card.row
         if (row != null) {
             BrandRow(
@@ -295,12 +414,20 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
                 subtitle = brandRowSubtitle(row),
                 tag = "chat-brand:${row.brandId}",
                 stage = row.stage,
-                // 點名稱＝改名，其他地方＝進品牌頁。
-                onName = { actions.openRenameBrand(row.brandId) },
-            ) {
-                actions.closeMissy()
-                actions.openBrand(row.brandId)
-            }
+                // 平常點名稱＝改名，其他地方＝進品牌頁；正在問選哪一筆時整張卡都是那個選項。
+                onName = if (pick == null) ({ actions.openRenameBrand(row.brandId) }) else null,
+                nameModifier = if (pick != null) Modifier.testTag("chat-brand-name:${row.brandId}") else Modifier,
+                enabled = pick?.enabled ?: true,
+                onClickLabel = pick?.label,
+                onClick = if (pick != null) {
+                    pick.onPick
+                } else {
+                    {
+                        actions.closeMissy()
+                        actions.openBrand(row.brandId)
+                    }
+                },
+            )
         }
         ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions)
     }
@@ -308,28 +435,46 @@ private fun ChatBrandCard(entryId: String, card: ChatBrandCardView, canAct: Bool
 
 /** 聯絡人卡就是聯絡人頁那一張（[ContactCardFields]）；下面多一顆「復原」。 */
 @Composable
-private fun ChatContactCard(entryId: String, contact: ChatContactCardView, canAct: Boolean, actions: T1Actions) {
-    BrandCard {
-        contact.card?.let { ContactCardFields(it, actions.contactCards, host = "chat:$entryId") }
+private fun ChatContactCard(entryId: String, contact: ChatContactCardView, canAct: Boolean, actions: T1Actions, pick: ChoicePick? = null) {
+    BrandCard(
+        modifier = if (pick != null) Modifier.testTag("chat-contact:${contact.contactId}") else Modifier,
+        onClick = pick?.onPick,
+        enabled = pick?.enabled ?: true,
+        onClickLabel = pick?.label,
+    ) {
+        contact.card?.let { ContactCardFields(it, actions.contactCards, host = "chat:$entryId", readOnly = pick != null) }
         ChatCardFooter(entryId, contact.note, contact.canUndo, canAct, actions)
     }
 }
 
 /** 商機卡就是品牌頁那一列（[DealRow]），多了階段點；下面多一顆「復原」。 */
 @Composable
-private fun ChatDealCard(entryId: String, card: ChatDealCardView, canAct: Boolean, actions: T1Actions) {
-    BrandCard {
+private fun ChatDealCard(entryId: String, card: ChatDealCardView, canAct: Boolean, actions: T1Actions, pick: ChoicePick? = null) {
+    BrandCard(
+        modifier = if (pick != null && card.deal == null) Modifier.testTag("chat-deal:${card.dealId}") else Modifier,
+        onClick = pick?.takeIf { card.deal == null }?.onPick,
+        enabled = pick?.enabled ?: true,
+        onClickLabel = pick?.label,
+    ) {
         card.deal?.let { deal ->
             DealRow(
                 deal,
                 tag = "chat-deal:${deal.dealId}",
                 stage = deal.stage,
-                // 點名稱＝改名，其他地方＝進商機頁。
-                onName = { actions.openRenameDeal(deal.dealId) },
-            ) {
-                actions.closeMissy()
-                actions.openDealOf(card.brandId, deal.dealId)
-            }
+                // 平常點名稱＝改名，其他地方＝進商機頁；正在問選哪一筆時整張卡都是那個選項。
+                onName = if (pick == null) ({ actions.openRenameDeal(deal.dealId) }) else null,
+                nameModifier = if (pick != null) Modifier.testTag("chat-deal-name:${deal.dealId}") else Modifier,
+                enabled = pick?.enabled ?: true,
+                onClickLabel = pick?.label,
+                onClick = if (pick != null) {
+                    pick.onPick
+                } else {
+                    {
+                        actions.closeMissy()
+                        actions.openDealOf(card.brandId, deal.dealId)
+                    }
+                },
+            )
         }
         ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions)
     }
@@ -337,12 +482,40 @@ private fun ChatDealCard(entryId: String, card: ChatDealCardView, canAct: Boolea
 
 /** 待辦就是商機頁那一列（[DealTodoRow]）：點文字改、右滑完成、左滑稍後都是原本的。 */
 @Composable
-private fun ChatTodoCard(entryId: String, card: ChatTodoCardView, canAct: Boolean, online: Boolean, actions: T1Actions) {
-    Column(Modifier.fillMaxWidth().testTag("chat-todo:${card.todoId}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        card.deal?.let { deal -> ChatDealCard(entryId, deal, canAct, actions) }
+private fun ChatTodoCard(entryId: String, card: ChatTodoCardView, canAct: Boolean, online: Boolean, actions: T1Actions, pick: ChoicePick? = null) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (pick == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(enabled = pick.enabled, role = Role.Button, onClickLabel = pick.label, onClick = pick.onPick)
+                },
+            )
+            .testTag("chat-todo:${card.todoId}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        card.deal?.let { deal -> ChatDealCard(entryId, deal, canAct, actions, pick) }
         if (card.row != null) {
             if (card.deal == null && card.dealName.isNotEmpty()) Meta("商機：${card.dealName}", modifier = Modifier.padding(horizontal = 4.dp))
-            DealTodoRow(card.row, actions, online)
+            if (pick != null) {
+                TodoSwipeRow(
+                    todoId = card.row.todoId,
+                    text = card.row.text,
+                    revision = card.row.revision,
+                    dueLabel = card.row.dueLabel,
+                    state = TodoState.TODO_STATE_ADDED,
+                    hasWakeTime = card.row.hasWakeTime,
+                    availability = card.row.actions,
+                    sync = card.row.sync,
+                    online = online,
+                    actions = actions,
+                    picking = true,
+                )
+            } else {
+                DealTodoRow(card.row, actions, online)
+            }
         }
         if (card.note != null || card.canUndo) BrandCard { ChatCardFooter(entryId, card.note, card.canUndo, canAct, actions) }
     }
