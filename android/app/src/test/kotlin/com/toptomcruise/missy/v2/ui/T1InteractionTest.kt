@@ -203,8 +203,8 @@ class T1InteractionTest {
         compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.waitUntilAtLeastOneExists(hasNormalized("看不出是哪一天，換個說法再送。"), 5_000)
         assertTrue(actions.retried.isEmpty())
-        // 看不懂的期限不算停住：一般待辦動作照原樣留著。
-        assertTrue(compose.onAllNodes(hasNormalized("移除") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        // 看不懂的期限不算停住：一般待辦動作照原樣留著（移除在長按選單與 TalkBack 自訂動作）。
+        assertTrue("移除" in compose.cardActions(todoCard("t2")))
         assertTrue("稍後" in compose.cardActions(todoCard("t2")))
     }
 
