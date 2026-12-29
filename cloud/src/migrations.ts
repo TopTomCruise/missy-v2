@@ -703,6 +703,7 @@ import { V36 } from "./migrationV36";
 import { V37 } from "./migrationV37";
 import { V38 } from "./migrationV38";
 import { V39 } from "./migrationV39";
+import { V40 } from "./migrationV40";
 import { V41 } from "./migrationV41";
 
 const MIGRATIONS: readonly Migration[] = [
@@ -745,7 +746,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 37, statements: V37 },
   { version: 38, statements: V38 },
   { version: 39, statements: V39 },
-  // 40 是 PR #554（票 #510）的編號：這支要排在它之後合併。
+  { version: 40, statements: V40 },
   { version: 41, statements: V41 },
 ];
 

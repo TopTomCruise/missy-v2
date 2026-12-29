@@ -13,7 +13,13 @@ import kotlinx.coroutines.CancellationException
 
 /** 票 #508：復原 Missy 直接做的歸案或自動加入的待辦，只走連網、等雲端回覆才改本機。 */
 sealed interface DraftAutoUndoOutcome {
-    data class Applied(val draft: Draft, val keptTodoCount: Int, val keptCount: Int = keptTodoCount) : DraftAutoUndoOutcome
+    data class Applied(
+        val draft: Draft,
+        val keptTodoCount: Int,
+        val keptCount: Int = keptTodoCount,
+        val removedBrandId: String = "",
+        val removedDealId: String = "",
+    ) : DraftAutoUndoOutcome
     data class Conflict(val draft: Draft?) : DraftAutoUndoOutcome
     data class Failed(val message: String) : DraftAutoUndoOutcome
 }
@@ -26,6 +32,11 @@ fun MissyRepository.draftAutoDealId(draftId: String): String? =
 
 suspend fun MissyRepository.refreshDealSnapshot(dealId: String): Boolean =
     deals?.refreshDeal(dealId) == true
+
+/** 票 #510：在相近候選卡直接點選既有品牌（沿用跨品牌搬移交易，不另建第二條路徑）。 */
+fun MissyRepository.assignDraftToBrandOnline(draftId: String, brandId: String): String? =
+    if (brandId.isBlank() || !connectivity.isOnlineNow()) null
+    else deals?.startCrossBrand(draftId, brandId, "", allowSameBrand = true)
 
 /**
  * 送出一次復原。[clientMutationId] 由呼叫端保留到有結果：回應遺失後同一個 id 重送回同一份結果。
@@ -64,7 +75,7 @@ suspend fun MissyRepository.undoDraftAutoAction(
             ReceiptStatus.RECEIPT_STATUS_APPLIED -> {
                 vault.applyDraftAutoUndoResult(result, current.workspaceId.ifBlank { workspaceId }, current.revision)
                 val kept = if (result.keptCount > 0) result.keptCount else result.keptTodoCount
-                DraftAutoUndoOutcome.Applied(returned, result.keptTodoCount, kept)
+                DraftAutoUndoOutcome.Applied(returned, result.keptTodoCount, kept, result.removedBrandId, result.removedDealId)
             }
             ReceiptStatus.RECEIPT_STATUS_CONFLICT -> {
                 vault.applyDraftAutoUndoResult(result, current.workspaceId.ifBlank { workspaceId }, current.revision)

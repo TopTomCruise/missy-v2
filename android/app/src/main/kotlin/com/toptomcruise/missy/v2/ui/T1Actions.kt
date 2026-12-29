@@ -184,6 +184,11 @@ interface T1Actions {
     fun applyDraftStage(draftId: String, stage: com.toptomcruise.missy.v2.data.deal.DealPhase) = Unit
     /** 票 #508：回答分不出商機的待辦要歸哪個商機並直接加入。 */
     fun assignDraftTodoDeal(draftId: String, todoId: String, dealId: String) = Unit
+    /** 票 #510：在草稿頁直接點新建品牌／商機名稱改名；相近候選直接點選。 */
+    fun renameDraftBrand(draftId: String, brandId: String, newName: String) = Unit
+    fun renameDraftDeal(draftId: String, dealId: String, newName: String) = Unit
+    fun pickSimilarBrand(draftId: String, brandId: String) = Unit
+    fun pickSimilarDeal(draftId: String, brandId: String, dealId: String) = Unit
     /** 開「選品牌或案子」：順便補拉這個帳號所有品牌的案子（清單要能挑別的品牌的案子）。 */
     fun loadAllDeals() = Unit
     /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */

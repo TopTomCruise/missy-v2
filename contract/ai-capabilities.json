@@ -510,7 +510,14 @@
         "android:DraftAutoActionsController.undoStage",
         "android:DraftAutoActionsController.undoExpectedClose",
         "android:DraftAutoActionsController.applyStage",
-        "android:DraftAutoActionsController.answerTodo"
+        "android:DraftAutoActionsController.answerTodo",
+        "android:T1Actions.renameDraftBrand",
+        "android:T1Actions.renameDraftDeal",
+        "android:T1Actions.pickSimilarBrand",
+        "android:T1Actions.pickSimilarDeal",
+        "android:DraftAutoActionsController.renameBrand",
+        "android:DraftAutoActionsController.renameDeal",
+        "android:DraftAutoActionsController.pickSimilarBrand"
       ]
     },
     {

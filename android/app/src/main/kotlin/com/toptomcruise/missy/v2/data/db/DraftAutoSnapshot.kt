@@ -16,6 +16,14 @@ internal fun Vault.applyDraftAutoUndoResult(
         if (result.hasDraft() && result.draft.draftId.isNotBlank() && result.draft.revision >= minDraftRevision) {
             saveDraft(result.draft)
         }
+        // 票 #510：復原時刪除的空商機與空品牌，同步從本機快取移除。
+        if (result.removedDealId.isNotBlank()) {
+            deleteDeal(result.removedDealId)
+            deleteDealSnapshot(result.removedDealId)
+        }
+        if (result.removedBrandId.isNotBlank()) {
+            deleteBrandCache(result.removedBrandId)
+        }
         val dealId = (if (result.hasDeal()) result.deal.dealId else result.draft.dealId).takeIf { it.isNotBlank() } ?: return@transaction
         val existing = dealSnapshot(dealId)
         val workspaceId = existing?.workspaceId?.takeIf { it.isNotBlank() }

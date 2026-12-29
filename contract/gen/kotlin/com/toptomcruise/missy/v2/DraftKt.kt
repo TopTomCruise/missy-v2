@@ -1235,6 +1235,204 @@ public object DraftKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftAutoAction, AutoActionsProxy>.clear() {
       _builder.clearAutoActions()
     }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class SimilarBrandsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     */
+     public val similarBrands: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.similarBrandsList
+      )
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     * @param value The similarBrands to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addSimilarBrands")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.add(value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      _builder.addSimilarBrands(value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     * @param value The similarBrands to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignSimilarBrands")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.plusAssign(value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     * @param values The similarBrands to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllSimilarBrands")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftSimilarCandidate>) {
+      _builder.addAllSimilarBrands(values)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     * @param values The similarBrands to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllSimilarBrands")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftSimilarCandidate>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     * @param index The index to set the value at.
+     * @param value The similarBrands to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setSimilarBrands")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      _builder.setSimilarBrands(index, value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有品牌候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_brands = 31 [json_name = "similarBrands"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearSimilarBrands")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarBrandsProxy>.clear() {
+      _builder.clearSimilarBrands()
+    }
+
+    /**
+     * An uninstantiable, behaviorless type to represent the field in
+     * generics.
+     */
+    @kotlin.OptIn(com.google.protobuf.kotlin.OnlyForUseByGeneratedProtoCode::class)
+    public class SimilarDealsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     */
+     public val similarDeals: com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>
+      @kotlin.jvm.JvmSynthetic
+  get() = com.google.protobuf.kotlin.DslList(
+        _builder.similarDealsList
+      )
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     * @param value The similarDeals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addSimilarDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.add(value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      _builder.addSimilarDeals(value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     * @param value The similarDeals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignSimilarDeals")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.plusAssign(value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      add(value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     * @param values The similarDeals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("addAllSimilarDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.addAll(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftSimilarCandidate>) {
+      _builder.addAllSimilarDeals(values)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     * @param values The similarDeals to add.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("plusAssignAllSimilarDeals")
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.plusAssign(values: kotlin.collections.Iterable<com.toptomcruise.missy.v2.DraftSimilarCandidate>) {
+      addAll(values)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     * @param index The index to set the value at.
+     * @param value The similarDeals to set.
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("setSimilarDeals")
+    public operator fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.set(index: kotlin.Int, value: com.toptomcruise.missy.v2.DraftSimilarCandidate) {
+      _builder.setSimilarDeals(index, value)
+    }
+    /**
+     * ```
+     * 票 #510：名稱相近的既有商機候選（不自動建立）
+     * ```
+     *
+     * `repeated .missy.v2.DraftSimilarCandidate similar_deals = 32 [json_name = "similarDeals"];`
+     */
+    @kotlin.jvm.JvmSynthetic
+@kotlin.jvm.JvmName("clearSimilarDeals")
+    public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.DraftSimilarCandidate, SimilarDealsProxy>.clear() {
+      _builder.clearSimilarDeals()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
