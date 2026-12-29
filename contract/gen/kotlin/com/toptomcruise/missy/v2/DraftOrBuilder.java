@@ -564,4 +564,48 @@ public interface DraftOrBuilder extends
    * @return The autoActionsEnabled.
    */
   boolean getAutoActionsEnabled();
+
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> 
+      getAutoActionsList();
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index);
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  int getAutoActionsCount();
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 30 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index);
 }

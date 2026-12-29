@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.DraftAutoActionKind
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.ExpectedClose
 import com.toptomcruise.missy.v2.ExpectedCloseBasis
 import com.toptomcruise.missy.v2.ExpectedCloseOrigin
@@ -75,10 +77,15 @@ private fun closeDateGap(current: LocalDate, suggested: LocalDate): String {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CloseBasis(basis: ExpectedCloseBasis, onOpen: (String) -> Unit) {
+private fun CloseBasis(
+    basis: ExpectedCloseBasis,
+    onOpen: (String) -> Unit,
+    onUndo: (() -> Unit)? = null,
+    undoEnabled: Boolean = true,
+) {
     val draftId = basis.draftId
     val gone = basis.quote.isBlank()
-    if (gone && draftId.isEmpty()) return
+    if (gone && draftId.isEmpty() && onUndo == null) return
     val open = if (gone || draftId.isEmpty()) {
         Modifier
     } else {
@@ -87,18 +94,29 @@ private fun CloseBasis(basis: ExpectedCloseBasis, onOpen: (String) -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClickLabel = "看原文") { onOpen(draftId) }
     }
-    FlowRow(
-        Modifier.fillMaxWidth().then(open).padding(bottom = MissySpacing.x8).semantics(mergeDescendants = true) {}.testTag("close-basis"),
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (gone) {
-            T1Text("原文已刪", MissyType.meta)
-            Meta(noOrphan(metaLine(listOf("逐字稿", T1Format.date(basis.occurredAt.seconds * 1000)))))
-        } else {
-            T1Text(noOrphan("「${basis.quote}」"), MissyType.meta)
-            CloseTag(if (draftId.isEmpty()) "更新狀況" else "會後草稿")
+    Column(Modifier.fillMaxWidth().padding(bottom = MissySpacing.x8)) {
+        FlowRow(
+            Modifier.fillMaxWidth().then(open).semantics(mergeDescendants = true) {}.testTag("close-basis"),
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (gone) {
+                T1Text("原文已刪", MissyType.meta)
+                Meta(noOrphan(metaLine(listOf("逐字稿", T1Format.date(basis.occurredAt.seconds * 1000)))))
+            } else {
+                T1Text(noOrphan("「${basis.quote}」"), MissyType.meta)
+                Meta(T1Format.date(basis.occurredAt.seconds * 1000))
+                CloseTag(if (draftId.isEmpty()) "更新狀況" else "會後草稿")
+            }
+        }
+        if (onUndo != null) {
+            SmallPillButton(
+                "復原",
+                onClick = onUndo,
+                modifier = Modifier.testTag("close-auto-undo"),
+                enabled = undoEnabled,
+            )
         }
     }
 }
@@ -179,7 +197,18 @@ internal fun ExpectedCloseRow(deal: DealSummaryView, online: Boolean, busy: Bool
             }
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
         }
-        if (close.date.isNotEmpty()) CloseBasis(close.basis, actions::openExpectedCloseSource)
+        if (close.date.isNotEmpty()) {
+            val auto = latestAutoAction(deal.autoActions, DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE)
+            val undoable = auto?.takeIf {
+                it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED && it.draftId == close.basis.draftId
+            }
+            CloseBasis(
+                close.basis,
+                actions::openExpectedCloseSource,
+                onUndo = undoable?.let { action -> { actions.undoDraftExpectedClose(action.draftId) } },
+                undoEnabled = online && !busy,
+            )
+        }
         if (close.hasSuggestion()) CloseSuggestion(close, online, busy, actions)
     }
 }

@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.DealProgressCandidateState
 import com.toptomcruise.missy.v2.DealTermValue
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.data.db.Vault
 
 /** 會後草稿頁的一項推進建議（票 #413）。[term] 是 null＝勾完成。 */
@@ -16,6 +17,8 @@ data class DraftProgressRow(
     val state: DealProgressCandidateState,
     /** 那一項目前的版本，按確認時帶著。 */
     val revision: Long,
+    /** 票 #509：Missy 直接記的狀態。 */
+    val autoState: DraftAutoState = DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED,
 )
 
 /** 逐字稿留 30 天；手上的快照還沒重抓也不能再顯示那句話。 */
@@ -35,6 +38,7 @@ internal fun draftProgressRows(vault: Vault, draftId: String, nowMs: Long): List
             quote = candidate.quote.takeIf { candidate.occurredAt.seconds * 1000 + QUOTE_TTL_MS > nowMs }.orEmpty(),
             state = candidate.state,
             revision = entry?.revision ?: 0,
+            autoState = candidate.autoState,
         )
     }
 }

@@ -53,6 +53,6 @@ export function writeExpectedClose(host: DealWriteHost<CloseOperation>, dealIdRa
     const { applied, close } = changeExpectedClose(host.sql, dealId, mutation.baseRevision, (current) =>
       apply(host.sql, dealId, current, edit),
     );
-    return host.save(operation, mutation, expectedCloseResultJson(host.receipt(mutation, applied, close.revision), close));
+    return host.save(operation, mutation, expectedCloseResultJson(host.sql, dealId, host.receipt(mutation, applied, close.revision), close));
   });
 }

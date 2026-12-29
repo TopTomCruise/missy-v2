@@ -39,4 +39,48 @@ public interface ExpectedCloseMutationResultOrBuilder extends
    * <code>.missy.v2.ExpectedClose expected_close = 2 [json_name = "expectedClose"];</code>
    */
   com.toptomcruise.missy.v2.ExpectedCloseOrBuilder getExpectedCloseOrBuilder();
+
+  /**
+   * <pre>
+   * 票 #509：改完後的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 3 [json_name = "autoActions"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.DraftAutoAction> 
+      getAutoActionsList();
+  /**
+   * <pre>
+   * 票 #509：改完後的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 3 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoAction getAutoActions(int index);
+  /**
+   * <pre>
+   * 票 #509：改完後的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 3 [json_name = "autoActions"];</code>
+   */
+  int getAutoActionsCount();
+  /**
+   * <pre>
+   * 票 #509：改完後的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 3 [json_name = "autoActions"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.DraftAutoActionOrBuilder> 
+      getAutoActionsOrBuilderList();
+  /**
+   * <pre>
+   * 票 #509：改完後的自動項目狀態
+   * </pre>
+   *
+   * <code>repeated .missy.v2.DraftAutoAction auto_actions = 3 [json_name = "autoActions"];</code>
+   */
+  com.toptomcruise.missy.v2.DraftAutoActionOrBuilder getAutoActionsOrBuilder(
+      int index);
 }

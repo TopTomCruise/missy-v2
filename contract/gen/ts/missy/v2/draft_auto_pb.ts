@@ -8,13 +8,21 @@ import type { Draft } from "./draft_pb.js";
 import { file_missy_v2_draft } from "./draft_pb.js";
 import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
+import type { Deal } from "./deal_pb.js";
+import { file_missy_v2_deal } from "./deal_pb.js";
+import type { DealProgress } from "./deal_progress_pb.js";
+import { file_missy_v2_deal_progress } from "./deal_progress_pb.js";
+import type { ExpectedClose } from "./expected_close_pb.js";
+import { file_missy_v2_expected_close } from "./expected_close_pb.js";
+import type { DraftAutoAction } from "./auto_action_pb.js";
+import { file_missy_v2_auto_action } from "./auto_action_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/draft_auto.proto.
  */
 export const file_missy_v2_draft_auto: GenFile = /*@__PURE__*/
-  fileDesc("ChltaXNzeS92Mi9kcmFmdF9hdXRvLnByb3RvEghtaXNzeS52MiJ9ChRVbmRvRHJhZnRBdXRvQWN0aW9ucxInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEisKBXNjb3BlGAIgASgOMhwubWlzc3kudjIuRHJhZnRBdXRvVW5kb1Njb3BlEg8KB3RvZG9faWQYAyABKAkieQoaVW5kb0RyYWZ0QXV0b0FjdGlvbnNSZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHgoFZHJhZnQYAiABKAsyDy5taXNzeS52Mi5EcmFmdBIXCg9rZXB0X3RvZG9fY291bnQYAyABKAUiYAoTQXNzaWduRHJhZnRUb2RvRGVhbBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEg8KB3RvZG9faWQYAiABKAkSDwoHZGVhbF9pZBgDIAEoCSJfChlBc3NpZ25EcmFmdFRvZG9EZWFsUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0Eh4KBWRyYWZ0GAIgASgLMg8ubWlzc3kudjIuRHJhZnQqoAEKEkRyYWZ0QXV0b1VuZG9TY29wZRIlCiFEUkFGVF9BVVRPX1VORE9fU0NPUEVfVU5TUEVDSUZJRUQQABIkCiBEUkFGVF9BVVRPX1VORE9fU0NPUEVfQVNTSUdOTUVOVBABEh4KGkRSQUZUX0FVVE9fVU5ET19TQ09QRV9UT0RPEAISHQoZRFJBRlRfQVVUT19VTkRPX1NDT1BFX0FMTBADQnIKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCDkRyYWZ0QXV0b1Byb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_missy_v2_draft, file_missy_v2_mutation]);
+  fileDesc("ChltaXNzeS92Mi9kcmFmdF9hdXRvLnByb3RvEghtaXNzeS52MiKOAQoUVW5kb0RyYWZ0QXV0b0FjdGlvbnMSJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIrCgVzY29wZRgCIAEoDjIcLm1pc3N5LnYyLkRyYWZ0QXV0b1VuZG9TY29wZRIPCgd0b2RvX2lkGAMgASgJEg8KB2l0ZW1faWQYBCABKAkitwIKGlVuZG9EcmFmdEF1dG9BY3Rpb25zUmVzdWx0EiIKB3JlY2VpcHQYASABKAsyES5taXNzeS52Mi5SZWNlaXB0Eh4KBWRyYWZ0GAIgASgLMg8ubWlzc3kudjIuRHJhZnQSFwoPa2VwdF90b2RvX2NvdW50GAMgASgFEhwKBGRlYWwYBCABKAsyDi5taXNzeS52Mi5EZWFsEigKCHByb2dyZXNzGAUgASgLMhYubWlzc3kudjIuRGVhbFByb2dyZXNzEi8KDmV4cGVjdGVkX2Nsb3NlGAYgASgLMhcubWlzc3kudjIuRXhwZWN0ZWRDbG9zZRIvCgxhdXRvX2FjdGlvbnMYByADKAsyGS5taXNzeS52Mi5EcmFmdEF1dG9BY3Rpb24SEgoKa2VwdF9jb3VudBgIIAEoBSJgChNBc3NpZ25EcmFmdFRvZG9EZWFsEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSDwoHdG9kb19pZBgCIAEoCRIPCgdkZWFsX2lkGAMgASgJIl8KGUFzc2lnbkRyYWZ0VG9kb0RlYWxSZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSHgoFZHJhZnQYAiABKAsyDy5taXNzeS52Mi5EcmFmdCqPAgoSRHJhZnRBdXRvVW5kb1Njb3BlEiUKIURSQUZUX0FVVE9fVU5ET19TQ09QRV9VTlNQRUNJRklFRBAAEiQKIERSQUZUX0FVVE9fVU5ET19TQ09QRV9BU1NJR05NRU5UEAESHgoaRFJBRlRfQVVUT19VTkRPX1NDT1BFX1RPRE8QAhIdChlEUkFGVF9BVVRPX1VORE9fU0NPUEVfQUxMEAMSIgoeRFJBRlRfQVVUT19VTkRPX1NDT1BFX1BST0dSRVNTEAQSHwobRFJBRlRfQVVUT19VTkRPX1NDT1BFX1NUQUdFEAUSKAokRFJBRlRfQVVUT19VTkRPX1NDT1BFX0VYUEVDVEVEX0NMT1NFEAZCcgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIORHJhZnRBdXRvUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_missy_v2_draft, file_missy_v2_mutation, file_missy_v2_deal, file_missy_v2_deal_progress, file_missy_v2_expected_close, file_missy_v2_auto_action]);
 
 /**
  * POST /v1/drafts/:draftId/auto-actions/undo
@@ -39,6 +47,13 @@ export type UndoDraftAutoActions = Message<"missy.v2.UndoDraftAutoActions"> & {
    * @generated from field: string todo_id = 3;
    */
   todoId: string;
+
+  /**
+   * 推進項目用
+   *
+   * @generated from field: string item_id = 4;
+   */
+  itemId: string;
 };
 
 /**
@@ -70,6 +85,41 @@ export type UndoDraftAutoActionsResult = Message<"missy.v2.UndoDraftAutoActionsR
    * @generated from field: int32 kept_todo_count = 3;
    */
   keptTodoCount: number;
+
+  /**
+   * 復原後的商機（沒有商機時省略）
+   *
+   * @generated from field: missy.v2.Deal deal = 4;
+   */
+  deal?: Deal | undefined;
+
+  /**
+   * 復原後的推進清單
+   *
+   * @generated from field: missy.v2.DealProgress progress = 5;
+   */
+  progress?: DealProgress | undefined;
+
+  /**
+   * 復原後的預期成交日
+   *
+   * @generated from field: missy.v2.ExpectedClose expected_close = 6;
+   */
+  expectedClose?: ExpectedClose | undefined;
+
+  /**
+   * 這份草稿的自動項目狀態
+   *
+   * @generated from field: repeated missy.v2.DraftAutoAction auto_actions = 7;
+   */
+  autoActions: DraftAutoAction[];
+
+  /**
+   * 全部復原時因使用者改過而留下的總件數（含待辦）
+   *
+   * @generated from field: int32 kept_count = 8;
+   */
+  keptCount: number;
 };
 
 /**
@@ -160,11 +210,32 @@ export enum DraftAutoUndoScope {
   TODO = 2,
 
   /**
-   * 復原全部可復原的；使用者動過的待辦留下並回報件數
+   * 復原全部可復原的；使用者動過的留下並回報件數
    *
    * @generated from enum value: DRAFT_AUTO_UNDO_SCOPE_ALL = 3;
    */
   ALL = 3,
+
+  /**
+   * 復原這份草稿直接記的推進項目；可指定 item_id 只復原一項
+   *
+   * @generated from enum value: DRAFT_AUTO_UNDO_SCOPE_PROGRESS = 4;
+   */
+  PROGRESS = 4,
+
+  /**
+   * 復原這份草稿直接記的階段；待問的按「留目前」也走這裡
+   *
+   * @generated from enum value: DRAFT_AUTO_UNDO_SCOPE_STAGE = 5;
+   */
+  STAGE = 5,
+
+  /**
+   * 復原這份草稿直接記的預期成交日
+   *
+   * @generated from enum value: DRAFT_AUTO_UNDO_SCOPE_EXPECTED_CLOSE = 6;
+   */
+  EXPECTED_CLOSE = 6,
 }
 
 /**

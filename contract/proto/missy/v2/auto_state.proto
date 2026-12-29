@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 票 #509：Missy 在會後直接記到商機的欄位狀態。舊資料或不是自動做的是 UNSPECIFIED。
+enum DraftAutoState {
+  DRAFT_AUTO_STATE_UNSPECIFIED = 0;
+  DRAFT_AUTO_STATE_APPLIED = 1; // Missy 直接記了，可復原
+  DRAFT_AUTO_STATE_UNDONE = 2; // 已復原，不再自動做回去
+  DRAFT_AUTO_STATE_KEPT = 3; // 使用者後來改過，復原時留下
+  DRAFT_AUTO_STATE_SUPERSEDED = 4; // 使用者確認過或已被新會議取代
+  DRAFT_AUTO_STATE_PENDING = 5; // 要使用者選「留目前／用這次」
+}
