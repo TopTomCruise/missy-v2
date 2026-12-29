@@ -81,10 +81,34 @@ export const V39: readonly MigrationStep[] = [
     WHERE NOT EXISTS (
       SELECT 1 FROM deal_progress_human h WHERE h.deal_id = p.deal_id AND h.item_id = p.item_id
     )`,
+  `INSERT OR IGNORE INTO deal_progress_human (seq, deal_id, item_id, done, note, value_json, recorded_at, source)
+   SELECT -c.rowid, d.deal_id, c.item_id,
+          COALESCE(json_extract(c.previous_json, '$.done'), 0),
+          COALESCE(json_extract(c.previous_json, '$.note'), ''),
+          json_extract(c.previous_json, '$.valueJson'),
+          p.recorded_at, 'manual'
+     FROM draft_progress_candidate c
+     JOIN draft d ON d.draft_id = c.draft_id
+     JOIN deal_progress p ON p.deal_id = d.deal_id AND p.item_id = c.item_id
+    WHERE c.fact_seq = 0 AND c.state = 2
+      AND c.confirmed_revision = p.revision
+      AND c.previous_json IS NOT NULL
+      AND (json_extract(c.previous_json, '$.done') = 1
+           OR COALESCE(json_extract(c.previous_json, '$.note'), '') <> ''
+           OR json_extract(c.previous_json, '$.valueJson') IS NOT NULL)`,
   `INSERT OR IGNORE INTO draft_progress_decision (draft_id, item_id, decision, decided_at, human_fact_seq)
-   SELECT draft_id, item_id,
-          CASE state WHEN 2 THEN 1 WHEN 3 THEN 3 WHEN 4 THEN 2 ELSE 0 END,
-          '2026-01-01T00:00:00.000Z', NULL
-     FROM draft_progress_candidate
-    WHERE fact_seq = 0 AND state IN (2, 3, 4)`,
+   SELECT c.draft_id, c.item_id,
+          CASE c.state WHEN 2 THEN 1 WHEN 3 THEN 3 WHEN 4 THEN 2 ELSE 0 END,
+          '2026-01-01T00:00:00.000Z',
+          CASE WHEN c.state = 2 THEN (
+            SELECT h.seq
+              FROM deal_progress_human h
+              JOIN draft d ON d.deal_id = h.deal_id
+              JOIN deal_progress p ON p.deal_id = h.deal_id AND p.item_id = h.item_id
+             WHERE d.draft_id = c.draft_id AND h.item_id = c.item_id
+               AND h.seq > 0 AND c.confirmed_revision = p.revision
+             ORDER BY h.seq DESC LIMIT 1
+          ) ELSE NULL END
+     FROM draft_progress_candidate c
+    WHERE c.fact_seq = 0 AND c.state IN (2, 3, 4)`,
 ];

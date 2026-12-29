@@ -189,6 +189,32 @@ async function setup() {
 }
 
 describe("會後草稿建議勾推進清單", () => {
+  it("r4 V38 採用後沒改過，升級仍可復原回原手填日期", async () => {
+    const { sqlOf, deal, candidates, entry, decide } = await setup();
+    await sqlOf(sql => {
+      sql.exec("DROP TABLE draft_progress_candidate");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 25");
+      migrate(sql, 38);
+      sql.exec(
+        "INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,revision,state,created_at,framework_json,auto_actions_enabled) VALUES ('draft_accept','rec_accept',?,?,1,3,'2026-12-01T00:00:00.000Z','{}',1)",
+        BRAND_QINGHE, deal.dealId,
+      );
+      const old = { done: false, note: "", valueJson: JSON.stringify({ date: "2027-02-01" }) };
+      sql.exec(
+        "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_accept','signing_date',?,?,'2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',2,?,2)",
+        signingDate.valueJson, signingDate.quote, JSON.stringify(old),
+      );
+      sql.exec(
+        "INSERT INTO deal_progress (deal_id,item_id,done,note,value_json,revision,recorded_at) VALUES (?,'signing_date',0,'',?,2,'2026-12-01T01:00:00.000Z')",
+        deal.dealId, signingDate.valueJson,
+      );
+      migrate(sql);
+    });
+    expect((await candidates())[0]?.state).toBe(CONFIRMED);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" }, revision: "2" });
+    expect((await decide("draft_accept", "signing_date", "RESTORE", 2)).receipt.status).toBe(APPLIED);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-02-01" } });
+  });
   it("facts509 舊草稿按不採用後決定必須保留", async () => {
     const { sqlOf, deal, candidates, decide } = await setup();
     await sqlOf(sql => {

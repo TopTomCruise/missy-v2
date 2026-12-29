@@ -48,7 +48,10 @@ interface HandValue extends CloseValue {
 }
 
 /** 上一版，以及那次改動新記下的清除句子（復原時一起拿掉）。第一段寫的 `dismissed` 是單一字串。 */
-type PreviousClose = HandValue & { readonly dismissed: string | readonly string[] | null };
+type PreviousClose = HandValue & {
+  readonly dismissed: string | readonly string[] | null;
+  readonly restoreDismissed?: readonly { readonly hash: string; readonly afterSeq: number }[];
+};
 
 interface StoredClose extends HandValue {
   readonly revision: number;
@@ -353,19 +356,39 @@ function writeByHand(
   dismissQuotes: readonly (string | undefined)[] = [],
 ): void {
   const dismissed: string[] = [];
+  const restoreDismissed: { readonly hash: string; readonly afterSeq: number }[] = [];
   for (const quote of dismissQuotes) {
     if (quote === undefined || quote === "") continue;
     const hash = quoteHash(quote);
-    const inserted = sql.exec(
-      `INSERT INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, 0)
-       ON CONFLICT(deal_id, quote_hash) DO UPDATE SET dismissed_after_seq = 0`,
-      dealId,
-      hash,
-    );
-    if (inserted.rowsWritten > 0) dismissed.push(hash);
+    const existing = sql
+      .exec("SELECT dismissed_after_seq FROM deal_close_dismissed WHERE deal_id = ? AND quote_hash = ?", dealId, hash)
+      .toArray()[0];
+    if (existing === undefined) {
+      sql.exec("INSERT INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, 0)", dealId, hash);
+      dismissed.push(hash);
+      continue;
+    }
+    const afterSeq = num(existing, "dismissed_after_seq");
+    if (afterSeq > 0) {
+      sql.exec("UPDATE deal_close_dismissed SET dismissed_after_seq = 0 WHERE deal_id = ? AND quote_hash = ?", dealId, hash);
+      restoreDismissed.push({ hash, afterSeq });
+    }
   }
   const { date, origin, basis, setSeq } = stored;
-  store(sql, dealId, { ...value, setSeq: latestSeq(sql) }, stored.revision + 1, { date, origin, basis, setSeq, dismissed });
+  store(
+    sql,
+    dealId,
+    { ...value, setSeq: latestSeq(sql) },
+    stored.revision + 1,
+    {
+      date,
+      origin,
+      basis,
+      setSeq,
+      dismissed,
+      ...(restoreDismissed.length === 0 ? {} : { restoreDismissed }),
+    },
+  );
 }
 
 /** 自己填或清除（date 為 null）；填同一天就是「就用這天」。和現在一樣就不動、版本不前進。 */
@@ -409,6 +432,15 @@ export function undoExpectedClose(sql: SqlExecutor, dealId: string, current: Pre
   if (previous === null) return false;
   for (const hash of [previous.dismissed ?? []].flat()) {
     sql.exec("DELETE FROM deal_close_dismissed WHERE deal_id = ? AND quote_hash = ?", dealId, hash);
+  }
+  for (const item of previous.restoreDismissed ?? []) {
+    sql.exec(
+      `INSERT INTO deal_close_dismissed (deal_id, quote_hash, dismissed_after_seq) VALUES (?, ?, ?)
+       ON CONFLICT(deal_id, quote_hash) DO UPDATE SET dismissed_after_seq = excluded.dismissed_after_seq`,
+      dealId,
+      item.hash,
+      item.afterSeq,
+    );
   }
   const { date, origin, basis } = previous;
   store(sql, dealId, { date, origin, basis, setSeq: previous.setSeq ?? 0 }, current.revision + 1, null);

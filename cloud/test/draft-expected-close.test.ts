@@ -649,6 +649,18 @@ describe("草稿輸出的成交日", () => {
 
 
 describe("票 #509：會後直接記預期成交日與復原", () => {
+  it("r4 復原清除不應取消先前對重複原話的略過", async () => {
+    const { meeting, read, set, undo, undoAuto } = await setup();
+    const a = await meeting("rec_repeat_a", "2027-01-15", Q1);
+    const b = await meeting("rec_repeat_b", "2027-01-15", Q1, "2026-12-12T06:00:00.000Z");
+    expect((await undoAuto(b.draftId, b.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+    expect((await read()).basis?.draftId).toBe(a.draftId);
+    expect((await set("")).receipt.status).toBe(APPLIED);
+    expect((await undo()).receipt.status).toBe(APPLIED);
+    expect((await read()).basis?.draftId).toBe(a.draftId);
+    await meeting("rec_repeat_c", "2027-02-15", Q1, "2027-01-13T06:00:00.000Z");
+    expect(await read()).toMatchObject({ date: "2027-01-15", basis: { draftId: a.draftId } });
+  });
   for (const reverse of [false, true]) {
     it("facts509 同句重述復原後可接續復原，倒序 " + reverse, async () => {
       const { meeting, read, undoAuto } = await setup();
