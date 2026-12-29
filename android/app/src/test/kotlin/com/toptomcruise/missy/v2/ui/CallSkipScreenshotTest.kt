@@ -9,11 +9,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -84,5 +90,56 @@ class CallSkipScreenshotTest {
                 file.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
             }
         }
+    }
+
+    /** 票 #548 合成截圖：設定「通話自動錄音」頁的「已略過的通話」入口，以及只有短通話時的首頁底部（100%／130%）。 */
+    @Test
+    fun captureShortCallHomeAndSettingsEntryAt100And130() {
+        val currentUi = mutableStateOf(catalogUi(T1StateId.H8))
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                key(generation.intValue) { T1CatalogScreen(currentUi.value) }
+            }
+        }
+        val out = File("build/reports/short-call-home-548").apply { mkdirs() }
+        val homeOnlyShort = catalogUi(T1StateId.D1).let { it.copy(home = it.home.copy(skippedCount = 0)) }
+        listOf(1f, 1.3f).forEach { fontScale ->
+            val percent = (fontScale * 100).toInt()
+            scale.floatValue = fontScale
+
+            listOf(
+                "settings-entry-empty" to catalogUi(T1StateId.H8),
+                "settings-entry-rules" to catalogUi(T1StateId.SKIP_R2),
+            ).forEach { (name, ui) ->
+                ShadowDialog.reset()
+                currentUi.value = ui
+                generation.intValue++
+                compose.waitForIdle()
+                compose.onNodeWithTag("call-helper-skipped").performScrollTo().assertIsDisplayed()
+                compose.waitForIdle()
+                captureView(File(out, "$name-$percent.png"))
+            }
+
+            ShadowDialog.reset()
+            currentUi.value = homeOnlyShort
+            generation.intValue++
+            compose.waitForIdle()
+            compose.onAllNodes(hasTestTag("skipped-entry")).assertCountEquals(0)
+            repeat(3) {
+                compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                    .performTouchInput { swipeUp() }
+                compose.waitForIdle()
+            }
+            captureView(File(out, "short-call-home-$percent.png"))
+        }
+    }
+
+    private fun captureView(file: File) {
+        val view = compose.activity.window.decorView
+        assertTrue("${file.name} 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        file.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
     }
 }

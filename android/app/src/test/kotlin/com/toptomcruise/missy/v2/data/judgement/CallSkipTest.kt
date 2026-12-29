@@ -560,6 +560,28 @@ class CallSkipTest {
         assertTrue(api.judgementCalls.isEmpty() && api.uploads.isEmpty(), "短通話沒有任何一段送出手機")
         val list = skippedCalls(vault, clock.now, TAIPEI, online = true)
         assertEquals(listOf(recordingId), list.calls.map { it.recordingId })
+        assertEquals(0, list.rescuableCount)
+    }
+
+    @Test
+    fun `首頁件數排除短通話：只有短通話為零，只有模型略過與兩種都有皆為一`() = runBlocking {
+        val short = accept("hnd_548_short", segments = 1, dataBytes = 52 * BYTES_PER_SECOND)
+        assertEquals(ProcessOutcome.NothingToDo, coordinator.process(short))
+        val onlyShort = skippedCalls(vault, clock.now, TAIPEI, online = true)
+        assertEquals(listOf(short), onlyShort.calls.map { it.recordingId })
+        assertEquals(0, onlyShort.rescuableCount)
+
+        val model = skippedCall("hnd_548_model", occurredAtMs = clock.now - 30_000)
+        val both = skippedCalls(vault, clock.now, TAIPEI, online = true)
+        assertEquals(setOf(short, model), both.calls.map { it.recordingId }.toSet())
+        assertEquals(1, both.rescuableCount)
+    }
+
+    @Test
+    fun `只有模型判斷為私人的略過時首頁件數照舊計入`() = runBlocking {
+        val model = skippedCall("hnd_548_model_only")
+        val list = skippedCalls(vault, clock.now, TAIPEI, online = true)
+        assertEquals(listOf(model), list.calls.map { it.recordingId })
         assertEquals(1, list.rescuableCount)
     }
 
