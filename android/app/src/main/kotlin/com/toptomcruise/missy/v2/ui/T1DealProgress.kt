@@ -44,8 +44,14 @@ import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.DealPaymentMethodOption
 import com.toptomcruise.missy.v2.DealPaymentTerms
 import com.toptomcruise.missy.v2.DealPaymentTermsOption
+import com.toptomcruise.missy.v2.DealProgressCandidate
+import com.toptomcruise.missy.v2.DealProgressCandidateState
+import com.toptomcruise.missy.v2.DealProgressDecision
 import com.toptomcruise.missy.v2.DealProgressEntry
 import com.toptomcruise.missy.v2.DealTermValue
+import com.toptomcruise.missy.v2.DraftAutoAction
+import com.toptomcruise.missy.v2.DraftAutoActionKind
+import com.toptomcruise.missy.v2.DraftAutoState
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_ITEMS
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_NOTE_MAX
 import com.toptomcruise.missy.v2.data.domain.PROGRESS_STAGES
@@ -82,21 +88,81 @@ private fun itemsOf(stage: com.toptomcruise.missy.v2.data.deal.DealPhase): List<
 /** 一次只開一個填寫區；版本變了（存好了、或別處改過）就收起來，露出最新的值。 */
 private fun editorKey(item: ProgressItem, entry: DealProgressEntry?): String = "${item.id}:${entry?.revision ?: 0}"
 
+private data class ProgressAutoEvent(
+    val action: DraftAutoAction? = null,
+    val candidate: DealProgressCandidate? = null,
+    val seconds: Long = 0,
+    val nanos: Int = 0,
+)
+
+/** 同一項只留目前有效的自動項目或還在等他決定的最新那場建議。 */
+private fun progressEventFor(deal: DealSummaryView, progress: DealProgressUi, itemId: String): ProgressAutoEvent? {
+    val applied = deal.autoActions
+        .filter {
+            it.kind == DraftAutoActionKind.DRAFT_AUTO_ACTION_KIND_PROGRESS &&
+                it.itemId == itemId &&
+                it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED
+        }
+        .map {
+            ProgressAutoEvent(
+                action = it,
+                seconds = it.occurredAt?.seconds ?: 0L,
+                nanos = it.occurredAt?.nanos ?: 0,
+            )
+        }
+        .maxWithOrNull(compareBy<ProgressAutoEvent>({ it.seconds }, { it.nanos }))
+    val newestCandidate = progress.candidates
+        .filter { it.itemId == itemId }
+        .maxWithOrNull(compareBy<DealProgressCandidate>({ it.occurredAt?.seconds ?: 0L }, { it.occurredAt?.nanos ?: 0 }))
+    val pending = newestCandidate
+        ?.takeIf {
+            it.state == DealProgressCandidateState.DEAL_PROGRESS_CANDIDATE_STATE_PENDING &&
+                (it.autoState == DraftAutoState.DRAFT_AUTO_STATE_UNSPECIFIED ||
+                    it.autoState == DraftAutoState.DRAFT_AUTO_STATE_PENDING)
+        }
+        ?.let {
+            ProgressAutoEvent(
+                candidate = it,
+                seconds = it.occurredAt?.seconds ?: 0L,
+                nanos = it.occurredAt?.nanos ?: 0,
+            )
+        }
+    if (pending == null) return applied
+    if (applied == null) return pending
+    val pendingNewer = pending.seconds > applied.seconds ||
+        (pending.seconds == applied.seconds && pending.nanos >= applied.nanos)
+    return if (pendingNewer) pending else applied
+}
+
 @Composable
 internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: Boolean, actions: T1Actions) {
     val progress = deal.progress ?: return
     var showAll by rememberSaveable(deal.dealId) { mutableStateOf(false) }
     var openStage by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     var editor by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
+    var autoOpen by rememberSaveable(deal.dealId) { mutableStateOf<String?>(null) }
     // 未成交不是一階：只從「看全部階段」看。
     val current = deal.stage.takeIf { it in PROGRESS_STAGES }
     val items: @Composable (List<ProgressItem>) -> Unit = { list ->
         list.forEach { item ->
             key(deal.dealId, item.id) {
                 val entry = progress.entries[item.id]
+                val event = progressEventFor(deal, progress, item.id)
+                val autoAction = event?.action?.takeIf { it.state == DraftAutoState.DRAFT_AUTO_STATE_APPLIED }
+                val pending = event?.candidate
                 when (item.kind) {
                     ProgressKind.MEETING -> MeetingItem(item, item.id in progress.done)
-                    ProgressKind.ACTION -> ActionItem(item, entry, online && !busy, actions)
+                    ProgressKind.ACTION -> ActionItem(
+                        item, entry, online && !busy, actions,
+                        autoAction = autoAction,
+                        pending = pending,
+                        dealId = deal.dealId,
+                        baseRevision = entry?.revision ?: 0,
+                        autoOpen = autoOpen == item.id,
+                        onToggleAuto = { autoOpen = item.id.takeIf { autoOpen != item.id } },
+                        online = online,
+                        busy = busy,
+                    )
                     ProgressKind.TERM -> TermItem(
                         item,
                         entry,
@@ -106,6 +172,12 @@ internal fun DealProgressSection(deal: DealSummaryView, online: Boolean, busy: B
                         busy = busy,
                         onToggle = { editor = editorKey(item, entry).takeIf { it != editor } },
                         actions = actions,
+                        autoAction = autoAction,
+                        pending = pending,
+                        dealId = deal.dealId,
+                        baseRevision = entry?.revision ?: 0,
+                        autoOpen = autoOpen == item.id,
+                        onToggleAuto = { autoOpen = item.id.takeIf { autoOpen != item.id } },
                     )
                     ProgressKind.MEDDIC -> Unit
                 }
@@ -220,8 +292,22 @@ private fun MeetingItem(item: ProgressItem, done: Boolean) {
 }
 
 /** 勾選類：勾完成，完成後可以加一句備註（V0 `ActionItem`）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActionItem(item: ProgressItem, entry: DealProgressEntry?, enabled: Boolean, actions: T1Actions) {
+private fun ActionItem(
+    item: ProgressItem,
+    entry: DealProgressEntry?,
+    enabled: Boolean,
+    actions: T1Actions,
+    autoAction: DraftAutoAction?,
+    pending: DealProgressCandidate?,
+    dealId: String,
+    baseRevision: Long,
+    autoOpen: Boolean,
+    onToggleAuto: () -> Unit,
+    online: Boolean,
+    busy: Boolean,
+) {
     val done = entry?.done == true
     val saved = entry?.note.orEmpty()
     Column(Modifier.fillMaxWidth()) {
@@ -243,7 +329,19 @@ private fun ActionItem(item: ProgressItem, entry: DealProgressEntry?, enabled: B
                 colors = CheckboxDefaults.colors(checkedColor = MissyColors.done, uncheckedColor = MissyColors.borderUi),
             )
             Column(Modifier.weight(1f)) {
-                T1Text(item.label, MissyType.titleRow)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    T1Text(item.label, MissyType.titleRow, modifier = Modifier.weight(1f, fill = false))
+                    if (autoAction != null) {
+                        SmallPillButton(
+                            "Missy 記的",
+                            onClick = onToggleAuto,
+                            modifier = Modifier.testTag("progress-missy:${item.id}"),
+                        )
+                    }
+                }
                 Meta(
                     if (done && entry != null) {
                         metaLine(listOf("完成", T1Format.date(entry.recordedAt.seconds * 1000)))
@@ -253,6 +351,10 @@ private fun ActionItem(item: ProgressItem, entry: DealProgressEntry?, enabled: B
                 )
             }
         }
+        if (autoAction != null && autoOpen) {
+            AutoBasisDetail(autoAction, online, busy, actions, testTag = "progress:${item.id}")
+        }
+        pending?.let { ProgressPendingDecision(item, it, dealId, baseRevision, enabled, actions) }
         if (done) {
             var note by rememberSaveable(entry?.revision) { mutableStateOf(saved) }
             val tooLong = note.trim().length > PROGRESS_NOTE_MAX
@@ -281,6 +383,7 @@ private fun ActionItem(item: ProgressItem, entry: DealProgressEntry?, enabled: B
 }
 
 /** 條件類：點整列開填寫區（V0 `DealTermItem`）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TermItem(
     item: ProgressItem,
@@ -291,6 +394,12 @@ private fun TermItem(
     busy: Boolean,
     onToggle: () -> Unit,
     actions: T1Actions,
+    autoAction: DraftAutoAction?,
+    pending: DealProgressCandidate?,
+    dealId: String,
+    baseRevision: Long,
+    autoOpen: Boolean,
+    onToggleAuto: () -> Unit,
 ) {
     val value = entry?.takeIf { it.hasValue() }?.value
     Column(Modifier.fillMaxWidth()) {
@@ -306,7 +415,19 @@ private fun TermItem(
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
             Column(Modifier.weight(1f)) {
-                T1Text(item.label, MissyType.titleRow)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    T1Text(item.label, MissyType.titleRow, modifier = Modifier.weight(1f, fill = false))
+                    if (autoAction != null) {
+                        SmallPillButton(
+                            "Missy 記的",
+                            onClick = onToggleAuto,
+                            modifier = Modifier.testTag("progress-missy:${item.id}"),
+                        )
+                    }
+                }
                 Meta(noOrphan(progressTermDisplay(value) { T1Format.date(it) }))
             }
             if (value != null) {
@@ -314,7 +435,66 @@ private fun TermItem(
             }
             Chevron(expanded)
         }
+        if (autoAction != null && (autoOpen || expanded)) {
+            AutoBasisDetail(autoAction, online, busy, actions, testTag = "progress:${item.id}")
+        }
+        pending?.let { ProgressPendingDecision(item, it, dealId, baseRevision, online && !busy, actions) }
         if (expanded) TermEditor(item, value, today, online && !busy, onCancel = onToggle, actions = actions)
+    }
+}
+
+/** 票 #509：跟他自己填的不一樣時，直接放在那一項旁邊等他選留目前／用這次。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProgressPendingDecision(
+    item: ProgressItem,
+    candidate: DealProgressCandidate,
+    dealId: String,
+    baseRevision: Long,
+    enabled: Boolean,
+    actions: T1Actions,
+) {
+    val value = if (candidate.hasValue()) progressTermDisplay(candidate.value) { T1Format.date(it) } else "完成"
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = MissySpacing.x8)
+            .background(MissyColors.sunken, RoundedCornerShape(16.dp))
+            .padding(MissySpacing.x12)
+            .testTag("progress-decision:${item.id}"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        T1Text("Missy 建議", MissyType.micro, MissyColors.textSecondary)
+        T1Text(noOrphan("這次：$value"), MissyType.titleRow)
+        if (candidate.quote.isNotBlank()) {
+            T1Text(noOrphan("「${candidate.quote}」"), MissyType.meta, MissyColors.textPrimary)
+        }
+        candidate.occurredAt?.let { Meta(T1Format.date(it.seconds * 1000)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            SmallPillButton(
+                "留目前",
+                onClick = {
+                    actions.decideProgressCandidate(
+                        dealId, candidate.draftId, item.id,
+                        DealProgressDecision.DEAL_PROGRESS_DECISION_KEEP, baseRevision,
+                    )
+                },
+                modifier = Modifier.testTag("progress-decision-keep:${item.id}"),
+                enabled = enabled,
+            )
+            SmallPillButton(
+                "用這次",
+                onClick = {
+                    actions.decideProgressCandidate(
+                        dealId, candidate.draftId, item.id,
+                        DealProgressDecision.DEAL_PROGRESS_DECISION_CONFIRM, baseRevision,
+                    )
+                },
+                modifier = Modifier.testTag("progress-decision-use:${item.id}"),
+                enabled = enabled,
+            )
+        }
+        if (!enabled) Meta("沒有網路，連上後才能改")
     }
 }
 

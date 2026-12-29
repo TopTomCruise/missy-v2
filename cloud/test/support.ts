@@ -165,6 +165,18 @@ export interface DraftJson {
   brandAssignmentSource?: string;
   suggestedBrandName?: string;
   terminologySuggestions?: { term: string; heardAs: string; line: number }[];
+  autoActions?: {
+    kind: string;
+    draftId?: string;
+    itemId?: string;
+    quote?: string;
+    state?: string;
+    dealId?: string;
+    text?: string;
+    term?: { date?: string; text?: string };
+    stage?: number;
+    done?: boolean;
+  }[];
 }
 
 export interface PendingJson {
@@ -282,6 +294,29 @@ export interface DealSnapshotJson {
   draftIds: string[];
   notes?: { noteId: string; dealId: string; text: string; occurredOn: string; revision: string }[];
   appliedUpdates?: { suggestionId: string; createdAt?: string; items?: { addFact?: { text: string } }[] }[];
+  progress?: {
+    revision?: string;
+    entries?: { itemId: string; done?: boolean; value?: { date?: string; text?: string }; revision?: string }[];
+    candidates?: { itemId: string; state?: string; autoState?: string; quote?: string }[];
+  };
+  expectedClose?: {
+    date?: string;
+    origin?: string;
+    revision?: string;
+    basis?: { draftId?: string; quote?: string };
+    suggestion?: { date?: string; basis?: { draftId?: string; quote?: string } };
+  };
+  autoActions?: {
+    kind: string;
+    draftId?: string;
+    itemId?: string;
+    quote?: string;
+    state?: string;
+    dealId?: string;
+    text?: string;
+    stage?: number;
+    done?: boolean;
+  }[];
   meddic?: {
     evidence: { draftId: string; facetKey: string; status: string; pendingId?: string; sourceRefs?: { excerpt?: string }[] };
     recordingId: string;

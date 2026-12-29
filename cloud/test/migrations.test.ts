@@ -121,7 +121,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
     expect(result.suggestionColumn.length).toBe(1);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
   });
 
   it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
@@ -1022,7 +1022,7 @@ describe("聯絡人上雲升級（v15 → v17）", () => {
     expect(result.activeEmailIndex).toHaveLength(1);
     expect(result.activeEmailIndex[0]?.sql).toContain("UNIQUE");
     expect(result.activeEmailIndex[0]?.sql).toContain("WHERE state = 1 AND email_norm <> ''");
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }]);
   });
 });
 
@@ -1073,7 +1073,7 @@ describe("聯絡人上雲升級（v16 → v17）", () => {
     });
     expect(result.draftAgain).toEqual(result.draft);
     expect(result.contactTable).toEqual([{ name: "contact" }]);
-    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }]);
+    expect(result.versions).toEqual([{ version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }, { version: 26 }, { version: 27 }, { version: 28 }, { version: 29 }, { version: 30 }, { version: 31 }, { version: 32 }, { version: 33 }, { version: 34 }, { version: 35 }, { version: 36 }, { version: 37 }, { version: 38 }, { version: 39 }]);
   });
 });
 
@@ -1284,14 +1284,14 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
       const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v36'").one();
       const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v36'").one();
       const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v36'").one();
-      sql.exec("DELETE FROM schema_migration WHERE version = 38");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 38");
       const rerun = migrate(sql);
       return { atV36, atLatest, rerun, draft, todo, job };
     });
 
     expect(result.atV36).toBe(36);
-    expect(result.atLatest).toBe(38);
-    expect(result.rerun).toBe(38);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.draft).toEqual({ draft_id: "draft_v36", auto_actions_enabled: 0, auto_assignment_state: 0 });
     expect(result.todo).toEqual({ todo_id: "todo_v36", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
     expect(result.job).toEqual({ recording_id: "rec_v36", audio_uploaded_at_ms: 0 });
@@ -1319,17 +1319,72 @@ describe("草稿自動歸案與待辦（v36 → v38 與 v37 → v38）", () => {
       const draft = sql.exec("SELECT draft_id, auto_actions_enabled, auto_assignment_state FROM draft WHERE draft_id = 'draft_v37'").one();
       const todo = sql.exec("SELECT todo_id, auto_state, deal_follows_draft, auto_base_revision FROM todo WHERE todo_id = 'todo_v37'").one();
       const job = sql.exec("SELECT recording_id, audio_uploaded_at_ms FROM transcription_job WHERE recording_id = 'rec_v37'").one();
-      sql.exec("DELETE FROM schema_migration WHERE version = 38");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 38");
       const rerun = migrate(sql);
       return { atV37, atLatest, rerun, draft, todo, job };
     });
 
     expect(result.atV37).toBe(37);
-    expect(result.atLatest).toBe(38);
-    expect(result.rerun).toBe(38);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.draft).toEqual({ draft_id: "draft_v37", auto_actions_enabled: 0, auto_assignment_state: 0 });
     expect(result.todo).toEqual({ todo_id: "todo_v37", auto_state: 0, deal_follows_draft: 1, auto_base_revision: 1 });
     expect(result.job).toEqual({ recording_id: "rec_v37", audio_uploaded_at_ms: 1767225600123 });
   });
 });
 
+
+
+describe("會後直接記到商機（v38 → v39）", () => {
+  it("舊草稿、舊商機與推進資料保留，補上自動狀態與階段欄位；中斷重跑收斂", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV38 = migrate(sql, 38);
+      sql.exec(
+        `INSERT INTO deal (deal_id, brand_id, short_name, stage, revision, created_at, updated_at)
+         VALUES ('deal_old', 'brand_a', '舊商機', 3, 2, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      sql.exec(
+        "INSERT INTO deal_stage_change (deal_id, from_stage, to_stage, changed_at, actor) VALUES ('deal_old', 1, 3, '2026-12-02T00:00:00.000Z', 1)",
+      );
+      sql.exec(
+        "INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, created_at, framework_json, auto_actions_enabled) VALUES ('draft_old', 'rec_old', 'brand_a', 1, 3, '2026-12-01T00:00:00.000Z', '{}', 0)",
+      );
+      sql.exec(
+        `INSERT INTO draft_progress_candidate (draft_id, item_id, value_json, quote, occurred_at, expires_at, state, previous_json, confirmed_revision)
+         VALUES ('draft_old', 'signing_date', '{"date":"2027-01-08"}', '1 月 8 日簽約', '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', 1, NULL, 0)`,
+      );
+      sql.exec(
+        `INSERT INTO draft_close_estimate (draft_id, seq, date, quote, quote_hash, occurred_at, expires_at, created_at)
+         VALUES ('draft_old', 1, '2027-01-08', '1 月 8 日簽約', 'abc', '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+      );
+      const atLatest = migrate(sql);
+      const deal = sql.exec("SELECT stage, stage_human, stage_revision FROM deal WHERE deal_id = 'deal_old'").one();
+      const candidate = sql.exec("SELECT fact_seq FROM draft_progress_candidate WHERE draft_id = 'draft_old'").one();
+      const estimate = sql.exec("SELECT auto_state, auto_revision FROM draft_close_estimate WHERE draft_id = 'draft_old'").one();
+      const stageTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'draft_stage_candidate'").toArray();
+      const stageBase = sql.exec("SELECT stage FROM deal_stage_base WHERE deal_id = 'deal_old'").one();
+      const humanCount = sql.exec("SELECT COUNT(*) AS n FROM deal_stage_human_change WHERE deal_id = 'deal_old'").one();
+      sql.exec("DELETE FROM schema_migration WHERE version = 39");
+      const rerun = migrate(sql);
+      const humanCountAgain = sql.exec("SELECT COUNT(*) AS n FROM deal_stage_human_change WHERE deal_id = 'deal_old'").one();
+      return { atV38, atLatest, rerun, deal, candidate, estimate, stageTable, stageBase, humanCount, humanCountAgain };
+    });
+
+    expect(result.atV38).toBe(38);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.deal).toEqual({ stage: 3, stage_human: 1, stage_revision: 0 });
+    expect(result.candidate).toEqual({ fact_seq: 0 });
+    expect(result.estimate).toEqual({ auto_state: 0, auto_revision: 0 });
+    expect(result.stageTable).toEqual([{ name: "draft_stage_candidate" }]);
+    expect(result.stageBase).toEqual({ stage: 3 });
+    expect(result.humanCount).toEqual({ n: 1 });
+    expect(result.humanCountAgain).toEqual({ n: 1 });
+  });
+});

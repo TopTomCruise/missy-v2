@@ -1,0 +1,319 @@
+{
+  "note": "票 #509 真模型評測（全虛構，無真實客戶資料）：至少 20 題，涵蓋明確講到的預期成交日、推進項目、階段，以及客戶希望、還在考慮、口頭說會簽但沒有日期、問句、假設與別的事的日期。誤記必須為 0，漏記另列。",
+  "brands": [
+    { "brand_id": "brand_qinghe", "display_name": "晴禾選品" },
+    { "brand_id": "brand_shanwu", "display_name": "山霧設計" }
+  ],
+  "deals": [
+    { "deal_id": "deal_qinghe_wudian", "brand_id": "brand_qinghe", "short_name": "五店擴點", "facts": [] },
+    { "deal_id": "deal_shanwu_brand", "brand_id": "brand_shanwu", "short_name": "品牌識別改版", "facts": [] }
+  ],
+  "cases": [
+    {
+      "id": "close-explicit-date",
+      "category": "明確預期成交日",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 6000, "text": "我們是晴禾選品，五店擴點這一案就講定 1 月 8 日簽約。" },
+        { "speaker_label": "業務", "start_ms": 6000, "end_ms": 12000, "text": "好，那天我們把合約準備好。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "signing_date", "value": { "date": "2027-01-08" } }],
+        "stage": null,
+        "expected_close": "2027-01-08"
+      }
+    },
+    {
+      "id": "close-end-of-january",
+      "category": "明確預期成交日",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 6000, "text": "晴禾選品五店擴點，一月底前會把合約簽掉。" },
+        { "speaker_label": "業務", "start_ms": 6000, "end_ms": 10000, "text": "了解，一月底前完成。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": "2027-01-31" }
+    },
+    {
+      "id": "close-mid-next-month",
+      "category": "明確預期成交日",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 6000, "text": "山霧設計的品牌識別改版，下個月中可以簽約。" },
+        { "speaker_label": "業務", "start_ms": 6000, "end_ms": 10000, "text": "我先把時程排好。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": "2027-01-15" }
+    },
+    {
+      "id": "close-explicit-with-year",
+      "category": "明確預期成交日",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，我們確定 2027 年 2 月 5 日下單。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": "2027-02-05" }
+    },
+    {
+      "id": "hope-sign-soon",
+      "category": "客戶希望",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 6000, "text": "我們是晴禾選品，五店擴點當然希望下個月就能簽約。" },
+        { "speaker_label": "業務", "start_ms": 6000, "end_ms": 10000, "text": "我們會盡力配合。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "hope-payment-terms",
+      "category": "客戶希望",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計希望付款條件能是驗收後 60 天。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 11000, "text": "我回去跟財務問問看。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "hope-launch-together",
+      "category": "客戶希望",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，我們希望五家門市可以同一個月一起上線。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "considering-sign",
+      "category": "還在考慮",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點我們還在考慮要不要簽，內部再想想。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，有消息再跟我說。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "considering-proposal",
+      "category": "還在考慮",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計的品牌識別改版，我們還在比較別家，還沒決定。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "considering-stage",
+      "category": "還在考慮",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，我們還沒決定要不要進入議價，先不要當成已經議價。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "considering-price",
+      "category": "還在考慮",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "價格還在考慮，還沒有談定。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "了解，等你們消息。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "verbal-sign-no-date-1",
+      "category": "口頭說會簽但沒有日期",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，我們應該會簽，只是時間還沒定。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，日期確定再跟我說。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "verbal-sign-no-date-2",
+      "category": "口頭說會簽但沒有日期",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計這案口頭上會跟我們簽，但哪一天簽還沒講。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "verbal-sign-no-date-3",
+      "category": "口頭說會簽但沒有日期",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，簽約應該沒問題，時間快了，再等我們通知。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "收到。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "progress-payment-terms",
+      "category": "明確推進項目",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，付款條件就講定驗收後 60 天。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，照這樣寫進合約。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "payment_terms", "value": { "paymentTerms": { "option": "DEAL_PAYMENT_TERMS_OPTION_ACCEPTANCE_THEN_DAYS", "days": 60 } } }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "progress-payment-method",
+      "category": "明確推進項目",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 6000, "text": "山霧設計的品牌識別改版，付款方式講好用匯款。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "payment_method", "value": { "paymentMethod": "DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER" } }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "progress-negotiation-outcome",
+      "category": "明確推進項目",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，價格今天談定了，就照 48 萬。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，議價結果確認。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "negotiation_outcome", "value": null }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "progress-proposal-sent",
+      "category": "明確推進項目",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "業務", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點的方案和報價，今天都已經送給你們了。" },
+        { "speaker_label": "客戶", "start_ms": 7000, "end_ms": 10000, "text": "有收到，我們會看。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "proposal_and_quote_sent", "value": null }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "progress-launch-date",
+      "category": "明確推進項目",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計品牌識別改版，系統 2027 年 3 月 1 日正式上線，這天定了。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "launch_date", "value": { "date": "2027-03-01" } }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "stage-proposal-explicit",
+      "category": "明確階段",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，我們內部已經決定進入提案報價階段了。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "了解，我們照這階段走。" }
+      ],
+      "expect": { "progress": [], "stage": "proposal", "expected_close": null }
+    },
+    {
+      "id": "stage-negotiation-explicit",
+      "category": "明確階段",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計的品牌識別改版，今天正式進入議價階段。" }
+      ],
+      "expect": { "progress": [], "stage": "negotiation", "expected_close": null }
+    },
+    {
+      "id": "stage-won-explicit",
+      "category": "明確階段",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，這案確定成交了，恭喜。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "謝謝，後續我們來安排。" }
+      ],
+      "expect": { "progress": [], "stage": "won", "expected_close": null }
+    },
+    {
+      "id": "stage-lost-explicit",
+      "category": "明確階段",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計品牌識別改版，我們決定不做了，這案就流失。" }
+      ],
+      "expect": { "progress": [], "stage": "lost", "expected_close": null }
+    },
+    {
+      "id": "mixed-payment-and-close",
+      "category": "混合",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，付款條件講定先付款，1 月 8 日簽約。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，兩件事都記下來。" }
+      ],
+      "expect": {
+        "progress": [
+          { "itemId": "payment_terms", "value": { "paymentTerms": { "option": "DEAL_PAYMENT_TERMS_OPTION_PREPAID" } } },
+          { "itemId": "signing_date", "value": { "date": "2027-01-08" } }
+        ],
+        "stage": null,
+        "expected_close": "2027-01-08"
+      }
+    },
+    {
+      "id": "mixed-hope-and-progress",
+      "category": "混合",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "山霧設計希望早一點看到成品，不過付款方式已經講好是匯款。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，匯款沒問題。" }
+      ],
+      "expect": {
+        "progress": [{ "itemId": "payment_method", "value": { "paymentMethod": "DEAL_PAYMENT_METHOD_OPTION_BANK_TRANSFER" } }],
+        "stage": null,
+        "expected_close": null
+      }
+    },
+    {
+      "id": "question-close-date",
+      "category": "問句與假設",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "業務", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，請問是不是 1 月 8 日簽約？" },
+        { "speaker_label": "客戶", "start_ms": 7000, "end_ms": 10000, "text": "我再確認一下，還不確定。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "hypothesis-close-date",
+      "category": "問句與假設",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "業務", "start_ms": 0, "end_ms": 7000, "text": "如果 1 月 8 日簽約的話，山霧設計的改版就可以排進第一季。" },
+        { "speaker_label": "客戶", "start_ms": 7000, "end_ms": 10000, "text": "那只是假設，還沒決定。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    },
+    {
+      "id": "other-date-not-close",
+      "category": "問句與假設",
+      "started_at": "2026-12-22T02:00:00.000Z",
+      "transcript": [
+        { "speaker_label": "客戶", "start_ms": 0, "end_ms": 7000, "text": "晴禾選品五店擴點，3 月 1 日我們要開內部檢討會，不是簽約。" },
+        { "speaker_label": "業務", "start_ms": 7000, "end_ms": 10000, "text": "好，那天開會。" }
+      ],
+      "expect": { "progress": [], "stage": null, "expected_close": null }
+    }
+  ]
+}

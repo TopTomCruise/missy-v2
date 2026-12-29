@@ -31,6 +31,7 @@ interface CandidateJson {
   quote?: string;
   occurredAt?: string;
   state: string;
+  autoState?: string;
 }
 interface ProgressJson {
   revision?: string;
@@ -48,6 +49,9 @@ const PENDING = "DEAL_PROGRESS_CANDIDATE_STATE_PENDING";
 const CONFIRMED = "DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED";
 const REJECTED = "DEAL_PROGRESS_CANDIDATE_STATE_REJECTED";
 const KEPT = "DEAL_PROGRESS_CANDIDATE_STATE_KEPT";
+const AUTO_APPLIED = "DRAFT_AUTO_STATE_APPLIED";
+const AUTO_UNDONE = "DRAFT_AUTO_STATE_UNDONE";
+const AUTO_KEPT = "DRAFT_AUTO_STATE_KEPT";
 
 const SIGNED = "合約簽好寄回來了";
 const SIGN_DATE = "1 月 8 日簽約講定了";
@@ -112,6 +116,32 @@ async function setup() {
         },
       })
     ).body;
+  const undoAuto = async (
+    draftId: string,
+    baseRevision: string,
+    scope: "ASSIGNMENT" | "TODO" | "PROGRESS" | "STAGE" | "EXPECTED_CLOSE" | "ALL",
+    options: { itemId?: string; clientMutationId?: string } = {},
+  ) =>
+    (
+      await call<{
+        receipt: { status: string; revision?: string };
+        draft: DraftJson & { autoActions?: { kind: string; itemId?: string; state: string }[] };
+        progress?: ProgressJson;
+        keptCount?: number;
+      }>(plain, "POST", `/v1/drafts/${draftId}/auto-actions/undo`, {
+        token,
+        json: {
+          mutation: {
+            workspace_id: workspace,
+            client_mutation_id: options.clientMutationId ?? id(),
+            entity_id: draftId,
+            base_revision: baseRevision,
+          },
+          scope: `DRAFT_AUTO_UNDO_SCOPE_${scope}`,
+          ...(options.itemId === undefined ? {} : { item_id: options.itemId }),
+        },
+      })
+    ).body;
   const write = async (itemId: string, change: Record<string, unknown>, base = 0) =>
     (
       await call<ResultJson>(plain, "POST", `/v1/deals/${deal.dealId}/progress`, {
@@ -155,31 +185,163 @@ async function setup() {
   const receipts = () => sqlOf((sql) => JSON.stringify(sql.exec("SELECT receipt_json FROM receipt").toArray()));
   const alarmAt = () => runInDurableObject(stub(), (_instance, state) => state.storage.getAlarm());
   const runAlarm = () => runDurableObjectAlarm(stub());
-  return { workspace, token, plain, deal, other, meeting, read, candidates, entry, mutation, decide, write, assign, lose, markPrivate, sqlOf, receipts, alarmAt, runAlarm };
+  return { workspace, token, plain, deal, other, meeting, read, candidates, entry, mutation, decide, write, assign, lose, markPrivate, sqlOf, receipts, alarmAt, runAlarm, undoAuto };
 }
 
 describe("會後草稿建議勾推進清單", () => {
+  it("r4 V38 採用後沒改過，升級仍可復原回原手填日期", async () => {
+    const { sqlOf, deal, candidates, entry, decide } = await setup();
+    await sqlOf(sql => {
+      sql.exec("DROP TABLE draft_progress_candidate");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 25");
+      migrate(sql, 38);
+      sql.exec(
+        "INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,revision,state,created_at,framework_json,auto_actions_enabled) VALUES ('draft_accept','rec_accept',?,?,1,3,'2026-12-01T00:00:00.000Z','{}',1)",
+        BRAND_QINGHE, deal.dealId,
+      );
+      const old = { done: false, note: "", valueJson: JSON.stringify({ date: "2027-02-01" }) };
+      sql.exec(
+        "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_accept','signing_date',?,?,'2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',2,?,2)",
+        signingDate.valueJson, signingDate.quote, JSON.stringify(old),
+      );
+      sql.exec(
+        "INSERT INTO deal_progress (deal_id,item_id,done,note,value_json,revision,recorded_at) VALUES (?,'signing_date',0,'',?,2,'2026-12-01T01:00:00.000Z')",
+        deal.dealId, signingDate.valueJson,
+      );
+      migrate(sql);
+    });
+    expect((await candidates())[0]?.state).toBe(CONFIRMED);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" }, revision: "2" });
+    expect((await decide("draft_accept", "signing_date", "RESTORE", 2)).receipt.status).toBe(APPLIED);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-02-01" } });
+  });
+  it("facts509 舊草稿按不採用後決定必須保留", async () => {
+    const { sqlOf, deal, candidates, decide } = await setup();
+    await sqlOf(sql => {
+      sql.exec(
+        "INSERT INTO draft (draft_id,recording_id,brand_id,deal_id,revision,state,created_at,framework_json,auto_actions_enabled) VALUES ('draft_legacy','rec_legacy',?,?,1,3,'2026-12-01T00:00:00.000Z','{}',0)",
+        BRAND_QINGHE, deal.dealId,
+      );
+      sql.exec(
+        "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_legacy','signing_date',?,?, '2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',1,NULL,0)",
+        signingDate.valueJson, signingDate.quote,
+      );
+    });
+    expect((await candidates())[0]?.state).toBe(PENDING);
+    expect((await decide("draft_legacy", "signing_date", "REJECT")).receipt.status).toBe(APPLIED);
+    expect((await candidates())[0]?.state).toBe(REJECTED);
+  });
+  for (const state of [1, 3]) {
+    it("facts509 V38 未採用的建議升級後不補做 " + state, async () => {
+      const { sqlOf, deal, entry, write } = await setup();
+      await sqlOf(sql => {
+        sql.exec("DROP TABLE draft_progress_candidate");
+        sql.exec("DELETE FROM schema_migration WHERE version >= 25");
+        migrate(sql, 38);
+        sql.exec(
+          "INSERT INTO draft (draft_id, recording_id, brand_id, deal_id, revision, state, created_at, framework_json, auto_actions_enabled) VALUES ('draft_prior', 'rec_prior', ?, ?, 1, 3, '2026-12-01T00:00:00.000Z', '{}', 1)",
+          BRAND_QINGHE, deal.dealId,
+        );
+        sql.exec(
+          "INSERT INTO draft_progress_candidate (draft_id,item_id,value_json,quote,occurred_at,expires_at,state,previous_json,confirmed_revision) VALUES ('draft_prior','signing_date',?,?, '2026-12-01T00:00:00.000Z','2026-12-31T00:00:00.000Z',?,NULL,0)",
+          signingDate.valueJson, signingDate.quote, state,
+        );
+        migrate(sql);
+      });
+      expect(await entry("signing_date")).toBeUndefined();
+      expect((await write("contract_signed_back", { check: { done: true } })).receipt.status).toBe(APPLIED);
+      expect(await entry("signing_date")).toBeUndefined();
+    });
+  }
+  it("recheck 刪舊草稿不得覆蓋手填簽約日", async () => {
+    const { meeting, entry, write, markPrivate } = await setup();
+    await meeting("rec_recheck_a", [signingDate]);
+    await meeting("rec_recheck_b", [{ ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }) }],
+      undefined, "2026-12-12T06:00:00.000Z");
+    expect((await write("signing_date", { term: { date: "2027-02-01" } }, 2)).receipt.status).toBe(APPLIED);
+    await markPrivate("rec_recheck_a");
+    expect((await entry("signing_date"))?.value?.date).toBe("2027-02-01");
+  });
+
+  it("recheck 舊版復原也回到晚到的上一場", async () => {
+    const { meeting, entry, decide } = await setup();
+    const b = await meeting("rec_recheck_b", [{ ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }) }],
+      undefined, "2026-12-12T06:00:00.000Z");
+    await meeting("rec_recheck_a", [signingDate]);
+    expect((await decide(b.draftId, "signing_date", "RESTORE", 1)).receipt.status).toBe(APPLIED);
+    expect((await entry("signing_date"))?.value?.date).toBe("2027-01-08");
+  });
+  it("跨部門提報一律先問、不直接記；其他項目照舊直接記", async () => {
+    const { meeting, entry, candidates, decide } = await setup();
+    const briefing = {
+      itemId: "cross_department_briefing",
+      valueJson: null,
+      quote: "財務跟採購都有到，今天跟各部門做完簡報了",
+    };
+    const draft = await meeting("rec_briefing_pending", [signingDate, briefing]);
+    expect(await entry("cross_department_briefing")).toBeUndefined();
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" } });
+    const briefingCandidate = (await candidates()).find((one) => one.itemId === "cross_department_briefing");
+    expect(briefingCandidate).toMatchObject({ state: PENDING });
+    expect(briefingCandidate?.autoState).toBeUndefined();
+    expect((await decide(draft.draftId, "cross_department_briefing", "CONFIRM", 0)).receipt.status).toBe(APPLIED);
+    expect(await entry("cross_department_briefing")).toMatchObject({ done: true });
+  });
+
+  it("review 留目前後不再提示更舊那場", async () => {
+    const { meeting, write, decide, candidates } = await setup();
+    await write("signing_date", { term: { date: "2027-02-01" } });
+    await meeting("rec_review_older", [signingDate]);
+    const latest = await meeting("rec_review_latest", [
+      { ...signingDate, valueJson: JSON.stringify({ date: "2027-01-18" }), quote: "改到十八日簽" },
+    ], undefined, "2026-12-12T06:00:00.000Z");
+    expect((await decide(latest.draftId, "signing_date", "KEEP", 1)).receipt.status).toBe(APPLIED);
+    expect((await candidates()).filter(x => x.state === PENDING)).toEqual([]);
+  });
+  it("review 純推進原話到期後重送成交日不再回傳", async () => {
+    const { meeting, plain, deal, token, mutation, sqlOf, runAlarm } = await setup();
+    await meeting("rec_review_quote", [signingDate]);
+    const json = { mutation: mutation(0), date: "2030-01-15" };
+    const replay = () => call<ResultJson>(plain, "POST", "/v1/deals/" + deal.dealId + "/expected-close", { token, json });
+    const first = await replay();
+    expect(first.status).toBe(200);
+    expect(JSON.stringify(first.body)).toContain(signingDate.quote);
+    await sqlOf(sql => { sql.exec("UPDATE draft_progress_candidate SET expires_at = '2000-01-01T00:00:00.000Z'"); });
+    expect(await runAlarm()).toBe(true);
+    const second = await replay();
+    expect(second.status).toBe(200);
+    expect(JSON.stringify(second.body)).not.toContain(signingDate.quote);
+  });
   beforeEach(resetGlobalUsage);
 
-  it("建議跟著那一場記下：帶值、原句和時間，清單本身不動", async () => {
-    const { meeting, read } = await setup();
+  it("會議明確講到的直接記到商機：帶值、原句和時間，記成 Missy 直接做的", async () => {
+    const { meeting, read, entry } = await setup();
 
     const draft = await meeting("rec_cand_1", [signedBack, signingDate]);
 
-    expect(await read()).toEqual({
-      revision: "1",
-      candidates: [
-        { draftId: draft.draftId, itemId: "contract_signed_back", quote: SIGNED, occurredAt: "2026-12-11T06:00:00Z", state: PENDING },
-        {
-          draftId: draft.draftId,
-          itemId: "signing_date",
-          value: { date: "2027-01-08" },
-          quote: SIGN_DATE,
-          occurredAt: "2026-12-11T06:00:00Z",
-          state: PENDING,
-        },
-      ],
-    });
+    const progress = await read();
+    expect(progress.revision).toBe("2");
+    expect(progress.entries).toMatchObject([
+      { itemId: "contract_signed_back", done: true, revision: "1" },
+      { itemId: "signing_date", value: { date: "2027-01-08" }, revision: "1" },
+    ]);
+    expect(progress.candidates).toMatchObject([
+      { draftId: draft.draftId, itemId: "contract_signed_back", quote: SIGNED, occurredAt: "2026-12-11T06:00:00Z", state: CONFIRMED, autoState: AUTO_APPLIED },
+      {
+        draftId: draft.draftId,
+        itemId: "signing_date",
+        value: { date: "2027-01-08" },
+        quote: SIGN_DATE,
+        occurredAt: "2026-12-11T06:00:00Z",
+        state: CONFIRMED,
+        autoState: AUTO_APPLIED,
+      },
+    ]);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" } });
+    expect(draft.autoActions).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", itemId: "contract_signed_back", quote: SIGNED, state: AUTO_APPLIED },
+      { kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", itemId: "signing_date", quote: SIGN_DATE, state: AUTO_APPLIED },
+    ]);
   });
 
   it("同一場重送：不重複、版本不動", async () => {
@@ -192,18 +354,27 @@ describe("會後草稿建議勾推進清單", () => {
     expect(await read()).toEqual(before);
   });
 
-  it("確認：寫進清單、建議收成已記下；同一個操作重送只算一次", async () => {
-    const { meeting, decide, entry, candidates, read } = await setup();
+  it("直接記之後復原：回到原樣、不洗掉後來改的，重送也不做回去", async () => {
+    const { meeting, entry, candidates, read, undoAuto, assign, other } = await setup();
     const draft = await meeting("rec_cand_1", [signingDate]);
-
-    const first = await decide(draft.draftId, "signing_date", "CONFIRM", 0, "cm_confirm");
-    const again = await decide(draft.draftId, "signing_date", "CONFIRM", 0, "cm_confirm");
-
-    expect(first.receipt).toMatchObject({ status: APPLIED, revision: "1" });
-    expect(again).toEqual(first);
     expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" }, revision: "1" });
-    expect(await candidates()).toMatchObject([{ state: CONFIRMED }]);
+
+    const first = await undoAuto(draft.draftId, draft.revision, "PROGRESS", { itemId: "signing_date", clientMutationId: "cm_undo_progress" });
+    const again = await undoAuto(draft.draftId, draft.revision, "PROGRESS", { itemId: "signing_date", clientMutationId: "cm_undo_progress" });
+    expect(first.receipt).toMatchObject({ status: APPLIED, revision: "2" });
+    expect(again).toEqual(first);
+    expect(await entry("signing_date")).toBeUndefined();
+    expect(await candidates()).toMatchObject([{ state: PENDING, autoState: AUTO_UNDONE }]);
+    expect(first.draft.autoActions).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_PROGRESS", itemId: "signing_date", state: AUTO_UNDONE }]);
     expect(first.progress).toEqual(await read());
+
+    // 同一場重送、改選商機都不會再做回去。
+    const recreated = await meeting("rec_cand_1", [signingDate]);
+    expect(recreated.draftId).toBe(draft.draftId);
+    expect(await entry("signing_date")).toBeUndefined();
+    await assign(draft.draftId, other.dealId);
+    expect(await read(other.dealId)).toMatchObject({ revision: "1" });
+    expect((await read(other.dealId)).entries).toBeUndefined();
   });
 
   it("你已經填過又讀到不同的：不蓋掉，兩個都在；選這次的才換", async () => {
@@ -218,16 +389,20 @@ describe("會後草稿建議勾推進清單", () => {
     expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" }, revision: "2" });
   });
 
-  it("建議出來後你先自己改了：按確認不套用，回現在的樣子", async () => {
-    const { meeting, write, decide, entry, candidates } = await setup();
+  it("直接記之後你先改了：復原不蓋掉你改的，留下並回報", async () => {
+    const { meeting, write, entry, candidates, read, undoAuto } = await setup();
     const draft = await meeting("rec_cand_1", [signingDate]);
-    await write("signing_date", { term: { date: "2027-02-01" } });
+    await write("signing_date", { term: { date: "2027-02-01" } }, 1);
 
-    const late = await decide(draft.draftId, "signing_date", "CONFIRM", 0);
+    const late = await undoAuto(draft.draftId, draft.revision, "PROGRESS", { itemId: "signing_date" });
 
     expect(late.receipt.status).toBe(CONFLICT);
     expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-02-01" } });
-    expect(await candidates()).toMatchObject([{ state: PENDING }]);
+    expect(await candidates()).toMatchObject([{ state: CONFIRMED, autoState: AUTO_KEPT }]);
+    const all = await undoAuto(draft.draftId, draft.revision, "ALL");
+    expect(all.receipt.status).toBe(APPLIED);
+    expect(all.keptCount).toBe(1);
+    expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-02-01" } });
   });
 
   it("清單已經是那樣了：不再問", async () => {
@@ -240,19 +415,22 @@ describe("會後草稿建議勾推進清單", () => {
     expect(await candidates()).toEqual([]);
   });
 
-  it("不採用和留目前：清單不動，之後看得出你按過什麼，可以復原", async () => {
+  it("你填過不同的：留著兩個選項，不採用和留目前都不動，之後可以復原", async () => {
     const { meeting, write, decide, entry, candidates } = await setup();
     await write("signing_date", { term: { date: "2027-02-01" } });
-    const draft = await meeting("rec_cand_1", [signedBack, signingDate]);
+    await write("payment_terms", { term: { paymentTerms: { option: "DEAL_PAYMENT_TERMS_OPTION_PREPAID" } } });
+    const paymentTerms = { itemId: "payment_terms", valueJson: JSON.stringify({ paymentTerms: { option: "DEAL_PAYMENT_TERMS_OPTION_ACCEPTANCE_THEN_DAYS", days: 30 } }), quote: "驗收後 30 天付款" };
+    const draft = await meeting("rec_cand_1", [paymentTerms, signingDate]);
 
-    await decide(draft.draftId, "contract_signed_back", "REJECT");
+    expect(await candidates()).toMatchObject([{ state: PENDING }, { state: PENDING }]);
+    await decide(draft.draftId, "payment_terms", "REJECT");
     await decide(draft.draftId, "signing_date", "KEEP");
 
     expect(await candidates()).toMatchObject([{ state: REJECTED }, { state: KEPT }]);
-    expect(await entry("contract_signed_back")).toBeUndefined();
+    expect(await entry("payment_terms")).toMatchObject({ value: { paymentTerms: { option: "DEAL_PAYMENT_TERMS_OPTION_PREPAID" } } });
     expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-02-01" }, revision: "1" });
 
-    expect((await decide(draft.draftId, "contract_signed_back", "RESTORE")).receipt.status).toBe(APPLIED);
+    expect((await decide(draft.draftId, "payment_terms", "RESTORE")).receipt.status).toBe(APPLIED);
     expect(await candidates()).toMatchObject([{ state: PENDING }, { state: KEPT }]);
   });
 
@@ -273,37 +451,44 @@ describe("會後草稿建議勾推進清單", () => {
   });
 
   it("商機改成未成交：待按的不提，按過的還看得到", async () => {
-    const { meeting, decide, candidates, lose } = await setup();
+    const { meeting, write, decide, candidates, lose, undoAuto } = await setup();
+    await write("signing_date", { term: { date: "2027-02-01" } });
     const draft = await meeting("rec_cand_1", [signedBack, signingDate]);
-    await decide(draft.draftId, "contract_signed_back", "REJECT");
-
+    const undone = await undoAuto(draft.draftId, draft.revision, "PROGRESS", { itemId: "contract_signed_back" });
+    await decide(draft.draftId, "signing_date", "REJECT", 1);
     await lose();
 
-    expect(await candidates()).toMatchObject([{ itemId: "contract_signed_back", state: REJECTED }]);
-    expect((await decide(draft.draftId, "signing_date", "CONFIRM", 0)).receipt.status).toBe(CONFLICT);
+    expect(undone.receipt.status).toBe(APPLIED);
+    expect(await candidates()).toMatchObject([{ itemId: "signing_date", state: REJECTED }]);
+    expect((await decide(draft.draftId, "contract_signed_back", "CONFIRM", 0)).receipt.status).toBe(CONFLICT);
   });
 
-  it("改選別的商機：建議跟著搬，兩邊版本都前進", async () => {
-    const { meeting, read, candidates, assign, other } = await setup();
+  it("改選別的商機：未動過的自動值從原商機撤掉、跟著到新商機，兩邊都不留殘值", async () => {
+    const { meeting, read, candidates, assign, other, entry } = await setup();
     const draft = await meeting("rec_cand_1", [signedBack]);
 
     await assign(draft.draftId, other.dealId);
 
-    expect(await read()).toEqual({ revision: "2" });
-    expect(await candidates(other.dealId)).toMatchObject([{ draftId: draft.draftId, state: PENDING }]);
-    expect((await read(other.dealId)).revision).toBe("1");
+    expect(await entry("contract_signed_back")).toBeUndefined();
+    expect((await read()).entries).toBeUndefined();
+    expect(await read()).toMatchObject({ revision: "2" });
+    expect(await candidates()).toEqual([]);
+    expect(await candidates(other.dealId)).toMatchObject([{ draftId: draft.draftId, state: CONFIRMED, autoState: AUTO_APPLIED }]);
+    expect((await read(other.dealId)).entries).toMatchObject([{ itemId: "contract_signed_back", done: true, revision: "1" }]);
   });
 
-  it("標成私人：建議和那句話整個拿掉，回執裡也是；按過寫進清單的值照留", async () => {
-    const { meeting, decide, candidates, entry, read, markPrivate, receipts } = await setup();
+  it("標成私人：建議和那句話整個拿掉，回執裡也是；你按過寫進清單的值照留", async () => {
+    const { meeting, write, decide, candidates, entry, read, markPrivate, receipts } = await setup();
+    await write("signing_date", { term: { date: "2027-02-01" } });
     const draft = await meeting("rec_cand_1", [signingDate, signedBack]);
-    await decide(draft.draftId, "signing_date", "CONFIRM", 0);
+    await decide(draft.draftId, "signing_date", "CONFIRM", 1);
     const before = Number((await read()).revision);
 
     await markPrivate("rec_cand_1");
 
     expect(await candidates()).toEqual([]);
     expect(await entry("signing_date")).toMatchObject({ value: { date: "2027-01-08" } });
+    expect(await entry("contract_signed_back")).toBeUndefined();
     expect(Number((await read()).revision)).toBeGreaterThan(before);
     const kept = await receipts();
     expect(kept).not.toContain(SIGNED);
@@ -335,7 +520,7 @@ describe("會後草稿建議勾推進清單", () => {
 
     expect(await runAlarm()).toBe(true);
 
-    expect(await candidates()).toMatchObject([{ itemId: "signing_date", state: PENDING }]);
+    expect(await candidates()).toMatchObject([{ itemId: "signing_date", state: CONFIRMED, autoState: AUTO_APPLIED }]);
     expect(await sqlOf((sql) => sql.exec("SELECT quote FROM draft_progress_candidate").one())).toEqual({ quote: "" });
     expect(await receipts()).not.toContain(SIGN_DATE);
     expect(Number((await read()).revision)).toBeGreaterThan(before);

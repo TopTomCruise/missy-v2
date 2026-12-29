@@ -1,0 +1,280 @@
+{
+  "name": "deal-direct-record-and-undo",
+  "note": "票 #509：會後草稿直接記推進、階段、預期成交日到商機，附原話與狀態；復原後標成 UNDONE 不再做回去。新欄位 additive，舊版 App 仍看得到既有的 CONFIRMED 推進與原本的復原端點。",
+  "draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_qinghe_20261211",
+    "recordingId": "rec_qinghe_20261211",
+    "revision": "2",
+    "dealId": "deal_qinghe_wudian",
+    "dealShortName": "五店擴點",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+    "autoAssignmentState": "DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED",
+    "autoActionsEnabled": true,
+    "autoActions": [
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_PROGRESS",
+        "draftId": "draft_qinghe_20261211",
+        "itemId": "signing_date",
+        "quote": "1 月 8 日簽約講定了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "term": { "date": "2027-01-08" }
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_STAGE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "今天已經正式送提案了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "stage": 2
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "一月中簽約",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "text": "2030-01-15"
+      }
+    ]
+  },
+  "legacy_draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_legacy",
+    "recordingId": "rec_legacy",
+    "revision": "1",
+    "dealId": "deal_qinghe_wudian",
+    "dealShortName": "五店擴點",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "autoActionsEnabled": false
+  },
+  "snapshot": {
+    "workspaceId": "ws_qinghe",
+    "deal": {
+      "workspaceId": "ws_qinghe",
+      "dealId": "deal_qinghe_wudian",
+      "brandId": "brand_qinghe",
+      "shortName": "五店擴點",
+      "revision": "3",
+      "stage": "DEAL_STAGE_PROPOSAL",
+      "stageHistory": [
+        {
+          "fromStage": "DEAL_STAGE_PROSPECT",
+          "toStage": "DEAL_STAGE_PROPOSAL",
+          "changedAt": "2026-12-11T06:00:00Z"
+        }
+      ],
+      "notesRevision": "0"
+    },
+    "facts": [],
+    "todos": [],
+    "draftIds": ["draft_qinghe_20261211"],
+    "progress": {
+      "revision": "2",
+      "entries": [
+        { "itemId": "signing_date", "value": { "date": "2027-01-08" }, "revision": "1" }
+      ],
+      "candidates": [
+        {
+          "draftId": "draft_qinghe_20261211",
+          "itemId": "signing_date",
+          "value": { "date": "2027-01-08" },
+          "quote": "1 月 8 日簽約講定了",
+          "occurredAt": "2026-12-11T06:00:00Z",
+          "state": "DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED",
+          "autoState": "DRAFT_AUTO_STATE_APPLIED"
+        }
+      ]
+    },
+    "expectedClose": {
+      "date": "2030-01-15",
+      "origin": "EXPECTED_CLOSE_ORIGIN_MISSY",
+      "basis": {
+        "draftId": "draft_qinghe_20261211",
+        "quote": "一月中簽約",
+        "occurredAt": "2026-12-11T06:00:00Z"
+      },
+      "revision": "1"
+    },
+    "autoActions": [
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_PROGRESS",
+        "draftId": "draft_qinghe_20261211",
+        "itemId": "signing_date",
+        "quote": "1 月 8 日簽約講定了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "term": { "date": "2027-01-08" }
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_STAGE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "今天已經正式送提案了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "stage": 2
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "一月中簽約",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "text": "2030-01-15"
+      }
+    ]
+  },
+  "undo_request": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_direct_undo_progress",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "2"
+    },
+    "scope": "DRAFT_AUTO_UNDO_SCOPE_PROGRESS",
+    "item_id": "signing_date"
+  },
+  "undo_result": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_direct_undo_progress",
+        "entityId": "draft_qinghe_20261211",
+        "baseRevision": "2"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "3",
+      "appliedAt": "2026-12-11T06:00:00Z"
+    },
+    "draft": {
+      "workspaceId": "ws_qinghe",
+      "draftId": "draft_qinghe_20261211",
+      "recordingId": "rec_qinghe_20261211",
+      "revision": "3",
+      "dealId": "deal_qinghe_wudian",
+      "dealShortName": "五店擴點",
+      "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+      "assignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+      "autoAssignmentState": "DRAFT_AUTO_ASSIGNMENT_STATE_APPLIED",
+      "autoActionsEnabled": true,
+      "autoActions": [
+        {
+          "kind": "DRAFT_AUTO_ACTION_KIND_PROGRESS",
+          "draftId": "draft_qinghe_20261211",
+          "itemId": "signing_date",
+          "quote": "1 月 8 日簽約講定了",
+          "occurredAt": "2026-12-11T06:00:00Z",
+          "state": "DRAFT_AUTO_STATE_UNDONE",
+          "dealId": "deal_qinghe_wudian",
+          "term": { "date": "2027-01-08" }
+        },
+        {
+          "kind": "DRAFT_AUTO_ACTION_KIND_STAGE",
+          "draftId": "draft_qinghe_20261211",
+          "quote": "今天已經正式送提案了",
+          "occurredAt": "2026-12-11T06:00:00Z",
+          "state": "DRAFT_AUTO_STATE_APPLIED",
+          "dealId": "deal_qinghe_wudian",
+          "stage": 2
+        },
+        {
+          "kind": "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE",
+          "draftId": "draft_qinghe_20261211",
+          "quote": "一月中簽約",
+          "occurredAt": "2026-12-11T06:00:00Z",
+          "state": "DRAFT_AUTO_STATE_APPLIED",
+          "dealId": "deal_qinghe_wudian",
+          "text": "2030-01-15"
+        }
+      ]
+    },
+    "deal": {
+      "workspaceId": "ws_qinghe",
+      "dealId": "deal_qinghe_wudian",
+      "brandId": "brand_qinghe",
+      "shortName": "五店擴點",
+      "revision": "3",
+      "stage": "DEAL_STAGE_PROPOSAL",
+      "notesRevision": "0"
+    },
+    "progress": {
+      "revision": "3",
+      "candidates": [
+        {
+          "draftId": "draft_qinghe_20261211",
+          "itemId": "signing_date",
+          "value": { "date": "2027-01-08" },
+          "quote": "1 月 8 日簽約講定了",
+          "occurredAt": "2026-12-11T06:00:00Z",
+          "state": "DEAL_PROGRESS_CANDIDATE_STATE_PENDING",
+          "autoState": "DRAFT_AUTO_STATE_UNDONE"
+        }
+      ]
+    },
+    "expectedClose": {
+      "date": "2030-01-15",
+      "origin": "EXPECTED_CLOSE_ORIGIN_MISSY",
+      "basis": {
+        "draftId": "draft_qinghe_20261211",
+        "quote": "一月中簽約",
+        "occurredAt": "2026-12-11T06:00:00Z"
+      },
+      "revision": "1"
+    },
+    "autoActions": [
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_PROGRESS",
+        "draftId": "draft_qinghe_20261211",
+        "itemId": "signing_date",
+        "quote": "1 月 8 日簽約講定了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_UNDONE",
+        "dealId": "deal_qinghe_wudian",
+        "term": { "date": "2027-01-08" }
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_STAGE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "今天已經正式送提案了",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "stage": 2
+      },
+      {
+        "kind": "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE",
+        "draftId": "draft_qinghe_20261211",
+        "quote": "一月中簽約",
+        "occurredAt": "2026-12-11T06:00:00Z",
+        "state": "DRAFT_AUTO_STATE_APPLIED",
+        "dealId": "deal_qinghe_wudian",
+        "text": "2030-01-15"
+      }
+    ],
+    "keptCount": 0
+  },
+  "expect": {
+    "progress_auto_applied": 1,
+    "progress_auto_undone": 2,
+    "scope_progress": 4,
+    "scope_stage": 5,
+    "scope_expected_close": 6,
+    "legacy_ignores_new_fields": true,
+    "old_app_progress_state": "DEAL_PROGRESS_CANDIDATE_STATE_CONFIRMED",
+    "old_app_can_restore_with_legacy_endpoint": true,
+    "snapshot_auto_action_kinds": [
+      "DRAFT_AUTO_ACTION_KIND_PROGRESS",
+      "DRAFT_AUTO_ACTION_KIND_STAGE",
+      "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE"
+    ]
+  }
+}

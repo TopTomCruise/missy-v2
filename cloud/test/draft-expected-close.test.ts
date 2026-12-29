@@ -122,7 +122,22 @@ async function setup() {
   const stub = () => env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
   const alarmAt = () => runInDurableObject(stub(), (_instance, state) => state.storage.getAlarm());
   const runAlarm = () => runDurableObjectAlarm(stub());
-  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, reopen, sqlOf, mutation, alarmAt, runAlarm };
+  const undoAuto = async (draftId: string, baseRevision: string, scope: "EXPECTED_CLOSE" | "ALL" | "ASSIGNMENT", clientMutationId = id()) =>
+    (
+      await call<{ receipt: ReceiptJson; draft: DraftJson & { autoActions?: { kind: string; state: string; quote?: string }[] }; keptCount?: number; expectedClose?: CloseJson }>(
+        plain,
+        "POST",
+        `/v1/drafts/${draftId}/auto-actions/undo`,
+        {
+          token,
+          json: {
+            mutation: { workspace_id: workspace, client_mutation_id: clientMutationId, entity_id: draftId, base_revision: baseRevision },
+            scope: `DRAFT_AUTO_UNDO_SCOPE_${scope}`,
+          },
+        },
+      )
+    ).body;
+  return { workspace, token, plain, deal, other, meeting, read, set, undo, adopt, dismiss, assign, win, reopen, sqlOf, mutation, alarmAt, runAlarm, undoAuto };
 }
 
 const Q1 = "下個月中可以簽約";
@@ -629,5 +644,125 @@ describe("草稿輸出的成交日", () => {
       { date: "2027-01-15", lines: [] }, { date: "2027-01-15", lines: [9] }]) {
       expect(parse(value), JSON.stringify(value)).toBeUndefined();
     }
+  });
+});
+
+
+describe("票 #509：會後直接記預期成交日與復原", () => {
+  it("r4 復原清除不應取消先前對重複原話的略過", async () => {
+    const { meeting, read, set, undo, undoAuto } = await setup();
+    const a = await meeting("rec_repeat_a", "2027-01-15", Q1);
+    const b = await meeting("rec_repeat_b", "2027-01-15", Q1, "2026-12-12T06:00:00.000Z");
+    expect((await undoAuto(b.draftId, b.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+    expect((await read()).basis?.draftId).toBe(a.draftId);
+    expect((await set("")).receipt.status).toBe(APPLIED);
+    expect((await undo()).receipt.status).toBe(APPLIED);
+    expect((await read()).basis?.draftId).toBe(a.draftId);
+    await meeting("rec_repeat_c", "2027-02-15", Q1, "2027-01-13T06:00:00.000Z");
+    expect(await read()).toMatchObject({ date: "2027-01-15", basis: { draftId: a.draftId } });
+  });
+  for (const reverse of [false, true]) {
+    it("facts509 同句重述復原後可接續復原，倒序 " + reverse, async () => {
+      const { meeting, read, undoAuto } = await setup();
+      const old = () => meeting("rec_quote_a", "2030-01-15", Q1, "2026-12-11T06:00:00.000Z");
+      const recent = () => meeting("rec_quote_b", "2030-01-15", Q1, "2026-12-12T06:00:00.000Z");
+      const [a, b] = reverse ? [await recent(), await old()].reverse() : [await old(), await recent()];
+      expect((await read()).basis?.draftId).toBe(b!.draftId);
+      expect((await undoAuto(b!.draftId, b!.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+      expect((await read()).basis?.draftId).toBe(a!.draftId);
+      expect((await undoAuto(a!.draftId, a!.revision, "EXPECTED_CLOSE")).receipt.status).toBe(APPLIED);
+      expect((await read()).date).toBeUndefined();
+    });
+  }
+  beforeEach(resetGlobalUsage);
+
+  it("會議講到的成交日直接記到商機、附原句；復原回原樣且同一句話不再做回去", async () => {
+    const { meeting, read, undoAuto, sqlOf, runAlarm } = await setup();
+    const draft = await meeting("rec_direct_close", "2030-01-15", Q1);
+    const shown = await read();
+    expect(shown).toMatchObject({ date: "2030-01-15", origin: MISSY, basis: { draftId: draft.draftId, quote: Q1 } });
+    expect(draft.autoActions).toMatchObject([
+      { kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_APPLIED", quote: Q1, text: "2030-01-15" },
+    ]);
+
+    const undone = await undoAuto(draft.draftId, draft.revision, "EXPECTED_CLOSE");
+    expect(undone.receipt.status).toBe(APPLIED);
+    expect(undone.receipt.revision).toBe("2");
+    expect(undone.expectedClose).toMatchObject({ revision: "2" });
+    expect((await read()).date).toBeUndefined();
+    expect(undone.draft.autoActions).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_UNDONE" }]);
+
+    // 同一場重送、同一句話的新會議都不會再做回去。
+    const again = await meeting("rec_direct_close", "2030-01-15", Q1);
+    expect(again.draftId).toBe(draft.draftId);
+    expect((await read()).date).toBeUndefined();
+    await meeting("rec_direct_close_2", "2030-01-15", `${Q1}。`, "2026-12-12T06:00:00.000Z");
+    expect((await read()).date).toBeUndefined();
+
+    // 原句到期回執也清掉。
+    await sqlOf((sql) => sql.exec("UPDATE draft_close_estimate SET expires_at = '2000-01-01T00:00:00.000Z' WHERE draft_id = ?", draft.draftId));
+    expect(await runAlarm()).toBe(true);
+    const receipts = await sqlOf((sql) => JSON.stringify(sql.exec("SELECT receipt_json FROM receipt").toArray()));
+    expect(receipts).not.toContain(Q1);
+  });
+
+  it("你親手定過日期：會議講不同的留成建議，不蓋掉；改用與復原照舊", async () => {
+    const { meeting, read, set, adopt, undo } = await setup();
+    await set("2030-03-01");
+    const draft = await meeting("rec_direct_close_human", "2030-01-15", Q1);
+    expect(draft.autoActions ?? []).toEqual([]);
+    expect(await read()).toMatchObject({ date: "2030-03-01", origin: HUMAN, suggestion: { date: "2030-01-15", basis: { quote: Q1 } } });
+
+    expect((await adopt(draft.draftId)).receipt.status).toBe(APPLIED);
+    expect(await read()).toMatchObject({ date: "2030-01-15", origin: HUMAN, basis: { quote: Q1 } });
+    expect((await undo()).receipt.status).toBe(APPLIED);
+    expect(await read()).toMatchObject({ date: "2030-03-01", suggestion: { date: "2030-01-15" } });
+  });
+
+  it("直接記之後你改成別天：復原不洗掉你的日期", async () => {
+    const { meeting, read, set, undoAuto } = await setup();
+    const draft = await meeting("rec_direct_close_late", "2030-01-15", Q1);
+    await set("2030-02-01");
+
+    const late = await undoAuto(draft.draftId, draft.revision, "EXPECTED_CLOSE");
+
+    expect(late.receipt.status).toBe(CONFLICT);
+    expect(await read()).toMatchObject({ date: "2030-02-01", origin: HUMAN });
+  });
+
+  it("兩場會議先後到、順序相反：以較新的會議為準", async () => {
+    const { meeting, read } = await setup();
+    await meeting("rec_newer", "2030-01-31", Q2, "2026-12-12T06:00:00.000Z");
+    await meeting("rec_older", "2030-01-15", Q1, "2026-12-11T06:00:00.000Z");
+    expect(await read()).toMatchObject({ date: "2030-01-31", basis: { quote: Q2 } });
+  });
+
+  it("改選別的商機：未動過的自動成交日從原商機撤掉、跟著到新商機", async () => {
+    const { meeting, read, assign, other } = await setup();
+    const draft = await meeting("rec_direct_close_move", "2030-01-15", Q1);
+    await assign(draft.draftId, other.dealId);
+    expect((await read()).date).toBeUndefined();
+    expect((await read()).revision).toBe("2");
+    expect(await read(other.dealId)).toMatchObject({ date: "2030-01-15", origin: MISSY, basis: { draftId: draft.draftId, quote: Q1 } });
+  });
+
+  it("同一句原話的兩場會議：復原較新那場回到較舊那場，不被略過紀錄蓋掉", async () => {
+    const { meeting, read, undoAuto } = await setup();
+    const older = await meeting("rec_same_quote_old", "2030-01-15", Q1, "2026-12-11T06:00:00.000Z");
+    const newer = await meeting("rec_same_quote_new", "2030-01-31", Q1, "2026-12-12T06:00:00.000Z");
+    expect(await read()).toMatchObject({ date: "2030-01-31", basis: { draftId: newer.draftId, quote: Q1 } });
+    const undone = await undoAuto(newer.draftId, newer.revision, "EXPECTED_CLOSE");
+    expect(undone.receipt.status).toBe(APPLIED);
+    expect(await read()).toMatchObject({ date: "2030-01-15", basis: { draftId: older.draftId, quote: Q1 } });
+  });
+
+  it("復原歸屬時記錯商機的成交日跟著撤，兩邊都不留殘值", async () => {
+    const { meeting, read, undoAuto } = await setup();
+    const draft = await meeting("rec_direct_close_undo_assign", "2030-01-15", Q1);
+    const undone = await undoAuto(draft.draftId, draft.revision, "ASSIGNMENT");
+    expect(undone.receipt.status).toBe(APPLIED);
+    expect((await read()).date).toBeUndefined();
+    expect(undone.draft.autoAssignmentState).toBe("DRAFT_AUTO_ASSIGNMENT_STATE_UNDONE");
+    expect(undone.draft.autoActions).toMatchObject([{ kind: "DRAFT_AUTO_ACTION_KIND_EXPECTED_CLOSE", state: "DRAFT_AUTO_STATE_UNDONE" }]);
   });
 });

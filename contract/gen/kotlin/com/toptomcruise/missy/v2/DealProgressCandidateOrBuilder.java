@@ -118,4 +118,23 @@ public interface DealProgressCandidateOrBuilder extends
    * @return The state.
    */
   com.toptomcruise.missy.v2.DealProgressCandidateState getState();
+
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記的狀態
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+   * @return The enum numeric value on the wire for autoState.
+   */
+  int getAutoStateValue();
+  /**
+   * <pre>
+   * 票 #509：Missy 直接記的狀態
+   * </pre>
+   *
+   * <code>.missy.v2.DraftAutoState auto_state = 7 [json_name = "autoState"];</code>
+   * @return The autoState.
+   */
+  com.toptomcruise.missy.v2.DraftAutoState getAutoState();
 }
