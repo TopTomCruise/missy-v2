@@ -221,6 +221,7 @@ class T1AllActionsTest {
         override fun askDeleteDraft(draftId: String) = record("askDeleteDraft:$draftId")
         override fun dismissDeleteDraft() = record("dismissDeleteDraft")
         override fun deleteDraft(draftId: String, alwaysSkip: Boolean) = record("deleteDraft:$draftId:$alwaysSkip")
+        override fun deleteSilentRecording(recordingId: String) = record("deleteSilentRecording:$recordingId")
         override fun openSkippedCalls() = record("openSkippedCalls")
         override fun closeSkippedCalls() = record("closeSkippedCalls")
         override fun rescueSkippedCall(recordingId: String) = record("rescueSkippedCall:$recordingId")

@@ -10,6 +10,8 @@ import java.security.MessageDigest
 
 internal const val DELETION_KIND_PRIVATE_CALL = "PRIVATE_CALL"
 internal const val DELETION_KIND_DRAFT = "DRAFT"
+/** 票 #535：沒有草稿、沒聽到說話的錄音；雲端沿用草稿刪除路由清暫存。 */
+internal const val DELETION_KIND_SILENT = "SILENT"
 
 /** 一份還要叫雲端刪掉的草稿；[deletionId] 重送都一樣。 */
 data class PrivateCloudDeletion(
@@ -119,7 +121,9 @@ class PrivateCloudDeletions internal constructor(
         val markers = q.selectAllDeletedDrafts().executeAsList()
         if (markers.isEmpty()) return snapshot
         val draftIds = markers.mapTo(HashSet()) { it.draft_id }
-        val draftOnlyIds = markers.filter { it.deletion_kind == DELETION_KIND_DRAFT }.mapTo(HashSet()) { it.draft_id }
+        val draftOnlyIds = markers
+            .filter { it.deletion_kind == DELETION_KIND_DRAFT || it.deletion_kind == DELETION_KIND_SILENT }
+            .mapTo(HashSet()) { it.draft_id }
         val legacyDraftIds = draftIds - draftOnlyIds
         val ids = markers.flatMapTo(HashSet()) { it.identifiers.split('\n') }.apply { remove("") }
         val facts = snapshot.factsList

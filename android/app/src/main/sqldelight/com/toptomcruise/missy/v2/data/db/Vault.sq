@@ -750,6 +750,15 @@ DELETE FROM due_reminder WHERE todo_id = ?;
 deleteProcessingState:
 DELETE FROM processing_state WHERE recording_id = ?;
 
+deleteRecordingSegments:
+DELETE FROM recording_segment WHERE recording_id = ?;
+
+deleteRecordingSession:
+DELETE FROM recording_session WHERE recording_id = ?;
+
+deleteCallJudgement:
+DELETE FROM call_judgement WHERE recording_id = ?;
+
 selectStoredHandoffByRecordingId:
 SELECT * FROM handoff_receipt WHERE recording_id = ? AND status = 'STORED' LIMIT 1;
 
@@ -770,6 +779,9 @@ CREATE TABLE deleted_draft (
 
 insertDeletedDraft:
 INSERT OR REPLACE INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers, deletion_kind) VALUES (?, ?, ?, ?, ?);
+
+setDeletedDraftIdentifiers:
+UPDATE deleted_draft SET identifiers = ? WHERE draft_id = ?;
 
 deleteDeletedDraft:
 DELETE FROM deleted_draft WHERE draft_id = ?;

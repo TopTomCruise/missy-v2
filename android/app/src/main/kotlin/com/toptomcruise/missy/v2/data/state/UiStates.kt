@@ -55,8 +55,10 @@ data class HomeUi(
     val armedPrompt: Boolean = false,
     val liveRecording: RecordingUi?,
     val interrupted: InterruptedUi?,
-    /** 首頁每場沒做完的處理各自一張，不再只看最新一場。 */
+    /** 首頁每場沒做完的處理各自一張，不再只看最新一場；只放真的還在跑的。 */
     val processings: List<ProcessingUi>,
+    /** 票 #535：沒聽到說話、沒有草稿的錄音，首頁收成可刪的一行。 */
+    val silentRecordings: List<ProcessingUi> = emptyList(),
     /** 待處理的草稿，新的在前。 */
     val drafts: List<DraftCardUi>,
     /** 已按稍後、還沒到喚回時間的草稿。 */

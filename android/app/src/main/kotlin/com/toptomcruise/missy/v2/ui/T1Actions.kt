@@ -76,6 +76,8 @@ interface T1Actions {
     fun dismissDeleteDraft() = Unit
     /** 刪除草稿：本機與雲端記號同步，4 秒內可復原；alwaysSkip 只對可核實非聯絡人通話生效。 */
     fun deleteDraft(draftId: String, alwaysSkip: Boolean = false) = Unit
+    /** 票 #535：刪掉沒有草稿、沒聽到說話的錄音，4 秒內可復原，到期清手機原音。 */
+    fun deleteSilentRecording(recordingId: String) = Unit
     fun openSkippedCalls() = Unit
     fun closeSkippedCalls() = Unit
     /** 「這是業務通話」：開始整理，這一通不再判斷。 */

@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.handoff.RecorderSourceKind
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
@@ -303,8 +304,10 @@ data class HomeView(
     val loaded: Boolean = true,
     val recording: RecordingView? = null,
     val interrupted: InterruptedView? = null,
-    /** 首頁每場沒做完的處理各自一張。 */
+    /** 首頁每場沒做完的處理各自一張；只放真的還在跑的。 */
     val processings: List<ProcessingView> = emptyList(),
+    /** 票 #535：沒聽到說話、沒有草稿的錄音，首頁收成可刪的一行。 */
+    val silentRecordings: List<ProcessingView> = emptyList(),
     /** 待處理草稿，新的在前；畫面只讀這一份分組結果。 */
     val drafts: List<DraftCardView> = emptyList(),
     val snoozedDrafts: List<DraftCardView> = emptyList(),
@@ -407,7 +410,15 @@ data class ProcessingView(
     val callLabel: CallLabelView? = null,
     val callDurationLabel: String? = null,
     val meetingTitle: String? = null,
-)
+) {
+    /** 票 #535：沒有草稿、沒有失敗段落，結果就是沒聽到說話。 */
+    val silent: Boolean get() = ProcessingCoordinator.isSilentRecording(
+        phase = phase,
+        detail = detail,
+        hasDraft = draftId != null,
+        hasFailedSegment = failedSegments.isNotEmpty(),
+    )
+}
 
 data class RangeView(val startMs: Long, val endMs: Long)
 

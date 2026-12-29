@@ -11,13 +11,16 @@ import kotlinx.coroutines.launch
 internal const val DRAFT_DELETE_UNDO_PREFIX = "draft-delete:"
 
 /** 先排好：4 秒內被滑掉、斷網或程序被收掉，之後仍會刪到雲端那一份。 */
-internal fun MissyRepository.scheduleDeletionWindow(token: String) {
+internal fun MissyRepository.scheduleDeletionWindow(
+    token: String,
+    finalize: () -> Unit = { vault.forceExpirePrivateDeletion(token) },
+) {
     schedulePrivateDeletion(MissySnackbarTiming.UNDOABLE_MILLIS)
     val window = MissySnackbarTiming.UNDOABLE_MILLIS
     val job = scope.launch(Dispatchers.Default) {
         try {
             delay(window)
-            vault.forceExpirePrivateDeletion(token)
+            finalize()
             homeRevision.bumpRevision()
             privateDeletionSync.run()
         } finally {

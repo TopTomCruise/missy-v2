@@ -1267,10 +1267,45 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("看逐字稿") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("看已轉好的逐字稿") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("已存好")).assertCountEquals(0)
+        compose.onAllNodes(hasText("轉完才開始")).assertCountEquals(0)
+        compose.onAllNodes(hasText("等逐字稿")).assertCountEquals(0)
+        val waiting = SemanticsMatcher("等待中") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.contains("等待中") } == true
+        }
+        compose.onAllNodes(waiting).assertCountEquals(0)
 
         presenterState.value.openTranscript(recordingId)
         waitForText("這段錄音沒有聽到說話")
         compose.onAllNodes(hasText("逐字稿還在轉")).assertCountEquals(0)
+    }
+
+    @Test
+    fun silentRecordingHomeRowAndInnerDeleteWithUndoAgainstRealData() {
+        val recordingId = journey.seedSilentRecording(durationMs = 48 * 60_000L + 12_000L)
+        val audio = journey.silentAudioFile()
+        showJourney()
+        waitForText("沒有聲音的錄音")
+        waitForText("48 分 12 秒")
+        compose.onNodeWithTag("silent-recording-delete:$recordingId").performScrollTo().performClick()
+        waitForText("已刪除這筆錄音")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("silent-recording:$recordingId")).fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue("4 秒內原音還在", audio.isFile)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText("已復原這筆錄音")
+        compose.waitUntilAtLeastOneExists(hasTestTag("silent-recording:$recordingId"), 5_000)
+        assertTrue("復原後原音還在", audio.isFile)
+
+        compose.onNodeWithTag("silent-recording:$recordingId").performScrollTo().performClick()
+        waitForText("這段錄音沒有聽到說話")
+        waitForText("48 分 12 秒")
+        compose.onAllNodes(hasText("轉完才開始")).assertCountEquals(0)
+        compose.onAllNodes(hasText("等逐字稿")).assertCountEquals(0)
+        compose.onNodeWithTag("silent-recording-page-delete:$recordingId").performScrollTo().performClick()
+        waitForText("已刪除這筆錄音")
+        assertEquals(T1Screen.Home, presenterState.value.ui.value.screen)
     }
 
     /** 票 #323：轉完字、草稿還沒好時還不知道哪些是客戶原話，只留「看逐字稿」入口。 */
@@ -4445,12 +4480,12 @@ class T1JourneyTest {
             }
         }
 
-        fun seedSilentRecording(): String {
+        fun seedSilentRecording(durationMs: Long = 44_600): String {
             seedRecording()
             vault.finishSession(
                 recordingId = draft.recordingId,
                 endedAt = clock.nowMs(),
-                durationMs = 44_600,
+                durationMs = durationMs,
                 segmentCount = 1,
                 interruptedAt = null,
             )
@@ -4461,6 +4496,8 @@ class T1JourneyTest {
             )
             return draft.recordingId
         }
+
+        fun silentAudioFile(): File = audio
 
         /** 票 #320：乙場錄音（轉寫中）；甲場另加一句只有它有的話，用來抓串場。 */
         fun seedOtherRecording(lineText: String?): String {
