@@ -105,6 +105,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"
 .topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(28px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
 .topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
 .topbar-right { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.topbar-right > .pill { margin-right: 12px; }
 .status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
 .status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -123,7 +124,7 @@ svg.i.i20 { width: 20px; height: 20px; }
 .next-actions { margin-top: auto; padding-top: 16px; display: grid; gap: 8px; }
 
 /* 字級（12 階，隨 --k 放大；DESIGN §4） */
-.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-entity { font-size: calc(26px * var(--k)); line-height: 1.31; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
 .t-card { font-size: calc(23px * var(--k)); line-height: 1.3; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
 .t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
@@ -184,16 +185,16 @@ svg.i.i20 { width: 20px; height: 20px; }
 .fact-row + .fact-row { border-top: 1px solid var(--border-subtle); }
 .fact-k { flex: none; width: auto; min-width: 56px; white-space: nowrap; padding-top: 2px; }
 .fact-v { flex: 1; min-width: 0; }
-.note-block { background: var(--canvas); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px; display: grid; gap: 6px; }
+.note-block { background: var(--canvas); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
 .note-text { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
-.suggest-block { background: var(--sunken); border-radius: 20px; padding: 14px 16px; display: grid; gap: 6px; }
-.suggest-lab { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--ink); }
+.suggest-block { background: var(--sunken); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; }
+.suggest-lab { display: flex; align-items: center; gap: 4px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--ink); }
 .suggest-lab svg.i { width: 18px; height: 18px; }
 .suggest-text { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
-.done-strip { background: var(--done-tint); border-radius: 16px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.done-strip { background: var(--done-tint); border-radius: 16px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
 .done-strip svg.i { color: var(--done); margin-top: 2px; }
 .done-strip .t-body, .done-strip .t-row { color: var(--ink); }
-.alert-block { background: var(--sunken); border-radius: 16px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.alert-block { background: var(--sunken); border-radius: 16px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
 .alert-block svg.i { flex: none; margin-top: 2px; }
 .section-label { margin: 24px 0 8px; display: flex; align-items: center; gap: 8px; }
 .section-label:first-child { margin-top: 4px; }
@@ -208,21 +209,21 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .compare-col .k { display: block; }
 
 /* 首次開啟 */
-.onboard-hero { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 40px 8px 24px; position: relative; z-index: 2; }
+.onboard-hero { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 32px 8px 24px; position: relative; z-index: 2; }
 .onboard-hero .missy-wrap { margin-bottom: 4px; }
-.onboard-q { font-size: calc(20px * var(--k)); line-height: 1.5; font-weight: 400; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.onboard-q { font-size: calc(23px * var(--k)); line-height: 1.3; font-weight: 500; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .onboard-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; position: relative; z-index: 2; }
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
-.mode-grid .pill { padding: 8px 6px; }
+.mode-grid .pill { padding: 8px; }
 .onboard-skip { margin-top: 12px; }
 .record-cue { display: grid; justify-items: center; gap: 4px; }
 .record-cue .pill { width: 100%; }
 .record-cue .t-meta { margin: 0; }
-.input-box { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 16px; background: var(--raised); padding: 12px 14px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.input-box { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 16px; background: var(--raised); padding: 12px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
 .input-box:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .input-box::placeholder { color: var(--mut); opacity: 1; }
 .inline-hint { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); margin: 0; overflow-wrap: anywhere; }
-.file-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 4px; border: 0; background: transparent; cursor: pointer; text-align: left; color: var(--ink); }
+.file-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: transparent; cursor: pointer; text-align: left; color: var(--ink); }
 .file-row + .file-row { border-top: 1px solid var(--border-subtle); }
 .file-row .grow { display: grid; gap: 2px; }
 .file-row .doc-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--sunken); display: grid; place-items: center; flex: none; }
@@ -238,20 +239,21 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .mt8 { margin-top: 8px; } .mt12 { margin-top: 12px; } .mt16 { margin-top: 16px; } .mb8 { margin-bottom: 8px; } .mb12 { margin-bottom: 12px; } .mb16 { margin-bottom: 16px; }
 
 /* 首頁（沿用 V2 T1Home） */
-.home-card { display: grid; gap: 10px; margin-bottom: 12px; position: relative; }
+.home-card { display: grid; gap: 8px; margin-bottom: 12px; position: relative; }
 .home-card .card-tap { display: grid; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; color: var(--ink); cursor: pointer; }
 .home-card .dcard { margin: 0; box-shadow: none; border: 1px solid var(--border-subtle); }
-.home-card.landing { animation: cardLand 420ms var(--ease-enter); }
+.home-card.landing { animation: cardLand 380ms var(--ease-enter); }
 @keyframes cardLand { from { opacity: 0; transform: translateY(-28px) scale(0.96); } to { opacity: 1; transform: none; } }
 .feature-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 4px; margin-bottom: 16px; }
 .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; }
 .feature-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; border-top: 1px solid var(--border-subtle); background: transparent; text-align: left; color: var(--ink); cursor: pointer; position: relative; transition: transform 160ms var(--ease-enter); }
 .feature-line:active { transform: scale(0.985); }
+.tap-row, .brand-row, .file-row, .setting-row, .card-tap { transition: transform 160ms var(--ease-enter); }
+.tap-row:active, .brand-row:active, .file-row:active, .setting-row:active, .card-tap:active { transform: scale(0.985); }
 .feature-line .t-body { flex: 1; min-width: 0; }
 .artifact-card { background: var(--raised); border-radius: 20px; border: 1px solid var(--border-subtle); padding: 16px; display: grid; gap: 8px; margin-bottom: 12px; }
 .artifact-card .badge { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
-.example-card { gap: 8px; padding: 14px 16px; }
-.example-say { background: var(--sunken); border-radius: 14px; padding: 10px 12px; }
+.example-card { gap: 8px; padding: 16px; }
 .example-say .t-body { margin-top: 2px; }
 .example-card .t-meta { margin: 0; }
 .manual-rec { margin-bottom: 12px; }
@@ -290,7 +292,7 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 /* 錄音（RecordingColors 局部微暗模式，DESIGN §3） */
 .rec-screen { position: absolute; inset: 0; background: var(--rec-bg); color: var(--rec-ink); display: flex; flex-direction: column; z-index: 2; overflow: hidden; overflow: clip; }
 .rec-top { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 56px; flex: none; position: relative; z-index: 4; }
-.rec-status { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(14px * var(--k)); font-weight: 700; }
+.rec-status { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; }
 .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec-red); flex: none; }
 .rec-ib { color: var(--rec-ink); }
 .rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 20px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; scrollbar-width: none; }
@@ -300,9 +302,9 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .rec-wave span:nth-child(odd) { animation-duration: 740ms; }
 .rec-wave span:nth-child(3n) { animation-duration: 1100ms; }
 @keyframes wave { from { transform: scaleY(0.32); } to { transform: scaleY(1); } }
-.rec-timer { font-size: calc(32px * var(--k)); line-height: 1.2; font-weight: 500; color: var(--rec-ink); font-variant-numeric: tabular-nums; }
+.rec-timer { font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; color: var(--rec-ink); font-variant-numeric: tabular-nums; }
 .rec-hint { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--rec-ink); max-width: 320px; overflow-wrap: anywhere; }
-.rec-proc-title { font-size: calc(20px * var(--k)); line-height: 1.45; font-weight: 500; color: var(--rec-ink); }
+.rec-proc-title { font-size: calc(23px * var(--k)); line-height: 1.3; font-weight: 500; color: var(--rec-ink); }
 .rec-screen .morph-wave i { background: rgba(244,244,245,0.55); }
 .rec-screen .morph-card { border-color: transparent; }
 .rec-note { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--rec-mut); max-width: 300px; }
@@ -317,13 +319,13 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .rec-stop-label { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--rec-mut); }
 
 /* 處理中、動效示意 */
-.processing { display: grid; justify-items: center; gap: 16px; padding: 48px 8px 16px; text-align: center; }
+.processing { display: grid; justify-items: center; gap: 16px; padding: 32px 8px 16px; text-align: center; }
 .missy-think { animation: breathe 1600ms ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: 0.72; transform: scale(0.98); } to { opacity: 1; transform: none; } }
 .morph-preview { position: relative; display: grid; place-items: center; min-height: 112px; width: 100%; max-width: 300px; }
 .morph-wave { display: flex; gap: 4px; align-items: center; justify-content: center; animation: waveOut 700ms var(--ease-enter) forwards; }
 .morph-wave i { display: block; width: 4px; border-radius: 999px; background: var(--missy); }
-.morph-card { position: absolute; inset-inline: 0; margin: auto; max-width: 280px; background: var(--raised); color: var(--ink); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; opacity: 0; animation: cardIn 900ms var(--ease-enter) 100ms forwards; text-align: left; }
+.morph-card { position: absolute; inset-inline: 0; margin: auto; max-width: 280px; background: var(--raised); color: var(--ink); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 16px; display: flex; align-items: center; gap: 8px; opacity: 0; animation: cardIn 900ms var(--ease-enter) 100ms forwards; text-align: left; }
 .morph-card .t-row { color: var(--ink); }
 @keyframes waveOut { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: scale(0.96); } 100% { opacity: 0; transform: translateY(8px) scale(0.9); } }
 @keyframes cardIn { 0% { opacity: 0; transform: translateY(10px) scale(0.97); } 100% { opacity: 1; transform: none; } }
@@ -334,7 +336,7 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 @keyframes landInto { 0% { opacity: 0; transform: translateY(-34px) scale(0.94); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 
 /* 通知預覽 */
-.notif-banner { flex: none; margin: 4px 12px 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px; display: flex; gap: 10px; align-items: flex-start; position: relative; z-index: 5; box-shadow: var(--shadow-next); cursor: pointer; }
+.notif-banner { flex: none; margin: 4px 12px 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px; display: flex; gap: 8px; align-items: flex-start; position: relative; z-index: 5; cursor: pointer; }
 .notif-banner .notif-ico { width: 36px; height: 36px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--border-strong); display: grid; place-items: center; flex: none; overflow: hidden; }
 .notif-banner .notif-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
@@ -361,7 +363,7 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .composer { flex: none; min-width: 0; background: var(--raised); border-top: 1px solid var(--border-subtle); padding: 8px 16px 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; position: relative; z-index: 6; }
 .composer > *, .bottom-actions > * { min-width: 0; }
 .comp-row { display: flex; align-items: center; gap: 8px; }
-.comp-input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 24px; background: var(--raised); padding: 10px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.comp-input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 24px; background: var(--raised); padding: 12px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
 .comp-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .comp-input::placeholder { color: var(--mut); opacity: 1; }
 .send-circle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--border-strong); color: var(--inv); display: grid; place-items: center; flex: none; cursor: default; transition: transform 160ms var(--ease-enter), background-color 160ms; }
@@ -369,7 +371,7 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .send-circle.ready:active { transform: scale(0.94); }
 .composer.has-text .pill.rec { background: var(--raised); border-color: var(--border-strong); color: var(--ink); }
 .sugg-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.sugg-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; border: 0; border-radius: 999px; background: var(--sunken); color: var(--ink); padding: 8px 12px; font-size: calc(14px * var(--k)); line-height: 1.4; cursor: pointer; text-align: left; position: relative; transition: transform 160ms var(--ease-enter); }
+.sugg-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; border: 0; border-radius: 999px; background: var(--sunken); color: var(--ink); padding: 8px 12px; font-size: calc(14px * var(--k)); line-height: 1.4; cursor: pointer; text-align: left; position: relative; transition: transform 160ms var(--ease-enter); }
 .sugg-pill::after { content: ""; position: absolute; inset: -4px -2px; }
 .sugg-pill:active { transform: scale(0.97); }
 
@@ -382,32 +384,32 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 /* 減少動態效果：幾何位移降為 ≤150ms 淡入淡出，波形與 Missy 靜止 */
-body.rm .pill, body.rm .ib, body.rm .opt-row, body.rm .send-circle, body.rm .sugg-pill, body.rm .rec-stop, body.rm .feature-line { transition: none !important; }
+body.rm .pill, body.rm .ib, body.rm .opt-row, body.rm .send-circle, body.rm .sugg-pill, body.rm .rec-stop, body.rm .feature-line, body.rm .tap-row, body.rm .brand-row, body.rm .file-row, body.rm .setting-row, body.rm .card-tap { transition: none !important; }
 body.rm :is(.grow-in, .rise, .screen-in, .sheet-in, .snack, .sheet-scrim, .home-card.landing) { animation: rmFade 150ms ease-out !important; }
 body.rm :is(.rec-wave span, .missy-think) { animation: none !important; transform: none !important; }
 body.rm .morph-wave { display: none !important; }
 body.rm .morph-card { animation: rmFade 150ms ease-out both !important; opacity: 1 !important; transform: none !important; }
-body.rm .pill:active, body.rm .ib:active, body.rm .send-circle.ready:active, body.rm .opt-row:active, body.rm .rec-stop:active { transform: none !important; }
+body.rm .pill:active, body.rm .ib:active, body.rm .send-circle.ready:active, body.rm .opt-row:active, body.rm .rec-stop:active, body.rm .feature-line:active, body.rm .tap-row:active, body.rm .brand-row:active, body.rm .file-row:active, body.rm .setting-row:active, body.rm .card-tap:active { transform: none !important; }
 body.rm .topbar, body.rm .rec-dot { animation: none !important; }
 @keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .pill, .ib, .opt-row, .send-circle, .sugg-pill, .rec-stop, .feature-line { transition: none !important; }
+  .pill, .ib, .opt-row, .send-circle, .sugg-pill, .rec-stop, .feature-line, .tap-row, .brand-row, .file-row, .setting-row, .card-tap { transition: none !important; }
   :is(.grow-in, .rise, .screen-in, .sheet-in, .snack, .sheet-scrim, .home-card.landing) { animation: rmFade 150ms ease-out !important; }
   :is(.rec-wave span, .missy-think) { animation: none !important; transform: none !important; }
   .morph-wave { display: none !important; }
   .morph-card { animation: rmFade 150ms ease-out both !important; opacity: 1 !important; transform: none !important; }
-  .pill:active, .ib:active, .send-circle.ready:active, .opt-row:active, .rec-stop:active { transform: none !important; }
+  .pill:active, .ib:active, .send-circle.ready:active, .opt-row:active, .rec-stop:active, .feature-line:active, .tap-row:active, .brand-row:active, .file-row:active, .setting-row:active, .card-tap:active { transform: none !important; }
 }
 
 /* 手機工具（窄螢幕才出現；把人物、字級、減少動態、重來收進一個小按鈕） */
 .mobile-tools-btn, .mobile-tools-scrim, .mobile-tools-panel { display: none; }
-.mobile-tools-btn { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 400; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 36px; min-height: 58px; padding: 4px 2px; border: 1px solid var(--border-strong); border-right: 0; border-radius: 13px 0 0 13px; background: var(--raised); color: var(--ink); box-shadow: 0 2px 8px rgba(38,34,47,0.14); font: 700 10px/1.1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; cursor: pointer; }
+.mobile-tools-btn { position: fixed; right: 0; top: 0; z-index: 401; flex-direction: row; align-items: center; justify-content: center; gap: 4px; width: 68px; height: 48px; padding: 0 8px; border: 0; border-left: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); border-radius: 0 0 0 16px; background: var(--raised); color: var(--ink); font: 700 11px/1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; cursor: pointer; }
 .mobile-tools-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .mobile-tools-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 499; }
 .mobile-tools-panel { --k: 1; position: fixed; left: 0; right: 0; bottom: 0; z-index: 500; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); flex-direction: column; gap: 14px; max-height: 86vh; max-height: 86dvh; overflow-y: auto; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; font-size: 14px; line-height: 1.5; }
 .mobile-tools-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mobile-tools-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
-.mobile-tools-group { display: grid; gap: 6px; }
+.mobile-tools-group { display: grid; gap: 8px; }
 .mobile-tools-label { font-size: 13px; font-weight: 700; color: var(--mut); }
 .mobile-tools-panel .seg { flex-wrap: wrap; }
 .mobile-tools-panel .seg button { min-height: 44px; padding: 0 14px; font-size: 14px; }
@@ -421,6 +423,7 @@ body.rm .topbar, body.rm .rec-dot { animation: none !important; }
   .page-head, .flow-rail, .ctrl, .side { display: none !important; }
   .layout { display: block; height: 100%; }
   .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
+  .sbar { height: 48px; padding-right: 76px; }
   .mobile-tools-btn { display: flex; }
   .mobile-tools-panel:not([hidden]) { display: flex; }
   .mobile-tools-scrim:not([hidden]) { display: block; }
@@ -436,6 +439,7 @@ body.shot .page { padding: 0; max-width: none; margin: 0; width: 100vw; height: 
 body.shot .page-head, body.shot .ctrl, body.shot .side, body.shot .flow-rail, body.shot .mobile-tools-btn, body.shot .mobile-tools-scrim, body.shot .mobile-tools-panel { display: none !important; }
 body.shot .layout { display: block; height: 100%; }
 body.shot .phone { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
+body.shot .sbar { height: 28px; padding: 0 24px; }
 </style>
 </head>
 <body>
@@ -882,7 +886,7 @@ const STATES = [
   { id: 'O5', g: 'b', name: '成果＋約定（合併頁）', enter: '換你說的整理完成', shows: '人物成果卡＋（有說時間）Missy 一句「記好了。…會提醒你。」與卡片提醒列（不重複綠色約好、不問要不要提醒）；沒說時間（怡君）才顯示標明 Missy 建議的明早 8:30 與好／改時間／不用提醒；打字原句可留、錄音不顯示逐字稿', acts: '好，提醒我／改時間／不用提醒／回首頁；4 秒復原；通知沒開如實顯示' },
   { id: 'O5_time', g: 'b', name: '改提醒時間', enter: '按改時間', shows: '底部面板三個時間選項，變更後約定句子同步', acts: '選時間→回 O5；關閉→不變' },
   { id: 'O5_notif_perm', g: 'b', name: '通知權限（設提醒）', enter: '設提醒且尚未問過通知（系統權限視窗）', shows: '底部面板「開啟通知／明早 8:30 才叫得到你。」底下是 O5 成果＋約定', acts: '開啟／先不要→回 O5；不再重複問' },
-  { id: 'O7_home', g: 'c', name: '首頁（成果留著）', enter: '成果頁按回首頁', shows: '天空、下一步、一句約定、只有使用者自己的成果卡（無例子卡、無黑框線）、首頁三句可按介紹（用自己客戶）、幫你做的、公司資料只提醒一次', acts: '三句可按→真的做一次＋4 秒復原、做過或收掉不再出現；點卡看全文；刪除可復原；現在補→公司資料' },
+  { id: 'O7_home', g: 'c', name: '首頁（成果留著）', enter: '成果頁按回首頁', shows: '天空、下一步、一句約定、只有使用者自己的成果卡、首頁三句還沒做過的介紹（寫信稿／準備下次見面要問什麼／記下剛談完內容錄音，都接著自己的客戶）、幫你做的、公司資料只提醒一次', acts: '信稿／見面問題→加成果＋4 秒復原；錄音→進 O4_recording；做過或收掉不再出現；點卡看全文；刪除可復原' },
   { id: 'O7_denied_home', g: 'c', name: '首頁（通知沒開）', enter: '拒絕通知後回首頁', shows: '沿用 T1Home NotificationOffCard：「通知沒開／今天到期的事還是會出現在首頁」＋成果與首頁介紹仍在', acts: '去開啟通知→設定；其他同首頁' },
   { id: 'O7_detail', g: 'c', name: '卡片全文', enter: '點首頁卡片或逐項處理', shows: '底部面板顯示客戶、下一步、提醒；打字輸入才顯示「你打的」原句，錄音不顯示逐字稿', acts: '刪除→首頁 4 秒復原；知道了→關閉' },
   { id: 'Home_skip', g: 'c', name: '全部跳過的首頁', enter: 'Q1 按先跳過', shows: '不是空白首頁：現在錄一場（錄音主鈕＋打字）、今天的草稿一句現況、一次溫和提醒（有空再說你在賣什麼）', acts: '錄音或打字→O4 直接記客戶與下一步；好啊→Q1；先不用→不再問' },
@@ -1206,7 +1210,7 @@ function renderO1Unclear() {
     ${missyRow('我沒聽清楚。再說一次，或改用打字的。')}
   </div>
   <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="retryRecordQ1">${I.mic} 再說一次</button>
+    <button class="pill rec lg full" data-act="retryRecordQ1">${I.mic} 再說一次</button>
     <button class="pill lg full" data-act="openTextQ1">打字</button>
   </div>${snackHtml(true)}`;
 }
@@ -1226,17 +1230,18 @@ function renderQ2() {
 function renderO1Ok() {
   const p = P();
   const target = S.q2target || p.target;
+  const targetPhrase = '追' + (/^[A-Za-z0-9]/.test(target) ? ' ' : '') + target;
   const src = S.profileRead === 'website'
     ? `來源：官網 ${p.site}`
     : S.profileRead === 'file'
       ? `來源：${p.files[0].name}`
-      : '你說的';
+      : '';
   return `${sbar()}${topbar({ title: 'Missy', sub: true, skip: true })}
   <div class="pscr chat-scroll">
     ${S.bgRead ? bgChipHtml() : ''}
-    ${missyRow(`你在${p.company}，${p.sells}，追${target}。`)}
+    ${missyRow(`你在${p.company}，${p.sells}，${targetPhrase}。`)}
     <div class="card" style="padding:12px 16px;gap:8px">
-      <div class="chip-row"><span class="chip chip-done">${I.checkSmall}聽懂了，從剛剛的話記下來</span><span class="t-meta">${esc(src)}</span></div>
+      <div class="chip-row"><span class="chip chip-done">${I.checkSmall}聽懂了，從剛剛的話記下來</span>${src ? `<span class="t-meta">${esc(src)}</span>` : ''}</div>
       <div class="fact-row"><span class="fact-k t-lbl">賣的</span><span class="fact-v t-body">${esc(p.sells)}</span></div>
       <div class="fact-row"><span class="fact-k t-lbl">追的客戶</span><span class="fact-v t-body">${esc(target)}</span></div>
     </div>
@@ -1255,7 +1260,7 @@ function renderO4Unclear() {
     ${missyRow('我沒聽懂。再說一次，或改用打字的。')}
   </div>
   <div class="bottom-actions">
-    <button class="pill ink lg full" data-act="retryRecordSelf">${I.mic} 再說一次</button>
+    <button class="pill rec lg full" data-act="retryRecordSelf">${I.mic} 再說一次</button>
     <button class="pill lg full" data-act="openTextSelf">打字</button>
   </div>${snackHtml(true)}`;
 }
@@ -1409,7 +1414,7 @@ function renderHome() {
   const card = S.selfCard;
   const line = homeOneLiner();
   const notifOff = S.notif === 'denied'
-    ? `<div class="card" style="padding:14px 16px"><div class="t-row">通知沒開</div><div class="t-meta mb8">今天到期的事還是會出現在首頁。</div><button class="pill sm" data-act="openSettingsNotif">去開啟通知</button></div>`
+    ? `<div class="card" style="padding:16px"><div class="t-row">通知沒開</div><div class="t-meta mb8">今天到期的事還是會出現在首頁。</div><button class="pill sm" data-act="openSettingsNotif">去開啟通知</button></div>`
     : '';
   const recordEntry = !card
     ? `<div class="rec-card">
@@ -1974,6 +1979,12 @@ const ACT = {
     const id = t.dataset.id;
     const f = featuresFor(S.selfCard, p).find(x => x.id === id);
     if (!f || S.featureDone[id]) return;
+    if (f.action === 'record') {
+      S.featureDone[id] = true;
+      S.snack = null;
+      requestSelfRecord('O7_home');
+      return;
+    }
     S.featureDone[id] = true;
     S.featureArtifacts.push({ id: f.id, badge: f.badge, title: f.title, body: f.body });
     S.lastFeature = id;
@@ -2109,17 +2120,18 @@ const REUSED = [
   ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token（canvas／raised／sunken／ink／mut／done／record／missy／品牌三組）、12 階字級、八階間距、圓角、四處陰影、<code>SmallPillButton</code>／<code>PrimaryPillButton</code>、<code>MissySnackbar</code> 4 秒復原、<code>MissySkeletonCard</code> 靜態骨架（無 shimmer）、<code>noOrphan</code> 末三字綁定、<code>MissyMotion</code> 曲線與減少動態。']
 ];
 const NEW_PARTS = [
+  ['這輪 DESIGN.md 自查修正', '① 先跳過鈕右側留白 16（topbar-right pill 12＋topbar 4）；② 聽懂卡拿掉重複的「你說的」並在「追 AI 新創團隊」補中英文空格；③ 工具鈕移到手機右上狀態列（即時模式 sbar 48px、工具 68×48），不再覆蓋卡片；④ 字級與間距改回合規格：title.entity 26/34、onboard 問句與處理中標題 23/30、錄音計時改 display.timer 84/88、卡片／輸入框／面板間距只留 4・8・12・16・20・24・28・32；⑤ 主鈕語義：再說一次改 record 紅、一頁仍只有一個實心主鈕；⑥ 動效：卡片落位 420→380ms、列／卡片補 160ms 按壓回饋、減少動態下全部停用位移並只留 150ms 淡入、notif-banner 拿掉不合規定的陰影。'],
   ['第一次使用主線只有 6 個畫面（不含系統權限視窗）', 'O1 第一次開啟 → O1_recording（收音／整理同頁）→ O1_ok（聽懂＋例子＋換你合併頁）→ O4_recording（收音／整理同頁）→ O5（成果＋約定合併頁）→ O7_home。所有主要按鈕固定在底部拇指區（.bottom-actions／composer／sheet-acts）。'],
   ['Missy 不寫沒說過的事（這輪修正）', '新增 understandSelf：成果的客戶、下一步、提醒時間、打給誰都從實際送出的那句解析（建議句 chip 現在填的就是 chip 文字）；怡君錄音沒名字→待辦／提醒只寫「打給大熊火鍋」；阿翔按 chip（沒有吳總）→成果不出現吳總；阿翔錄音（有吳總）→才出現吳總。首頁三句與「幫你做的」改成 featuresFor 由成果卡欄位產生，只用原句的人名／日期／時間／數量加「待補」，不再有「吳總會到場」「月租與用量分開報」等固定文案。例子卡也與例子句一致。檢查：`node design/onboarding-498/check-mock.mjs`（修正前 247 項違規、修正後 8 情境全綠）。'],
-  ['手機直接打開就是 App（這輪修正）', '寬度 ≤980px 時隱藏說明、外殼控制列與狀態清單，App 佔滿整個視窗（100dvh，瀏覽器高度變小仍追蹤）；人物、字級、減少動態、重來收進右側一個小「工具」按鈕的底部面板。底部主鈕與面板用 flex 貼底＋safe-area padding，412×915、360×740 與縮矮高度都點得到；桌面寬度才顯示說明與狀態清單。'],
+  ['手機直接打開就是 App（這輪修正）', '寬度 ≤980px 時隱藏說明、外殼控制列與狀態清單，App 佔滿整個視窗（100dvh，瀏覽器高度變小仍追蹤）；人物、字級、減少動態、重來收進右上角狀態列內的「工具」小按鈕（68×48，不再蓋卡片文字）與底部面板。底部主鈕與面板用 flex 貼底＋safe-area padding，412×915、360×740 與縮矮高度都點得到；桌面寬度才顯示說明與狀態清單。'],
   ['O1_ok 減噪（這輪修正）', '拿掉例子卡的「可以這樣說」、Missy 建議塊與輸入框的提示 placeholder；只留例子卡、一個可按的建議句（chip）與中性輸入框；412×915、100% 字級不用捲就看完。'],
   ['O5 去重複（這輪修正）', '有說時間的成果頁拿掉綠色「約好了」strip，只留 Missy 一句「記好了。明早 8:30 會提醒你。」與卡片提醒列；沒說時間才另出 Missy 建議並標明是建議。'],
   ['聽不清楚不列假人物（這輪修正）', 'O1_unclear／O4_unclear 不再列兩個虛構公司或虛構客戶讓人選；只給「再說一次」或「打字」。'],
   ['例子只示範，不變真資料', 'O1_ok 的例子卡標「例子・只示範」，不存首頁、不設提醒、不問通知；首頁只留使用者自己在 O5 做出的成果卡（S.selfCard 單一來源）。'],
   ['有說時間就直接設好、沒說才建議', '提醒時間只從含「提醒」的句子解析：阿翔錄音／chip 有「明早 8:30 提醒我」→ 直接設好，O5 不再問「要提醒你嗎？」；怡君沒說時間→O5 才顯示標明「Missy 建議」的明早 8:30 與好／改時間／不用提醒；通知權限只在設提醒時問。'],
   ['錄音不吃逐字稿', 'O1_recording／O4_recording 只有波形、計時（00:00 起跳）、可以說什麼的提示與收音中揭露；處理中也不顯示逐字稿；只有打字輸入（source=typed）才在 O5／O7_detail 顯示「你打的」原句。'],
-  ['懂我更明顯', '兩人的第一題、例子句與例子卡（GPU：下週二測 8 張 H100 測試機／問林經理用量；餐飲：下週三送烤箱試用機／開幕前安裝訓練／問陳店長開幕日）、可按建議句、依原句解析的成果下一步與待辦、首頁三句可按（報價草稿／待辦／提醒 vs 試機安排草稿／待辦／提醒）都不同且只引用原句內容。'],
-  ['首頁三句可按的功能介紹', 'O7_home 的「Missy 可以幫你做」用使用者自己的客戶（青杉智能／大熊火鍋）與成果欄位出三句可按的話；按了真的加一張成果在「幫你做的」並可 4 秒復原；做過那句消失，全部做完或按「收掉」整段就不再出現（S.featureDone／S.featureDismissed 跨頁保留）。'],
+  ['懂我更明顯', '兩人的第一題、例子句與例子卡（GPU：下週二測 8 張 H100 測試機／問林經理用量；餐飲：下週三送烤箱試用機／開幕前安裝訓練／問陳店長開幕日）、可按建議句、依原句解析的成果下一步與待辦都不同且只引用原句內容；首頁三句是新功能的同一組動作（寫信稿／準備下次見面要問什麼／記下剛談完內容錄音），但文案、客戶與成果都跟著各自人物與原句走。'],
+  ['首頁三句可按的功能介紹', 'O7_home 的「Missy 可以幫你做」改成三件不同、還沒做過的事，都接著使用者剛說的客戶：寫信稿、準備下次見面要問什麼、記下剛談完的內容（錄音）。前兩句按了在「幫你做的」加成果並可 4 秒復原，第三句直接進 O4_recording；內容只用原句與「待補」。做過那句消失，全部做完或按「收掉」整段就不再出現（S.featureDone／S.featureDismissed 跨頁保留）。檢查 `check-mock.mjs` 已加「不能推薦已經做好的事」規則（修正前先紅 46 項、修正後全綠）。'],
   ['檔案與失敗原因', 'O1_file 寫明 PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下並列六種虛構檔案；O1_file_fail 只有三種原因：超過 50MB、有密碼、檔案壞掉，外殼可切三種。'],
   ['公司資料缺什麼就說什麼', '首頁只提醒一次「公司資料還缺公司簡介、案例、官網」；按現在補或晚點再說後不再出現；Profile 欄位為公司名稱／公司簡介／產品／追的客戶／客戶案例／官網，缺的寫「還沒補」，讀官網或傳簡介後補齊。'],
   ['邊界狀態與權限', 'O1_mic_perm／O4_mic_perm（按錄音才問）、O1_denied_mic／O4_denied_mic、O5_notif_perm（設提醒才問，系統視窗不計入 6 畫面）、O4_offline 保留打字原句可重試、O1_unclear／O4_unclear 只給再說一次／打字、O1_url_reading／O1_url_slow／O1_url_fail／O1_file_reading／O1_file_fail 不擋流程、全部跳過 Home_skip 直接可用。']
@@ -2286,30 +2298,25 @@ function buildScenarioCard(pid, text, typed) {
 }
 function featuresFor(card, p) {
   const customer = card.customer || '待補';
-  const next = card.nextFull || '待補';
-  const hasPrice = next.includes('報價');
-  const hasTrial = next.includes('試機');
-  const topic = p.id === 'gpu' ? (hasPrice ? '報價' : '下一步') : (hasTrial ? '試機' : '下一步');
-  const topicTitle = topic === '報價' ? '報價草稿' : topic === '試機' ? '試機安排草稿' : '下一步草稿';
-  const remLine = card.reminder ? `${card.when} 提醒你${card.todo}` : null;
+  const next = card.nextFull && card.nextFull !== '待補' ? card.nextFull : '';
   return [
     {
-      id: p.id === 'gpu' ? 'quote' : 'opening', badge: '草稿',
-      title: `${customer}${topicTitle}`,
-      phrase: `幫我寫${customer}的${topicTitle}`,
-      body: `${next}；其他細節待補。`
+      id: 'letter', action: 'artifact', badge: '信稿',
+      title: `${customer}信稿`,
+      phrase: `幫我寫給${customer}的信稿`,
+      body: next ? `${next}；收件人與內文待補。` : '收件人與內文待補。'
     },
     {
-      id: 'test', badge: '待辦',
-      title: `${customer}待辦`,
-      phrase: `把${customer}的${topic === '下一步' ? '下一步' : topic}記成待辦`,
-      body: `${next}${remLine ? `；${remLine}` : ''}。`
+      id: 'meet', action: 'artifact', badge: '見面前問題',
+      title: `${customer}下次見面問題`,
+      phrase: `準備下次見面要問${customer}什麼`,
+      body: next ? `依你說「${next}」，可問目前進度；其他問題待補。` : '問題待補。'
     },
     {
-      id: p.id === 'gpu' ? 'usage' : 'check', badge: '提醒備註',
-      title: `${customer}提醒`,
-      phrase: card.reminder ? `記下${card.when}提醒我${card.todo}` : `記下${card.todo}`,
-      body: card.reminder ? `${card.when} 提醒你${card.todo}。` : `${card.todo}；時間待補。`
+      id: 'record', action: 'record', badge: '錄音',
+      title: `${customer}談完內容`,
+      phrase: `記下跟${customer}剛談完的內容（錄音）`,
+      body: '按了直接開錄音。'
     }
   ];
 }
@@ -2337,6 +2344,7 @@ function renderScenario(pid, text, typed) {
     S.id = 'O5'; out.o5Html = renderState();
   }
   const activeCard = S.selfCard;
+  out.card = { ...activeCard };
   S.id = 'O7_home'; S.snack = null; S.landing = false; S.detailKey = null;
   S.featureArtifacts = []; S.featureDone = {}; S.featureDismissed = false; S.companyPromptDismissed = true;
   out.homeHtml = renderState();
@@ -2347,7 +2355,8 @@ function renderScenario(pid, text, typed) {
   out.nextMorningHtml = renderState();
   S.id = 'O7_home'; S.banner = true; S.snack = null;
   const feats = featuresFor(activeCard, p);
-  S.featureArtifacts = feats.map(f => ({ id: f.id, badge: f.badge, title: f.title, body: f.body }));
+  const artifactFeats = feats.filter(f => (f.action || 'artifact') !== 'record');
+  S.featureArtifacts = artifactFeats.map(f => ({ id: f.id, badge: f.badge, title: f.title, body: f.body }));
   S.featureDone = Object.fromEntries(feats.map(f => [f.id, true]));
   out.homeAllFeaturesHtml = renderState();
   out.artifacts = S.featureArtifacts.map(a => ({ ...a }));

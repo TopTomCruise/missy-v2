@@ -147,6 +147,32 @@ for (const pid of ['gpu', 'food']) {
     for (const f of out.features) {
       checkText(scenario, `首頁可按句 ${f.id}`, `${f.phrase} ${f.badge} ${f.title} ${f.body}`, allowed, allowSuggestion, suggestionLabelOk);
     }
+    // 不能推薦已經做好的事，而且要接到使用者剛說的客戶、涵蓋三種新動作
+    const card = out.card || {};
+    const doneBits = [card.todo, card.reminder ? card.when : null].filter(v => v && v !== '待補');
+    const feats = out.features || [];
+    if (feats.length !== 3) fail(scenario, '首頁三句', `要剛好 3 句，現在 ${feats.length} 句`);
+    if (new Set(feats.map(f => f.id)).size !== feats.length) fail(scenario, '首頁三句', '有重複的建議 id');
+    const kinds = { letter: 0, meet: 0, record: 0 };
+    for (const f of feats) {
+      const label = `首頁三句 ${f.id || '(無 id)'}`;
+      const actionText = `${f.phrase || ''} ${f.badge || ''} ${f.title || ''}`;
+      if (/待辦|提醒|打給/.test(actionText)) fail(scenario, label, `推荐了已經做好的事（${actionText.trim()}）`);
+      if (doneBits.some(bit => `${f.phrase || ''} ${f.title || ''} ${f.body || ''}`.includes(bit))) {
+        fail(scenario, label, `重复已做好的待辦或提醒（${doneBits.find(bit => `${f.phrase || ''} ${f.title || ''} ${f.body || ''}`.includes(bit))}）`);
+      }
+      if (card.customer && card.customer !== '待補' && !(f.phrase || '').includes(card.customer)) {
+        fail(scenario, label, `沒有接著剛說的客戶「${card.customer}」`);
+      }
+      if (/信稿|寫信/.test(f.phrase || '')) kinds.letter++;
+      if (/見面/.test(f.phrase || '')) kinds.meet++;
+      if (/錄音/.test(f.phrase || '')) kinds.record++;
+      if (!['artifact', 'record'].includes(f.action || '')) fail(scenario, label, '沒有指定按了要看成果還是進錄音畫面');
+      if (/錄音/.test(f.phrase || '') && f.action !== 'record') fail(scenario, label, '錄音這句要進錄音畫面');
+    }
+    if (kinds.letter !== 1 || kinds.meet !== 1 || kinds.record !== 1) {
+      fail(scenario, '首頁三句', `要各有一句寫信稿／見面要問什麼／記下錄音，現在是 寫信稿${kinds.letter} 見面${kinds.meet} 錄音${kinds.record}`);
+    }
     for (const a of out.artifacts) {
       checkText(scenario, `幫你做的 ${a.id}`, `${a.badge} ${a.title} ${a.body}`, allowed, allowSuggestion, suggestionLabelOk);
     }
