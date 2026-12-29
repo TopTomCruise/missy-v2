@@ -3,18 +3,18 @@
  * 票 #495 真模型評測：全虛構的句子，走正式路徑 `answerChat`＋`createOpenkodoLlmClient`，看手機最後收到什麼。
  * 不在 CI 跑、不讀金鑰檔。
  *
- * 用法：COMMANDCODE_API_KEY=... node cloud/scripts/profileEval.mjs [--provider commandcode|openkodo] [--out report.md]
+ * 用法：COMMANDCODE_API_KEY=... node cloud/scripts/profileEval.mjs --max-requests <次數> [--provider commandcode|openkodo] [--out report.md]
  * `PROFILE_EVAL_ONLY`＝只跑 id 符合的題；`PROFILE_EVAL_REPEAT`＝每題跑幾次。
  *
  * 通過條件：該改沒改、不該改卻改了、改錯欄位或內容，三種都是 0。
- * 供應商與停損同其他評測（`evalBudget.mjs`）：遇到 429／402 立刻停、不重試，沒跑到的記「未測」。
+ * 供應商與停損同其他評測（`evalBudget.mjs`）：遇到 429／402／請求上限立刻停、不重試，沒跑到的記「未測」。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { chatDatabase, probeCredits } from "./chatEval.mjs";
-import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+import { chatDatabase } from "./chatEval.mjs";
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, probeOpenkodoCredits, resolveEvalProvider, resolveMaxRequests } from "./evalBudget.mjs";
 import { profileProblems } from "./profileEvalGrade.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,9 +27,11 @@ async function main() {
   const out = outAt === -1 ? null : argv[outAt + 1];
   let provider;
   let apiKey;
+  let maxRequests;
   try {
     provider = resolveEvalProvider(argv, process.env);
     apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
@@ -49,8 +51,8 @@ async function main() {
       ...(await generated("pending")), ...(await generated("deal_update")), ...(await generated("meddic")),
     };
     const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
-    const budget = makeStopOnLimitFetch({ provider });
-    if (provider === "openkodo") await probeCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
+    const budget = makeStopOnLimitFetch({ provider, maxRequests });
+    if (provider === "openkodo") await probeOpenkodoCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
     const sql = chatDatabase(fixture.data, enums, migrate);
     const brands = fixture.data.brandNames.map((name) => ({ brandId: name, displayName: name }));
     const only = process.env.PROFILE_EVAL_ONLY;
@@ -58,13 +60,21 @@ async function main() {
     const cases = Array.from({ length: Number(process.env.PROFILE_EVAL_REPEAT ?? "1") }, () => picked).flat();
     const records = [];
     for (const item of cases) {
-      if (budget.status().stopReason !== null) break;
-      if (provider === "openkodo") await probeCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
+      if (provider === "openkodo") await probeOpenkodoCredits(endpoint.endpoint, apiKey, endpoint.model, budget);
+      if (budget.atLimit()) break;
       const current = { ...EMPTY, ...(item.profile ?? fixture.base) };
       const failureCodes = [];
+      const sent = [];
       const llm = createOpenkodoLlmClient(endpoint, {
-        apiKey, fetch: budget.fetch, attempts: 1, retryDelayMs: 0, onFailure: (code) => failureCodes.push(code),
+        apiKey,
+        fetch: (url, init) => {
+          sent.push(typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body));
+          return budget.fetch(url, init);
+        },
+        attempts: 1,
+        retryDelayMs: 0,
+        onFailure: (code) => failureCodes.push(code),
       });
       const context = {
         turns: item.messages.map(([role, text]) => ({ role, text })),
@@ -79,7 +89,7 @@ async function main() {
         plan = null;
       }
       // 被額度擋下的那一句不是模型答錯，留給「未測」。
-      if (plan === null && budget.status().stopReason !== null) break;
+      if (plan === null && budget.effectiveStopReason() !== null) break;
       const record = {
         id: item.id,
         category: item.category,
@@ -87,12 +97,12 @@ async function main() {
         got: plan === null ? `（沒有回應：${failureCodes.at(-1) ?? "unknown"}）` : plan.actions.map((action) => action.action === "profile.update"
           ? action.changes.map((change) => `${change.key}=${change.value || "（清空）"}`).join("、")
           : action.action).join("；") || `回話：${plan.reply}`,
-        problems: profileProblems(item.expect, current, plan),
+        problems: profileProblems(item.expect, current, plan, sent.join("\n")),
       };
       records.push(record);
       process.stderr.write(`[${records.length}/${cases.length}] ${record.id} ${record.problems.length === 0 ? "ok" : `NG ${record.problems.join("；")} → ${record.got}`}\n`);
     }
-    const { stopReason } = budget.status();
+    const stopReason = records.length < cases.length ? budget.effectiveStopReason() : null;
     const wrong = records.filter((record) => record.problems.length > 0);
     const rows = markUnrunCases(cases.map((item) => ({ ...item, input: item.messages.map(([, text]) => text).join(" ／ ") })), records);
     const cell = (text) => String(text).replaceAll("|", "／").replaceAll("\n", " ");

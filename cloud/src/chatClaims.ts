@@ -138,10 +138,6 @@ export function withoutNoTool(reply: string, brandNames: readonly string[], acti
   return kept.length === clauses.length ? reply : tidy(kept);
 }
 
-/** 只留提問和做不到的那幾段：陳述句裡的「好、我會注意」這類答應都不留。 */
-export const askedOrDeclined = (reply: string): string =>
-  tidy(clausesOf(reply).filter((clause) => /[？?]|嗎/.test(clause) || DECLINING.test(clause)));
-
 /** 查到的答案接上手機要補的那句；要補的是提問時，原句裡的提問拿掉（整段只問一個）。 */
 export function followedBy(spoken: string, added: string): string {
   const facts = /[？?]/.test(added) ? clausesOf(spoken).filter((clause) => !/[？?]|嗎/.test(clause)).join("") : spoken;

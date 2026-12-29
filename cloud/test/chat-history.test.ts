@@ -349,6 +349,19 @@ describe("沒有出處的重點不顯示", () => {
     expect(result.body.points ?? []).toEqual([]);
   });
 
+  it("同一句交代了回信習慣：「還沒有紀錄」照說，後面接記不住", async () => {
+    const account = await workspaceWithBrand();
+    await dealIn(account);
+    const model = scriptedModel(
+      (seen) => [callTool("read_history", { brandCode: seen.user.brands[0]?.code })],
+      () => [callTool("finish", { ...finish("").args, points: [], unkept: true })],
+    );
+
+    const result = await ask(model.app, account, "山嵐談到哪了？以後回信短一點");
+
+    expect(result.body.reply).toBe("「山嵐茶飲」還沒有紀錄。習慣和語氣這類做法我目前還記不住，之後不會照著做。");
+  });
+
   it("兩筆紀錄說法不同：兩筆都列、各帶日期，不替他決定", async () => {
     const account = await workspaceWithBrand();
     const dealId = await dealIn(account);

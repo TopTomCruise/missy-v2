@@ -19,7 +19,7 @@ import {
   type ProfilePlanned,
 } from "./chatProfile";
 import { bare, fold } from "./chatText";
-import { askedOrDeclined, DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
+import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
 import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
@@ -198,6 +198,8 @@ export interface ChatPlan {
   readonly notes: string;
   /** 程式自己要交代的那句（沒照做、期限沒填），不含模型的任何字（票 #421）。 */
   readonly program?: string;
+  /** 記不住習慣那句（模型判斷）：接在模型的話後面，程式不挑哪句該留；整句重寫時（查紀錄）由呼叫端再接。 */
+  readonly after?: string;
   readonly actions: readonly ChatPlannedAction[];
   /** 回的那句是誰問的（票 #436）：`model`＝用模型給的選項；程式問的帶自己的；沒有這欄＝沒有選項。 */
   readonly ask?: ChatAsk | "model";
@@ -772,10 +774,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   const known = [...names, ...(sentence.records ?? []).map((record) => record.text)];
   const filtered = sentence.queried ? withoutDoneTalk(said, known, planned) : withoutClaims(said, known, notesTodo);
   // 沒有動作就是在回答：答案裡的「寄」多半是資料（待辦原文），照原本的過濾就好。
-  const checked = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
-  // 他講了記不住的習慣（模型判斷）：沒有要做的事時，模型的陳述句不留，免得一邊答應一邊說記不住。
+  const spoken = planned.length === 0 ? filtered : withoutNoTool(filtered, names, planned, sentence.queried);
   const unkept = plan["unkept"] === true;
-  const spoken = unkept && planned.length === 0 && !sentence.queried ? askedOrDeclined(checked) : checked;
   const tell = (line: string): string => (unkept ? followedBy(line, UNKEPT_REPLY) : line);
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
@@ -793,7 +793,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: done === "" ? "" : tell(done),
     notes: planned.length === 0 ? "" : tell(added ?? ""),
-    ...(added === null && !unkept ? {} : { program: tell(added ?? "") }),
+    ...(added === null ? {} : { program: added }),
+    ...(unkept ? { after: UNKEPT_REPLY } : {}),
     actions: planned,
   };
 }

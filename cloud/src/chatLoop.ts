@@ -7,6 +7,7 @@ import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-
 import { createAssistantMessageEventStream, type AssistantMessage, type JsonObject, type Message, type Model } from "@earendil-works/pi-ai";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { followedBy } from "./chatClaims";
 import { askObjection, isQuestion, MAX_CHAT_OPTIONS, offered, rawOptions, YES_NO_LABELS, type ChatAsk, type RawOption } from "./chatOptions";
 import { rawPoints, sourceLabel, sourcedPoints, type ChatAnswerPoint } from "./chatPoints";
 import { chatSystemPrompt } from "./chatPrompt";
@@ -343,7 +344,7 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
     options.onDiagnostic?.("program_dropped_answer");
     return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE, ...usage() };
   }
-  const { ask, program = "", ...plan } = materialized;
+  const { ask, program = "", after = "", ...plan } = materialized;
   const readable = (words: string): string => words.replaceAll(MASKED_PHONE, "電話");
   const wanted = rawPoints(final["points"]);
   const points = sourcedPoints(wanted, await session.sources(wanted.flatMap((point) => point.codes)), context, plan.actions);
@@ -354,7 +355,8 @@ export async function answerChat(options: ChatLoopOptions): Promise<LlmResult<Ch
   // 有重點一定有開頭句；沒有重點時，只有單純問來龍去脈才說「沒查到／還沒有紀錄」。
   const opens = points.length > 0 || (plan.actions.length === 0 && program === "");
   const lead = !ownWords && opens ? historyReply(context, brandsRead, points, final["transcript"] === true, picks.cards.length) : "";
-  const spoken = ownWords ? plan.reply : `${lead}${program}`;
+  const rewritten = `${lead}${program}`;
+  const spoken = ownWords ? plan.reply : after === "" ? rewritten : followedBy(rewritten, after);
   const choices = (await chatOptions(session, context, ask, spoken, rawOptions(final["options"], session))).map(
     (option): ChatOption => ("label" in option ? { label: readable(toTaiwanTraditional(option.label)) } : option),
   );

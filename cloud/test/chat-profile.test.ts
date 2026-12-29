@@ -154,16 +154,18 @@ describe("對話記住自我介紹", () => {
 describe("記不住的事照實說", () => {
   const UNKEPT = "習慣和語氣這類做法我目前還記不住，之後不會照著做。";
 
-  it.each(["", "好，之後幫你回信會短一點。", "回信語氣這種偏好，我目前記不起來。"])(
-    "沒有要做的事，模型寫「%s」：只講固定那句，不答應",
-    async (wrote) => {
-      const { send } = await chat(() => ({ reply: wrote, actions: [], unkept: true }));
+  /** 程式不判斷模型哪一句該留（寧可偶爾又答應又說記不住，不能把正確答案刪掉）：原本的過濾之後直接接固定句。 */
+  it.each([
+    ["", UNKEPT],
+    ["你在霽雲算力上班。", `你在霽雲算力上班。${UNKEPT}`],
+    ["好，之後幫你回信會短一點。", `好，之後幫你回信會短一點。${UNKEPT}`],
+  ])("沒有要做的事，模型寫「%s」：照留，後面接固定那句", async (wrote, shown) => {
+    const { send } = await chat(() => ({ reply: wrote, actions: [], unkept: true }));
 
-      const result = await send([user("以後回他信的時候語氣不要太客氣")]);
+    const result = await send([user("以後回他信的時候語氣不要太客氣")]);
 
-      expect(result.body.reply).toBe(UNKEPT);
-    },
-  );
+    expect(result.body.reply).toBe(shown);
+  });
 
   it("同一句還改了自我介紹：卡片之外照樣講記不住", async () => {
     const { send } = await chat(() => ({
@@ -191,12 +193,22 @@ describe("記不住的事照實說", () => {
     expect((result.body as { notes?: string }).notes).toBe(UNKEPT);
   });
 
+  it("詢問公司又講習慣，保留正確的公司回答", async () => {
+    const { send } = await chat(() => ({ reply: "你在霽雲算力上班。", actions: [], unkept: true }), { company: "霽雲算力" });
+
+    const result = await send([user("我在哪家公司上班？以後回信短一點")]);
+
+    const shown = result.body.actions?.find((item) => item.profileShow)?.profileShow?.profile?.company;
+    expect(shown ?? result.body.reply).toContain("霽雲算力");
+    expect(result.body.reply).toContain("記不住");
+  });
+
   it("同一句還得問他一件事：問題留著", async () => {
     const { send } = await chat(() => ({ reply: "好的，我會注意。要改成什麼公司名？", actions: [], unkept: true }));
 
     const result = await send([user("我換公司了，以後回信短一點")]);
 
-    expect(result.body.reply).toBe(`要改成什麼公司名？${UNKEPT}`);
+    expect(result.body.reply).toBe(`好的，我會注意。要改成什麼公司名？${UNKEPT}`);
   });
 });
 
