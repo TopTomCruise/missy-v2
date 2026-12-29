@@ -42,6 +42,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"
 .tnum { font-variant-numeric: tabular-nums; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.phone-screen { text-wrap: pretty; }
+.w { white-space: nowrap; }
+.cl { display: inline-block; max-width: 100%; }
+.lb { display: block; white-space: nowrap; }
+.onboard-q, .t-entity, .t-card, .deal-short, .helper-box h2, .judge-headline { text-wrap: balance; }
 
 /* ---------- 示意稿外殼（不是 App 畫面） ---------- */
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
@@ -269,7 +274,10 @@ button.compare-col { font: inherit; color: var(--ink); background: transparent; 
 .bnav-tab.on .np { background: var(--ink); color: var(--inv); }
 .bnav-tab svg.i { width: 22px; height: 22px; }
 .missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--nav-glass-fallback); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; flex: none; }
-.brand-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: var(--raised); border-radius: 20px; cursor: pointer; text-align: left; color: var(--ink); margin-bottom: 8px; }
+.brand-row { display: grid; gap: 8px; align-items: stretch; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: var(--raised); border-radius: 20px; cursor: pointer; text-align: left; color: var(--ink); margin-bottom: 8px; }
+.brand-top { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.brand-top .grow { flex: 1; min-width: 0; }
+.brand-next { display: block; width: 100%; }
 .brand-row .grow { display: grid; gap: 2px; }
 
 /* 設定、公司資料 */
@@ -447,6 +455,14 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
 .q-hero { padding: 16px 8px 8px; gap: 8px; }
 .q-hero .onboard-q { font-size: calc(18px * var(--k)); line-height: 1.44; }
 .q-record-all { margin-bottom: 12px; }
+.q-target-wrap { flex: 1; min-width: 0; display: grid; }
+.q-target-wrap .input-box { width: 100%; min-width: 0; }
+.q-target-hint { padding: 4px 16px 0; display: flex; flex-wrap: wrap; font-size: calc(16px * var(--k)); line-height: 1.35; color: var(--mut); }
+.q-target-hint .hint-clause { white-space: nowrap; }
+.q-url-stack { display: grid; gap: 8px; }
+.q-url-stack .input-box { width: 100%; min-width: 0; }
+.url-line { display: inline-block; max-width: 100%; white-space: nowrap; }
+
 .q-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 16px; margin-bottom: 16px; }
 .q-field { display: grid; gap: 8px; }
 .q-field + .q-field { border-top: 1px solid var(--border-subtle); padding-top: 16px; }
@@ -465,9 +481,10 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
 .inline-status .ico-circle { width: 32px; height: 32px; background: var(--raised); }
 .inline-status .row-btns { margin-top: 8px; }
 .partial-note { margin-bottom: 12px; }
-.summary-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; background: var(--raised-glass); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; cursor: pointer; text-align: left; color: var(--ink); position: relative; transition: transform 160ms var(--ease-enter); }
+.summary-line { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 48px; background: var(--raised-glass); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; cursor: pointer; text-align: left; color: var(--ink); position: relative; transition: transform 160ms var(--ease-enter); }
 .summary-line:active { transform: scale(0.985); }
-.summary-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
+.summary-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; margin-top: 8px; }
+.summary-line > svg.i { margin-top: 4px; flex: none; }
 .summary-line .t-body { flex: 1; min-width: 0; }
 .coach { background: var(--raised); border: 1.5px solid var(--border-strong); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; margin-bottom: 12px; }
 .coach-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -483,16 +500,7 @@ body.shot .sbar { height: 28px; padding: 0 24px; }
 .deal-sec .fact-row:first-child { padding-top: 0; }
 .deal-sec .fact-row:last-child { padding-bottom: 0; }
 .brand-row .chip-demo { flex: none; }
-/* 範例公司（示意用） */
-.preset-box { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px; display: grid; gap: 8px; margin-bottom: 12px; }
-.preset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.preset-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px; border: 1.5px solid var(--border-strong); border-radius: 14px; background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 600; text-align: center; cursor: pointer; position: relative; transition: transform 160ms var(--ease-enter), border-color 160ms; }
-.preset-btn::after { content: ""; position: absolute; inset: -2px; }
-.preset-btn:active { transform: scale(0.97); }
-.preset-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
-
-body.rm .q-option, body.rm .summary-line, body.rm .preset-btn { transition: none !important; }
+body.rm .q-option, body.rm .summary-line { transition: none !important; }
 /* 真客戶例句、任意輸入、問一家 */
 .example-list { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; margin-top: 12px; }
 .example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -542,7 +550,7 @@ body.rm .q-option, body.rm .summary-line, body.rm .preset-btn { transition: none
 .judge-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .judge-headline { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .judge-sub { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); overflow-wrap: anywhere; }
-.judge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 12px; align-items: stretch; }
+.judge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; padding-top: 12px; align-items: stretch; }
 .jcell { min-height: 68px; border-radius: 14px; padding: 8px 12px; border: 1px solid; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; color: var(--ink); background: var(--raised); overflow-wrap: anywhere; }
 .jcell .jtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
 .jletter { font-size: calc(16px * var(--k)); line-height: 1.35; font-weight: 500; }
@@ -570,10 +578,10 @@ body.rm .example-line:active { transform: none !important; }
   .example-line:active { transform: none !important; }
 }
 
-body.rm .q-option:active, body.rm .summary-line:active, body.rm .preset-btn:active { transform: none !important; }
+body.rm .q-option:active, body.rm .summary-line:active { transform: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-option, .summary-line, .preset-btn { transition: none !important; }
-  .q-option:active, .summary-line:active, .preset-btn:active { transform: none !important; }
+  .q-option, .summary-line { transition: none !important; }
+  .q-option:active, .summary-line:active { transform: none !important; }
 }
 
 </style>
@@ -582,12 +590,13 @@ body.rm .q-option:active, body.rm .summary-line:active, body.rm .preset-btn:acti
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 第一次使用 — 互動示意稿（票 #498）</h1>
-    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力、鼎廚餐飲設備、小滿開店、康禾生技；示範客戶全部虛構，網域只到 example）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2／票 #458 商機頁元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。新流程三段：<b>一頁填完</b>（公司、賣什麼、最常追哪類客戶、公司資料同頁；上方四組「示意用」範例公司可一點填好：網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備，每組有自己的客戶選項、示範、例句與錄音示範；自己填別的內容時不出選項，示範用中性通順內容並註明「正式版會照你填的內容產生」，填的字只留在首頁記住的那一行）→ <b>做完直接進首頁</b>（一行摘要可點開改）→ <b>首頁開始 4 步示範</b>（加入待辦 → 品牌 → 沿用 App 的商機頁（階段進度條／往來時間軸／可收合 MEDDIC 六格）→ 點中間 Missy 說第一個真客戶；例句先寫好、標「實際由模型判斷」；每張示範卡只留一個「示範」，結束示範或真客戶進來後假資料全部消失）。窄螢幕（≤980px）直接滿版 App（100dvh），人物／字級／重來收在右上狀態列「工具」小按鈕（68×48），說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
+    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力、鼎廚餐飲設備、小滿開店、康禾生技；示範客戶全部虛構，網域只到 example）。語意理解用示範解析、麥克風／通知／讀網頁／讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2／票 #458 商機頁元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。新流程三段：<b>一頁填完</b>（公司、賣什麼、哪種客戶最適合你們、公司資料同頁；最上方唯一重點是實心紅「一次用說的講完」，底部只有次要「好了，開始」，沒填也能按、已填內容保留；四組範例公司在畫面外「工具」裡切換，不在 App 畫面；自己填別的內容時不出選項，示範用中性通順內容並註明「正式版會照你填的內容產生」，填的字只留在首頁記住的那一行；開頭句用語意斷行、全稿中文用詞界斷點與 text-wrap 處理）→ <b>做完直接進首頁</b>（一行摘要可點開改）→ <b>首頁開始 4 步示範</b>（加入待辦 → 品牌 → 沿用 App 的商機頁（階段進度條／往來時間軸／可收合 MEDDIC 六格）→ 點中間 Missy 說第一個真客戶；例句先寫好、標「實際由模型判斷」；每張示範卡只留一個「示範」，結束示範或真客戶進來後假資料全部消失）。窄螢幕（≤980px）直接滿版 App（100dvh），人物／範例公司／字級／重來收在右上狀態列「工具」小按鈕（68×48），說明與狀態清單只在桌面顯示。重跑資料檢查：<code>node design/onboarding-498/check-mock.mjs</code>。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
   <div class="ctrl" role="toolbar" aria-label="示意稿控制">
     <label>人物 <span class="seg" id="personaSeg"><button data-persona="gpu">阿翔 · GPU 伺服器租賃</button><button data-persona="food">怡君 · 連鎖餐飲設備</button></span></label>
+    <label>範例公司 <span class="seg" id="presetSeg"><button type="button" data-preset-tool="shop">網路商店軟體</button><button type="button" data-preset-tool="gpu">GPU 租賃</button><button type="button" data-preset-tool="supp">保健食品賣藥局</button><button type="button" data-preset-tool="food">餐飲設備</button></span></label>
     <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
     <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
     <button class="mbtn" id="btnRestart">從頭走一次</button>
@@ -645,6 +654,15 @@ body.rm .q-option:active, body.rm .summary-line:active, body.rm .preset-btn:acti
     </div>
   </div>
   <div class="mobile-tools-group">
+    <div class="mobile-tools-label">範例公司（切換會填進問卷）</div>
+    <div class="seg" id="mobilePresetSeg">
+      <button type="button" data-preset-tool="shop">網路商店軟體</button>
+      <button type="button" data-preset-tool="gpu">GPU 租賃</button>
+      <button type="button" data-preset-tool="supp">保健食品賣藥局</button>
+      <button type="button" data-preset-tool="food">餐飲設備</button>
+    </div>
+  </div>
+  <div class="mobile-tools-group">
     <div class="mobile-tools-label">字級</div>
     <div class="seg" id="mobileSegK">
       <button type="button" data-k="1">100%</button>
@@ -653,7 +671,7 @@ body.rm .q-option:active, body.rm .summary-line:active, body.rm .preset-btn:acti
   </div>
   <label class="mobile-tools-check"><input type="checkbox" id="mobileChkRm"> 減少動態效果</label>
   <button class="pill ink lg full" id="mobileRestart" type="button">從頭走一次</button>
-  <p class="inline-hint">示意稿工具，不屬於 App 畫面；人物、字級與重來都在這裡。</p>
+  <p class="inline-hint">示意稿工具，不屬於 App 畫面；人物、範例公司、字級與重來都在這裡。</p>
 </section>
 <script>
 
@@ -664,19 +682,7 @@ const params = new URLSearchParams(typeof location !== 'undefined' ? location.se
 const SHOT = params.get('shot') === '1';
 const $ = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}|明早\s*\d{1,2}:\d{2})/;
-const no = s => {
-  const parts = String(s).split(ATOM);
-  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
-  const last = parts[parts.length - 1];
-  if (parts.length > 1 && last.length <= 3) {
-    out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`;
-    out[out.length - 1] = '';
-  } else if (last.length >= 6) {
-    out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
-  }
-  return out.join('');
-};
+const no = s => esc(s);
 
 const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const I = {
@@ -866,7 +872,7 @@ function deriveTargetOptions(profile) {
 function targetPhrase(target) {
   const t = String(target || '');
   if (!t) return '';
-  return '最常追' + (/^[A-Za-z0-9]/.test(t) ? ' ' : '') + t;
+  return '最適合你們的客戶是' + (/^[A-Za-z0-9]/.test(t) ? ' ' : '') + t;
 }
 function summaryText() {
   const pr = S.profile || {};
@@ -1169,6 +1175,155 @@ function cardForRealText(pid, text, typed, profile) {
   return makeRealCard(pid, text, typed);
 }
 
+/* ==========================================================================
+   中文斷句：詞界切塊＋語意斷行（不靠寬度碰運氣）
+   ========================================================================== */
+const BREAK_MANUAL = [
+  '網路商店', '會員 App', '試用後台', '試用成果', '保健食品', '試吃組', '連鎖藥局', '社區藥局',
+  '連鎖餐飲', '中央廚房', '商用廚房', '測試機', '測試方案', 'GPU 伺服器', 'GPU 測試機', 'H100', 'A100',
+  '試用機', '烤箱', '排煙', '開幕日', '開幕前', '陳列位置', '進貨價', '公司資料', '一次用說的講完',
+  '好了，開始', '哪種客戶最適合你們', '誰最有機會買單', '隨便打字或錄音', '先填一下', '每一題', '沒填也能開始',
+  '指標', '決策者', '決策標準', '決策流程', '痛點', '支持者', '客戶在意的事', '階段與預期成交日',
+  '證據', '優先', '品牌', '官網', '客戶', '問卷', '錄音', '提醒', '明天', '今天', '明早', '下週', '這週',
+  '試吃組', '保健食品', '進貨', '毛利', '櫃檯', '包裝', '門市', '開幕', '試營運', '安裝', '排煙', '火力',
+  '烤箱', '試用機', '訓練', '排隊', '模型', '預算', '技術長', '老闆', '總部', '採購', '行銷', '主管',
+  '窗口', '報價', '樣品', '方案', '規格', '合約', '官網', '庫存', '會員', '商店', '線上', '後台',
+  '禾日商行', '青禾工作室', '周經理', '李小姐', '晨光商行', '王老闆', '阿明裝修', '說一個真客戶', '看下一步怎麼記'
+];
+let breakTermRe = null;
+let breakTermKey = '';
+function getBreakTermRe() {
+  const extra = [S.profile && S.profile.company, S.profile && S.profile.sells, S.profile && S.profile.target,
+    S.selfCard && S.selfCard.customer, S.selfCard && S.selfCard.contact]
+    .map(x => String(x || '').trim()).filter(x => x.length >= 2 && x.length <= 10);
+  const key = extra.join('|');
+  if (breakTermRe && key === breakTermKey) return breakTermRe;
+  breakTermKey = key;
+  const dyn = [...extra];
+  for (const p of Object.values(PEOPLE)) {
+    dyn.push(p.company, p.name, p.fullName, p.self && p.self.customer, p.example && p.example.customer, ...(p.q2Options || []));
+  }
+  for (const sc of SCENARIOS) {
+    dyn.push(sc.profile.company, sc.profile.target, sc.demo.customer, sc.demo.contact, ...sc.targetOptions);
+    for (const ex of sc.examples) dyn.push(ex.card.customer, ex.card.contact);
+  }
+  const terms = [...new Set([...BREAK_MANUAL, ...dyn]
+    .map(x => String(x || '').trim())
+    .filter(x => x.length >= 2 && x.length <= 10 && /[\u4e00-\u9fff]/.test(x)))]
+    .sort((a, b) => b.length - a.length)
+    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const patterns = [
+    '\\d+(?:\\.\\d+)?\\s*(?:張|天|小時|個|家|次|月|週|元|台|份|人|%|％|卡|MB|KB|GB|日|年|分鐘|秒|萬|千)',
+    '(?:今天|明天|明早|明晚|後天|下週[一二三四五六日天]|這週[一二三四五六日天]|週[一二三四五六日天]|下下週[一二三四五六日天]|(?:這個|下個)?月底(?:前)?|開幕前|開幕日|\\d{1,2}月\\d{1,2}日)',
+    '(?:今天|明天|明早|明晚|後天)?\\s*\\d{1,2}[:：]\\d{2}'
+  ];
+  const all = [...terms, ...patterns];
+  breakTermRe = all.length ? new RegExp(all.join('|'), 'g') : null;
+  return breakTermRe;
+}
+function splitClauses(text) {
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/[，。！？；：、]/.test(ch)) {
+      let j = i + 1;
+      while (j < text.length && /[」』）】》〉”’]/.test(text[j])) j++;
+      parts.push(text.slice(start, j));
+      start = j;
+      i = j - 1;
+    } else if (/[」』）】》〉]/.test(ch) && i + 1 < text.length && !/[，。、；：！？）」』】》〉”’]/.test(text[i + 1])) {
+      parts.push(text.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) parts.push(text.slice(start));
+  return parts.filter(Boolean);
+}
+function breakLineGroups(text) {
+  const re = getBreakTermRe();
+  const parts = [];
+  let last = 0;
+  if (re) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parts.push({ t: text.slice(last, m.index), prot: false });
+      parts.push({ t: m[0], prot: true });
+      last = m.index + m[0].length;
+    }
+  }
+  if (last < text.length) parts.push({ t: text.slice(last), prot: false });
+  const seg = new Intl.Segmenter('zh-Hant', { granularity: 'word' });
+  const groups = [];
+  let pendingOpen = '';
+  const pushGroup = g => {
+    if (!g) return;
+    if (pendingOpen) { g = pendingOpen + g; pendingOpen = ''; }
+    groups.push(g);
+  };
+  const lastNonSpaceIdx = () => {
+    let i = groups.length - 1;
+    while (i >= 0 && /^\s+$/.test(groups[i])) i--;
+    return i;
+  };
+  for (const part of parts) {
+    if (part.prot) { pushGroup(part.t); continue; }
+    const pieces = part.t.split(/(\s+)/);
+    for (const piece of pieces) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) { groups.push(piece); continue; }
+      for (const s of seg.segment(piece)) {
+        let g = s.segment;
+        if (!g) continue;
+        if (/^\s+$/.test(g)) { groups.push(g); continue; }
+        if (/^[，。、；：！？）」』】》〉%％]$/.test(g)) {
+          const idx = lastNonSpaceIdx();
+          if (idx >= 0 && !/^[「『（【《〈]$/.test(groups[idx])) { groups[idx] += g; continue; }
+        }
+        if (/^[「『（【《〈]$/.test(g)) { pendingOpen += g; continue; }
+        if (/^[\u4e00-\u9fff]$/.test(g)) {
+          const idx = lastNonSpaceIdx();
+          if (idx >= 0 && /[\u4e00-\u9fff]$/.test(groups[idx]) && groups[idx].length < 4 && !/[，。、；：！？「『（【《〈]$/.test(groups[idx])) {
+            groups[idx] += g; continue;
+          }
+        }
+        pushGroup(g);
+      }
+    }
+  }
+  if (pendingOpen) pushGroup(pendingOpen);
+  return groups;
+}
+function enhanceText(root) {
+  if (!root || typeof Intl === 'undefined' || !Intl.Segmenter) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const val = node.nodeValue;
+    if (!val || !/[\u4e00-\u9fff]/.test(val)) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if (parent.closest('svg, input, textarea, select, .nw, .lb, .sr-only, .ghost-word, .sbar, .rec-timer, .w, .cl, .hint-clause, .pill, .q-option, .chip, .status-chip, .bnav-tab, .stage-step, .q-target-hint')) continue;
+    const frag = document.createDocumentFragment();
+    for (const clause of splitClauses(val)) {
+      if (/^\s+$/.test(clause)) { frag.appendChild(document.createTextNode(clause)); continue; }
+      const cl = document.createElement('span');
+      cl.className = 'cl';
+      for (const g of breakLineGroups(clause)) {
+        if (/^\s+$/.test(g)) { cl.appendChild(document.createTextNode(g)); continue; }
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        sp.textContent = g;
+        cl.appendChild(sp);
+      }
+      if (cl.childNodes.length) frag.appendChild(cl);
+    }
+    if (frag.childNodes.length) node.parentNode.replaceChild(frag, node);
+  }
+}
+
 /* ---------- 假客戶（示範用；不用真實公司名） ---------- */
 function makeGenericDemo(neutralNote) {
   return {
@@ -1281,26 +1436,26 @@ function preset(id, personaId) {
    ========================================================================== */
 const GROUPS = { a: '一、一頁填完', b: '二、首頁示範', c: '三、真客戶與品牌', d: '其他' };
 const STATES = [
-  { id: 'Q', g: 'a', name: '一頁問卷', enter: '第一次打開', shows: '上方四組「示意用」範例公司（網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備）可一點填好；公司、賣什麼、最常追哪類客戶、公司資料（網址／檔案）全在同一頁；每題可打字或用說的，選了範例才有那組的客戶選項，自己填別的內容不出選項；上方可按「一次用說的講完」，底部「開始使用」與「先跳過」', acts: '填寫／選選項／單題錄音／一次錄音講完／讀網址／傳檔案／開始使用→首頁示範；先跳過→通用假客戶示範' },
-  { id: 'Q_partial', g: 'a', name: '只聽懂一部分', enter: '一次錄音只聽懂部分欄位', shows: '同一頁問卷上方標明「只聽懂一部分」與聽到什麼，其他欄位可直接補或開始使用', acts: '補欄位／開始使用／先跳過' },
-  { id: 'Q_url_reading', g: 'a', name: '讀網址中（原地）', enter: '在問卷貼網址按讀網址', shows: '公司資料欄原地顯示官網正在讀、靜態骨架；想先填別的或直接開始都可以', acts: '可繼續填、改網址、換傳檔案、直接開始使用' },
-  { id: 'Q_url_slow', g: 'a', name: '讀網址很慢（原地）', enter: '讀超過幾秒', shows: '原地顯示「官網讀得比較慢，可以先開始」與不等了；其他欄位照常填', acts: '不等了／改傳檔案／直接開始使用' },
-  { id: 'Q_url_fail', g: 'a', name: '網址讀不到（原地）', enter: '官網讀取失敗', shows: '原地顯示「官網讀不到。可以改傳檔案，或稍後再試」與再試一次', acts: '再試一次／改傳檔案／直接開始使用' },
+  { id: 'Q', g: 'a', name: '一頁問卷', enter: '第一次打開', shows: '最上方唯一重點是實心紅「一次用說的講完」；公司、賣什麼、哪種客戶最適合你們、公司資料（網址／檔案）全在同一頁；每題可打字或用說的，選了工具裡的範例才有那組客戶選項，自填不出選項；底部只有次要按鈕「好了，開始」；畫面沒有範例公司區塊', acts: '填寫／選選項／單題錄音／一次用說的講完→直接進首頁示範；好了，開始→保留已填內容進首頁示範（沒填也能按→通用示範）；讀網址／傳檔案' },
+  { id: 'Q_partial', g: 'a', name: '只聽懂一部分', enter: '一次錄音只聽懂部分欄位', shows: '同一頁問卷上方標明「只聽懂一部分」與聽到什麼，其他欄位可直接補，或按「好了，開始」', acts: '補欄位／一次用說的講完／好了，開始（保留已填）' },
+  { id: 'Q_url_reading', g: 'a', name: '讀網址中（原地）', enter: '在問卷貼網址按讀網址', shows: '公司資料欄原地顯示官網正在讀、靜態骨架；想先填別的或直接按「好了，開始」都可以', acts: '可繼續填、改網址、換傳檔案、按好了，開始' },
+  { id: 'Q_url_slow', g: 'a', name: '讀網址很慢（原地）', enter: '讀超過幾秒', shows: '原地顯示「官網讀得比較慢，可以先開始」與不等了；其他欄位照常填', acts: '不等了／改傳檔案／按好了，開始' },
+  { id: 'Q_url_fail', g: 'a', name: '網址讀不到（原地）', enter: '官網讀取失敗', shows: '原地顯示「官網讀不到。可以改傳檔案，或稍後再試」，可再按一次「讀網址」', acts: '按讀網址重試／改傳檔案／按好了，開始' },
   { id: 'Q_file', g: 'a', name: '傳檔案（選檔面板）', enter: '在問卷按傳檔案', shows: '底部面板列六種虛構檔案（PDF、圖檔、CSV、XLSX、Word、PPTX，50MB 以下）', acts: '選檔→原地讀檔；關閉回問卷' },
-  { id: 'Q_file_reading', g: 'a', name: '讀檔中（原地）', enter: '選了檔案', shows: '公司資料欄原地顯示檔案正在讀與靜態骨架；想先填別的或直接開始都可以', acts: '可繼續填、直接開始使用；模擬可切讀好／失敗' },
-  { id: 'Q_file_fail', g: 'a', name: '檔案失敗（原地）', enter: '超過 50MB／有密碼／壞掉', shows: '原地顯示失敗原因（三種）與重選檔案、改貼網址', acts: '重選檔案／改貼網址／照常開始使用' },
+  { id: 'Q_file_reading', g: 'a', name: '讀檔中（原地）', enter: '選了檔案', shows: '公司資料欄原地顯示檔案正在讀與靜態骨架；想先填別的或按「好了，開始」都可以', acts: '可繼續填、按好了，開始；模擬可切讀好／失敗' },
+  { id: 'Q_file_fail', g: 'a', name: '檔案失敗（原地）', enter: '超過 50MB／有密碼／壞掉', shows: '原地顯示失敗原因（三種）與重選檔案、改貼網址', acts: '重選檔案／改貼網址／按好了，開始' },
   { id: 'Q_recording', g: 'a', name: '一次用說的講完（收音／整理同頁）', enter: '問卷按一次用說的講完或單題麥克風', shows: '深色錄音畫面：波形、計時、可以說什麼的提示、收音中揭露；不顯示逐字稿。按說完了同頁轉「正在聽懂…」', acts: '說完了→全部→直接進首頁示範；單題→填回該欄回問卷；取消回問卷；第一次按麥克風才問權限' },
   { id: 'Mic_perm', g: 'a', name: '麥克風權限', enter: '第一次按麥克風', shows: '底部面板「要用麥克風／要錄你說話，需要麥克風。」（系統權限視窗）', acts: '開啟→開始錄音；先不要→Mic_denied' },
   { id: 'Mic_denied', g: 'a', name: '拒絕麥克風', enter: '權限面板按先不要', shows: '「麥克風沒開。打字也可以。」底部打字與去系統設定；不重複跳視窗', acts: '打字→回原畫面輸入；去系統設定' },
-  { id: 'Home_demo1', g: 'b', name: '首頁示範 1/4', enter: '問卷按開始使用或說完了', shows: '一行摘要（點開可改）＋示範教練 1/4＋標「示範」的假客戶卡（下一步與加入待辦）；底部導覽中央 Missy', acts: '按加入待辦→2/4；隨時可按結束示範→假資料全部清空；點摘要可改' },
+  { id: 'Home_demo1', g: 'b', name: '首頁示範 1/4', enter: '問卷按好了，開始或一次用說的講完', shows: '一行摘要（點開可改）＋示範教練 1/4＋標「示範」的假客戶卡（下一步與加入待辦）；底部導覽中央 Missy', acts: '按加入待辦→2/4；隨時可按結束示範→假資料全部清空；點摘要可改' },
   { id: 'Home_demo2', g: 'b', name: '首頁示範 2/4', enter: '按加入待辦', shows: '假客戶卡多一行待辦（仍標示範）＋教練 2/4 指向下方品牌', acts: '點品牌→3/4；結束示範；點摘要可改' },
   { id: 'Brands_demo', g: 'b', name: '品牌示範 3/4', enter: 'Home_demo2 點品牌', shows: '品牌清單只有標「示範」的假客戶列，不顯示家數、不算數量＋教練 3/4', acts: '點假客戶列→4/4；結束示範；底部導覽' },
   { id: 'Deal_demo', g: 'b', name: '商機示範 4/4', enter: '點假客戶列', shows: '假商機頁沿用 App 商機頁（階段進度條、往來時間軸、可收合 MEDDIC 六格：指標／決策者／決策標準／決策流程／痛點／支持者），七段依序：名稱、階段與預期成交日、待辦、往來、MEDDIC、客戶在意的事、聯絡人＋教練 4/4 指出點中間 Missy 說真客戶', acts: '點中間 Missy→Capture；結束示範；返回品牌' },
-  { id: 'Demo_slow', g: 'b', name: '產生示範很慢', enter: '開始使用後生成較慢', shows: '首頁上方顯示「示範客戶還在生成…」骨架與先用通用示範／先不用示範；摘要仍在', acts: '先用通用示範→Home_demo1（通用假客戶）；先不用示範→Home_empty；可等自動完成' },
+  { id: 'Demo_slow', g: 'b', name: '產生示範很慢', enter: '按好了，開始後生成較慢', shows: '首頁上方顯示「示範客戶還在生成…」骨架與先用通用示範／先不用示範；摘要仍在', acts: '先用通用示範→Home_demo1（通用假客戶）；先不用示範→Home_empty；可等自動完成' },
   { id: 'Demo_fail', g: 'b', name: '產生示範失敗', enter: '假客戶生成失敗', shows: '首頁顯示「示範客戶生成失敗」與再試一次／先用通用示範／先不用示範；不跳通知也不寄信', acts: '再試一次→Home_demo1；先用通用示範；先不用示範→Home_empty' },
   { id: 'Demo_resume', g: 'b', name: '示範到一半離開再回來', enter: '示範中開設定再返回', shows: '首頁顯示「你回來了。示範還停在第 2 步」＋繼續示範／結束示範，假客戶卡仍標示範', acts: '繼續示範→回原本步驟（Home_demo2）；結束示範→清空假資料回 Home_empty' },
   { id: 'Home_empty', g: 'b', name: '首頁（結束示範後）', enter: '按結束示範且還沒有真客戶', shows: '摘要仍在（沒填就寫還沒填，點開可改）；沒有假客戶、沒有任何「示範」字；一句提示點中間 Missy 說話，沒有用打字的膠囊', acts: '點中間 Missy→Capture 說第一個真客戶；點摘要可改；品牌顯示空狀態' },
-  { id: 'Home_edit', g: 'b', name: '改 Missy 記住的', enter: '點首頁摘要那一行', shows: '底部面板「Missy 記住的」：公司、賣什麼、最常追哪類客戶三個欄位（同音不同字可改）＋儲存', acts: '改欄位→儲存回首頁並更新摘要；先不改／關閉不改' },
+  { id: 'Home_edit', g: 'b', name: '改 Missy 記住的', enter: '點首頁摘要那一行', shows: '底部面板「Missy 記住的」：公司、賣什麼、哪種客戶最適合你們三個欄位（同音不同字可改）＋儲存', acts: '改欄位→儲存回首頁並更新摘要；右上關閉不改（只有一顆離開按鈕）' },
   { id: 'Home_real', g: 'c', name: '首頁（第一個真客戶）', enter: '在 Capture 說／打出真客戶', shows: '示範與假資料全部消失（首頁與品牌都沒有示範）；摘要一行仍可點開改；真客戶卡只寫原句說過的人名、日期、時間、數量；有提醒但通知未開顯示通知沒開卡', acts: '點卡看商機頁；點摘要改；點中間 Missy 再記；通知沒開可去開啟' },
   { id: 'Brands', g: 'c', name: '品牌（真客戶或空）', enter: '底部導覽按品牌', shows: '有真客戶時只列真客戶（不顯示假資料、不算示範）；沒有客戶時顯示「還沒有品牌。」與記下第一個客戶', acts: '點真客戶→商機頁；空時點按鈕→Capture' },
   { id: 'Deal_real', g: 'c', name: '商機頁（真客戶）', enter: '品牌點真客戶或首頁卡片', shows: '沿用 App 商機頁：階段進度條、往來時間軸、可收合 MEDDIC 六格（指標／決策者／決策標準／決策流程／痛點／支持者）；七段依序：名稱、階段與預期成交日、待辦、往來、MEDDIC、客戶在意的事、聯絡人；空區塊收成一行，沒有推進清單、競爭與假資料', acts: '返回；點中間 Missy 再說一位真客戶；底部導覽' },
@@ -1330,7 +1485,6 @@ function topbar(o = {}) {
     ${left}
     <h1 class="topbar-title">${esc(o.title)}</h1>
     <div class="topbar-right">
-      ${o.skip ? `<button class="pill sm" data-act="skipToHome">先跳過</button>` : ''}
       ${o.statusChip ? statusChipHtml() : ''}
       ${o.settings ? `<button class="ib" data-act="openSettings" aria-label="設定">${I.gear}</button>` : ''}
       ${o.right || ''}
@@ -1343,10 +1497,12 @@ const snackHtml = (noNav) => S.snack
 const missyRow = (sentence, extra = '') => `<div class="missy-row"><div class="missy-avatar">${missySvg(28, 'IDLE')}</div><div class="missy-col"><div class="t-body">${no(sentence)}</div>${extra}</div></div>`;
 const tomSaid = (text) => `<div class="tom-row"><div class="tom-bubble t-body">${no(text)}</div></div>`;
 function bottomNav(active) {
+  const homeAct = active === 'home' ? 'scrollTop' : 'navHome';
+  const brandAct = active === 'brands' ? 'scrollTop' : 'navBrands';
   return `<nav class="bnav" aria-label="下方導覽">
-    <button class="bnav-tab ${active === 'home' ? 'on' : ''}" data-act="navHome"><span class="np">${I.go}</span><span>下一步</span></button>
+    <button class="bnav-tab ${active === 'home' ? 'on' : ''}" data-act="${homeAct}"><span class="np">${I.go}</span><span>下一步</span></button>
     <button class="missy-nav-btn" data-act="navMissy" aria-label="跟 Missy 說">${missySvg(38, 'IDLE')}</button>
-    <button class="bnav-tab ${active === 'brands' ? 'on' : ''}" data-act="navBrands"><span class="np">${I.brands}</span><span>品牌</span></button>
+    <button class="bnav-tab ${active === 'brands' ? 'on' : ''}" data-act="${brandAct}"><span class="np">${I.brands}</span><span>品牌</span></button>
   </nav>`;
 }
 function micPermSheet() {
@@ -1386,7 +1542,7 @@ function fileSheetHtml() {
     <div class="sheet-body">
       <p class="inline-hint" style="margin:0">PDF、圖檔、CSV、XLSX、Word、PPTX，單檔 50MB 以下。</p>
       <div>
-        ${p.files.map(f => `<button class="file-row" data-act="pickFile" data-file="${esc(f.name)}"><span class="doc-ico">${I.doc}</span><span class="grow"><span class="t-row">${esc(f.name)}</span><span class="t-meta">${esc(f.type)} · ${esc(f.size)}</span></span>${I.right}</button>`).join('')}
+        ${p.files.map(f => `<button class="file-row" data-act="pickFile" data-file="${esc(f.name)}"><span class="doc-ico">${I.doc}</span><span class="grow"><span class="t-row">${fileNameHtml(f.name)}</span><span class="t-meta">${esc(f.type)} · ${esc(f.size)}</span></span>${I.right}</button>`).join('')}
       </div>
     </div>
   </section>`;
@@ -1411,15 +1567,25 @@ function qFieldHtml(label, id, key, placeholder, field) {
     </div>
   </div>`;
 }
+function displayUrl(url) {
+  return String(url || '').replace(/^https?:\/\//, '');
+}
+function fileNameHtml(name) {
+  const s = String(name || '');
+  const idx = s.indexOf('_');
+  if (idx > 0) return `<span class="w">${esc(s.slice(0, idx + 1))}</span><wbr><span class="w">${esc(s.slice(idx + 1))}</span>`;
+  return `<span class="w">${esc(s)}</span>`;
+}
 function qStatusHtml() {
   let out = '';
   if (S.urlStatus) {
+    const u = displayUrl(S.urlInput || P().site);
     if (S.urlStatus === 'reading') {
-      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">正在讀官網…</div><div class="t-meta">${esc(S.urlInput || P().site)}，讀好會自己補進公司資料。</div><div class="skel-list"><span class="skel" style="width:78%"></span><span class="skel" style="width:54%"></span></div></div></div>`;
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">正在讀官網…</div><div class="t-meta"><span class="url-line">${esc(u)}</span></div><div class="t-meta">讀好會自己補進公司資料。</div><div class="skel-list"><span class="skel" style="width:78%"></span><span class="skel" style="width:54%"></span></div></div></div>`;
     } else if (S.urlStatus === 'slow') {
-      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">官網讀得比較慢，可以先開始。</div><div class="t-meta">${esc(S.urlInput || P().site)}</div><div class="row-btns"><button class="pill sm" data-act="ignoreUrl">不等了</button></div></div></div>`;
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.link}</div><div class="grow"><div class="t-row">官網讀得比較慢，可以先開始。</div><div class="t-meta"><span class="url-line">${esc(u)}</span></div><div class="row-btns"><button class="pill sm" data-act="ignoreUrl">不等了</button></div></div></div>`;
     } else if (S.urlStatus === 'failed') {
-      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.alert}</div><div class="grow"><div class="t-row">官網讀不到。可以改傳檔案，或稍後再試。</div><div class="t-meta">${esc(S.urlInput || P().site)}</div><div class="row-btns"><button class="pill sm" data-act="retryUrl">再試一次</button></div></div></div>`;
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.alert}</div><div class="grow"><div class="t-row">官網讀不到。可以改傳檔案，或稍後再試。</div><div class="t-meta"><span class="url-line">${esc(u)}</span></div></div></div>`;
     } else if (S.urlStatus === 'done') {
       out += `<div class="chip-row"><span class="chip chip-done">${I.checkSmall}官網讀好了</span></div>`;
     }
@@ -1427,9 +1593,9 @@ function qStatusHtml() {
   if (S.pickedFile && S.fileStatus) {
     const name = S.pickedFile;
     if (S.fileStatus === 'reading') {
-      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.doc}</div><div class="grow"><div class="t-row">正在讀 ${esc(name)}…</div><div class="t-meta">讀好會放進公司資料，你先做別的。</div><div class="skel-list"><span class="skel" style="width:70%"></span><span class="skel" style="width:46%"></span></div></div></div>`;
+      out += `<div class="inline-status" role="status"><div class="ico-circle">${I.doc}</div><div class="grow"><div class="t-row">正在讀 ${fileNameHtml(name)}…</div><div class="t-meta">讀好會放進公司資料，你先做別的。</div><div class="skel-list"><span class="skel" style="width:70%"></span><span class="skel" style="width:46%"></span></div></div></div>`;
     } else if (S.fileStatus === 'done') {
-      out += `<div class="chip-row"><span class="chip chip-done">${I.checkSmall}讀好了：${esc(name)}</span></div>`;
+      out += `<div class="chip-row"><span class="chip chip-done">${I.checkSmall}讀好了：${fileNameHtml(name)}</span></div>`;
     } else if (S.fileStatus === 'failed') {
       const fail = fileFailCopy();
       out += `<div class="inline-status" role="status"><div class="ico-circle">${I.alert}</div><div class="grow"><div class="t-row">${esc(fail.title)}</div><div class="t-meta">${esc(fail.msg)}</div><div class="row-btns"><button class="pill sm" data-act="retryFile">重選檔案</button><button class="pill sm" data-act="focusUrl">改貼網址</button></div></div></div>`;
@@ -1439,20 +1605,20 @@ function qStatusHtml() {
 }
 function targetOptionsInnerHtml() {
   const opts = deriveTargetOptions(S.profile);
-  if (!opts.length) return `<span class="inline-hint">直接打字或按麥克風說</span>`;
+  if (!opts.length) return '';
   return opts.map(o => `<button type="button" class="q-option ${sameText(S.profile.target, o) ? 'on' : ''}" data-act="pickTarget" data-val="${esc(o)}" aria-pressed="${sameText(S.profile.target, o)}">${sameText(S.profile.target, o) ? I.checkSmall : ''}${esc(o)}</button>`).join('');
 }
 function refreshQOptions() {
   const wrap = $('qOptions');
-  if (wrap) wrap.innerHTML = targetOptionsInnerHtml();
+  if (wrap) { wrap.innerHTML = targetOptionsInnerHtml(); enhanceText(wrap); }
 }
 function activeScenarioForUi(profile) {
   return findScenario(profile) || (deriveTargetOptions(profile).length ? scenarioBase(profile) : null);
 }
-function refreshPresetState() {
-  const activeSc = activeScenarioForUi(S.profile);
-  document.querySelectorAll('.preset-btn').forEach(b => {
-    const on = !!activeSc && b.dataset.id === activeSc.id;
+function paintPresetTools() {
+  const active = (activeScenarioForUi(S.profile) || {}).id || '';
+  document.querySelectorAll('[data-preset-tool]').forEach(b => {
+    const on = b.dataset.presetTool === active;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
@@ -1465,33 +1631,30 @@ function renderQ() {
   <div class="pscr">
     <div class="onboard-hero q-hero">
       <div class="missy-wrap">${missySvg(64, 'IDLE')}</div>
-      <p class="onboard-q">先填一下你的公司資料。每一題都能用說的或打字，沒填也能開始。</p>
+      <p class="onboard-q q-intro"><span class="lb">先填一下你的公司資料。</span><span class="lb">每一題都能用說的或打字，</span><span class="lb">沒填也能開始。</span></p>
     </div>
-    ${(() => { const activeSc = activeScenarioForUi(S.profile); return `<div class="preset-box">
-      <div class="preset-head"><span class="t-lbl">範例公司</span><span class="chip chip-sunk">示意用</span></div>
-      <div class="preset-grid">
-        ${SCENARIOS.map(sc => `<button type="button" class="preset-btn ${activeSc && activeSc.id === sc.id ? 'on' : ''}" data-act="pickPreset" data-id="${esc(sc.id)}" aria-pressed="${activeSc && activeSc.id === sc.id}">${esc(sc.label)}</button>`).join('')}
-      </div>
-    </div>`; })()}
-    ${partial ? `<div class="alert-block partial-note" role="status"><span>${I.alert}</span><div class="grow"><div class="t-row">只聽懂一部分</div><div class="t-meta">聽到公司，其他還沒聽清楚。可以補上，或直接開始使用。</div></div></div>` : ''}
-    <button class="pill full q-record-all" type="button" data-act="recordAll">${I.mic} 一次用說的講完</button>
+    <button class="pill rec lg full q-record-all" type="button" data-act="recordAll">${I.mic} 一次用說的講完</button>
+    ${partial ? `<div class="alert-block partial-note" role="status"><span>${I.alert}</span><div class="grow"><div class="t-row">只聽懂一部分</div><div class="t-meta">聽到公司，其他還沒聽清楚。可以補上，或直接按「好了，開始」。</div></div></div>` : ''}
     <div class="q-card">
       ${qFieldHtml('公司', 'qCompany', 'company', '你在哪家公司', 'company')}
       ${qFieldHtml('賣什麼', 'qSells', 'sells', '賣什麼、提供什麼服務', 'sells')}
       <div class="q-field">
-        <label class="q-label t-lbl" for="qTarget">最常追哪類客戶</label>
+        <label class="q-label t-lbl" for="qTarget">哪種客戶最適合你們</label>
         <div class="q-row">
-          <input id="qTarget" class="input-box" type="text" placeholder="哪一類客戶" value="${esc(S.profile.target || '')}" autocomplete="off" aria-label="最常追哪類客戶" data-qfield="target">
-          <button class="ib q-mic" type="button" data-act="recordField" data-field="target" aria-label="最常追哪類客戶用說的">${I.mic}</button>
+          <div class="q-target-wrap">
+            <input id="qTarget" class="input-box" type="text" placeholder="" value="${esc(S.profile.target || '')}" autocomplete="off" aria-label="哪種客戶最適合你們" aria-describedby="qTargetHint" data-qfield="target">
+            <div class="q-target-hint" id="qTargetHint" ${S.profile.target ? 'hidden' : ''}><span class="hint-clause">誰最有機會買單，</span><span class="hint-clause">隨便打字或錄音</span></div>
+          </div>
+          <button class="ib q-mic" type="button" data-act="recordField" data-field="target" aria-label="哪種客戶最適合你們用說的">${I.mic}</button>
         </div>
         <div class="q-options" id="qOptions">${targetOptionsInnerHtml()}</div>
       </div>
       <div class="q-field">
         <div class="q-label t-lbl">公司資料</div>
         <p class="inline-hint">有官網或公司簡介就貼上來，沒有也可以直接開始。</p>
-        <div class="q-row">
-          <input id="qUrl" class="input-box" type="url" inputmode="url" placeholder="https://…" value="${esc(S.urlInput || '')}" autocomplete="off" aria-label="公司網址">
-          <button class="pill q-url-btn" type="button" data-act="readUrl">讀網址</button>
+        <div class="q-url-stack">
+          <input id="qUrl" class="input-box q-url-input" type="url" inputmode="url" placeholder="https://…" value="${esc(S.urlInput || '')}" autocomplete="off" aria-label="公司網址">
+          <button class="pill full q-url-btn" type="button" data-act="readUrl">讀網址</button>
         </div>
         <button class="pill full" type="button" data-act="openFile">${I.upload} 傳檔案</button>
         ${qStatusHtml()}
@@ -1499,8 +1662,7 @@ function renderQ() {
     </div>
   </div>
   <div class="bottom-actions">
-    <button class="pill ink lg full" type="button" data-act="startUsing">開始使用</button>
-    <button class="pill lg full" type="button" data-act="skipAll">先跳過</button>
+    <button class="pill lg full" type="button" data-act="doneQ">好了，開始</button>
   </div>
   ${snackHtml(true)}
   ${S.id === 'Q_file' ? fileSheetHtml() : ''}`;
@@ -1508,9 +1670,9 @@ function renderQ() {
 function renderRecording(target) {
   const processing = S.recPhase === 'processing';
   const hint = target === 'qall'
-    ? '可以說：公司、賣什麼、最常追哪類客戶。'
+    ? '可以說：公司、賣什麼、哪種客戶最適合你們。'
     : target === 'qfield'
-      ? (S.recField === 'company' ? '可以說：你在哪家公司。' : S.recField === 'sells' ? '可以說：你在賣什麼。' : '可以說：你最常追哪類客戶。')
+      ? (S.recField === 'company' ? '可以說：你在哪家公司。' : S.recField === 'sells' ? '可以說：你在賣什麼。' : '可以說：哪種客戶最適合你們。')
       : '可以說：客戶、下一步、要提醒的時間。';
   if (!processing) {
     const heights = [22, 34, 48, 28, 56, 38, 60, 30, 44, 58, 32, 50, 26, 40, 54, 36, 24, 46];
@@ -1552,7 +1714,7 @@ function renderRecording(target) {
   </div>`;
 }
 function renderMicDenied() {
-  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'micDenyTyped', label: '返回' } })}
+  return `${sbar()}${topbar({ title: 'Missy', sub: true })}
   <div class="pscr">
     <div class="helper-box">
       <div class="ico-circle" style="width:56px;height:56px">${I.micOff}</div>
@@ -1695,7 +1857,7 @@ function editSheetHtml() {
         <input id="editSells" class="input-box" type="text" value="${esc(d.sells || '')}" autocomplete="off" data-editfield="sells">
       </div>
       <div class="q-field">
-        <label class="q-label t-lbl" for="editTarget">最常追哪類客戶</label>
+        <label class="q-label t-lbl" for="editTarget">哪種客戶最適合你們</label>
         <input id="editTarget" class="input-box" type="text" value="${esc(d.target || '')}" autocomplete="off" data-editfield="target">
       </div>
       ${hasReal ? `<div class="q-field">
@@ -1707,8 +1869,7 @@ function editSheetHtml() {
         <input id="editContact" class="input-box" type="text" value="${esc(d.contact || '')}" autocomplete="off" data-editfield="contact">
       </div>` : ''}
       <div class="sheet-acts">
-        <button class="pill ink lg full" type="button" data-act="saveEdit">儲存</button>
-        <button class="pill lg full" type="button" data-act="closeEdit">先不改</button>
+        <button class="pill ink lg full" type="button" data-act="saveEdit" data-same-ok="改過欄位會儲存新內容；沒改時和關閉相同">儲存</button>
       </div>
     </div>
   </section>`;
@@ -1768,20 +1929,26 @@ function renderBrands() {
     body = `${coachHtml(3, '品牌裡有這個示範客戶。點進去看。')}
       <div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2></div></div>
       <button class="brand-row" type="button" data-act="openDemoDeal" data-demo="1">
-        <span class="chip chip-demo">示範</span>
-        <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
-        <span class="grow"><span class="t-row">${esc(demo.customer)}</span><span class="t-meta">下一步：${esc(demo.nextStep)}</span></span>
-        ${I.right}
+        <span class="brand-top">
+          <span class="chip chip-demo">示範</span>
+          <span class="mono m40 ${demo.monoCls}">${esc(demo.mono)}</span>
+          <span class="grow"><span class="t-row">${esc(demo.customer)}</span></span>
+          ${I.right}
+        </span>
+        <span class="brand-next"><span class="t-meta">下一步：${esc(demo.nextStep)}</span></span>
       </button>`;
   } else if (card) {
     body = `<div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2></div></div>
       <button class="brand-row" type="button" data-act="openRealDeal">
-        <span class="mono m40 ${card.monoCls}">${card.mono}</span>
-        <span class="grow"><span class="t-row">${esc(card.customer)}</span><span class="t-meta">下一步：${esc(card.nextFull)}</span></span>
-        ${I.right}
+        <span class="brand-top">
+          <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+          <span class="grow"><span class="t-row">${esc(card.customer)}</span></span>
+          ${I.right}
+        </span>
+        <span class="brand-next"><span class="t-meta">下一步：${esc(card.nextFull)}</span></span>
       </button>`;
   } else {
-    body = `<div class="helper-box"><h2 class="t-entity">還沒有品牌。</h2><button class="pill ink lg" type="button" data-act="navMissy">記下第一個客戶</button></div>`;
+    body = `<div class="helper-box"><h2 class="t-entity">還沒有品牌。</h2><p class="t-body" style="margin:0">點中間的 Missy，記下第一個客戶。</p></div>`;
   }
   return `<div class="sky-bg"></div>
   ${sbar()}
@@ -2105,11 +2272,8 @@ function fillProfileFromPersona(fields) {
 }
 function startDemoWith(skip) {
   const p = P();
-  if (skip) {
-    S.profile = { company: '', sells: '', target: '' };
-    S.qSkip = true;
-  }
-  const generic = skip || !hasProfile(S.profile);
+  if (skip) S.qSkip = true;
+  const generic = !hasProfile(S.profile);
   S.demo = makeDemo(p.id, generic, S.profile);
   S.demoPending = null;
   S.selfCard = null;
@@ -2170,7 +2334,6 @@ const ACT = {
     go('Q_url_reading');
   },
   ignoreUrl: () => { S.urlStatus = null; S.urlInput = ''; go('Q'); },
-  retryUrl: () => { S.urlStatus = 'reading'; go('Q_url_reading'); },
   focusUrl: () => { const el = $('qUrl'); if (el) el.focus(); },
   openFile: () => { syncProfileFromDom(); S.id = 'Q_file'; render(); },
   closeFileSheet: () => { go('Q'); },
@@ -2239,13 +2402,6 @@ const ACT = {
     if (!ex) return;
     finishRealWithCard({ ...ex.card });
   },
-  pickPreset: (t) => {
-    const sc = SCENARIO_BY_ID[t.dataset.id];
-    if (!sc) return;
-    S.profile = { ...sc.profile };
-    S.qPartial = false;
-    render();
-  },
   recordCapture: () => { requestMic('Capture'); },
   openAsk: () => { S.askInput = ''; S.askReturn = S.id || 'Capture'; go('Capture_ask'); },
   cancelAsk: () => { go(S.askReturn || 'Capture'); },
@@ -2267,14 +2423,13 @@ const ACT = {
     snackOn(`${item ? item.name : 'MEDDIC'}（示意稿）`, null, 2000);
     render();
   },
-  startUsing: () => {
-    syncProfileFromDom();
-    if (S.qSkip) S.qSkip = false;
-    startDemoWith(false);
-  },
-  skipAll: () => {
+  doneQ: () => {
     syncProfileFromDom();
     startDemoWith(true);
+  },
+  scrollTop: () => {
+    const sc = screenEl.querySelector('.pscr');
+    if (sc) sc.scrollTo({ top: 0, behavior: S.rm ? 'auto' : 'smooth' });
   },
   openEdit: () => {
     const sc = S.selfCard && !(S.demo && S.demo.active);
@@ -2537,6 +2692,7 @@ function render() {
   document.body.classList.toggle('rm', S.rm);
   document.documentElement.style.setProperty('--k', S.k);
   screenEl.innerHTML = renderState();
+  enhanceText(screenEl);
   afterRender();
   paintShell();
   if (!SHOT) {
@@ -2569,22 +2725,23 @@ const REUSED = [
   ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token、12 階字級、八階間距、圓角、四處陰影、<code>PrimaryPillButton</code>、<code>MissySnackbar</code>、靜態骨架、<code>noOrphan</code>、<code>MissyMotion</code> 曲線與減少動態。']
 ];
 const NEW_PARTS = [
-  ['這輪重點（票 #498 示範品質）', '① 問卷上方四組「示意用」範例公司可一點填好：網路商店軟體（小滿開店）／GPU 租賃（霽雲算力）／保健食品賣藥局（康禾生技）／餐飲設備（鼎廚餐飲設備）；每組有自己的客戶類型選項、示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事、聯絡人、真客戶例句與錄音示範，客戶名全部虛構。② 自己填的內容不屬於四組時：不硬拼句子，首頁那行照原字記住，示範用中性通順的「晨光商行／約時間介紹產品／先了解目前需求」，示範卡小字註明「正式版會照你填的內容產生」，且不出客戶類型選項，直接打字或按麥克風說。③ 自填的字只出現在首頁摘要行與問卷欄位，不被拼進示範、例句、錄音結果或其他句子。④ 中文與英文、數字之間統一加一個空格（例如「會員 App」「8 張 H100」「明早 9:00」）。'],
-  ['示範資料的界線', '有填資料時示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事與聯絡人全部由填寫的字（公司／賣什麼／最常追哪類客戶）加上通用動詞組成，不再用 GPU／餐飲固定模板；全部跳過沒有填資料才用通用假客戶晨光商行。物件固定 <code>isDemo:true, counted:false, notify:false, email:false</code>。每張示範卡只有一個「示範」chip 與 <code>data-demo="1"</code>；品牌示範列不顯示家數；示範頁沒有任何開啟通知／寄信字樣；按「結束示範」或真客戶進來即把 <code>S.demo</code> 設為 null，首頁與品牌回到空狀態或真客戶，不留任何假客戶、待辦與「示範」字。檢查 <code>check-mock.mjs</code> 先紅後綠（27 情境）。'],
-  ['慢、失敗、只聽懂一部分、中途離開再回來', '產生示範很慢：首頁原地顯示「示範客戶還在生成…」＋骨架＋先用通用示範／先不用示範（2.6 秒自動完成）。生成失敗：首頁顯示「示範客戶生成失敗」＋再試一次／先用通用示範／先不用示範。錄音只聽懂一部分：同一頁問卷上方標「只聽懂一部分」與聽到什麼，其他欄位照填。示範到一半離開再回來：示範中開設定再返回，回首頁顯示「你回來了。示範還停在第 2 步」＋繼續示範／結束示範。'],
-  ['拿掉的畫面與元件', '拿掉「聽懂＋例子＋換你」（O1_ok）、第二題 Q2、O4/O4_mic_perm/O4_denied_mic/O4_unclear/O4_offline/O4_recording、O5/O5_time/O5_notif_perm、舊 O7_home/O7_detail/O7_denied_home、Home_skip、NextMorning／NextMorning_done、Profile；相關截圖已刪除。拿掉首頁與 Capture 的建議句小膠囊與「用打字的」小膠囊；示範頁不顯示家數。'],
-  ['真客戶不編造與例句', 'Capture 提供 3 句可點的例句（含「昨天跟大樹藥局的陳採購談，他要先看樣品，下週二回覆」），結果先寫好並標「實際由模型判斷」；自己打別的內容時原句留著並說明示意稿不會真的讀懂，不建立叫「待補」的客戶；沒聽出客戶名另畫只問一句「是哪一家？」。真客戶卡、首頁、品牌、商機頁只出自原句：客戶、聯絡人、下一步、待辦、提醒時間都從原句解析；沒有說時間就不出現預設「明早 8:30」；錄音畫面與整理中不顯示逐字稿；商機頁沿用階段進度條／往來時間軸／可收合 MEDDIC，空區塊收成一行不攤開一排待補。'],
-  ['錄音、權限與手機滿版', '按麥克風才跳 <code>Mic_perm</code>（系統視窗），拒絕有 <code>Mic_denied</code> 可打字或去設定；通知只在真客戶流程由首頁「通知沒開」卡按去開啟才問（<code>Notif_perm</code>），示範完全不碰通知。寬度 ≤980px 直接滿版 App（100dvh）；人物、字級、減少動態、重來收在右上狀態列「工具」小按鈕（68×48，不再蓋卡片）；截圖模式還原 28px 狀態列並隱藏工具鈕。']
+  ['這輪重點（票 #498 第一頁修正）', '① 第一頁最上方只留唯一重點：實心紅「一次用說的講完」；底部只留次要按鈕「好了，開始」（固定同一句，沒填也能按，已填內容保留，首頁摘要照原字記得；示範依工具選的四組或中性示範）。② 四組範例公司整塊從 App 畫面拿掉，改放在畫面外「工具」裡（桌面控制列與手機工具面板可切換範例公司並填進問卷）。③ 文案改為「哪種客戶最適合你們」、placeholder「誰最有機會買單，隨便打字或錄音」，首頁摘要、修改面板、錄音提示同步改一致。④ 開頭句用語意斷行（三行各自完整），全稿中文用 Intl.Segmenter＋常用詞保護切成不可拆字塊，配合 text-wrap: pretty／balance 與明確斷點，不靠寬度碰運氣；360／412 寬、100%／130% 都成立。⑤ 全狀態按鈕去重：目前分頁改為捲回最上、移除重複的返回／取消／錄音入口／空品牌按鈕。'],
+  ['工具裡的範例公司', '四組寫好的範例公司（網路商店軟體／GPU 租賃／保健食品賣藥局／餐飲設備）：每組有客戶類型選項、示範客戶、下一步、待辦、往來、MEDDIC、客戶在意的事、聯絡人、兩句真客戶例句與錄音示範；客戶名全部虛構、彼此不混字。點工具按鈕會把該組填進問卷，App 畫面本身不出現「範例公司」區塊。'],
+  ['自己填的內容（中性示範）', '不屬於四組時不硬拼句子：首頁那行照原字記住，示範用中性通順的晨光商行／約時間介紹產品／先了解目前需求，示範卡小字註明「正式版會照你填的內容產生」，且不出客戶類型選項，直接打字或按麥克風說。'],
+  ['真客戶例句與任意輸入', 'Capture 依目前範例組給 2 句自己的例句（其他中性內容給通用例句），結果先寫好並標「實際由模型判斷」；自己打別的內容保留原句、說明示意稿不會真的讀懂、不產生待補客戶；另畫只問一句「是哪一家？」的狀態。'],
+  ['商機頁沿用', '沿用 TopTomCruise/industry-deal-458 的 design/progress-ask-543 商機頁：階段進度條、預期成交日、往來時間軸、可收合 MEDDIC 六格（指標／決策者／決策標準／決策流程／痛點／支持者）、聯絡人卡；七段依序，沒有推進清單、競爭與英文欄位，新真客戶空區塊收成一行。'],
+  ['按鈕去重與重要的一件事', '第一頁最重要的一件事是一次用說的講完（唯一實心紅）；每一頁只有一顆主鈕，其他往下、往輕排。同一頁沒有兩顆按鈕結果相同：底部目前分頁改為 scrollTop（不再與教練繼續鈕或返回鈕同結果）；修改面板只留右上關閉與儲存；拒絕麥克風移開重複返回；空品牌頁拿掉與中央 Missy 重複的按鈕；首頁拿掉與中央 Missy 同去 Capture 的錄音功能句。']
 ];
 const PRINCIPLES = [
-  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、聯絡人、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 示範不是真生成模型：四組範例公司是寫好的內容（客戶名全部虛構）；自己填的內容不屬於這四組時，示範固定用中性通順的通用客戶與「約時間介紹產品」，不硬拼自填字，只在首頁那行記住原始填寫內容，示範卡註明「正式版會照你填的內容產生」。③ 自己打例句以外的真客戶內容時示意稿不會真的讀懂，會保留原句並說明，不產生待補客戶；例句結果是預先寫好的。④ 沒改 App 程式、contract 與正式畫面，只改 design/onboarding-498/，商機頁元件沿用 industry-deal-458／progress-ask-543 示意稿。⑤ 未上 Android 模擬器；412×915、360×740、100%／130% 以無頭 Chromium 實際點擊與量測。⑥ 減少動態用 CSS media query＋外殼開關模擬；問卷與首頁狀態只存在同一次開啟，重新整理網址會回預設。'],
-  ['① 一頁填完、零思考', 'Q 上方四組「示意用」範例公司可一點填好，下面把四個問題並排在同一頁（公司／賣什麼／最常追哪類客戶／公司資料）；每題右側 48dp 麥克風可單題說，上方一個「一次用說的講完」，底部固定「開始使用」與「先跳過」；只有四組範例有可按客戶類型選項，自填內容不出選項、直接打字或按麥克風說；網址／檔案狀態原地顯示。'],
-  ['② 做完直接進首頁、少做決定', '一次錄音講完或按開始使用直接到首頁示範 1/4，不再有聽懂＋例子＋換你與追問；首頁一行摘要可點開改公司／賣什麼／追的客戶，避免同音字誤記。'],
-  ['③ 快速成功一次、需要時才示範', '首頁直接 4 步可用真的畫面按：Home_demo1 加入待辦 → Home_demo2 點品牌 → Brands_demo 點假客戶 → Deal_demo 商機頁 → 點中間 Missy 說第一個真客戶；每步一句話，教練列與各頁都能按「結束示範」。'],
-  ['④ 假資料界線與高容錯', '每張示範卡標「示範」、不算數量、不跳通知、不寄信；按結束示範或說出真客戶後 S.demo 清空，首頁與品牌不留假客戶／待辦／示範字。慢／失敗可先用通用示範或不用；只聽懂一部分原地標示可補；示範中途離開設定再回來有繼續／結束；拒絕麥克風可打字。'],
-  ['⑤ 真客戶不能編造事實', '真客戶沿用 understandSelf 只抓原句中的客戶、聯絡人、下一步、時間；例句結果先寫好並標「實際由模型判斷」，任意輸入不建卡；真客戶商機頁空的階段／預期成交日／MEDDIC／客戶在意的事／聯絡人收成一行或收合，不攤開一排「待補」；首頁卡片待辦不顯示數量、不顯示沒說過的預設時間。'],
-  ['⑥ 品牌商機頁新順序與沿用', 'Deal_demo／Deal_real 沿用 progress-ask-543 商機頁元件（階段進度條、往來時間軸、可收合 MEDDIC 六格「指標／決策者／決策標準／決策流程／痛點／支持者」、預期成交日、聯絡人卡），七段依序：名稱 → 階段與預期成交日 → 待辦 → 往來 → MEDDIC → 客戶在意的事 → 聯絡人；沒有推進清單、競爭與英文欄位；底部導覽改實色不讓內容透出。'],
-  ['DESIGN §0／§1／§5／§6', '零思考：問卷像表單、示範用真畫面不是教學圖；零焦慮：讀取中原地狀態、骨架無 shimmer、錄音計時與收音揭露（不顯示逐字稿）、失敗可重試；高容錯：全部可跳過、可結束示範、可改摘要、可復原權限。一頁一個實心主鈕（問卷開始使用、首頁示範加入待辦、商機無、Capture 錄音）；48dp 觸控目標（麥克風、選項、膠囊、列、中央 Missy）；動效只動 transform／opacity，減少動態降為 150ms 淡入且波形／Missy 靜止；間距只留 4／8／12／16／20／24／32，字級用 DESIGN 12 階。']
+  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解用示範解析（從原句抓客戶、聯絡人、下一步、提醒時間與職稱），不是真模型；麥克風、通知、讀網頁、讀檔、系統設定皆為模擬，未呼叫 API 或權限。② 示範不是真生成模型：四組範例公司是寫好的內容（客戶名全虛構，放在畫面外工具）；自己填的內容不屬於四組時，示範固定用中性通用客戶與「約時間介紹產品」，不硬拼自填字，只在首頁那行記住原始填寫內容，示範卡註明「正式版會照你填的內容產生」。③ 自己打例句以外的真客戶內容時示意稿不會真的讀懂，會保留原句並說明，不產生待補客戶；例句結果是預先寫好的。④ 沒改 App 程式、contract 與正式畫面，只改 design/onboarding-498/，商機頁元件沿用 industry-deal-458／progress-ask-543 示意稿。⑤ 未上 Android 模擬器；412×915、360×740、100%／130% 以無頭 Chromium 實際點擊與量測。⑥ 減少動態用 CSS media query＋外殼開關模擬；狀態只存在同一次開啟，重新整理網址會回預設。'],
+  ['① 一頁填完、零思考', '最上方唯一重點是實心紅「一次用說的講完」，下面四個問題並排（公司／賣什麼／哪種客戶最適合你們／公司資料）；每題右側 48dp 麥克風可單題說；底部只有次要「好了，開始」，沒填也能按、已填內容保留。四組範例公司在畫面外工具切換，App 畫面不出現範例公司區塊；只有選了範例才有客戶類型選項，自填不出選項。'],
+  ['② 做完直接進首頁、少做決定', '一次用說的講完、按「好了，開始」都直接到首頁示範，不再有聽懂＋例子＋換你與追問；首頁一行摘要可點開改公司／賣什麼／哪種客戶最適合你們，避免同音字誤記。'],
+  ['③ 快速成功一次、需要時才示範', '首頁直接 4 步可用真的畫面按：加入待辦 → 品牌 → 商機頁 → 點中間 Missy 說第一個真客戶；每步一句話，教練列與各頁都能按「結束示範」。'],
+  ['④ 假資料界線與高容錯', '每張示範卡只有一個「示範」標示、不算數量、不跳通知、不寄信；按結束示範或說出真客戶後 S.demo 清空，首頁與品牌不留假客戶／待辦／示範字。慢／失敗可先用通用示範或不用；只聽懂一部分原地標示可補；示範中途離開設定再回來有繼續／結束；拒絕麥克風可打字。'],
+  ['⑤ 真客戶不能編造事實與例句', '真客戶只出自原句；例句結果先寫好並標「實際由模型判斷」，任意輸入不建卡；真客戶商機頁空的階段／預期成交日／MEDDIC／客戶在意的事／聯絡人收成一行或收合，不攤開一排「待補」；首頁卡片待辦不顯示數量、不顯示沒說過的預設時間。'],
+  ['⑥ 品牌商機頁新順序與沿用', '沿用 progress-ask-543 商機頁元件（階段進度條、往來時間軸、可收合 MEDDIC 六格「指標／決策者／決策標準／決策流程／痛點／支持者」、預期成交日、聯絡人卡），七段依序：名稱 → 階段與預期成交日 → 待辦 → 往來 → MEDDIC → 客戶在意的事 → 聯絡人；沒有推進清單、競爭與英文欄位；底部導覽改實色不讓內容透出。'],
+  ['文字斷句與空格', '開頭句用語意斷行（三行各自完整）；全稿中文用 Intl.Segmenter＋詞語保護切成不可拆字塊（.w）配合 text-wrap: pretty／balance，並由 check-mock 檢查中英數字空格一致；360／412 寬、100%／130% 實測不溢出、不把詞拆開、不在行尾留一兩字。'],
+  ['DESIGN §0／§1／§5／§6 與按鈕去重', '零思考：第一頁只給一個最醒目重點（實心紅一次用說的講完）；零焦慮：讀取中原地狀態、骨架無 shimmer、錄音計時與收音揭露（不顯示逐字稿）、失敗可重試；高容錯：好了，開始保留內容、可結束示範、可改摘要、可復原權限。所有狀態按鈕結果不重複（check-mock 逐狀態檢查）；48dp 觸控目標；動效只動 transform／opacity，減少動態降為 150ms 淡入且波形／Missy 靜止；間距與字級用 DESIGN token。']
 ];
 
 function paintShell() {
@@ -2595,6 +2752,7 @@ function paintShell() {
   if (segK) segK.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
   const chk = $('chkRm');
   if (chk) chk.checked = S.rm;
+  paintPresetTools();
   const rail = $('flowRail');
   if (rail) {
     const stage = STAGE_OF(S.id);
@@ -2623,7 +2781,7 @@ function paintShell() {
       const demo = makeDemo(pid, false, profileOfPersona(p));
       return `<button class="compare-col ${pid === S.persona ? 'on' : ''}" data-persona="${pid}" aria-pressed="${pid === S.persona}">
         <h4>${esc(p.name)} · ${esc(p.role)}</h4>
-        <div><span class="k">一頁問卷（可填／可跳過）</span><span class="v">公司 ${esc(p.company)}・${esc(p.sells)}・最常追 ${esc(p.target)}；公司資料 ${esc(p.site)}</span></div>
+        <div><span class="k">一頁問卷</span><span class="v">公司 ${esc(p.company)}・${esc(p.sells)}・哪種客戶最適合你們：${esc(p.target)}；公司資料 ${esc(p.site)}</span></div>
         <div><span class="k">四組範例公司（示意用）</span><span class="v">小滿開店（網路商店軟體）／霽雲算力（GPU 租賃）／康禾生技（保健食品賣藥局）／鼎廚餐飲設備（餐飲設備）；此人物對應：${esc(demo.customer)}（${esc(demo.contact)}）・${esc(demo.nextStep)}；自填別的內容時用中性示範並註明「正式版會照你填的內容產生」</span></div>
         <div><span class="k">全部跳過通用示範</span><span class="v">晨光商行（王老闆）・約時間介紹產品</span></div>
         <div><span class="k">真客戶錄音原句</span><span class="v">${esc(p.self.sentence)}</span></div>
@@ -2828,13 +2986,78 @@ function simulateNewFlow(pid, opts = {}) {
   S = prev;
   return out;
 }
-globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, SCENARIOS, simulateNewFlow, featuresFor, makeRealCard };
+function simulateSkip(pid, profile) {
+  const prev = S;
+  S = fresh(pid);
+  S.profile = cleanProfile(profile || {});
+  S.id = 'Q';
+  syncProfileFromProfileOnly();
+  S.qSkip = true;
+  const p = PEOPLE[pid] || PEOPLE.gpu;
+  S.demo = makeDemo(pid, !hasProfile(S.profile), S.profile);
+  S.demoPending = null;
+  S.selfCard = null;
+  S.id = 'Home_demo1';
+  const out = {
+    summary: summaryText(),
+    demo: JSON.parse(JSON.stringify(S.demo)),
+    html: renderState()
+  };
+  S = prev;
+  return out;
+}
+function syncProfileFromProfileOnly() {
+  // 先把問卷欄位同步成目前 profile（不碰 DOM）；給純模擬用
+  S.profile = cleanProfile(S.profile);
+}
+function auditStates(pid) {
+  const prev = S;
+  const k = prev.k, rm = prev.rm;
+  const out = STATES.map(st => {
+    S = preset(st.id, pid);
+    S.k = k; S.rm = rm;
+    return { id: st.id, html: renderState() };
+  });
+  S = prev;
+  return out;
+}
+function setViewForAudit(pid, stateId, presetParam, k) {
+  S = preset(stateId, pid);
+  S.k = k === 1.3 ? 1.3 : 1;
+  S.rm = true;
+  applyProfileParam(presetParam);
+  render();
+  return true;
+}
+globalThis.__MOCK__ = { PEOPLE, DEFAULT_TIME, SCENARIOS, simulateNewFlow, simulateSkip, auditStates, setView: setViewForAudit, featuresFor, makeRealCard };
 
 /* ==========================================================================
    事件與啟動
    ========================================================================== */
 if (typeof document !== 'undefined') {
 screenEl = $('screen');
+function applyProfileParam(presetParam) {
+  let profParam = null;
+  if (presetParam === 'custom') profParam = { company: '阿明裝修', sells: '裝修', target: '老屋屋主' };
+  else if (presetParam && SCENARIO_BY_ID[presetParam]) profParam = SCENARIO_BY_ID[presetParam].profile;
+  if (!profParam) return;
+  S.profile = { ...profParam };
+  if (['Home_demo1', 'Home_demo2', 'Demo_resume', 'Demo_slow', 'Demo_fail', 'Brands_demo', 'Deal_demo'].includes(S.id)) {
+    S.demo = makeDemo(S.persona, false, S.profile);
+    if (S.id === 'Home_demo2' || S.id === 'Demo_resume') { S.demo.todoAdded = true; S.demo.step = 2; }
+    if (S.id === 'Demo_resume') S.demo.paused = true;
+    if (S.id === 'Brands_demo') S.demo.step = 3;
+    if (S.id === 'Deal_demo') S.demo.step = 4;
+    if (S.id === 'Demo_slow') { S.demo = null; S.demoPending = 'slow'; }
+    if (S.id === 'Demo_fail') { S.demo = null; S.demoPending = 'fail'; }
+  }
+  if (['Home_real', 'Brands', 'Deal_real', 'Notif_perm'].includes(S.id)) {
+    const ex = examplesForProfile(S.profile)[0];
+    S.selfCard = cardFromExample(ex, 'typed', ex.text);
+    if (S.id === 'Home_real') S.notif = 'unknown';
+  }
+  if (S.id === 'Home_edit') S.editDraft = { ...S.profile };
+}
 const mobileToolsBtn = $('mobileToolsBtn');
 const mobileToolsPanel = $('mobileToolsPanel');
 const mobileToolsScrim = $('mobileToolsScrim');
@@ -2846,6 +3069,23 @@ function setMobileToolsOpen(open) {
 mobileToolsBtn?.addEventListener('click', () => setMobileToolsOpen(!!mobileToolsPanel?.hidden));
 mobileToolsScrim?.addEventListener('click', () => setMobileToolsOpen(false));
 $('mobileToolsClose')?.addEventListener('click', () => setMobileToolsOpen(false));
+function applyPresetTool(id) {
+  const sc = SCENARIO_BY_ID[id];
+  if (!sc) return;
+  const k = S.k, rm = S.rm, pid = S.persona;
+  S = preset('Q', pid);
+  S.k = k; S.rm = rm;
+  S.profile = { ...sc.profile };
+  render();
+}
+$('presetSeg')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-preset-tool]');
+  if (b) applyPresetTool(b.dataset.presetTool);
+});
+$('mobilePresetSeg')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-preset-tool]');
+  if (b) { applyPresetTool(b.dataset.presetTool); setMobileToolsOpen(false); }
+});
 $('mobilePersonaSeg')?.addEventListener('click', (e) => {
   const b = e.target.closest('[data-persona]');
   if (b) { switchPersona(b.dataset.persona); setMobileToolsOpen(false); }
@@ -2866,8 +3106,12 @@ screenEl.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset && el.dataset.qfield) {
     S.profile[el.dataset.qfield] = el.value;
+    if (el.dataset.qfield === 'target') {
+      const hint = $('qTargetHint');
+      if (hint) hint.hidden = !!el.value.trim();
+    }
     refreshQOptions();
-    refreshPresetState();
+    paintPresetTools();
     return;
   }
   if (el.dataset && el.dataset.editfield) { if (!S.editDraft) S.editDraft = { ...S.profile }; S.editDraft[el.dataset.editfield] = el.value; return; }
@@ -2908,6 +3152,7 @@ $('personaCompare')?.addEventListener('click', (e) => {
   if (params.has('k')) S.k = params.get('k') === '1.3' ? 1.3 : 1;
   if (params.has('rm')) S.rm = params.get('rm') === '1';
   if (S.k !== 1.3) S.k = 1;
+  applyProfileParam(params.get('preset'));
   render();
 })();
 }

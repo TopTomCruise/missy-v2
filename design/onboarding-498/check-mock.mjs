@@ -8,11 +8,14 @@
 // 6) 真客戶例句與任意輸入：例句結果先寫好、標「實際由模型判斷」、不能出現叫「待補」的客戶、沒聽出客戶名另畫只問「是哪一家」
 // 7) 商機頁沿用階段進度條、往來時間軸、可收合 MEDDIC 六格（指標／決策者／決策標準／決策流程／痛點／支持者），沒有競爭與英文欄位
 // 8) 中文與英文、數字之間的空格一致
+// 9) 第一頁：開頭句語意斷行、沒有範例公司（四組只在工具）、一次用說的講完是唯一實心紅重點鈕、只留先跳過且先跳過保留已填內容、同一頁沒有兩顆結果相同的按鈕、文案改為「哪種客戶最適合你們」
 // 用法：node design/onboarding-498/check-mock.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(here, 'index.html'), 'utf8');
@@ -119,6 +122,64 @@ function demoCardsLabeled(scenario, label, htmlStr) {
   }
 }
 const hex = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function attrsOf(tag) {
+  const out = {};
+  for (const m of String(tag).matchAll(/data-([a-z0-9-]+)="([^"]*)"/gi)) out['data-' + m[1].toLowerCase()] = m[2];
+  for (const m of String(tag).matchAll(/class="([^"]*)"/gi)) out['class'] = m[1];
+  return out;
+}
+function buttonResultKey(act, attrs, stateId) {
+  const msg = attrs['data-msg'] || '';
+  if (act === 'toast') return 'toast:' + msg;
+  if (act === 'startUsing' || act === 'skipAll' || act === 'doneQ') return 'start-demo';
+  if (act === 'navBrands' || act === 'backToBrands') {
+    if (stateId === 'Deal_demo' || stateId === 'Deal_real') return 'brands-back';
+    if (stateId === 'Brands' || stateId === 'Brands_demo') return 'brands-current';
+    return 'brands-view';
+  }
+  if (act === 'navHome') {
+    if (stateId === 'Demo_resume') return 'resume-demo';
+    if (stateId === 'Demo_slow' || stateId === 'Demo_fail') return 'home-empty';
+    if (stateId === 'Home_demo1' || stateId === 'Home_demo2' || stateId === 'Home_empty' || stateId === 'Home_real') return 'home-current';
+    return 'home-view';
+  }
+  if (act === 'resumeDemo') return 'resume-demo';
+  if (act === 'endDemo' && (stateId === 'Demo_slow' || stateId === 'Demo_fail')) return 'home-empty';
+  if (act === 'navMissy') return 'capture';
+  if (act === 'doFeature' && attrs['data-id'] === 'record') return 'capture';
+  if (['useExample', 'pickFile', 'pickTarget', 'recordField', 'doFeature', 'meddicCell', 'pickPreset'].includes(act)) {
+    return act + ':' + (attrs['data-id'] || attrs['data-file'] || attrs['data-val'] || attrs['data-field'] || attrs['data-key'] || '');
+  }
+  return act;
+}
+function auditDuplicateButtons(scenario, label, htmlStr, stateId) {
+  const html = String(htmlStr || '');
+  const navRanges = [...html.matchAll(/<nav\b[\s\S]*?<\/nav>/g)].map(n => [n.index, n.index + n[0].length]);
+  const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
+  const seen = new Map();
+  for (const b of buttons) {
+    const attrs = attrsOf(b[1]);
+    const act = attrs['data-act'] || '';
+    if (!act) continue;
+    const key = buttonResultKey(act, attrs, stateId);
+    const text = stripHtml(b[2]).slice(0, 28);
+    const nav = navRanges.some(([s, e]) => b.index >= s && b.index < e);
+    if (seen.has(key)) {
+      const prev = seen.get(key);
+      if (prev.nav || nav) continue;
+      fail(scenario, label, `同一頁有兩顆按鈕結果相同（${key}）：「${prev.text}」與「${text}」（${act}）`);
+    } else seen.set(key, { text, nav });
+  }
+}
+function auditStatesAll(scenario) {
+  if (typeof MOCK.auditStates !== 'function') { fail(scenario, '按鈕檢查', 'index.html 沒有暴露 auditStates'); return; }
+  for (const pid of ['gpu', 'food']) {
+    const states = MOCK.auditStates(pid) || [];
+    if (!states.length) fail(scenario, '按鈕檢查', 'auditStates 沒有回傳狀態');
+    for (const st of states) auditDuplicateButtons(scenario, `狀態 ${st.id}`, st.html, st.id);
+  }
+}
 
 const simulate = MOCK.simulateNewFlow;
 if (typeof simulate !== 'function') {
@@ -291,8 +352,10 @@ for (const pid of ['gpu', 'food']) {
           }
         }
       }
-      // 整組文字空格一致
-      checkSpacing(scenario, '示範＋問卷＋例句', stripHtml(flow.questionnaireFilledHtml) + ' ' + combined + ' ' + stripHtml(flow.recordingHtml));
+      // 整組文字空格一致＋不出現舊文案
+      const allText = stripHtml(flow.questionnaireFilledHtml) + ' ' + combined + ' ' + stripHtml(flow.recordingHtml);
+      checkSpacing(scenario, '示範＋問卷＋例句', allText);
+      if (allText.includes('最常追') || allText.includes('哪一類客戶')) fail(scenario, '文案一致', '還有「最常追／哪一類客戶」舊文案');
       // 結束示範要清空
       const afterEndText = stripHtml(stripSummary(flow.afterEndHomeHtml)) + ' ' + stripHtml(flow.afterEndBrandsHtml);
       if (/data-demo="1"/.test(String(flow.afterEndHomeHtml) + String(flow.afterEndBrandsHtml))) fail(scenario, '結束示範', '結束示範後還有示範卡');
@@ -337,7 +400,7 @@ for (const pid of ['gpu', 'food']) {
       if (!stripHtml(htmlStr || '').includes(note)) fail(scenario, lbl, `沒有註明「${note}」`);
     }
     if (/data-act="pickTarget"/.test(flow.questionnaireFilledHtml || '')) fail(scenario, '客戶類型選項', '自填內容時不應出現客戶類型選項');
-    if (!flat(flow.questionnaireFilledHtml || '').includes(flat('直接打字或按麥克風說'))) fail(scenario, '客戶類型選項', '沒有提示直接打字或按麥克風說');
+    if (!flow.questionnaireFilledHtml || !flow.questionnaireFilledHtml.includes('q-target-hint')) fail(scenario, '客戶類型選項', '缺少「誰最有機會買單，隨便打字或錄音」提示');
     checkSpacing(scenario, '自填中性畫面', stripHtml(flow.demoHome1Html) + ' ' + stripHtml(flow.demoDealHtml) + ' ' + stripHtml(flow.captureHtml));
     demoCardsLabeled(scenario, '首頁示範 1/4', flow.demoHome1Html);
     demoCardsLabeled(scenario, '商機示範 4/4', flow.demoDealHtml);
@@ -351,16 +414,29 @@ for (const pid of ['gpu', 'food']) {
     try { emptyFlow = simulate(pid, {}); } catch (e) { fail(scenario, '模擬', e.message); }
     const qHtml = emptyFlow?.questionnaireHtml || '';
     const qText = stripHtml(qHtml);
-    for (const need of ['公司', '賣什麼', '最常追哪類客戶', '公司資料', '開始使用', '先跳過', '一次用說的講完', '示意用']) {
+    for (const need of ['公司', '賣什麼', '哪種客戶最適合你們', '公司資料', '好了，開始', '一次用說的講完']) {
       if (!qText.includes(need)) fail(scenario, '一頁填完', `缺少「${need}」`);
     }
+    if (!flat(stripHtml(qHtml)).includes(flat('誰最有機會買單，隨便打字或錄音')) || !qHtml.includes('q-target-hint')) fail(scenario, '一頁填完', '客戶欄位提示不是完整可見的「誰最有機會買單，隨便打字或錄音」');
+    if (qText.includes('最常追') || qText.includes('哪一類客戶') || qText.includes('開始使用') || qText.includes('先跳過')) fail(scenario, '一頁填完', '舊文案（最常追／哪一類客戶／開始使用／先跳過）還在');
     if ((qHtml.match(/<input/g) || []).length < 4) fail(scenario, '一頁填完', '欄位沒有並排在同一頁');
-    if ((qHtml.match(/data-act="pickPreset"/g) || []).length !== 4) fail(scenario, '一頁填完', `問卷上方要有 4 組範例公司按鈕，現在 ${(qHtml.match(/data-act="pickPreset"/g) || []).length} 組`);
+    if (/data-act="pickPreset"|preset-box|preset-btn/.test(qHtml) || qText.includes('範例公司') || qText.includes('示意用')) fail(scenario, '範例公司', '畫面上還出現範例公司區塊');
+    if (/data-act="startUsing"|data-act="skipAll"/.test(qHtml) || qText.includes('開始使用') || qText.includes('先跳過')) fail(scenario, '離開按鈕', '畫面上還有「開始使用」或「先跳過」');
+    const redBtns = (qHtml.match(/class="pill rec[^"]*"/g) || []).length;
+    if (redBtns !== 1) fail(scenario, '紅主鈕', `問卷要有且只有 1 顆實心紅按鈕，現在 ${redBtns} 顆`);
+    if (!/<button[^>]*class="pill rec[^"]*"[^>]*data-act="recordAll"|<button[^>]*data-act="recordAll"[^>]*class="pill rec/.test(qHtml)) fail(scenario, '紅主鈕', '「一次用說的講完」不是實心紅按鈕');
+    if (!/<button[^>]*data-act="doneQ"[^>]*>好了，開始<\/button>/.test(qHtml)) fail(scenario, '離開按鈕', '底部沒有固定文字「好了，開始」');
+    if (qHtml.indexOf('data-act="recordAll"') > qHtml.indexOf('class="q-card"')) fail(scenario, '紅主鈕', '「一次用說的講完」沒有排在表單前面');
+    if (!/class="[^"]*\bq-intro\b/.test(qHtml) || (qHtml.match(/class="lb"/g) || []).length < 3) fail(scenario, '開頭斷句', '開頭句沒有用語意斷行樣式');
+    if (!flat(qText).includes(flat('先填一下你的公司資料。每一題都能用說的或打字，沒填也能開始。'))) fail(scenario, '開頭斷句', '開頭句文字不完整');
+    if (!/text-wrap:\s*pretty/.test(html)) fail(scenario, '中文斷句', '沒有 text-wrap: pretty 全域設定');
+    if (!html.includes('Intl.Segmenter')) fail(scenario, '中文斷句', '沒有用 Segmenter 做中文詞界斷點');
+    if ((html.match(/data-preset-tool=/g) || []).length < 4) fail(scenario, '工具範例', '四組範例公司沒有移到工具面板');
     if (/data-act="pickTarget"/.test(qHtml)) fail(scenario, '一頁填完', '還沒選範例或填賣什麼就出現客戶選項');
     for (const bad of ['AI 新創團隊', '大學實驗室', '遊戲公司', '連鎖餐飲', '中央廚房', '加盟主']) {
       if (qText.includes(bad)) fail(scenario, '一頁填完', `還沒填賣什麼就出現人物選項「${bad}」`);
     }
-    if (!flat(qText).includes(flat('直接打字或按麥克風說'))) fail(scenario, '一頁填完', '空問卷沒有提示直接打字或按麥克風說');
+    if (!flat(qText).includes(flat('誰最有機會買單，隨便打字或錄音'))) fail(scenario, '一頁填完', '空問卷沒有完整提示「誰最有機會買單，隨便打字或錄音」');
     for (const bad of ['不擋其他題', '不擋開始使用', '不擋']) if (qText.includes(bad)) fail(scenario, '一頁填完', `工程師說法「${bad}」還在`);
     if (!stripHtml(emptyFlow?.partialHtml || '').includes('只聽懂一部分')) fail(scenario, '錄音只聽懂一部分', '沒有標示只聽懂一部分');
     if (!stripHtml(emptyFlow?.slowHtml || '').includes('示範')) fail(scenario, '產生示範很慢', '沒有畫慢的狀態');
@@ -430,6 +506,378 @@ for (const pid of ['gpu', 'food']) {
     }
   }
 }
+
+// ---- D2. 先跳過要保留已填內容、首頁照樣記得；四組在工具、不在畫面；全狀態文案與按鈕去重 ----
+scenarioCount++;
+{
+  const scenario = '好了，開始與範例位置';
+  if (typeof MOCK.simulateSkip !== 'function') {
+    fail(scenario, '好了，開始', 'index.html 沒有暴露 simulateSkip（無法驗證按好了，開始保留內容）');
+  } else {
+    const custom = { company: '阿明裝修', sells: '裝修', target: '老屋屋主' };
+    for (const pid of ['gpu', 'food']) {
+      const out = MOCK.simulateSkip(pid, custom);
+      const summary = stripHtml(out.summary || '');
+      for (const w of Object.values(custom)) {
+        if (!flat(summary).includes(flat(w))) fail(scenario, '好了，開始', `按好了，開始後首頁沒有記住「${w}」`);
+      }
+      if (!stripHtml(out.html || '').includes('正式版會照你填的內容產生')) fail(scenario, '好了，開始', '自填內容按好了，開始後沒有中性示範註記');
+      if ((out.demo && out.demo.nextStep) !== '約時間介紹產品') fail(scenario, '好了，開始', '自填內容按好了，開始後示範被拼字');
+    }
+    const sc0 = Array.isArray(SCENARIOS) && SCENARIOS[0];
+    if (sc0) {
+      const out = MOCK.simulateSkip('gpu', sc0.profile);
+      if (!stripHtml(out.html || '').includes(sc0.demo.customer)) fail(scenario, '好了，開始', '選了範例後按好了，開始，示範沒有用那一組');
+      if (stripHtml(out.summary || '').includes(sc0.profile.company) === false) fail(scenario, '好了，開始', '選了範例後按好了，開始，摘要沒有記住公司');
+    }
+  }
+  if (typeof MOCK.auditStates === 'function') {
+    for (const pid of ['gpu', 'food']) {
+      for (const st of (MOCK.auditStates(pid) || [])) {
+        const t = stripHtml(st.html || '');
+        if (t.includes('最常追') || t.includes('哪一類客戶')) fail(scenario, `狀態 ${st.id}`, '畫面還有「最常追／哪一類客戶」舊文案');
+        if (t.includes('範例公司') || t.includes('示意用') || /data-act="pickPreset"|preset-btn|preset-box/.test(st.html || '')) fail(scenario, `狀態 ${st.id}`, '畫面上還出現範例公司');
+        if (t.includes('先跳過') || t.includes('開始使用')) fail(scenario, `狀態 ${st.id}`, '畫面還有「先跳過／開始使用」');
+      }
+    }
+  }
+  // 首頁摘要、修改面板、錄音提示都要用新說法
+  let qflow;
+  try { qflow = simulate('gpu', { profile: { company: '康禾生技', sells: '賣保健食品給藥局', target: '連鎖藥局' } }); } catch (e) { fail(scenario, '模擬', e.message); }
+  if (qflow) {
+    if (!flat(qflow.demoHome1Html).includes(flat('最適合你們的客戶是'))) fail(scenario, '首頁摘要', '摘要沒有改成「最適合你們的客戶是…」的意思');
+    if (stripHtml(qflow.demoHome1Html).includes('最常追')) fail(scenario, '首頁摘要', '摘要還有「最常追」');
+  }
+  if (typeof MOCK.auditStates === 'function') {
+    const states = MOCK.auditStates('gpu');
+    const edit = states.find(x => x.id === 'Home_edit');
+    if (edit && !flat(stripHtml(edit.html)).includes(flat('哪種客戶最適合你們'))) fail(scenario, '修改面板', '修改面板欄位名沒有改');
+    const rec = states.find(x => x.id === 'Q_recording');
+    if (rec && !flat(stripHtml(rec.html)).includes(flat('哪種客戶最適合你們'))) fail(scenario, '錄音提示', '錄音提示沒有改成「哪種客戶最適合你們」');
+  }
+  auditStatesAll(scenario);
+  // 結束示範後空的品牌頁也檢查按鈕重複
+  try {
+    const emptyFlow = simulate('gpu', { skip: true });
+    auditDuplicateButtons(scenario, '空品牌頁', emptyFlow.afterEndBrandsHtml, 'Brands');
+    auditDuplicateButtons(scenario, '自填首頁', simulate('gpu', { profile: { company: '阿明裝修', sells: '裝修', target: '老屋屋主' } }).demoHome1Html, 'Home_demo1');
+  } catch (e) { fail(scenario, '模擬', e.message); }
+}
+
+// ---- D3. 斷句檢查：用無頭 Chromium 在四種設定實際量每一行（四組範例＋一組自填、全部 30 狀態＋MEDDIC 展開） ----
+const LINE_STATES = [
+  'Q','Q_partial','Q_url_reading','Q_url_slow','Q_url_fail','Q_file','Q_file_reading','Q_file_fail','Q_recording','Mic_perm','Mic_denied',
+  'Home_demo1','Home_demo2','Brands_demo','Deal_demo','Demo_slow','Demo_fail','Demo_resume','Home_empty','Home_edit','Home_real','Brands','Deal_real',
+  'Capture','Capture_ask','Capture_recording','Notif_perm','Settings','Startup','Startup_failed'
+];
+const LINE_SETTINGS = [
+  { w: 412, h: 915, k: 1 }, { w: 360, h: 740, k: 1 },
+  { w: 412, h: 915, k: 1.3 }, { w: 360, h: 740, k: 1.3 }
+];
+const LINE_PROFILES = ['shop', 'gpu', 'supp', 'food', 'custom'];
+const TRACKED_TERMS = (() => {
+  const dyn = [];
+  for (const p of Object.values(PEOPLE)) {
+    dyn.push(p.company, p.name, p.fullName, p.self && p.self.customer, p.example && p.example.customer, ...(p.q2Options || []));
+  }
+  for (const sc of (Array.isArray(SCENARIOS) ? SCENARIOS : [])) {
+    dyn.push(sc.profile.company, sc.profile.target, sc.demo.customer, sc.demo.contact, ...sc.targetOptions);
+    for (const ex of sc.examples) dyn.push(ex.card.customer, ex.card.contact);
+  }
+  const manual = [
+    '指標','決策者','決策標準','決策流程','痛點','支持者','客戶在意的事','階段與預期成交日',
+    '網路商店','會員 App','試用後台','試用成果','保健食品','試吃組','連鎖藥局','社區藥局','連鎖餐飲','中央廚房','商用廚房',
+    '測試機','測試方案','GPU 伺服器','GPU 測試機','H100','A100','試用機','烤箱','排煙','開幕日','開幕前','陳列位置','進貨價',
+    '一次用說的講完','好了，開始','哪種客戶最適合你們','誰最有機會買單','隨便打字或錄音','先填一下','每一題','沒填也能開始',
+    '禾日商行','青禾工作室','周經理','李小姐','晨光商行','王老闆','阿明裝修','老屋屋主'
+  ];
+  const terms = [...new Set([...manual, ...dyn].map(x => String(x || '').trim()).filter(Boolean))]
+    .filter(t => t.length <= 10 && !/[。！？]/.test(t))
+    .sort((a, b) => b.length - a.length)
+    .map(t => t.split(/\s+/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'));
+  const patterns = [
+    '\\d+(?:\\.\\d+)?\\s*(?:張|天|小時|個|家|次|月|週|元|台|份|人|%|％|卡|MB|KB|GB|日|年|分鐘|秒)',
+    '(?:今天|明天|明早|明晚|後天|下週[一二三四五六日天]|這週[一二三四五六日天]|週[一二三四五六日天]|下下週[一二三四五六日天]|(?:這個|下個)?月底(?:前)?|開幕前|開幕日|\\d{1,2}月\\d{1,2}日)',
+    '(?:今天|明天|明早|明晚|後天)?\\s*\\d{1,2}[:：]\\d{2}'
+  ];
+  return new RegExp([...terms, ...patterns].join('|'), 'g');
+})();
+const LINE_PUNCT = /^[，。、；：！？）」』】》〉%％,.;:!?]/;
+const SEG_ZH = new Intl.Segmenter('zh-Hant', { granularity: 'word' });
+
+function pageMeasureFn() {
+  const screen = document.querySelector('#screen');
+  const errors = [];
+  if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('頁面橫向溢出');
+  if (screen.scrollWidth > screen.clientWidth + 5) errors.push('App 畫面橫向溢出');
+  for (const el of screen.querySelectorAll('input, textarea, select, button')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && (r.right > innerWidth + 1.5 || r.left < -1.5)) {
+      errors.push('控制項超出畫面：' + (el.id || el.className || el.tagName));
+    }
+  }
+  const ownerOf = el => {
+    let cur = el;
+    while (cur && cur.parentElement) {
+      if (cur.matches && cur.matches('.w,.nw,.cl,.hint-clause,.file-part')) { cur = cur.parentElement; continue; }
+      const cs = getComputedStyle(cur);
+      if (!['inline', 'contents'].includes(cs.display)) return cur;
+      cur = cur.parentElement;
+    }
+    return el;
+  };
+  const ownerMap = new Map();
+  const walker = document.createTreeWalker(screen, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const val = node.nodeValue;
+    if (!val || !val.trim()) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if (parent.closest('svg, .sr-only, .ghost-word, .sbar, .rec-timer')) continue;
+    const cs = getComputedStyle(parent);
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    const owner = ownerOf(parent);
+    if (!owner) continue;
+    const range = document.createRange();
+    for (let i = 0; i < val.length; i++) {
+      const ch = val[i];
+      if (/\s/.test(ch)) continue;
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      const rects = range.getClientRects();
+      if (!rects.length) continue;
+      const r = rects[0];
+      if (r.width === 0 && r.height === 0) continue;
+      let data = ownerMap.get(owner);
+      if (!data) { data = { chars: [] }; ownerMap.set(owner, data); }
+      data.chars.push({ ch, top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height });
+    }
+  }
+  const items = [];
+  for (const [owner, data] of ownerMap) {
+    const chars = data.chars;
+    if (!chars.length) continue;
+    const or = owner.getBoundingClientRect();
+    for (const c of chars) {
+      if (c.right > innerWidth + 1.5 || c.left < -1.5) {
+        errors.push(`文字超出畫面：「${c.ch}」`);
+        break;
+      }
+      if ((or.width > 0 || or.height > 0) && (c.right > or.right + 2.5 || c.left < or.left - 2.5)) {
+        errors.push(`文字被容器裁切：「${c.ch}」於 ${String(owner.className || owner.tagName).slice(0, 28)}`);
+        break;
+      }
+    }
+    chars.sort((a, b) => (a.top - b.top) || (a.left - b.left));
+    const rows = [];
+    for (const c of chars) {
+      const cy = (c.top + c.bottom) / 2;
+      let row = rows.find(r => Math.abs(r.cy - cy) < Math.max(4, c.h * 0.42));
+      if (!row) { row = { cy, chars: [], n: 0 }; rows.push(row); }
+      row.chars.push(c);
+      row.n += 1;
+      row.cy = (row.cy * (row.n - 1) + cy) / row.n;
+    }
+    rows.sort((a, b) => a.cy - b.cy);
+    const lines = rows.map(r => {
+      r.chars.sort((a, b) => a.left - b.left);
+      return r.chars.map(c => c.ch).join('');
+    }).filter(Boolean);
+    if (lines.length > 1) {
+      const cls = (owner.className && String(owner.className).slice(0, 36)) || owner.tagName;
+      items.push({ cls, lines });
+    }
+  }
+  for (const el of screen.querySelectorAll('.w, .nw, .lb')) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || el.closest('[hidden]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = [...range.getClientRects()].filter(x => x.width > 0 && x.height > 0);
+    if (new Set(rects.map(x => Math.round(x.top))).size > 1) {
+      errors.push(`詞被拆到兩行：「${el.textContent}」`);
+    }
+  }
+  return { errors, items };
+}
+
+function lineItemIssues(item) {
+  const issues = [];
+  for (const line of item.lines) {
+    if (LINE_PUNCT.test(line)) issues.push(`標點落在行首「${line.slice(0, 8)}」`);
+  }
+  const full = item.lines.join('');
+  const bounds = [];
+  let acc = 0;
+  for (let i = 0; i < item.lines.length - 1; i++) { acc += item.lines[i].length; bounds.push(acc); }
+  for (const m of full.matchAll(TRACKED_TERMS)) {
+    const start = m.index, end = start + m[0].length;
+    if (bounds.some(b => start < b && b < end)) {
+      issues.push(`拆到詞／數量／名稱「${m[0]}」`);
+      if (issues.length >= 3) break;
+    }
+  }
+  if (issues.length < 3) {
+    for (const seg of SEG_ZH.segment(full)) {
+      const tok = seg.segment;
+      if (tok.length < 2 || /^\s+$/.test(tok) || !/[\u4e00-\u9fffA-Za-z0-9]/.test(tok)) continue;
+      const start = seg.index, end = start + tok.length;
+      if (bounds.some(b => start < b && b < end)) {
+        issues.push(`拆到詞「${tok}」`);
+        if (issues.length >= 3) break;
+      }
+    }
+  }
+  if (item.lines.length > 1) {
+    const last = item.lines[item.lines.length - 1].replace(/[，。、；：！？）」』】》〉]/g, '');
+    if (last.length <= 2 && /[\u4e00-\u9fff]/.test(last)) issues.push(`行尾剩一兩個字「${last}」`);
+  }
+  return [...new Set(issues)];
+}
+
+function findChrome() {
+  for (const p of [process.env.CHROME_PATH, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable']) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+async function runLineBreakCheck() {
+  const scenario = '斷句檢查（412×915／360×740 × 100%／130%）';
+  scenarioCount++;
+  const chrome = findChrome();
+  if (!chrome) { fail(scenario, '瀏覽器', '找不到 Chromium，無法實際量斷行'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'onb498-'));
+  const proc = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${dir}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  let wsUrl = null;
+  proc.stderr.on('data', d => {
+    stderr += d.toString();
+    const m = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+    if (m && !wsUrl) wsUrl = m[1];
+  });
+  const cleanup = () => { try { proc.kill(); } catch {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} };
+  try {
+    await new Promise((resolve, reject) => {
+      const t = setInterval(() => { if (wsUrl) { clearInterval(t); resolve(); } }, 20);
+      setTimeout(() => { clearInterval(t); reject(new Error('Chromium 啟動逾時：' + stderr.slice(0, 200))); }, 15000);
+    });
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', reject); });
+    let msgId = 0;
+    const pending = new Map();
+    const waiters = new Map();
+    ws.addEventListener('message', ev => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+        else resolve(msg.result);
+        return;
+      }
+      if (msg.method && waiters.has(msg.method)) {
+        for (const fn of waiters.get(msg.method)) fn(msg.params);
+        waiters.delete(msg.method);
+      }
+    });
+    const send = (method, params = {}, sessionId) => {
+      const id = ++msgId;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      });
+    };
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    await send('Page.enable', {}, sessionId);
+    await send('Runtime.enable', {}, sessionId);
+    await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 1, mobile: true }, sessionId);
+    const url = pathToFileURL(path.join(here, 'index.html')).href + '?shot=1&rm=1&s=Q&persona=gpu&k=1';
+    const load = () => new Promise((resolve, reject) => {
+      const list = waiters.get('Page.loadEventFired') || new Set();
+      const done = () => { clearTimeout(t); resolve(); };
+      list.add(done);
+      waiters.set('Page.loadEventFired', list);
+      const t = setTimeout(() => reject(new Error('頁面載入逾時')), 15000);
+    });
+    const loaded = load();
+    await send('Page.navigate', { url }, sessionId);
+    await loaded;
+    const evalExpr = async expr => {
+      const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sessionId);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || 'Runtime evaluate 失敗');
+      return r.result && r.result.value;
+    };
+    const hasSetView = await evalExpr('typeof window.__MOCK__ === "object" && typeof window.__MOCK__.setView === "function"');
+    const measureStr = `(${pageMeasureFn.toString()})()`;
+    let pagesChecked = 0;
+    if (hasSetView) {
+      for (const preset of LINE_PROFILES) {
+        for (const st of LINE_SETTINGS) {
+          await send('Emulation.setDeviceMetricsOverride', { width: st.w, height: st.h, deviceScaleFactor: 1, mobile: true }, sessionId);
+          for (const sid of LINE_STATES) {
+            await evalExpr(`window.__MOCK__.setView('gpu', ${JSON.stringify(sid)}, ${JSON.stringify(preset)}, ${st.k}); true`);
+            let res = await evalExpr(measureStr);
+            pagesChecked++;
+            let problems = [...res.errors];
+            for (const item of res.items) {
+              const issues = lineItemIssues(item);
+              if (issues.length) problems.push(`${item.cls}：${issues.join('; ')}（${item.lines.map(l => l.slice(0, 18)).join('｜')}）`);
+            }
+            if (problems.length) fail(scenario, `${preset} ${st.w}×${st.h} ${Math.round(st.k * 100)}% ${sid}`, problems.slice(0, 3).join(' / '));
+            if (sid === 'Deal_demo' || sid === 'Deal_real') {
+              await evalExpr(`(() => { const b = document.querySelector('#screen [data-act="toggleMeddic"]'); if (b) b.click(); return true; })()`);
+              res = await evalExpr(measureStr);
+              pagesChecked++;
+              problems = [...res.errors];
+              for (const item of res.items) {
+                const issues = lineItemIssues(item);
+                if (issues.length) problems.push(`${item.cls}：${issues.join('; ')}`);
+              }
+              if (problems.length) fail(scenario, `${preset} ${st.w}×${st.h} ${Math.round(st.k * 100)}% ${sid} MEDDIC 展開`, problems.slice(0, 3).join(' / '));
+            }
+          }
+        }
+      }
+    } else {
+      // 舊版沒有 setView：用網址實際載入關鍵狀態，至少量到四種設定的真實斷行
+      const keyStates = ['Q','Q_url_reading','Home_demo1','Home_demo2','Brands_demo','Deal_demo','Home_real','Deal_real','Capture','Q_file'];
+      for (const st of LINE_SETTINGS) {
+        await send('Emulation.setDeviceMetricsOverride', { width: st.w, height: st.h, deviceScaleFactor: 1, mobile: true }, sessionId);
+        for (const sid of keyStates) {
+          const navUrl = pathToFileURL(path.join(here, 'index.html')).href + `?shot=1&rm=1&s=${sid}&persona=gpu&k=${st.k}`;
+          const loaded2 = new Promise((resolve, reject) => {
+            const list = waiters.get('Page.loadEventFired') || new Set();
+            const done = () => { clearTimeout(t2); resolve(); };
+            list.add(done);
+            waiters.set('Page.loadEventFired', list);
+            const t2 = setTimeout(() => reject(new Error('頁面載入逾時')), 15000);
+          });
+          await send('Page.navigate', { url: navUrl }, sessionId);
+          await loaded2;
+          const res = await evalExpr(measureStr);
+          pagesChecked++;
+          const problems = [...res.errors];
+          for (const item of res.items) {
+            const issues = lineItemIssues(item);
+            if (issues.length) problems.push(`${item.cls}：${issues.join('; ')}`);
+          }
+          if (problems.length) fail(scenario, `舊版 ${st.w}×${st.h} ${Math.round(st.k * 100)}% ${sid}`, problems.slice(0, 2).join(' / '));
+        }
+      }
+    }
+    ws.close();
+    if (process.env.CHECK_MOCK_VERBOSE) console.log(`斷句量測頁面數：${pagesChecked}`);
+    if (!pagesChecked) fail(scenario, '量測', '沒有量到任何頁面');
+  } catch (e) {
+    fail(scenario, '瀏覽器量測', e.message);
+  } finally {
+    cleanup();
+  }
+}
+await runLineBreakCheck();
 
 // ---- E. 樣式與重複標示規則 ----
 scenarioCount++;
