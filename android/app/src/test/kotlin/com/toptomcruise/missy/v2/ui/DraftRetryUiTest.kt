@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -142,6 +143,39 @@ class DraftRetryUiTest : AccountSwitchTestBase() {
         // 次數歸零：這一輪失敗又回到自動重試。
         assertEquals(ListenableWorker.Result.retry(), run(app))
         compose.waitUntilAtLeastOneExists(says("逐字稿好了，正在整理"), 10_000)
+    }
+
+    /** 票 #552：略過一段之後整理失敗，逐字稿沒有「全部轉完」，上下曾經各出一顆看逐字稿。 */
+    @Test
+    fun `略過一段後整理失敗，看逐字稿只有一顆而且打得開`() {
+        val app = launchApp()
+        app.signIn(workspace)
+        meetingReadyToDraft(app)
+        app.currentAccount().vault.saveSegment(
+            Recording_segment(
+                recording_id = recordingId,
+                idx = 1,
+                start_ms = 3_600_000,
+                end_ms = 3_700_000,
+                file_path = "unused",
+                local_digest = "sha256:skipped",
+                state = ProcessingCoordinator.PHASE_SKIPPED,
+                attempts = 3,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+        cloud(workspace).draftFailure = cloudFailure
+        repeat(3) { run(app) }
+
+        show(app)
+        compose.waitUntilAtLeastOneExists(says("摘要還沒整理出來"), 10_000)
+        compose.waitUntilAtLeastOneExists(says("看逐字稿") and hasClickAction(), 10_000)
+        compose.onAllNodes(says("看已轉好的逐字稿") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(says("看逐字稿") and hasClickAction()).assertCountEquals(1)
+        compose.onNode(says("看逐字稿") and hasClickAction()).performClick()
+        compose.waitUntilAtLeastOneExists(says("我們先用POS。"), 10_000)
     }
 
     @Test

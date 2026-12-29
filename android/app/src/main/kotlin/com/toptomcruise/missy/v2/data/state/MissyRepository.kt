@@ -213,7 +213,7 @@ class MissyRepository(
     internal val editor: DraftEditor,
     private val processor: ProcessingCoordinator,
     internal val clock: Clock,
-    private val appContext: Context,
+    internal val appContext: Context,
     internal val connectivity: NetworkMonitor,
     /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
     val workspaceId: String,
@@ -1335,6 +1335,8 @@ class MissyRepository(
             if (session.ended_at == null) continue
             // 票 #339：略過中的不排；按了「這是業務通話」的照排。
             if (vault.callSkips.isHeld(session.recording_id)) continue
+            // 票 #547／#484：刪除記號（含 4 秒復原窗）裡的場次不得排進上傳。
+            if (vault.isRecordingDraftDeleted(session.recording_id)) continue
             val phase = vault.processing(session.recording_id)?.phase
             val unfinished = vault.segments(session.recording_id).any { it.state == ProcessingCoordinator.PHASE_LOCAL } ||
                 phase == ProcessingCoordinator.PHASE_JUDGING ||

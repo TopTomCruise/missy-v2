@@ -83,8 +83,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     .fillMaxSize()
                     .missyImeRoom()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MissySpacing.pageGutter)
-                    .padding(bottom = MissySpacing.x24),
+                    .padding(horizontal = MissySpacing.pageGutter),
             ) {
                 if (processing.meetingTitle != null) {
                     Row(
@@ -218,9 +217,9 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                 Spacer(Modifier.height(MissySpacing.x16))
                 if (!transcribed) PeekCard(ui)
                 // 上面已經有「看逐字稿」或「打開草稿」時不再放第二個入口。
-                val hasOtherEntry = cloudFailed || processing.phase == ProcessingPhases.Quota ||
-                    (processing.phase == ProcessingPhases.Ready && processing.draftId != null)
-                if (hasTranscript && !(transcribed && hasOtherEntry)) {
+                // 條件要逐項寫在 if 裡：併成一個變數，MissyDuplicateButtonAction 就看不出兩顆互斥。
+                val draftReady = processing.phase == ProcessingPhases.Ready && processing.draftId != null
+                if (hasTranscript && !cloudFailed && processing.phase != ProcessingPhases.Quota && !draftReady) {
                     SecondaryPillButton(
                         if (transcribed) "看逐字稿" else "看已轉好的逐字稿",
                         onClick = { actions.openTranscript(processing.recordingId) },
@@ -228,6 +227,8 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                         fill = true,
                     )
                 }
+                // 底部留白放在上面的 if 後面：if 當 lambda 最後一句時，lint 認不出它跟上面那幾顆互斥。
+                Spacer(Modifier.height(MissySpacing.x24))
             }
         }
     }
