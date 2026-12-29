@@ -244,6 +244,30 @@ public object ChatActionKt {
     public fun hasWatchCreate(): kotlin.Boolean {
       return _builder.hasWatchCreate()
     }
+
+    /**
+     * `.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];`
+     */
+    public var todoChangeDue: com.toptomcruise.missy.v2.ChatTodoChangeDue
+      @kotlin.jvm.JvmName("getTodoChangeDue")
+        get() = _builder.todoChangeDue
+      @kotlin.jvm.JvmName("setTodoChangeDue")
+        set(value) {
+        _builder.todoChangeDue = value
+      }
+    /**
+     * `.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];`
+     */
+    public fun clearTodoChangeDue() {
+      _builder.clearTodoChangeDue()
+    }
+    /**
+     * `.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];`
+     * @return Whether the todoChangeDue field is set.
+     */
+    public fun hasTodoChangeDue(): kotlin.Boolean {
+      return _builder.hasTodoChangeDue()
+    }
     public val fieldsCase: com.toptomcruise.missy.v2.ChatAction.FieldsCase
     @kotlin.jvm.JvmName("getFieldsCase")
       get() = _builder.getFieldsCase()
@@ -280,4 +304,7 @@ public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoAddOrNull: com.topt
 
 public val com.toptomcruise.missy.v2.ChatActionOrBuilder.watchCreateOrNull: com.toptomcruise.missy.v2.ChatWatchCreate?
   get() = if (hasWatchCreate()) getWatchCreate() else null
+
+public val com.toptomcruise.missy.v2.ChatActionOrBuilder.todoChangeDueOrNull: com.toptomcruise.missy.v2.ChatTodoChangeDue?
+  get() = if (hasTodoChangeDue()) getTodoChangeDue() else null
 

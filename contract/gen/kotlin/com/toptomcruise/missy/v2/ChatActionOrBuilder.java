@@ -150,5 +150,20 @@ public interface ChatActionOrBuilder extends
    */
   com.toptomcruise.missy.v2.ChatWatchCreateOrBuilder getWatchCreateOrBuilder();
 
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   * @return Whether the todoChangeDue field is set.
+   */
+  boolean hasTodoChangeDue();
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   * @return The todoChangeDue.
+   */
+  com.toptomcruise.missy.v2.ChatTodoChangeDue getTodoChangeDue();
+  /**
+   * <code>.missy.v2.ChatTodoChangeDue todo_change_due = 10 [json_name = "todoChangeDue"];</code>
+   */
+  com.toptomcruise.missy.v2.ChatTodoChangeDueOrBuilder getTodoChangeDueOrBuilder();
+
   com.toptomcruise.missy.v2.ChatAction.FieldsCase getFieldsCase();
 }

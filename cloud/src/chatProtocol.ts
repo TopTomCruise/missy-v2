@@ -9,7 +9,7 @@ import { MAX_CONTACT_NAME_CHARS, MAX_CONTACT_TITLE_CHARS } from "./contacts";
 import { MAX_DEAL_SHORT_NAME_CHARS, normalizeDealShortName } from "./deals";
 import { DECLINING, followedBy, withoutClaims, withoutDoneTalk, withoutNoTool, withoutUnbacked } from "./chatClaims";
 import type { ChatAsk } from "./chatOptions";
-import { dueWithinTable, MAX_TODO_TEXT_CHARS } from "./chatTodos";
+import { dueWithinTable, droppedTimeWords, MAX_TODO_TEXT_CHARS, timeDroppedReply } from "./chatTodos";
 import { formatDateTable } from "./draftProtocol";
 import { MASKED_PHONE } from "./phoneMask";
 import { toTaiwanTraditional } from "./providers/opencc";
@@ -81,6 +81,14 @@ export interface ChatTarget {
   /** 掛在哪個商機；沒有是空字串。 */
   readonly dealId: string;
   readonly dealName: string;
+  readonly name: string;
+  readonly todoId: string;
+  readonly draftId: string;
+  readonly dueDate: string;
+  readonly dueAt: string;
+  readonly revision: number;
+  readonly done: boolean;
+  readonly changed: boolean;
 }
 
 export interface ChatRecordText {
@@ -136,6 +144,17 @@ export type ChatPlannedAction =
       readonly dealId: string;
       /** 這一則同時要開、這件要掛上去的那一個商機。 */
       readonly dealActionIndex?: number;
+    }
+  | {
+      readonly action: "todo.changeDue";
+      readonly todoId: string;
+      readonly text: string;
+      readonly dueDate: string;
+      readonly previousDueDate: string;
+      readonly previousDueAt: string;
+      readonly baseRevision: number;
+      readonly dealId: string;
+      readonly draftId: string;
     }
   | WatchPlanned;
 
@@ -201,6 +220,9 @@ const CONTACT_NAME_TOO_LONG_REPLY = `聯絡人姓名最多 ${MAX_CONTACT_NAME_CH
 const ASK_DEAL_NAME_REPLY = "商機要叫什麼名字？";
 const DEAL_NAME_TOO_LONG_REPLY = `商機名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字，換個短一點的好嗎？`;
 const ASK_TODO_REPLY = "待辦要記什麼事？";
+const ASK_WHICH_TODO_REPLY = "要改哪一件待辦？";
+const ASK_WHEN_TODO_REPLY = "要改到哪一天？";
+const UNSURE_WHEN_TODO_REPLY = "我不確定是哪一天，期限沒有改。";
 const dueDroppedReply = (words: string): string => `${words === "" ? "" : `「${words}」`}我不確定是哪一天，期限先沒填。`;
 const overLimitReply = (left: number): string => `一次最多做 ${MAX_CHAT_ACTIONS} 件事，還有 ${left} 件沒做，再跟我說一次。`;
 export const GONE_REPLY = "找不到你指的那一筆，可能已經刪掉了。";
@@ -492,6 +514,19 @@ function todoAdd(fields: Record<string, unknown> | null, context: ChatContext, c
   return dropped ? { ok: true, action, note: dueDroppedReply(words) } : { ok: true, action };
 }
 
+function todoChangeDue(fields: Record<string, unknown> | null, context: ChatContext, _creating: readonly string[], { target }: Pointed): Materialized {
+  if (fields === null || target === undefined || target.todoId === "") return { ok: false, reply: ASK_WHICH_TODO_REPLY };
+  if (target.done) return { ok: false, reply: `「${target.name}」已完成，不能改期限。` };
+  if (target.changed) return { ok: false, reply: `「${target.name}」剛在別處改過，沒有改期限。` };
+  const rawWords = fields["dueWords"];
+  const words = typeof rawWords === "string" ? (typedByUser(rawWords, context.turns)?.trim() ?? "") : "";
+  if (words === "") return { ok: false, reply: `「${target.name}」${ASK_WHEN_TODO_REPLY}` };
+  const dueDate = dueWithinTable(fields["dueDate"], context.now ?? new Date());
+  if (dueDate === "") return { ok: false, reply: `「${target.name}」${UNSURE_WHEN_TODO_REPLY}` };
+  return { ok: true, action: { action: "todo.changeDue", todoId: target.todoId, text: target.name, dueDate, previousDueDate: target.dueDate,
+    previousDueAt: target.dueAt, baseRevision: target.revision, dealId: target.dealId, draftId: target.draftId } };
+}
+
 /** 模型這一個動作指的那一筆（沒指就沒有）與看得到的資料。 */
 interface Pointed {
   readonly target?: ChatTarget | undefined;
@@ -511,6 +546,7 @@ const MATERIALIZERS: Readonly<Record<string, Materializer>> = {
   "contact.create": contactCreate,
   "deal.create": dealCreate,
   "todo.add": todoAdd,
+  "todo.changeDue": todoChangeDue,
   "watch.create": watchCreate,
   "brand.rename": brandRename,
   "recording.start": () => ({ ok: true, action: { action: "recording.start" } }),
@@ -548,6 +584,8 @@ function actionKey(action: DraftedAction, pointed: string): string {
       const deal = action.action === "todo.add" ? `${action.dealId}:${pointed}` : "";
       return `${action.action}:${where}:${deal}:${fold(what).folded}`;
     }
+    case "todo.changeDue":
+      return `${action.action}:${action.todoId}:${action.dueDate}`;
     case "watch.create": {
       const where = "brandId" in action.brand ? action.brand.brandId : fold(action.brand.newName).folded;
       return `${action.action}:${where}:${action.dealId}:${action.kind}`;
@@ -562,7 +600,7 @@ function actionKey(action: DraftedAction, pointed: string): string {
  * 品牌最前、待辦在聯絡人與商機之後；其他照他講的順序。
  */
 function rank(action: DraftedAction): number {
-  if (action.action === "todo.add" || action.action === "watch.create") return 2;
+  if (action.action === "todo.add" || action.action === "todo.changeDue" || action.action === "watch.create") return 2;
   if ("brand" in action) return 1;
   return action.action.startsWith("brand.") ? 0 : 3;
 }
@@ -637,7 +675,8 @@ function within(picked: ChatPicked, code: string, target: ChatTarget | null | un
     case "deal":
       return target.dealId === picked.id;
     case "todo":
-      return picked.target.dealId !== "" && target.dealId === picked.target.dealId;
+      // 他按的是某一件事：指到同一件事才算；指到同一案的別件要拉回他按的那一件。
+      return target.todoId === picked.id || (target.todoId === "" && picked.target.dealId !== "" && target.dealId === picked.target.dealId);
     case "contact":
       return target.brandIds.every((brandId) => picked.target.brandIds.includes(brandId));
     case "watch":
@@ -701,16 +740,33 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     if (result.ok) {
       actions.push(result.action);
       pointed.set(result.action, code);
-      note ??= result.note ?? null;
-    } else if (problem === null) {
-      problem = result.reply;
-      asking = result.ask ?? null;
+      if (result.note !== undefined && result.note !== null) note = note === null ? result.note : `${note}${result.note}`;
+    } else {
+      if (problem === null) {
+        problem = result.reply;
+        asking = result.ask ?? null;
+      } else if (result.reply !== "") problem = `${problem}${result.reply}`;
     }
   }
   const result = ordered(actions, pointed);
   if (result.left > 0) problem ??= overLimitReply(result.left);
   const said = typeof plan["reply"] === "string" ? toTaiwanTraditional(plan["reply"].trim()) : "";
   const planned = placed(result.actions);
+  const todoContents = planned.flatMap((action) => (action.action === "todo.add" || action.action === "todo.changeDue" ? [action.text] : []));
+  if (todoContents.length > 0) {
+    const latest = context.turns.filter((turn) => turn.role === "user").at(-1)?.text ?? "";
+    const modelTimes = entries.flatMap((item) => {
+      const raw = asObject(item?.["fields"])?.["dueTimeWords"];
+      const typed = typeof raw === "string" ? (typedByUser(raw, context.turns)?.trim() ?? "") : "";
+      return typed === "" ? [] : [typed];
+    });
+    const watchTimes = planned.flatMap((action) => (action.action === "watch.create" && action.timeOfDay !== "" ? [action.timeOfDay] : []));
+    const timeWords = droppedTimeWords(latest, modelTimes, todoContents, watchTimes);
+    if (timeWords.length > 0) {
+      const timeNote = timeDroppedReply(timeWords);
+      note = note === null ? timeNote : `${note}${timeNote}`;
+    }
+  }
   const notesTodo = planned.some((action) => action.action === "todo.add");
   const names = context.brands.map((brand) => brand.displayName);
   // 查資料的回答本來就有「已成交」「都完成了」這類字（票 #419）：查過就只拿掉講自己做完的那段。
@@ -721,8 +777,8 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
   // 期限沒填要說，但他叫你做、你做不到的那句也不能被蓋掉。
   const noted = note === null ? spoken : `${DECLINING.test(spoken) ? spoken.replace(/[。！!]?$/, "。") : ""}${note}`;
   // 查過資料的那一句，事實不能被「要問哪一家」「期限沒填」蓋掉。
-  const added = problem ?? note;
-  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem ?? noted);
+  const added = problem === null && note === null ? null : `${problem ?? ""}${note ?? ""}`;
+  const reply = sentence.queried && added !== null ? followedBy(spoken, added) : (problem === null ? noted : `${problem}${note ?? ""}`);
   const silent = reply === "" && planned.length === 0 && sentence.cards === 0;
   // 有東西沒照做就沒有「做完那句」：模型以為全做了。
   const backed = planned.length === 0 || problem !== null ? "" : withoutUnbacked(said, known, planned, sentence.queried);
@@ -732,7 +788,7 @@ export function materializeChatPlan(raw: unknown, context: ChatContext, sentence
     ...(asker === null ? {} : { ask: asker }),
     reply: silent ? (sentence.queried ? NOT_FOUND_REPLY : NOTHING_REPLY) : reply,
     doneReply: note === null || done === "" ? done : followedBy(done, note),
-    notes: planned.length === 0 ? "" : (problem ?? note ?? ""),
+    notes: planned.length === 0 ? "" : (added ?? ""),
     ...(added === null ? {} : { program: added }),
     actions: planned,
   };

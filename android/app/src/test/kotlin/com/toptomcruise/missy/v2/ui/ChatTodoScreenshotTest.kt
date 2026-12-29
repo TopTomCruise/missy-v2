@@ -98,6 +98,67 @@ class ChatTodoScreenshotTest {
         return ChatChoiceView("u2:ask#$name", "掛在「$name」", name, ChatItemView("u2:ask#$name:card", mine = false, text = "", deal = card), true, false)
     }
 
+    private val dueRow = DealTodoView("todo_due", "寄三份樣品", "12月22日（一）", actions = actions, dueDate = "2025-12-22")
+    private val dueOldRow = DealTodoView("todo_due", "寄三份樣品", "12月20日（六）", actions = actions, dueDate = "2025-12-20")
+
+    private val dueChanged = arrayOf(
+        ChatItemView("u4", mine = true, text = "把寄三份樣品改到 12/22"),
+        ChatItemView(
+            "u4:0",
+            mine = false,
+            text = "",
+            todo = ChatTodoCardView(
+                "todo_due",
+                brandId = "brand_a",
+                dealName = "週年慶",
+                row = dueRow,
+                note = "已從 12月20日（六）\n改到 12月22日（一）",
+                canUndo = true,
+            ),
+        ),
+    )
+
+    private val dueUndone = arrayOf(
+        ChatItemView("u4", mine = true, text = "把寄三份樣品改到 12/22"),
+        ChatItemView(
+            "u4:0",
+            mine = false,
+            text = "",
+            todo = ChatTodoCardView(
+                "todo_due",
+                brandId = "brand_a",
+                dealName = "週年慶",
+                row = dueOldRow,
+                note = "已復原到 12月20日（六）",
+            ),
+        ),
+    )
+
+    private fun dueChoice(todoId: String, text: String, due: String): ChatChoiceView {
+        val row = DealTodoView(todoId, text, due, actions = actions)
+        return ChatChoiceView(
+            "u5:ask#$todoId",
+            "就這件",
+            text,
+            ChatItemView("u5:ask#$todoId:card", mine = false, text = "", todo = ChatTodoCardView(todoId, brandId = "brand_a", dealName = "週年慶", row = row)),
+            true,
+            false,
+        )
+    }
+
+    private val duePick = arrayOf(
+        ChatItemView("u5", mine = true, text = "寄給林經理的那件改到下週二"),
+        ChatItemView(
+            "u5:ask",
+            mine = false,
+            text = "要改哪一件？",
+            choices = listOf(
+                dueChoice("todo_pick_a", "寄樣品給林經理", "12月20日（六）"),
+                dueChoice("todo_pick_b", "寄報價給林經理", "12月21日（日）"),
+            ),
+        ),
+    )
+
     private val noted = arrayOf(
         ChatItemView(
             "u3:0",
@@ -145,7 +206,14 @@ class ChatTodoScreenshotTest {
         }
         out.mkdirs()
         val percent = (fontScale * 100).toInt()
-        for ((name, state) in listOf("todo-created" to chat(*created), "todo-pick" to chat(*asked), "todo-notes" to chat(*noted))) {
+        for ((name, state) in listOf(
+            "todo-created" to chat(*created),
+            "todo-pick" to chat(*asked),
+            "todo-notes" to chat(*noted),
+            "todo-due-changed" to chat(*dueChanged),
+            "todo-due-undone" to chat(*dueUndone),
+            "todo-due-pick" to chat(*duePick),
+        )) {
             show(state)
             capture("$name-$percent", keyboard = 0)
         }

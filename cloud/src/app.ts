@@ -1668,7 +1668,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const raw = await checkedBody(c, TodoActionSchema);
     const stub = durableObject(c);
     const action = openBody(TodoActionSchema, raw);
-    if (action.kind !== TodoActionKind.REPLY) {
+    // 票 #521：對話已讀懂的新期限帶 due_date／due_at／clear_due 直接寫，不再叫期限解析模型；
+    // 舊手機只帶 reply_text 的照舊走下面的模型解析。
+    const resolvedDue = action.kind === TodoActionKind.REPLY && (action.dueDate !== "" || action.dueAt !== undefined || action.clearDue);
+    if (action.kind !== TodoActionKind.REPLY || resolvedDue) {
       const receipt = await stub.applyTodoAction(ctx, todoId, raw, deps.now());
       return jsonResponse(JSON.parse(receipt), 200);
     }
