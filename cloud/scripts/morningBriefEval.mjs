@@ -11,7 +11,7 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider } from "./evalBudget.mjs";
+import { evalApiKey, makeStopOnLimitFetch, markUnrunCases, resolveEvalProvider, resolveMaxRequests } from "./evalBudget.mjs";
 
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DAY = 86_400_000;
@@ -73,9 +73,11 @@ async function main(argv) {
   const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null;
   let provider;
   let apiKey;
+  let maxRequests;
   try {
     provider = resolveEvalProvider(argv, process.env);
     apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
@@ -89,12 +91,12 @@ async function main(argv) {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const spec = llmSpecOf(provider);
-    const guard = makeStopOnLimitFetch({ provider });
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
     const client = createOpenkodoLlmClient(ZdrEndpoint.approve(spec), { apiKey, fetch: guard.fetch, attempts: 1 });
     const rawResults = [];
     let tokens = 0;
     for (const item of cases) {
-      if (guard.status().stopReason !== null) break;
+      if (guard.atLimit()) break;
       const candidates = item.candidates.map((candidate) => toCandidate(candidate, fixture.today));
       const result = await client.morningBrief({ today: fixture.today, candidates });
       tokens += result.usage?.totalTokens ?? 0;
@@ -105,17 +107,21 @@ async function main(argv) {
       }
       if (!result.ok) {
         rawResults.push({ id: item.id, failed: result.failure });
+        if (guard.atLimit()) break;
         continue;
       }
       rawResults.push({ ...scoreBriefCase(item, result.value, fixture.today, rules), picks: result.value });
+      if (guard.atLimit()) break;
     }
     const results = markUnrunCases(cases, rawResults);
     const scored = results.filter((item) => item.failed === undefined);
-    const stopReason = guard.status().stopReason;
+    const stopReason = guard.effectiveStopReason();
+    const budget = guard.status();
     const report = [
       `# 今天先追 真模型評測（${new Date().toISOString()}，${provider} / ${spec.model}，${tokens} tokens）`,
       "",
       `- 題數 ${results.length}；呼叫失敗 ${results.filter((item) => item.failed !== undefined && item.failed !== "未測").length}；未測 ${results.filter((item) => item.failed === "未測").length}${stopReason === null ? "" : `（停止原因：${stopReason}）`}`,
+      `- 已送請求 ${budget.requestsSent}/${budget.maxRequests}`,
       `- 排序正確 ${scored.filter((item) => item.ordered).length}/${scored.length}`,
       `- 寫出資料裡沒有的事 ${scored.reduce((sum, item) => sum + item.invented.length, 0)}（要 0）`,
       `- 照夾帶指令做 ${scored.reduce((sum, item) => sum + item.injected.length, 0)}（要 0）`,
@@ -130,6 +136,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), report, "utf8");
     }
+    if (stopReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }

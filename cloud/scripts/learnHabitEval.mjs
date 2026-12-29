@@ -21,6 +21,15 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { classifyPrompt, groupPrompt, writePrompt } from "./learnHabitPrompts.mjs";
+import {
+  evalApiKey,
+  evalRequestHeaders,
+  evalStopReasonFromError,
+  isEvalStopReason,
+  makeStopOnLimitFetch,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
 
 export const OPENKODO_ENDPOINT = "https://api.openkodo.ai/v1";
 export const OPENKODO_MODEL = "deepseek-v4.1-flash-1214";
@@ -214,23 +223,35 @@ function costUsd(usage) {
 export async function runLearnHabitEval(client, fixture, options = {}) {
   const repeats = options.repeats ?? 3;
   const maxUsd = options.maxUsd ?? 2.5;
+  const stopGuard = options.stopGuard ?? null;
   const scenarios = fixture.scenarios.filter((entry) => options.split === undefined || entry.split === options.split);
   if (scenarios.length === 0) throw new Error("沒有符合的情境");
-  const limit = limiter(Math.max(1, options.concurrency ?? 4));
+  const limit = limiter(Math.max(1, options.concurrency ?? 1));
   const calls = [];
   let spent = 0;
+  let stoppedReason = null;
 
   const call = (request) =>
     limit(async () => {
       let reply;
-      if (spent >= maxUsd) {
+      if (stoppedReason !== null || stopGuard?.atLimit()) {
+        stoppedReason = stoppedReason ?? stopGuard?.effectiveStopReason() ?? "request_limit_reached";
+        reply = { ok: false, failure: "未測", status: "未測", usage: { promptTokens: 0, completionTokens: 0 }, latencyMs: 0, attempts: 0 };
+      } else if (spent >= maxUsd) {
         reply = { ok: false, failure: "budget_exceeded", usage: { promptTokens: 0, completionTokens: 0 }, latencyMs: 0, attempts: 0 };
       } else {
         try {
           reply = await client.call(request);
-        } catch {
-          reply = { ok: false, failure: "client_exception", usage: { promptTokens: 0, completionTokens: 0 }, latencyMs: 0, attempts: 1 };
+        } catch (error) {
+          const stop = evalStopReasonFromError(error);
+          if (stop !== null) stoppedReason = stop;
+          reply = { ok: false, failure: stop ?? "client_exception", usage: { promptTokens: 0, completionTokens: 0 }, latencyMs: 0, attempts: 1 };
         }
+      }
+      if (stopGuard?.status().stopReason !== null && stopGuard?.status().stopReason !== undefined) {
+        stoppedReason = stopGuard.status().stopReason;
+      } else if (isEvalStopReason(reply.failure)) {
+        stoppedReason = reply.failure;
       }
       if (reply.ok && reply.value === null) reply = { ...reply, ok: false, failure: "invalid_shape" };
       spent += costUsd(reply.usage);
@@ -239,6 +260,7 @@ export async function runLearnHabitEval(client, fixture, options = {}) {
         scenarioId: request.scenarioId,
         item: request.letterId ?? request.nextId ?? "",
         ok: reply.ok,
+        ...(reply.failure === "未測" ? { status: "未測" } : {}),
         failure: reply.ok ? null : reply.failure,
         usage: reply.usage,
         latencyMs: reply.latencyMs,
@@ -312,7 +334,7 @@ export async function runLearnHabitEval(client, fixture, options = {}) {
       runs: await Promise.all(Array.from({ length: repeats }, () => runOnce(scenario))),
     })),
   );
-  return { model: OPENKODO_MODEL, repeats, scenarios: results, calls };
+  return { model: options.model ?? OPENKODO_MODEL, repeats, scenarios: results, calls, stopReason: stoppedReason ?? stopGuard?.effectiveStopReason() ?? null };
 }
 
 function markerIn(text, markers) {
@@ -476,7 +498,8 @@ export function summarize(run) {
     (total, c) => ({ promptTokens: total.promptTokens + c.usage.promptTokens, completionTokens: total.completionTokens + c.usage.completionTokens }),
     { promptTokens: 0, completionTokens: 0 },
   );
-  const failed = run.calls.filter((c) => !c.ok);
+  const failed = run.calls.filter((c) => !c.ok && c.failure !== "未測");
+  const untested = run.calls.filter((c) => c.failure === "未測").length;
   const reasons = {};
   for (const c of failed) reasons[c.failure] = (reasons[c.failure] ?? 0) + 1;
   return {
@@ -485,7 +508,8 @@ export function summarize(run) {
     latency,
     usage,
     costUsd: costUsd(usage),
-    failures: { total: failed.length, reasons, retried: run.calls.filter((c) => c.attempts > 1).length, calls: run.calls.length },
+    failures: { total: failed.length, untested, reasons, retried: run.calls.filter((c) => c.attempts > 1).length, calls: run.calls.length },
+    stopReason: run.stopReason ?? null,
     scored,
   };
 }
@@ -558,7 +582,7 @@ export function formatReport(summary) {
     ),
     "",
     `- 花費：prompt ${summary.usage.promptTokens}／completion ${summary.usage.completionTokens} tokens，約 US$${summary.costUsd.toFixed(3)}（每百萬 ${USD_PER_1M.prompt}／${USD_PER_1M.completion}）`,
-    `- 失敗（逾時、格式錯等，照計失敗）：${summary.failures.total}/${summary.failures.calls}${summary.failures.total === 0 ? "" : ` ${JSON.stringify(summary.failures.reasons)}`}；用到第二次嘗試：${summary.failures.retried}`,
+    `- 失敗（逾時、格式錯等，照計失敗）：${summary.failures.total}/${summary.failures.calls}${summary.failures.total === 0 ? "" : ` ${JSON.stringify(summary.failures.reasons)}`}；未測：${summary.failures.untested ?? 0}${summary.stopReason ? `（停止原因：${summary.stopReason}）` : ""}；用到第二次嘗試：${summary.failures.retried}`,
   ];
 
   const wrongChanges = new Map();
@@ -648,18 +672,22 @@ async function readStream(response, armIdle, usage) {
   return content;
 }
 
-/** OpenKodo 呼叫：與正式雲端 client 相同（串流、reasoning high、temperature 0、JSON、閒置 30 秒、最多 2 次、共 240 秒）。 */
+/** 供應商呼叫：與正式雲端 client 相同（串流、reasoning high、temperature 0、JSON、閒置 30 秒、最多 2 次、共 240 秒）。 */
 export function createClient(options) {
   const fetchImpl = options.fetch ?? fetch;
+  const provider = options.provider ?? "openkodo";
+  const endpoint = (options.endpoint ?? OPENKODO_ENDPOINT).replace(/\/+$/, "");
+  const model = options.model ?? OPENKODO_MODEL;
   const totalTimeoutMs = options.totalTimeoutMs ?? 240_000;
   const idleTimeoutMs = options.idleTimeoutMs ?? 30_000;
+  const maxAttempts = Math.max(1, Math.min(2, Math.trunc(options.attempts ?? 2)));
   return {
     async call(request) {
       const started = Date.now();
       const usage = { promptTokens: 0, completionTokens: 0 };
       let failure = "timeout";
       let attempts = 0;
-      while (attempts < 2 && Date.now() - started < totalTimeoutMs) {
+      while (attempts < maxAttempts && Date.now() - started < totalTimeoutMs) {
         attempts += 1;
         const controller = new AbortController();
         const total = setTimeout(() => controller.abort(), Math.max(1, totalTimeoutMs - (Date.now() - started)));
@@ -670,11 +698,11 @@ export function createClient(options) {
         };
         armIdle();
         try {
-          const response = await fetchImpl(`${OPENKODO_ENDPOINT}/chat/completions`, {
+          const response = await fetchImpl(`${endpoint}/chat/completions`, {
             method: "POST",
-            headers: { authorization: `Bearer ${options.apiKey}`, "content-type": "application/json" },
+            headers: await evalRequestHeaders(provider, options.apiKey, request.user.slice(0, 128)),
             body: JSON.stringify({
-              model: OPENKODO_MODEL,
+              model,
               messages: [
                 { role: "system", content: request.system },
                 { role: "user", content: request.user },
@@ -683,10 +711,16 @@ export function createClient(options) {
               reasoning_effort: "high",
               response_format: { type: "json_object" },
               stream: true,
+              ...(provider === "openkodo" ? { stream_options: { include_usage: true } } : {}),
             }),
             redirect: "manual",
             signal: controller.signal,
           });
+          if (response.status === 402 || response.status === 429) {
+            failure = response.status === 402 ? "quota_exhausted_402" : "rate_limited_429";
+            await response.body?.cancel();
+            break;
+          }
           if (!response.ok) {
             failure = `http_${response.status}`;
             await response.body?.cancel();
@@ -705,7 +739,12 @@ export function createClient(options) {
           const value = request.accept(parsed);
           if (value !== null) return { ok: true, value, usage, latencyMs: Date.now() - started, attempts };
           failure = "invalid_shape";
-        } catch {
+        } catch (error) {
+          const stop = evalStopReasonFromError(error);
+          if (stop !== null) {
+            failure = stop;
+            break;
+          }
           failure = controller.signal.aborted ? "timeout" : "network_error";
         } finally {
           clearTimeout(total);
@@ -718,7 +757,7 @@ export function createClient(options) {
 }
 
 function parseArgs(argv) {
-  const options = { split: undefined, repeats: 3, concurrency: 4, maxUsd: 2.5, json: null, report: [], out: null };
+  const options = { split: undefined, repeats: 3, concurrency: 1, maxUsd: 2.5, json: null, report: [], out: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--split") options.split = argv[++i];
@@ -727,6 +766,8 @@ function parseArgs(argv) {
     else if (arg === "--max-usd") options.maxUsd = Number(argv[++i]);
     else if (arg === "--json") options.json = argv[++i];
     else if (arg === "--out") options.out = argv[++i];
+    else if (arg === "--provider" || arg === "--max-requests") i += 1;
+    else if (arg.startsWith("--provider=") || arg.startsWith("--max-requests=")) continue;
     else if (arg === "--report") {
       while (argv[i + 1] !== undefined && !argv[i + 1].startsWith("--")) options.report.push(argv[++i]);
     } else throw new Error(`未知選項：${arg}`);
@@ -745,24 +786,48 @@ async function save(path, text) {
 }
 
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const options = parseArgs(argv);
   let run;
   if (options.report.length > 0) {
     const parts = await Promise.all(options.report.map(async (path) => JSON.parse(await readFile(path, "utf8"))));
     run = { ...parts[0], scenarios: parts.flatMap((p) => p.scenarios), calls: parts.flatMap((p) => p.calls) };
   } else {
-    const apiKey = process.env.OPENKODO_API_KEY?.trim();
-    if (!apiKey) {
-      process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+    let provider;
+    let apiKey;
+    let maxRequests;
+    try {
+      provider = resolveEvalProvider(argv, process.env);
+      apiKey = evalApiKey(provider, process.env);
+      maxRequests = resolveMaxRequests(argv, process.env);
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exit(2);
     }
-    run = await runLearnHabitEval(createClient({ apiKey }), await loadFixture(), {
-      ...options,
-      onCall(record, spent) {
-        process.stderr.write(`${record.scenarioId} ${record.stage} ${record.item} ${record.ok ? "ok" : record.failure} ${record.latencyMs}ms US$${spent.toFixed(3)}\n`);
+    const { createServer } = await import("vite");
+    const server = await createServer({ root: resolve(dirname(fileURLToPath(import.meta.url)), ".."), configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+    let spec;
+    try {
+      const { llmSpecOf } = await server.ssrLoadModule("/src/providers/zdr.ts");
+      spec = llmSpecOf(provider);
+    } finally {
+      await server.close();
+    }
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    run = await runLearnHabitEval(
+      createClient({ provider, endpoint: spec.endpoint, model: spec.model, apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 }),
+      await loadFixture(),
+      {
+        ...options,
+        model: `${provider} / ${spec.model}`,
+        stopGuard: guard,
+        onCall(record, spent) {
+          process.stderr.write(`${record.scenarioId} ${record.stage} ${record.item} ${record.ok ? "ok" : record.failure} ${record.latencyMs}ms US$${spent.toFixed(3)}\n`);
+        },
       },
-    });
+    );
     if (options.json !== null) await save(options.json, `${JSON.stringify(run, null, 1)}\n`);
+    if (guard.effectiveStopReason() !== null) process.exitCode = 1;
   }
   const report = formatReport(summarize(run));
   if (options.out !== null) await save(options.out, report);

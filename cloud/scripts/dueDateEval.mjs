@@ -17,6 +17,13 @@ import { fileURLToPath } from "node:url";
 
 import { createServer } from "vite";
 
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function usage() {
@@ -42,7 +49,7 @@ function parseArgs(argv) {
     json: null,
     categories: [],
     cases: [],
-    concurrency: 3,
+    concurrency: 1,
     maxTokens: 200_000,
     help: false,
   };
@@ -68,6 +75,10 @@ function parseArgs(argv) {
       const value = Number.parseInt(argv[++index] ?? "", 10);
       if (!Number.isFinite(value) || value < 1) throw new Error("--max-tokens 必須是正整數");
       options.maxTokens = value;
+    } else if (arg === "--provider" || arg === "--max-requests") {
+      index += 1;
+    } else if (arg.startsWith("--provider=") || arg.startsWith("--max-requests=")) {
+      continue;
     } else {
       throw new Error(`未知選項：${arg}`);
     }
@@ -76,14 +87,21 @@ function parseArgs(argv) {
 }
 
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const options = parseArgs(argv);
   if (options.help) {
     usage();
     return;
   }
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
 
@@ -97,7 +115,7 @@ async function main() {
 
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const {
       DUE_DATE_EVAL_CASES,
       formatEvalMarkdown,
@@ -105,9 +123,7 @@ async function main() {
       verdictLabel,
     } = await server.ssrLoadModule("/test/due-date-eval.ts");
 
-    const llmSpec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (!llmSpec) throw new Error("ZDR 白名單缺少 LLM endpoint");
-    const endpoint = ZdrEndpoint.approve(llmSpec);
+    const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
 
     let selected = [...DUE_DATE_EVAL_CASES];
     if (options.categories.length > 0) {
@@ -122,10 +138,26 @@ async function main() {
       throw new Error("篩選後沒有可執行的評測案例");
     }
 
-    const client = createOpenkodoLlmClient(endpoint, { apiKey });
-    const command = ["node cloud/scripts/dueDateEval.mjs", ...process.argv.slice(2)].join(" ");
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    const rawClient = createOpenkodoLlmClient(endpoint, { apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 });
+    const unrunIds = new Set();
+    const stoppedFailureById = new Map();
+    const client = {
+      ...rawClient,
+      async todoReply(request) {
+        if (guard.atLimit()) {
+          unrunIds.add(request.todoId.replace(/^todo_eval_/, ""));
+          return { ok: false, failure: "untested" };
+        }
+        const response = await rawClient.todoReply(request);
+        const stop = guard.status().stopReason;
+        if (stop !== null) stoppedFailureById.set(request.todoId.replace(/^todo_eval_/, ""), stop);
+        return response;
+      },
+    };
+    const command = ["node cloud/scripts/dueDateEval.mjs", ...argv].join(" ");
     process.stderr.write(
-      `開始評測：${selected.length} 句｜模型 ${endpoint.model}｜併發 ${options.concurrency}｜token 上限 ${options.maxTokens}\n`,
+      `開始評測：${selected.length} 句｜模型 ${provider} / ${endpoint.model}｜併發 ${options.concurrency}｜token 上限 ${options.maxTokens}｜請求上限 ${maxRequests}\n`,
     );
 
     const run = await runDueDateEval(client, selected, {
@@ -133,19 +165,33 @@ async function main() {
       maxTotalTokens: options.maxTokens,
       onRecord(record, done, total) {
         const tokens = record.usage ? record.usage.totalTokens : 0;
+        const label = unrunIds.has(record.item.id) ? "未測" : verdictLabel(record.verdict);
         process.stderr.write(
-          `[${String(done).padStart(2, "0")}/${total}] ${record.item.id} ${verdictLabel(record.verdict)} (${record.latencyMs}ms, ${tokens} tok) | "${record.item.replyText}" -> ${record.actual}\n`,
+          `[${String(done).padStart(2, "0")}/${total}] ${record.item.id} ${label} (${record.latencyMs}ms, ${tokens} tok) | "${record.item.replyText}" -> ${unrunIds.has(record.item.id) ? "未測" : record.actual}\n`,
         );
       },
     });
-
-    const markdown = formatEvalMarkdown(run, {
-      runAtIso: new Date().toISOString(),
-      model: endpoint.model,
-      endpoint: endpoint.endpoint,
-      command,
-      maxTotalTokens: options.maxTokens,
+    const budget = guard.status();
+    const stopReason = guard.effectiveStopReason();
+    const normalizedRecords = run.records.map((record) => {
+      if (unrunIds.has(record.item.id)) return { ...record, status: "未測", failed: "未測", actual: "未測" };
+      const stopped = stoppedFailureById.get(record.item.id);
+      if (stopped !== undefined) return { ...record, failed: stopped, failureCode: stopped };
+      return record;
     });
+    const unrunList = normalizedRecords.filter((record) => record.status === "未測");
+
+    const markdown = [
+      formatEvalMarkdown(run, {
+        runAtIso: new Date().toISOString(),
+        model: `${provider} / ${endpoint.model}`,
+        endpoint: endpoint.endpoint,
+        command,
+        maxTotalTokens: options.maxTokens,
+      }),
+      `- 已送請求：${budget.requestsSent}/${budget.maxRequests}；未測：${unrunList.length}${stopReason === null ? "" : `（停止原因：${stopReason}）`}`,
+      ...(unrunList.length === 0 ? [] : ["", "## 未測題目", "", ...unrunList.map((item) => `- ${item.item.id}：未測`), ""]),
+    ].join("\n");
 
     if (options.out !== null) {
       const outPath = resolve(process.cwd(), options.out);
@@ -158,13 +204,14 @@ async function main() {
       await mkdir(dirname(jsonPath), { recursive: true });
       await writeFile(
         jsonPath,
-        `${JSON.stringify({ meta: { model: endpoint.model, endpoint: endpoint.endpoint, command }, ...run }, null, 2)}\n`,
+        `${JSON.stringify({ meta: { model: `${provider} / ${endpoint.model}`, endpoint: endpoint.endpoint, command, stopReason, credits: budget }, ...run, records: normalizedRecords }, null, 2)}\n`,
         "utf8",
       );
       process.stderr.write(`已寫入 JSON 結果：${jsonPath}\n`);
     }
 
     process.stdout.write(markdown);
+    if (stopReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }

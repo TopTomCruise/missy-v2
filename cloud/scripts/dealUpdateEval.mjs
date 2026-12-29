@@ -15,6 +15,13 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLOUD_ROOT = resolve(HERE, "..");
 
@@ -91,7 +98,8 @@ function percentile(sorted, p) {
 
 export async function runDealUpdateEval(client, fixture, options = {}) {
   const maxTotalTokens = options.maxTotalTokens ?? 30_000;
-  const concurrency = Math.max(1, Math.min(4, Math.trunc(options.concurrency ?? 2)));
+  const concurrency = Math.max(1, Math.min(4, Math.trunc(options.concurrency ?? 1)));
+  const stopGuard = options.stopGuard ?? null;
   const nowMs = options.nowMs ?? (() => performance.now());
   const categories = options.categories ?? [];
   const caseIds = options.cases ?? [];
@@ -108,6 +116,24 @@ export async function runDealUpdateEval(client, fixture, options = {}) {
       if (index >= selected.length) return;
       next += 1;
       const item = selected[index];
+      if (stopGuard?.atLimit()) {
+        results[index] = {
+          item,
+          id: item.id,
+          status: "未測",
+          failed: "未測",
+          verdict: "untested",
+          missing: [],
+          falsePositive: [],
+          invalidQuotes: 0,
+          actual: [],
+          latencyMs: 0,
+          usage: null,
+          failure: "未測",
+        };
+        options.onRecord?.(results[index], index + 1, selected.length);
+        continue;
+      }
       if (spent >= maxTotalTokens) {
         results[index] = {
           item,
@@ -133,7 +159,20 @@ export async function runDealUpdateEval(client, fixture, options = {}) {
       const latencyMs = Math.max(0, Math.round(nowMs() - started));
       const usage = response.ok ? (response.usage ?? null) : (response.usage ?? null);
       if (usage !== null) spent += usage.totalTokens;
-      const record = response.ok
+      const guardStop = stopGuard?.status().stopReason ?? null;
+      const record = guardStop !== null
+        ? {
+            item,
+            verdict: "upstream_error",
+            missing: [],
+            falsePositive: [],
+            invalidQuotes: 0,
+            actual: [],
+            latencyMs,
+            usage,
+            failure: guardStop,
+          }
+        : response.ok
         ? {
             item,
             ...classifyDealUpdate(item, response.value, fixture.only),
@@ -180,6 +219,7 @@ export async function runDealUpdateEval(client, fixture, options = {}) {
       formatError: count("format_error"),
       upstreamError: count("upstream_error"),
       skippedBudget: count("skipped_budget"),
+      untested: count("untested"),
       invalidQuotes: records.reduce((sum, entry) => sum + entry.invalidQuotes, 0),
       tokens,
       latency: {
@@ -207,15 +247,17 @@ export function formatDealUpdateEvalMarkdown(run, meta) {
     `- 指令：\`${meta.command}\``,
     `- Token：prompt ${summary.tokens.promptTokens} / completion ${summary.tokens.completionTokens} / total ${summary.tokens.totalTokens}（上限 ${meta.maxTotalTokens}）`,
     `- 延遲：平均 ${summary.latency.avgMs} ms／P50 ${summary.latency.p50Ms} ms／P95 ${summary.latency.p95Ms} ms／最慢 ${summary.latency.maxMs} ms`,
-    `- 結果：正確 ${summary.correct}/${summary.total}（${pct(summary.correct, summary.total)}）、部分 ${summary.partial}、漏掉 ${summary.missed}、誤判 ${summary.wrong}、無建議卻亂給 ${summary.falsePositive}、原句不實 ${summary.invalidQuotes}、上游失敗 ${summary.upstreamError}、超上限略過 ${summary.skippedBudget}`,
+    `- 結果：正確 ${summary.correct}/${summary.total}（${pct(summary.correct, summary.total)}）、部分 ${summary.partial}、漏掉 ${summary.missed}、誤判 ${summary.wrong}、無建議卻亂給 ${summary.falsePositive}、原句不實 ${summary.invalidQuotes}、上游失敗 ${summary.upstreamError}、超上限略過 ${summary.skippedBudget}、未測 ${summary.untested ?? 0}`,
+    ...(meta.stopReason ? [`- 停止原因：${meta.stopReason}（已送請求 ${meta.requestsSent ?? 0}/${meta.maxRequests ?? "n/a"}）`] : []),
     "",
     "| 案例 | 類別 | 輸入 | 判定 | 漏掉 | 多給／誤判 | 延遲 (ms) | Tokens |",
     "|---|---|---|---|---|---|---:|---:|",
   ];
   for (const record of records) {
     const tokens = record.usage === null ? "-" : `${record.usage.promptTokens}/${record.usage.completionTokens}/${record.usage.totalTokens}`;
+    const verdict = record.status === "未測" ? "未測" : record.verdict;
     lines.push(
-      `| ${record.item.id} | ${record.item.category} | ${record.item.text.replaceAll("|", "\\|")} | ${record.verdict} | ${record.missing.join("、") || "-"} | ${record.falsePositive.join("、") || "-"} | ${record.latencyMs} | ${tokens} |`,
+      `| ${record.item.id} | ${record.item.category} | ${record.item.text.replaceAll("|", "\\|")} | ${verdict} | ${record.missing.join("、") || "-"} | ${record.falsePositive.join("、") || "-"} | ${record.latencyMs} | ${tokens} |`,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -241,7 +283,7 @@ function usage() {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const options = { out: null, json: null, cases: [], categories: [], fixture: undefined, concurrency: 2, maxTokens: 30_000, help: false };
+  const options = { out: null, json: null, cases: [], categories: [], fixture: undefined, concurrency: 1, maxTokens: 30_000, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") options.help = true;
@@ -252,15 +294,23 @@ async function main() {
     else if (arg === "--category") options.categories.push(argv[++i]);
     else if (arg === "--concurrency") options.concurrency = Number.parseInt(argv[++i] ?? "", 10);
     else if (arg === "--max-tokens") options.maxTokens = Number.parseInt(argv[++i] ?? "", 10);
+    else if (arg === "--provider" || arg === "--max-requests") i += 1;
+    else if (arg.startsWith("--provider=") || arg.startsWith("--max-requests=")) continue;
     else throw new Error(`未知選項：${arg}`);
   }
   if (options.help) {
     usage();
     return;
   }
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   if (!Number.isFinite(options.maxTokens) || options.maxTokens < 1) throw new Error("--max-tokens 必須是正整數");
@@ -269,27 +319,32 @@ async function main() {
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const fixture = await loadDealUpdateEvalFixture(options.fixture);
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
-    const endpoint = ZdrEndpoint.approve(spec);
-    const client = createOpenkodoLlmClient(endpoint, { apiKey });
+    const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    const client = createOpenkodoLlmClient(endpoint, { apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 });
     const command = ["node cloud/scripts/dealUpdateEval.mjs", ...argv].join(" ");
     const run = await runDealUpdateEval(client, fixture, {
       maxTotalTokens: options.maxTokens,
       concurrency: options.concurrency,
       categories: options.categories,
       cases: options.cases,
+      stopGuard: guard,
       onRecord(record, done, total) {
-        process.stderr.write(`[${done}/${total}] ${record.item.id} ${record.verdict} (${record.latencyMs}ms)\n`);
+        process.stderr.write(`[${done}/${total}] ${record.item.id} ${record.status === "未測" ? "未測" : record.verdict} (${record.latencyMs}ms)\n`);
       },
     });
+    const budget = guard.status();
+    const stopReason = guard.effectiveStopReason();
     const markdown = formatDealUpdateEvalMarkdown(run, {
       runAtIso: new Date().toISOString(),
-      model: endpoint.model,
+      model: `${provider} / ${endpoint.model}`,
       command,
       maxTotalTokens: options.maxTokens,
+      stopReason,
+      requestsSent: budget.requestsSent,
+      maxRequests: budget.maxRequests,
     });
     if (options.out) {
       const outPath = resolve(process.cwd(), options.out);
@@ -299,9 +354,10 @@ async function main() {
     if (options.json) {
       const jsonPath = resolve(process.cwd(), options.json);
       await mkdir(dirname(jsonPath), { recursive: true });
-      await writeFile(jsonPath, `${JSON.stringify({ meta: { model: endpoint.model, command }, ...run }, null, 2)}\n`, "utf8");
+      await writeFile(jsonPath, `${JSON.stringify({ meta: { model: `${provider} / ${endpoint.model}`, command, stopReason, credits: budget }, ...run }, null, 2)}\n`, "utf8");
     }
     process.stdout.write(markdown);
+    if (stopReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }
