@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.state.discardShortRecording
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.todoAction
@@ -480,6 +481,44 @@ class T1JourneyTest {
         journey.discardShortRecordingAndEnd(id)
         waitForText("不到 65 秒，沒有留下")
         compose.onNode(hasText("復原") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun homeRecordingCardStopReallyStopsRecordingAfterConfirm() {
+        val presenter = journey.startShortRecordingOnScreen(1_200L)
+        presenter.backHome()
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        waitForText("正在錄音")
+        val shadow = shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        while (shadow.nextStartedService != null) Unit
+        compose.onNode(hasText("停止") and hasClickAction()).performScrollTo().performClick()
+        waitForText("停止錄音？")
+        assertNull(shadow.nextStartedService)
+        compose.onAllNodes(hasText("停止") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
+        val intent = shadow.nextStartedService
+        assertEquals(RecordingService.ACTION_STOP, intent?.action)
+        assertEquals(RecordingService::class.java.name, intent?.component?.className)
+        assertNull(shadow.nextStartedService)
+    }
+
+    @Test
+    fun shortRecordingEndedBeforeEventStillReturnsHomeWithOneUndo() {
+        val id = journey.draft.recordingId
+        val presenter = journey.startShortRecordingOnScreen(1_200L)
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        waitForText("錄音中")
+        val event = checkNotNull(journey.repository.discardShortRecording(id))
+        RecorderState.capturing = false
+        RecordingRuntime.end(id)
+        compose.waitUntil(5000) { presenter.ui.value.screen != T1Screen.Recording }
+        assertEquals(T1Screen.Home, presenter.ui.value.screen)
+        compose.onNode(hasText("復原") and hasClickAction()).assertDoesNotExist()
+        RecordingRuntime.reportShortDiscarded(event)
+        waitForText("不到 65 秒，沒有留下")
+        compose.onNode(hasText("復原") and hasClickAction()).assertExists()
+        assertEquals(T1Screen.Home, presenter.ui.value.screen)
     }
 
     /**
