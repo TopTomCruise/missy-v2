@@ -29,6 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
@@ -212,6 +213,84 @@ class HomeDueJourneyTest {
     }
 
     @Test
+    fun 還沒歸品牌的待辦首頁照實顯示還沒歸() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+
+        compose.onNode(textContains("還沒歸品牌")).assertExists()
+        val rowTexts = compose.onNodeWithTag("home-due:todo_a").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertTrue("首頁那一列不能拿「會」冒充品牌：$rowTexts", "會" !in rowTexts)
+    }
+
+    @Test
+    fun 同品牌兩個商機首頁各列看得到品牌與各自商機() {
+        vault.saveDeal(deal("deal_pos", "brand_qinghe", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_web", "brand_qinghe", "晴禾選品", "品牌官網改版"))
+        seedDueDraft(
+            "draft_a",
+            todo("todo_pos", "整理 POS 欄位對照表", dealId = "deal_pos"),
+            todo("todo_web", "確認官網改版報價", dealId = "deal_web"),
+        )
+        show()
+        awaitRow("todo_pos")
+        awaitRow("todo_web")
+
+        compose.onAllNodes(textEquals("晴禾選品"), useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodes(textEquals("五店擴點"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(textEquals("品牌官網改版"), useUnmergedTree = true).assertCountEquals(1)
+        openRow("todo_web")
+        waitForText("確認官網改版報價")
+    }
+
+    @Test
+    fun 兩個不同品牌首頁各列看得到自己的品牌與商機() {
+        vault.saveDeal(deal("deal_pos", "brand_qinghe", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_anniv", "brand_shanwu", "山霧美業", "週年慶"))
+        seedDueDraft(
+            "draft_a",
+            todo("todo_qinghe", "整理 POS 欄位對照表", dealId = "deal_pos"),
+            todo("todo_shanwu", "寄出週年慶提案", dealId = "deal_anniv"),
+        )
+        show()
+        awaitRow("todo_qinghe")
+        awaitRow("todo_shanwu")
+
+        compose.onAllNodes(textEquals("晴禾選品"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(textEquals("五店擴點"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(textEquals("山霧美業"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(textEquals("週年慶"), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun 品牌商機改名與待辦改歸別處首頁那一列跟著換() {
+        vault.saveDeal(deal("deal_a", "brand_a", "晴禾選品", "五店擴點"))
+        vault.saveDeal(deal("deal_b", "brand_b", "山霧美業", "週年慶"))
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表", dealId = "deal_a"))
+        show()
+        awaitRow("todo_a")
+        compose.onNode(textEquals("晴禾選品"), useUnmergedTree = true).assertExists()
+        compose.onNode(textEquals("五店擴點"), useUnmergedTree = true).assertExists()
+
+        vault.applyBrandRenameLocally("brand_a", "晴禾生活選品")
+        compose.waitUntilAtLeastOneExists(textEquals("晴禾生活選品"), 10_000)
+        compose.onAllNodes(textEquals("晴禾選品"), useUnmergedTree = true).assertCountEquals(0)
+
+        val currentDeal = requireNotNull(vault.deal("deal_a"))
+        vault.saveDeal(currentDeal.toBuilder().setShortName("五店擴點第二期").setRevision(2).build())
+        compose.waitUntilAtLeastOneExists(textEquals("五店擴點第二期"), 10_000)
+        compose.onAllNodes(textEquals("五店擴點"), useUnmergedTree = true).assertCountEquals(0)
+
+        val currentTodo = requireNotNull(vault.todo("todo_a"))
+        vault.saveTodo(currentTodo.toBuilder().setDealId("deal_b").setDealShortName("週年慶").build())
+        compose.waitUntilAtLeastOneExists(textEquals("山霧美業"), 10_000)
+        compose.waitUntilAtLeastOneExists(textEquals("週年慶"), 10_000)
+        compose.onAllNodes(textEquals("晴禾生活選品"), useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodes(textEquals("五店擴點第二期"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun 同一場草稿兩件到期各自一列點哪列開哪件() {
         seedDueDraft("draft_a", todo("todo_first", "第一件"), todo("todo_second", "第二件"))
         show()
@@ -270,10 +349,44 @@ class HomeDueJourneyTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_tomorrow"), 10_000)
         awaitPresenter { presenter.ui.value.home.dueTodos.size == 2 }
         val rows = presenter.ui.value.home.dueTodos
-        assertEquals("todo_tomorrow", rows[0].todoId)
-        assertEquals("今天", rows[0].dateLabel)
-        assertEquals("todo_today", rows[1].todoId)
-        assertEquals("昨天到期", rows[1].dateLabel)
+        assertEquals("todo_today", rows[0].todoId)
+        assertEquals("昨天到期", rows[0].dateLabel)
+        assertEquals("todo_tomorrow", rows[1].todoId)
+        assertEquals("今天", rows[1].dateLabel)
+    }
+
+    @Test
+    fun 逾期最久的排最前今天被收進還有N件也看得出今天幾件() {
+        seedDueDraft(
+            "draft_a",
+            todo("todo_oldest", "逾期最久", dueDate = "2026-12-07"),
+            todo("todo_old_2", "逾期第二久", dueDate = "2026-12-08"),
+            todo("todo_old_3", "逾期第三天", dueDate = "2026-12-09"),
+            todo("todo_old_4", "逾期第四天", dueDate = "2026-12-10"),
+            todo("todo_old_5", "逾期第五天", dueDate = "2026-12-11"),
+            todo("todo_old_6", "逾期第六天", dueDate = "2026-12-12"),
+            todo("todo_old_7", "逾期第七天", dueDate = "2026-12-13"),
+            todo("todo_today_1", "今天第一件", dueDate = "2026-12-14"),
+            todo("todo_today_2", "今天第二件", dueDate = "2026-12-14"),
+        )
+        show()
+        awaitRow("todo_oldest")
+
+        awaitPresenter { presenter.ui.value.home.dueTodos.size == 9 }
+        assertEquals(
+            listOf(
+                "todo_oldest", "todo_old_2", "todo_old_3", "todo_old_4", "todo_old_5",
+                "todo_old_6", "todo_old_7", "todo_today_1", "todo_today_2",
+            ),
+            presenter.ui.value.home.dueTodos.map { it.todoId },
+        )
+        val oldestTop = compose.onNodeWithTag("home-due:todo_oldest").fetchSemanticsNode().boundsInRoot.top
+        val fifthTop = compose.onNodeWithTag("home-due:todo_old_5").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("逾期最久要排最前：$oldestTop／$fifthTop", oldestTop < fifthTop)
+        compose.onAllNodes(hasTestTag("home-due:todo_today_1")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("home-due:todo_today_2")).assertCountEquals(0)
+        compose.onNode(textContains("還有 4 件") and hasClickAction()).performScrollTo().assertExists()
+        compose.onNode(textContains("今天 2 件")).assertExists()
     }
 
     @Test
@@ -741,6 +854,16 @@ class HomeDueJourneyTest {
         vault.markDraftRead(draftId, Instant.ofEpochMilli(clock.nowMs()).toString())
     }
 
+    private fun deal(dealId: String, brandId: String, brandName: String, shortName: String): Deal =
+        Deal.newBuilder()
+            .setWorkspaceId("ws_a")
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandName)
+            .setShortName(shortName)
+            .setRevision(1)
+            .build()
+
     private fun todo(
         todoId: String,
         text: String,
@@ -748,12 +871,16 @@ class HomeDueJourneyTest {
         workspaceId: String = "ws_a",
         quote: String = "",
         startMs: Long = 60_000,
+        dealId: String = "",
+        dealShortName: String = "",
     ): TodoCard = todoCard {
         this.workspaceId = workspaceId
         this.todoId = todoId
         this.draftId = if (workspaceId == "ws_b") "draft_b" else "draft_a"
         this.text = text
         state = TodoState.TODO_STATE_ADDED
+        this.dealId = dealId
+        this.dealShortName = dealShortName
         revision = 1
         due = todoDue {
             state = TodoDueState.TODO_DUE_STATE_FIXED
@@ -776,6 +903,13 @@ class HomeDueJourneyTest {
         SemanticsMatcher("文字包含 $needle") { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
                 it.text.replace('\u00A0', ' ').replace("\u2060", "").contains(needle)
+            }
+        }
+
+    private fun textEquals(value: String): SemanticsMatcher =
+        SemanticsMatcher("文字等於 $value") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                it.text.replace('\u00A0', ' ').replace("\u2060", "") == value
             }
         }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -595,8 +596,9 @@ private fun DueNextRow(due: DueView, actions: T1Actions) {
 
 /**
  * 首頁「今天到期」與單件頁「還有 N 件今天到期」共用的一列一件：
- * 整列可點、列尾 `›`。首頁多品牌字標、日期與沒送出；單件頁只有一句。
+ * 整列可點、列尾 `›`。首頁多品牌字標、品牌／商機、日期與沒送出；單件頁只有一句。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DueListRow(
     title: String,
@@ -605,7 +607,13 @@ internal fun DueListRow(
     monogram: String? = null,
     dateLabel: String? = null,
     notSent: Boolean = false,
+    /**
+     * 空字串＝還沒歸品牌；null＝舊呼叫端不顯示品牌列（單件頁、會前準備照舊）。
+     */
+    brandName: String? = null,
+    dealName: String = "",
 ) {
+    val showBrand = brandName != null
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -615,11 +623,41 @@ internal fun DueListRow(
             .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (showBrand) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
-        monogram?.let { BrandMonogram(it, 28) }
+        when {
+            showBrand && brandName.isNullOrBlank() -> BrandMonogram("?", 28, dashed = true)
+            showBrand -> BrandMonogram(brandName.orEmpty(), 28)
+            else -> monogram?.let { BrandMonogram(it, 28) }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+            if (showBrand) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                ) {
+                    T1Text(
+                        brandName.orEmpty().ifBlank { "還沒歸品牌" },
+                        MissyType.meta,
+                        if (brandName.isNullOrBlank()) MissyColors.textSecondary else MissyColors.textPrimary,
+                        modifier = Modifier.testTag("due-brand-name"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (dealName.isNotBlank()) {
+                        T1Text(
+                            dealName,
+                            MissyType.meta,
+                            MissyColors.textPrimary,
+                            modifier = Modifier.testTag("due-deal-name"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             RowText(title)
             if (dateLabel != null) {
                 Row(
