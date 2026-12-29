@@ -1,6 +1,8 @@
 package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -13,20 +15,30 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.PendingMailActionKind
 import com.toptomcruise.missy.v2.PendingMailCandidate
 import com.toptomcruise.missy.v2.PendingMailItem
@@ -38,11 +50,15 @@ import com.toptomcruise.missy.v2.data.brief.BriefCardUi
 import com.toptomcruise.missy.v2.data.brief.HomeBriefUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.missyMillis
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -281,6 +297,9 @@ internal fun MailSnippetText(text: String, isSummary: Boolean) {
     }
 }
 
+private fun MutationSyncView?.hasOnlineSyncIndicator(): Boolean =
+    this?.onlineAction == true && (state == MutationSyncStateUi.WAITING || state == MutationSyncStateUi.REJECTED)
+
 @Composable
 private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) {
     val card = view.card
@@ -302,6 +321,7 @@ private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) 
         }
         Unit
     }
+    var expanded by rememberSaveable(card.itemId) { mutableStateOf(false) }
     var offlineFlash by remember { mutableStateOf(false) }
     LaunchedEffect(offlineFlash) {
         if (offlineFlash) {
@@ -309,6 +329,19 @@ private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) 
             offlineFlash = false
         }
     }
+    val reduced = LocalMissyReducedMotion.current
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded && !reduced) 180f else 0f,
+        animationSpec = tween(
+            durationMillis = missyMillis(
+                if (expanded) MissyMotion.EXPAND_MILLIS else MissyMotion.FOLD_EXIT_MILLIS,
+                reduced,
+            ),
+            easing = MissyMotion.Easing,
+        ),
+        label = "briefChevron",
+    )
+    val showSync = card.failedId != null || view.sync.hasOnlineSyncIndicator()
     Box {
         SwipeCard(
             rightLabel = if (added) "完成" else "加入待辦",
@@ -335,40 +368,83 @@ private fun BriefCard(view: BriefCardView, online: Boolean, actions: T1Actions) 
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(MissyRadii.card))
                     .background(MissyColors.raised)
-                    .clickable(role = Role.Button, onClickLabel = "看這個商機") {
-                        actions.openDealOf(card.brandId, card.dealId)
-                    }
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "收合" else "展開看理由",
+                    ) { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "已展開" else "已收合" }
                     .swipeCardActions()
                     .testTag("brief-card:${card.itemId}")
-                    .padding(MissySpacing.x16),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalAlignment = Alignment.Top,
+                ) {
                     BrandMonogram(card.brandName.take(1), 40)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                        Meta("${card.brandName}・${card.dealName}")
-                        T1Text(card.reason, MissyType.titleRow)
-                    }
-                }
-                T1Text(card.nextStep, MissyType.titleSection)
-                if (card.failedId != null || view.sync != null) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        Modifier.weight(1f).padding(start = MissySpacing.x4),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
-                        card.failedId?.let { failed ->
-                            OnlineActionSyncRow(
-                                sync = MutationSyncView(
-                                    state = MutationSyncStateUi.REJECTED,
-                                    clientMutationId = failed,
-                                    onlineAction = true,
-                                    retryEnabled = online,
-                                ),
-                                onRetry = actions::retryBrief,
-                            )
+                        T1Text(
+                            "${card.brandName}・${card.dealName}",
+                            MissyType.meta,
+                            MissyColors.textSecondary,
+                            maxLines = if (expanded) Int.MAX_VALUE else 1,
+                            overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        )
+                        T1Text(
+                            card.nextStep,
+                            MissyType.titleRow,
+                            MissyColors.textPrimary,
+                            maxLines = if (expanded) Int.MAX_VALUE else 1,
+                            overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (showSync) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            card.failedId?.let { failed ->
+                                OnlineActionSyncRow(
+                                    sync = MutationSyncView(
+                                        state = MutationSyncStateUi.REJECTED,
+                                        clientMutationId = failed,
+                                        onlineAction = true,
+                                        retryEnabled = online,
+                                    ),
+                                    onRetry = actions::retryBrief,
+                                )
+                            }
+                            OnlineTodoSyncRow(view.sync, actions)
                         }
-                        OnlineTodoSyncRow(view.sync, actions)
+                    }
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MissyColors.iconMuted,
+                        modifier = Modifier
+                            .padding(top = MissySpacing.x12)
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+                MissyFoldContainer(expanded = expanded) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = MissySpacing.x12)
+                            .testTag("brief-details:${card.itemId}"),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        T1Text(card.reason, MissyType.body, MissyColors.textSecondary)
+                        SmallPillButton(
+                            "看這個商機",
+                            onClick = { actions.openDealOf(card.brandId, card.dealId) },
+                            modifier = Modifier.testTag("brief-open-deal:${card.itemId}"),
+                        )
                     }
                 }
             }
