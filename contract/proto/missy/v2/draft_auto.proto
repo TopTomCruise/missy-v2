@@ -38,6 +38,8 @@ message UndoDraftAutoActionsResult {
   ExpectedClose expected_close = 6; // 復原後的預期成交日
   repeated DraftAutoAction auto_actions = 7; // 這份草稿的自動項目狀態
   int32 kept_count = 8; // 全部復原時因使用者改過而留下的總件數（含待辦）
+  string removed_brand_id = 9; // 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+  string removed_deal_id = 10; // 票 #510：復原時刪除的空商機（供手機同步清除快取）
 }
 
 // POST /v1/drafts/:draftId/auto-actions/assign

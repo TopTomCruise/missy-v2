@@ -17,7 +17,7 @@ import {
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { applySkipReason, dealUpdateItemMessage } from "./dealUpdateMessages";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
-import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, planCreateAssignmentState, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
+import { assignDraftTodoDealResult, AssignDraftTodoDealSchema, autoAddTodosOnAssign, createTodoAutoPlan, draftAutoAssignmentStateMessage, undoDraftAutoActionsResult, UndoDraftAutoActionsSchema } from "./draftAutoActions";
 import { insertTodoRow, todoCardMessage, type InsertTodoInput } from "./workspaceTodos";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -173,7 +173,6 @@ import { refitRecipients } from "./letterRecipients";
 import {
   UNNAMED_BRAND_DISPLAY_NAME,
   resolveBrandAssignment,
-  resolveModelBrandGuess,
   type BrandAssignmentProblem,
   type BrandRef,
   type BrandSelection,
@@ -212,6 +211,7 @@ import {
 } from "./dealProgress";
 import { nextCandidateExpiryMs } from "./dealProgressCandidates";
 import { dealAutoActions, draftAutoActions } from "./dealAutoActions";
+import { loadSimilarCandidates, recordDraftAutoEntityFacts, resolveAndCreateDraftEntities } from "./entityAutoSql";
 import { autoUndoExtras } from "./dealAutoUndo";
 import { dealStageHistoryMessages } from "./dealRead";
 import { moveDraftStage, nextStageQuoteExpiryMs, purgeExpiredStageQuotes, recordDraftStage, recordHumanStageChange } from "./dealStageAuto";
@@ -225,11 +225,8 @@ import type { GmailConnectionRecord } from "./gmail";
 import { expireGmail, loadGmailConnection, markGmailExpiryReminded, saveGmailConnectionRow, writeGmailAccessToken } from "./gmailStore";
 import {
   resolveAssignment,
-  resolveModelGuess,
-  suggestedShortName,
   type AssignmentProblem,
   type AssignmentRequest,
-  type DealRef,
 } from "./deals";
 import {
   BrandFactId,
@@ -1821,27 +1818,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
     }
 
-    // 品牌先確定（手機指定，或模型從這個帳號的既有品牌挑／提案），案子才在這個品牌裡猜。
-    const brand = this.resolveDraftBrand(input);
-    const suppressed = new Set(
-      this.sql()
-        .exec("SELECT question_key FROM suppression WHERE brand_id = ?", brand.brandId)
-        .toArray()
-        .map((row) => text(row, "question_key")),
-    );
-    const keptPending = planned.filter((pending) => !suppressed.has(pending.questionKey));
-    const pendingIds = new Map<string, PendingId>(keptPending.map((pending) => [pending.questionKey, pending.pendingId]));
-    const pendingRef = (key: string | undefined): string | null =>
-      key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
-
-    // 品牌確定且手機帶入的商機屬於本帳號同一品牌才算 HUMAN/CONFIRMED；否則退回模型猜測（票 #435）。
-    const confirmedDeal = input.requestedDealId != null && brand.status === DraftAssignmentStatus.CONFIRMED && this.loadDeal(input.requestedDealId)?.brandId === brand.brandId ? input.requestedDealId : null;
-    const dealRefs = this.brandDealRefs(brand.brandId);
-    const modelGuess = resolveModelGuess(dealRefs, input.plan.dealId);
-    const guess = confirmedDeal ?? modelGuess, suggested = confirmedDeal !== null ? null : suggestedShortName(input.plan.suggestedDealShortName);
-    const autoAssignment = planCreateAssignmentState(confirmedDeal !== null, guess);
-    const autoTodos = createTodoAutoPlan(this.sql(), guess, dealRefs, input.plan.todos, modelGuess);
-
     const createdAt = new Date().toISOString();
     const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>
       ref === undefined
@@ -1857,9 +1833,38 @@ export class WorkspaceDO extends DurableObject<Env> {
             excerpt: withExcerpt ? [...ref.excerpt].slice(0, MAX_SOURCE_EXCERPT_CHARS).join("") : "",
           });
     this.ctx.storage.transactionSync(() => {
-      // 每份草稿的品牌一定要有一列（手機指定、模型挑的、或這場錄音的備用鍵都由這裡保證）：
-      // 雲端不再有「有 id 沒有列」的品牌，復原與歸案才不會撞到 404 或掉進看不見的品牌。
-      this.ensureBrand(brand.brandId);
+      // 票 #510：在交易內重讀最新品牌與商機，併發兩場談同一個新客戶時只建一次。
+      const resolved = resolveAndCreateDraftEntities({
+        sql: this.sql(),
+        isBusiness: input.plan.isBusiness !== false,
+        requestedBrandId: input.requestedBrandId,
+        requestedDealId: input.requestedDealId ?? null,
+        fallbackBrandId: input.fallbackBrandId,
+        model: {
+          brandId: input.plan.brandId,
+          suggestedBrandName: input.plan.suggestedBrandName,
+          similarBrandIds: input.plan.similarBrandIds,
+          dealId: input.plan.dealId,
+          suggestedDealShortName: input.plan.suggestedDealShortName,
+          similarDealIds: input.plan.similarDealIds,
+        },
+        visibleBrands: () => this.brandRefs(),
+        hasBrand: (brandId) => this.loadBrand(brandId) !== null,
+        insertBrand: (displayName, listed) => this.insertBrand(displayName, listed),
+        insertDeal: (brandId, shortName, stage, imported) => this.insertDeal(brandId, shortName, stage, imported),
+        ensureBrand: (brandId) => { this.ensureBrand(brandId); },
+      });
+      const brand = { brandId: resolved.brandId, status: resolved.brandStatus, source: resolved.brandSource, suggestedName: resolved.suggestedBrandName };
+      const guess = resolved.dealId;
+      const newDeal = resolved.autoCreatedDeal === null ? undefined : { multipleDeals: input.plan.multipleDeals === true };
+      const autoTodos = createTodoAutoPlan(this.sql(), guess, resolved.validDeals, input.plan.todos, resolved.modelDealId, newDeal);
+      const suppressed = new Set(
+        this.sql().exec("SELECT question_key FROM suppression WHERE brand_id = ?", brand.brandId).toArray().map((row) => text(row, "question_key")),
+      );
+      const keptPending = planned.filter((pending) => !suppressed.has(pending.questionKey));
+      const pendingIds = new Map<string, PendingId>(keptPending.map((pending) => [pending.questionKey, pending.pendingId]));
+      const pendingRef = (key: string | undefined): string | null =>
+        key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             started_at, deal_id, assignment_status, assignment_source, suggested_short_name,
@@ -1907,16 +1912,17 @@ export class WorkspaceDO extends DurableObject<Env> {
         ),
         input.startedAt,
         guess,
-        confirmedDeal !== null ? DraftAssignmentStatus.CONFIRMED : guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
-        confirmedDeal !== null ? DraftAssignmentSource.HUMAN : guess === null ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.MODEL,
-        suggested,
+        resolved.dealStatus,
+        resolved.dealSource,
+        resolved.suggestedDealShortName,
         brand.status,
         brand.source,
         brand.suggestedName,
         JSON.stringify(input.plan.terminologySuggestions),
         1,
-        autoAssignment,
+        resolved.autoAssignmentState,
       );
+      recordDraftAutoEntityFacts(this.sql(), draftId, resolved);
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       dealClose.recordPlannedClose(this.sql(), draftId, guess, input);
       recordDraftProgress(this.sql(), draftId, guess, input);
@@ -4028,13 +4034,6 @@ export class WorkspaceDO extends DurableObject<Env> {
     return recordingId;
   }
 
-  private brandDealRefs(brandId: BrandId): DealRef[] {
-    return this.sql()
-      .exec("SELECT deal_id, brand_id FROM deal WHERE brand_id = ?", brandId)
-      .toArray()
-      .map((row) => ({ dealId: text(row, "deal_id"), brandId: text(row, "brand_id") }));
-  }
-
   private brandRefs(): BrandRef[] {
     return this.visibleBrandRows()
       .map((row) => ({ brandId: text(row, "brand_id"), displayName: text(row, "display_name") }));
@@ -4212,42 +4211,6 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   private brandDisplayNameOf(brandId: BrandId): string {
     return this.loadBrand(brandId)?.displayName ?? "";
-  }
-
-  /**
-   * 草稿的品牌：手機指定的品牌優先（那是人已經知道的），其餘交給模型猜。
-   * 手機帶的 id 必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
-   * 一個字都不寫入，改走模型猜測；雲端不因為客戶端說了某個 id 就憑空建立品牌。
-   * 模型選的 id 也一定要是這個帳號的品牌（由純函式檢）；猜不到或猜錯就掛在這場錄音的穩定鍵上，
-   * 狀態是未歸，那個 id 一個字都不寫入。新品牌不自動建立、名字只留成建議。
-   * 這裡只做決策、不寫入；呼叫端在同一個交易裡保證草稿的品牌一定有一列。
-   */
-  private resolveDraftBrand(input: DraftIngest): {
-    readonly brandId: BrandId;
-    readonly status: DraftAssignmentStatus;
-    readonly source: DraftAssignmentSource;
-    readonly suggestedName: string | null;
-  } {
-    if (input.requestedBrandId !== null && this.loadBrand(input.requestedBrandId) !== null) {
-      return {
-        brandId: input.requestedBrandId,
-        status: DraftAssignmentStatus.CONFIRMED,
-        source: DraftAssignmentSource.HUMAN,
-        suggestedName: null,
-      };
-    }
-    const guess = resolveModelBrandGuess({
-      brands: this.brandRefs(),
-      brandId: input.plan.brandId,
-      suggestedName: input.plan.suggestedBrandName,
-      fallbackBrandId: input.fallbackBrandId,
-    });
-    return {
-      brandId: BrandId.trust(guess.brandId),
-      status: guess.status === "suggested" ? DraftAssignmentStatus.SUGGESTED : DraftAssignmentStatus.UNASSIGNED,
-      source: guess.source === "model" ? DraftAssignmentSource.MODEL : DraftAssignmentSource.UNSPECIFIED,
-      suggestedName: guess.suggestedName,
-    };
   }
 
   private loadDeal(dealId: DealId): DealRow | null {
@@ -4674,6 +4637,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(suggestedBrandName === null || suggestedBrandName.length === 0 ? {} : { suggestedBrandName }),
           ...(terminologySuggestions.length === 0 ? {} : { terminologySuggestions }),
           autoActions: draftAutoActions(this.sql(), draftId),
+          ...loadSimilarCandidates(this.sql(), draftId),
         }),
       ),
     );

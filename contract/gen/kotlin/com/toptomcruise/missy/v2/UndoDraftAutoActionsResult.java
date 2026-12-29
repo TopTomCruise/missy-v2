@@ -29,6 +29,8 @@ private static final long serialVersionUID = 0L;
   }
   private UndoDraftAutoActionsResult() {
     autoActions_ = java.util.Collections.emptyList();
+    removedBrandId_ = "";
+    removedDealId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -314,6 +316,100 @@ private static final long serialVersionUID = 0L;
     return keptCount_;
   }
 
+  public static final int REMOVED_BRAND_ID_FIELD_NUMBER = 9;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object removedBrandId_ = "";
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+   * @return The removedBrandId.
+   */
+  @java.lang.Override
+  public java.lang.String getRemovedBrandId() {
+    java.lang.Object ref = removedBrandId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      removedBrandId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+   * @return The bytes for removedBrandId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRemovedBrandIdBytes() {
+    java.lang.Object ref = removedBrandId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      removedBrandId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int REMOVED_DEAL_ID_FIELD_NUMBER = 10;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object removedDealId_ = "";
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+   * @return The removedDealId.
+   */
+  @java.lang.Override
+  public java.lang.String getRemovedDealId() {
+    java.lang.Object ref = removedDealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      removedDealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+   * </pre>
+   *
+   * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+   * @return The bytes for removedDealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRemovedDealIdBytes() {
+    java.lang.Object ref = removedDealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      removedDealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -351,6 +447,12 @@ private static final long serialVersionUID = 0L;
     }
     if (keptCount_ != 0) {
       output.writeInt32(8, keptCount_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedBrandId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 9, removedBrandId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedDealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 10, removedDealId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -392,6 +494,12 @@ private static final long serialVersionUID = 0L;
     if (keptCount_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(8, keptCount_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedBrandId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(9, removedBrandId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(removedDealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(10, removedDealId_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -439,6 +547,10 @@ private static final long serialVersionUID = 0L;
         .equals(other.getAutoActionsList())) return false;
     if (getKeptCount()
         != other.getKeptCount()) return false;
+    if (!getRemovedBrandId()
+        .equals(other.getRemovedBrandId())) return false;
+    if (!getRemovedDealId()
+        .equals(other.getRemovedDealId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -478,6 +590,10 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + KEPT_COUNT_FIELD_NUMBER;
     hash = (53 * hash) + getKeptCount();
+    hash = (37 * hash) + REMOVED_BRAND_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getRemovedBrandId().hashCode();
+    hash = (37 * hash) + REMOVED_DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getRemovedDealId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -654,6 +770,8 @@ private static final long serialVersionUID = 0L;
       }
       bitField0_ = (bitField0_ & ~0x00000040);
       keptCount_ = 0;
+      removedBrandId_ = "";
+      removedDealId_ = "";
       return this;
     }
 
@@ -737,6 +855,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000080) != 0)) {
         result.keptCount_ = keptCount_;
       }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.removedBrandId_ = removedBrandId_;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.removedDealId_ = removedDealId_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -798,6 +922,16 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getKeptCount() != 0) {
         setKeptCount(other.getKeptCount());
+      }
+      if (!other.getRemovedBrandId().isEmpty()) {
+        removedBrandId_ = other.removedBrandId_;
+        bitField0_ |= 0x00000100;
+        onChanged();
+      }
+      if (!other.getRemovedDealId().isEmpty()) {
+        removedDealId_ = other.removedDealId_;
+        bitField0_ |= 0x00000200;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -883,6 +1017,16 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000080;
               break;
             } // case 64
+            case 74: {
+              removedBrandId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 74
+            case 82: {
+              removedDealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2045,6 +2189,190 @@ private static final long serialVersionUID = 0L;
     public Builder clearKeptCount() {
       bitField0_ = (bitField0_ & ~0x00000080);
       keptCount_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object removedBrandId_ = "";
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+     * @return The removedBrandId.
+     */
+    public java.lang.String getRemovedBrandId() {
+      java.lang.Object ref = removedBrandId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        removedBrandId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+     * @return The bytes for removedBrandId.
+     */
+    public com.google.protobuf.ByteString
+        getRemovedBrandIdBytes() {
+      java.lang.Object ref = removedBrandId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        removedBrandId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+     * @param value The removedBrandId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRemovedBrandId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      removedBrandId_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRemovedBrandId() {
+      removedBrandId_ = getDefaultInstance().getRemovedBrandId();
+      bitField0_ = (bitField0_ & ~0x00000100);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空品牌（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_brand_id = 9 [json_name = "removedBrandId"];</code>
+     * @param value The bytes for removedBrandId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRemovedBrandIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      removedBrandId_ = value;
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object removedDealId_ = "";
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+     * @return The removedDealId.
+     */
+    public java.lang.String getRemovedDealId() {
+      java.lang.Object ref = removedDealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        removedDealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+     * @return The bytes for removedDealId.
+     */
+    public com.google.protobuf.ByteString
+        getRemovedDealIdBytes() {
+      java.lang.Object ref = removedDealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        removedDealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+     * @param value The removedDealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRemovedDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      removedDealId_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRemovedDealId() {
+      removedDealId_ = getDefaultInstance().getRemovedDealId();
+      bitField0_ = (bitField0_ & ~0x00000200);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 票 #510：復原時刪除的空商機（供手機同步清除快取）
+     * </pre>
+     *
+     * <code>string removed_deal_id = 10 [json_name = "removedDealId"];</code>
+     * @param value The bytes for removedDealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRemovedDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      removedDealId_ = value;
+      bitField0_ |= 0x00000200;
       onChanged();
       return this;
     }

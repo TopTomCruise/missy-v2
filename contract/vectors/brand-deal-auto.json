@@ -1,0 +1,428 @@
+{
+  "name": "brand-deal-auto",
+  "note": "票 #510：新客戶與新案子自動建立、名稱相近不建、泛稱／非業務不建、以及復原保留使用者內容的黃金向量。",
+  "creationCases": [
+    {
+      "name": "明確新品牌與新商機 → 同時建立並歸入",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [
+          { "brandId": "brand_alpha", "displayName": "山嵐茶業" }
+        ],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "星河咖啡",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "雙北加盟",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "create",
+        "brandName": "星河咖啡",
+        "dealAction": "create",
+        "dealShortName": "雙北加盟",
+        "similarBrandIds": [],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "既有品牌與明確新商機 → 只建商機",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": "brand_alpha",
+        "requestedDealId": null,
+        "existingBrands": [
+          { "brandId": "brand_alpha", "displayName": "山嵐茶業" }
+        ],
+        "existingDeals": [
+          { "dealId": "deal_a1", "brandId": "brand_alpha", "shortName": "五店擴點" }
+        ],
+        "model": {
+          "brandId": "brand_alpha",
+          "suggestedBrandName": "",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "官網改版",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "existing",
+        "brandId": "brand_alpha",
+        "dealAction": "create",
+        "dealShortName": "官網改版",
+        "similarBrandIds": [],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "新品牌名稱含公司後綴與既有相同 → 不建，列候選",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [
+          { "brandId": "brand_alpha", "displayName": "山嵐茶業" }
+        ],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "山嵐茶業股份有限公司",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "春季新品",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "similar",
+        "dealAction": "none",
+        "similarBrandIds": ["brand_alpha"],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "模型回報中英文或簡稱相近品牌 → 不建，列候選",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [
+          { "brandId": "brand_alpha", "displayName": "山嵐茶業" },
+          { "brandId": "brand_beta", "displayName": "Lumi Skincare" }
+        ],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "露米保養",
+          "similarBrandIds": ["brand_beta"],
+          "dealId": "",
+          "suggestedDealShortName": "週年慶",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "similar",
+        "dealAction": "none",
+        "similarBrandIds": ["brand_beta"],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "新商機與既有商機名稱相近 → 不建商機，列候選",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": "brand_alpha",
+        "requestedDealId": null,
+        "existingBrands": [
+          { "brandId": "brand_alpha", "displayName": "山嵐茶業" }
+        ],
+        "existingDeals": [
+          { "dealId": "deal_a1", "brandId": "brand_alpha", "shortName": "五店擴點" }
+        ],
+        "model": {
+          "brandId": "brand_alpha",
+          "suggestedBrandName": "",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "五店擴點計畫",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "existing",
+        "brandId": "brand_alpha",
+        "dealAction": "similar",
+        "similarBrandIds": [],
+        "similarDealIds": ["deal_a1"]
+      }
+    },
+    {
+      "name": "泛稱品牌「客戶」或「未命名」→ 不建",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "新客戶",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "未命名商機",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "none",
+        "dealAction": "none",
+        "similarBrandIds": [],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "私人或非業務通話 → 不建任何東西",
+      "input": {
+        "isBusiness": false,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "王媽媽便當",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "晚餐外送",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "none",
+        "dealAction": "none",
+        "similarBrandIds": [],
+        "similarDealIds": []
+      }
+    },
+    {
+      "name": "只聽得出新品牌名、聽不出商機名 → 只建品牌不建假商機",
+      "input": {
+        "isBusiness": true,
+        "requestedBrandId": null,
+        "requestedDealId": null,
+        "existingBrands": [],
+        "existingDeals": [],
+        "model": {
+          "brandId": "",
+          "suggestedBrandName": "晨光文創",
+          "similarBrandIds": [],
+          "dealId": "",
+          "suggestedDealShortName": "新專案",
+          "similarDealIds": []
+        }
+      },
+      "expect": {
+        "brandAction": "create",
+        "brandName": "晨光文創",
+        "dealAction": "none",
+        "similarBrandIds": [],
+        "similarDealIds": []
+      }
+    }
+  ],
+  "undoCases": [
+    {
+      "name": "未動過的新品牌與新商機 → 復原後兩個都刪",
+      "input": {
+        "brand": {
+          "draftId": "draft_1",
+          "brandId": "brand_new",
+          "initialName": "星河咖啡",
+          "fallbackBrandId": "brand_rec1",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "星河咖啡",
+          "currentRevision": 1,
+          "currentNote": "",
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": false,
+          "hasUserTouchedDraftFact": false
+        },
+        "deal": {
+          "draftId": "draft_1",
+          "dealId": "deal_new",
+          "brandId": "brand_new",
+          "initialName": "雙北加盟",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "雙北加盟",
+          "currentRevision": 1,
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": false,
+          "hasKeptDraftContent": false
+        },
+        "undoRequested": true
+      },
+      "expect": {
+        "deleteBrand": true,
+        "keepBrand": false,
+        "deleteDeal": true,
+        "keepDeal": false,
+        "brandState": "undone",
+        "dealState": "undone",
+        "keptCount": 0,
+        "changed": true
+      }
+    },
+    {
+      "name": "使用者在新商機加了內容才復原 → 商機與品牌都留下",
+      "input": {
+        "brand": {
+          "draftId": "draft_1",
+          "brandId": "brand_new",
+          "initialName": "星河咖啡",
+          "fallbackBrandId": "brand_rec1",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "星河咖啡",
+          "currentRevision": 1,
+          "currentNote": "",
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": false,
+          "hasUserTouchedDraftFact": false
+        },
+        "deal": {
+          "draftId": "draft_1",
+          "dealId": "deal_new",
+          "brandId": "brand_new",
+          "initialName": "雙北加盟",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "雙北加盟",
+          "currentRevision": 1,
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": true,
+          "hasKeptDraftContent": false
+        },
+        "undoRequested": true
+      },
+      "expect": {
+        "deleteBrand": false,
+        "keepBrand": true,
+        "deleteDeal": false,
+        "keepDeal": true,
+        "brandState": "kept",
+        "dealState": "kept",
+        "keptCount": 2,
+        "changed": true
+      }
+    },
+    {
+      "name": "使用者把品牌改名但沒動商機 → 刪空商機、留改過名的品牌",
+      "input": {
+        "brand": {
+          "draftId": "draft_1",
+          "brandId": "brand_new",
+          "initialName": "星河咖啡",
+          "fallbackBrandId": "brand_rec1",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "星河精品咖啡",
+          "currentRevision": 2,
+          "currentNote": "",
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": false,
+          "hasUserTouchedDraftFact": false
+        },
+        "deal": {
+          "draftId": "draft_1",
+          "dealId": "deal_new",
+          "brandId": "brand_new",
+          "initialName": "雙北加盟",
+          "initialRevision": 1,
+          "currentExists": true,
+          "currentName": "雙北加盟",
+          "currentRevision": 1,
+          "draftSuperseded": false,
+          "undone": false,
+          "hasOtherUsage": false,
+          "hasKeptDraftContent": false
+        },
+        "undoRequested": true
+      },
+      "expect": {
+        "deleteBrand": false,
+        "keepBrand": true,
+        "deleteDeal": true,
+        "keepDeal": false,
+        "brandState": "kept",
+        "dealState": "undone",
+        "keptCount": 1,
+        "changed": true
+      }
+    },
+    {
+      "name": "已復原後再復原 → 冪等不動",
+      "input": {
+        "brand": {
+          "draftId": "draft_1",
+          "brandId": "brand_new",
+          "initialName": "星河咖啡",
+          "fallbackBrandId": "brand_rec1",
+          "initialRevision": 1,
+          "currentExists": false,
+          "currentName": "",
+          "currentRevision": 1,
+          "currentNote": "",
+          "draftSuperseded": false,
+          "undone": true,
+          "hasOtherUsage": false,
+          "hasUserTouchedDraftFact": false
+        },
+        "deal": {
+          "draftId": "draft_1",
+          "dealId": "deal_new",
+          "brandId": "brand_new",
+          "initialName": "雙北加盟",
+          "initialRevision": 1,
+          "currentExists": false,
+          "currentName": "",
+          "currentRevision": 1,
+          "draftSuperseded": false,
+          "undone": true,
+          "hasOtherUsage": false,
+          "hasKeptDraftContent": false
+        },
+        "undoRequested": true
+      },
+      "expect": {
+        "deleteBrand": false,
+        "keepBrand": false,
+        "deleteDeal": false,
+        "keepDeal": false,
+        "brandState": "undone",
+        "dealState": "undone",
+        "keptCount": 0,
+        "changed": false
+      }
+    }
+  ],
+  "similarVisibilityCases": [
+    {
+      "name": "品牌還沒選 → 問品牌",
+      "input": { "brandUnresolved": true, "dealUnresolved": true, "brandId": "brand_fallback", "brandCandidateIds": ["brand_alpha"], "dealCandidates": [] },
+      "expect": { "brandIds": ["brand_alpha"], "dealIds": [] }
+    },
+    {
+      "name": "品牌選好了 → 品牌選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_alpha", "brandCandidateIds": ["brand_alpha"], "dealCandidates": [] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    },
+    {
+      "name": "商機還沒選 → 問商機",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_alpha", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": ["deal_a1"] }
+    },
+    {
+      "name": "商機選好了 → 商機選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": false, "brandId": "brand_alpha", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    },
+    {
+      "name": "改到別的品牌 → 原品牌的商機選項收掉",
+      "input": { "brandUnresolved": false, "dealUnresolved": true, "brandId": "brand_beta", "brandCandidateIds": [], "dealCandidates": [{"dealId": "deal_a1", "brandId": "brand_alpha"}] },
+      "expect": { "brandIds": [], "dealIds": [] }
+    }
+  ]
+}

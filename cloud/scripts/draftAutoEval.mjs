@@ -12,65 +12,22 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  evalApiKey,
+  evalRequestHeaders,
+  evalStopReasonFromError,
+  isEvalStopReason,
+  makeStopOnLimitFetch,
+  markUnrunCases,
+  probeOpenkodoCredits,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_PATH = resolve(CLOUD_ROOT, "scripts/fixtures/draft-auto-eval.json");
-const CREDITS_HEADER = "x-openkodo-credits-remaining-micros";
 const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
-
-function makeBudgetFetch() {
-  let initialMicros = null;
-  let lastMicros = null;
-  let stopReason = null;
-  const observe = (response) => {
-    const header = response.headers.get(CREDITS_HEADER);
-    if (header !== null && /^\d+$/.test(header.trim())) {
-      const value = BigInt(header.trim());
-      if (initialMicros === null) initialMicros = value;
-      lastMicros = value;
-      if (initialMicros > 0n && initialMicros - lastMicros >= initialMicros / 4n) {
-        stopReason = "credit_quarter_limit";
-      }
-    }
-    if (response.status === 429) stopReason = "rate_limited_429";
-  };
-  const wrapped = async (url, init) => {
-    if (stopReason !== null) throw new Error(`budget stopped: ${stopReason}`);
-    const res = await fetch(url, init);
-    observe(res);
-    return res;
-  };
-  return {
-    fetch: wrapped,
-    observe,
-    status: () => ({
-      initialMicros: initialMicros === null ? null : String(initialMicros),
-      lastMicros: lastMicros === null ? null : String(lastMicros),
-      spentMicros: initialMicros !== null && lastMicros !== null ? String(initialMicros - lastMicros) : null,
-      stopReason,
-    }),
-  };
-}
-
-/** 串流回應不帶額度標頭：像 timingBench 一樣先送一個 max_tokens=1 的非串流探測讀目前剩餘額度。 */
-async function probeCredits(endpoint, apiKey, model, budget) {
-  if (budget.status().stopReason !== null) return;
-  const response = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    redirect: "manual",
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: "只回 OK" }],
-      max_tokens: 1,
-      temperature: 0,
-      reasoning_effort: "low",
-      stream: false,
-    }),
-  });
-  budget.observe(response);
-  await response.body?.cancel().catch(() => undefined);
-}
 
 function asObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
@@ -84,7 +41,7 @@ function usageOf(value) {
   return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: Number(usage["total_tokens"] ?? prompt + completion) };
 }
 
-async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
+async function streamOnce(spec, provider, apiKey, system, user, fetchImpl) {
   const controller = new AbortController();
   let idleTimer;
   let totalTimer;
@@ -95,11 +52,11 @@ async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
   armIdle();
   totalTimer = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    const response = await fetchImpl(`${spec.endpoint.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers: await evalRequestHeaders(provider, apiKey, user.slice(0, 128)),
       body: JSON.stringify({
-        model: "deepseek-v4.1-flash-1214",
+        model: spec.model,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -108,14 +65,14 @@ async function streamOnce(endpoint, apiKey, system, user, fetchImpl) {
         temperature: 0,
         reasoning_effort: "high",
         stream: true,
-        stream_options: { include_usage: true },
+        ...(provider === "openkodo" ? { stream_options: { include_usage: true } } : {}),
       }),
       redirect: "manual",
       signal: controller.signal,
     });
-    if (response.status === 429) {
+    if (response.status === 429 || response.status === 402) {
       await response.body?.cancel();
-      return { ok: false, failure: "rate_limited_429", status: 429 };
+      return { ok: false, failure: response.status === 402 ? "quota_exhausted_402" : "rate_limited_429", status: response.status };
     }
     if (response.status === 400 || response.status === 422) {
       await response.body?.cancel();
@@ -325,9 +282,15 @@ async function main(argv) {
   const probeOnly = argv.includes("--probe");
   const onlyIndex = argv.indexOf("--only");
   const only = onlyIndex >= 0 ? new Set(String(argv[onlyIndex + 1] ?? "").split(",").filter((id) => id.length > 0)) : null;
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
@@ -346,13 +309,12 @@ async function main(argv) {
       draftSystemPrompt,
       materializeDraftPlanWithDiagnostics,
     } = await server.ssrLoadModule("/src/draftProtocol.ts");
-    const { whitelistedSpecs } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
-    const budget = makeBudgetFetch();
-    await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
+    const { llmSpecOf } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const spec = llmSpecOf(provider);
+    const budget = makeStopOnLimitFetch({ provider, maxRequests });
+    if (provider === "openkodo") await probeOpenkodoCredits(spec.endpoint, apiKey, spec.model, budget);
     if (probeOnly) {
-      process.stdout.write(`${JSON.stringify({ probe: true, credits: budget.status() })}\n`);
+      process.stdout.write(`${JSON.stringify({ probe: true, credits: { ...budget.status(), stopReason: budget.effectiveStopReason() } })}\n`);
       return;
     }
     const system = draftSystemPrompt("unspecified");
@@ -364,7 +326,7 @@ async function main(argv) {
     if (out !== null) {
       try {
         const saved = JSON.parse(await readFile(`${resolve(out)}.progress.json`, "utf8"));
-        if (Array.isArray(saved.results)) results.push(...saved.results);
+        if (Array.isArray(saved.results)) results.push(...saved.results.filter((entry) => entry?.status !== "未測"));
         totalTokens = Number(saved.totalTokens ?? 0);
         totalElapsedMs = Number(saved.totalElapsedMs ?? 0);
       } catch {
@@ -382,12 +344,12 @@ async function main(argv) {
         "utf8",
       );
     };
-    for (const item of fixture.cases) {
-      if (only !== null && !only.has(item.id)) continue;
+    const selectedCases = fixture.cases.filter((item) => only === null || only.has(item.id));
+    for (const item of selectedCases) {
       if (completed.has(item.id)) continue;
-      if (budget.status().stopReason !== null) break;
-      await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
+      if (provider === "openkodo") await probeOpenkodoCredits(spec.endpoint, apiKey, spec.model, budget);
+      if (budget.atLimit()) break;
       const caseBrands = item.brands ?? brands;
       const caseDeals = item.deals ?? deals;
       const startedAt = new Date(item.started_at);
@@ -418,15 +380,22 @@ async function main(argv) {
       let caseTokens = 0;
       let caseElapsed = 0;
       for (let attempt = 1; attempt <= 3; attempt += 1) {
-        if (budget.status().stopReason !== null) break;
+        if (budget.atLimit()) break;
         if (attempt > 1) {
-          await probeCredits(spec.endpoint, apiKey.trim(), spec.model, budget);
-          if (budget.status().stopReason !== null) break;
+          if (provider === "openkodo") await probeOpenkodoCredits(spec.endpoint, apiKey, spec.model, budget);
+          if (budget.atLimit()) break;
           retries += 1;
         }
         attempts = attempt;
         const started = performance.now();
-        const response = await streamOnce(spec.endpoint, apiKey.trim(), system, user, budget.fetch);
+        let response;
+        try {
+          response = await streamOnce(spec, provider, apiKey, system, user, budget.fetch);
+        } catch (error) {
+          const stopReason = evalStopReasonFromError(error);
+          if (stopReason === null) throw error;
+          response = { ok: false, failure: stopReason };
+        }
         const elapsedMs = Math.round(performance.now() - started);
         caseElapsed += elapsedMs;
         totalElapsedMs += elapsedMs;
@@ -434,7 +403,7 @@ async function main(argv) {
         totalTokens += response.usage?.total_tokens ?? 0;
         if (!response.ok) {
           finalResult = { id: item.id, category: item.category, failed: response.failure, status: response.status ?? null };
-          if (response.failure === "rate_limited_429" || budget.status().stopReason !== null) break;
+          if (isEvalStopReason(response.failure) || budget.status().stopReason !== null) break;
           if (response.failure === "invalid_json" || response.failure === "truncated") continue;
           break;
         }
@@ -466,9 +435,13 @@ async function main(argv) {
       }
       results.push({ ...(finalResult ?? { id: item.id, category: item.category, failed: "interrupted" }), attempts, retries, elapsed_ms: caseElapsed, usage_tokens: caseTokens });
       await writeProgress();
-      if (budget.status().stopReason !== null) break;
+      if (budget.atLimit()) break;
     }
-    const credit = budget.status();
+    const rawCredit = budget.status();
+    const stopReason = budget.effectiveStopReason();
+    const credit = { ...rawCredit, stopReason };
+    const allResults = markUnrunCases(selectedCases, results);
+    const unrun = allResults.filter((item) => item.status === "未測");
     const wrongCount = results.reduce((sum, item) => sum + (item.wrong?.length ?? 0), 0);
     const missedCount = results.reduce((sum, item) => sum + (item.missed?.length ?? 0), 0);
     const missedAmbiguousCount = results.reduce((sum, item) => sum + (item.missed_ambiguous?.length ?? 0), 0);
@@ -493,14 +466,15 @@ async function main(argv) {
       total_tokens: totalTokens,
       elapsed_ms: totalElapsedMs,
       credits: credit,
-      results,
+      results: allResults,
     };
     const markdown = [
-      `# 會後草稿自動歸案與待辦歸屬 真模型評測（${report.generated_at}，${spec.model}，${totalTokens} tokens）`,
+      `# 會後草稿自動歸案與待辦歸屬 真模型評測（${report.generated_at}，${provider} / ${spec.model}，${totalTokens} tokens）`,
       "",
-      `- 題數 ${report.case_count}/${report.fixture_case_count}（完成 ${results.filter((item) => item.failed === undefined).length} 題，最後失敗 ${failedCount}：${JSON.stringify(failedByReason)}，重試 ${retryCount} 次）`,
+      `- 題數 ${results.length}/${selectedCases.length}（完成 ${results.filter((item) => item.failed === undefined).length} 題，未測 ${unrun.length} 題，最後失敗 ${failedCount}：${JSON.stringify(failedByReason)}，重試 ${retryCount} 次）`,
       `- 歸錯商機 ${wrongCount}（目標 0）；分得出來卻漏歸 ${missedCount}；資料分不出來該問 ${missedAmbiguousCount}；無效 id ${invalidCount}`,
-      `- OpenKodo credits initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
+      `- 已送請求 ${credit.requestsSent}/${credit.maxRequests}；credits initial=${credit.initialMicros ?? "n/a"} last=${credit.lastMicros ?? "n/a"} spent=${credit.spentMicros ?? "n/a"} stop=${credit.stopReason ?? "none"}`,
+      ...(unrun.length === 0 ? [] : ["", "## 未測題目", "", ...unrun.map((item) => `- ${item.id}：未測`), ""]),
       "",
       "```json",
       JSON.stringify(report, null, 2),
@@ -512,7 +486,7 @@ async function main(argv) {
       await mkdir(dirname(resolve(out)), { recursive: true });
       await writeFile(resolve(out), markdown, "utf8");
     }
-    if (wrongCount > 0 || invalidCount > 0 || failedCount > 0 || results.length < fixture.cases.length) process.exitCode = 1;
+    if (stopReason !== null || wrongCount > 0 || invalidCount > 0 || failedCount > 0 || results.length < selectedCases.length) process.exitCode = 1;
   } finally {
     await server.close();
   }

@@ -215,6 +215,14 @@ export interface DraftPlan {
   readonly dealId?: string;
   /** 猜不出來時模型建議的新案短名稱；沒給就留空。 */
   readonly suggestedDealShortName?: string;
+  /** 票 #510：是不是業務相關通話／會議；false 時雲端不建任何品牌或商機。缺欄位視為 true。 */
+  readonly isBusiness?: boolean;
+  /** 票 #510：可能與既有品牌同一家的候選 id（名稱相近、簡稱、中英文）；非空時不自動建立。 */
+  readonly similarBrandIds?: readonly string[];
+  /** 票 #510：可能與既有商機同案的候選 id（名稱相近、簡稱、中英文）；非空時不自動建立。 */
+  readonly similarDealIds?: readonly string[];
+  /** 票 #510：這場不只談一件商機；留空的待辦就不能直接算給新建的那一件。 */
+  readonly multipleDeals?: boolean;
 }
 
 export interface DraftDrop {
@@ -254,15 +262,16 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 
 要整理的東西：
 - 摘要：一句結論，加上業務會想回頭看的重點。
-- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。reminderTitle 是鎖定畫面提醒用的短主題：只寫要做什麼，不放人名、公司名、金額；寫不出來就留空字串。dealId 是這件待辦要歸到哪個商機：如果明顯只屬於使用者訊息列出的某一個商機，填那個商機的 id；每件待辦可以跟整場商機不同，不要因為跟整場不同就留空，也不要一律填整場商機（整場只談一個商機時每件才填同一個）。分不出來、同時跟好幾個商機都說得通、或清單上沒有對應商機，就留空字串，不要猜。一件待辦只寫一件事；如果一件事同時牽涉兩個商機，或要一起確認兩邊，就留空字串，不要歸給其中一邊。每件待辦都一定要有 dealId 欄位（可以是空字串，但不要省略）；明顯只屬於某一個商機的待辦一定要填那個商機，只有同時牽涉多個商機或真的分不出來才留空。只能填清單上的商機 id，不要自己編；商機要從清單挑，不要用關鍵字判斷。
+- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。reminderTitle 是鎖定畫面提醒用的短主題：只寫要做什麼，不放人名、公司名、金額；寫不出來就留空字串。dealId 是這件待辦要歸到哪個商機：如果明顯只屬於使用者訊息列出的某一個商機，填那個商機的 id；每件待辦可以跟整場商機不同，不要因為跟整場不同就留空，也不要一律填整場商機（整場只談一個商機時每件才填同一個）。屬於清單上沒有、而你在最上層 shortName 填的那件新商機，dealId 填 "new"（整場只談那件新商機時每件都填 "new"）。分不出來、同時跟好幾個商機都說得通、或屬於清單和 shortName 都沒有的商機，就留空字串，不要猜。一件待辦只寫一件事；如果一件事同時牽涉兩個商機，或要一起確認兩邊，就留空字串，不要歸給其中一邊。每件待辦都一定要有 dealId 欄位（可以是空字串，但不要省略）；明顯只屬於某一個商機的待辦一定要填那個商機，只有同時牽涉多個商機或真的分不出來才留空。只能填清單上的商機 id 或 "new"，不要自己編；商機要從清單挑，不要用關鍵字判斷。
 - 信稿：一封會後 email，確認共識與下一步；語氣自然、簡短、可以直接寄。另給一則更短的 LINE。信裡只寫會議裡有依據的事，沒有依據的不要承諾；內部的事（例如還不能公開的資訊、對客戶的評估）不要寫進信裡。
 - 收件人（to）：只填逐字稿裡真的聽得到的對方姓名，可以連職稱一起寫；整場聽不出對方叫什麼，to 就給空陣列，不要填問候語（例如「您好」）、單獨的職稱、講者代號或「客戶窗口」這類泛稱。信的開頭要不要問候、怎麼問候，照你的判斷。
 - 聯絡人：使用者訊息會列出聯絡人（contactId｜所屬品牌｜姓名｜職稱｜Email）。聽到的對方如果就是清單裡、屬於你挑中那個品牌的某一位（依姓名、稱呼、職稱與上下文判斷），to 那一項的 contactId 填它的 id，name 照樣填聽到的稱呼。對不上任何一位、或分不出是哪一位，contactId 留空字串，不要硬挑；整場沒提到的人，不要因為清單裡有就填進去。不要自己寫 Email。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。每一題用 confirmable 標記：連到這題、摘要裡留給使用者確認的那一句，必須是「會議裡已經成立、按確認就能整句存成事實」的完整陳述才填 true。那句話只要是在說「尚未確認／待確認／不確定／還沒定」、是問句、占位字或只寫「待補」，都填 false（那句話本身不是事實）。例：「預算由總部核准，但沒說是誰」→ true；「預算與決策者尚未確認」→ false；「預算是誰核准的？」→ false。依語意判斷，不要只看問號。
 - 客戶希望：客戶明確表達希望、要求或期待的內容（例：「希望五店同月上線」）。只寫客戶那邊的期望，不要寫成確定發生的事實，也不要寫業務自己要做的事。一件一張，文字照客戶原意；lines 填最直接講出這件事的那一行。
-- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。如果逐字稿從頭到尾沒有出現任何品牌或客戶名稱（只說「我們」、「客戶」或「公司」也算沒提到），一律把 brandId 留空字串，不要靠主題、專案名稱、商機名稱、事實內容或關鍵字反推；這時商機的 dealId 與每件待辦的 dealId 也一律留空字串。即使待辦內容或商機名稱看起來很像（例如「五家門市」對到「五店擴點」），沒有品牌名時也不要填任何 dealId，不要用關鍵字反推。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
-- 商機：使用者訊息會列出商機（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。商機必須屬於你選的那個品牌；選不到品牌就把商機也留空（逐字稿沒提到品牌名而把品牌留空時，即使商機名稱很像也不要選）。若這場看起來是一個新商機，給 shortName 一個 12 字以內的短名稱建議（不要公司名、不要日期）；看不出來就留空字串。
+- 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。如果逐字稿從頭到尾沒有出現任何品牌或客戶名稱（只說「我們」、「客戶」或「公司」也算沒提到），一律把 brandId 留空字串，不要靠主題、專案名稱、商機名稱、事實內容或關鍵字反推；這時商機的 dealId 與每件待辦的 dealId 也一律留空字串。即使待辦內容或商機名稱看起來很像（例如「五家門市」對到「五店擴點」），沒有品牌名時也不要填任何 dealId，不要用關鍵字反推。若逐字稿提到的品牌可能和既有清單裡的某幾家是同一家（名稱相近、簡稱、中英文對照、公司後綴不同、語音辨識同音錯字），不要填 brandId 也不要填 brandName，把可能的既有品牌 id 放進 similarBrandIds。只有在確定是第一次見到、而且清楚聽到名稱的新品牌時，brandName 才填 12 字以內的名字（客戶自己的名字，不要日期、不要專案名稱、不要用「客戶」「新客戶」「未命名」「某公司」這類泛稱）；看不出來就留空字串。brandId、brandName、similarBrandIds 只填其中一種。
+- 商機：使用者訊息會列出商機（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。最上層的 dealId 只能是清單上的 id 或空字串，"new" 只用在待辦的 dealId；是新商機時最上層 dealId 留空、只填 shortName。商機必須屬於你選的那個品牌；只有選到既有品牌或明確填入新品牌名時才判斷商機（逐字稿沒提到品牌名或填入 similarBrandIds 時，商機欄位全部留空）。若提到的商機可能和該品牌既有清單裡的某幾件是同一件（名稱相近、簡稱、中英文對照、同音錯字），不要填 dealId 也不要填 shortName，把可能的既有商機 id 放進 similarDealIds。只有在確定是新商機、而且聽得出具體案名時，shortName 才填 12 字以內的短名稱（不要公司名、不要日期、不要用「新商機」「新專案」「未命名」這類泛稱）；看不出來就留空字串。這場談到不只一件商機（清單上的和新的合起來兩件以上）時 multipleDeals 填 true，只談一件填 false。
+- 非業務／私人通話：如果整場都是私人或非業務對話（家人朋友聊天、訂餐、看診、個人購物、內部純聚餐等，沒有任何客戶或商機討論），把 isBusiness 填 false，且 brandId、brandName、similarBrandIds、dealId、shortName、similarDealIds 全部留空。
 - 案情：商機底下縮排的是那一案目前的事實（已確認／客戶希望），最新在前；沒有列事實的商機就是還沒有事實。只採用你挑中的那一案的事實，同品牌其他商機的事實不要混進來。客戶希望只是客戶說的期望，不是已確認的事實，不要說成確定會發生；同一件事以最新的那一筆為準，不要拿舊的蓋掉新的；沒列出來的不要自己補。
 - 已刪除待辦：商機底下若列出「已刪除（以後別推這類）」的項目，是使用者刪卡時說過這類不要再建議；只採用你挑中的那一案，新的待辦與重點不要再提同一類的事。其他刪除原因不會列出。
 - 記住的詞：只在逐字稿明顯聽錯專有名詞（品牌、產品、人名、公司名）時，建議使用者記住正確寫法。只建議專有名詞，不要建議一般用語；逐字稿聽得合理就不要建議。最多 3 個；使用者訊息「已記住的詞」清單裡有的不要重複建議。每筆給 term（正確寫法）、heardAs（逐字稿裡聽到／聽錯的寫法，必須出現在逐字稿）、line（寫出 heardAs 的那一行行號）；term 與 heardAs 不能一樣。
@@ -284,10 +293,14 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "letters": [{"channel": "email 或 line", "subject": "", "to": [{"contactId": "", "name": "王大明"}], "paragraphs": [{"text": "", "pendingKey": null}]}],
   "meddic": [{"facet": "M|E|D1|D2|I|C", "status": "evidence 或 pending", "point": "", "lines": [1], "pendingKey": null}],
   "customerHopes": [{"text": "", "lines": [1]}],
+  "isBusiness": true,
   "brandId": "",
   "brandName": "",
+  "similarBrandIds": [],
   "dealId": "",
   "shortName": "",
+  "similarDealIds": [],
+  "multipleDeals": false,
   "terminologySuggestions": [{"term": "", "heardAs": "", "line": 1}],
   "expectedClose": {"date": "YYYY-MM-DD", "lines": [1]},
   "stage": {"stage": "prospect|proposal|negotiation|won|lost", "lines": [1]},
@@ -1170,11 +1183,30 @@ export function materializeDraftPlanWithDiagnostics(
   const expectedClose = parseExpectedClose(root["expectedClose"], lines, dropped);
   const stage = parseStage(root["stage"], lines, dropped);
   const progress = parseProgress(root["progress"], lines, dropped);
+  // 票 #510：非業務／私人通話一律不收品牌與商機欄位，防止誤建。
+  const isBusiness = root["isBusiness"] !== false;
+  const parseIdList = (raw: unknown): string[] => {
+    const arr = asArray(raw);
+    if (arr === null) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of arr) {
+      const value = asText(item);
+      if (value === null || value.length === 0) continue;
+      const clipped = clip(value, 200);
+      if (seen.has(clipped)) continue;
+      seen.add(clipped);
+      out.push(clipped);
+    }
+    return out;
+  };
   // 模型猜的品牌、案子與兩個名稱建議：不合法就當作沒給（丢那一欄），不丢整份草稿。
-  const brandId = asText(root["brandId"]) ?? "";
-  const brandName = asText(root["brandName"]) ?? "";
-  const dealId = asText(root["dealId"]) ?? "";
-  const shortName = asText(root["shortName"]) ?? "";
+  const brandId = isBusiness ? (asText(root["brandId"]) ?? "") : "";
+  const brandName = isBusiness ? (asText(root["brandName"]) ?? "") : "";
+  const similarBrandIds = isBusiness ? parseIdList(root["similarBrandIds"]) : [];
+  const dealId = isBusiness ? (asText(root["dealId"]) ?? "") : "";
+  const shortName = isBusiness ? (asText(root["shortName"]) ?? "") : "";
+  const similarDealIds = isBusiness ? parseIdList(root["similarDealIds"]) : [];
 
   if (conclusion.length === 0 && points.length === 0 && todos.length === 0 && letters.length === 0) {
     dropped.push({ kind: "document", reason: "all_content_empty" });
@@ -1194,11 +1226,15 @@ export function materializeDraftPlanWithDiagnostics(
       ...(expectedClose === undefined ? {} : { expectedClose }),
       ...(stage === undefined ? {} : { stage }),
       ...(progress.length === 0 ? {} : { progress }),
+      ...(isBusiness ? {} : { isBusiness: false }),
       // 品牌與案子只收字串，不判斷對不對：由雲端對這個帳號的品牌與品牌底下的案子驗。
       ...(brandId.length === 0 ? {} : { brandId: clip(brandId, 200) }),
       ...(brandName.length === 0 ? {} : { suggestedBrandName: clip(brandName, 200) }),
+      ...(similarBrandIds.length === 0 ? {} : { similarBrandIds }),
       ...(dealId.length === 0 ? {} : { dealId: clip(dealId, 200) }),
       ...(shortName.length === 0 ? {} : { suggestedDealShortName: clip(shortName, 24) }),
+      ...(similarDealIds.length === 0 ? {} : { similarDealIds }),
+      ...(root["multipleDeals"] === true ? { multipleDeals: true } : {}),
     },
     dropped,
   };

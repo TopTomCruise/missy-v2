@@ -298,6 +298,11 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     SaveLetterEditsOnLeave(session.editor, actions) { session.pickingFile }
     val callMatch = draft.callMatch
     var dealPickerOpen by remember(draft.draftId) { mutableStateOf(false) }
+    var callNewDealKey by remember(draft.draftId) { mutableIntStateOf(0) }
+    val autoAssigned = draft.deal?.autoAssigned == true
+    val useUnifiedCard = callMatch != null && draft.deal != null && !autoAssigned
+    // 「改選」面板的「新增商機」與輸入框共用這一個條件：品牌已確認且合併卡在畫面上才出現。
+    val onCallNewDeal: (() -> Unit)? = if (useUnifiedCard && !callMatch?.chosenBrandId.isNullOrBlank()) ({ callNewDealKey++ }) else null
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
@@ -400,15 +405,28 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(bottom = 112.dp),
             ) {
                 if (callMatch != null) {
-                    CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
-                        onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) })
+                    CallMatchCard(
+                        draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
+                        onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) },
+                        showChangeBrand = !useUnifiedCard,
+                    )
                     Spacer(Modifier.height(MissySpacing.x12))
-                    if (callMatch.chosenBrandId == null) {
-                        CallMatchQuestionCard(callMatch, online = ui.sync.online, onOpenPicker = { callSheet = CallSheetKind.Brand },
-                            onConfirmSuggested = { actions.confirmSuggestedCallBrand(draft.draftId) })
-                        Spacer(Modifier.height(MissySpacing.x12))
+                    if (useUnifiedCard && draft.deal != null) {
+                        CallBrandDealCard(
+                            draftId = draft.draftId, match = callMatch, deal = draft.deal,
+                            online = ui.sync.online, autoBusy = draft.autoBusy, actions = actions,
+                            onOpenBrandPicker = { callSheet = CallSheetKind.Brand; actions.loadAllDeals() },
+                            onChangeBrandPicker = { callSheet = CallSheetKind.ChangeBrand; actions.loadAllDeals() },
+                            newDealRequestKey = callNewDealKey,
+                        )
+                    } else {
+                        if (callMatch.chosenBrandId == null) {
+                            CallMatchQuestionCard(callMatch, online = ui.sync.online, onOpenPicker = { callSheet = CallSheetKind.Brand; actions.loadAllDeals() },
+                                onConfirmSuggested = { actions.confirmSuggestedCallBrand(draft.draftId) })
+                            Spacer(Modifier.height(MissySpacing.x12))
+                        }
+                        CallMatchSync(callMatch, actions, ui.sync.online)
                     }
-                    CallMatchSync(callMatch, actions, ui.sync.online)
                 } else {
                     DraftHeader(
                         draft,
@@ -417,16 +435,15 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         onPartial = { session.sheet = SheetKind.Partial },
                     )
                 }
-                val autoAssigned = draft.deal?.autoAssigned == true
-                if (draft.deal != null && !autoAssigned) {
+                if (callMatch == null && draft.deal != null && !autoAssigned) {
                     DealAssignmentCard(
                         draft.deal,
                         draft.draftId,
                         actions,
                         online = ui.sync.online,
                         autoBusy = draft.autoBusy,
-                        brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
-                        showCrossBrandSync = callMatch == null,
+                        brandPickerSeed = brandPickerSeed,
+                        showCrossBrandSync = true,
                     )
                 }
                 DraftMissyAutoSection(
@@ -510,7 +527,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             )
         }
         if (callMatch != null) {
-            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions)
+            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions, onNewDeal = onCallNewDeal)
         }
         session.notice?.let { notice ->
             MissySnackbarSlot {

@@ -236,7 +236,7 @@ describe("模型猜品牌", () => {
     expect(await listBrands(app, token)).toHaveLength(1);
   });
 
-  it("模型說這是新品牌：不建立品牌、只留名字建議，草稿停在系統猜的", async () => {
+  it("模型說這是新品牌：直接建立品牌並標成新建，草稿與清單都看得到（票 #510）", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = appWithGuess({ brandName: "山霧設計" });
@@ -244,10 +244,11 @@ describe("模型猜品牌", () => {
 
     expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
     expect(draft.brandAssignmentSource).toBe("DRAFT_ASSIGNMENT_SOURCE_MODEL");
-    expect(draft.suggestedBrandName).toBe("山霧設計");
-    // 草稿有落腳的備用品牌（未命名），但品牌清單裡沒有「山霧設計」。
-    expect(draft.brandDisplayName).toBe("未命名品牌");
-    expect(await listBrands(app, token)).toEqual([]);
+    expect(draft.brandDisplayName).toBe("山霧設計");
+    const brands = await listBrands(app, token);
+    expect(brands).toHaveLength(1);
+    expect(brands[0]?.displayName).toBe("山霧設計");
+    expect(draft.brandId).toBe(brands[0]?.brandId);
   });
 
   it("模型挑到不存在或別人帳號的品牌 id：當成未歸，一個字都不寫入", async () => {
@@ -274,7 +275,7 @@ describe("模型猜品牌", () => {
     expect(await listBrands(foreign, tokenOther)).toHaveLength(1);
   });
 
-  it("模型說的新品牌和既有品牌同名：不自動合併，照常列為系統猜的", async () => {
+  it("模型說的新品牌和既有品牌同名：不自動建立也不合併，列出相近候選（票 #510）", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const setup = makeApp();
@@ -283,7 +284,7 @@ describe("模型猜品牌", () => {
     const app = appWithGuess({ brandName: "山霧設計" });
     const draft = await createDraft(app, token, "rec_brand_same_2", "");
 
-    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     expect(draft.suggestedBrandName).toBe("山霧設計");
     expect(draft.brandId).not.toBe(existing.brand.brandId);
     expect(draft.brandDisplayName).toBe("未命名品牌");
@@ -670,9 +671,9 @@ describe("品牌 id 一定要是真的品牌", () => {
     const setup = makeApp();
     const brandA = (await createBrandViaDraft(setup, token, workspace, "rec_undo_req_a", "晴禾選品", "cm_undo_req_a")).brand;
 
-    const app = appWithGuess({ brandName: "山霧設計" });
+    const app = appWithGuess({});
     const draft = await createDraft(app, token, "rec_undo_req", "");
-    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     const fallbackId = draft.brandId ?? "";
     expect(fallbackId).toBe("brand_undo_req");
     // 備用品牌是真的品牌列，讀得到名字（未命名的備用品牌不進可挑清單）。
@@ -710,7 +711,7 @@ describe("品牌 id 一定要是真的品牌", () => {
   it("未歸草稿先新增商機：商機掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
-    const app = appWithGuess({ brandName: "山霧設計" });
+    const app = appWithGuess({});
     const draft = await createDraft(app, token, "rec_orphan_req", "");
     expect(draft.brandId).toBe("brand_orphan_req");
 

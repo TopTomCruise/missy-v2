@@ -73,6 +73,10 @@ fun BrandPickerSheet(
     dismissLabel: String = "先不選",
     /** 只挑既有品牌時不給「＋ 新增」。 */
     allowAdd: Boolean = true,
+    /** 票 #546：品牌有商機時仍可點品牌列（只選品牌、清掉舊商機，接著在卡上選商機）。 */
+    allowPickBrandWithDeals: Boolean = false,
+    /** 票 #546：同品牌下的商機列是否可點（改選模式下同品牌本身反灰、但可換同品牌的另一案）。 */
+    sameDealEnabled: Boolean = sameBrandEnabled,
 ) {
     val multiSelect = onToggleBrand != null
     var query by remember(seed) { mutableStateOf(seed?.query.orEmpty()) }
@@ -196,6 +200,7 @@ fun BrandPickerSheet(
             sameNameBrands.forEach { brand ->
                 val otherBrand = brand.brandId != currentBrandId
                 val muted = if (multiSelect) false else if (otherBrand) !online else !sameBrandEnabled
+                val dealMuted = if (multiSelect) false else if (otherBrand) !online else !sameDealEnabled
                 Column(
                     Modifier.fillMaxWidth().testTag("brand-picker-same-name-group:${brand.brandId}"),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -217,10 +222,10 @@ fun BrandPickerSheet(
                             brand = brand,
                             option = option,
                             otherBrand = otherBrand,
-                            muted = muted,
+                            muted = dealMuted,
                             offline = offlineFlash == "deal:${option.dealId}",
                             onPick = {
-                                if (muted) offlineFlash = "deal:${option.dealId}" else onPickDeal(brand.brandId, option.dealId)
+                                if (dealMuted) offlineFlash = "deal:${option.dealId}" else onPickDeal(brand.brandId, option.dealId)
                             },
                         )
                     }
@@ -236,11 +241,12 @@ fun BrandPickerSheet(
         otherBrands.forEach { group ->
             val otherBrand = group.brandId != currentBrandId
             val muted = if (multiSelect) false else if (otherBrand) !online else !sameBrandEnabled
+            val dealMuted = if (multiSelect) false else if (otherBrand) !online else !sameDealEnabled
             Column(
                 Modifier.fillMaxWidth().testTag("deal-pick-group:${group.brandId}"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
             ) {
-                if (group.deals.isEmpty()) {
+                if (group.deals.isEmpty() || allowPickBrandWithDeals) {
                     BrandPickBrandRow(
                         brand = group,
                         tag = "brand-pick-brand:${group.brandId}",
@@ -265,10 +271,10 @@ fun BrandPickerSheet(
                         brand = group,
                         option = option,
                         otherBrand = otherBrand,
-                        muted = muted,
+                        muted = dealMuted,
                         offline = offlineFlash == "deal:${option.dealId}",
                         onPick = {
-                            if (muted) offlineFlash = "deal:${option.dealId}" else onPickDeal(group.brandId, option.dealId)
+                            if (dealMuted) offlineFlash = "deal:${option.dealId}" else onPickDeal(group.brandId, option.dealId)
                         },
                     )
                 }

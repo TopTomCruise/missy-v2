@@ -13,6 +13,14 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  evalApiKey,
+  makeStopOnLimitFetch,
+  markUnrunCases,
+  resolveEvalProvider,
+  resolveMaxRequests,
+} from "./evalBudget.mjs";
+
 const FIELDS = ["name", "title", "email", "phones"];
 const squeezed = (value) => String(value ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 const fieldValues = (contact, field) =>
@@ -174,20 +182,23 @@ async function runCase(client, brandImport, item) {
 
 function markdown(records, meta) {
   const total = (key) => records.reduce((sum, record) => sum + (record.score?.[key] ?? 0), 0);
+  const unrun = records.filter((r) => r.status === "未測");
   return `${[
     "# 匯入名單（票 #442／#443）真模型評測報告",
     "",
     `- 執行時間：${meta.runAtIso}`,
     `- 模型：\`${meta.model}\``,
     `- 指令：\`${meta.command}\``,
-    `- Token：${records.reduce((sum, record) => sum + record.tokens, 0)}`,
-    `- 合計：${SCORE_KEYS.map((key, i) => `${SCORE_LABELS[i]} ${total(key)}`).join("、")}、上游失敗或略過 ${records.filter((r) => r.score === null).length}`,
+    `- Token：${records.reduce((sum, record) => sum + (record.tokens ?? 0), 0)}`,
+    `- 已送請求：${meta.requestsSent ?? 0}/${meta.maxRequests ?? "n/a"}；停止原因：${meta.stopReason ?? "none"}；未測：${unrun.length}`,
+    `- 合計：${SCORE_KEYS.map((key, i) => `${SCORE_LABELS[i]} ${total(key)}`).join("、")}、上游失敗或略過 ${records.filter((r) => r.status !== "未測" && r.score === null).length}`,
     "",
     `| 案例 | 類別 | ${SCORE_LABELS.join(" | ")} | 延遲 (ms) | Tokens |`,
     `|---|---|${SCORE_LABELS.map(() => "---:").join("|")}|---:|---:|`,
-    ...records.map(
-      (record) =>
-        `| ${record.item.id} | ${record.item.category} | ${SCORE_KEYS.map((key) => record.score?.[key] ?? "失敗").join(" | ")} | ${record.latencyMs} | ${record.tokens} |`,
+    ...records.map((record) =>
+      record.status === "未測"
+        ? `| ${record.id} | - | ${SCORE_LABELS.map(() => "未測").join(" | ")} | - | - |`
+        : `| ${record.item.id} | ${record.item.category} | ${SCORE_KEYS.map((key) => record.score?.[key] ?? "失敗").join(" | ")} | ${record.latencyMs} | ${record.tokens} |`,
     ),
   ].join("\n")}\n`;
 }
@@ -201,11 +212,19 @@ async function main() {
     else if (arg === "--json") options.json = argv[++i];
     else if (arg === "--case") options.cases.push(argv[++i]);
     else if (arg === "--max-tokens") options.maxTokens = Number.parseInt(argv[++i] ?? "", 10);
+    else if (arg === "--provider" || arg === "--max-requests") i += 1;
+    else if (arg.startsWith("--provider=") || arg.startsWith("--max-requests=")) continue;
     else throw new Error(`未知選項：${arg}`);
   }
-  const apiKey = process.env.OPENKODO_API_KEY;
-  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+  let provider;
+  let apiKey;
+  let maxRequests;
+  try {
+    provider = resolveEvalProvider(argv, process.env);
+    apiKey = evalApiKey(provider, process.env);
+    maxRequests = resolveMaxRequests(argv, process.env);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(2);
   }
   if (!Number.isFinite(options.maxTokens) || options.maxTokens < 1) throw new Error("--max-tokens 必須是正整數");
@@ -217,25 +236,42 @@ async function main() {
   const server = await createServer({ root: resolve(here, ".."), configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
     const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
+    const { llmSpecOf, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const brandImport = await server.ssrLoadModule("/src/brandImport.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
-    const endpoint = ZdrEndpoint.approve(spec);
-    const client = createOpenkodoLlmClient(endpoint, { apiKey });
-    const records = [];
+    const endpoint = ZdrEndpoint.approve(llmSpecOf(provider));
+    const guard = makeStopOnLimitFetch({ provider, maxRequests });
+    const client = createOpenkodoLlmClient(endpoint, { apiKey, fetch: guard.fetch, attempts: 1, retryDelayMs: 0 });
+    const rawRecords = [];
     let spent = 0;
     for (const item of cases) {
+      if (guard.atLimit()) break;
       const record =
         spent >= options.maxTokens
-          ? { item, score: null, tokens: 0, latencyMs: 0, failure: "skipped_budget" }
-          : await runCase(client, brandImport, item);
+          ? { id: item.id, item, score: null, tokens: 0, latencyMs: 0, failure: "skipped_budget" }
+          : { id: item.id, ...(await runCase(client, brandImport, item)) };
       spent += record.tokens;
-      records.push(record);
-      process.stderr.write(`[${records.length}/${cases.length}] ${item.id} ${record.score ? JSON.stringify(record.score) : "失敗"}\n`);
+      const stopReason = guard.status().stopReason;
+      if (stopReason !== null) {
+        rawRecords.push({ ...record, score: null, failure: stopReason });
+        process.stderr.write(`[${rawRecords.length}/${cases.length}] ${item.id} 停止 (${stopReason})\n`);
+        break;
+      }
+      rawRecords.push(record);
+      process.stderr.write(`[${rawRecords.length}/${cases.length}] ${item.id} ${record.score ? JSON.stringify(record.score) : "失敗"}\n`);
+      if (guard.atLimit()) break;
     }
+    const records = markUnrunCases(cases, rawRecords);
+    const budget = guard.status();
+    const stopReason = guard.effectiveStopReason();
     const command = ["node cloud/scripts/brandImportEval.mjs", ...argv].join(" ");
-    const report = markdown(records, { runAtIso: new Date().toISOString(), model: endpoint.model, command });
+    const report = markdown(records, {
+      runAtIso: new Date().toISOString(),
+      model: `${provider} / ${endpoint.model}`,
+      command,
+      requestsSent: budget.requestsSent,
+      maxRequests: budget.maxRequests,
+      stopReason,
+    });
     for (const [path, body] of [[options.out, report], [options.json, `${JSON.stringify(records, null, 2)}\n`]]) {
       if (!path) continue;
       const target = resolve(process.cwd(), path);
@@ -243,6 +279,7 @@ async function main() {
       await writeFile(target, body, "utf8");
     }
     process.stdout.write(report);
+    if (stopReason !== null) process.exitCode = 1;
   } finally {
     await server.close();
   }

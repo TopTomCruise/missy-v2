@@ -667,14 +667,17 @@ describe("contract/vectors 在雲端重放", () => {
     expect(dealRead.body.deal.brandDisplayName).toBe("晴禾選品");
     expect((await call<BrandDraft>(app, "GET", `/v1/drafts/${draft.draftId}`, { token })).body.brandDisplayName).toBe("晴禾選品");
 
-    // 模型說的新品牌和既有品牌同名：不自動合併，照常列成系統猜的新品牌。
+    // 模型說的新品牌和既有品牌同名：不自動建立也不合併，列進相近候選（票 #510）。
     const sameNameApp = makeApp({
       providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, suggestedBrandName: "晴禾選品" } } }),
     });
-    const sameName = (await createDraft(sameNameApp, token, "rec_vector_brand_same_name", "")) as BrandDraft;
-    expect(sameName.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    const sameName = (await createDraft(sameNameApp, token, "rec_vector_brand_same_name", "")) as BrandDraft & {
+      similarBrands?: { entityId: string; displayName: string }[];
+    };
+    expect(sameName.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     expect(sameName.suggestedBrandName).toBe("晴禾選品");
     expect(sameName.brandId).not.toBe(fromBrand);
+    expect(sameName.similarBrands?.map((b) => b.entityId)).toEqual([fromBrand]);
     expect(expectation["same_name_not_merged"]).toBe(true);
     const brandsAfterSameName = await call<BrandListJson>(sameNameApp, "GET", "/v1/brands", { token });
     expect(brandsAfterSameName.body.brands.filter((brand) => brand.displayName === "晴禾選品")).toHaveLength(1);

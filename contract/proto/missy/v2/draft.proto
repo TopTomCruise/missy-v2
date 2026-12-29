@@ -48,6 +48,14 @@ enum DraftAutoAssignmentState {
   DRAFT_AUTO_ASSIGNMENT_STATE_SUPERSEDED = 3; // 使用者已改選或確認，以使用者為準
 }
 
+// 票 #510：名稱相近、簡稱或中英文可能同家的既有品牌／商機候選（不自動建立，供直接點選）。
+message DraftSimilarCandidate {
+  string entity_id = 1;
+  string display_name = 2;
+  string brand_id = 3; // 商機候選所屬品牌；品牌候選留空
+  string brand_display_name = 4; // 商機候選所屬品牌名稱；品牌候選留空
+}
+
 message Draft {
   string workspace_id = 1;
   string draft_id = 2;
@@ -90,4 +98,6 @@ message Draft {
   // 票 #508：這份草稿建立時啟用自動歸案與待辦（上線前舊草稿為 false，不補做）。
   bool auto_actions_enabled = 29;
   repeated DraftAutoAction auto_actions = 30; // 票 #509：這份草稿直接記到商機的推進、階段與預期成交日
+  repeated DraftSimilarCandidate similar_brands = 31; // 票 #510：名稱相近的既有品牌候選（不自動建立）
+  repeated DraftSimilarCandidate similar_deals = 32; // 票 #510：名稱相近的既有商機候選（不自動建立）
 }
