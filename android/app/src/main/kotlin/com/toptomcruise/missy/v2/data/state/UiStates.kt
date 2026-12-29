@@ -449,6 +449,8 @@ data class CallMatchUi(
     val brandRetryId: String? = null,
     val brandRejection: com.toptomcruise.missy.v2.data.draft.MutationRejection? = null,
     val brandError: String? = null,
+    val pendingBrandId: String? = null,
+    val pendingBrandName: String? = null,
 )
 
 data class DraftUi(

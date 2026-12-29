@@ -26,6 +26,7 @@ private fun openItemCount(draft: DraftView): Int = draft.pending.count { it.stat
 @Composable
 fun CallMatchCard(
     draft: DraftView, match: CallMatchView, onOpenName: () -> Unit, onChangeBrand: () -> Unit, onOpenPager: () -> Unit,
+    showChangeBrand: Boolean = true,
 ) {
     val line = match.source == CallSource.LINE_CALL
     val brandResolved = match.chosenBrandId != null
@@ -64,11 +65,11 @@ fun CallMatchCard(
             }
             if (pendingName) SmallPillButton("補姓名", onClick = onOpenName, modifier = Modifier.testTag("call-name-open"))
         }
-        if (match.remembered || draft.personalCall || (match.canChangeBrand && !match.remembered)) {
+        if (match.remembered || draft.personalCall || (showChangeBrand && match.canChangeBrand && !match.remembered)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
                 if (match.remembered) Chip("已記住", MissyColors.doneTint, MissyColors.done, icon = Icons.Rounded.Check)
                 if (draft.personalCall) SuspectedPrivateChip()
-                if (match.canChangeBrand && !match.remembered) {
+                if (showChangeBrand && match.canChangeBrand && !match.remembered) {
                     Spacer(Modifier.weight(1f))
                     SmallPillButton("改品牌", onClick = onChangeBrand, modifier = Modifier.testTag("call-change-brand"))
                 }
@@ -133,7 +134,10 @@ fun CallMatchSync(match: CallMatchView, actions: T1Actions, online: Boolean) {
     }
 }
 @Composable
-fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions) {
+fun CallMatchSheets(
+    ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions,
+    onNewDeal: (() -> Unit)? = null,
+) {
     val match = draft.callMatch ?: return
     // 姓名還沒存好（等雲端或失敗）時面板不收：畫面重建也要接得回來。
     val nameSave = ui.callNameSave?.takeIf { it.draftId == draft.draftId }
@@ -146,8 +150,16 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
     when (sheet ?: CallSheetKind.Name.takeIf { nameSave != null && !nameSave.done }) {
         CallSheetKind.Brand, CallSheetKind.ChangeBrand -> {
             val changing = sheet == CallSheetKind.ChangeBrand
-            val allBrands = (match.allBrands.ifEmpty { draft.deal?.brandGroups?.map { CallBrandOptionView(it.brandId, it.brandDisplayName) }.orEmpty() })
-                .map { BrandPickerBrand(it.id, it.name) }
+            val dealGroups = draft.deal?.brandGroups.orEmpty().associateBy { it.brandId }
+            val allBrands = if (match.allBrands.isNotEmpty()) {
+                match.allBrands.map { opt ->
+                    BrandPickerBrand(opt.id, opt.name, dealGroups[opt.id]?.deals.orEmpty().map { BrandPickerDeal(it.dealId, it.shortName) })
+                }
+            } else {
+                draft.deal?.brandGroups.orEmpty().map { g ->
+                    BrandPickerBrand(g.brandId, g.brandDisplayName, g.deals.map { BrandPickerDeal(it.dealId, it.shortName) })
+                }
+            }
             val pickerBrands = if (!changing && match.candidateBrands.size > 1) {
                 val ids = match.candidateBrands.map { it.id }.toSet()
                 allBrands.filter { it.brandId in ids }.ifEmpty { match.candidateBrands.map { BrandPickerBrand(it.id, it.name) } }
@@ -158,10 +170,20 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
             BrandPickerSheet(
                 brands = pickerBrands, currentBrandId = match.chosenBrandId ?: draft.deal?.brandId.orEmpty(),
                 online = ui.sync.online, sameBrandEnabled = !changing,
+                sameDealEnabled = !changing || draft.deal?.actions?.pick == true,
+                allowPickBrandWithDeals = draft.deal != null,
+                onNewDeal = if (changing && onNewDeal != null) ({ onSheet(null); onNewDeal() }) else null,
                 onPickBrand = { brandId -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
-                onPickDeal = { brandId, _ -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
+                onPickDeal = { brandId, dealId ->
+                    onSheet(null)
+                    if (changing && brandId == match.chosenBrandId && brandId == draft.deal?.brandId && draft.deal.actions.pick) {
+                        actions.assignDeal(draft.draftId, dealId)
+                    } else {
+                        actions.assignDealToBrand(draft.draftId, brandId, dealId)
+                    }
+                },
                 onCreateBrand = { name -> actions.createBrandForDraft(draft.draftId, name) },
-                onDismiss = { onSheet(null) }, seed = seed, title = if (changing) "改品牌" else "選品牌",
+                onDismiss = { onSheet(null) }, seed = seed, title = if (changing) "改選品牌或商機" else "選品牌或商機",
                 dismissLabel = if (changing) "取消" else "先不選",
             )
         }

@@ -99,6 +99,8 @@ data class CrossBrandAssignment(
     val newBrand: Boolean = false,
     /** 新建品牌失敗時照實說的原因（其他跨品牌選案為 null）。 */
     val failureMessage: String? = null,
+    /** 票 #546：4 秒內先選品牌再選商機時，復原第二步只退回第一步的品牌選擇。 */
+    val restoreOnUndo: CrossBrandAssignment? = null,
 ) {
     /** 套回執時要寫下的歸案狀態；原本就未歸案的那一場，復原也是回到未歸。 */
     val placement: CrossBrandPlacement

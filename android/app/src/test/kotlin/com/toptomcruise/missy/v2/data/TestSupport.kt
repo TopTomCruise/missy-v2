@@ -708,6 +708,65 @@ class FakeCloudApi : CloudApi {
         return brand
     }
 
+    val deals = LinkedHashMap<String, com.toptomcruise.missy.v2.Deal>()
+    val dealAssignCalls = mutableListOf<String>()
+
+    fun seedDeal(dealId: String, brandId: String, shortName: String): com.toptomcruise.missy.v2.Deal {
+        val brandName = brands[brandId]?.displayName.orEmpty()
+        val deal = com.toptomcruise.missy.v2.Deal.newBuilder()
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandName)
+            .setShortName(shortName)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        deals[dealId] = deal
+        return deal
+    }
+
+    override suspend fun listDeals(brandId: String): com.toptomcruise.missy.v2.DealList =
+        com.toptomcruise.missy.v2.DealList.newBuilder()
+            .addAllDeals(deals.values.filter { it.brandId == brandId })
+            .build()
+
+    override suspend fun assignDraft(draftId: String, bodyJson: String): com.toptomcruise.missy.v2.DealMutationResult {
+        failIfExpired()
+        dealAssignCalls += bodyJson
+        val body = com.toptomcruise.missy.v2.AssignDraft.newBuilder()
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build()
+        val current = draft ?: throw ApiException("not_found", 404, "找不到草稿")
+        val target = when (body.target) {
+            com.toptomcruise.missy.v2.DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL -> {
+                val createdId = "deal_created_${deals.size + 1}"
+                seedDeal(createdId, current.brandId, body.shortName)
+            }
+            else -> deals[body.dealId] ?: com.toptomcruise.missy.v2.Deal.newBuilder()
+                .setDealId(body.dealId).setBrandId(current.brandId).setBrandDisplayName(current.brandDisplayName)
+                .setShortName(current.dealShortName).setRevision(1).build()
+        }
+        val nextRevision = current.revision + 1
+        draft = current.toBuilder()
+            .setDealId(target.dealId)
+            .setDealShortName(target.shortName)
+            .setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
+            .setRevision(nextRevision)
+            .build()
+        return com.toptomcruise.missy.v2.DealMutationResult.newBuilder()
+            .setReceipt(
+                com.toptomcruise.missy.v2.Receipt.newBuilder()
+                    .setWorkspaceId(current.workspaceId)
+                    .setMutation(body.mutation)
+                    .setStatus(com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED)
+                    .setRevision(nextRevision)
+                    .build(),
+            )
+            .setDeal(target)
+            .build()
+    }
+
     // ---------------------------------------------------------------- 票 #374 和 Missy 對話（假雲端）
     val chatCalls = mutableListOf<com.toptomcruise.missy.v2.ChatTurnRequest>()
     /** 模型回什麼由測試決定；預設什麼都不做。 */
@@ -1419,11 +1478,28 @@ class FakeCloudApi : CloudApi {
             targetBrandName = brands[targetBrandId]?.displayName?.takeIf { it.isNotBlank() } ?: current.brandDisplayName
         }
         val nextRevision = current.revision + 1
+        val brandChanged = targetBrandId != previousBrandId
+        val nextDealId = when {
+            isNew -> ""
+            body.restoreDealId.isNotBlank() -> body.restoreDealId
+            brandChanged -> ""
+            else -> current.dealId
+        }
+        val nextDeal = nextDealId.takeIf { it.isNotBlank() }?.let { deals[it] }
         draft = current.toBuilder()
             .setBrandId(targetBrandId)
             .setBrandDisplayName(targetBrandName)
             .setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
             .setBrandAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
+            .setDealId(nextDealId)
+            .setDealShortName(nextDeal?.shortName ?: if (nextDealId.isBlank()) "" else current.dealShortName)
+            .setAssignmentStatus(
+                when {
+                    nextDealId.isBlank() -> com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+                    body.restoreDealId.isNotBlank() || brandChanged -> com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+                    else -> current.assignmentStatus
+                },
+            )
             .setRevision(nextRevision)
             .build()
         return com.toptomcruise.missy.v2.BrandAssignmentResult.newBuilder()
