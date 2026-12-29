@@ -1,0 +1,2318 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Missy V2 第一次使用 — 示意稿（票 #498）</title>
+<style>
+/* ==========================================================================
+   DESIGN.md v4.4 tokens（與 design/t15-deal-mock/index.html 同一組）
+   ========================================================================== */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --sunken: #E0E3E4;
+  --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --rec-bg: #121215; --rec-ink: #F4F4F5; --rec-mut: #A1A1A8; --rec-red: #FF453A;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: left; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; color: var(--ink); }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; overflow-y: auto; }
+.slist, .ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td, .ptable th, .ptable td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th, .ptable th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable th:nth-child(1), .ptable td:nth-child(1) { width: 30%; }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.compare-col { border: 1.5px solid var(--border-subtle); border-radius: 14px; padding: 10px; display: grid; gap: 8px; align-content: start; min-width: 0; font-size: 13px; line-height: 1.55; }
+.compare-col.on { border-color: var(--ink); }
+.compare-col h4 { margin: 0; font-size: 13px; }
+.compare-col .k { font-size: 11px; font-weight: 700; color: var(--mut); display: block; margin-top: 4px; }
+.compare-col .v { overflow-wrap: anywhere; }
+.compare-col .ex { color: var(--mut); }
+.list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.65; }
+.list li { margin-bottom: 6px; }
+.list b { color: var(--ink); }
+.warn-list { background: var(--hl-tint); border: 1.5px solid rgba(115,86,0,0.6); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
+@media (max-width: 600px) { .compare-grid { grid-template-columns: 1fr; } }
+
+/* ---------- 手機（412px 寬） ---------- */
+.phone { width: 412px; max-width: 100%; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+@media (max-width: 440px) {
+  .page { padding: 0 0 40px; }
+  .page-head { padding: 12px 16px 0; }
+  .ctrl { margin: 8px 12px 12px; position: static; }
+  .layout { display: block; }
+  .phone { width: 100%; height: 915px; border-radius: 0; box-shadow: none; }
+  .side { padding: 16px 12px; }
+}
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.sbar.dark { color: var(--rec-ink); }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(28px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i20 { width: 20px; height: 20px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.chat-scroll { padding-bottom: 16px; display: flex; flex-direction: column; }
+
+/* 字級（12 階，隨 --k 放大；DESIGN §4） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(23px * var(--k)); line-height: 1.3; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.center { text-align: center; }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示（DESIGN §1.1） */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; border-radius: 18px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill::after { content: ""; position: absolute; inset: -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill.sm { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--k)); border-radius: 18px; }
+.pill.sm::after { inset: -6px -2px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill.ink:disabled, .pill.rec:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill:disabled::after { display: none; }
+.pill svg.i { width: 20px; height: 20px; }
+.stack-btns { display: grid; gap: 8px; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.opt-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 16px; border: 1.5px solid var(--border-subtle); border-radius: 16px; background: var(--raised); cursor: pointer; text-align: left; color: var(--ink); font-size: calc(16px * var(--k)); line-height: 1.45; overflow-wrap: anywhere; position: relative; transition: transform 160ms var(--ease-enter); }
+.opt-row + .opt-row { margin-top: 8px; }
+.opt-row:active { transform: scale(0.985); }
+.opt-row .grow { flex: 1; min-width: 0; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: var(--raised-glass); border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); position: relative; }
+.tap-row .row-body { flex: 1; min-width: 0; }
+
+/* 卡片、標籤、字標 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.card.flat { background: var(--raised-glass); }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; gap: 12px; box-shadow: var(--shadow-next); position: relative; }
+.result-card { margin-bottom: 12px; }
+.card-head { display: flex; gap: 12px; align-items: flex-start; }
+.grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: 13px; }
+.mono.m40 { width: 40px; height: 40px; font-size: 17px; }
+.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.b3 { background: var(--b3-tint); color: var(--b3-ink); }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.chip-wait { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.fact-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
+.fact-row + .fact-row { border-top: 1px solid var(--border-subtle); }
+.fact-k { flex: none; width: auto; min-width: 56px; white-space: nowrap; padding-top: 2px; }
+.fact-v { flex: 1; min-width: 0; }
+.note-block { background: var(--canvas); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px; display: grid; gap: 6px; }
+.note-text { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.suggest-block { background: var(--sunken); border-radius: 20px; padding: 14px 16px; display: grid; gap: 6px; }
+.suggest-lab { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--ink); }
+.suggest-lab svg.i { width: 18px; height: 18px; }
+.suggest-text { font-size: calc(16px * var(--k)); line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.done-strip { background: var(--done-tint); border-radius: 16px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.done-strip svg.i { color: var(--done); margin-top: 2px; }
+.done-strip .t-body, .done-strip .t-row { color: var(--ink); }
+.alert-block { background: var(--sunken); border-radius: 16px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.alert-block svg.i { flex: none; margin-top: 2px; }
+.section-label { margin: 24px 0 8px; display: flex; align-items: center; gap: 8px; }
+.section-label:first-child { margin-top: 4px; }
+.section-label .grow { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.hr { height: 1px; background: var(--border-subtle); border: 0; margin: 8px 0; }
+
+.helper-box { display: grid; justify-items: center; gap: 12px; padding: 32px 8px 16px; text-align: center; }
+.helper-box .ico-circle { width: 56px; height: 56px; }
+.opt-row.on { border-color: var(--ink); }
+button.compare-col { font: inherit; color: var(--ink); background: transparent; cursor: pointer; text-align: left; }
+.compare-col.on { border-color: var(--ink); }
+.compare-col .k { display: block; }
+
+/* 首次開啟 */
+.onboard-hero { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 40px 8px 24px; position: relative; z-index: 2; }
+.onboard-hero .missy-wrap { margin-bottom: 4px; }
+.onboard-q { font-size: calc(20px * var(--k)); line-height: 1.5; font-weight: 400; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.onboard-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; position: relative; z-index: 2; }
+.mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.mode-grid .pill { padding: 8px 6px; }
+.onboard-skip { margin-top: 12px; }
+.record-cue { display: grid; justify-items: center; gap: 4px; }
+.record-cue .pill { width: 100%; }
+.record-cue .t-meta { margin: 0; }
+.input-box { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 16px; background: var(--raised); padding: 12px 14px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.input-box:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.input-box::placeholder { color: var(--mut); opacity: 1; }
+.inline-hint { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); margin: 0; overflow-wrap: anywhere; }
+.file-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 4px; border: 0; background: transparent; cursor: pointer; text-align: left; color: var(--ink); }
+.file-row + .file-row { border-top: 1px solid var(--border-subtle); }
+.file-row .grow { display: grid; gap: 2px; }
+.file-row .doc-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--sunken); display: grid; place-items: center; flex: none; }
+
+/* 聊天（沿用 V0 MissyChat／V2 T1Chat） */
+.missy-row { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; }
+.missy-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--border-strong); display: grid; place-items: center; flex: none; margin-top: 2px; overflow: hidden; }
+.missy-col { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.tom-row { display: flex; justify-content: flex-end; margin: 12px 0; }
+.tom-bubble { max-width: 82%; background: var(--ink); color: var(--inv); border-radius: 20px 20px 8px 20px; padding: 12px 16px; overflow-wrap: anywhere; }
+.missy-sentence { margin: 4px 0 0; }
+.chat-top-space { height: 4px; }
+.mt8 { margin-top: 8px; } .mt12 { margin-top: 12px; } .mt16 { margin-top: 16px; } .mb8 { margin-bottom: 8px; } .mb12 { margin-bottom: 12px; } .mb16 { margin-bottom: 16px; }
+
+/* 首頁（沿用 V2 T1Home） */
+.home-card { display: grid; gap: 10px; margin-bottom: 12px; }
+.home-card .card-tap { display: grid; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; color: var(--ink); cursor: pointer; }
+.home-card .dcard { margin: 0; box-shadow: none; border: 1px solid var(--border-subtle); }
+.home-card.landing { animation: cardLand 420ms var(--ease-enter); }
+@keyframes cardLand { from { opacity: 0; transform: translateY(-28px) scale(0.96); } to { opacity: 1; transform: none; } }
+.home-card.landing::after { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--ink); border-radius: 24px; pointer-events: none; animation: landRing 1400ms ease-out forwards; }
+@keyframes landRing { 0% { opacity: 0; } 20% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+.manual-rec { margin-bottom: 12px; }
+.rec-head { display: flex; gap: 12px; align-items: center; }
+.rec-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.gentle-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.one-liner { display: flex; align-items: center; gap: 8px; background: var(--raised-glass); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; }
+.one-liner .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; text-align: center; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--nav-glass-fallback); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; flex: none; }
+.brand-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: var(--raised); border-radius: 20px; cursor: pointer; text-align: left; color: var(--ink); margin-bottom: 8px; }
+.brand-row .grow { display: grid; gap: 2px; }
+
+/* 設定、公司資料 */
+.setting-card { padding: 4px 16px; gap: 0; }
+.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border-subtle); }
+.setting-row .grow { display: grid; gap: 2px; }
+.setting-ico { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); display: grid; place-items: center; flex: none; }
+.field-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; display: grid; gap: 8px; margin-bottom: 12px; }
+.field-row { display: grid; gap: 2px; padding: 8px 0; }
+.field-row + .field-row { border-top: 1px solid var(--border-subtle); }
+.field-row .val { font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.field-row .val.unknown { color: var(--mut); }
+.source-card { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 12px 12px 16px; margin-bottom: 8px; }
+.source-card .pill { flex: none; margin-left: auto; }
+.source-card .grow { display: grid; gap: 2px; }
+.skel { display: block; height: 12px; border-radius: 999px; background: var(--sunken); }
+.skel-list { display: grid; gap: 8px; padding: 4px 0; }
+
+/* 錄音（RecordingColors 局部微暗模式，DESIGN §3） */
+.rec-screen { position: absolute; inset: 0; background: var(--rec-bg); color: var(--rec-ink); display: flex; flex-direction: column; z-index: 2; overflow: hidden; overflow: clip; }
+.rec-top { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 56px; flex: none; position: relative; z-index: 4; }
+.rec-status { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: calc(14px * var(--k)); font-weight: 700; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec-red); flex: none; }
+.rec-ib { color: var(--rec-ink); }
+.rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 20px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; scrollbar-width: none; }
+.rec-body::-webkit-scrollbar { display: none; }
+.rec-wave { display: flex; align-items: center; gap: 4px; height: 64px; }
+.rec-wave span { width: 4px; border-radius: 999px; background: rgba(244,244,245,0.55); transform-origin: center; animation: wave 900ms ease-in-out infinite alternate; }
+.rec-wave span:nth-child(odd) { animation-duration: 740ms; }
+.rec-wave span:nth-child(3n) { animation-duration: 1100ms; }
+@keyframes wave { from { transform: scaleY(0.32); } to { transform: scaleY(1); } }
+.rec-live { font-size: calc(20px * var(--k)); line-height: 1.55; font-weight: 500; color: var(--rec-ink); overflow-wrap: anywhere; min-height: 1.55em; max-width: 340px; }
+.rec-note { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--rec-mut); max-width: 300px; }
+.rec-actions { flex: none; padding: 12px 20px 28px; display: grid; justify-items: center; gap: 8px; }
+.rec-stop { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--rec-ink); display: grid; place-items: center; cursor: pointer; transition: transform 160ms var(--ease-enter); }
+.rec-stop:active { transform: scale(0.95); }
+.rec-stop-sq { width: 20px; height: 20px; border-radius: 4px; background: var(--rec-bg); }
+.rec-stop-label { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--rec-mut); }
+
+/* 處理中、動效示意 */
+.processing { display: grid; justify-items: center; gap: 16px; padding: 48px 8px 16px; text-align: center; }
+.missy-think { animation: breathe 1600ms ease-in-out infinite alternate; }
+@keyframes breathe { from { opacity: 0.72; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+.morph-preview { position: relative; display: grid; place-items: center; min-height: 112px; width: 100%; max-width: 300px; }
+.morph-wave { display: flex; gap: 4px; align-items: center; justify-content: center; animation: waveOut 1100ms var(--ease-enter) forwards; }
+.morph-wave i { display: block; width: 4px; border-radius: 999px; background: var(--missy); }
+.morph-card { position: absolute; inset-inline: 0; margin: auto; max-width: 280px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; opacity: 0; animation: cardIn 1100ms var(--ease-enter) forwards; text-align: left; }
+@keyframes waveOut { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: scale(0.96); } 100% { opacity: 0; transform: translateY(8px) scale(0.9); } }
+@keyframes cardIn { 0%, 40% { opacity: 0; transform: translateY(10px) scale(0.97); } 100% { opacity: 1; transform: none; } }
+.mini-home { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 14px 12px; display: grid; gap: 8px; width: 100%; max-width: 300px; margin: 0 auto; text-align: left; }
+.mini-home-top { font-size: calc(13px * var(--k)); font-weight: 700; color: var(--ink); padding: 0 4px; }
+.mini-slot { border: 1.5px dashed var(--border-ui); border-radius: 16px; min-height: 68px; padding: 8px; display: flex; align-items: center; }
+.mini-card { display: flex; align-items: center; gap: 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 8px 10px; width: 100%; animation: landInto 900ms var(--ease-enter) both; }
+@keyframes landInto { 0% { opacity: 0; transform: translateY(-34px) scale(0.94); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+
+/* 通知預覽 */
+.notif-banner { flex: none; margin: 4px 12px 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px; display: flex; gap: 10px; align-items: flex-start; position: relative; z-index: 5; box-shadow: var(--shadow-next); cursor: pointer; }
+.notif-banner .notif-ico { width: 36px; height: 36px; border-radius: 50%; background: var(--canvas); border: 1px solid var(--border-strong); display: grid; place-items: center; flex: none; overflow: hidden; }
+.notif-banner .notif-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* 底部面板、快訊、鍵盤控制 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: grid; gap: 16px; align-content: start; overscroll-behavior: contain; scrollbar-width: none; }
+.sheet-body::-webkit-scrollbar { display: none; }
+.sheet-acts { display: grid; gap: 8px; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.perm-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--sunken); display: grid; place-items: center; }
+.perm-icon svg.i { width: 28px; height: 28px; }
+.snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 84px; z-index: 30; pointer-events: none; }
+.snack-wrap.no-nav { bottom: 16px; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); pointer-events: auto; }
+.snack > span { flex: 1; padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+.snack .pill { flex: none; border-color: rgba(255,255,255,0.45); background: transparent; color: var(--inv); font-weight: 600; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.composer { flex: none; background: var(--raised); border-top: 1px solid var(--border-subtle); padding: 8px 16px 16px; display: grid; gap: 8px; position: relative; z-index: 6; }
+.comp-row { display: flex; align-items: center; gap: 8px; }
+.comp-input { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 24px; background: var(--raised); padding: 10px 16px; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); }
+.comp-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.comp-input::placeholder { color: var(--mut); opacity: 1; }
+.send-circle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--border-strong); color: var(--inv); display: grid; place-items: center; flex: none; cursor: default; transition: transform 160ms var(--ease-enter), background-color 160ms; }
+.send-circle.ready { background: var(--ink); cursor: pointer; }
+.send-circle.ready:active { transform: scale(0.94); }
+.composer.has-text .pill.rec { background: var(--raised); border-color: var(--border-strong); color: var(--ink); }
+.sugg-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sugg-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; max-width: 100%; border: 0; border-radius: 999px; background: var(--sunken); color: var(--ink); padding: 8px 12px; font-size: calc(14px * var(--k)); line-height: 1.4; cursor: pointer; text-align: left; position: relative; transition: transform 160ms var(--ease-enter); }
+.sugg-pill::after { content: ""; position: absolute; inset: -4px -2px; }
+.sugg-pill:active { transform: scale(0.97); }
+
+/* 動效（只動 transform / opacity；DESIGN §6） */
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 280ms var(--ease-enter); }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+/* 減少動態效果：幾何位移降為 ≤150ms 淡入淡出，波形與 Missy 靜止 */
+body.rm .pill, body.rm .ib, body.rm .opt-row, body.rm .send-circle, body.rm .sugg-pill, body.rm .rec-stop { transition: none !important; }
+body.rm :is(.grow-in, .rise, .screen-in, .sheet-in, .snack, .sheet-scrim, .home-card.landing, .mini-card) { animation: rmFade 150ms ease-out !important; }
+body.rm .home-card.landing::after { animation: rmFade 1200ms linear !important; }
+body.rm :is(.rec-wave span, .missy-think) { animation: none !important; transform: none !important; }
+body.rm .morph-wave { display: none !important; }
+body.rm .morph-card { animation: rmFade 150ms ease-out both !important; opacity: 1 !important; transform: none !important; }
+body.rm .pill:active, body.rm .ib:active, body.rm .send-circle.ready:active, body.rm .opt-row:active, body.rm .rec-stop:active { transform: none !important; }
+body.rm .topbar, body.rm .rec-dot { animation: none !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .opt-row, .send-circle, .sugg-pill, .rec-stop { transition: none !important; }
+  :is(.grow-in, .rise, .screen-in, .sheet-in, .snack, .sheet-scrim, .home-card.landing, .mini-card) { animation: rmFade 150ms ease-out !important; }
+  :is(.rec-wave span, .missy-think) { animation: none !important; transform: none !important; }
+  .morph-wave { display: none !important; }
+  .morph-card { animation: rmFade 150ms ease-out both !important; opacity: 1 !important; transform: none !important; }
+  .pill:active, .ib:active, .send-circle.ready:active, .opt-row:active, .rec-stop:active { transform: none !important; }
+}
+
+/* 截圖模式：只留 412×915 App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; max-width: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 第一次使用 — 互動示意稿（票 #498）</h1>
+    <p class="honest"><b>示意稿，不是 App，也不連網。</b>資料全是虛構（霽雲算力／鼎廚餐飲設備、山嵐 AI／晴禾餐飲／青杉智能／大熊火鍋，網域只到 example）。語意理解、麥克風、通知、讀網頁與讀檔都是模擬；手機外面的按鈕不屬於 App 畫面。左側可切換兩個答案相反的人物對照、100%／130% 字級與減少動態；右側列出所有狀態、<b>沿用的 V0／V2 元件</b>與<b>新畫的部分</b>、設計原則自查（沒做到的放最前面）。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>人物 <span class="seg" id="personaSeg"><button data-persona="gpu">阿翔 · GPU 伺服器租賃</button><button data-persona="food">怡君 · 連鎖餐飲設備</button></span></label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel">
+        <h3>兩人對照（切換上方人物）</h3>
+        <div class="compare-grid" id="personaCompare"></div>
+      </section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+        <p class="inline-hint" style="margin-top:8px">示意稿的理解、權限與網路都是模擬；按鈕只會改變這個示意稿的狀態。</p>
+      </section>
+      <details class="panel" open>
+        <summary>依流程跳到任一狀態（47 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel">
+        <summary>狀態清單（之後轉成 contract／畫面）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel" open>
+        <summary>沿用與新畫（V0 沒有第一次使用引導）</summary>
+        <div id="reusePanel"></div>
+      </details>
+      <details class="panel" open>
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6 與六件事）</summary>
+        <div id="principlePanel"></div>
+      </details>
+    </aside>
+  </div>
+</div>
+<script>
+/* ==========================================================================
+   helpers
+   ========================================================================== */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}|明早\s*\d{1,2}:\d{2})/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) {
+    out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`;
+    out[out.length - 1] = '';
+  } else if (last.length >= 6) {
+    out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  }
+  return out.join('');
+};
+
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  checkCircle: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8 12.2l2.8 2.8L16 9.5"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  bulb: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.5.4 1 1.2 1 2.1h5c0-.9.4-1.7 1-2.1A6 6 0 0 0 12 3z"/>'),
+  mic: ic('<rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9 20.5h6"/>'),
+  micOff: ic('<rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9 20.5h6M4 4l16 16"/>'),
+  send: ic('<path d="M4.5 12l15-7-5.5 15-2.7-5.6z"/><path d="M11.3 12.4L19.5 5"/>'),
+  link: ic('<path d="M10 14a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.3-1.3"/>'),
+  doc: ic('<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>'),
+  upload: ic('<path d="M12 16V5M8 9l4-4 4 4M5 19.5h14"/>'),
+  bell: ic('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 21h4"/>'),
+  bellOff: ic('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 8.6-4.6"/><path d="M17.5 11v5.5l1.5 2H7"/><path d="M10 21h4M4 4l16 16"/>'),
+  gear: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M5.9 5.9l1.6 1.6M16.5 16.5l1.6 1.6M18.1 5.9l-1.6 1.6M7.5 16.5l-1.6 1.6"/>'),
+  undo: ic('<path d="M8 7H4v4"/><path d="M4.5 10.5A8 8 0 1 1 6 17"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
+  user: ic('<circle cx="12" cy="8.5" r="3.2"/><path d="M6 19c.9-3 3.2-4.6 6-4.6s5.1 1.6 6 4.6"/>'),
+  edit: ic('<path d="M5 19l1-4L16.5 4.5l2.5 2.5L8.5 17.5z"/><path d="M14.5 6.5l3 3"/>'),
+  paste: ic('<rect x="6" y="5" width="12" height="15" rx="2.5"/><path d="M9 5.5h6v2.5H9z"/><path d="M9 11h6M9 15h4"/>'),
+  phone: ic('<path d="M7 4.5h3l1.4 3.6-2 1.5a11 11 0 0 0 5 5l1.5-2 3.6 1.4v3a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 5 6.7 2 2 0 0 1 7 4.5z"/>'),
+  card: ic('<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17"/>')
+};
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : state === 'LISTEN'
+      ? '<circle cx="83.6" cy="11.4" r="1.8" fill="#26222F"/><circle cx="93.6" cy="8.4" r="1.8" fill="#26222F"/>'
+      : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ==========================================================================
+   虛構人物（兩人的答案相反：GPU 伺服器租賃 vs 連鎖餐飲設備）
+   ========================================================================== */
+const PEOPLE = {
+  gpu: {
+    id: 'gpu', name: '阿翔', fullName: '周彥翔', role: 'GPU 伺服器租賃業務',
+    company: '霽雲算力', mono: '霽', monoCls: 'b2',
+    sells: '租 GPU 伺服器', target: 'AI 新創團隊',
+    site: 'www.jiyun.example', siteUrl: 'https://www.jiyun.example',
+    files: ['霽雲算力_公司簡介.pdf', '霽雲算力_產品型錄.pdf'],
+    q1Full: '我在霽雲算力，租 GPU 伺服器給 AI 新創團隊。',
+    q1Short: '我在霽雲算力，租 GPU 伺服器。',
+    q1Chunks: ['我在霽雲算力，', '租 GPU 伺服器', '給 AI 新創團隊。'],
+    q1ShortChunks: ['我在霽雲算力，', '租 GPU 伺服器。'],
+    q2Options: ['AI 新創團隊', '大學實驗室', '遊戲公司'],
+    example: {
+      key: 'ex', customer: '山嵐 AI', mono: '山', monoCls: 'b1', contact: '林經理',
+      nextShort: '下週二前寄報價', nextFull: '下週二前寄報價給林經理',
+      todo: '打給山嵐 AI 的林經理',
+      sentence: '我在追山嵐 AI，下週二前要寄報價，明早 8:30 提醒我打給林經理。',
+      chunks: ['我在追山嵐 AI，', '下週二前要寄報價，', '明早 8:30 提醒我打給林經理。']
+    },
+    self: {
+      key: 'self', customer: '青杉智能', mono: '青', monoCls: 'b3', contact: '吳總',
+      nextShort: '下週一前約 demo', nextFull: '下週一前約 demo',
+      todo: '打給青杉智能的吳總',
+      sentence: '我在追青杉智能，下週一前要約 demo，明早 8:30 提醒我打給吳總。',
+      chunks: ['我在追青杉智能，', '下週一前要約 demo，', '明早 8:30 提醒我打給吳總。'],
+      chip: '青杉智能下週一前要約 demo'
+    },
+    profileMissing: '客戶名單',
+    profileExtra: {
+      desc: '租 GPU 伺服器給 AI 新創團隊，月租計價。',
+      positioning: '算力租賃，月租計價',
+      customers: '新創 AI 團隊、學校實驗室',
+      buyer: '技術長、ML 團隊主管'
+    }
+  },
+  food: {
+    id: 'food', name: '怡君', fullName: '陳怡君', role: '連鎖餐飲設備業務',
+    company: '鼎廚餐飲設備', mono: '鼎', monoCls: 'b1',
+    sells: '賣商用廚房設備', target: '連鎖餐飲',
+    site: 'www.dingchu.example', siteUrl: 'https://www.dingchu.example',
+    files: ['鼎廚餐飲設備_公司簡介.pdf', '鼎廚餐飲設備_產品型錄.pdf'],
+    q1Full: '我在鼎廚餐飲設備，賣商用廚房設備給連鎖餐飲。',
+    q1Short: '我在鼎廚餐飲設備，賣商用廚房設備。',
+    q1Chunks: ['我在鼎廚餐飲設備，', '賣商用廚房設備', '給連鎖餐飲。'],
+    q1ShortChunks: ['我在鼎廚餐飲設備，', '賣商用廚房設備。'],
+    q2Options: ['連鎖餐飲', '中央廚房', '加盟主'],
+    example: {
+      key: 'ex', customer: '晴禾餐飲', mono: '晴', monoCls: 'b2', contact: '陳店長',
+      nextShort: '下週三送烤箱試用機', nextFull: '下週三送烤箱試用機給陳店長',
+      todo: '打給晴禾餐飲的陳店長',
+      sentence: '我在追晴禾餐飲，下週三要送烤箱試用機，明早 8:30 提醒我打給陳店長。',
+      chunks: ['我在追晴禾餐飲，', '下週三要送烤箱試用機，', '明早 8:30 提醒我打給陳店長。']
+    },
+    self: {
+      key: 'self', customer: '大熊火鍋', mono: '大', monoCls: 'b3', contact: '張經理',
+      nextShort: '下週二送型錄', nextFull: '下週二送型錄給張經理',
+      todo: '打給大熊火鍋的張經理',
+      sentence: '我在追大熊火鍋，下週二要送型錄給張經理，明早 8:30 提醒我打給他。',
+      chunks: ['我在追大熊火鍋，', '下週二要送型錄給張經理，', '明早 8:30 提醒我打給他。'],
+      chip: '大熊火鍋下週二要送型錄'
+    },
+    profileMissing: '客戶名單',
+    profileExtra: {
+      desc: '賣連鎖餐飲的商用廚房設備，含安裝與保養。',
+      positioning: '商用廚房整廠設備',
+      customers: '連鎖餐飲、加盟主',
+      buyer: '店長、展店主管'
+    }
+  }
+};
+const P = () => PEOPLE[S.persona];
+
+/* ==========================================================================
+   狀態
+   ========================================================================== */
+const DEFAULT_TIME = '明早 8:30';
+function fresh(personaId) {
+  return {
+    id: 'O1', persona: personaId || (params.get('persona') === 'food' ? 'food' : 'gpu'),
+    k: params.get('k') === '1.3' ? 1.3 : 1,
+    rm: params.get('rm') === '1',
+    mic: 'unknown', notif: 'unknown',
+    q1mode: 'full', q2target: null, q1Input: '', q1Text: '',
+    titleInput: '', urlInput: '', pickedFile: '',
+    selfInput: '', selfQuote: '', selfFromRecord: false,
+    cards: [], lastDeleted: null,
+    reminderTime: DEFAULT_TIME,
+    companyPromptDismissed: false,
+    profileDone: false, profileRead: null, bgRead: null, bgType: null,
+    returnTo: 'O3', settingsReturn: 'O7_home', profileReturn: 'O7_home',
+    detailKey: null, returnFromDetail: 'O7_home',
+    landing: false, banner: true,
+    recordingTarget: 'q1',
+    snack: null
+  };
+}
+let S = fresh();
+let timers = [];
+let snackTimer = null, recTimer = null, landTimer = null;
+function clearTimers() {
+  timers.forEach(clearTimeout); timers = [];
+  if (recTimer) { clearInterval(recTimer); recTimer = null; }
+  if (landTimer) { clearTimeout(landTimer); landTimer = null; }
+}
+function snackOn(msg, undo, ms = 4000) {
+  S.snack = { msg, undo: undo || null, ms };
+}
+
+/* 跳到任一狀態時，先把該狀態應有的資料擺好（詩意：示意稿的 preset） */
+function preset(id, personaId) {
+  const p = PEOPLE[personaId || S.persona] || PEOPLE.gpu;
+  const n = fresh(p.id);
+  n.id = id;
+  const baseCard = (kind, opts = {}) => {
+    const d = kind === 'ex' ? p.example : p.self;
+    return {
+      key: kind, customer: d.customer, mono: d.mono, monoCls: d.monoCls, contact: d.contact,
+      nextShort: d.nextShort, nextFull: d.nextFull, todo: d.todo,
+      when: n.reminderTime, reminder: opts.reminder !== false, quote: d.sentence
+    };
+  };
+  const selfNoRemind = () => baseCard('self', { reminder: false });
+  const selfCard = () => baseCard('self');
+  const exCard = () => baseCard('ex');
+  switch (id) {
+    case 'O1':
+      break;
+    case 'O1_text':
+      n.q1Input = ''; break;
+    case 'O1_url':
+      n.urlInput = p.siteUrl; break;
+    case 'O1_url_reading':
+    case 'O1_url_slow':
+      n.urlInput = p.siteUrl; break;
+    case 'O1_url_fail':
+      n.urlInput = p.siteUrl; break;
+    case 'O1_file':
+    case 'O1_file_reading':
+    case 'O1_file_fail':
+      n.pickedFile = p.files[0]; break;
+    case 'O1_mic_perm':
+      n.mic = 'unknown'; break;
+    case 'O1_denied_mic':
+      n.mic = 'denied'; break;
+    case 'O1_recording':
+      n.mic = 'granted'; n.recordingTarget = 'q1'; break;
+    case 'O1_processing':
+      n.mic = 'granted'; n.q1mode = 'full'; n.q1Text = p.q1Full; break;
+    case 'O1_unclear':
+      break;
+    case 'O1_ok':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; break;
+    case 'Q2':
+      n.q1mode = 'short'; n.q1Text = p.q1Short; n.mic = 'granted'; break;
+    case 'O3':
+    case 'O3_bg':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      if (id === 'O3_bg') n.bgRead = 'reading'; break;
+    case 'O3_notif_perm':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.cards = [exCard()]; n.notif = 'unknown'; n.snack = { msg: `已記下${p.example.customer}`, undo: 'undoExample', ms: 4000 }; break;
+    case 'O3_denied':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.cards = [exCard()]; n.notif = 'denied'; n.snack = { msg: `已記下${p.example.customer}`, undo: 'undoExample', ms: 4000 }; break;
+    case 'O3_done':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.cards = [exCard()]; n.notif = 'granted'; n.snack = { msg: `已記下${p.example.customer}`, undo: 'undoExample', ms: 4000 }; break;
+    case 'O4':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; break;
+    case 'O4_text':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.selfInput = ''; break;
+    case 'O4_mic_perm':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'unknown'; break;
+    case 'O4_denied_mic':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'denied'; break;
+    case 'O4_recording':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.recordingTarget = 'self'; n.selfInput = p.self.sentence; break;
+    case 'O4_processing':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence; break;
+    case 'O4_unclear':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; break;
+    case 'O4_offline':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence; break;
+    case 'O5':
+    case 'O5_time':
+    case 'O5_notif_perm':
+    case 'O5_agreed':
+    case 'O5_no_remind':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence;
+      if (id === 'O5_agreed') { n.cards = [selfCard()]; n.notif = 'granted'; }
+      else if (id === 'O5_no_remind') { n.cards = [selfNoRemind()]; n.notif = 'unknown'; }
+      else if (id === 'O5_notif_perm') { n.cards = [selfNoRemind()]; n.notif = 'unknown'; }
+      else { n.cards = [selfNoRemind()]; n.notif = 'granted'; if (id === 'O5') n.snack = { msg: `已記下${p.self.customer}`, undo: 'undoSelf', ms: 4000 }; }
+      break;
+    case 'O5_notif_denied':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence;
+      n.cards = [selfCard()]; n.notif = 'denied'; break;
+    case 'O7_home':
+    case 'O7_detail':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence;
+      n.cards = [selfCard()]; n.companyPromptDismissed = false;
+      if (id === 'O7_detail') { n.detailKey = 'self'; n.returnFromDetail = 'O7_home'; }
+      break;
+    case 'O7_denied_home':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'denied';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence;
+      n.cards = [selfCard()]; break;
+    case 'Home_skip':
+      n.profileDone = false; n.notif = 'unknown'; n.cards = []; break;
+    case 'Home_skip_profile':
+      n.profileDone = true; n.q2target = p.target; n.cards = []; break;
+    case 'NextMorning':
+    case 'NextMorning_done':
+      n.profileDone = true; n.q2target = p.target; n.mic = 'granted'; n.notif = 'granted';
+      n.selfInput = p.self.sentence; n.selfQuote = p.self.sentence;
+      n.cards = [selfCard()]; n.companyPromptDismissed = true; break;
+    case 'Brands':
+      n.profileDone = true; n.q2target = p.target; n.notif = 'granted';
+      n.cards = [selfCard()]; break;
+    case 'Profile':
+      n.profileDone = true; n.q2target = p.target; n.profileReturn = 'O7_home'; break;
+    case 'Settings':
+      n.profileDone = true; n.q2target = p.target; n.settingsReturn = 'O7_home'; break;
+    case 'Startup':
+    case 'Startup_failed':
+      break;
+  }
+  return n;
+}
+
+/* ==========================================================================
+   狀態清單（右側導覽與表格的單一來源）
+   ========================================================================== */
+const GROUPS = {
+  a: '第一次開啟',
+  b: '快速成功一次',
+  c: '首頁與隔天',
+  d: '其他'
+};
+const STATES = [
+  { id: 'Startup', g: 'a', name: '開啟中', enter: '第一次打開 App', shows: 'Missy 角落與「正在打開 Missy…」，沿用 MissyStartupContent', acts: '自動進第一題' },
+  { id: 'Startup_failed', g: 'a', name: '開啟失敗', enter: '載入失敗', shows: '「打不開。檢查網路後再試一次。」＋再試一次', acts: '再試一次→開啟中' },
+  { id: 'O1', g: 'a', name: '第一題', enter: '第一次打開', shows: 'Missy 問「你在哪家公司、賣什麼？」；錄音主鈕、打字、貼網址、傳檔案、先跳過', acts: '按錄音才會要麥克風' },
+  { id: 'O1_text', g: 'a', name: '第一題・打字', enter: '按「打字」', shows: '輸入框＋送出；提示可一起說公司、賣什麼、追哪類客戶', acts: '送出→整理中；先跳過→首頁' },
+  { id: 'O1_url', g: 'a', name: '第一題・貼網址', enter: '按「貼網址」', shows: '網址欄（預填虛構官網）＋讀官網', acts: '讀官網→讀取中；可改傳檔案' },
+  { id: 'O1_url_reading', g: 'a', name: '讀網址中', enter: '送出官網', shows: '官網來源列、靜態骨架、先開始；不擋其他功能', acts: '先開始→先做別的；1.6 秒後轉很慢' },
+  { id: 'O1_url_slow', g: 'a', name: '讀網址很慢', enter: '讀超過幾秒', shows: '「讀得比較慢，可以先開始」＋先開始／改傳檔案／不等了', acts: '先開始→看例子（背景讀）' },
+  { id: 'O1_url_fail', g: 'a', name: '網址讀不到', enter: '官網抓取失敗', shows: '沿用 CompanyProfileScreens：官網讀不到。可以改給公司簡介，或稍後再試。', acts: '再試一次／傳公司簡介／先跳過' },
+  { id: 'O1_file', g: 'a', name: '傳檔案（選檔）', enter: '按「傳檔案」', shows: '底部面板列兩份虛構檔案（公司簡介／產品型錄）', acts: '選檔→讀檔中' },
+  { id: 'O1_file_reading', g: 'a', name: '讀檔中', enter: '選了檔案', shows: '檔案來源列、正在讀、靜態骨架、先開始', acts: '讀完→第一題聽懂了；先開始→背景讀' },
+  { id: 'O1_file_fail', g: 'a', name: '檔案讀不到', enter: '簡介是掃描檔', shows: '沿用 CompanyProfileScreens：讀不到文字，可能是掃描檔。可以改貼官網。', acts: '改貼官網／再試一次／先跳過' },
+  { id: 'O1_mic_perm', g: 'a', name: '麥克風權限', enter: '在第一題按錄音', shows: '底部面板「要用麥克風／要錄你說話，需要麥克風。」', acts: '開啟→錄音中；先不要→拒絕麥克風' },
+  { id: 'O1_denied_mic', g: 'a', name: '拒絕麥克風', enter: '權限面板按先不要', shows: '「麥克風沒開。用打字的也可以。」不重複跳系統視窗', acts: '打字／先跳過／去系統設定' },
+  { id: 'O1_recording', g: 'a', name: '錄音中', enter: '允許麥克風', shows: 'RecordingColors 微暗畫面、波形、逐字出現、收音中說明、說完了', acts: '說完了→整理中；取消回第一題' },
+  { id: 'O1_processing', g: 'a', name: '整理中', enter: '停止錄音或送出', shows: 'Missy 想、正在整理、逐字稿、骨架；語音收成卡片的小動效', acts: '自動接第一題聽懂了（只講公司→第二題）' },
+  { id: 'O1_unclear', g: 'a', name: '聽不清楚', enter: '收音聽不清楚', shows: '「我沒聽清楚。先選一個接近的，或再說一次。」兩個可按選項＋先跳過', acts: '選選項→整理中；再說一次→錄音' },
+  { id: 'O1_ok', g: 'a', name: '第一題聽懂了', enter: '整理完成；話裡有追哪類客戶', shows: '人物卡（公司／賣什麼／追的客戶）＋「都從剛剛的話記下來」；不再問第二題', acts: '看個例子→O3；先跳過→首頁' },
+  { id: 'Q2', g: 'a', name: '第二題（只講公司）', enter: '第一題只講公司（外殼可切）', shows: '「你最常追哪類客戶？」三個人物專屬可按選項＋先跳過', acts: '選→第一題聽懂了；先跳過→看例子' },
+  { id: 'O3', g: 'b', name: '看一個例子', enter: '第一題聽懂後', shows: '人物專屬例子卡（客戶／下一步／提醒）＋可按的例句「照這句做一次」；無教學頁', acts: '按例句→真的做一次（O3_notif_perm/O3_done）；換我自己說→O4' },
+  { id: 'O3_bg', g: 'b', name: '看例子（官網背景讀取）', enter: '讀網址很慢時按先開始', shows: '例子畫面＋背景讀取狀態 chip；不擋操作', acts: '外殼可模擬讀好了／讀失敗' },
+  { id: 'O3_notif_perm', g: 'b', name: '通知權限（例子提醒）', enter: '按例句且句子有提醒、尚未問過通知', shows: '例句成果底下的通知權限面板，理由是「明早 8:30 才叫得到你。」', acts: '開啟→例子做完；先不要→通知沒開' },
+  { id: 'O3_denied', g: 'b', name: '例子的提醒（通知沒開）', enter: '例子提醒時拒絕通知', shows: '卡片仍在、提醒已設、註明通知沒開明早首頁仍看得到；不再問', acts: '換我自己說→O4；回首頁' },
+  { id: 'O3_done', g: 'b', name: '例子做完了', enter: '例子例句送出成功', shows: '對話裡真的多一張例子卡與提醒、4 秒復原；換我自己說為主鈕', acts: '換我自己說／回首頁／復原' },
+  { id: 'O4', g: 'b', name: '換你試（有提示）', enter: '例子後按換我自己說', shows: 'Missy 提示句＋人物專屬建議 chip（按了填入）＋輸入框＋錄音主鈕；可先跳過', acts: '錄音→權限或錄音中；打字送出→整理中；chip 填入' },
+  { id: 'O4_text', g: 'b', name: '換你試（打字）', enter: '點輸入框或按打字', shows: '同一畫面聚焦輸入框；輸入後送出圓鈕成主動作、錄音鈕退為次要', acts: '送出→整理中；空字不可送' },
+  { id: 'O4_mic_perm', g: 'b', name: '麥克風權限（換你）', enter: '前面跳過錄音，這裡第一次按錄音', shows: '同一底部面板「要用麥克風」；權限只在按錄音時要', acts: '開啟→錄音中；先不要→拒絕麥克風' },
+  { id: 'O4_denied_mic', g: 'b', name: '拒絕麥克風（換你）', enter: '在換你拒絕麥克風', shows: '「麥克風沒開。用打字的也可以。」；打字／先跳過／去系統設定', acts: '打字→O4_text；設定開啟後可再錄音' },
+  { id: 'O4_recording', g: 'b', name: '錄音中（換你）', enter: '按錄音且已允許', shows: '深色錄音畫面、人物專屬逐字稿、收音中說明、說完了', acts: '說完了→整理中；取消→O4' },
+  { id: 'O4_processing', g: 'b', name: '整理中（換你）', enter: '停止錄音或送出文字', shows: '「正在記下…」＋語音波形收成一張卡片的動效；尊重減少動態', acts: '自動→成果與提醒約定' },
+  { id: 'O4_unclear', g: 'b', name: '聽不清楚（換你）', enter: '收音沒聽懂', shows: '「我沒聽懂。你要哪一個？」可按選項：記下客戶／只要提醒／再說一次', acts: '選項→成果；再說一次→錄音' },
+  { id: 'O4_offline', g: 'b', name: '沒網路', enter: '送出時斷網', shows: '使用者原句保留、如實說現在沒網路還沒記下；再試一次／先跳過', acts: '再試一次→整理中；先跳過→首頁' },
+  { id: 'O5', g: 'b', name: '成果與提醒約定', enter: '自己說的整理完成', shows: '人物卡（客戶／下一步／原句）＋Missy 建議提醒（明早 8:30 打給…）＋好／改時間／不用提醒', acts: '好→通知權限或約好了；改時間→面板；不用提醒→O5_no_remind；復原 4 秒' },
+  { id: 'O5_time', g: 'b', name: '改提醒時間', enter: '按改時間', shows: '底部面板三個時間選項，變更後約定句子同步', acts: '選時間→回成果；關閉→不變' },
+  { id: 'O5_notif_perm', g: 'b', name: '通知權限（設提醒）', enter: '按好，提醒我且尚未問過通知', shows: '底部面板「開啟通知／明早 8:30 才叫得到你。」', acts: '開啟→約好了；先不要→拒絕通知' },
+  { id: 'O5_notif_denied', g: 'b', name: '拒絕通知', enter: '設提醒時拒絕通知', shows: '提醒已設、卡片仍在、「通知沒開。明早首頁還是看得到。」；回首頁或去開啟通知', acts: '回首頁→首頁通知沒開；去開啟通知→設定' },
+  { id: 'O5_agreed', g: 'b', name: '約好了（卡片落首頁）', enter: '通知允許或已允許', shows: '「約好了。」＋明早 8:30 約定＋小首頁動畫：卡片落進首頁槽位', acts: '回首頁→首頁成果留著' },
+  { id: 'O5_no_remind', g: 'b', name: '不提醒，卡片留著', enter: '按不用提醒', shows: '卡片留在成果畫面，沒有提醒、也沒問通知', acts: '回首頁→首頁只有卡片；還是提醒我→O5' },
+  { id: 'O7_home', g: 'c', name: '首頁（成果留著）', enter: '約好後回首頁', shows: '天空底色、下一步標題、一句約定、剛剛記的卡片（落位動畫＋框線）、公司資料溫和提醒一次', acts: '點卡→全文；刪除→4 秒復原；現在補→公司資料；晚點再說→不再問；底部導覽' },
+  { id: 'O7_denied_home', g: 'c', name: '首頁（通知沒開）', enter: '拒絕通知後回首頁', shows: '沿用 T1Home NotificationOffCard：「通知沒開／今天到期的事還是會出現在首頁」＋成果仍在', acts: '去開啟通知→設定；點卡→全文' },
+  { id: 'O7_detail', g: 'c', name: '卡片全文', enter: '點首頁卡片或逐項處理', shows: '底部面板顯示客戶、下一步、提醒、剛剛說的原文；刪除', acts: '刪除→首頁 4 秒復原；知道了→關閉' },
+  { id: 'Home_skip', g: 'c', name: '全部跳過的首頁', enter: '第一題按先跳過', shows: '不是空白首頁：現在錄一場（錄音主鈕＋打字）、今天的草稿一句現況、一次溫和提醒（有空再說你在賣什麼）', acts: '錄音→權限→錄音中；好啊→O1；先不用→不再問' },
+  { id: 'NextMorning', g: 'c', name: '隔天早上 8:30', enter: '隔天早上（預覽）', shows: '系統通知預覽＋首頁「8:30 了。打給…」＋打完了／晚點再打', acts: '打完了→完成收據可復原；點通知收起' },
+  { id: 'NextMorning_done', g: 'c', name: '打完了', enter: '按打完了', shows: 'done.tint 完成收據（沿用 ReceiptRow）＋4 秒復原＋回首頁', acts: '復原→隔天早上；回首頁' },
+  { id: 'Brands', g: 'c', name: '品牌', enter: '底部導覽按品牌', shows: '剛剛記的客戶列在品牌清單（沿用品牌列）；空時一句現況＋真能做的動作', acts: '點客戶→卡片全文；記下第一個客戶→O4' },
+  { id: 'Profile', g: 'd', name: '認識你的公司', enter: '首頁按現在補或設定進入', shows: '沿用 CompanyProfileScreens：官網／公司簡介來源列＋欄位卡（來源 chip／未知），讀網址讀檔不擋', acts: '讀官網／傳檔案→讀取狀態；返回' },
+  { id: 'Settings', g: 'd', name: '設定', enter: '首頁右上設定／去開啟通知或麥克風', shows: '麥克風、通知狀態與開啟按鈕；公司資料入口', acts: '開啟權限→狀態更新；看公司資料→Profile；返回' }
+];
+const STATE = id => STATES.find(s => s.id === id) || STATES[0];
+/* ==========================================================================
+   共用畫面小元件（沿用 V0 MissyChat／V2 T1Home 的版面）
+   ========================================================================== */
+const sbar = (dark) => `<div class="sbar${dark ? ' dark' : ''}"><span class="tnum">9:41</span><span>82%</span></div>`;
+const statusChipHtml = () => `<button class="status-chip" data-act="toast" data-msg="待錄：有通話就會自動錄音（示意）" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>`;
+function topbar(o = {}) {
+  const sub = o.sub !== false;
+  const left = o.back
+    ? `<button class="ib" data-act="${o.back.act || 'go'}" ${o.back.to ? `data-to="${o.back.to}"` : ''} aria-label="${esc(o.back.label || '返回')}">${I.back}</button>`
+    : o.close
+      ? `<button class="ib" data-act="${o.close.act || 'go'}" ${o.close.to ? `data-to="${o.close.to}"` : ''} aria-label="${esc(o.close.label || '關閉')}">${I.close}</button>`
+      : '';
+  return `<div class="topbar ${(o.back || o.close) ? 'has-back' : ''} ${sub ? 'sub' : ''}">
+    ${left}
+    <h1 class="topbar-title">${esc(o.title)}</h1>
+    <div class="topbar-right">
+      ${o.skip ? `<button class="pill sm" data-act="skipToHome">先跳過</button>` : ''}
+      ${o.statusChip ? statusChipHtml() : ''}
+      ${o.settings ? `<button class="ib" data-act="openSettings" aria-label="設定">${I.gear}</button>` : ''}
+      ${o.right || ''}
+    </div>
+  </div>`;
+}
+const snackHtml = (noNav) => S.snack
+  ? `<div class="snack-wrap${noNav ? ' no-nav' : ''}"><div class="snack" role="status"><span>${esc(S.snack.msg)}</span>${S.snack.undo ? `<button class="pill sm" data-act="${S.snack.undo}">復原</button>` : ''}</div></div>`
+  : '';
+const missyRow = (sentence, extra = '') => `<div class="missy-row"><div class="missy-avatar">${missySvg(28, 'IDLE')}</div><div class="missy-col"><div class="t-body">${no(sentence)}</div>${extra}</div></div>`;
+const tomSaid = (text) => `<div class="tom-row"><div class="tom-bubble t-body">${no(text)}</div></div>`;
+function bottomNav(active) {
+  return `<nav class="bnav" aria-label="下方導覽">
+    <button class="bnav-tab ${active === 'home' ? 'on' : ''}" data-act="navHome"><span class="np">${I.go}</span><span>下一步</span></button>
+    <button class="missy-nav-btn" data-act="navMissy" aria-label="跟 Missy 說">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab ${active === 'brands' ? 'on' : ''}" data-act="navBrands"><span class="np">${I.brands}</span><span>品牌</span></button>
+  </nav>`;
+}
+function cardHtml(card, o = {}) {
+  const p = P();
+  return `<div class="card result-card ${o.cls || ''}">
+    <div class="card-head">
+      <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+      <div class="grow">
+        <div class="t-meta">${esc(p.company)} · 客戶</div>
+        <div class="t-card">${esc(card.customer)}</div>
+      </div>
+    </div>
+    <div>
+      <div class="fact-row"><span class="fact-k t-lbl">下一步</span><span class="fact-v t-body">${no(card.nextFull)}</span></div>
+      ${card.reminder ? `<div class="fact-row"><span class="fact-k t-lbl">提醒</span><span class="fact-v t-body">${no(card.when + ' ' + card.todo)}</span></div>` : ''}
+    </div>
+    ${o.quote && card.quote ? `<div class="note-block"><div class="t-lbl">你剛剛說的</div><div class="note-text">「${esc(card.quote)}」</div></div>` : ''}
+    ${o.below || ''}
+  </div>`;
+}
+const selfCardOf = () => S.cards.find(c => c.key === 'self');
+const exampleCardOf = () => S.cards.find(c => c.key === 'ex');
+function makeSelfCard(reminder) {
+  const p = P();
+  const quote = (S.selfQuote || S.selfInput || p.self.sentence).trim() || p.self.sentence;
+  return {
+    key: 'self', customer: p.self.customer, mono: p.self.mono, monoCls: p.self.monoCls,
+    contact: p.self.contact, nextShort: p.self.nextShort, nextFull: p.self.nextFull, todo: p.self.todo,
+    when: S.reminderTime, reminder: !!reminder, quote
+  };
+}
+function syncSelfCard() {
+  const c = selfCardOf();
+  if (!c) return;
+  const freshCard = makeSelfCard(c.reminder);
+  Object.assign(c, freshCard);
+}
+function bgChipHtml() {
+  const p = P();
+  const kind = S.bgType === 'file' ? '檔案' : '官網';
+  if (S.bgRead === 'done') {
+    return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-done">${I.checkSmall}${kind}讀好了：${esc(p.company)}</span><button class="pill sm" data-act="openProfile">看公司資料</button></div></div>`;
+  }
+  if (S.bgRead === 'failed') {
+    return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-hl">${kind}讀不到，先不擋你</span><button class="pill sm" data-act="bgRetry">再讀一次</button></div></div>`;
+  }
+  return `<div class="card flat mb8" style="padding:12px"><div class="row-btns"><span class="chip chip-sunk">${I.doc}${kind}還在讀，不擋你</span></div></div>`;
+}
+
+/* ==========================================================================
+   第一次開啟
+   ========================================================================== */
+function renderO1() {
+  return `${sbar()}
+  <div class="sky-bg"></div>
+  <div class="pscr">
+    <div class="onboard-hero">
+      <div class="missy-wrap">${missySvg(96, 'IDLE')}</div>
+      <h2 class="t-entity">嗨，我是 Missy。</h2>
+      <p class="onboard-q">先說你在哪家公司、賣什麼。</p>
+    </div>
+    <div class="onboard-card">
+      <button class="pill rec lg full" data-act="recordQ1">${I.mic} 按一下，用說的</button>
+      <div class="mode-grid">
+        <button class="pill" data-act="openTextQ1">打字</button>
+        <button class="pill" data-act="openUrlQ1">貼網址</button>
+        <button class="pill" data-act="openFileQ1">傳檔案</button>
+      </div>
+    </div>
+    <button class="pill full onboard-skip" data-act="skipAll">先跳過</button>
+  </div>${snackHtml(true)}`;
+}
+function micPermSheet() {
+  return `<div class="sheet-scrim"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="要用麥克風">
+    <div class="sheet-handle"></div>
+    <div class="sheet-body" style="padding-top:20px">
+      <div class="perm-icon">${I.mic}</div>
+      <div><h4 class="t-card" style="margin:0 0 4px">要用麥克風</h4><p class="t-body" style="margin:0">要錄你說話，需要麥克風。</p></div>
+      <div class="sheet-acts">
+        <button class="pill ink lg full" data-act="micAllow">開啟麥克風</button>
+        <button class="pill lg full" data-act="micDeny">先不要</button>
+      </div>
+    </div>
+  </section>`;
+}
+function notifPermSheet(time) {
+  return `<div class="sheet-scrim"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="開啟通知">
+    <div class="sheet-handle"></div>
+    <div class="sheet-body" style="padding-top:20px">
+      <div class="perm-icon">${I.bell}</div>
+      <div><h4 class="t-card" style="margin:0 0 4px">開啟通知</h4><p class="t-body" style="margin:0">${no(time)} 才叫得到你。</p></div>
+      <div class="sheet-acts">
+        <button class="pill ink lg full" data-act="notifAllow">開啟通知</button>
+        <button class="pill lg full" data-act="notifDeny">先不要</button>
+      </div>
+    </div>
+  </section>`;
+}
+function renderO1Text() {
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'go', to: 'O1' }, skip: true })}
+  <div class="pscr">
+    ${missyRow('你在哪家公司、賣什麼？')}
+    <p class="inline-hint mb8">可以一起說公司、賣什麼、追哪類客戶。</p>
+    <input id="q1Input" class="input-box" type="text" placeholder="想怎麼說都可以" value="${esc(S.q1Input)}" autocomplete="off" aria-label="你在哪家公司、賣什麼">
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" id="q1Send" data-act="submitQ1Text" ${S.q1Input.trim() ? '' : 'disabled'}>送出</button>
+      <button class="pill lg full" data-act="recordQ1">${I.mic} 用說的</button>
+      <button class="pill lg full" data-act="skipAll">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO1Url() {
+  const p = P();
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'go', to: 'O1' }, skip: true })}
+  <div class="pscr">
+    ${missyRow('貼公司官網，我去讀。')}
+    <input id="urlInput" class="input-box" type="url" inputmode="url" placeholder="https://…" value="${esc(S.urlInput || p.siteUrl)}" autocomplete="off" aria-label="公司官網">
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="readWebsite">讀官網</button>
+      <button class="pill lg full" data-act="openFileFromUrl">傳公司簡介</button>
+      <button class="pill lg full" data-act="skipAll">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function sourceRow({ icon, title, sub, status }) {
+  return `<div class="source-card">
+    <div class="ico-circle">${icon}</div>
+    <div class="grow"><div class="t-row">${esc(title)}</div><div class="t-meta">${esc(sub)}</div>${status ? `<div class="t-meta">${esc(status)}</div>` : ''}</div>
+  </div>`;
+}
+function readingBody(kind, phase) {
+  const p = P();
+  const isWeb = kind === 'website';
+  const title = isWeb ? '官網' : '公司簡介';
+  const sub = isWeb ? p.site : (S.pickedFile || p.files[0]);
+  const sentence = phase === 'slow'
+    ? (isWeb ? '官網讀得比較慢。' : '這份簡介讀得比較慢。')
+    : (isWeb ? '正在讀官網。' : '正在讀這份簡介。');
+  return {
+    title, sub,
+    html: `${topbar({ title: 'Missy', sub: true, back: { act: 'goFromRead', label: '返回' }, skip: true })}
+    <div class="pscr">
+      ${missyRow(sentence)}
+      ${sourceRow({ icon: isWeb ? I.link : I.doc, title, sub, status: phase === 'slow' ? '還在讀…' : '正在讀…' })}
+      <div class="card flat" style="padding:14px"><div class="skel-list"><span class="skel" style="width:88%"></span><span class="skel" style="width:64%"></span><span class="skel" style="width:74%"></span></div></div>
+      ${phase === 'slow' ? '<p class="inline-hint mb8">讀好會放進公司資料，不用等。</p>' : ''}
+      <div class="stack-btns mt8">
+        <button class="pill ink lg full" data-act="continueBg">先開始</button>
+        ${phase === 'slow' ? `<button class="pill lg full" data-act="ignoreBg">不等了</button>` : ''}
+        <button class="pill lg full" data-act="${isWeb ? 'openFileFromUrl' : 'openUrlFromFile'}">${isWeb ? '改傳公司簡介' : '改貼官網'}</button>
+        <button class="pill lg full" data-act="skipAll">先跳過</button>
+      </div>
+    </div>${snackHtml(true)}`
+  };
+}
+function renderReadFail(kind) {
+  const p = P();
+  const isWeb = kind === 'website';
+  const msg = isWeb
+    ? '官網讀不到。可以改給公司簡介，或稍後再試。'
+    : '這份簡介讀不到文字，可能是掃描檔。可以改給官網或有文字的檔案。';
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'goFromFail', label: '返回' }, skip: true })}
+  <div class="pscr">
+    ${missyRow(msg)}
+    <div class="alert-block"><span>${I.alert}</span><div class="grow"><div class="t-row">${isWeb ? '官網讀不到' : '簡介讀不到文字'}</div><div class="t-meta">${isWeb ? p.site : esc(S.pickedFile || p.files[0])}</div></div></div>
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="${isWeb ? 'retryWebsite' : 'retryFile'}">${isWeb ? '再試一次' : '再試一次'}</button>
+      <button class="pill lg full" data-act="${isWeb ? 'openFileFromFail' : 'openUrlFromFail'}">${isWeb ? '傳公司簡介' : '改貼官網'}</button>
+      <button class="pill lg full" data-act="skipAll">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderFileSheet() {
+  const p = P();
+  return `${renderO1()}
+  <div class="sheet-scrim" data-act="go" data-to="O1"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="傳公司簡介">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>傳公司簡介</h4><button class="ib" data-act="go" data-to="O1" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      ${p.files.map((f, i) => `<button class="file-row" data-act="pickFile" data-file="${esc(f)}"><span class="doc-ico">${I.doc}</span><span class="grow"><span class="t-row">${esc(f)}</span><span class="t-meta">${i === 0 ? '公司簡介 · PDF' : '產品型錄 · PDF'}</span></span>${I.right}</button>`).join('')}
+    </div>
+  </section>`;
+}
+function renderMicDenied(target) {
+  const granted = S.mic === 'granted';
+  const isQ1 = target === 'q1';
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, back: { act: 'go', to: isQ1 ? 'O1' : 'O4' }, skip: true })}
+  <div class="pscr">
+    <div class="helper-box">
+      <div class="ico-circle" style="width:56px;height:56px">${granted ? I.mic : I.micOff}</div>
+      <h2 class="t-entity">${granted ? '麥克風開好了' : '麥克風沒開'}</h2>
+      <p class="t-body" style="margin:0">${granted ? '按一下就可以開始說。' : '用打字的也可以。'}</p>
+    </div>
+    <div class="stack-btns">
+      ${granted ? `<button class="pill rec lg full" data-act="${isQ1 ? 'recordQ1' : 'recordSelf'}">${I.mic} 按一下，用說的</button>` : ''}
+      <button class="pill ${granted ? '' : 'ink'} lg full" data-act="${isQ1 ? 'openTextQ1' : 'openTextSelf'}">打字</button>
+      <button class="pill lg full" data-act="skipToHome">先跳過</button>
+      ${granted ? '' : `<button class="pill sm" data-act="openSettingsMic" data-return="${isQ1 ? 'O1_denied_mic' : 'O4_denied_mic'}">去系統設定</button>`}
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderRecording(target) {
+  const p = P();
+  const chunks = target === 'q1'
+    ? (S.q1mode === 'short' ? p.q1ShortChunks : p.q1Chunks)
+    : p.self.chunks;
+  const heights = [22, 34, 48, 28, 56, 38, 60, 30, 44, 58, 32, 50, 26, 40, 54, 36, 24, 46];
+  const bars = heights.map((h, i) => `<span style="height:${h}px;animation-delay:${(i * 70) % 500}ms"></span>`).join('');
+  return `<div class="rec-screen" data-chunks="${esc(JSON.stringify(chunks))}">
+    ${sbar(true)}
+    <div class="rec-top">
+      <button class="ib rec-ib" data-act="cancelRecord" aria-label="取消錄音">${I.close}</button>
+      <div class="rec-status"><span class="rec-dot"></span>錄音中</div>
+      <span style="width:48px;height:48px;flex:none"></span>
+    </div>
+    <div class="rec-body">
+      <div class="rec-wave" aria-hidden="true">${bars}</div>
+      <div class="rec-live" id="liveText" aria-live="polite"></div>
+      <div class="rec-note">收音中，只會用來整理這件事。</div>
+    </div>
+    <div class="rec-actions">
+      <button class="rec-stop" data-act="stopRecord" aria-label="說完了"><span class="rec-stop-sq"></span></button>
+      <div class="rec-stop-label">說完了</div>
+    </div>
+  </div>`;
+}
+function renderProcessing(target) {
+  const p = P();
+  const isSelf = target === 'self';
+  const text = isSelf
+    ? (S.selfQuote || S.selfInput || p.self.sentence)
+    : (S.q1Text || (S.q1mode === 'short' ? p.q1Short : p.q1Full));
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr">
+    <div class="processing">
+      <div class="missy-think">${missySvg(72, 'THINK')}</div>
+      <div class="t-lbl">${isSelf ? '正在記下…' : '正在整理…'}</div>
+      <div class="morph-preview" aria-hidden="true">
+        <div class="morph-wave">${[14, 26, 38, 20, 44, 30, 18, 34, 24].map(h => `<i style="height:${h}px"></i>`).join('')}</div>
+        <div class="morph-card"><span class="mono m28 ${isSelf ? p.self.monoCls : 'b1'}">${isSelf ? p.self.mono : '卡'}</span><div class="grow"><div class="t-row">${isSelf ? esc(p.self.customer) : '一張卡片'}</div><div class="t-meta">${isSelf ? esc(p.self.nextShort) : '下一步與提醒'}</div></div></div>
+      </div>
+      <div class="t-meta">${isSelf ? '把剛剛說的收成一張卡' : '把剛剛說的收進公司資料'}</div>
+      <div class="note-block" style="width:100%;max-width:320px;text-align:left"><div class="t-lbl">你剛剛說的</div><div class="note-text">「${esc(text)}」</div></div>
+      <div class="card flat" style="width:100%;max-width:320px;margin:0"><div class="skel-list"><span class="skel" style="width:86%"></span><span class="skel" style="width:62%"></span></div></div>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO1Unclear() {
+  const g = PEOPLE.gpu, f = PEOPLE.food;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipAll', label: '先跳過，回首頁' } })}
+  <div class="pscr">
+    ${missyRow('我沒聽清楚。先選一個接近的，或再說一次。')}
+    <div class="mt8">
+      <button class="opt-row" data-act="pickUnclearQ1" data-persona="gpu"><span class="grow">${esc(g.q1Full)}</span>${I.right}</button>
+      <button class="opt-row" data-act="pickUnclearQ1" data-persona="food"><span class="grow">${esc(f.q1Full)}</span>${I.right}</button>
+    </div>
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="retryRecordQ1">${I.mic} 再說一次</button>
+      <button class="pill lg full" data-act="skipAll">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO1Ok() {
+  const p = P();
+  const target = S.q2target || p.target;
+  const src = S.profileRead === 'website'
+    ? `來源：官網 ${p.site}`
+    : S.profileRead === 'file'
+      ? `來源：${p.files[0]}（共 3 頁）`
+      : '你剛剛說的';
+  const extra = S.profileRead ? `<div class="fact-row"><span class="fact-k t-lbl">客戶名單</span><span class="fact-v t-body">${esc(p.profileExtra.customers)}</span></div>` : '';
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${missyRow(`你在${p.company}，${p.sells}，追${target}。這樣就夠了。`)}
+    <div class="card">
+      <div class="card-head">
+        <span class="mono m40 ${p.monoCls}">${p.mono}</span>
+        <div class="grow"><div class="t-meta">${esc(src)}</div><div class="t-card">${esc(p.company)}</div></div>
+      </div>
+      <div>
+        <div class="fact-row"><span class="fact-k t-lbl">賣的</span><span class="fact-v t-body">${esc(p.sells)}</span></div>
+        <div class="fact-row"><span class="fact-k t-lbl">追的客戶</span><span class="fact-v t-body">${esc(target)}</span></div>
+        ${extra}
+      </div>
+      <div class="chip-row"><span class="chip chip-done">${I.checkSmall}都從剛剛的話記下來</span></div>
+    </div>
+  </div>
+  <div class="composer" style="padding-top:12px">
+    <div class="stack-btns">
+      <button class="pill ink lg full" data-act="gotoO3">看個例子</button>
+      <button class="pill lg full" data-act="skipToHome">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderQ2() {
+  const p = P();
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipAll', label: '先跳過，回首頁' } })}
+  <div class="pscr">
+    ${missyRow('你最常追哪類客戶？')}
+    <div class="mt8">
+      ${p.q2Options.map(o => `<button class="opt-row" data-act="chooseQ2" data-val="${esc(o)}"><span class="grow">${esc(o)}</span>${I.right}</button>`).join('')}
+    </div>
+    <div class="stack-btns mt12"><button class="pill lg full" data-act="skipQ2">先跳過</button></div>
+  </div>${snackHtml(true)}`;
+}
+
+/* ==========================================================================
+   快速成功一次：看例子 → 有提示地試 → 自己做 → 成果
+   ========================================================================== */
+function exampleCardHtml() {
+  const p = P(); const ex = p.example;
+  return `<div class="card">
+    <div class="card-head">
+      <span class="mono m40 ${ex.monoCls}">${ex.mono}</span>
+      <div class="grow"><div class="t-meta">例子</div><div class="t-card">${esc(ex.customer)}</div></div>
+    </div>
+    <div>
+      <div class="fact-row"><span class="fact-k t-lbl">下一步</span><span class="fact-v t-body">${no(ex.nextFull)}</span></div>
+      <div class="fact-row"><span class="fact-k t-lbl">提醒</span><span class="fact-v t-body">${no(`${S.reminderTime} ${ex.todo}`)}</span></div>
+    </div>
+  </div>`;
+}
+function renderO3(bg) {
+  const p = P(); const ex = p.example;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${bg ? bgChipHtml() : ''}
+    ${missyRow('先看一個例子。')}
+    ${exampleCardHtml()}
+    <div class="suggest-block">
+      <div class="suggest-lab">${I.bulb} 可以這樣說</div>
+      <div class="suggest-text">「${esc(ex.sentence)}」</div>
+    </div>
+    <div class="stack-btns mt8">
+      <button class="pill ink lg full" data-act="doExample">照這句做一次</button>
+      <button class="pill lg full" data-act="gotoO4">換我自己說</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO3Done() {
+  const p = P();
+  const exCard = exampleCardOf() || {
+    key: 'ex', customer: p.example.customer, mono: p.example.mono, monoCls: p.example.monoCls,
+    contact: p.example.contact, nextShort: p.example.nextShort, nextFull: p.example.nextFull,
+    todo: p.example.todo, when: S.reminderTime, reminder: true, quote: p.example.sentence
+  };
+  const denied = S.notif === 'denied';
+  const note = denied
+    ? `<div class="alert-block"><span>${I.bellOff}</span><div class="grow"><div class="t-row">通知沒開</div><div class="t-meta">明早首頁還是看得到。</div></div></div>`
+    : '';
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'goHome', label: '回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${tomSaid(p.example.sentence)}
+    ${missyRow('記好了。')}
+    ${cardHtml(exCard, { quote: false, below: note })}
+  </div>
+  <div class="composer" style="padding-top:12px">
+    <div class="stack-btns">
+      <button class="pill ink lg full" data-act="gotoO4">換我自己說</button>
+      <button class="pill lg full" data-act="goHome">回首頁</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO4() {
+  const p = P();
+  const val = S.selfInput || '';
+  const ready = !!val.trim();
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${missyRow('換你了。說一個你在追的客戶和下一步。')}
+    <div class="suggest-block">
+      <div class="suggest-lab">${I.bulb} Missy 建議</div>
+      <div class="suggest-text">先說客戶，再說下一步；要提醒就順便說幾點。</div>
+    </div>
+  </div>
+  <div class="composer ${ready ? 'has-text' : ''}" id="composer">
+    <div class="sugg-row">
+      <button class="sugg-pill" data-act="fillSelf">${I.bulb}${esc(p.self.chip)}</button>
+    </div>
+    <div class="comp-row">
+      <input id="selfInput" class="comp-input" type="text" placeholder="像：${esc(p.self.chip)}" value="${esc(val)}" autocomplete="off" aria-label="跟 Missy 說">
+      <button class="send-circle ${ready ? 'ready' : ''}" id="selfSend" data-act="sendSelf" aria-label="送出" ${ready ? '' : 'disabled'}>${I.send}</button>
+    </div>
+    <button class="pill rec lg full" data-act="recordSelf">${I.mic} 按一下，用說的</button>
+  </div>${snackHtml(true)}`;
+}
+function renderO4Unclear() {
+  const p = P();
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr">
+    ${missyRow('我沒聽懂。你要哪一個？')}
+    <div class="mt8">
+      <button class="opt-row" data-act="unclearPick" data-val="card"><span class="grow">記下${esc(p.self.customer)}，${esc(p.self.nextShort)}</span>${I.right}</button>
+      <button class="opt-row" data-act="unclearPick" data-val="remind"><span class="grow">只要${esc(S.reminderTime)}提醒我${esc(p.self.todo)}</span>${I.right}</button>
+    </div>
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="retryRecordSelf">${I.mic} 再說一次</button>
+      <button class="pill lg full" data-act="skipToHome">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO4Offline() {
+  const p = P();
+  const text = S.selfInput || S.selfQuote || p.self.sentence;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'skipToHome', label: '先跳過，回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${tomSaid(text)}
+    <div class="alert-block"><span>${I.alert}</span><div class="grow"><div class="t-row">現在沒網路，還沒記下。</div><div class="t-meta">剛剛說的還留著。</div></div></div>
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="retryOffline">再試一次</button>
+      <button class="pill lg full" data-act="skipToHome">先跳過</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO5() {
+  const p = P();
+  const card = selfCardOf() || makeSelfCard(false);
+  const hasRem = !!card.reminder;
+  const quote = S.selfQuote || S.selfInput || card.quote || p.self.sentence;
+  const reminderBlock = hasRem
+    ? `<div class="done-strip"><span>${I.checkCircle}</span><div class="grow"><div class="t-row">約好了：${no(`${card.when} 提醒你${card.todo}`)}</div></div></div>
+       <div class="stack-btns mt12"><button class="pill ink lg full" data-act="goHome">回首頁</button></div>`
+    : `<div class="suggest-block">
+         <div class="suggest-lab">${I.bulb} Missy 建議</div>
+         <div class="suggest-text">${no(`${S.reminderTime} 提醒你${card.todo}。`)}</div>
+       </div>
+       <div class="stack-btns mt8">
+         <button class="pill ink lg full" data-act="setReminder">好，提醒我</button>
+         <button class="pill lg full" data-act="openTime">改時間</button>
+         <button class="pill sm" data-act="skipReminder">不用提醒</button>
+       </div>`;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'go', to: 'O7_home', label: '回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${tomSaid(quote)}
+    ${missyRow(hasRem ? '記好了，也約好了。' : '記好了。要提醒你嗎？')}
+    ${cardHtml(card, { quote: false })}
+    ${reminderBlock}
+  </div>${snackHtml(true)}`;
+}
+function timeSheet() {
+  const options = ['明早 8:30', '明早 9:00', '下週一 9:00'];
+  return `<div class="sheet-scrim" data-act="closeTime"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="什麼時候提醒你">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>什麼時候提醒你？</h4><button class="ib" data-act="closeTime" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      ${options.map(o => `<button class="opt-row ${o === S.reminderTime ? 'on' : ''}" data-act="chooseTime" data-val="${esc(o)}"><span class="grow">${esc(o)}</span>${o === S.reminderTime ? `<span class="chip chip-sunk">${I.checkSmall}現在</span>` : I.right}</button>`).join('')}
+    </div>
+  </section>`;
+}
+function renderO5Denied() {
+  const p = P();
+  const card = selfCardOf() || makeSelfCard(true);
+  const quote = S.selfQuote || S.selfInput || card.quote || p.self.sentence;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'goDeniedHome', label: '回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${tomSaid(quote)}
+    ${missyRow('通知沒開。明早首頁還是看得到。')}
+    ${cardHtml(card, { quote: false })}
+    <div class="alert-block"><span>${I.bellOff}</span><div class="grow"><div class="t-row">提醒已經設好</div><div class="t-meta">${no(`${S.reminderTime} 首頁會看到；通知沒開。`)}</div></div></div>
+    <div class="stack-btns mt12">
+      <button class="pill ink lg full" data-act="goDeniedHome">回首頁</button>
+      <button class="pill lg full" data-act="openSettingsNotif">去開啟通知</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+function renderO5Agreed() {
+  const p = P();
+  const card = selfCardOf() || makeSelfCard(true);
+  const time = card.when || S.reminderTime;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'goHomeLanding', label: '回首頁' } })}
+  <div class="pscr chat-scroll">
+    <div class="processing" style="padding-top:20px">
+      ${missySvg(84, 'DONE')}
+      <h2 class="t-entity">約好了。</h2>
+      <div class="card" style="width:100%;max-width:320px;margin:0;text-align:left">
+        <div class="card-head">
+          <span class="ico-circle">${I.clock}</span>
+          <div class="grow"><div class="t-row">${no(`${time} 提醒你${card.todo}`)}</div><div class="t-meta">${esc(p.company)} · 已排進提醒</div></div>
+        </div>
+      </div>
+      <div class="mini-home" aria-hidden="true">
+        <div class="mini-home-top">下一步</div>
+        <div class="mini-slot"><div class="mini-card"><span class="mono m28 ${card.monoCls}">${card.mono}</span><div class="grow"><div class="t-row">${esc(card.customer)}</div><div class="t-meta">${esc(card.nextShort)}</div></div></div></div>
+      </div>
+      <div class="t-meta">卡片收進首頁</div>
+    </div>
+  </div>
+  <div class="composer" style="padding-top:12px"><button class="pill ink lg full" data-act="goHomeLanding">回首頁</button></div>${snackHtml(true)}`;
+}
+function renderO5NoRemind() {
+  const p = P();
+  const card = selfCardOf() || makeSelfCard(false);
+  const quote = S.selfQuote || S.selfInput || card.quote || p.self.sentence;
+  return `${sbar()}${topbar({ title: 'Missy', sub: true, close: { act: 'go', to: 'O7_home', label: '回首頁' } })}
+  <div class="pscr chat-scroll">
+    ${tomSaid(quote)}
+    ${missyRow('好，不提醒。卡片留在首頁。')}
+    ${cardHtml(card, { quote: false })}
+    <div class="stack-btns mt8">
+      <button class="pill ink lg full" data-act="goHome">回首頁</button>
+      <button class="pill lg full" data-act="backToReminder">還是提醒我</button>
+    </div>
+  </div>${snackHtml(true)}`;
+}
+
+/* ==========================================================================
+   首頁、品牌、卡片全文、隔天早上、公司資料、設定
+   ========================================================================== */
+function detailSheet(card) {
+  return `<div class="sheet-scrim" data-act="closeDetail"></div>
+  <section class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(card.customer)}">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(card.customer)}</h4><button class="ib" data-act="closeDetail" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      ${cardHtml(card, { quote: true })}
+      <div class="row-btns">
+        <button class="pill" data-act="deleteCard" data-key="${card.key}">刪除</button>
+        <button class="pill ink" data-act="closeDetail">知道了</button>
+      </div>
+    </div>
+  </section>`;
+}
+function homeOneLiner() {
+  const c = S.cards.find(x => x.key === 'self' && x.reminder) || S.cards.find(x => x.reminder);
+  return c ? `${c.when} 提醒你${c.todo}。` : null;
+}
+function homeCardHtml(card) {
+  const p = P();
+  const landing = S.landing && card.key === (selfCardOf() ? 'self' : 'ex') ? ' landing' : '';
+  return `<div class="home-card${landing}" data-card="${card.key}">
+    <div class="dcard">
+      <button class="card-tap" data-act="openCard" data-key="${card.key}" aria-label="看${esc(card.customer)}的內容">
+        <div class="card-head">
+          <span class="mono m40 ${card.monoCls}">${card.mono}</span>
+          <div class="grow">
+            <div class="t-meta">${esc(p.company)} · 剛剛記的</div>
+            <div class="t-card">${esc(card.customer)}</div>
+          </div>
+          ${I.right}
+        </div>
+        <div class="t-body">${no(card.nextFull)}</div>
+        <div class="chip-row">
+          <span class="chip chip-sunk">待辦 1</span>
+          ${card.reminder ? `<span class="chip chip-done">${I.clock}${esc(card.when)} 提醒</span>` : ''}
+        </div>
+      </button>
+      <div class="acts-row">
+        <button class="pill sm" data-act="openCard" data-key="${card.key}">逐項處理（1 項）</button>
+        <button class="pill sm" data-act="deleteCard" data-key="${card.key}">刪除</button>
+      </div>
+    </div>
+  </div>`;
+}
+function renderHome() {
+  const p = P();
+  const cards = S.cards;
+  const line = homeOneLiner();
+  const notifOff = S.notif === 'denied'
+    ? `<div class="card" style="padding:14px 16px"><div class="t-row">通知沒開</div><div class="t-meta mb8">今天到期的事還是會出現在首頁。</div><button class="pill sm" data-act="openSettingsNotif">去開啟通知</button></div>`
+    : '';
+  const recordEntry = cards.length === 0
+    ? `<div class="rec-card">
+        <div class="rec-head">
+          <div class="ico-circle" style="width:56px;height:56px;background:var(--canvas)">${missySvg(42, 'IDLE')}</div>
+          <div class="grow"><div class="t-row">想記什麼，直接說。</div></div>
+        </div>
+        <button class="pill rec lg full" data-act="homeRecord">${I.mic} 按一下，用說的</button>
+        <div class="row-btns">
+          <button class="pill" data-act="homeRecordText">用打字的</button>
+        </div>
+      </div>`
+    : `<button class="tap-row manual-rec" data-act="homeRecord"><span class="row-body"><span class="t-row">現在錄一場</span></span>${I.right}</button>`;
+  const cardsSection = cards.length
+    ? `<div class="section-label"><div class="grow"><h2 class="t-sec">剛剛記的</h2>${cards.length > 1 ? `<span class="t-meta">${cards.length} 件</span>` : ''}</div></div>${cards.map(homeCardHtml).join('')}`
+    : `<div class="section-label"><div class="grow"><h2 class="t-sec">今天的草稿</h2></div></div><p class="inline-hint">還沒有。剛剛說的會留在這裡。</p>`;
+  let gentle = '';
+  if (!S.companyPromptDismissed) {
+    gentle = S.profileDone
+      ? `<div class="gentle-card">
+          <div><div class="t-row">公司資料還缺${esc(p.profileMissing)}</div><div class="t-meta">要現在補嗎？</div></div>
+          <div class="row-btns">
+            <button class="pill sm ink" data-act="openProfile">現在補</button>
+            <button class="pill sm" data-act="dismissPrompt">晚點再說</button>
+          </div>
+        </div>`
+      : `<div class="gentle-card">
+          <div class="t-row">有空再跟我說你在賣什麼</div>
+          <div class="row-btns">
+            <button class="pill sm" data-act="openQ1Again">好啊</button>
+            <button class="pill sm" data-act="dismissPrompt">先不用</button>
+          </div>
+        </div>`;
+  }
+  const sheet = S.id === 'O7_detail' && S.detailKey
+    ? detailSheet((S.detailKey === 'ex' ? exampleCardOf() : selfCardOf()) || S.cards[0])
+    : '';
+  return `<div class="sky-bg"></div>
+  ${cards.length ? `<div class="ghost-word" aria-hidden="true">${cards.length}</div>` : ''}
+  ${sbar()}
+  ${topbar({ title: '下一步', sub: false, settings: true, statusChip: true })}
+  <div class="pscr with-nav">
+    ${line ? `<div class="one-liner"><span class="dot"></span><span class="t-body">${no(line)}</span></div>` : ''}
+    ${notifOff}
+    ${recordEntry}
+    ${cardsSection}
+    ${gentle}
+  </div>
+  ${bottomNav('home')}
+  ${snackHtml()}
+  ${sheet}`;
+}
+function renderBrands() {
+  const cards = S.cards;
+  return `<div class="sky-bg"></div>
+  ${cards.length ? `<div class="ghost-word" aria-hidden="true">${cards.length}</div>` : ''}
+  ${sbar()}
+  ${topbar({ title: '品牌', sub: false, settings: true, statusChip: true })}
+  <div class="pscr with-nav">
+    ${cards.length
+      ? `<div class="section-label"><div class="grow"><h2 class="t-sec">客戶</h2><span class="t-meta">${cards.length} 家</span></div></div>
+         ${cards.map(c => `<button class="brand-row" data-act="openCard" data-key="${c.key}">
+           <span class="mono m40 ${c.monoCls}">${c.mono}</span>
+           <span class="grow"><span class="t-row">${esc(c.customer)}</span><span class="t-meta">下一步：${esc(c.nextFull)}</span></span>
+           ${I.right}
+         </button>`).join('')}`
+      : `<div class="helper-box"><h2 class="t-entity">還沒有品牌。</h2><button class="pill ink lg" data-act="gotoO4">記下第一個客戶</button></div>`}
+  </div>
+  ${bottomNav('brands')}
+  ${snackHtml()}
+  ${S.detailKey ? detailSheet(sheetCard()) : ''}`;
+}
+function sheetCard() {
+  return S.cards.find(c => c.key === S.detailKey) || S.cards[0];
+}
+function renderNextMorning(done) {
+  const p = P();
+  const card = selfCardOf() || makeSelfCard(true);
+  const timeStr = (card.when || S.reminderTime).replace('明早 ', '');
+  const banner = !done && S.banner
+    ? `<div class="notif-banner rise" data-act="dismissBanner" role="status" aria-label="Missy 通知">
+        <div class="notif-ico">${missySvg(28, 'IDLE')}</div>
+        <div class="grow">
+          <div class="notif-top"><span class="t-lbl" style="color:var(--ink)">Missy</span><span class="t-meta">${esc(timeStr)}</span></div>
+          <div class="t-row">${esc(card.todo)}</div>
+          <div class="t-meta">${esc(card.nextShort)}</div>
+        </div>
+      </div>`
+    : '';
+  const main = done
+    ? `<div class="done-strip"><span>${I.checkCircle}</span><div class="grow"><div class="t-row">已打給${esc(card.todo.replace(/^打給/, ''))}</div><div class="t-meta">${esc(card.nextShort)} 還在待辦</div></div></div>
+       <div class="stack-btns mt12"><button class="pill ink lg full" data-act="goHome">回首頁</button></div>`
+    : `<div class="stack-btns mt12"><button class="pill ink lg full" data-act="doneTask">打完了</button><button class="pill lg full" data-act="snoozeTask">晚點再打</button></div>`;
+  return `<div class="sky-bg"></div>
+  ${S.cards.length ? '<div class="ghost-word" aria-hidden="true">1</div>' : ''}
+  ${sbar()}
+  ${banner}
+  ${topbar({ title: '下一步', sub: false, settings: true, statusChip: true })}
+  <div class="pscr with-nav">
+    <div class="one-liner"><span class="dot"></span><span class="t-body">${no(`${timeStr} 了。${card.todo}。`)}</span></div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">今天要做</h2></div></div>
+    ${cardHtml(Object.assign({}, card, { when: timeStr }), { quote: false })}
+    ${main}
+  </div>
+  ${bottomNav('home')}
+  ${snackHtml()}`;
+}
+function fieldRow(label, value, basis) {
+  return `<div class="field-row">
+    <div class="t-lbl">${esc(label)}</div>
+    <div class="val${value ? '' : ' unknown'}">${value ? esc(value) : '未知'}</div>
+    ${basis ? `<div class="chip-row"><span class="chip chip-sunk">${esc(basis)}</span></div>` : ''}
+  </div>`;
+}
+function renderProfile() {
+  const p = P();
+  const read = S.profileRead;
+  const srcLabel = read === 'website' ? '來源：官網' : read === 'file' ? '來源：公司簡介' : null;
+  const basis = (fallback) => read ? srcLabel : fallback;
+  const webMeta = read === 'website' ? '已讀取' : (S.bgRead === 'reading' && S.bgType === 'website') ? '正在讀…' : (S.bgRead === 'failed' && S.bgType === 'website') ? '讀不到' : '還沒讀';
+  const fileMeta = read === 'file' ? `${p.files[0]} · 已讀取` : (S.bgRead === 'reading' && S.bgType === 'file') ? '正在讀…' : (S.bgRead === 'failed' && S.bgType === 'file') ? '讀不到' : '還沒加';
+  return `${sbar()}${topbar({ title: '認識你的公司', sub: true, back: { act: 'closeProfile', label: '返回' } })}
+  <div class="pscr">
+    <div class="source-card">
+      <div class="ico-circle">${I.link}</div>
+      <div class="grow"><div class="t-row">官網</div><div class="t-meta">${esc(p.site)} · ${webMeta}</div></div>
+      <button class="pill sm" data-act="readWebsiteFromProfile">${read === 'website' ? '重讀' : '讀官網'}</button>
+    </div>
+    <div class="source-card">
+      <div class="ico-circle">${I.doc}</div>
+      <div class="grow"><div class="t-row">公司簡介</div><div class="t-meta">${fileMeta}</div></div>
+      <button class="pill sm" data-act="openFileFromProfile">傳檔案</button>
+    </div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">整體方向</h2></div></div>
+    <div class="field-card">
+      ${fieldRow('公司名稱', p.company, '你剛剛說的')}
+      ${fieldRow('公司簡介', read ? p.profileExtra.desc : null, read ? srcLabel : null)}
+    </div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">功能</h2></div></div>
+    <div class="field-card">${fieldRow('產品／服務', p.sells, '你剛剛說的')}</div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">市場定位</h2></div></div>
+    <div class="field-card">${fieldRow('定位', read ? p.profileExtra.positioning : null, read ? srcLabel : null)}</div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">適合的產業（ICP）</h2></div></div>
+    <div class="field-card">
+      ${fieldRow('追的客戶', S.q2target || p.target, '你剛剛說的')}
+      ${fieldRow('客戶名單', read ? p.profileExtra.customers : null, read ? srcLabel : null)}
+      ${fieldRow('目標買家', read ? p.profileExtra.buyer : null, read ? srcLabel : null)}
+    </div>
+    <div class="section-label"><div class="grow"><h2 class="t-sec">不適合</h2></div></div>
+    <div class="field-card">${fieldRow('排除條件', null, null)}</div>
+  </div>${snackHtml(true)}`;
+}
+function renderSettings() {
+  const p = P();
+  const micTxt = S.mic === 'granted' ? '已開啟' : S.mic === 'denied' ? '沒開' : '還沒問';
+  const notifTxt = S.notif === 'granted' ? '已開啟' : S.notif === 'denied' ? '沒開' : '還沒問';
+  return `${sbar()}${topbar({ title: '設定', sub: true, back: { act: 'closeSettings', label: '返回' } })}
+  <div class="pscr">
+    <div class="card setting-card">
+      <div class="setting-row">
+        <span class="setting-ico">${I.mic}</span>
+        <div class="grow"><div class="t-row">麥克風</div><div class="t-meta">${micTxt}</div></div>
+        ${S.mic === 'granted' ? `<span class="chip chip-done">已開啟</span>` : `<button class="pill sm" data-act="grantMic">開啟</button>`}
+      </div>
+      <div class="setting-row">
+        <span class="setting-ico">${I.bell}</span>
+        <div class="grow"><div class="t-row">通知</div><div class="t-meta">${notifTxt}</div></div>
+        ${S.notif === 'granted' ? `<span class="chip chip-done">已開啟</span>` : `<button class="pill sm" data-act="grantNotif">開啟</button>`}
+      </div>
+      <button class="setting-row" data-act="openProfileFromSettings">
+        <span class="setting-ico">${I.brands}</span>
+        <div class="grow"><div class="t-row">公司資料</div><div class="t-meta">${esc(p.company)}${S.profileRead ? ' · 已補來源資料' : ' · 還缺' + esc(p.profileMissing)}</div></div>
+        ${I.right}
+      </button>
+    </div>
+    <p class="inline-hint">系統設定（示意稿）。</p>
+  </div>${snackHtml(true)}`;
+}
+function renderStartup(failed) {
+  return `${sbar()}
+  <div class="helper-box" style="flex:1;justify-content:center;padding:0 24px">
+    <div>${missySvg(76, failed ? 'FIX' : 'IDLE')}</div>
+    <div class="t-body">${failed ? '打不開。檢查網路後再試一次。' : '正在打開 Missy…'}</div>
+    ${failed
+      ? `<button class="pill ink lg" data-act="retryStartup">再試一次</button>`
+      : `<div class="card flat" style="width:100%;max-width:280px;margin:0"><div class="skel-list"><span class="skel" style="width:88%"></span><span class="skel" style="width:64%"></span></div></div>`}
+  </div>`;
+}
+
+/* ==========================================================================
+   render（狀態 → 畫面）
+   ========================================================================== */
+function renderState() {
+  switch (S.id) {
+    case 'Startup': return renderStartup(false);
+    case 'Startup_failed': return renderStartup(true);
+    case 'O1': return renderO1();
+    case 'O1_text': return renderO1Text();
+    case 'O1_url': return renderO1Url();
+    case 'O1_url_reading': return `${sbar()}${readingBody('website', 'reading').html}`;
+    case 'O1_url_slow': return `${sbar()}${readingBody('website', 'slow').html}`;
+    case 'O1_url_fail': return renderReadFail('website');
+    case 'O1_file': return renderFileSheet();
+    case 'O1_file_reading': return `${sbar()}${readingBody('file', 'reading').html}`;
+    case 'O1_file_fail': return renderReadFail('file');
+    case 'O1_mic_perm': return renderO1() + micPermSheet();
+    case 'O1_denied_mic': return renderMicDenied('q1');
+    case 'O1_recording': return renderRecording('q1');
+    case 'O1_processing': return renderProcessing('q1');
+    case 'O1_unclear': return renderO1Unclear();
+    case 'O1_ok': return renderO1Ok();
+    case 'Q2': return renderQ2();
+    case 'O3': return renderO3(false);
+    case 'O3_bg': return renderO3(true);
+    case 'O3_notif_perm': return renderO3Done() + notifPermSheet(S.reminderTime);
+    case 'O3_denied': return renderO3Done();
+    case 'O3_done': return renderO3Done();
+    case 'O4': return renderO4();
+    case 'O4_text': return renderO4();
+    case 'O4_mic_perm': return renderO4() + micPermSheet();
+    case 'O4_denied_mic': return renderMicDenied('self');
+    case 'O4_recording': return renderRecording('self');
+    case 'O4_processing': return renderProcessing('self');
+    case 'O4_unclear': return renderO4Unclear();
+    case 'O4_offline': return renderO4Offline();
+    case 'O5': return renderO5();
+    case 'O5_time': return renderO5() + timeSheet();
+    case 'O5_notif_perm': return renderO5() + notifPermSheet(S.reminderTime);
+    case 'O5_notif_denied': return renderO5Denied();
+    case 'O5_agreed': return renderO5Agreed();
+    case 'O5_no_remind': return renderO5NoRemind();
+    case 'O7_home': return renderHome();
+    case 'O7_denied_home': return renderHome();
+    case 'O7_detail': return renderHome();
+    case 'Home_skip': return renderHome();
+    case 'NextMorning': return renderNextMorning(false);
+    case 'NextMorning_done': return renderNextMorning(true);
+    case 'Brands': return renderBrands();
+    case 'Profile': return renderProfile();
+    case 'Settings': return renderSettings();
+    default: return renderO1();
+  }
+}
+/* ==========================================================================
+   動作
+   ========================================================================== */
+function go(id, patch) {
+  if (patch) Object.assign(S, patch);
+  else S.landing = false;
+  if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'landing')) S.landing = false;
+  if (!patch || !Object.prototype.hasOwnProperty.call(patch, 'snack')) S.snack = null;
+  S.id = id;
+  render();
+}
+function jump(id) {
+  const pid = S.persona, k = S.k, rm = S.rm;
+  S = preset(id, pid);
+  S.k = k; S.rm = rm;
+  if (id === 'O7_home') S.landing = false;
+  render();
+}
+function switchPersona(pid) {
+  if (pid === S.persona) return;
+  const id = S.id, k = S.k, rm = S.rm;
+  S = preset(id, pid);
+  S.k = k; S.rm = rm;
+  if (id === 'O7_home') S.landing = false;
+  render();
+}
+function applyReminder() {
+  const c = selfCardOf();
+  if (c) { c.reminder = true; c.when = S.reminderTime; }
+  S.snack = null;
+}
+function finishSelf() {
+  const p = P();
+  S.cards = S.cards.filter(c => c.key !== 'self');
+  S.cards.push(makeSelfCard(false));
+  go('O5', { snack: { msg: `已記下${p.self.customer}`, undo: 'undoSelf', ms: 4000 } });
+}
+function completeFileRead() {
+  if (S.returnTo === 'Profile') {
+    S.profileRead = 'file'; S.bgRead = null; S.bgType = null; S.companyPromptDismissed = true; S.returnTo = 'O3';
+    go('Profile'); return;
+  }
+  S.profileRead = 'file'; S.profileDone = true; S.q2target = S.q2target || P().target;
+  go('O1_ok');
+}
+function completeBgRead(kind) {
+  const k = kind || S.bgType || 'website';
+  if (S.id === 'Profile' || S.returnTo === 'Profile') {
+    S.profileRead = k; S.bgRead = 'done'; S.bgType = k; S.companyPromptDismissed = true;
+    if (S.id === 'Profile') { S.snack = { msg: '公司資料補好了', undo: null, ms: 2500 }; render(); }
+    else { S.returnTo = 'O3'; S.snack = { msg: '公司資料補好了', undo: null, ms: 2500 }; go('Profile', { snack: S.snack }); }
+    return;
+  }
+  S.profileRead = k; S.profileDone = true; S.q2target = S.q2target || P().target;
+  S.bgRead = k ? 'done' : 'done'; S.bgType = k;
+  if (S.id === 'O3_bg') { render(); return; }
+  go('O1_ok');
+}
+function failBgRead() {
+  const k = S.bgType || 'website';
+  S.bgRead = 'failed';
+  if (S.id === 'Profile' || S.returnTo === 'Profile') {
+    if (S.id === 'Profile') { render(); return; }
+    S.returnTo = 'O3'; go('Profile'); return;
+  }
+  if (S.id === 'O3_bg') { render(); return; }
+  go(k === 'file' ? 'O1_file_fail' : 'O1_url_fail');
+}
+function requestRecord(target) {
+  S.recordingTarget = target;
+  if (S.mic === 'granted') { go(target === 'q1' ? 'O1_recording' : 'O4_recording'); return; }
+  if (S.mic === 'denied') { go(target === 'q1' ? 'O1_denied_mic' : 'O4_denied_mic'); return; }
+  go(target === 'q1' ? 'O1_mic_perm' : 'O4_mic_perm');
+}
+function setSelfInput(value, focus) {
+  S.selfInput = value;
+  const el = $('selfInput');
+  if (el) {
+    el.value = value;
+    updateSelfComposer();
+    if (focus) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
+}
+function updateSelfComposer() {
+  const el = $('selfInput'), wrap = $('composer'), btn = $('selfSend');
+  if (!el || !wrap || !btn) return;
+  const ready = !!el.value.trim();
+  wrap.classList.toggle('has-text', ready);
+  btn.classList.toggle('ready', ready);
+  if (ready) btn.removeAttribute('disabled'); else btn.setAttribute('disabled', '');
+}
+function updateQ1Send() {
+  const el = $('q1Input'), btn = $('q1Send');
+  if (el && btn) { if (el.value.trim()) btn.removeAttribute('disabled'); else btn.setAttribute('disabled', ''); }
+}
+
+const ACT = {
+  toast: (t) => { snackOn(t.dataset.msg || '', null, 2000); render(); },
+  go: (t) => { go(t.dataset.to || 'O1'); },
+  closeSheet: () => {},
+
+  /* 第一題 */
+  recordQ1: () => requestRecord('q1'),
+  openTextQ1: () => go('O1_text'),
+  openUrlQ1: () => { S.returnTo = 'O3'; S.urlInput = P().siteUrl; go('O1_url'); },
+  openFileQ1: () => { S.returnTo = 'O3'; go('O1_file'); },
+  skipAll: () => {
+    S.cards = []; S.profileDone = false; S.q2target = null; S.q1mode = 'full';
+    S.selfInput = ''; S.selfQuote = ''; S.companyPromptDismissed = false;
+    S.bgRead = null; S.bgType = null; S.detailKey = null; S.snack = null; S.landing = false;
+    S.id = 'Home_skip'; render();
+  },
+  skipToHome: () => {
+    S.cards = S.cards.filter(() => false);
+    S.snack = null; S.landing = false; S.detailKey = null;
+    S.id = 'Home_skip'; render();
+  },
+  micAllow: () => {
+    S.mic = 'granted';
+    const target = (S.id === 'O4_mic_perm') ? 'self' : 'q1';
+    go(target === 'q1' ? 'O1_recording' : 'O4_recording');
+  },
+  micDeny: () => {
+    S.mic = 'denied';
+    const target = (S.id === 'O4_mic_perm') ? 'self' : 'q1';
+    go(target === 'q1' ? 'O1_denied_mic' : 'O4_denied_mic');
+  },
+  openTextSelf: () => go('O4_text'),
+  submitQ1Text: () => {
+    const el = $('q1Input');
+    const text = (el ? el.value : S.q1Input || '').trim();
+    if (!text) return;
+    S.q1Input = text; S.q1Text = text;
+    go('O1_processing');
+  },
+  readWebsite: () => {
+    const el = $('urlInput');
+    if (el && el.value.trim()) S.urlInput = el.value.trim();
+    go('O1_url_reading');
+  },
+  openFileFromUrl: () => go('O1_file'),
+  openUrlFromFile: () => { S.urlInput = P().siteUrl; go('O1_url'); },
+  pickFile: (t) => { S.pickedFile = t.dataset.file || P().files[0]; go('O1_file_reading'); },
+  continueBg: () => {
+    const kind = (S.id === 'O1_file_reading' || S.id === 'O1_file_fail') ? 'file' : 'website';
+    S.bgType = kind; S.bgRead = 'reading';
+    if (S.returnTo === 'Profile') go('Profile');
+    else go('O3_bg');
+  },
+  ignoreBg: () => {
+    S.bgRead = null; S.bgType = null;
+    if (S.returnTo === 'Profile') go('Profile');
+    else go('O3');
+  },
+  goFromRead: () => {
+    const isFile = S.id === 'O1_file_reading';
+    if (S.returnTo === 'Profile') { S.returnTo = 'O3'; go('Profile'); }
+    else go(isFile ? 'O1_file' : 'O1_url');
+  },
+  goFromFail: () => {
+    const isFile = S.id === 'O1_file_fail';
+    if (S.returnTo === 'Profile') { S.returnTo = 'O3'; go('Profile'); }
+    else go(isFile ? 'O1_file' : 'O1_url');
+  },
+  o1Back: () => {
+    if (S.returnTo === 'Profile') { S.returnTo = 'O3'; go('Profile'); }
+    else go('O1');
+  },
+  retryWebsite: () => go('O1_url_reading'),
+  retryFile: () => go('O1_file_reading'),
+  openFileFromFail: () => go('O1_file'),
+  openUrlFromFail: () => { S.urlInput = P().siteUrl; go('O1_url'); },
+  bgRetry: () => go(S.bgType === 'file' ? 'O1_file_reading' : 'O1_url_reading'),
+  cancelRecord: () => {
+    if (S.id === 'O4_recording') go('O4');
+    else go('O1');
+  },
+  stopRecord: () => {
+    const p = P();
+    if (S.id === 'O4_recording') {
+      S.selfInput = p.self.sentence; S.selfQuote = p.self.sentence;
+      go('O4_processing');
+    } else {
+      S.q1Text = S.q1mode === 'short' ? p.q1Short : p.q1Full;
+      go('O1_processing');
+    }
+  },
+  retryRecordQ1: () => requestRecord('q1'),
+  retryRecordSelf: () => requestRecord('self'),
+  pickUnclearQ1: (t) => {
+    const pid = t.dataset.persona;
+    if (PEOPLE[pid]) S.persona = pid;
+    S.q1mode = 'full'; S.q1Text = PEOPLE[S.persona].q1Full;
+    go('O1_processing');
+  },
+  chooseQ2: (t) => { S.q2target = t.dataset.val; S.profileDone = true; go('O1_ok'); },
+  skipQ2: () => { S.profileDone = true; S.q2target = S.q2target || P().target; go('O3'); },
+
+  /* 快速成功一次 */
+  gotoO3: () => { S.profileDone = true; S.q2target = S.q2target || P().target; go('O3'); },
+  doExample: () => {
+    const p = P();
+    S.cards = S.cards.filter(c => c.key !== 'ex');
+    S.cards.push({
+      key: 'ex', customer: p.example.customer, mono: p.example.mono, monoCls: p.example.monoCls,
+      contact: p.example.contact, nextShort: p.example.nextShort, nextFull: p.example.nextFull,
+      todo: p.example.todo, when: S.reminderTime, reminder: true, quote: p.example.sentence
+    });
+    const snack = { msg: `已記下${p.example.customer}`, undo: 'undoExample', ms: 4000 };
+    if (S.notif === 'unknown') go('O3_notif_perm', { snack });
+    else if (S.notif === 'granted') go('O3_done', { snack });
+    else go('O3_denied', { snack });
+  },
+  gotoO4: () => { S.selfInput = ''; S.selfQuote = ''; go('O4'); },
+  fillSelf: () => { setSelfInput(P().self.chip, true); },
+  sendSelf: () => {
+    const el = $('selfInput');
+    const text = (el ? el.value : S.selfInput || '').trim();
+    if (!text) return;
+    S.selfInput = text; S.selfQuote = text;
+    go('O4_processing');
+  },
+  recordSelf: () => requestRecord('self'),
+  unclearPick: (t) => {
+    const p = P();
+    const val = t.dataset.val;
+    const phrase = val === 'remind' ? `只要${S.reminderTime}提醒我${p.self.todo}` : `記下${p.self.customer}，${p.self.nextShort}`;
+    S.selfInput = phrase; S.selfQuote = phrase;
+    S.cards = S.cards.filter(c => c.key !== 'self');
+    S.cards.push(makeSelfCard(false));
+    go('O5', { snack: { msg: `已記下${p.self.customer}`, undo: 'undoSelf', ms: 4000 } });
+  },
+  retryOffline: () => go('O4_processing'),
+  openTime: () => go('O5_time'),
+  closeTime: () => go('O5'),
+  chooseTime: (t) => {
+    S.reminderTime = t.dataset.val || DEFAULT_TIME;
+    S.cards.forEach(c => { if (c.reminder) c.when = S.reminderTime; });
+    go('O5');
+  },
+  setReminder: () => {
+    if (S.notif === 'unknown') { go('O5_notif_perm'); return; }
+    if (S.notif === 'granted') { applyReminder(); go('O5_agreed'); return; }
+    applyReminder(); go('O5_notif_denied');
+  },
+  skipReminder: () => {
+    const c = selfCardOf(); if (c) c.reminder = false;
+    S.snack = null; go('O5_no_remind');
+  },
+  backToReminder: () => go('O5'),
+  notifAllow: () => {
+    S.notif = 'granted';
+    if (S.id === 'O3_notif_perm') {
+      const c = exampleCardOf(); if (c) { c.reminder = true; c.when = S.reminderTime; }
+      const snack = { msg: `已記下${P().example.customer}`, undo: 'undoExample', ms: 4000 };
+      go('O3_done', { snack });
+    } else {
+      applyReminder(); go('O5_agreed');
+    }
+  },
+  notifDeny: () => {
+    S.notif = 'denied';
+    if (S.id === 'O3_notif_perm') {
+      const c = exampleCardOf(); if (c) { c.reminder = true; c.when = S.reminderTime; }
+      const snack = { msg: `已記下${P().example.customer}`, undo: 'undoExample', ms: 4000 };
+      go('O3_denied', { snack });
+    } else {
+      applyReminder(); go('O5_notif_denied');
+    }
+  },
+  goHome: () => {
+    const cards = S.cards;
+    S.landing = !!cards.length;
+    go('O7_home', { landing: !!cards.length });
+  },
+  goHomeLanding: () => go('O7_home', { landing: true }),
+  goDeniedHome: () => go('O7_denied_home', { landing: false }),
+  undoExample: () => {
+    S.cards = S.cards.filter(c => c.key !== 'ex');
+    S.snack = null;
+    if (S.id === 'O3_done' || S.id === 'O3_denied' || S.id === 'O3_notif_perm') go('O3');
+    else render();
+  },
+  undoSelf: () => {
+    S.cards = S.cards.filter(c => c.key !== 'self');
+    S.snack = null;
+    if (S.id === 'O5') {
+      const quote = S.selfQuote || S.selfInput || P().self.sentence;
+      go('O4_text', { selfInput: quote, selfQuote: quote });
+    } else render();
+  },
+  undoDelete: () => {
+    if (S.lastDeleted) {
+      S.cards.splice(Math.min(S.lastDeleted.index, S.cards.length), 0, S.lastDeleted.card);
+      S.lastDeleted = null;
+    }
+    S.snack = null; render();
+  },
+  undoDone: () => { S.snack = null; go('NextMorning', { banner: true }); },
+
+  /* 首頁、卡片、品牌 */
+  openCard: (t) => {
+    const key = t.dataset.key || 'self';
+    if (S.id === 'Brands') { S.detailKey = key; S.returnFromDetail = 'Brands'; render(); return; }
+    S.detailKey = key; S.returnFromDetail = S.id === 'Brands' ? 'Brands' : 'O7_home';
+    go('O7_detail');
+  },
+  closeDetail: () => {
+    if (S.id === 'Brands') { S.detailKey = null; render(); return; }
+    const ret = S.returnFromDetail || 'O7_home';
+    S.detailKey = null;
+    go(ret === 'Brands' ? 'Brands' : (ret === 'Home_skip' ? 'Home_skip' : 'O7_home'));
+  },
+  deleteCard: (t) => {
+    const key = t.dataset.key || (S.cards[0] && S.cards[0].key);
+    const idx = S.cards.findIndex(c => c.key === key);
+    if (idx < 0) return;
+    const [card] = S.cards.splice(idx, 1);
+    S.lastDeleted = { card, index: idx };
+    S.detailKey = null;
+    const snack = { msg: '已刪除', undo: 'undoDelete', ms: 4000 };
+    if (S.id === 'O7_detail' || S.id === 'O7_home' || S.id === 'O7_denied_home') go('O7_home', { snack });
+    else if (S.id === 'Brands') { S.snack = snack; render(); }
+    else { S.snack = snack; render(); }
+  },
+  dismissPrompt: () => {
+    S.companyPromptDismissed = true;
+    S.snack = { msg: '好，之後不再問', undo: null, ms: 2500 };
+    render();
+  },
+  openProfile: () => { S.profileReturn = S.id === 'O7_detail' ? 'O7_home' : S.id; go('Profile'); },
+  openQ1Again: () => go('O1'),
+  homeRecord: () => { S.recordingTarget = 'self'; requestRecord('self'); },
+  homeRecordText: () => go('O4_text'),
+  homeRecordQ1: () => go('O1'),
+  navHome: () => {
+    S.detailKey = null;
+    if (S.cards.length) go('O7_home', { landing: false });
+    else go('Home_skip');
+  },
+  navBrands: () => { S.detailKey = null; go('Brands'); },
+  navMissy: () => { S.selfInput = ''; S.selfQuote = ''; go('O4_text'); },
+  openProfileFromSettings: () => { S.profileReturn = 'Settings'; go('Profile'); },
+  readWebsiteFromProfile: () => { S.returnTo = 'Profile'; S.urlInput = P().siteUrl; go('O1_url_reading'); },
+  openFileFromProfile: () => { S.returnTo = 'Profile'; go('O1_file'); },
+  closeProfile: () => {
+    const ret = S.profileReturn || 'O7_home';
+    if (ret === 'Settings') go('Settings');
+    else go(ret);
+  },
+
+  /* 隔天早上 */
+  dismissBanner: () => { S.banner = false; render(); },
+  doneTask: () => {
+    S.banner = false;
+    go('NextMorning_done', { snack: { msg: '已完成', undo: 'undoDone', ms: 4000 } });
+  },
+  snoozeTask: () => {
+    S.snack = { msg: '好，晚點再提醒你', undo: null, ms: 2500 };
+    render();
+  },
+
+  /* 權限與設定 */
+  openSettings: () => { S.settingsReturn = S.id === 'O7_detail' ? 'O7_home' : S.id; go('Settings'); },
+  openSettingsNotif: () => { S.settingsReturn = S.id; go('Settings'); },
+  openSettingsMic: (t) => { S.settingsReturn = t.dataset.return || S.id; go('Settings'); },
+  closeSettings: () => {
+    const ret = S.settingsReturn || 'O7_home';
+    if (ret === 'O5_notif_denied' && S.notif === 'granted') go('O5_agreed');
+    else go(ret);
+  },
+  grantMic: () => { S.mic = 'granted'; S.snack = { msg: '已開啟麥克風', undo: null, ms: 2500 }; render(); },
+  grantNotif: () => { S.notif = 'granted'; S.snack = { msg: '已開啟通知', undo: null, ms: 2500 }; render(); },
+  retryStartup: () => go('Startup')
+};
+
+/* ==========================================================================
+   錄音逐字、計時器、render 後處理
+   ========================================================================== */
+function startLiveTranscript(chunks) {
+  const el = $('liveText');
+  if (!el) return;
+  if (SHOT) { el.textContent = chunks.join(''); return; }
+  let i = 0;
+  const step = () => {
+    const cur = $('liveText');
+    if (!cur) return;
+    cur.textContent = chunks.slice(0, i + 1).join('');
+    i++;
+    if (i >= chunks.length) { if (recTimer) { clearInterval(recTimer); recTimer = null; } }
+  };
+  step();
+  if (chunks.length > 1) recTimer = setInterval(step, 650);
+}
+function afterRender() {
+  const id = S.id;
+  if (id === 'O1_text') {
+    const el = $('q1Input');
+    if (el) el.focus();
+  }
+  if (id === 'O4_text') {
+    const el = $('selfInput');
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
+  if (id === 'O4' || id === 'O4_text') updateSelfComposer();
+  if (id === 'O1_recording' || id === 'O4_recording') {
+    const rec = document.querySelector('#screen .rec-screen');
+    if (rec) {
+      try { startLiveTranscript(JSON.parse(rec.dataset.chunks || '[]')); } catch (e) { /* noop */ }
+    }
+  }
+  if (!SHOT) {
+    if (id === 'Startup') timers.push(setTimeout(() => { if (S.id === 'Startup') go('O1'); }, 900));
+    if (id === 'O1_processing') timers.push(setTimeout(() => {
+      if (S.id !== 'O1_processing') return;
+      if (S.q1mode === 'short') go('Q2');
+      else { S.profileDone = true; S.q2target = S.q2target || P().target; go('O1_ok'); }
+    }, 1200));
+    if (id === 'O4_processing') timers.push(setTimeout(() => {
+      if (S.id !== 'O4_processing') return;
+      finishSelf();
+    }, 1200));
+    if (id === 'O1_url_reading') timers.push(setTimeout(() => { if (S.id === 'O1_url_reading') go('O1_url_slow'); }, 1600));
+    if (id === 'O1_file_reading') timers.push(setTimeout(() => { if (S.id === 'O1_file_reading') completeFileRead(); }, 1300));
+  }
+  const snackEl = screenEl.querySelector('.snack-wrap');
+  if (snackEl) {
+    const composer = screenEl.querySelector('.composer');
+    const hasNav = !!screenEl.querySelector('.bnav');
+    snackEl.style.bottom = composer ? (composer.offsetHeight + 12) + 'px' : (hasNav ? '84px' : '16px');
+  }
+  if (S.snack && !SHOT) {
+    const ms = S.snack.ms || 4000;
+    snackTimer = setTimeout(() => {
+      S.snack = null;
+      const el = document.querySelector('#screen .snack-wrap');
+      if (el) el.remove();
+    }, ms);
+  }
+  if (S.landing) {
+    landTimer = setTimeout(() => {
+      S.landing = false;
+      document.querySelectorAll('#screen .home-card.landing').forEach(el => el.classList.remove('landing'));
+    }, 1600);
+  }
+}
+function render() {
+  clearTimers();
+  if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
+  document.body.classList.toggle('rm', S.rm);
+  document.documentElement.style.setProperty('--k', S.k);
+  screenEl.innerHTML = renderState();
+  afterRender();
+  paintShell();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    u.searchParams.set('persona', S.persona);
+    if (S.k === 1.3) u.searchParams.set('k', '1.3'); else u.searchParams.delete('k');
+    if (S.rm) u.searchParams.set('rm', '1'); else u.searchParams.delete('rm');
+    history.replaceState(null, '', u);
+  }
+}
+
+/* ==========================================================================
+   外殼（手機外控制、狀態導覽、自查）
+   ========================================================================== */
+const STAGE_OF = (id) => {
+  const g = STATE(id).g;
+  if (g === 'a') return 0;
+  if (id.startsWith('O3')) return 1;
+  if (id.startsWith('O4')) return 2;
+  if (id.startsWith('O5')) return 3;
+  if (g === 'c') return 4;
+  return -1;
+};
+const STAGES = ['第一題', '看例子', '換你試', '成果', '首頁'];
+const REUSED = [
+  ['V0 <b>MissyChat.kt</b>', '<code>MissyReveal</code> 面板展開感、<code>TomSaid</code> 墨色使用者泡泡、<code>MissySaid</code> 28dp 頭像圈、<code>MissySentence</code>、<code>SuggestionPill</code>（只填文字不搶焦點）、<code>MissyComposer</code>＋<code>SendCircle</code> 48dp、<code>ChatLoadingSkeleton</code>（靜態骨架）。用在 O1/O3/O4/O5、錄音中的對話泡泡與送出圈。'],
+  ['V0 <b>MissyChatCards.kt</b>', '<code>ChatCard</code>（20 圓角、1dp 邊框、16 內距）、<code>DecisionCard</code>（16 圓角「等你決定」）、<code>AgentFollowUpPlanCard</code> 的提醒約定型態（時間＋動作）。用在結果卡、例子卡、Missy 建議提醒、首頁卡片全文面板。'],
+  ['V0 <b>CompanyProfileScreens.kt</b>', '<code>CompanySourceCard</code>（官網／公司簡介來源、狀態、問題訊息）、<code>CompanyFieldCard</code>（值＋來源 chip／未知／修改）、<code>companyReadProblemText</code> 的「官網讀不到」「掃描檔」文案、六大區塊中的整體方向／功能／市場定位／適合的產業（ICP）／不適合。用在 O1 讀網址、讀檔、O1_ok、Profile。'],
+  ['V0 <b>MissyStartupContent.kt</b>', '開啟中與開啟失敗的 canvas 置中狀態；V2 補上靜態骨架與「再試一次」。用在 Startup／Startup_failed。'],
+  ['V2 <b>T1Home.kt</b>', '380dp 天空天色、176sp 5% 背景大字、TopBar「下一步」＋48dp 待錄 chip＋設定圖示、<code>OneLiner</code>（Missy 小紫點）、<code>RecordingSlot／ManualRecordRow</code>「現在錄一場」、<code>HomeSection</code>、<code>HomeDraftCard</code>（28/40 字標、晶片、逐項處理／刪除）、<code>ReceiptRow</code>（done.tint 收據）、<code>NotificationOffCard</code>（通知沒開／去開啟通知）、下方導覽列與中央 Missy 入口（唯一 Missy 陰影）。用在 O7_home、O7_denied_home、Home_skip、NextMorning、Brands。'],
+  ['V2 <b>T1Chat.kt</b>', '<code>MISSY_IDLE_LINE</code> 的語氣、對話選項列（<code>ChatChoiceList／ChatChoiceButton</code> 56dp 整列）、建議膠囊、送出鈕、底部輸入區。用在 O1_unclear、O4_unclear、Q2、O4 composer。'],
+  ['V2 <b>designsystem</b>', 'DESIGN.md 色彩 token（canvas／raised／sunken／ink／mut／done／record／missy／品牌三組）、12 階字級、八階間距、圓角、四處陰影、<code>SmallPillButton</code>／<code>PrimaryPillButton</code>、<code>MissySnackbar</code> 4 秒復原、<code>MissySkeletonCard</code> 靜態骨架（無 shimmer）、<code>noOrphan</code> 末三字綁定、<code>MissyMotion</code> 曲線與減少動態。']
+];
+const NEW_PARTS = [
+  ['首次開啟（Q1／Q2）', '全新的入口與問題畫面：O1 錄音主鈕＋打字／貼網址／傳檔案／先跳過；O1_text／O1_url／O1_file；O1_ok 人物摘要卡；Q2 條件式第二題與人物專屬可按選項。V0 沒有第一次使用引導。'],
+  ['權限只在需要時問', 'O1_mic_perm／O4_mic_perm（按錄音才問）、O1_denied_mic／O4_denied_mic、O5_notif_perm／O3_notif_perm（設提醒才問）、O5_notif_denied／O3_denied、Settings 模擬系統設定可補開；拒絕後不重複跳系統視窗。'],
+  ['看例子可按、真的做一次', 'O3 人物專屬例子卡與可按例句「照這句做一次」→ O3_done 真的多一張卡＋提醒＋4 秒復原；沒有教學頁。O4 建議 chip 只填文字（沿用 SuggestionPill）。'],
+  ['有提示地試→自己做→成果', 'O4 提示塊＋人物專屬 chip／placeholder；O4_recording 逐字稿與 O4_processing 把波形收成卡片的動效；O5 成果卡＋提醒約定（好／改時間／不用提醒）、O5_time 時間面板、O5_agreed 約好了＋小首頁落位動效。'],
+  ['錄音變成卡片、卡片落首頁', 'O4_processing 的 morph-preview（波形→卡片）與 O7_home 首次落位的 <code>cardLand</code>＋<code>landRing</code>；全部只動 transform／opacity；減少動態降為 ≤150ms 淡入且波形靜止。'],
+  ['邊界狀態', 'O1_recording／O4_recording 深色錄音畫面與收音中揭露；O1_processing／O4_processing；O1_unclear／O4_unclear「聽不懂用可按選項問一句」；O4_offline 保留原句可重試；O1_url_reading／O1_url_slow／O1_url_fail／O1_file_reading／O1_file_fail 不擋流程；O3_bg 背景讀取 chip；全部跳過 Home_skip。'],
+  ['第二次的理由', 'O5_agreed／O7_home 的明確約定「明早 8:30 提醒你打給…」；NextMorning 系統通知預覽＋首頁今天要做＋打完了收據（可復原）；NextMorning_done。'],
+  ['公司資料慢慢補', '首頁只溫和提醒一次「公司資料還缺客戶名單」；按「晚點再說」就不再出現；Profile 沿用來源列與欄位卡，可讀官網或傳簡介補欄位，讀取不擋畫面。']
+];
+const PRINCIPLES = [
+  ['沒做到／限制（放最前面）', '① 這是示意稿：語意理解、麥克風、通知、讀網頁、讀檔、系統設定全為模擬，沒有真呼叫 API 或權限；自由輸入的文字一律以當前人物的示範結果呈現，聽不懂走另外的 O1_unclear／O4_unclear 狀態。② 只做兩種相反人物（GPU 伺服器租賃／連鎖餐飲設備）的虛構資料。③ 沒改 App 程式、contract 與任何正式畫面，依任務界線只新增 design/onboarding-498/。④ 沒有實機 Android 模擬器驗證；412px 與 100%／130% 以無頭 Chromium 逐狀態量測。⑤ 減少動態用 CSS media query＋外殼開關模擬，未在真手機系統設定上測。'],
+  ['① 懂我', '外殼切換人物，或兩欄對照直接點：O1 回答後 O1_ok 的人物卡、O3 例子句／例子卡、O4 建議 chip 與 placeholder、O5 成果卡與約定、O7_home 一句約定與卡片全部跟著換；Q2 選項也依人物不同。'],
+  ['② 少做決定', 'O1 一題同時收公司／賣什麼／追哪類客戶（話裡有就不再問，直接 O1_ok；外殼可切「只講公司」看 Q2，最多 2 題）；錄音是主鈕，也能打字、貼網址、傳檔案；每題與每一步都能先跳過。O5 直接從說的話提議明早 8:30，只要一顆「好，提醒我」，不另問幾點。'],
+  ['③ 快速成功一次', 'O3 看一個例子（可按句子真的做一次）→ O4 有提示地試（Missy 建議＋人物 chip＋placeholder）→ O4_recording／O4_text 自己做完 → O4_processing 波形收成卡 → O5 成果 → O5_agreed 卡片落首頁 → O7_home 成果留在首頁，不進空白首頁。'],
+  ['④ 需要時才要權限', '開啟 App 時不問權限；O1 按錄音才出現 O1_mic_perm，O4 前段跳過錄音時按錄音才出現 O4_mic_perm；O5 按「好，提醒我」才出現 O5_notif_perm（O3 按例子才出現 O3_notif_perm）。拒絕有 O1_denied_mic／O4_denied_mic／O5_notif_denied／O3_denied，都給替代路徑且不再跳窗；Settings 可事後補開。'],
+  ['⑤ 第二次的理由', 'O5_agreed 明確講「明早 8:30 提醒你打給…」；O7_home 一句話與卡片都留著；NextMorning 顯示通知與今天要做，按「打完了」進 NextMorning_done 收據並可 4 秒復原。'],
+  ['⑥ 功能介紹可按真的做一次、沒有教學頁', 'O3 例句本身就是按鈕「照這句做一次」，按了真的建卡＋設提醒＋可復原；O1／O4 的 chip 按了填入；O7_home「現在補」進 Profile 真的讀官網或傳檔案。全程沒有功能輪播或教學頁。'],
+  ['DESIGN §0 零思考／零焦慮／高容錯', '零思考：每頁一個主角與主鈕（O1 錄音、O3 照這句做、O5 好提醒我）、人物 chip 與 placeholder 用認的不用背、Q1 合併問題、漸進揭露（公司資料之後才提醒）。零焦慮：錄音中標示＋逐字即時出現、整理中骨架與 morph、讀網址很慢可先開始、沒網路保留原句可重試、權限面板寫原因、成果 4 秒復原。高容錯：每步可跳過、聽不清楚改按選項、讀取失敗可改方法或重試、拒絕權限有替代、公司提醒拒絕後不再問、刪除與完成可復原。'],
+  ['DESIGN §1 北極星與三條硬規則', '一個主角與清楚下一步：每狀態單一實心主鈕（權限面板另計）；三種聲音：使用者原句用墨色泡泡與中性 note-block、Missy 建議用 sunken＋燈泡「Missy 建議」、事實／期限用深墨紫（沒有亂用 pen 藍，因為這裡沒有客戶原話）；動作入口只有膠囊、整列（≥56dp＋›）與 48dp 圖示；顏色只表達語義（record 紅只在收音、done 綠只在完成／約好、missy 紫只在 Missy 圖形、藍只留給之後的客戶原話 token 未拿來裝飾）；收音中與「只會用來整理這件事」揭露保留；沒有工程詞或 ISO 日期。'],
+  ['DESIGN §5 元件與流程', '先示意稿不動 contract；沿用 V0／V2 元件（見上）；底部面板 24 圓角、36×4 把手、48dp 關閉、scrim；Snackbar 深墨紫 4 秒復原；骨架用靜態 raised／sunken 無 shimmer；首頁沿用天空、背景大字、OneLiner、ManualRecordRow、HomeDraftCard、NotificationOffCard、ReceiptRow、下方導覽＋中央 Missy；影子只留在首頁卡片、Sheet 與 Missy 入口。'],
+  ['DESIGN §6 文字、動效與 Anti-Slop', 'Missy 每句 ≤2 句、每句 ≤30 字，台灣口語、無驚嘆號與行銷詞、無半形問號；按鈕是動詞；末字用 noOrphan／.nw 綁定。動效只動 transform／opacity：一般互動 ≤280ms、panel 420ms、首次說明動效 900–1100ms（僅首次 onboarding）、減少動態全部降 ≤150ms 淡入且波形／Missy 靜止；沒有 transition: all、沒有 scale(0)、錄音紅點不閃爍。禁慣性設計：無其他漸層、無彩色左邊條、無方塊牆、無圓餅雷達、無 Inter／Geist、無永久深色。412px 100%／130% 實際跑過所有狀態無橫向溢出。']
+];
+
+function paintShell() {
+  const st = STATE(S.id);
+  const segP = $('personaSeg');
+  if (segP) segP.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.persona === S.persona));
+  const segK = $('segK');
+  if (segK) segK.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+  const chk = $('chkRm');
+  if (chk) chk.checked = S.rm;
+  const rail = $('flowRail');
+  if (rail) {
+    const stage = STAGE_OF(S.id);
+    rail.innerHTML = STAGES.map((s, i) => `<span class="${i === stage ? 'on' : ''}">${i + 1}. ${s}</span>`).join('');
+  }
+  const cur = $('curState');
+  if (cur) {
+    const p = P();
+    cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${GROUPS[st.g]} · ${st.id}</div>
+      <b>${esc(st.name)}</b>
+      <dl>
+        <dt>人物</dt><dd>${esc(p.name)}（${esc(p.role)}）</dd>
+        <dt>何時進入</dt><dd>${st.enter}</dd>
+        <dt>畫面顯示</dt><dd>${st.shows}</dd>
+        <dt>可操作</dt><dd>${st.acts}</dd>
+        <dt>Q1 示範</dt><dd>${S.q1mode === 'short' ? '只講公司 → 會出現第二題 Q2' : '完整（公司＋賣什麼＋追誰）→ 跳過第二題'}</dd>
+      </dl>`;
+  }
+  const cmp = $('personaCompare');
+  if (cmp) {
+    cmp.innerHTML = ['gpu', 'food'].map(pid => {
+      const p = PEOPLE[pid];
+      return `<button class="compare-col ${pid === S.persona ? 'on' : ''}" data-persona="${pid}" aria-pressed="${pid === S.persona}">
+        <h4>${esc(p.name)} · ${esc(p.role)}</h4>
+        <div><span class="k">第一題</span><span class="v">${esc(p.q1Full)}</span></div>
+        <div><span class="k">例子句</span><span class="v">${esc(p.example.sentence)}</span></div>
+        <div><span class="k">例子卡</span><span class="v">${esc(p.example.customer)}・${esc(p.example.nextFull)}・${esc(S.reminderTime)} ${esc(p.example.todo)}</span></div>
+        <div><span class="k">換你建議</span><span class="v">${esc(p.self.chip)}</span></div>
+        <div><span class="k">成果與首頁約定</span><span class="v">${esc(p.self.customer)}・${esc(p.self.nextFull)}・${esc(S.reminderTime)} ${esc(p.self.todo)}</span></div>
+      </button>`;
+    }).join('');
+  }
+  const sim = $('simRow');
+  if (sim) {
+    const items = [];
+    items.push(['從頭開始', () => jump('O1')]);
+    items.push(['全部跳過', () => jump('Home_skip')]);
+    items.push(['重跑第一題（完整）', () => {
+      S.q1mode = 'full'; S.q1Text = P().q1Full; S.mic = 'granted'; S.profileDone = false; S.returnTo = 'O3';
+      go('O1_processing');
+    }]);
+    items.push(['重跑第一題（只講公司→Q2）', () => {
+      S.q1mode = 'short'; S.q1Text = P().q1Short; S.mic = 'granted'; S.profileDone = false; S.returnTo = 'O3';
+      go('O1_processing');
+    }]);
+    if (S.id.startsWith('O1') || S.id === 'Q2') items.push(['聽不清楚', () => go('O1_unclear')]);
+    if (S.id.startsWith('O4')) items.push(['聽不清楚（換你）', () => go('O4_unclear')]);
+    if (S.id.startsWith('O4') || S.id === 'O5' || S.id === 'O5_notif_perm') items.push(['模擬沒網路', () => go('O4_offline')]);
+    if (S.id.startsWith('O1_url') || S.id.startsWith('O1_file')) items.push(['讀很慢', () => go(S.id.startsWith('O1_file') ? 'O1_file_reading' : 'O1_url_slow')]);
+    if (S.id === 'O1_url_reading' || S.id === 'O1_url_slow') {
+      items.push(['官網讀好了', () => completeBgRead('website')]);
+      items.push(['官網讀失敗', () => go('O1_url_fail')]);
+    }
+    if (S.id === 'O1_file_reading') {
+      items.push(['檔案讀好了', () => completeFileRead()]);
+      items.push(['檔案讀失敗', () => go('O1_file_fail')]);
+    }
+    if (S.id === 'O3_bg') {
+      items.push(['背景讀好了', () => completeBgRead(S.bgType || 'website')]);
+      items.push(['背景讀失敗', () => failBgRead()]);
+    }
+    if (S.id === 'Profile' && (S.bgRead === 'reading' || S.returnTo === 'Profile')) {
+      items.push(['背景讀好了', () => completeBgRead(S.bgType || 'website')]);
+      items.push(['背景讀失敗', () => failBgRead()]);
+    }
+    if (S.id === 'O4_processing' || S.id === 'O1_processing') items.push(['直接看結果', () => { if (S.id === 'O1_processing') { if (S.q1mode === 'short') go('Q2'); else { S.profileDone = true; S.q2target = S.q2target || P().target; go('O1_ok'); } } else finishSelf(); }]);
+    sim.innerHTML = items.map((x, i) => `<button class="mbtn" data-sim="${i}">${esc(x[0])}</button>`).join('');
+    sim._items = items;
+    sim.onclick = (e) => {
+      const b = e.target.closest('[data-sim]');
+      if (b && sim._items[+b.dataset.sim]) sim._items[+b.dataset.sim][1]();
+    };
+  }
+  const nav = $('stateNav');
+  if (nav) {
+    nav.innerHTML = Object.entries(GROUPS).map(([g, name]) => `<div class="grp">${esc(name)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}" class="${s.id === S.id ? 'on' : ''}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    nav.onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) jump(b.dataset.s); };
+  }
+}
+function buildStaticPanels() {
+  const table = $('stateTable');
+  if (table) {
+    table.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>畫面顯示</th><th>可操作</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${s.enter}</td><td>${s.shows}</td><td>${s.acts}</td></tr>`).join('')}</tbody>`;
+  }
+  const reuse = $('reusePanel');
+  if (reuse) {
+    reuse.innerHTML = `<h3 style="margin-top:0">沿用（V0／V2 已有）</h3><ul class="list">${REUSED.map(([a, b]) => `<li><b>${a}</b>：${b}</li>`).join('')}</ul>
+      <h3>新畫（V0 沒有第一次使用引導）</h3><ul class="list">${NEW_PARTS.map(([a, b]) => `<li><b>${esc(a)}</b>：${esc(b)}</li>`).join('')}</ul>`;
+  }
+  const pp = $('principlePanel');
+  if (pp) {
+    pp.innerHTML = `<div class="warn-list"><b>沒做到／限制（先講）</b><br>${esc(PRINCIPLES[0][1])}</div>
+      <table class="ptable" style="margin-top:10px"><thead><tr><th>原則／六件事</th><th>在哪一步做到</th></tr></thead><tbody>${PRINCIPLES.slice(1).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`;
+  }
+}
+
+/* ==========================================================================
+   事件與啟動
+   ========================================================================== */
+const screenEl = $('screen');
+screenEl.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act]');
+  if (!t || !screenEl.contains(t)) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+});
+screenEl.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.id === 'q1Input') { S.q1Input = el.value; updateQ1Send(); return; }
+  if (el.id === 'selfInput') { S.selfInput = el.value; updateSelfComposer(); return; }
+  if (el.id === 'urlInput') { S.urlInput = el.value; return; }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (S.id === 'O1_file') { go('O1'); return; }
+    if (S.id === 'O5_time') { go('O5'); return; }
+    if (S.id === 'O7_detail') { S.detailKey = null; go('O7_home'); return; }
+    if (S.id === 'O1_mic_perm' || S.id === 'O4_mic_perm') { S.mic = 'denied'; go(S.id === 'O4_mic_perm' ? 'O4_denied_mic' : 'O1_denied_mic'); return; }
+    if (S.id === 'O5_notif_perm' || S.id === 'O3_notif_perm') { S.notif = 'denied'; go(S.id === 'O3_notif_perm' ? 'O3_denied' : 'O5_notif_denied'); return; }
+  }
+});
+
+$('personaSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-persona]');
+  if (b) switchPersona(b.dataset.persona);
+});
+$('segK').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k]');
+  if (b) { S.k = Number(b.dataset.k) === 1.3 ? 1.3 : 1; render(); }
+});
+$('chkRm').addEventListener('change', (e) => { S.rm = e.target.checked; render(); });
+$('btnRestart').addEventListener('click', () => jump('O1'));
+$('personaCompare')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-persona]');
+  if (b) switchPersona(b.dataset.persona);
+});
+
+(function boot() {
+  buildStaticPanels();
+  if (SHOT) document.body.classList.add('shot');
+  const startId = params.get('s');
+  const pid = params.get('persona') === 'food' ? 'food' : 'gpu';
+  const start = (startId && STATES.some(s => s.id === startId)) ? startId : 'O1';
+  S = preset(start, pid);
+  if (params.has('k')) S.k = params.get('k') === '1.3' ? 1.3 : 1;
+  if (params.has('rm')) S.rm = params.get('rm') === '1';
+  if (S.k !== 1.3) S.k = 1;
+  render();
+})();
+</script>
+</body>
+</html>
